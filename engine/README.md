@@ -6,7 +6,10 @@ Everything below the UI. The engine reads PDFs, keeps projects, tracks marks
 and approval, and writes cleaned files, all in the browser. The app talks to it
 through one `Engine` object (`./api`). `./core` implements that object. The PDF
 work runs in a Web Worker (`./pdf`), and Auto mode's detection in a second one
-(`./detect`). `./host-browser` supplies the browser pieces the core asks for:
+(`./detect`). Auto mode searches a document's stored page text with the rules
+of the packs a run loads, and the Session turns the hits into found values
+that become marks only when the user confirms them. The packs and their
+identifiers are listed in [detect/README.md](./detect/README.md). `./host-browser` supplies the browser pieces the core asks for:
 the workers, Web Locks and File System Access stores.
 
 Each subfolder is a fallow zone, and `.fallowrc.json` limits which zones each

@@ -1,10 +1,13 @@
 # Phase 4: Auto mode
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed. Revised twice on 2026-11-28, after each of two
+*   **Status:** Built. Revised twice on 2026-11-28, after each of two
     design reviews, and once more that day when the author allowed marks to
     overlap; what changed is listed under "Changes after the design reviews".
-*   **Date:** 2026-11-28
+    All 20 slices were built and merged (pull requests 43 to 66). Slice Z1
+    brought this text in line with the code on 2026-11-29; what the slices
+    built differently is listed under "Changes made while building".
+*   **Date:** 2026-11-28; brought in line with the code 2026-11-29
 
 This document can be read without any other. It came from a brainstorm, whose
 brief is the author's working file and is not part of the repository. "Brief
@@ -25,8 +28,10 @@ What happens after a mark exists comes from phases 1 to 3: approving the
 document, spreading a value to the other documents of a project, writing the
 output file, and the leak checks on that file. One rule of spreading changes
 (decision D14). Marks made by Auto mode may overlap other marks, which the
-writer must accept; that fix to the writer is separate work that lands before
-this phase needs it (Risks and Mitigations).
+writer must accept. That fix to the writer was made on its own, before slice
+R1 (pull request 45): a box prints no type where another box lies over the
+letters its type would print, and every box is still drawn and everything
+under it removed.
 
 This document covers the whole phase in one place, at the author's choice. It
 has three parts:
@@ -131,7 +136,9 @@ maps each goal to its test is in the Verification Plan.
 *   **G4.** Pattern findings for a 100-page fixture arrive within 60 seconds
     in a Chrome worker, on the production build (brief S8). Slice C0 measures
     the time on the production build and on the instrumented build the browser
-    tests use, and sets the test's limit for the instrumented build.
+    tests use, and sets the test's limit for the instrumented build. Slice Z1
+    measured the built app: about 3 seconds on the production build and 4 on
+    the instrumented one ("Z1 results").
 *   **G5.** A run shows which page it is on and can be stopped at any time.
     A run that ends early, by Stop or by an error, keeps the findings of the
     pages already searched and says which pages were not searched. The pack
@@ -186,7 +193,9 @@ maps each goal to its test is in the Verification Plan.
     including a fixture with a character stored as two UTF-16 units in front
     of an identifier, and a fixture with marks that overlap, touch, cross a
     line end, and number in the hundreds on a page, with and without each
-    mark's type printed in its box (brief A2, A12).
+    mark's type printed in its box (brief A2, A12). The reader stores such a
+    character as one wrong unit, so the fixture shows the ligature's case and
+    not the two-unit one (Risks and Mitigations).
 
 **Preparing for what comes next**
 
@@ -196,7 +205,8 @@ maps each goal to its test is in the Verification Plan.
     evidence and edges inside words (brief S12).
 *   **G20.** The cost of a findings review is counted on the generated files:
     actions from Run to an approved document, findings in the panel, and
-    unticks needed, against the hand marks the same document needs.
+    unticks needed, against the hand marks the same document needs. The counts
+    for each pack are under "Z1 results".
 
 ## Non-Goals
 
@@ -244,23 +254,76 @@ maps each goal to its test is in the Verification Plan.
 *   **The UK modulus check on a sort code and account number,** until the
     licence for shipping its tables is checked (brief A14). The rule uses
     labels until then.
-*   **The checksum inside a crypto wallet address.** It needs SHA-256, which
-    the platform offers only asynchronously. The address is found by its
-    format and a label.
+*   **The Base58Check and EIP-55 checks of a crypto wallet address.** They
+    need SHA-256 and Keccak-256, which the project does not have. An older
+    Bitcoin address is found by its label and an Ethereum address by its
+    shape; a SegWit address is checked by its Bech32 or Bech32m checksum.
 
 ## Open Questions
 
 The design decisions are in the Technical Plan, section 10, and slice C0's
-measurements are under "C0 results and rules left out". Two points wait for
-the author:
+measurements are under "C0 results and rules left out". The two points that
+waited for the author when the design was approved were settled by building:
+IMEI stayed in `legal` (slice PX), and slices C1, W1 and E1 wrote their unit
+test files as listed.
 
-*   **IMEI's pack.** It is in `legal`, as the author approved with the first
-    draft. The first design review proposed moving it to `universal`. It
-    stays in `legal` unless the author moves it before slice PX starts.
-*   **The unit tests before the panel exists.** Slices C1, W1 and E1 add four
-    unit test files, because no screen exists yet to test through. Each is an
-    exception to "browser tests first"; they are written as listed unless the
-    author strikes one.
+These are still open with the author. Each line says what was built in the
+meantime.
+
+*   **"a" or "an" in a reason** (P0, pull request 56). The panel writes "near a
+    IFSC" and "has the format of a Email", as the wording table's "a" has it.
+    Built: "a" always.
+*   **A moved edge whose text the value holds twice** (R3, pull request 64).
+    The edge is stored as text, so a range chosen on the second "12" of
+    "12-12" marks the first. Built: the first match that overlaps the place.
+*   **The Australian passport's listed letters** (PA, pull request 62).
+    Built: Purview's letters followed by seven digits are found by format
+    alone; other letters need a label, as in the US and UK packs.
+*   **The bare labels** "Licence", "License", "Lic", "Account", "Compte",
+    "Permis", "Member" and the like (PU, PA and PC, pull requests 59, 62 and
+    63). Most were added to catch a heading written with a curly apostrophe or
+    an accent, and they also label other numbers. Built: kept. Since pull request
+    66 the nearest label names a value, and curly apostrophes match, so some
+    are no longer needed for that. The Canada pack's BN rule also left out
+    "Employer's account number" because its bank label would have dropped the
+    BN's hit, which no longer happens.
+*   **Unticks lost after a failed save and a new run** (R2, pull request 61).
+    If Confirm's save fails, the user runs Auto mode again on that document,
+    the run finds nothing new, and every write fails until the tab closes,
+    the old review reopens with every value ticked. Built: a run's start
+    removes the state file, as section 5 says.
+*   **The UPI handle list** (PI, pull request 60). NPCI's site showed its
+    error page after 91 handles, so the bank apps' and wallets' handles are
+    missing (SBI's, HDFC Bank's, Kotak's, BHIM's). Built: 91 handles; a UPI ID
+    with a missing handle is still found by its format, at a weaker level.
+*   **Decision D14 for drawn boxes over images** (M1, pull request 48).
+    Built: spreading text follows D14; a part of an image is still skipped
+    wherever any box covers it, so approving a document can stop hiding an
+    image part in another document, as the approval dialog says.
+
+Asked in a pull request, with no answer recorded:
+
+*   **A new country without a new project version** (C1, pull request 47).
+    A later build that adds a country, such as `nz`, would make this build
+    read a project with that profile as damaged. Built: version 3, no step.
+*   **`detection.run` as a promise** (E1, pull request 49). It resolves once
+    the run has started or been refused, because refusing a run whose stored
+    text is missing needs a read first. Built: `Promise<Result<void>>`.
+*   **The chooser's words and the busy sentences** (F1, pull request 52). The
+    wording table had none for the entry, the line on the universal pack and
+    the buttons, nor for the five busy refusals. Built: the text in the
+    wording table under "As built".
+*   **The right panel during a Preview** (V1, pull request 53). Built: the
+    findings panel stays in the marks panel's place.
+*   **The Run control during another document's run** (V1, pull request 53).
+    Built: it shows the run's page counter and Stop whichever document is
+    open, since a project has one run at a time.
+*   **Which line a failed run shows** (W2, pull request 55). Built: a run that
+    failed before any page answered shows the sentence for its code; one that
+    searched some pages shows the "ended early" line.
+*   **The reader's two-unit characters** (V1, pull request 53). The reader
+    stores a character outside the Basic Multilingual Plane as one wrong
+    unit. It may deserve its own fix, outside this phase.
 
 ## Critical User Journeys (CUJs)
 
@@ -443,14 +506,20 @@ the author:
 
 *Goals: G22. Plan: section 4.*
 
-*   **Given**: a UK bank statement where `12-34-56 12345678` appears, and a
-    profile with the United Kingdom.
+*   **Given**: a French bank statement where the IBAN
+    `FR43 3002 7176 2300 0042 0861 793` appears. The last four groups,
+    `2300 0042 0861 793`, pass the payment card's check.
 *   **When**: the user runs Auto mode.
-*   **Then**: the panel lists two rows for that place: "Sort code and account
-    number" with the whole text, and the account number `12345678` under its
-    own name. Both are ticked. Confirming makes two marks that overlap, and
-    both are drawn. If the user unticks the wider row, only the account number
-    is marked, and the wider value becomes a rejected value.
+*   **Then**: the panel lists two rows for that place: the IBAN with the whole
+    text, and the payment card `2300 0042 0861 793`. Both are ticked.
+    Confirming makes two marks that overlap, and both are drawn. If the user
+    unticks the card row, only the IBAN is marked, which removes the card's
+    digits too, and the card's value becomes a rejected value.
+
+    The design first told this journey with a UK sort code and account number
+    found as one combined value. Slice PK built the sort code and the account
+    number as two rules of one identifier, which find two values side by side,
+    so that line gives two findings that do not overlap.
 
 ## Technical Plan (Architecture)
 
@@ -485,9 +554,11 @@ list before each record that can be undone.
                           state: running, page 12 of 100
                           when the run ends (finished, stopped
                           or failed): write the run record and,
-                          if there are hits, the hits file
+                          if it has something to offer, the
+                          hits file
                           resolver(hits, marks, rejected
-                            values, the user's changes)
+                            values, the user's changes, the
+                            characters of the pages with hits)
  FindingsPanel     <----  state: the document's findings
    untick / pick a
    candidate / edges -->  session.findings.*        (state file, section 5)
@@ -528,10 +599,14 @@ long shows as a counter that does not move. Stop ends the worker at once: a
 running `RegExp` cannot be interrupted any other way. Pages that answered
 before the stop keep their hits. The next run starts a new worker.
 
-The detection worker belongs to the Session. The Session starts it at its
-first run, through a function the host supplies, keeps it for later runs, and
-ends it on Stop, on a failure, and when the Session closes. A worker stuck on
-a slow pattern is therefore never handed to another project.
+The detection worker belongs to the engine's one detection client, which the
+open Session uses. The client starts the worker at the first run, through a
+function the host supplies, keeps it for later runs, and ends it on Stop, on a
+failure, and when the Session closes (`Session.close` stops it first). Only
+one Session is open at a time, so a worker stuck on a slow pattern is never
+handed to another project. The design first had one client for each Session;
+`SessionHost.detection` is read once, when a Session opens, so slice W1 built
+one for the engine.
 
 ### 2. Zones and what each may import
 
@@ -540,10 +615,10 @@ folders its code may import.
 
 | Zone | Folder | May import | Holds |
 | --- | --- | --- | --- |
-| `model` (existing) | `engine/model` | nothing | New pure parts: the text view, the hit, candidate and finding types, the resolver, the profile, the identifier list |
+| `model` (existing) | `engine/model` | nothing | New pure parts: the text view, the hit, candidate and finding types, the resolver, the edge search (`edges.ts`), the marks made from findings (`findingMarks.ts`), the profile, the identifier list |
 | `detect-protocol` (new) | `engine/detect-protocol` | `model` | The messages between the core and the detection worker, and their parsers. Shaped like `pdf-protocol` |
 | `detect` (new) | `engine/detect` | `model`, `detect-protocol` | The recognizer, the `RegexEngine` interface and its JavaScript implementation, validators, the packs and lists under `engine/detect/packs/`, the message handler, and the worker entry `detectWorker.ts`. No DOM |
-| `tools` (new) | `tools/**/*.ts` | `model`, `detect` | The pack compiler |
+| `tools` (new) | `tools/**/*.ts` | `model`, `detect` | The pack compiler. Its CRAP score is a warning only, by the author's standing choice (P0): the coverage the audit reads counts browser tests, and the tools run under Node |
 | `core` (existing) | `engine/core` | `model`, `storage`, `api`, `pdf-protocol`, and now `detect-protocol` | The detection client, the new Session slices, effects, gate rows and commands |
 | `host-browser` (existing) | `engine/host-browser` | as today | Starts the detection worker. One more line carries the exempt comment and names `../detect/detectWorker.ts`, as one names `../pdf/worker.ts` today |
 | `tests` (existing) | `tests` | as today, and now `detect-protocol` and `detect` | The new browser tests |
@@ -584,20 +659,36 @@ is read with. Phase 3 set the rule "a mark's text and boxes are its identity;
 its offsets are a cache" (`docs/designs/pdf-leak-suite.md`); a hit follows it.
 A hit never carries the label text around the value.
 
+The worker gets characters, not boxes, so it cannot call `rangeText` on a
+stored page. It wraps the characters it is sent as a page text in which every
+entry but a line end has a box (`patternRecognizer.ts:pageTextOf`). **The
+page-characters contract** makes that the same text: in a `page` message,
+entry i is the stored `PageText`'s character i, written as `"\n"` where that
+character has no box and as its `c` otherwise (`workerChars` in
+`engine/core/session/effects/readings.ts`).
+
 **Evidence.** A closed list of kinds, each mapped to one level:
 
 | Kind | Example | Level |
 | --- | --- | --- |
 | `checksum` | Luhn, Verhoeff, modulus 97 passed | `checked` |
-| `list` | the IFSC's first four letters are a known bank code | `checked` |
-| `label` | "Account No" within the rule's distance. It carries which of the rule's labels matched, so the panel can name it, and, when the label names the value, its distance in characters | `labelled` |
-| `companion` | a valid IFSC in the same block as the account number | `labelled` |
+| `list` | the IFSC's first four letters are a known bank code. It carries the list's name for the user ("Indian bank code") | `checked` |
+| `label` | "Account No" within the rule's distance. It carries which of the rule's labels matched, as the pack writes it, so the panel can name it, and, when the label names the value, its distance in characters | `labelled` |
+| `companion` | a valid IFSC in the same block as the account number. It carries the companion's identifier | `labelled` |
 | `format` | the shape alone | `format` |
 | `model` | a score from a model, mapped into the three levels by its recognizer | any |
 
 A rule states the least evidence it needs. A rule may need only `format` when
 its shape is distinctive, such as an email address; the pack compiler refuses
-`format` alone for a pattern that can match digits only.
+`format` alone for a pattern that can match a value of digits and separators
+only (`tools/packs/slow.ts:canMatchDigitsOnly`). An IPv4 address and a MAC
+address of digits only are such values, so they need a label (section 6).
+
+Evidence that names something carries the rule's own words, never text read
+from the page: the label as the pack writes it, the list's name, the
+companion's identifier. The panel's reason is made from those words. The
+first contract had a label as a number only, which the panel could not name
+(slice V1); slice P0 made `Evidence` a union of kinds.
 
 **The value, its key and its separators.** One definition serves rules, keys,
 spreading and validators:
@@ -609,33 +700,46 @@ spreading and validators:
     digits written two ways in one document is therefore two findings, as it
     is two values for hand marks today. This is accepted (Risks).
 *   The pack compiler's named piece "one separator" is built from the
-    matcher's own joiner class in `engine/model/match.ts`: white space, a
-    hyphen, a dot, the dashes U+2010 to U+2015 and the minus sign U+2212. A
-    rule therefore accepts exactly the separators a key ignores.
+    matcher's own joiner class in `engine/model/match.ts` (`joinerClass`):
+    white space, a hyphen, a dot, the dashes U+2010 to U+2015 and the minus
+    sign U+2212, less the line end, which white space includes. A rule
+    therefore accepts the separators a key ignores within one line.
 *   A validator receives the value's letters and digits only.
 
-**Recognizer** (`engine/detect`). `load(packs)` once, then `detect(page)` for
-each page, returning hits and never findings. The pattern recognizer is the
-only one in this phase. Evidence that needs two hits is worked out inside it:
-a companion, and whether a label names its value (the label, below).
+**Recognizer** (`engine/detect`). `load(packs, lists)` once, then
+`detect(page, chars)` for each page, returning the page's hits and the number
+of values that met an error in a check, and never findings. The pattern
+recognizer is the only one in this phase. Evidence that needs two hits is
+worked out inside it: a companion, and whether a label names its value (the
+label, below). Hits come in the order the resolver breaks ties by: the packs
+in pack order, whatever order `load` names them in, then each pack's rules in
+the order they are written.
 
 **Validators** are small pure functions on the matched text: check-digit
 algorithms such as Luhn, Verhoeff and modulus 97. They look nothing up. A
 validator can fail with an error only through a coding fault; the recognizer
 catches it, counts the value as not having passed its check, counts the error,
-and goes on (section 8).
+and goes on (section 8). Error spans that overlap are counted once, so
+`errors` counts values, not checks.
 
-**RegexEngine interface.** `compile(rules)` and `scan(text)`, returning for
-each match the rule, the span of the whole match and the span of the value
-group, all in positions of the text view's string. Matches of one rule are
-found from left to right and do not overlap. The only implementation is
-JavaScript `RegExp` with the `d` flag for group positions and the `u` flag.
+**RegexEngine interface.** `compile(rules)` gives `scan(text, judge)`, which
+hands `judge` each match with its rule, the span of the whole match, of the
+value group and of the list group, all in positions of the text view's
+string, and keeps what `judge` does not reject. Kept matches of one rule come
+from left to right and do not overlap. After a match `judge` rejects (by
+`notNextTo`, the validator or the least evidence), the rule is tried again one
+character later, so a value that a longer, rejected match took in is still
+found: "Ref 2026 4111 1111 1111 1111" gives the card (slice W1). The only
+implementation is JavaScript `RegExp` with the flags `d`, `g` and `u`.
 
 **Rule.** `id`, `identifier`, `pattern`, `valueGroup`, `needs` (least
 evidence), `labels` and `distance`, `notNextTo` (digit or letter, checked in
-code after the match), `validator` (a name), `list` (a name), `companion`
-(another rule and a distance), `yieldsTo` (a list of other rules), `source`,
-`licence`, `verified` (date and where the format was checked).
+code after the match), `validator` (a name), `list` (a name, and the pattern
+group looked up in it), `companion` (another rule of the same pack, and a
+distance), `yieldsTo` (a list of other rules), `source`, `licence`,
+`verified` (date and where the format was checked). The parsed rule's type
+lives in `engine/detect/recognizer.ts`, beside `parsePack`, which the compiler
+uses to prove the worker reads what it writes.
 
 **The label.** A rule's label counts for a value within the rule's distance, on
 its side, in the same block. Labels are compared after `keyOf`, with a curly
@@ -659,33 +763,46 @@ named rule had any label on the span, so a label reaching back past a nearer
 one named the value (`DL: 5182730  SIN: 135260180` was a driver's licence).
 The source format of a rule is in the Detailed Implementation Plan, section 2.
 
-**Pack.** `id`, `version` (the first 12 hex digits of the SHA-256 of its
-compiled rules, written by the compiler), `rules`.
+**Pack.** `id`, `version` (the first 12 hex digits of the SHA-256 of
+`JSON.stringify({ rules, lists })`, where `lists` are the compiled lists its
+rules name, so a list change also changes the version; written by the
+compiler), `rules`.
 
 **Detection messages** (`engine/detect-protocol`).
 
 | Direction | Message | Fields |
 | --- | --- | --- |
-| to the worker | `load` | `run` (a number), `packs` (pack ids) |
-| to the worker | `page` | `run`, `page`, `chars` |
+| to the worker | `load` | `run` (a number, branded `RunNumber`), `packs` (pack ids) |
+| to the worker | `page` | `run`, `page`, `chars` (the page-characters contract above; no boxes) |
 | from the worker | `ready` | `run`, each loaded pack's id and version |
 | from the worker | `hits` | `run`, `page`, `hits`, `errors` (how many values met an error in a check) |
 | from the worker | `failed` | `run`, `code` (`recognizer-failed` when the packs could not be loaded) |
 
-A reply whose `run` is not the current one is ignored. A worker that stops
-answering through an error of its own is seen through the channel's error
-event, with the code `detector-failed`.
+A reply whose `run` is not the current one is ignored. Both sides parse what
+they receive and fail closed. A worker that stops answering through an error
+of its own is seen through the channel's error event: with the code
+`detector-not-started` when it had not yet answered anything, and
+`detector-failed` after its first answer. A reply the client cannot read, one
+it does not wait for, or hits that lie on another page also end the run with
+`detector-failed`.
 
 **Finding** (made by the resolver, never stored). `key`, `text` (as written
-at the first place), `places`, `candidates`, `chosen` (which candidate),
-`edge` (section 4), `level` (the chosen candidate's), `reasons` (its evidence,
-for the panel's sentence), `ticked`. A candidate is one identifier for the
-finding's span.
+at the first place), `places`, `spans` (what confirming marks at each place:
+the span the user moved the edges to where it is found there, else the place
+as found), `joined` (the keys of findings that became one with it),
+`candidates`, `chosen` (which candidate), `edge` (section 4), `level` (the
+chosen candidate's), `reasons` (its evidence, for the panel's sentence),
+`ticked`. A candidate is one identifier for the finding's span. `spans` and
+`joined` were added in slice R3: without `spans` neither the panel nor the
+page could show a moved edge before a confirm, and without `joined` an untick
+of a joined row reached only its first key.
 
 **Resolver** (`engine/model`, pure). Input: the hits of one ended run, the
-document's marks without its lost marks, its rejected values, and the changes
-the user made in the open findings review. It needs no page text, because each
-hit carries its own. Output: the findings. In order:
+document's marks without its lost marks, its rejected values, the changes the
+user made in the open findings review, and the characters of each page that
+holds a hit. The hits carry their own text, so the pages are read only to find
+a moved edge (section 4); the design first said the resolver needs no page
+text, which slice R3 found wrong. Output: the findings. In order:
 
 1.  Drop a hit where a text mark of the same value already sits: a mark with
     the hit's key that overlaps the hit's place (decision D11). This is what
@@ -700,16 +817,19 @@ hit carries its own. Output: the findings. In order:
     with no naming label comes after every one with one, even when it is
     checked (owner, 28 Nov 2026). Then the stronger evidence, then
     the order of the packs (section 6), then the order of the rules in the
-    pack (brief S39). Hits on different spans stay apart, also when the spans
-    overlap: each becomes a finding of its own (decision D11).
+    pack (brief S39), which the resolver takes from the order of the hits.
+    Hits on different spans stay apart, also when the spans overlap: each
+    becomes a finding of its own (decision D11).
 4.  Join places that share a key into one finding (brief S10, S36). A finding
     has one default identifier, by the order of step 3 over all its places:
     an identifier's nearest naming label at any place, and its strongest
     evidence at any place.
 5.  Apply the user's stored changes by key, and drop a change whose finding
     no longer exists. If two findings now have the same key, they become one;
-    the merged finding is ticked if either was. Then drop a place where a mark
-    of the finding's value, as the user changed it, already sits.
+    the merged finding is ticked if either was, and lists the other's key in
+    `joined`, so a later change applies to every key in it. Then find each
+    place's span (section 4, edge editing), and drop a place where a mark of
+    its span's own value already sits.
 6.  Sort by level, strongest first, then by first place (brief S38).
 
 The same input always gives the same output.
@@ -719,11 +839,14 @@ slice cannot see the marks. The effect runs it and dispatches the result as
 the record `findingsResolved`:
 
 *   when a run ends;
-*   when the Session begins, for each document with a stored findings review;
+*   when a stored findings review opens: as the document's marks are placed
+    when the Session begins, or, for a document that is prepared again, once
+    it has been prepared (section 5);
 *   after each change the user makes in the panel;
 *   after each record that changes the document's marks from outside the
-    panel: an approval that spreads marks in, and marks placed again after a
-    reader change.
+    panel: an approval that spreads marks in (`approved`), a document
+    prepared again (`documentPrepared`), and marks placed again after a
+    reader change (`reanchored`).
 
 If a pass leaves no findings, the effect ends the findings review and deletes
 its stored files (section 5).
@@ -732,23 +855,30 @@ its stored files (section 5).
 
 | Command | Takes | Does |
 | --- | --- | --- |
-| `detection.run` | `document`, optional `profile` | Starts a run. The optional profile replaces the project's for this run only |
+| `detection.run` | `document`, optional `profile` | Starts a run. The optional profile replaces the project's for this run only. It reads the stored page texts first, so it returns a promise that resolves once the run has started or been refused, not when the run ends (E1) |
 | `detection.stop` | `document` | Ends the run. Pages already searched keep their hits |
 | `findings.setTicked` | `document`, `key`, `ticked` | Ticks or unticks one finding |
 | `findings.choose` | `document`, `key`, `candidate` (its index) | Picks another candidate: another identifier for the same span |
-| `findings.setEdges` | `document`, `key`, `page`, `start`, `end` | Moves the edges of the finding. The user shows the new span at one place; the engine applies it to every place (section 4) |
+| `findings.setEdges` | `document`, `key`, `page`, `start`, `end` | Moves the edges of the finding. The user shows the new span at one place; the engine reads it from the open review's page characters, not from the viewer, and applies it to every place (section 4) |
 | `findings.confirm` | `document` | Makes the marks and the rejected values, and ends the findings review. The app shows its dialog before calling |
 | `findings.close` | `document` | Ends the findings review and keeps nothing. The app shows its dialog before calling |
 | `findings.dismissNotice` | `document` | Removes a stored notice |
 | `profile.set` | `profile` | Sets the project's profile |
 
-**The shapes C1 types exactly.**
+**The shapes C1 types exactly**, as the slices left them. Every field and list
+is `readonly` in the code; this block leaves that out, as the first draft did.
+Slice C1 wrote the first version, and the comments name the slice that changed
+a shape since.
 
 ```ts
 // engine/model/findings.ts
-type EvidenceKind = "checksum" | "list" | "label" | "companion" | "format" | "model";
 type EvidenceLevel = "checked" | "labelled" | "format";
-interface Evidence { kind: EvidenceKind; level: EvidenceLevel; label?: number }
+// A union since P0: a label, a list and a companion carry the rule's own words.
+type Evidence =
+  | { kind: "checksum" | "format" | "model"; level: EvidenceLevel }
+  | { kind: "label"; level: EvidenceLevel; label: string; distance?: number } // distance: when it names the value (#66)
+  | { kind: "list"; level: EvidenceLevel; list: string }                       // the list's name for the user
+  | { kind: "companion"; level: EvidenceLevel; companion: MarkType };
 interface Hit {
   page: PageIndex; start: number; end: number; text: string;
   identifier: MarkType; evidence: Evidence[]; rule: string; recognizer: string;
@@ -757,6 +887,7 @@ interface FindingPlace { page: PageIndex; start: number; end: number }
 interface Candidate { identifier: MarkType; level: EvidenceLevel; reasons: Evidence[] }
 interface Finding {
   key: string; text: string; places: FindingPlace[];
+  spans: FindingPlace[]; joined: string[];                                     // R3
   candidates: Candidate[]; chosen: number; edge?: string;
   level: EvidenceLevel; reasons: Evidence[]; ticked: boolean;
 }
@@ -769,7 +900,8 @@ type Industry = "finance" | "legal" | "medical";
 type PackId = "universal" | Country | Industry;
 interface Profile { countries: Country[]; industries: Industry[] }
 interface RunRecord {
-  run: string; ended: "finished" | "stopped" | "failed"; code?: ErrorCode;
+  run: string; ended: "finished" | "stopped" | "failed";
+  code?: DetectionErrorCode;  // C1: engine/model may import no other zone, so not ErrorCode
   profile: Profile; packs: { id: PackId; version: string }[];
   pages: number; notSearched: PageIndex[]; hitsPerRule: Record<string, number>; errors: number;
 }
@@ -779,16 +911,16 @@ interface DetectionClient {
   /** Loads the packs and searches the pages one at a time; resolves when the run ends. */
   run(input: {
     packs: PackId[];
-    pages: { index: PageIndex; chars: readonly string[] }[];
+    pages: { index: PageIndex; chars: string[] }[];
     onPage(result: { page: PageIndex; hits: Hit[]; errors: number }): void;
-  }): Promise<{ ended: "finished" | "stopped" | "failed"; code?: ErrorCode; packs: { id: PackId; version: string }[] }>;
+  }): Promise<Pick<RunRecord, "ended" | "code" | "packs">>;
   /** Ends the worker; a run in progress resolves as "stopped". */
   stop(): void;
 }
 
 // engine/api/facade.ts, added to Session
 readonly detection: {
-  run(document: DocumentId, profile?: Profile): Result<void>;
+  run(document: DocumentId, profile?: Profile): Promise<Result<void>>;          // E1
   stop(document: DocumentId): Result<void>;
 };
 readonly findings: {
@@ -805,28 +937,38 @@ readonly profile: { set(profile: Profile): Result<void> };
 readonly detection: ReadonlyMap<DocumentId, DocumentDetection>;
 interface DocumentDetection {
   run: { state: "idle" } | { state: "running"; page: number; pages: number };
-  findings?: { findings: Finding[]; notSearched: PageIndex[] };
+  findings?: { run: string; findings: Finding[]; ended: RunRecord["ended"]; notSearched: PageIndex[] }; // run: R3; ended: W2
   notice?:
-    | { kind: "nothing-found"; notSearched: PageIndex[] }
+    | { kind: "nothing-found"; ended: RunRecord["ended"]; notSearched: PageIndex[] }
     | { kind: "run-failed"; code: ErrorCode }
     | { kind: "dropped"; reason: "reader-changed" | "text-changed" };
   nextUndo?: { kind: "edit" } | { kind: "findings"; values: number; marks: number };
-  can: { run: boolean; stop: boolean; confirm: boolean; close: boolean };
+  can: { run: boolean; stop: boolean; confirm: boolean; close: boolean; dismiss: boolean }; // dismiss: R2
 }
 // ApprovalPlan gains: readonly unmarkedFindings: number;
-// The project state gains: readonly profile?: Profile;
+// The project state gains no field of its own: Project gains the optional `profile`.
 
 // engine/core/session/changes.ts, the new records
-// runStarted, pageSearched, runEnded, findingsOpened, findingChanged,
-// findingsResolved, findingsApplying, findingsApplied, findingsClosed,
-// noticeSet, noticeDismissed, profileSet
-// findingsApplied: { document; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }
+// runStarted { document, run, pages }
+// pageSearched { document, page, hits, errors }
+// runEnded { document, record: RunRecord }
+// findingsOpened { document, run, hits, pages, ended, notSearched, changes, findings }
+//   (from a run, or from the stored files; pages: R3, ended: W2, findings: E1)
+// findingChanged { document, keys, change }        keys: the finding's and those joined with it (R3)
+// findingsResolved { document, findings }
+// findingsApplying { document }
+// findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1
+// findingsNotApplied { document }                  R1: a confirm that ends with nothing marked
+// findingsClosed { document }
+// noticeSet { document, notice }, noticeDismissed { document }
+// profileSet { profile }
+// filing                                           R2: the findings files are being written
 
 // engine/core/session/slices/history.ts
 // A step keeps its snapshot as today. Beside `past` and `future` run two
-// lists of tags, moved between them as the snapshots are:
+// lists of tags, `pastTags` and `futureTags`, moved between them as the snapshots are:
 type StepTag = { kind: "edit" } | { kind: "findings"; values: number; marks: number };
-// `isUndoable` returns { document, tag } where it returns a document today.
+// `isUndoable` returns { document, tag } where it returned a document.
 ```
 
 A published finding carries positions, not boxes. The app works out the boxes
@@ -865,7 +1007,10 @@ cannot start from `open`: the gate refuses it.
     during a run loses them and the user runs again.
 *   A run **ends early** when the user stops it or the worker fails. It keeps
     the hits of the pages that answered and lists the pages that were not
-    searched (decision D17).
+    searched (decision D17). The state says how the run ended (`ended`), so
+    the panel can tell "Stopped." from "ended early" (slice W2). A run that
+    failed before any page answered opens nothing and leaves the `run-failed`
+    notice, whose line is the sentence for its code.
 *   `open`: hand marking is off for this document (brief S31). The user
     unticks, picks candidates and moves edges. Each change is stored.
 *   A run with nothing to offer, because it found nothing or marks and
@@ -888,11 +1033,23 @@ confirm:
 3.  It builds one mark for each place of each ticked finding.
 4.  One `findingsApplied` record adds the marks and the rejected values. It
     also takes the place of any lost mark with the same letters on the same
-    page, as a hand mark does today (`markedAgain` in
-    `engine/core/session/facade.ts`). Without that, removing the lost mark
-    later would remove the new mark with it.
+    page, as a hand mark does today (`markedAgain`, which slice R1 moved
+    unchanged to `engine/model/marks.ts`). Without that, removing the lost
+    mark later would remove the new mark with it. The record also carries the
+    number of ticked values, for the undo step's tag: once edges exist, one
+    finding can make marks of two keys, so the number cannot be read from the
+    marks.
 5.  The project is saved. Only when the save has succeeded are the stored
-    files of the findings review deleted. The marks panel returns.
+    files of the findings review deleted. The marks panel returns, and focus
+    moves to its heading.
+
+Every way a confirm can end without marks ends `marking` with the record
+`findingsNotApplied`: stored texts missing (the update starts and the review
+stays open), an original that is gone, a review that ended while the texts
+were read, text that changed (`findings-dropped`), and a fault while the marks
+are built (`confirm-failed`, whose sentence the app shows beside the Run
+control). A confirm never rejects. `Session.close` waits for a confirm under
+way before its last save.
 
 If no finding is ticked, the record carries only rejected values. It is then
 not an edit: it makes no undo step and leaves the document's review state as
@@ -926,15 +1083,16 @@ bosons: any number can occupy the same place, and each stays a mark of its
 own.
 
 *   Two found values that overlap are two findings and two rows. In a
-    statement, `12-34-56 12345678` found as a sort code and account number,
-    and `12345678` found as an account number, are both listed and both
-    ticked. Confirming marks both. To remove less, the user unticks the wider
+    statement, the IBAN `FR43 3002 7176 2300 0042 0861 793` and the payment
+    card `2300 0042 0861 793` that its last groups make are both listed and
+    both ticked. Confirming marks both. To remove less, the user unticks one
     row.
 *   Each value therefore has marks under its own key, so each spreads to the
     project's other documents on its own.
-*   The writer must accept overlapping marks, also when each mark's type is
-    printed in its box. That is a fix to the writer made outside this phase
-    (Risks and Mitigations); slices R1 and R3 wait for it.
+*   The writer accepts overlapping marks, also when each mark's type is
+    printed in its box. That fix was made outside this phase, before slice R1
+    (pull request 45): a box prints no type where another box lies over the
+    letters its type would print. The writer's check is unchanged.
 
 **Edge editing.** The user moves a start or end handle at one place.
 `findings.setEdges` receives that page and the new character range. The engine
@@ -946,22 +1104,34 @@ trims punctuation at both ends, and a move over a closing bracket would be
 lost.
 
 *   At each place, the engine looks for a span that overlaps the hit and
-    whose normalised text equals the stored text. Where it finds one, the
-    mark covers that span. Where it does not, the mark covers the span as
-    found.
+    whose normalised text equals the stored text (`engine/model/edges.ts`).
+    Where it finds one, the mark covers that span. Where it does not, the
+    mark covers the span as found. The characters it searches are those of
+    the pages that hold hits, which the open findings review keeps for this.
+    When the value holds the stored text twice, the first match that
+    overlaps the place is taken (Open Questions).
 *   A shorter span is found at every place, since every place holds the whole
     value. A longer span is found only where the neighbouring characters
     match.
 *   So a finding lengthened where the wider text is present in 12 of its 15
     places makes 12 marks of the wider text and 3 of the value as found. The
-    panel says: "Wider in 12 of 15 places."
+    finding's row says: "Wider in 12 of 15 places."
 *   A value the user shortened is offered again, whole and ticked, by a later
     run, because no mark of the whole value exists. An SSN shortened to
     `123-45` so that its last four digits stay readable comes back as
     `123-45-6789`. It is the user's choice to untick it again or to let it be
     marked whole (author, 28 Nov 2026).
+*   A value the user lengthened is offered again by a later run at the
+    places where the wider text was marked, because a mark of another value
+    does not hide it (D11). Confirming it adds the value's own mark inside
+    the wider one, as with a hand mark around a value.
 *   If a shorter span makes a finding's key equal to another finding's key,
     the two become one (resolver, step 5).
+*   On the page, the selected finding has a start and an end handle at each
+    place (`app/EdgeHandles.tsx`), moved by the pointer or by the arrow keys
+    one letter or digit at a time. A handle cannot stop on a joiner (a space,
+    hyphen, dot, dash or minus sign), since a joiner between digits is no part
+    of the normalised text.
 
 A finding never splits in the panel, and it is accepted or rejected for all
 its places (brief S36).
@@ -1010,11 +1180,12 @@ an older build stored and six tests open, stays as it is and still reads.
 
 | File | Holds | Written |
 | --- | --- | --- |
-| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with hits |
-| `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When the run ends, with no changes yet; then on each change |
-| `<document id>.run.json` | The run record: the run's id, how it ended, the profile, each pack's id and version, the pages not searched, the number of hits per rule, the number of errors. No values | When each run ends, whatever its outcome, replacing the record before |
+| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked or rejected leaves only its run record (R2) |
+| `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When the run ends with something to offer, with no changes yet; then on each change. A run's start removes it |
+| `<document id>.run.json` | The run record: the run's id, how it ended, the profile, each pack's id and version, the pages not searched, the number of hits per rule, the number of errors. No values | When each run ends, whatever its outcome, also when the Session's closing stopped it, replacing the record before |
 
-Each has its own format name and starts at version 1. The hits and the state
+Each has its own format name, `redactorator-hits`, `redactorator-findings-state`
+and `redactorator-run`, and starts at version 1. The hits and the state
 are two files because they change at different rates: the hits can be
 thousands of entries and never change, and the state is small and changes
 with every untick.
@@ -1023,8 +1194,16 @@ The rules, in full:
 
 *   **A findings review is open** exactly when the hits file can be read and
     every hit's text still reads at its place. The stored hits are tested
-    with the same test that tells a lost mark (`engine/model/textAnchor.ts`)
-    when the Session begins and again at confirm.
+    with the same test that tells a lost mark (`engine/model/textAnchor.ts:readsAt`)
+    when the review opens and again at confirm. Every document's findings
+    files start being read as the Session begins; a document's review opens
+    as its marks are placed, with its files already read, so no command can
+    start a run on it first. A document that is prepared again opens its
+    review once it has been prepared. Its changes come only from an `open`
+    state file of the same run, and `ended` from the run record of the same
+    run. When the run record belongs to another run (after a crash, or a
+    record damaged by hand), `ended` is "finished" when every page was
+    searched and "stopped" otherwise.
 *   **If a hit's text no longer reads at its place**, which can happen when
     the document's original file was replaced and the document was prepared
     again, the findings review is dropped: both files are replaced by a state
@@ -1041,10 +1220,17 @@ The rules, in full:
 *   **A file this build cannot read is left alone**, whether it is damaged or
     written by a newer build, and the document has no findings review. It is
     overwritten by the next run.
-*   **Writes** to the state file go one after another through a queue, as
-    `effects/save.ts` saves the project. The existing saving indicator covers
-    the queue: it shows "saving" until the project and the queue are both
-    written. `Session.flush` and `Session.close` wait for both.
+*   **Writes** of the findings files go through the same queue that saves the
+    project (`effects/save.ts`). They are written in the saver's rounds,
+    after the project and only once the project landed. Each path's latest
+    content is kept, in the order it was last asked for, and a write that
+    fails waits, with those after it, for the next round. The record `filing`
+    turns the saving indicator to "saving", and "saved" comes only once the
+    project and the files are both written, so `Session.flush` and
+    `Session.close` wait for both. `engine/core/stored/findings.ts` only
+    reads; writes and deletes go through the queue, so they keep their order
+    with each other and come after the project save. `migrateToTag` writes its
+    `dropped` states directly.
 *   **Ending after Confirm**: the project is saved; only if that succeeds, the
     hits file is deleted, then the state file. After a crash before the
     deletes, the findings review reopens with its hits and its changes. The
@@ -1111,9 +1297,12 @@ pack to a run. One pack, `universal`, is in every run and is not a choice.
 *   **Order of the packs,** used only to break a tie between two identifiers
     with equal evidence for the same span: `universal`, `us`, `uk`, `in`,
     `ca`, `au`, `finance`, `legal`, `medical`.
-*   **Lists** are committed snapshots (bank codes, UPI handles, court
-    case-type codes). Each records its source, its date and the terms it was
-    published under. A list or a set of labels that is publicly readable is
+*   **Lists** are committed snapshots: Indian bank codes (1,511, from the
+    open-source razorpay/ifsc project, MIT, which takes them from RBI), UPI
+    handles (91, from NPCI), Indian vehicle state codes (43, from Presidio),
+    US EIN prefixes (83, from the IRS), top-level domains (1,435, from IANA)
+    and US court case types (70, from PACER). Each records its source, its
+    date and the terms it was published under. A list or a set of labels that is publicly readable is
     used even where its terms do not grant copying; the author settles
     licensing later, once the product has customers (28 Nov 2026). A list
     raises a hit to `checked`; a value missing from the list keeps its other
@@ -1122,16 +1311,34 @@ pack to a run. One pack, `universal`, is in every run and is not a choice.
     script. The worker uses the packs the `load` message names. Nothing is
     fetched because of a matched value, since that fetch would signal a
     finding.
-*   **The pack build** runs in `pnpm test:tools`. It checks every pattern for
-    slow shapes after the named pieces are expanded, and has a negative
+*   **The pack build** is `pnpm packs`, which `pnpm build`, `pnpm dev`,
+    `pnpm test` and `pnpm test:coverage` run first. It checks every pattern
+    for slow shapes after the named pieces are expanded, and has a negative
     control: a known slow pattern must fail. The checker is `scslre`, chosen
     in slice C0; a pattern it cannot parse fails the build.
 *   **Order of work.** The identifiers with a checksum first, then label
-    rules, then formats that differ by state or province. Of the 65
-    identifiers, 24 have a check digit or checksum, and this phase checks 23
-    of them (the wallet address is the exception). The other 41 have none:
-    most need a label, and a few have a distinctive format (email, URL, IP
-    address, MAC address) or a list (IFSC, UPI ID).
+    rules, then formats that differ by state or province. As built, 25 of the
+    65 identifiers are checked by a validator: the 23 the design planned, the
+    Indian voter ID (a Luhn check in python-stdnum, slice PI) and the crypto
+    wallet address, whose SegWit forms are checked by Bech32 and Bech32m
+    (slice PX). The other 40 have no check: most need a label, some have a
+    shape that is found by format alone (an email address, a URL, an IPv6
+    address, a National Insurance number, a PAN, an MBI and others), and some
+    are raised to `checked` by a list (an IFSC's bank code, a UPI ID's handle,
+    an EIN's prefix, a court case's type, an address's top-level domain).
+*   **Formats that look like other numbers need a label** (author, 28 Nov
+    2026, slice PX). An IPv4 address, and a MAC address of digits only with
+    hyphens, dots or nothing between its groups, can match digits and
+    separators only, which the compiler refuses as `format` alone (section 3).
+    The author kept the compiler as it is, so these need a label. The first
+    draft of this section listed IP and MAC addresses as distinctive formats.
+*   **Phone numbers** (author, 28 Nov 2026, option A of three). A number is
+    found next to a phone label, written with "+" and its country code, or
+    with its area code in brackets. A national number with neither, such as
+    "212-555-0147" or "0412 345 678", is not found: the universal pack runs on
+    every document, and most 10- and 11-digit numbers in a statement have
+    that shape. The options not chosen were grouped national forms with no
+    label (B), and any digit run of a national length (C).
 *   **Names.** An identifier's id and name live in the dataset schema's type
     list (decision D3). Its pack is in `engine/model/identifiers.ts`.
 
@@ -1146,10 +1353,11 @@ New refusals, added to `engine/core/session/gate.ts`. `busy-updating` and
 | A run is in progress on a document | Approving that document | `busy-detecting` |
 | A findings review is open on a document | On that document: `marks.add`, retype, remove and "Don't hide here"; `labelling.link`; undo and redo; `detection.run` | `findings-open` |
 | No findings review is open on a document | Every `findings` command on it but `dismissNotice` | `no-findings` |
+| Documents are being updated | `findings.dismissNotice`; the state's `can.dismiss` is then false, and the notice's Dismiss button is disabled (R2) | `busy-updating` |
 | A `findings` command names a finding, candidate or range that does not exist | That command | `unknown-finding` |
-| The project has no profile and the run names none | `detection.run` | `no-profile` |
+| The project has no profile and the run names none | `detection.run`. The run's effect refuses it, not the gate, because only the command sees its `profile`; `can.run` stays true, and the app answers by showing the chooser (C1) | `no-profile` |
 | The document's prepared files are not read yet, or documents are being prepared again | `detection.run` and every `findings` command | `busy-updating` |
-| The document could not be prepared, or its original is missing | `detection.run` | the document's existing error code |
+| The document could not be prepared, or its original is missing | `detection.run`. A missing original is found when the run reads the stored texts, and a store that cannot be read counts as one (E1) | the document's existing error code; `original-missing` |
 | An approval is being planned or its dialog is open | `detection.run`, `findings.confirm`, `findings.close`, `profile.set` | `busy-approving` |
 | Findings are being confirmed (the operation `marking`) | Everything another operation refuses today, and `findings.confirm`, `findings.close` | `busy-marking` |
 
@@ -1168,12 +1376,14 @@ run starts a new worker.
 | What goes wrong | What happens |
 | --- | --- |
 | A validator fails with an error on one value | That value counts as not having passed its check. The error is counted in the page's reply and in the run record. The run goes on |
-| The worker cannot be started | The run ends as failed with `detector-not-started`. No page was searched, so no panel opens. A line beside the Run control gives the sentence for the code |
+| The worker cannot be started, or fails before it ever answered | The run ends as failed with `detector-not-started`. No page was searched, so no panel opens. The `run-failed` notice's line beside the Run control gives the sentence for the code |
 | The packs cannot be loaded | The same, with `recognizer-failed` |
-| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13) |
+| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13). When it fails on the first page, no page answered, so it is shown as the two rows above: the sentence for the code. When some pages were searched and nothing is left to offer, the "ended early" line shows beside the Run control (W2) |
 | A page never answers | The page counter does not move. The app sets no limit (G5). Stop ends the worker, and the run ends early in the same way |
-| The stored text is missing when a run starts | The existing update that prepares the document again starts, and the run is refused with `busy-updating` |
-| The Session closes during a run | The run is stopped and its hits are lost, as on a reload. The worker is ended |
+| The stored text is missing when a run starts | The existing update that prepares the document again starts, and the run is refused with `busy-updating`. With the original gone too, it is refused with `original-missing` |
+| The Session closes during a run | The run is stopped and its hits are lost, as on a reload. Its run record is written, as "stopped". The worker is ended |
+| Building the marks at confirm meets a fault | Nothing is marked or deleted, `marking` ends (`findingsNotApplied`), and the confirm returns `confirm-failed`, whose sentence shows beside the Run control (R2) |
+| The save after a confirm fails | The marks are in the Session; nothing stored is deleted, and the existing "could not be saved" alert shows. The stored review keeps its ticks until a save succeeds (R2) |
 | A stored findings file cannot be read | It is left alone and the document has no findings review (section 5) |
 
 A run that ended as failed or early blocks nothing: the document can be
@@ -1186,7 +1396,8 @@ The table that maps each goal to its test is in the Verification Plan.
 *   **One generated PDF per pack,** with planted identifiers and planted
     near-misses, and a truth file. The generator is a Python script in
     `tests/oracle/`, beside the existing `make_fixtures.py`, whose PDF-writing
-    helpers it reuses. Its values are synthetic.
+    helpers it reuses. Its values are synthetic. The PDFs are not committed:
+    `pnpm packs` writes them into `fixtures/packs/`.
 *   **How the pack test matches** (G1, G2). The truth file lists each planted
     value with its text, its identifier id and its number of places, counted
     per key, and each near-miss with its text. The test sets the profile to
@@ -1200,31 +1411,45 @@ The table that maps each goal to its test is in the Verification Plan.
     no-break space.
 *   **Offset fixture.** A page with a character stored as two UTF-16 units
     and a ligature in front of an identifier; the outside checker judges the
-    download against the fixture's known value (G17).
+    download against the fixture's known value (G17). The PDF carries U+1D400,
+    but MuPDF's JavaScript binding reads each character with
+    `String.fromCharCode`, so the reader stores it as the one unit U+D400. The
+    ligature is read as `f` and `i` with split boxes. The card is found and
+    removed, so the fixture proves the ligature's case only (slice V1).
 *   **Shapes for the writer.** Marks that overlap, marks that touch, marks
     that cross a line end, and hundreds on a page, each judged by the outside
     checker, the overlapping ones also with each mark's type printed in its
-    box (G17, brief A12).
+    box (G17, brief A12). A card number broken by a line end is not found,
+    since "one separator" has no line end, so the mark across a line end
+    comes from a prepared hit (slice R1).
 *   **Detection worker fakes.** Every existing fake in `tests/e2e/fakes.ts`
     is a typed function turned into a script, and each test fails if its fake
     did nothing. The detection fakes are written the same way, through one new
     helper that serves a given function in place of
-    `assets/detectWorker-*.js`. Each spec passes its own function: one that
-    never answers a page, one that fails, one that answers with a prepared
-    list of hits. Nothing of them ships in the bundle.
+    `assets/detectWorker-*.js` (`fakeDetection(page, fake, ...args)`, whose
+    arguments are copied into the fake as JSON). Each spec passes its own
+    function: one that never answers a page, one that fails, one that answers
+    with a prepared list of hits. Nothing of them ships in the bundle.
 *   **G18 is judged** with a prepared list of hits that carry model evidence
     and edges inside words: they appear as rows with their level and reason;
     one is accepted; and the outside checker confirms the download lost
     exactly that range.
 *   **The reader-change test** needs no fake reader. With the project closed,
-    a helper copies the stored folder `.redactorator/pdf-3/` to
-    `.redactorator/pdf-2/` and removes `pdf-3/`. The build then finds the
+    a helper (`storeUnderOlderReader` in `tests/e2e/app.ts`) copies the stored
+    folder `.redactorator/pdf-3/` to `.redactorator/pdf-2/` and removes
+    `pdf-3/`. The build then finds the
     project under an older tag and copies it over, as after a real reader
     change.
 *   **The network test** is extended to the detection worker's script (G16).
-*   **Speed** (G4). A 100-page generated fixture with every pack loaded. The
-    browser tests run on the instrumented build, which is slower, so the
-    test's limit is the one slice C0 sets for that build.
+*   **Speed** (G4). A 100-page generated fixture with every pack loaded,
+    `fixtures/packs/speed-100.pdf`: every pack's planted lines spread evenly
+    among statement rows, 60 lines to a page. The browser tests run on the
+    instrumented build, which is slower, so the test's limit is the one slice
+    C0 sets for that build, 30 seconds. The test also fails if a planted value
+    is not offered, or a page was not searched.
+*   **Review cost** (G20). `tests/e2e/review-cost.spec.ts`, tagged `@report`,
+    which the default run leaves out and `pnpm report:review-cost` runs on the
+    production build. It has no pass mark.
 *   **Coverage.** Counts are read from workers alive when a test ends
     (`tests/e2e/coverage.ts`). The detection worker is kept after a run, so
     its counts are read. A worker ended by Stop leaves none; the code it ran
@@ -1241,7 +1466,7 @@ Alternatives Considered; each alternative's heading names its decision.
 | D1 | Where an open findings review is stored | In the reader folder, per document: the run's hits, and the user's changes | 27 Nov 2026; two files since the first design review |
 | D2 | How the new project fields are stored | Optional when read, with defaults from the parser. Version stays 3; no migration | 28 Nov 2026 |
 | D3 | How a mark carries the identifier's name | The identifiers join the type list in `dataset/ground-truth.schema.json` | 27 Nov 2026 |
-| D4 | The source format of a pack | YAML, compiled to committed JSON by a TypeScript tool | 27 Nov 2026 |
+| D4 | The source format of a pack | YAML, compiled to JSON by a TypeScript tool. The JSON is not committed; `pnpm packs` writes it before every build and test | 27 Nov 2026; the JSON uncommitted 28 Nov, in slice P0's review |
 | D5 | Who enforces a time limit | Withdrawn. There is no time limit; the user stops a run | 28 Nov 2026 |
 | D6 | What text a rule runs on | The page as written | 27 Nov 2026 |
 | D7 | Where a rejected value is kept | A `rejected` list on the document. Only the resolver reads it | 27 Nov 2026; narrowed 28 Nov |
@@ -1260,7 +1485,10 @@ Alternatives Considered; each alternative's heading names its decision.
 
 *   The schema stays the one source of type ids and names. `builtInMarkTypes`
     already reads it, so marks, the panel, the type picker and ground-truth
-    export all get the names with no second list.
+    export all get the names with no second list. Slice U1 split the schema's
+    type list in two, `$defs.generalType` (the 14) and `$defs.identifierType`
+    (the 59), with `$defs.entityType` taking either, so the schema itself says
+    which types are general.
 *   The 14 general types stay in the list, for marks made by hand. Six of
     them already are one identifier each and are used for findings as they
     are: `email`, `phone`, `date-of-birth`, `payment-card`, `ip-address` and
@@ -1292,7 +1520,9 @@ Alternatives Considered; each alternative's heading names its decision.
     the dataset schema, that its validator and list exist, and that its
     pattern is not a slow shape. It writes the index file that imports every
     compiled pack and list.
-*   `yaml` becomes a development dependency. It is not shipped.
+*   `yaml` and `scslre` become development dependencies, and PyYAML and
+    python-stdnum join `tests/oracle`. None is shipped. Building the app now
+    needs Python and `uv`, for the fixture generator.
 
 **What follows from D6**
 
@@ -1320,6 +1550,14 @@ Alternatives Considered; each alternative's heading names its decision.
 *   This is a change to spreading from Phase 3. It does not touch the writer.
     It comes with a browser test in `tests/e2e/spreading.spec.ts` whose
     downloads the outside checker judges.
+*   As built (slice M1), a text mark of the same value skips a place only
+    when one of its pieces holds the whole place. One that covers part of the
+    place does not count, and the place gets its own mark. The rule is in
+    `placeMark`, so documents being added follow it too.
+*   It covers text only. A drawn box over a part of an image is still skipped
+    wherever any box covers it (`coveredBox`), so the same un-hiding can
+    happen for parts of images; the approval dialog says so before the user
+    agrees. Whether D14 applies to boxes is an open question.
 *   A document that got a wider mark before this change, and into which the
     value was never spread, can still show the old behaviour when it is
     approved. That concerns projects made before this phase only, and is
@@ -2023,10 +2261,14 @@ accepted. A missed value is the worst error, so those come first.
 | A rule misses a way of writing an identifier | Every fixture plants each number written in seven ways; the pack test fails on a miss (G1). Rules and keys share one set of separators |
 | An identifier broken across a line end is not found | Measured in slice C0: 21% of the identifiers in a narrow statement column, and every value written one character to a box. Accepted for this phase by the author; reading layout is a research area for later |
 | A value whose label sits in another block is missed: a table drawn column by column, or a column header | Measured in slice C0: no label was found for any value of such a table. Accepted for this phase by the author (Non-Goals) |
+| A bank account number written in groups, such as "1234 5678", is not found by the UK, Australian and Indian packs | No source read shows a grouped form, and allowing separators would join the account number to the next number on its line (slices PK, PA, PI). Accepted in each slice |
 | The user leaves a country or industry out of the profile, and its identifiers are not searched | A new project has no profile; the first run asks, and the chooser lists what each choice adds. A wrong choice still misses: accepted |
 | Found values stay in the file because the user closed the panel, approved with the panel open, or downloaded during a findings review | Close and the approval dialog state the number of found values that stay. The panel says that found values are removed only once confirmed. Accepted by the author |
 | A pattern runs for minutes on one page | The pack build fails on slow shapes, with a negative control. The run shows its page; Stop keeps the findings of earlier pages and says which pages were not searched. Those pages stay unsearched until the rule is fixed: accepted |
 | A check function fails with an error on a value that is in fact valid | The value is not offered. The error is counted in the run record, and a pack's browser test would catch a rule that fails on its own examples. Accepted |
+| A value is offered under the wrong name: an unlabelled IMEI, Aadhaar Virtual ID or ABHA number that passes the card's Luhn check is a payment card first by pack order (PX, PI); a 10-digit number that passes both checks near the UTR label "Reference" is a UTR first (PK) | The value is found and removed either way, and the other name is a candidate the user can pick. Accepted |
+| Extra findings: a stretch of a longer grouped number that passes Luhn is offered as a card (P0); a date after a licence or member label, as in `DL Exp: 2026-12-31`, is offered as that identifier (PU); and a label that does not name a value is still evidence for it, so in `Case No: 23-10051 2024` the year is offered as a court case number (seen in slice Z1's count) | Each costs one untick. Accepted by each slice, since a missed value is the worse error; the year is recorded and not changed in Z1, which changes no rule |
+| The reader stores a character outside the Basic Multilingual Plane as one wrong UTF-16 unit (slice V1) | No identifier holds such a character, and positions stay right, so this phase finds and removes its values. It may matter for names in a later phase; it is a fault of the reader, outside this phase |
 | The user unticks a value by mistake and confirms | It is not offered again in that document. The user marks it by hand. A view of rejected values is a future improvement |
 | Confirming marks a value the user had chosen "Don't hide here" for | It is the user's choice to reverse it (D15). Accepted by the author |
 | A later run offers, whole and ticked, a value the user had shortened; confirming without noticing removes what they kept | It is the user's choice to reverse it. Accepted by the author |
@@ -2042,12 +2284,15 @@ accepted. A missed value is the worst error, so those come first.
 | The type list grows from 14 names to 73 | The picker groups them and filters as the user types (slice U1). The benchmark work must accept the longer list |
 | The undo of a findings review is lost on reload, on approval, and when another document's approval spreads marks in | It is how every undo step works today. Stated in CUJ 6 |
 
-**A change this phase waits for.** Overlapping marks fail the writer's own
-check today when the user has chosen to print each mark's type in its box, and
-Preview and Download are then refused for that document. Nothing leaks, since
-the writer refuses. The fix is in how the writer draws and checks those
-labels. It is separate work with its own pull request, and it must be merged
-before slice R1, the first slice that makes overlapping marks.
+**A change this phase waited for.** Overlapping marks failed the writer's own
+check when the user had chosen to print each mark's type in its box, and
+Preview and Download were then refused for that document. Nothing leaked,
+since the writer refused. The fix, in how the writer draws the labels, was
+merged before slice R1, the first slice that makes overlapping marks (pull
+request 45): a box prints no type where another box lies over the letters its
+type would print. Every box is still drawn and everything under it removed,
+and the writer's check is unchanged. Its history is in
+`docs/designs/nested-marks-note.md`.
 
 ## Non-Functional Requirements
 
@@ -2076,7 +2321,8 @@ before slice R1, the first slice that makes overlapping marks.
     design): the author's live documents. This design differs from them on
     countries, bands, export blocking, pack delivery, user-written patterns
     and search and mark; the differences go to the author as proposed changes
-    and are not edited here.
+    and are not edited here. The list is in the appendix, "Changes proposed
+    to the live documents".
 
 The author's working files are not part of the repository and are not needed
 to read this document: the brainstorm's brief, the workbook the 65 identifiers
@@ -2140,6 +2386,250 @@ the review found and what the design now says.
 | The first slices could not pass the tests or the audit | The schema change moves to the picker's slice; a stated exemption covers code not yet used or reached by a browser test |
 | Several slices left out files they must edit, and the tools' build was not written down | The file lists and the build config are in the Detailed Implementation Plan |
 
+### Changes made while building
+
+Each slice's pull request recorded where the plan was wrong, and slice Z1
+brought the text above in line with them on 29 Nov 2026. Each row says what
+the code does that the design first said otherwise, and the pull request it
+came from. The slice tables in the Detailed Implementation Plan are kept as
+the plan they were.
+
+**The frame and the Session**
+
+| Change | Pull request |
+| --- | --- |
+| The writer prints no type in a box where another box lies over the letters its type would print, so overlapping marks pass its check with types printed; the check is unchanged | 45 |
+| `RunRecord.code` is `DetectionErrorCode`, in `engine/model/errors.ts`, since `engine/model` may not import `ErrorCode`; the detection client resolves with `Pick<RunRecord, "ended" \| "code" \| "packs">` | 47 |
+| The twelve records got their fields in C1 (section 3's block lists them); every new type is `readonly` | 47 |
+| `no-profile` is refused by the run's effect, not the gate, and `can.run` stays true on a project with no profile | 47 |
+| `detection.run` returns a promise that resolves once the run has started or been refused, because the stored texts are read first | 49 |
+| `findingsOpened` carries the resolved findings, so a review never opens empty | 49 |
+| The page-characters contract: entry i of a `page` message is the stored character i, `"\n"` where it has no box; the worker wraps the characters as a page text for `rangeText` | 49, 51 |
+| A missing original, or a store that cannot be read, is found when the run reads the texts, and refuses with `original-missing` | 49 |
+| The resolver takes rule order from the order of the hits, which come packs in pack order, then rules in written order | 49, 51 |
+| One detection client for the engine, not one per Session; `Session.close` stops it first | 51 |
+| No `engine/core/detect-client/errors.ts`; the client's codes are `DetectionErrorCode` | 51 |
+| `RegexEngine.scan(text, judge)`: after a rejected match the rule is tried again one character later, so a value a longer rejected match took in is found | 51 |
+| A worker error before its first answer is `detector-not-started`; a reply the client cannot read or does not wait for is `detector-failed` | 51 |
+| The five busy refusals got sentences and are shown, so a refused `profile.set` says why; a file dropped while files are added is listed as not added | 52 |
+| Approve and Preview are separate in the top bar: Preview is not refused during a run | 53 |
+| The page counter sits in a polite live region | 53 |
+| The reader stores a character outside the Basic Multilingual Plane as one wrong unit, so `auto-offset.pdf` proves the ligature's case only | 53 |
+| A card number across a line end is not found; the mark across a line end comes from a prepared hit | 53, 57 |
+| The state says how a run ended (`ended` on `findings` and on the `nothing-found` notice); `run-failed` is set only when no page answered; a failed run with pages searched and nothing to offer shows the "ended early" line beside Run | 55 |
+| `fakeDetection` takes arguments, copied into the fake as JSON | 55 |
+| `findingsApplied` carries `values`; the new record `findingsNotApplied` ends `marking` with nothing changed, on every way a confirm can fail | 57 |
+| `markedAgain` moved unchanged to `engine/model/marks.ts`; the stored-text read is shared as `readings.ts:storedTexts` | 57 |
+| A confirm with nothing ticked is not an edit (`EditKind` `"note"`) | 57 |
+| `Session.close` waits for a confirm under way | 57 |
+| A confirm never rejects; a fault while the marks are built returns `confirm-failed`, with its sentence | 61 |
+| The stored formats are named `redactorator-hits`, `redactorator-findings-state` and `redactorator-run` | 61 |
+| The hits file is written only when a run has something to offer; every run writes its run record, also when the Session's closing stopped it; a run's start removes the state file | 61 |
+| One save queue for the project and the findings files, which are written after the project landed; the record `filing`; `stored/findings.ts` only reads | 61 |
+| The stored notice lives in `slices/detection.ts`, and `noticeDismissed` is handled there; the state gains `can.dismiss` | 61 |
+| The `run-failed` notice is set in `effects/findings.ts:ended`, where every run's record is written | 61 |
+| A stored review opens as the document's marks are placed, or once a document prepared again is prepared (a `prepared` hook in `effects/reprepare.ts`) | 61 |
+| `ended`, when the run record belongs to another run, is "finished" if every page was searched and "stopped" otherwise | 61 |
+| Focus moves to the marks panel's heading after Confirm, Close and Dismiss | 61 |
+| The resolver needs the characters of the pages that hold hits, to find a moved edge; `findingsOpened` carries them and `setEdges` reads the range from them | 64 |
+| `Finding` gains `spans` and `joined`; `findingChanged` carries every joined key; a confirm rejects every key of an unticked joined finding | 64 |
+| The published review gains `run`; `workerChars` moved to `effects/readings.ts` | 64 |
+| The "Wider in" line is in the row; the edge handles are `app/EdgeHandles.tsx`, rendered by `PageList` | 64 |
+| A later run offers a lengthened value again at the places where the wider text was marked | 64 |
+| A label names a value only when no value of its identifier lies between them, and the nearest naming label decides the default, before stronger evidence; `yieldsTo` decides only an exact tie of the very same label and no longer drops a hit | 66 |
+| Labels match curly apostrophes (U+2019, U+2018, U+02BC) as the straight one; accents are not folded (owner) | 66 |
+
+**The packs and their build**
+
+| Change | Pull request |
+| --- | --- |
+| Spreading skips a place only where a text mark of the same value holds the whole place; boxes over images are unchanged | 48 |
+| The schema's type list is split into `generalType` and `identifierType` | 50 |
+| The compiled packs and the pack fixtures are not committed; `pnpm packs` writes them before every build and test, so building needs Python and `uv`; the `--check` modes are gone (owner) | 56 |
+| The Indian bank codes come from razorpay/ifsc (MIT), not RBI's files, which a script could not read | 56 |
+| The pack version hashes `JSON.stringify({ rules, lists })`, so a list change changes it | 56 |
+| `Evidence` is a union: a label, a list and a companion carry the rule's own words, so the reasons name them | 56 |
+| A list is looked up by a pattern group; a companion must be in the same pack; examples gain `line` and `asWritten`, rules gain `stdnum` | 56 |
+| The parsed rule's type stays in `engine/detect/recognizer.ts` | 56 |
+| "One separator" is the joiner class less the line end | 56 |
+| Labels are compared after `keyOf`, on word boundaries | 56 |
+| `errors` counts values, not checks | 56 |
+| The card rule offers a Luhn-valid stretch of a longer grouped number, since it cannot be told from a card after a year | 56 |
+| A standing audit exemption: `complexity-crap` warns only for `tools/**` (owner) | 56 |
+| The `tools` zone may import `model` and `detect` only; the command-line detector left the phase | 54, 56 |
+| The Indian bank account rests on RBI's 2013 committee report (9 to 18 digits) | 56, 60 |
+| The UK pack has five validators (`vatDepartment` for the GD and HA forms); the UTR is two rules, 10 and 13 digits; a UTR's K and a VAT number's GB or XI are left out of the value | 58 |
+| UK account numbers take 6 to 10 digits; the UK driving licence takes 16 and 18 characters; all three UK passport forms are found, each with a label | 58 |
+| Kept as built, after the owner was asked: the bare label "Reference" for the UTR | 58 |
+| The DEA number has a validator (Oracle's Siebel ePharma guide, Wikipedia) | 59 |
+| The ITIN follows the IRS (fourth and fifth digits 50 to 65 too), so it names no `stdnum` module | 59 |
+| Labels that work round the curly apostrophe ("License", "Insured", "Licence", "Photo Identity Card", unaccented French labels) | 59, 60, 62, 63 |
+| The Indian voter ID has a validator (`epic`); the vehicle registration is five rules; the UPI handle list holds 91 handles | 60 |
+| The Australian passport is two rules, Purview's letters by format and other letters by label; the BSB is its own rule and the account's companion; the ABN validator follows the issuer for numbers starting 00 to 10 | 62 |
+| The Canadian bank account is three rules (transit, institution, account); a BN's value leaves out its program suffix, and CRA's 13 program identifiers stop the SIN and account rules; the passport takes both forms | 63 |
+| Kept as built, after the owner was asked: the Canadian 3-digit institution number, found next to its label | 63 |
+| The phone rule is option A: a label, a "+country code" form, or a bracketed area code (owner) | 65 |
+| IPv4 and MAC addresses of digits only need a label; the compiler is unchanged (owner) | 65 |
+| The IBAN rule writes each country's length; a labelled IMEI is named IMEI before the card whose Luhn check it passes; the crypto wallet's SegWit forms are checked by Bech32 and Bech32m | 65, 66 |
+| The packs hold 92 rules for the 65 identifiers; 25 identifiers are checked, by 26 validators | 58 to 65 |
+| A row for the UK driving licence's check characters in "Rules left out" | Z1 |
+| The speed file is the packs' planted lines among statement rows; the report's script sets `REPORT=1` and runs `pnpm packs` first | Z1 |
+
+### Changes proposed to the live documents
+
+`docs/Implementation-Plan.md` and `docs/HLD.md` are copies of the author's
+live documents and are not edited here. These are the changes Phase 4
+proposes to them, for the author to make there. Each says what the text says
+now, what it should say, and why.
+
+**`docs/Implementation-Plan.md`**
+
+1.  **The phase table, row 4.**
+    *   Now: "Regex and validator packs for six countries, term lists, review
+        bands, approval-gated spread | Each rule type's recall is measured and
+        reported; the leak suite passes".
+    *   Should say: "Auto mode: rule packs for any country, five countries
+        (US, UK, India, Canada, Australia) and three industries (finance,
+        legal, medical), chosen by a project's profile; a findings panel where
+        every finding is ticked and the user unticks and confirms; confirmed
+        findings become marks, which spread on approval as any mark does |
+        Each pack's generated PDF gives every planted value and no near-miss;
+        a 100-page file is searched within 60 s; the cost of a findings
+        review is counted; the leak suite passes".
+    *   Why: India was added and New Zealand and Ireland dropped for the
+        first customers (brief S5; NZ and IE have no rules in the chosen
+        sources). Bands were replaced by one ticked list (brief S7). Term
+        lists went with search and mark to a later piece. Recall on the
+        synthetic set is the benchmark work's, reported per dataset and
+        pooled.
+2.  **The Phase 4 paragraph.**
+    *   Now: six countries with custom patterns and term lists; findings in
+        bands (auto, needs review) that the user approves or rejects one by
+        one; an approved finding spreads and a pending one stays; custom
+        patterns stopped by a time limit; packs scored on the synthetic set;
+        done when each rule type's recall is measured.
+    *   Should say: Auto mode as built. A run searches one document in a
+        detection worker with the packs of the project's profile (or of one
+        run's). Findings are offered all ticked, strongest evidence first;
+        the user unticks, picks another identifier or moves an edge, and
+        confirms all of them together, after a dialog; the unticked ones are
+        not offered again in that document. A finding changes nothing until
+        it is confirmed. There are no custom patterns, no term lists, no
+        bands and no time limits: the pack build refuses slow patterns, and
+        the user stops a run. Packs are compiled from YAML at build time and
+        not committed. Tests: one generated PDF per pack, judged by a browser
+        test; the outside checker on the downloads; a speed test; a count of
+        review actions. Done when those pass and the count is reported.
+    *   Why: the decisions of `docs/designs/composable-engine.md` (a finding
+        is a proposal) and of this design (D5, D9, D11, D12; brief S1, S4,
+        S7, S14).
+3.  **Requirement coverage, row 4.**
+    *   Now: "REV-5 never-hide list; REV-9 export blocked while findings need
+        review; REV-10 search and mark; REV-11 keyboard review; threshold and
+        strictness settings | 4".
+    *   Should say: REV-9 is not built: Preview and Download are not refused
+        during a findings review, and the panel says found values are removed
+        only once confirmed (the author, 27 Nov 2026). REV-10 search and mark
+        moves to a later phase. REV-11: the panel works from the keyboard
+        (WCAG 2.2 AA), with no shortcuts of its own; shortcuts move to a later
+        phase. Threshold and strictness settings are dropped (brief S7).
+        REV-5 is not built: an unticked value becomes a rejected value of its
+        document, which only stops Auto mode offering it there, and joins no
+        never-hide list (D7, alternatives 20 and 21).
+    *   Why: each is a non-goal or a decision of this design.
+4.  **Feedback checkpoints, "First dataset scores | Phase 4 | Where rules miss,
+    by type and country".**
+    *   Should say: the benchmark work, after Phase 4, with each dataset
+        reported separately and a pooled number.
+    *   Why: the benchmark and the synthetic dataset are separate work (brief
+        S4), and the author wants per-dataset numbers.
+5.  **Decisions each phase waits for, "Recall goals per entity type | Phase
+    4".**
+    *   Should say: needed before the benchmark work, not Phase 4.
+    *   Why: as item 4.
+6.  **Risks, "Synthetic data names the US as the only launch-country locale
+    ... our generator fills the five other countries; real documents are
+    spread across all six".**
+    *   Should say: the five countries are the US, the UK, India, Canada and
+        Australia.
+    *   Why: as item 1.
+
+**`docs/HLD.md`**
+
+1.  **The contracts table, the Detector and Resolver rows.**
+    *   Now: a detector returns "`Finding[]`: span, type, score, detector
+        id"; the resolver returns "`Decision[]`: entity, action, confidence
+        band" and applies thresholds.
+    *   Should say: a recognizer returns hits (a page, a character range, the
+        text there, an identifier, a list of evidence, the rule and the
+        recognizer); the resolver turns one run's hits, the document's marks,
+        its rejected values and the user's changes into findings, each with
+        its places and candidates. No band, no threshold, no score scale
+        shared across recognizers; a model's score is mapped into the three
+        evidence levels by its recognizer.
+    *   Why: sections 3 and 4 of this design, brief S7 and S38.
+2.  **Detection stack, item 3, "Rule packs ... grouped by country or
+    theme".**
+    *   Should say: grouped into one pack every run uses, one per country and
+        one per industry; a project's profile chooses the countries and
+        industries, with no default.
+    *   Why: D9.
+3.  **"How the sets become one".**
+    *   "Converters, not copies": should say the rules are written by hand
+        from public sources (issuers, standards, Presidio, python-stdnum,
+        Purview and others), each recording its source and licence; there is
+        no converter. Why: brief A11; about two dozen validators are few
+        enough to write.
+    *   "Validator beats pattern ... Rules with no validator must have
+        context words nearby": should say each rule states the least evidence
+        it needs; a label that names the value comes before a passed check;
+        a rule may need its format only when the shape is distinctive, and the
+        compiler refuses that for a value of digits and separators only. Why:
+        section 3 (owner, 28 Nov 2026, "label first").
+    *   "User patterns are sandboxed ... time limit": should say there are no
+        user patterns and no time limits in Phase 4; user patterns get their
+        own design later. Why: D5 and the Non-Goals.
+    *   "compiled to JSON at build time": add that the JSON is not committed
+        and the packs are part of the detection worker's script. Why: D4.
+4.  **The example pack.**
+    *   Now: fields `type`, `context`, `confidence`, `validator:
+        stdnum.in_.pan`.
+    *   Should say: the format of section 2 of this design and
+        `tools/packs/README.md`: `identifier`, `labels`, `labelSide`,
+        `distance`, `needs`, a validator named in `engine/detect/validators/`,
+        `list`, `companion`, `yieldsTo`, `source`, `licence`, `verified`,
+        `examples` and `nearMisses`. The PAN has no validator: its check
+        letter's method is not published.
+    *   Why: slice P0 fixed the format.
+5.  **Working sets, steps 1 and 2, and the limit "Only approved entities
+    spread across documents ... It is redacted there by default ... only
+    values that are validated or found by two detectors spread to repeats".**
+    *   Should say: detection runs only when the user starts a run, never on
+        import. A finding changes nothing until the user confirms it; it is
+        not redacted by default. A confirmed finding becomes a mark at every
+        place of its value in its document, and spreads on approval as any
+        mark does.
+    *   Why: `docs/designs/composable-engine.md`; this design's D8 and
+        CUJ 12 (no run starts by itself).
+6.  **Launch scope, "country packs for the US, UK, Canada, Australia, New
+    Zealand and Ireland in the MVP. India comes later."**
+    *   Should say: the US, the UK, India, Canada and Australia, and the
+        finance, legal and medical industries; New Zealand and Ireland later.
+    *   Why: brief S5.
+7.  **The stored layout, `settings.json` "(thresholds, bands, term lists,
+    custom patterns, appearance)", and the `occurrence` record "detectors,
+    score, band, status".**
+    *   Should say: Phase 4 stores a project's profile and each document's
+        rejected values in `project.json`, and an open findings review in the
+        reader folder (the hits, the state and the run record). There are no
+        thresholds, bands or custom patterns; a confirmed finding is an
+        ordinary mark.
+    *   Why: section 5 of this design, D1, D2 and D16.
+8.  **"Image pages default to the review band"** (the OCR limits).
+    *   Should say: Phase 4 has no bands, so the phase that adds OCR needs
+        its own way to flag an uncertain page.
+    *   Why: brief S7.
+
 ### Future Improvements
 
 *   **The engine from the command line** (author, 28 Nov 2026). One command
@@ -2166,7 +2656,8 @@ the review found and what the design now says.
 *   **A view of a document's rejected values,** so the user can reverse one.
 *   **A screen for the run record.**
 *   **Keeping a value in single places of a document.**
-*   **The UK modulus check** and **the checksum inside a wallet address.**
+*   **The UK modulus check** and **the Base58Check and EIP-55 checks of a
+    wallet address.**
 *   **A second regular-expression engine,** if a measurement shows it is
     needed.
 *   **A migration and a version step for the project file,** before anyone
@@ -2288,6 +2779,11 @@ browser test reaches, on purpose. So:
 *   The pack compiler's entry is different: nothing imports it, ever,
     because it is run from the command line. P0 lists it under
     `supportEntry`, to stay.
+*   One exemption stays, by the author's choice of 28 Nov 2026 in slice P0:
+    `complexity-crap` is a warning for `tools/**`. The tools run under Node in
+    `pnpm test:tools`, and the coverage file the audit reads counts browser
+    tests only, so their CRAP scores rest on fallow's estimate for untested
+    code. Their cyclomatic and cognitive limits still hold.
 *   Slice C0 found these keys by running the audit on stub files (C0's
     results, item 6).
 
@@ -2299,13 +2795,14 @@ browser test reaches, on purpose. So:
 *   **Phone numbers** are written as rules per country inside the `universal`
     pack, without a phone-number library.
 *   **One run at a time in a project.**
-*   **The format names** of the stored files: `redactorator-findings-hits`,
-    `redactorator-findings-state` and `redactorator-run-record`, each at
-    version 1.
+*   **The format names** of the stored files: `redactorator-hits`,
+    `redactorator-findings-state` and `redactorator-run`, each at version 1.
+    This plan first named the first and the third `redactorator-findings-hits`
+    and `redactorator-run-record`; slice R2 built the shorter names.
 *   **A run's id** is a UUID made when the run starts.
 *   **The page counter** is part of the Run control's own text and does not
     have the status role, so the tests that expect one status element keep
-    working.
+    working. It sits in a polite live region.
 *   **Pack order** for ties: `universal`, `us`, `uk`, `in`, `ca`, `au`,
     `finance`, `legal`, `medical`, then the order of rules in the pack's
     source.
@@ -2394,6 +2891,13 @@ ISIN, CUSIP, IMEI. If slice C0 confirms that the ABHA number has a check
 digit, slice PI adds its validator. `validators/medical.ts` stays empty in
 this phase.
 
+As built, 25 identifiers are checked, by 26 validators: the 23 above; the
+Indian voter ID (`epic`, a Luhn check over its seven digits, slice PI); and
+the crypto wallet address, whose SegWit forms `bech32` checks (Bech32 and
+Bech32m, slice PX). The UK VAT number has two validators, `vatNumber` and
+`vatDepartment` (the GD and HA forms, slice PK). The ABHA number has none, as
+C0 found no check digit, and `validators/medical.ts` is empty.
+
 #### The source format of a rule
 
 Slice P0 builds the compiler for this format. The rule's fields in the
@@ -2427,20 +2931,29 @@ the forms an example and a near-miss can take, and what each check's failure
 means. P0 changed two things: a list is looked up by a group of the pattern
 (`group`), not by a slice of the value, so that a handle after an `@` or a
 top-level domain can be looked up too; and a rule may name a python-stdnum
-module in `stdnum`, which only the fixture generator reads.
+module in `stdnum`, which only the fixture generator reads. An example or a
+near-miss may also be a mapping: `line` plants it in a line of its own words
+(`{label}`, `{value}`, `{companion}`), and `asWritten: true` plants it once,
+as written, for a value such as an IP address or a date whose dots and
+hyphens are not a grouping. A companion must be a rule of the same pack, so
+that the pack's own browser test can show it working.
 
 *   **Named pieces.** A pattern may use `{sep}` for one separator and `{sep?}`
     for one optional separator. The compiler expands both from the matcher's
     joiner class. No other piece exists in this phase.
 *   **How a label matches.** A label is compared with the page text after
-    both pass through `normalise`, so case and spacing do not matter. It must
-    lie on the stated side of the value, within `distance` characters of the
-    text view, and in the same block. There is no rule for "same row" or "same
+    both pass through `keyOf`, with the curly apostrophes read as the straight
+    one (section 3, the label), so case and spacing do not matter. It must lie
+    on word boundaries, on the stated side of the value, wholly within
+    `distance` characters of the text view, and in the same block; a block
+    ends at two line ends in a row. There is no rule for "same row" or "same
     column" in this phase (Non-Goals).
 *   **Examples** live in the YAML and are not written to the compiled JSON.
     The fixture generator reads the YAML.
 *   **The version** of a pack is the first 12 hex digits of the SHA-256 of
-    its compiled JSON, computed with `node:crypto`.
+    the UTF-8 bytes of `JSON.stringify({ rules, lists })` with no spaces,
+    where `lists` are the compiled lists its rules name, in the order first
+    named; computed with `node:crypto`.
 
 #### Wording
 
@@ -2474,6 +2987,25 @@ The exact text of what the user reads. `{n}`, `{m}`, `{a}`, `{b}` and
 
 The other new error codes are refusals the app never shows, and join that
 group in `engine/api/errors.ts`.
+
+**As built.** The slices kept the text above, with these differences and
+additions, each chosen by the slice that built it:
+
+| Where | Text as built | Slice |
+| --- | --- | --- |
+| Row reasons | `label`: "next to the label {label}", the label as the pack writes it. `list`: "is a known {list name}", such as "is a known Indian bank code". `companion`: "near a {companion's name}", such as "near a IFSC". Several reasons are joined with ", " | P0 |
+| Confirm button and dialogs | The count decides between "value" and "values", and the verb agrees: "Mark 1 value for removal", "1 unticked value stays in the file…". With nothing ticked, the confirm dialog's title is "Keep all {n} values in the file?". The unticked line is left out when every value is ticked | V1, R1 |
+| Dialog buttons | Confirm: "Cancel", "Confirm". Close: "Cancel", "Close". Undo: "Cancel", "Remove marks". Cancel takes focus | R1 |
+| Panel | Title "Found values"; places "1 place, page 1" and "3 places, pages 1 and 4", as the marks panel writes them; the splitter "Resize the found values panel" | V1 |
+| Run control | The ⋯ button "Run options"; the group "Auto mode" | V1 |
+| Chooser | The top bar's entry "What to look for"; above the groups, "Every run looks for {names}, whatever you choose."; buttons "Save" and "Cancel", or "Run Auto mode" when it is opened for a run | F1 |
+| Busy refusals, now shown | `busy-adding`: "Documents are being added. Try again once they are in the project." `busy-approving`: "A document is being approved. Try again once the approval is done." `busy-applying`: "A preview is being made. Try again once it is shown." `busy-marking`: "Found values are being marked. Try again once they are marked." `busy-updating`: "Documents are being updated for this version of Redactorator. Try again once they are updated." | F1 |
+| `confirm-failed` | "The found values could not be marked because of an error. Nothing was marked; try again." | R2 |
+| Dropped notice | The region "Found values dropped"; buttons "Run Auto mode" and "Dismiss" | R2 |
+| Identifier picker | A select named "Type of {value}"; the weaker candidates in a group "Other possible types ({n})" | R3 |
+| Edge handles | Sliders "Start of the found value, place {i} of {n}" and "End of the found value, place {i} of {n}"; for screen readers, "Left and Right arrows move this edge by one letter or digit." | R3 |
+| "Wider in {a} of {b} places." | In the finding's row, not under the panel | R3 |
+| Type picker | "Add “{name}” as a new type", with curly quotes | U1 |
 
 #### The tools' build
 
@@ -2512,7 +3044,7 @@ declares `crypto` and `TextDecoder` itself and would clash with Node's types.
 | `typecheck` | gains `tsc -p engine/detect-protocol && tsc -p engine/detect && tsc -p engine/detect/tsconfig.worker.json` | W1 |
 | `typecheck` | gains `tsc -p tools` | P0 |
 | `build`, `dev`, `test`, `test:coverage` | each start with `pnpm packs`; the compiled packs and the pack fixtures are not committed | P0 |
-| `report:review-cost` | `playwright test --grep @report` | Z1 |
+| `report:review-cost` | `pnpm packs && REPORT=1 playwright test --grep @report`. `playwright.config.ts` leaves out tests tagged `@report` unless `REPORT=1`, since a `grepInvert` in the config would also apply to `--grep`. `pnpm packs` comes first because the spec reads the truth files when it is collected | Z1 |
 
 The fixture generator fails when a positive example fails python-stdnum's
 check or a near-miss passes it. The generator's own tests run
@@ -2543,7 +3075,11 @@ Apple M3 Pro laptop in Chrome 158.0.8127.37, through Playwright.
     format; the Indian bank account number has none and is a label rule.
     22 of the 23 validators have a source for what they check: 21 check
     digits, and the UK driving licence's date fields. The DEA number's
-    check method has none. See item 7.
+    check method has none. See item 7. Later slices found the two missing
+    sources: slice P0 the Indian bank account's length (RBI's technical
+    committee, 2013: 9 to 18 digits), and slice PU the DEA number's check
+    method (Oracle's Siebel ePharma guide, and Wikipedia), so the DEA number
+    has its validator and all 65 identifiers have a format source.
 *   A line end is not made a separator. Identifiers broken across a line end
     are common in narrow table columns and in boxed form fields; the author
     has made reading them a research area for later. See item 4.
@@ -2554,6 +3090,7 @@ Apple M3 Pro laptop in Chrome 158.0.8127.37, through Playwright.
     existing file. The tool entries fit `supportEntry` better than `entry`.
     See item 6.
 *   The speed test's limit is 30 seconds. Approval needs no extra slice.
+    Slice Z1 measured the built app well under it ("Z1 results").
 
 ##### 1. Speed
 
@@ -2821,6 +3358,10 @@ stay:
 { "from": "tools", "allow": ["model", "detect-protocol", "detect", "core"] }
 ```
 
+As built, the `tools` rule allows `model` and `detect` only, which is all the
+pack compiler imports; `detect`'s own files import `detect-protocol`. The
+command-line detector that needed `core` left the phase (pull request 54).
+
 `supportEntry` is the key the schema gives for tooling that does not run in
 production; `entry` also works. This differs from the design's guess of
 `ignoreExports` and `entry`.
@@ -2983,6 +3524,12 @@ the rule finds it by format and label. The ABHA number has no check digit
 in any source, so PI adds no ABHA validator. The voter ID has a Luhn check
 in python-stdnum, which PI may add.
 
+Since then: slice PU found the DEA number's check method in Oracle's Siebel
+ePharma Handheld Guide and on Wikipedia (the first, third and fifth digits
+plus twice the second, fourth and sixth; the last digit of the sum is the
+check digit), and wrote the validator `deaNumber`. A third-party page counts,
+as this item says. Slice PI added the voter ID's validator, `epic`.
+
 ##### 8. Lists
 
 | List | Source | Licence or terms | How often it changes |
@@ -2990,6 +3537,15 @@ in python-stdnum, which PI may add.
 | UPI handles | NPCI's "UPI 3rd Party Applications" table: each app, its bank and its handles, for example `@apl` and `@yapl` for Amazon Pay; it can be downloaded. https://www.npci.org.in/product/upi/all-members. A tab on the same page lists banks' own apps, which was not read | NPCI's terms grant no licence to copy, and forbid caching and framing; the site says "All rights reserved" (https://www.npci.org.in/terms-and-condition) | Rows have go-live months up to June 2026, so several times a year |
 | Indian bank codes (the first four letters of an IFSC) | RBI, "List of NEFT enabled bank Branches (Bank-wise IFSC)", one Excel file per bank, "updated as on November 15, 2026". https://www.rbi.org.in/Scripts/bs_viewcontent.aspx?Id=2009 | RBI's copyright policy allows reproduction "accurately and without modification", with RBI acknowledged as the source (https://www.rbi.org.in/Scripts/Disclaimer.aspx) | Not stated; the date shows it is kept current |
 | Microsoft Purview keyword lists | The pages list keywords, for example six for Aadhaar (https://learn.microsoft.com/en-us/purview/sit-defn-india-unique-identification-number) | Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse). No public source repository with an open licence was found for these pages | not relevant |
+
+**As built.** The Indian bank codes do not come from RBI's files: RBI's
+server answered a script with a check for robots, which was not got round.
+`engine/detect/packs/lists/in-bank-codes.yaml` holds the 1,511 keys of
+`src/banknames.json` from the open-source razorpay/ifsc project (MIT), pinned
+to one commit, with its licence notice, and records RBI as the origin of the
+data and what RBI's terms say (slice P0). The UPI handle list holds 91
+handles: NPCI's site showed its error page before its bank-app and wallet
+tabs were read (slice PI).
 
 **Decisions.** By the author's decision (28 Nov 2026), all three may be used:
 "Anything that is publicly accessible but can't be copied just because of
@@ -3024,8 +3580,14 @@ written by its pack slice, which records the choice.
 | `phone` (a national number with no label and no bracketed area code) | By the author's decision of 28 Nov 2026 (option A of three): the universal pack runs on every document, and most 10- and 11-digit numbers in a statement have the shape of a national phone number. So "212-555-0147", "020 7946 0018", "98765 43210" and "0412 345 678" with no label are not found. A number with + and its country code, one with its area code in brackets, and any national number next to a phone label are found | A model that tells a phone number from other numbers by its context |
 | `iban` (countries outside SWIFT's registry) | The rule writes each country's length from SWIFT's registry, as python-stdnum's `iban.dat` gives it (89 countries), so a country added to the registry later is not found until the rule is updated | A new snapshot of the registry |
 | `ca-drivers-licence` (Yukon, Northwest Territories and Nunavut forms) | Microsoft Purview gives a form for each of the ten provinces and none for the three territories; no other source read states them. A territory's licence is found only where its form matches a province's | A source that states the territories' forms |
+| `uk-driving-licence` (its check characters only) | The DVLA does not publish how its licence number's check characters are made. The validator checks the fields that can be checked: the surname's five places, the month and the day, as Presidio's does. Row added in slice Z1 | A published method for the check characters |
 
 ### 3. Target files, by slice
+
+These tables are the plan each slice was built from, and they are kept as
+written. Where a slice built something else, its pull request says so, and
+the appendix's "Changes made while building" lists each departure; the rest of
+this document describes the code as built.
 
 #### C0. Spikes and checks
 
@@ -3483,8 +4045,87 @@ out".
 | `README.md`, `engine/README.md`, `app/README.md`, `engine/detect/README.md` | Modify | Auto mode in the product description; the final list of packs and of rules left out |
 | `docs/designs/auto-mode.md` | Modify | What was measured, which rules were left out and why, and the changes proposed to `docs/Implementation-Plan.md` and `docs/HLD.md` |
 
+As built, Z1 also changed: `tests/e2e/packs.spec.ts`, which reads only the
+nine packs' truth files, now that the generator writes a tenth;
+`tests/oracle/tests/test_make_pack_fixtures.py`, a case for the speed file;
+`tests/oracle/README.md`; the comments of the pack sources that described
+`yieldsTo` as dropping a hit; and `.fallowrc.json`, whose `ignoreExports`
+entry for `mod97` was stale once the IBAN and LEI validators used it.
+
 **Done when** `pnpm test` passes, the speed test is within its limit, and the
 author has `test-results/review-cost.json` and the list of proposed changes.
+
+#### Z1 results
+
+Measured on 29 Nov 2026 on one Apple M3 Pro laptop in Chrome 158.0.8127.37,
+through Playwright, as C0 measured.
+
+**Speed (G4).** `fixtures/packs/speed-100.pdf`: 100 pages of 60 lines,
+320,513 characters as pdfminer reads them, with all 1,682 planted lines of the
+nine packs spread among 4,318 statement rows. Every pack loaded. The time runs
+from the click on Run to the findings panel on screen: reading the stored
+texts, the worker's search of the 100 pages, the resolver and drawing the
+panel. Three runs each:
+
+| Build | Run, three times |
+| --- | --- |
+| Instrumented (`COVERAGE=1`), as `auto-speed.spec.ts` runs it | 3,968 ms, 4,013 ms, 4,002 ms |
+| Production, measured by hand with the same spec | 2,939 ms, 2,958 ms, 2,966 ms |
+
+The goal G4, 60 seconds on the production build, is met about 20 times over,
+and the test's limit, 30 seconds on the instrumented build, about 7 times.
+The recognizer changed after C0 measured (pull request 66 keeps every rule's
+hit on a span and orders candidates by the nearest label); the time stays far
+under the limit. Every planted value was offered and every page searched.
+
+**The cost of a findings review (G20).** `pnpm report:review-cost`, on the
+production build, on each pack's generated PDF with the profile set to the one
+choice that adds the pack (none for `universal`). The profile is chosen before
+Run and not counted, since it is chosen once for a project. One action is one
+click on a control: Run, each untick, the confirm button, the dialog's
+Confirm, and Approve (no approval dialog opened, since confirming had already
+marked every place). "Unticks needed" are the found values whose key is not a
+planted value's. "Hand marks" are the marks the same file needs without Auto
+mode: one per planted value, since approving a document marks its values'
+other places.
+
+| Pack | Actions, Run to approved | Found values | Unticks needed | Hand marks without Auto mode |
+| --- | --- | --- | --- | --- |
+| `universal` | 6 | 53 | 2 | 51 |
+| `us` | 8 | 39 | 4 | 35 |
+| `uk` | 6 | 57 | 2 | 55 |
+| `in` | 7 | 46 | 3 | 43 |
+| `ca` | 8 | 50 | 4 | 46 |
+| `au` | 11 | 64 | 7 | 57 |
+| `finance` | 6 | 26 | 2 | 24 |
+| `legal` | 13 | 52 | 8 | 44 |
+| `medical` | 5 | 19 | 1 | 18 |
+| **Pooled** | **70** | **406** | **33** | **373** |
+
+Every planted value was found, so found values less unticks equals hand marks
+in each row. The generated files plant values one to a line, so these counts
+say what the panel costs on a file that is mostly identifiers, not on a real
+statement.
+
+What the 33 unticks are, from the report's `unticked` lists:
+
+*   **25 are real values that the truth files do not list**: a value written
+    in an example's line beside the planted one, such as the SSN in
+    `SSN: 538-41-2296  EIN: 274190553`, or a value in a near-miss's line,
+    such as the whole court case number `7:1991-bk-00213` around the
+    near-miss `7:1991`, the phone number `+91 98765 43211` around the
+    near-miss `98765 43211`, or an email address planted as a UPI near-miss.
+    On a real file these would not be unticked, so the unticks a user needs
+    are fewer than the count.
+*   **7 are a stretch or a part of a planted value offered on its own**: the
+    payment card inside the IBAN `FR43 3002 7176 2300 0042 0861 793` (twice:
+    in `universal` and in `finance`), a TFN inside a grouped ABN and an ACN
+    inside a grouped licence number, the VAT number inside `GD888821420`, and
+    two court case numbers without the judge initials of their enhanced form.
+    Each is an extra finding, accepted by the slice that built its rule.
+*   **1 is a false finding**: in `Case No: 23-10051 2024` the year `2024` is
+    offered as a court case number, because the label is still evidence for
+    a value it does not name (Risks and Mitigations).
 
 ### Verification Plan
 
@@ -3494,17 +4135,22 @@ author has `test-results/review-cost.json` and the list of proposed changes.
     import `detect`.
 *   **Unit tests**: `vitest run`. New files, each with its reason in its
     slice: the text view, the regex engine, the pattern recognizer, the
-    resolver. Existing files extended: `formats/project.test.ts`,
+    resolver, and `engine/model/identifiers.test.ts` (U1: every identifier
+    is a schema type, and every identifier type has a pack). Existing files extended: `formats/project.test.ts`,
     `session/facade.test.ts`, `model/spread.test.ts`. Changed only to
     typecheck: `session/output.test.ts`.
-*   **Tools**: `pnpm test:tools`, extended as section 2 lists.
+*   **Tools**: `pnpm packs`, which every build and test runs first, compiles
+    the packs with all the compiler's checks and writes the pack fixtures;
+    `pnpm test:tools` runs the generator's own tests, as section 2 lists.
 *   **Browser tests**: `pnpm test:coverage` (Playwright against the
     instrumented build, on `127.0.0.1:4173`, one run at a time across
     worktrees). New specs: `profile`, `auto-run`, `auto-review`,
     `auto-failures`, `auto-stored`, `auto-edit`, `packs`, `bundle`,
-    `auto-speed`. Changed specs: `spreading`, `marking`, `folder`, `network`.
-    `review-cost` runs from its own script. The golden files are recorded
-    again in C1.
+    `auto-speed`, and `label-pairing` (pull request 66); and
+    `overlapping-marks` from the writer's fix (pull request 45). Changed
+    specs: `spreading`, `marking`, `folder`, `network`. `review-cost` runs
+    from its own script and is left out of the default run. The golden files
+    are recorded again in C1.
 *   **The outside checker**: the downloads in `spreading`, `auto-review` and
     `auto-edit` are judged by `tests/oracle`.
 *   **Audit**: `pnpm exec fallow audit` passes; between C1 and V1 with the
@@ -3513,8 +4159,8 @@ author has `test-results/review-cost.json` and the list of proposed changes.
 | Goal | Judged by |
 | --- | --- |
 | G1, G2, G3 | `packs`, and the pack compiler's checks |
-| G4 | `auto-speed`; C0's measurement on the production build |
-| G5 | `auto-run` (the page counter, Stop), `auto-failures` (a run that ends early keeps its findings), the slow-pattern check in `test:tools` |
+| G4 | `auto-speed`; Z1's measurement on the production build ("Z1 results") |
+| G5 | `auto-run` (the page counter, Stop), `auto-failures` (a run that ends early keeps its findings), the slow-pattern check in `pnpm packs` |
 | G7 | `profile` (no default, an empty profile), `auto-run` (the first run asks; "For this run only"), `packs` (a choice adds its pack) |
 | G8, G18 | `auto-review`, with the prepared list of hits |
 | G9, G11, G14, G15 | `auto-review` |
@@ -3522,7 +4168,7 @@ author has `test-results/review-cost.json` and the list of proposed changes.
 | G12 | `auto-stored` |
 | G13 | `auto-review` (a rejected value, a value already marked), `auto-stored` (a later run) |
 | G16 | `network`, `bundle` |
-| G17 | `auto-review` and `auto-edit`, through the outside checker |
+| G17 | `auto-review` and `auto-edit`, through the outside checker; `overlapping-marks` for the writer's labels |
 | G20 | `review-cost` |
 | G22 | `auto-review` (values that overlap are two findings and two marks; a value under a hand mark is offered) |
 | D14 | `spreading` |
