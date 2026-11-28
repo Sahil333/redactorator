@@ -81,8 +81,7 @@ async function select(page: Page, text: string, places: number): Promise<void> {
 /** Lengthens the account number at its first place over "No. " in front of it, from the keyboard. */
 async function lengthenAccount(page: Page): Promise<void> {
   await select(page, account, 3);
-  // Left from "7" passes the space, then takes ".", "o" and "N".
-  await page.keyboard.press("ArrowLeft");
+  // Left from "7" passes the space and the dot, which are joiners, and takes "o", then "N".
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await expect(handle(page, "Start", 1, 3)).toHaveAttribute("aria-valuetext", `No. ${account}`);
@@ -153,6 +152,12 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
 
   expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
   await expect(findingsPanel(page)).not.toContainText("Wider in");
+  // From the keyboard the end passes the dash between digits, and comes back.
+  await end.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(end).toHaveAttribute("aria-valuetext", "4471-2290-5");
+  await page.keyboard.press("ArrowLeft");
+  await expect(end).toHaveAttribute("aria-valuetext", "4471-2290");
   await confirmFindings(page, "Mark 1 value for removal?");
   await expect(marks(page)).toHaveText([/^4471-2290.* · 2 places/]);
 

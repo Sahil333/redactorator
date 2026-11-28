@@ -68,11 +68,14 @@ resolver.
   loads, `universal` always first), and `RunRecord`.
 - `identifiers.ts`: `identifierPacks`, each of the 65 identifier type ids and
   its pack.
-- `edges.ts`: a moved edge. `edgePage(chars)` reads a page's characters into
-  their normalised view once; `edgeText(page, start, end)` is the part of
-  that view the range makes, which is how a move is stored; `edgeSpan(page,
-  place, edge)` is the first span reading as it that overlaps the place;
-  `spanText` reads a span as a mark's text does.
+- `edges.ts`: a moved edge. `movedEdge(chars, places, page, start, end)` is
+  what a move stores: the normalised text of the range, trimmed of white
+  space, as the page's normalised view reads it; undefined for a range out
+  of the page, empty, off the finding, or with no letter or digit.
+  `edgePage(chars)` reads a page into that view once; `edgeSpan(page, place,
+  edge)` is the first span reading as the edge that overlaps the place;
+  `spanText` reads a span as a mark's text does; `pagesHolding` keeps the
+  characters of the pages that hold hits.
 - `resolver.ts`: `resolve({ hits, marks, rejected, changes, pages })`, the findings
   of one ended run, in the six steps of the design. A hit is left out where a
   text mark of its own key overlaps it, and when its key is rejected. Hits on

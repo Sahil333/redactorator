@@ -44,9 +44,10 @@ interface IdentifierPickerProps {
 /** The finding's identifier among its candidates: those as strong as the default first, then the weaker ones in a group of their own. */
 function IdentifierPicker({ id, finding, onChoose }: IdentifierPickerProps) {
   const level = finding.candidates[0]?.level;
-  const options = finding.candidates.map(({ identifier, level: own }, index) => ({ index, name: markTypeLabel(identifier), strong: own === level }));
-  const weaker = options.filter(({ strong }) => !strong);
-  const option = ({ index, name }: (typeof options)[number]) => (
+  const strong: { readonly index: number; readonly name: string }[] = [];
+  const weaker: typeof strong = [];
+  finding.candidates.forEach(({ identifier, level: own }, index) => (own === level ? strong : weaker).push({ index, name: markTypeLabel(identifier) }));
+  const option = ({ index, name }: (typeof strong)[number]) => (
     <option key={index} value={index}>
       {name}
     </option>
@@ -59,7 +60,7 @@ function IdentifierPicker({ id, finding, onChoose }: IdentifierPickerProps) {
       onChange={(event) => onChoose(Number(event.target.value))}
       className="max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted"
     >
-      {options.filter(({ strong }) => strong).map(option)}
+      {strong.map(option)}
       {weaker.length > 0 ? <optgroup label={`Other possible types (${weaker.length})`}>{weaker.map(option)}</optgroup> : null}
     </select>
   );

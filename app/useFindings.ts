@@ -66,7 +66,7 @@ function runningIn(detection: SessionState["detection"]): Findings["running"] {
 export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined): Findings {
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
-  const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly key: string; readonly count: number } | undefined>(undefined);
+  const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly run: string; readonly key: string; readonly count: number } | undefined>(undefined);
   const running = runningIn(detection);
 
   const here = active === undefined ? undefined : detection.get(active);
@@ -97,8 +97,8 @@ export function useFindings(session: Session, detection: SessionState["detection
   }
 
   const open = here?.findings;
-  // A finding that became one with another keeps being found by its own key.
-  const selectedKey = selection?.document === active ? selection?.key : undefined;
+  // A selection belongs to its findings review. A finding that became one with another keeps being found by its own key.
+  const selectedKey = selection?.document === active && selection?.run === open?.run ? selection?.key : undefined;
   const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key, joined }) => key === selectedKey || joined.includes(selectedKey));
   const review: OpenReview | undefined = open && {
     ...open,
@@ -110,7 +110,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     selected,
     selections: selection?.count ?? 0,
     select: (key) => {
-      if (active !== undefined) setSelection((was) => ({ document: active, key, count: (was?.count ?? 0) + 1 }));
+      if (active !== undefined) setSelection((was) => ({ document: active, run: open.run, key, count: (was?.count ?? 0) + 1 }));
     },
     choose: (key, candidate) => {
       if (active !== undefined) session.findings.choose(active, key, candidate);

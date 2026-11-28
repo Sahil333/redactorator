@@ -91,8 +91,11 @@ export interface SessionState {
 export interface DocumentDetection {
   /** While running: the page being searched, of `pages`. */
   readonly run: { readonly state: "idle" } | { readonly state: "running"; readonly page: number; readonly pages: number };
-  /** Present while a findings review is open; `ended`: how its run ended; `notSearched`: the pages a run that ended early did not reach. */
-  readonly findings?: { readonly findings: readonly Finding[]; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] };
+  /**
+   * Present while a findings review is open; `run`: its run's id; `ended`: how its run ended;
+   * `notSearched`: the pages a run that ended early did not reach.
+   */
+  readonly findings?: { readonly run: string; readonly findings: readonly Finding[]; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] };
   /** About the last run, when it opened no findings review: it had nothing to offer, it searched no page because of `code`, or its review was dropped. */
   readonly notice?:
     | { readonly kind: "nothing-found"; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] }

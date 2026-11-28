@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
+import { joinerClass } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
 import { boxStyle, pointOnPage } from "./pageGeometry";
 
@@ -17,10 +18,16 @@ interface EdgeHandlesProps {
   readonly onEdges: (span: FindingPlace) => void;
 }
 
-/** Whether the character at `offset` is drawn and is not a space, so a span can start or end on it. */
+const isJoiner = new RegExp(`^${joinerClass}$`);
+
+/**
+ * Whether a step of an edge can stop at the character at `offset`: it is drawn, and is no space
+ * nor joiner. A dash between two digits is no part of the value's normalised text, so an edge
+ * stopped on it would not move.
+ */
 const isLetter = (text: PageText, offset: number): boolean => {
   const char = text.chars[offset];
-  return char?.box !== undefined && char.c.trim() !== "";
+  return char?.box !== undefined && !isJoiner.test(char.c);
 };
 
 /** The nearest letter from `offset` in `step`'s direction, `offset` itself excluded. */
@@ -142,7 +149,10 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
   return (
     <>
       {spans.flatMap((marked, at) => {
-        if (marked.page !== page.index) return [];
+        const found = finding.places[at];
+        if (marked.page !== page.index || found === undefined) return [];
+        // Keyed by the place as found, so a join that adds places keeps each handle on its own.
+        const id = `${found.start}-${found.end}`;
         const span = draft?.at === at ? draft.span : marked;
         const boxes = rangeBoxes(text, span.start, span.end);
         const first = boxes[0];
@@ -152,14 +162,14 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
         const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges };
         return [
           ...boxes.map((box, index) => (
-            <div key={`${at}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />
+            <div key={`${id}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />
           )),
-          <Handle key={`${at}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
-          <Handle key={`${at}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
+          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
+          <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
         ];
       })}
       <p id={hintId} className="sr-only">
-        Left and Right arrows move this edge by one letter.
+        Left and Right arrows move this edge by one letter or digit.
       </p>
     </>
   );

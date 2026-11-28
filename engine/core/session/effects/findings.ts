@@ -6,9 +6,8 @@ import { findingMarks } from "../../../model/findingMarks";
 import type { DroppedReason, Finding, FindingChange, Hit } from "../../../model/findings";
 import { markedAgain } from "../../../model/marks";
 import type { DocumentId } from "../../../model/project";
-import { edgePage, edgeText } from "../../../model/edges";
-import { isPageIndex, type PageIndex } from "../../../model/geometry";
-import { keyOf } from "../../../model/match";
+import { movedEdge, pagesHolding } from "../../../model/edges";
+import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { readsAt } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -54,26 +53,7 @@ export interface FindingsReview {
 type Confirmed = Awaited<ReturnType<Session["findings"]["confirm"]>>;
 
 /** A page as the run searched it: its characters, as the detection worker read them. */
-interface SearchedPage {
-  readonly index: PageIndex;
-  readonly chars: readonly string[];
-}
-
-/** The characters of each page that holds a hit, where a moved edge is searched for. */
-const pagesHolding = (hits: readonly Hit[], pages: readonly SearchedPage[]): ReadonlyMap<PageIndex, readonly string[]> => {
-  const holding = new Set(hits.map(({ page }) => page));
-  return new Map(pages.flatMap(({ index, chars }) => (holding.has(index) ? [[index, chars] as const] : [])));
-};
-
-/** The range [start, end) of `chars` without the white space and line ends at either end. */
-function trimmed(chars: readonly string[], start: number, end: number): readonly [number, number] {
-  const blank = (at: number) => (chars[at] ?? "").trim() === "";
-  let from = start;
-  let to = end;
-  while (from < to && blank(from)) from++;
-  while (to > from && blank(to - 1)) to--;
-  return [from, to];
-}
+type SearchedPage = Parameters<typeof pagesHolding>[1][number];
 
 const done: Result<void> = { ok: true, value: undefined };
 const noFindings: Result<never> = { ok: false, error: { code: "no-findings" } };
@@ -232,12 +212,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     setEdges(document, key, page, start, end) {
       return changing(document, key, ({ finding, open }) => {
         const chars = open.pages.get(page);
-        if (chars === undefined || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > chars.length) return undefined;
-        const [from, to] = trimmed(chars, start, end);
-        const overlaps = finding.places.some((place) => place.page === page && place.start < to && from < place.end);
-        const edge = edgeText(edgePage(chars), from, to);
-        // An edge with no letter or digit in it would make a value with no key.
-        return overlaps && keyOf(edge) !== "" ? { edge } : undefined;
+        const edge = chars && movedEdge(chars, finding.places, page, start, end);
+        return edge === undefined ? undefined : { edge };
       });
     },
     confirm(document) {

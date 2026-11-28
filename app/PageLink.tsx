@@ -6,7 +6,6 @@ type PageLinkProps = {
   readonly page: PageIndex;
   /** A mark on the page to bring to the middle of the view, instead of the page's top. */
   readonly mark?: number;
-  /** Called as the link is followed. */
   readonly onFollow?: () => void;
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "onClick">;
 

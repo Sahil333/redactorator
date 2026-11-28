@@ -116,7 +116,7 @@ function spansOf({ hits, rejected }: ResolverInput, marked: Marked): Span[] {
   return [...spans.values()].sort((a, b) => byPlace(a.place, b.place));
 }
 
-/** A finding before the user's changes: its places in order, and its readings with the default first. */
+/** A finding before the user's changes: its places in order, and its readings by identifier. */
 interface Found {
   readonly key: string;
   readonly text: string;
