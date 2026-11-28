@@ -28,18 +28,64 @@ function placesText({ places }: Finding): string {
   return `${plural(places.length, "place")}, ${pagesList(pages)}`;
 }
 
-interface FindingRowProps {
+/** How many of the finding's places mark a span wider than the value as found there. */
+const widerPlaces = ({ places, spans }: Finding): number =>
+  spans.filter((span, at) => {
+    const place = places[at];
+    return place !== undefined && (span.start < place.start || span.end > place.end);
+  }).length;
+
+interface IdentifierPickerProps {
+  readonly id: string;
   readonly finding: Finding;
-  readonly onTicked: (ticked: boolean) => void;
+  readonly onChoose: (candidate: number) => void;
 }
 
-/** One found value: its tick, the exact text that would be removed, its identifier's name, its places and why it was found. */
-export function FindingRow({ finding, onTicked }: FindingRowProps) {
+/** The finding's identifier among its candidates: those as strong as the default first, then the weaker ones in a group of their own. */
+function IdentifierPicker({ id, finding, onChoose }: IdentifierPickerProps) {
+  const level = finding.candidates[0]?.level;
+  const options = finding.candidates.map(({ identifier, level: own }, index) => ({ index, name: markTypeLabel(identifier), strong: own === level }));
+  const weaker = options.filter(({ strong }) => !strong);
+  const option = ({ index, name }: (typeof options)[number]) => (
+    <option key={index} value={index}>
+      {name}
+    </option>
+  );
+  return (
+    <select
+      id={id}
+      aria-label={`Type of ${finding.text}`}
+      value={finding.chosen}
+      onChange={(event) => onChoose(Number(event.target.value))}
+      className="max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted"
+    >
+      {options.filter(({ strong }) => strong).map(option)}
+      {weaker.length > 0 ? <optgroup label={`Other possible types (${weaker.length})`}>{weaker.map(option)}</optgroup> : null}
+    </select>
+  );
+}
+
+interface FindingRowProps {
+  readonly finding: Finding;
+  /** Whether its edge handles are shown on the pages. */
+  readonly selected: boolean;
+  readonly onTicked: (ticked: boolean) => void;
+  /** Shows the finding's edge handles on the pages. */
+  readonly onSelect: () => void;
+  readonly onChoose: (candidate: number) => void;
+}
+
+/**
+ * One found value: its tick, the exact text that would be removed, its identifier's name or a
+ * picker among its candidates, its places, why it was found, and where its edges reach wider.
+ */
+export function FindingRow({ finding, selected, onTicked, onSelect, onChoose }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
   const identifier = finding.candidates[finding.chosen]?.identifier ?? "";
   const name = markTypeLabel(identifier);
   const [first] = finding.places;
+  const wider = widerPlaces(finding);
   return (
     // Tests read the value, its identifier and its places here, as the pack tests compare them with a truth file.
     <li data-text={finding.text} data-identifier={identifier} data-places={finding.places.length} className="flex items-start gap-2 border-b border-rule px-4 py-2">
@@ -56,14 +102,21 @@ export function FindingRow({ finding, onTicked }: FindingRowProps) {
             {finding.text}
           </span>
         ) : (
-          <PageLink id={textId} page={first.page} className="block min-h-6 truncate leading-6 hover:underline">
+          <PageLink
+            id={textId}
+            page={first.page}
+            onFollow={onSelect}
+            {...(selected && { "aria-current": "true" })}
+            className={`block min-h-6 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
+          >
             {finding.text}
           </PageLink>
         )}
         <p className="text-xs text-ink-muted">
-          <span id={nameId}>{name}</span> · {placesText(finding)}
+          {finding.candidates.length > 1 ? <IdentifierPicker id={nameId} finding={finding} onChoose={onChoose} /> : <span id={nameId}>{name}</span>} · {placesText(finding)}
         </p>
         <p className="text-xs text-ink-muted">{finding.reasons.map((reason) => reasonText(reason, name)).join(", ")}</p>
+        {wider > 0 ? <p className="text-xs text-ink-muted">{`Wider in ${wider} of ${finding.places.length} places.`}</p> : null}
       </div>
     </li>
   );

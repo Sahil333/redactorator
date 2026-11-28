@@ -3,7 +3,8 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
 import type { Profile } from "../engine/model/detection";
-import type { DroppedReason } from "../engine/model/findings";
+import type { DroppedReason, Finding } from "../engine/model/findings";
+import type { PageIndex } from "../engine/model/geometry";
 import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
 
@@ -12,6 +13,15 @@ export interface OpenReview extends NonNullable<DocumentDetection["findings"]> {
   readonly canConfirm: boolean;
   readonly canClose: boolean;
   readonly setTicked: (key: string, ticked: boolean) => void;
+  /** The finding whose edges the pages show handles for; undefined while none is selected. */
+  readonly selected: Finding | undefined;
+  /** Counts the selections, so each one puts focus on the selected finding's first handle. */
+  readonly selections: number;
+  readonly select: (key: string) => void;
+  /** Picks the finding's candidate at index `candidate`. */
+  readonly choose: (key: string, candidate: number) => void;
+  /** Moves the finding's edges to [start, end) of `page`, at one of its places there. */
+  readonly setEdges: (key: string, page: PageIndex, start: number, end: number) => void;
   /** Marks the ticked values and rejects the others; the panel has asked first. */
   readonly confirm: () => void;
   /** Ends the findings review, keeping nothing; the panel has asked first. */
@@ -56,6 +66,7 @@ function runningIn(detection: SessionState["detection"]): Findings["running"] {
 export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined): Findings {
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
+  const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly key: string; readonly count: number } | undefined>(undefined);
   const running = runningIn(detection);
 
   const here = active === undefined ? undefined : detection.get(active);
@@ -86,12 +97,26 @@ export function useFindings(session: Session, detection: SessionState["detection
   }
 
   const open = here?.findings;
+  // A finding that became one with another keeps being found by its own key.
+  const selectedKey = selection?.document === active ? selection?.key : undefined;
+  const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key, joined }) => key === selectedKey || joined.includes(selectedKey));
   const review: OpenReview | undefined = open && {
     ...open,
     canConfirm: here.can.confirm,
     canClose: here.can.close,
     setTicked: (key, ticked) => {
       if (active !== undefined) session.findings.setTicked(active, key, ticked);
+    },
+    selected,
+    selections: selection?.count ?? 0,
+    select: (key) => {
+      if (active !== undefined) setSelection((was) => ({ document: active, key, count: (was?.count ?? 0) + 1 }));
+    },
+    choose: (key, candidate) => {
+      if (active !== undefined) session.findings.choose(active, key, candidate);
+    },
+    setEdges: (key, page, start, end) => {
+      if (active !== undefined) session.findings.setEdges(active, key, page, start, end);
     },
     confirm: () => ending(session.findings.confirm),
     close: () => ending(session.findings.close),

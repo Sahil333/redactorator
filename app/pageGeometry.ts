@@ -1,7 +1,7 @@
 // Where a page is on screen: its frame's id, its scale, and screen points as points on the page.
 import { createContext } from "react";
 import type { PageModel } from "../engine/model/document";
-import type { PageIndex } from "../engine/model/geometry";
+import type { Box, PageIndex } from "../engine/model/geometry";
 
 // PDF points are 1/72 inch and CSS pixels 1/96 inch, so this shows a page at its printed size.
 export const CSS_PIXELS_PER_POINT = 96 / 72;
@@ -24,6 +24,14 @@ export function pointOnPage(page: PageModel, rect: DOMRect, x: number, y: number
   const scale = rect.width / page.width;
   return [clamp((x - rect.left) / scale, page.width), clamp((y - rect.top) / scale, page.height)];
 }
+
+// Boxes are placed as shares of the page, so they follow it at whatever scale it is shown.
+export const boxStyle = (page: PageModel, box: Box) => ({
+  left: `${(box.x0 / page.width) * 100}%`,
+  top: `${(box.y0 / page.height) * 100}%`,
+  width: `${((box.x1 - box.x0) / page.width) * 100}%`,
+  height: `${((box.y1 - box.y0) / page.height) * 100}%`,
+});
 
 /** Names the element that shows a mark's first box. */
 export const markElementId = (mark: number) => `mark-${mark}`;

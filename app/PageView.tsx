@@ -6,7 +6,7 @@ import { boxesOn, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import { rangeBoxes } from "../engine/model/pageText";
-import { CSS_PIXELS_PER_POINT, markElementId, pageFrameId, PageScale } from "./pageGeometry";
+import { boxStyle, CSS_PIXELS_PER_POINT, markElementId, pageFrameId, PageScale } from "./pageGeometry";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
@@ -17,8 +17,8 @@ interface PageViewProps {
   readonly page: PageModel;
   readonly image: ImageData | undefined;
   readonly marks: readonly Mark[];
-  /** The places of the open findings review's values on this page, and the page's text, to find their boxes in. */
-  readonly found: { readonly text: PageText | undefined; readonly places: readonly FindingPlace[] };
+  /** What the open findings review's values would remove on this page, and the page's text, to find their boxes in. */
+  readonly found: { readonly text: PageText | undefined; readonly spans: readonly FindingPlace[] };
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the marks panel. */
@@ -36,14 +36,6 @@ interface PageViewProps {
   readonly refused: readonly Box[];
   readonly children?: ReactNode;
 }
-
-// Boxes are placed as shares of the page, so they follow it at whatever scale it is shown.
-const boxStyle = (page: PageModel, box: Box) => ({
-  left: `${(box.x0 / page.width) * 100}%`,
-  top: `${(box.y0 / page.height) * 100}%`,
-  width: `${((box.x1 - box.x0) / page.width) * 100}%`,
-  height: `${((box.y1 - box.y0) / page.height) * 100}%`,
-});
 
 const tools: Record<Tool, { readonly label: string; readonly cursor: string; readonly hint: string }> = {
   text: {
@@ -142,11 +134,11 @@ function MarkLayer({ page, marks, pending, highlighted, selection, focusBox, ref
 }
 
 /** The found values on the page, drawn apart from the marks: they are removed only once confirmed. */
-function FindingLayer({ page, found: { text, places } }: { readonly page: PageModel; readonly found: PageViewProps["found"] }) {
-  if (text === undefined || places.length === 0) return null;
+function FindingLayer({ page, found: { text, spans } }: { readonly page: PageModel; readonly found: PageViewProps["found"] }) {
+  if (text === undefined || spans.length === 0) return null;
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      {places.flatMap(({ start, end }) =>
+      {spans.flatMap(({ start, end }) =>
         rangeBoxes(text, start, end).map((box, index) => (
           <div key={`${start}-${end}-${index}`} data-finding="" className="absolute rounded-[1px] outline-[1.5px] outline-mark outline-dashed" style={boxStyle(page, box)} />
         )),

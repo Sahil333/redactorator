@@ -67,7 +67,8 @@ The app has three screens:
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
   from the state for the open document and the project's run in progress, and
   wraps `detection.run` and `detection.stop`, and for the open findings review
-  `findings.setTicked`, `confirm` and `close`, and for a dropped findings
+  `findings.setTicked`, `choose`, `setEdges`, `confirm` and `close`, and the
+  selected finding whose edge handles the pages show, and for a dropped findings
   review's notice `findings.dismissNotice` (`DroppedNotice`). It keeps the
   sentence for a refused Run, Confirm or Close, and whether the chooser must
   ask for a profile first.
@@ -81,8 +82,11 @@ The app has three screens:
   result ("Mark 3 values for removal", or with nothing ticked "Keep all 3
   values in the file"). Each opens its dialog first; the state's
   `can.confirm` and `can.close` enable them.
-- `FindingRow` (FindingRow.tsx): one found value: its tick, its exact text,
-  its identifier's name, its places and why it was found. The row's
+- `FindingRow` (FindingRow.tsx): one found value: its tick, its exact text as
+  its first place's span reads, a link that selects it and shows its edge
+  handles, its identifier's name or, with more than one candidate, a picker
+  (those as strong as the default, then "Other possible types ({n})"), its
+  places, why it was found, and "Wider in {a} of {b} places." The row's
   `data-text`, `data-identifier` and `data-places` give tests the value, its
   identifier id and its number of places.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
@@ -139,6 +143,9 @@ The app has three screens:
 - `PageList`, `PAGE_LIST_PADDING`, `PageView`, `PageLink`, `Thumbnails`,
   `thumbnailsWidth`: the page list, one page frame with its canvas and mark
   layer, links to a page or mark, and the thumbnail strip.
+- `EdgeHandles`: the selected found value's start and end handles at each of
+  its places on a page, sliders that the arrow keys move a letter at a time
+  and the pointer drags, with the span it marks outlined.
 - `Splitter`, `PanelWidth`: resize a side panel by drag or arrow keys.
 - `TypePicker`, `PICKER_WIDTH`: the combobox that picks a mark type or adds a
   custom one.
@@ -198,8 +205,9 @@ The app has three screens:
   and the engine is ready. Marks are not drawn over the output.
 - While a document's findings review is open, hand marking is off: the gate
   refuses `marks.add` there, so its pages take no marks, and the top bar's
-  tools are disabled (`Editing.markingOff`). Its found values are drawn on the
-  pages apart from the marks (`PageView.tsx:FindingLayer`), their boxes worked
+  tools are disabled (`Editing.markingOff`); the selected found value's edge
+  handles are the only way to change a span there. Its found values' spans
+  are drawn on the pages apart from the marks (`PageView.tsx:FindingLayer`), their boxes worked
   out from the viewer's page text, and not over the output. Other documents
   stay as they are.
 - The Run control's page counter and its lines sit in an `aria-live` region,

@@ -1,0 +1,166 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { PageModel, PageText } from "../engine/model/document";
+import type { Finding, FindingPlace } from "../engine/model/findings";
+import type { Box } from "../engine/model/geometry";
+import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
+import { boxStyle, pointOnPage } from "./pageGeometry";
+
+type Edge = "start" | "end";
+
+interface EdgeHandlesProps {
+  readonly page: PageModel;
+  readonly text: PageText;
+  /** The selected finding, whose spans on this page get handles. */
+  readonly finding: Finding;
+  /** Counts the selections: each one puts focus on the start handle of the finding's first place. */
+  readonly selections: number;
+  readonly onEdges: (span: FindingPlace) => void;
+}
+
+/** Whether the character at `offset` is drawn and is not a space, so a span can start or end on it. */
+const isLetter = (text: PageText, offset: number): boolean => {
+  const char = text.chars[offset];
+  return char?.box !== undefined && char.c.trim() !== "";
+};
+
+/** The nearest letter from `offset` in `step`'s direction, `offset` itself excluded. */
+function nextLetter(text: PageText, offset: number, step: 1 | -1): number | undefined {
+  for (let at = offset + step; at >= 0 && at < text.chars.length; at += step) if (isLetter(text, at)) return at;
+  return undefined;
+}
+
+/** The span with `edge` moved one letter in `step`'s direction; undefined where it can go no further, or would leave nothing. */
+function stepped(text: PageText, span: FindingPlace, edge: Edge, step: 1 | -1): FindingPlace | undefined {
+  if (edge === "start") {
+    const start = nextLetter(text, span.start, step);
+    return start === undefined || start >= span.end ? undefined : { ...span, start };
+  }
+  const last = nextLetter(text, span.end - 1, step);
+  return last === undefined || last < span.start ? undefined : { ...span, end: last + 1 };
+}
+
+/** The span with `edge` at the letter `offset`; undefined when that would leave nothing. */
+function movedTo(span: FindingPlace, edge: Edge, offset: number): FindingPlace | undefined {
+  if (edge === "start") return offset < span.end ? { ...span, start: offset } : undefined;
+  return offset >= span.start ? { ...span, end: offset + 1 } : undefined;
+}
+
+const steps: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+
+// Handles are placed as shares of the page, as the marks are.
+const handleStyle = (page: PageModel, box: Box, edge: Edge) => ({
+  left: `calc(${((edge === "start" ? box.x0 : box.x1) / page.width) * 100}% - 5px)`,
+  top: `${(box.y0 / page.height) * 100}%`,
+  height: `${((box.y1 - box.y0) / page.height) * 100}%`,
+});
+
+interface HandleProps {
+  readonly page: PageModel;
+  readonly text: PageText;
+  readonly span: FindingPlace;
+  readonly edge: Edge;
+  readonly box: Box;
+  readonly label: string;
+  readonly hintId: string;
+  /** Takes focus as this changes; undefined for a handle that never does. */
+  readonly focusOn: number | undefined;
+  readonly onDraft: (span: FindingPlace | undefined) => void;
+  readonly onEdges: (span: FindingPlace) => void;
+}
+
+/** One edge of one place's span: moved a letter at a time from the keyboard, or dragged, which sets the edge where it is let go. */
+function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges }: HandleProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  /** While dragging: the span as the drag began, and as it is now. */
+  const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
+  useEffect(() => {
+    if (focusOn !== undefined && focusOn > 0) ref.current?.focus();
+  }, [focusOn]);
+
+  function onKeyDown(event: KeyboardEvent) {
+    const step = steps[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const next = stepped(text, span, edge, step);
+    if (next !== undefined) onEdges(next);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const frame = event.currentTarget.parentElement?.getBoundingClientRect();
+    const drag = dragged.current;
+    if (drag === undefined || frame === undefined) return;
+    const at = charAt(text, ...pointOnPage(page, frame, event.clientX, event.clientY));
+    const to = at === undefined ? undefined : movedTo(drag.from, edge, at);
+    if (to === undefined) return;
+    dragged.current = { from: drag.from, to };
+    onDraft(to);
+  }
+
+  function onPointerUp() {
+    const drag = dragged.current;
+    dragged.current = undefined;
+    onDraft(undefined);
+    if (drag !== undefined && (drag.to.start !== drag.from.start || drag.to.end !== drag.from.end)) onEdges(drag.to);
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-describedby={hintId}
+      aria-valuemin={edge === "start" ? 0 : span.start + 1}
+      aria-valuemax={edge === "start" ? span.end - 1 : text.chars.length}
+      aria-valuenow={edge === "start" ? span.start : span.end}
+      aria-valuetext={rangeText(text, span.start, span.end)}
+      onKeyDown={onKeyDown}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragged.current = { from: span, to: span };
+      }}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      className="absolute flex w-2.5 cursor-ew-resize touch-none justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-accent"
+      style={handleStyle(page, box, edge)}
+    >
+      <span aria-hidden="true" className="h-full w-0.5 bg-accent" />
+    </div>
+  );
+}
+
+/**
+ * The selected finding's edge handles at each of its places on this page, over the span it marks
+ * there, and the span outlined. Moving one edge at one place moves it at every place.
+ */
+export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHandlesProps) {
+  const hintId = useId();
+  const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
+  const { spans } = finding;
+  if (!spans.some(({ page: on }) => on === page.index)) return null;
+  return (
+    <>
+      {spans.flatMap((marked, at) => {
+        if (marked.page !== page.index) return [];
+        const span = draft?.at === at ? draft.span : marked;
+        const boxes = rangeBoxes(text, span.start, span.end);
+        const first = boxes[0];
+        const last = boxes.at(-1);
+        if (first === undefined || last === undefined) return [];
+        const place = `of the found value, place ${at + 1} of ${spans.length}`;
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges };
+        return [
+          ...boxes.map((box, index) => (
+            <div key={`${at}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />
+          )),
+          <Handle key={`${at}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
+          <Handle key={`${at}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
+        ];
+      })}
+      <p id={hintId} className="sr-only">
+        Left and Right arrows move this edge by one letter.
+      </p>
+    </>
+  );
+}

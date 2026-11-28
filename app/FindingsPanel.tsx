@@ -14,7 +14,8 @@ interface FindingsPanelProps {
 
 /**
  * A document's open findings review, in the marks panel's place: every found value, strongest
- * evidence first, to tick or untick, then confirm or close, each after a dialog.
+ * evidence first, to tick or untick, pick another identifier for, or select to move its edges on
+ * the pages; then confirm or close, each after a dialog.
  */
 export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
   const { findings } = review;
@@ -39,7 +40,14 @@ export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
       <NotSearched run={review} />
       <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
         {findings.map((finding) => (
-          <FindingRow key={finding.key} finding={finding} onTicked={(on) => review.setTicked(finding.key, on)} />
+          <FindingRow
+            key={finding.key}
+            finding={finding}
+            selected={review.selected?.key === finding.key}
+            onTicked={(on) => review.setTicked(finding.key, on)}
+            onSelect={() => review.select(finding.key)}
+            onChoose={(candidate) => review.choose(finding.key, candidate)}
+          />
         ))}
       </ul>
       <div className="flex flex-wrap justify-end gap-2 border-t border-rule px-4 py-3">

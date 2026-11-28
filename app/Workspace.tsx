@@ -205,7 +205,7 @@ export function Workspace(props: WorkspaceProps) {
               images={viewer.images[source]}
               texts={viewer.texts}
               marks={shownMarks}
-              findings={output === undefined ? props.findings?.findings : undefined}
+              review={output === undefined ? props.findings : undefined}
               pending={marks.pending}
               highlighted={marks.highlighted}
               tool={editing ? props.tool : undefined}

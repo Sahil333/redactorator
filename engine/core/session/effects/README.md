@@ -90,15 +90,19 @@ records that the [slices](../slices/README.md) reduce.
     marks are placed on its prepared page texts (see Invariants). `landed` runs
     the resolver again on an open findings review after `approved`,
     `documentPrepared` or `reanchored` changed its document's marks, and ends
-    it (`findingsClosed`) when no finding is left. `setTicked` dispatches
-    `findingChanged`, resolves again and stores the state; a key that is no
-    finding is refused with `unknown-finding`. `confirm` follows section 4's
+    it (`findingsClosed`) when no finding is left. `setTicked`, `choose` and
+    `setEdges` dispatch `findingChanged` for the finding and every finding
+    that became one with it (`Finding.joined`), resolve again and store the
+    state; a key that is no finding, a candidate index that does not exist,
+    or a range that is empty or does not overlap the finding on that page is
+    refused with `unknown-finding`. `setEdges` stores the normalised text of
+    the range, read from the page characters the review keeps
+    (`OpenFindings.pages`), without the white space at either end. `confirm` follows section 4's
     steps 1 to 5 (`marking`), and resolves with the values and marks it made,
     or with `confirm-failed` when building the marks threw; `close`
     dispatches `findingsClosed` and deletes the review's files.
     `dismissNotice` dispatches `noticeDismissed`, and removes the state file
-    of a `dropped` notice. Choosing and edges still refuse with `no-findings`
-    once the gate allows them (slice R3). `settled()` resolves once no
+    of a `dropped` notice. `settled()` resolves once no
     confirm is under way, for `close`.
 - `profile.ts`
   - `profileOf(host)`: builds `Session["profile"]`. `set` dispatches
