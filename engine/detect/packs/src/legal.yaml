@@ -282,9 +282,10 @@ rules:
 
   - id: imei
     identifier: imei
-    # 15 digits, the last a Luhn check digit, in any grouping (often 2, 6, 6 and 1), not starting
-    # inside a longer number.
-    pattern: '(?<!\d{sep?})(\d(?:{sep?}\d){14})'
+    # 15 digits, the last a Luhn check digit: plain, in python-stdnum's groups of 2, 6, 6 and 1, or
+    # in ETSI's parts of 8, 6 and 1. Fixed groups keep a window of a longer number, or a digit before
+    # it ("IMEI 1 35-..." on a dual-SIM label), out of the value.
+    pattern: '(\d{15}|\d{2}{sep}\d{6}{sep}\d{6}{sep}\d|\d{8}{sep}\d{6}{sep}\d)'
     value: 1
     # Every IMEI passes Luhn, as a card does, so the check alone would offer it as a card: the
     # payment card rule gives way to it next to its label. A label alone also finds a mistyped one.
@@ -302,17 +303,21 @@ rules:
       - "35-209900-176148-1"
       - "49-015420-323751-8"
       - "86 384704 120369 6"
+      # A dual-SIM phone's first IMEI.
+      - { value: "35-874105-219302-3", line: "IMEI 1 {value}" }
+      # ETSI's parts: the TAC, the serial number and the check digit.
+      - "86517203 461958 6"
     nearMisses:
       # Fails the check, and no label.
       - { value: "35-209900-176148-2", line: "Ref {value}" }
       # The last 15 digits of a longer grouped number, next to the label.
-      - { value: "5420 3237 5180 177", line: "{label}: 49 0154 2032 {value}" }
+      - { value: "5420 3237 5180 177", line: "{label}: 49 0154 2032 {value}", asWritten: true }
 
   - id: imei-sv
     identifier: imei
     # The IMEISV: the same 14 digits and a 2-digit software version in place of the check digit, so
-    # there is nothing to check and a label is needed.
-    pattern: '(?<!\d{sep?})(\d(?:{sep?}\d){15})'
+    # there is nothing to check and a label is needed. Written in the same groups as the IMEI.
+    pattern: '(\d{16}|\d{2}{sep}\d{6}{sep}\d{6}{sep}\d{2}|\d{8}{sep}\d{6}{sep}\d{2})'
     value: 1
     needs: labelled
     labels: ["IMEISV", "IMEI SV", "IMEI/SV", "IMEI"]
