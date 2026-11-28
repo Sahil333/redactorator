@@ -2,10 +2,11 @@
 #
 # A SIN and a Business Number are both nine digits with the same Luhn check, so a nine-digit
 # number that passes it is both. With no label, the SIN comes first by rule order and the BN is a
-# candidate. The SIN gives way to a labelled BN, and both give way to a labelled bank account,
-# transit number or driver's licence on the same span, whose labels say more than the check. No
-# rule gives way in a circle: two rules that gave way to each other would both drop a value that
-# both labels touch.
+# candidate. A labelled BN comes before the SIN, and a labelled bank account, transit number or
+# driver's licence on the same span comes before both, because a label that names the value says
+# more than the check; the SIN and the BN stay candidates after it. A rule that gives way comes
+# after the other only where both have the very same label on the page. No rule gives way in a
+# circle: two rules that gave way to each other would leave the label they share naming neither.
 #
 # Labels must be printable ASCII (the fixture's font), so a label cannot hold a curly apostrophe
 # or an accent, and the recognizer folds neither: "Numero" does not match "Numéro", nor
@@ -65,8 +66,10 @@ rules:
     needs: labelled
     # The names on CRA notices and invoices; "Entreprise" catches "Numéro d’entreprise". A T4's
     # "Employer's account number" (box 54) and "program account number" are left out: they hold the
-    # bank label "Account number", which would name a plain nine digits a bank account and drop
-    # this rule's hit. The program account after them is still found, by its check, as a BN.
+    # bank label "Account number", which, when this pack was written, dropped this rule's hit. A hit
+    # is no longer dropped, and if they were added the longer label would name the value; whether
+    # to add them is the owner's question. The program account after them is still found, by its
+    # check, as a BN.
     labels: ["Business Number", "Business No", "CRA Business Number", "BN", "BN9", "BN15", "GST/HST registration number", "GST/HST number", "GST/HST No", "GST/HST", "GST number", "HST number", "TPS/TVH", "Numero d'entreprise", "No d'entreprise", "Entreprise"]
     labelSide: before
     distance: 40
@@ -78,7 +81,7 @@ rules:
     licence: "The CRA pages are Government of Canada works, their terms not read; python-stdnum is LGPL 2.1 or later, the rule written from its statements, no code copied"
     verified: { date: "2026-11-28", at: "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/business-registration/business-number-program-account/need-program-accounts.html" }
     examples:
-      # Labelled: the SIN rule gives way.
+      # Labelled: the BN comes first and the SIN is a candidate after it.
       - "760913905"
       - "76792 9086"
       - "137 877 890"
@@ -196,7 +199,7 @@ rules:
     examples:
       - "4827163"
       - "001234567890"
-      # Passes the SIN check too: the SIN and BN rules give way.
+      # Passes the SIN check too: the bank account comes first, the SIN and the BN after it.
       - "999603087"
       # A province and a year after it.
       - { value: "5093817", line: "{label}: {value} BC 2025" }

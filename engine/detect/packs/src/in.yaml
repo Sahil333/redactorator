@@ -2,10 +2,12 @@
 #
 # A twelve-digit number can be an Aadhaar number, a UAN or a bank account number. The Aadhaar rule
 # needs its Verhoeff check; the UAN rule needs its label; the bank account rule needs its label or
-# an IFSC beside it. A number labelled UAN that also passes the Aadhaar check is a UAN: the Aadhaar
-# rule gives way. "Universal Account Number" holds the bank label "Account Number", so the bank
-# account rule gives way to the UAN rule too. An Aadhaar number labelled as an account is one
-# finding with two candidates, Aadhaar first, because its check is the stronger evidence.
+# an IFSC beside it. A number labelled UAN that also passes the Aadhaar check is a UAN first and
+# an Aadhaar number after it, because a label that names the value comes before a check.
+# "Universal Account Number" holds the bank label "Account Number"; the longer label names the
+# value, so it is a UAN first and a bank account after it. A plain Aadhaar number labelled as an
+# account is one finding with two candidates, bank account first and Aadhaar after it; a grouped
+# one is an Aadhaar number only, since the bank account rule takes digits only.
 pack: in
 rules:
   - id: in-ifsc
@@ -97,7 +99,7 @@ rules:
     verified: { date: "2026-11-28", at: "https://www.dbs.bank.in/digibank/in/articles/save/what-is-uan-number" }
     examples:
       - "1001 2345 6789"
-      # Passes the Aadhaar check too: the Aadhaar rule gives way.
+      # Passes the Aadhaar check too: the UAN comes first and the Aadhaar number after it.
       - "2000 1234 5671"
     nearMisses:
       # No label.

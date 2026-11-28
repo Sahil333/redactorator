@@ -31,7 +31,9 @@ function readTruth(name: string): Truth {
   return { pack, values, nearMisses };
 }
 
-const truths = readdirSync(fixturePath("fixtures/packs")).filter((name) => name.endsWith(".truth.json")).toSorted().map(readTruth);
+// The pack truth files: the generator also writes speed-100.truth.json, which belongs to no pack.
+const packTruths = new Set(packOrder.map((pack) => `${pack}.truth.json`));
+const truths = readdirSync(fixturePath("fixtures/packs")).filter((name) => packTruths.has(name)).toSorted().map(readTruth);
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
 const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
