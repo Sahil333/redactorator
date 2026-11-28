@@ -207,6 +207,17 @@ def test_drawings_finds_a_part_wholly_or_partly_under_a_box_and_passes_lines_rec
     assert checks.drawings(page_drawing("0 g 90 225 140 85 re f"), BARCODE_BOX) == []
 
 
+def test_drawings_passes_a_rectangle_drawn_as_four_lines_back_to_its_start_and_no_other_four_lines():
+    # section-boxes.pdf's sections, covered in part, where only the lines under the values are wholly
+    # under the boxes; then each shape a box may not partly cover.
+    sections = [{"page": 1, "box": [120, 506.4, 176.7, 522.9]}, {"page": 1, "box": [120, 406.4, 176.7, 422.9]}]
+    reasons = checks.drawings(fx.section_boxes(), sections)
+    assert len(reasons) == 2 and all("wholly under a box" in reason for reason in reasons), reasons
+    for box in ([60, 290, 120, 340], [310, 290, 370, 350], [450, 290, 510, 350], [60, 170, 100, 250], [380, 200, 430, 250], [380, 100, 430, 150]):
+        reasons = checks.drawings(fx.section_boxes(), [{"page": 1, "box": box}])
+        assert any("not a single rectangle or line" in reason for reason in reasons), box
+
+
 def test_glyphs_absent_judges_text_with_no_unicode_map_by_where_it_is_drawn():
     region = [{"page": 1, "box": list(fx.UNMAPPED_TEXT)}]
     assert checks.glyphs_absent(fx.actual_text_only(), region) != []

@@ -305,6 +305,13 @@ No real document was used. The probe scripts become the first fixtures
     spreading provides.
 *   **Drawings under a box.**
     - A rectangle (`re`) comes out of `Path.walk` as move, three lines, close.
+    - A rectangle drawn as four lines back to its start (`m l l l l`), as
+      some form generators draw a section's box, comes out as move and four
+      lines, its fifth point the same as its first. With a close after the
+      fourth line (`m l l l l h`) it comes out as move, four lines and close,
+      the fifth point still there. A line to the point the path is already
+      at is dropped, so a triangle traced with a repeated corner comes out
+      as move and three lines (29 Nov 2026).
     - A straight line comes out as move, line.
     - One path made of many squares is one walk with several move steps.
     - `REDACT_LINE_ART_REMOVE_IF_COVERED` judges each part (each move step)
@@ -681,6 +688,15 @@ Found while building slice 5, on 25 Nov 2026, on synthetic PDFs only.
 
 ## Decisions Made During Drafting and Review
 
+*   **Rectangles drawn as four lines (29 Nov 2026):** a box partly covering
+    an axis-aligned rectangle drawn as four lines back to its start point,
+    with or without a close, passes the drawing check like one drawn by
+    `re`. A section box drawn that way on the owner's own form was refused,
+    and covering the whole section, as the refusal advised, would remove
+    everything in it. Offered "Accept those rectangles" or "Remove the
+    check", the owner chose "Accept those rectangles". The check stays, and
+    no other shape is let through; the part of such a rectangle under a box
+    tells a reader nothing its visible rest does not.
 *   **Where preparation happens (25 Nov 2026):** once per document, cached.
     - A document is prepared when it is added, and again only when the reader
       tag changes. Preparation deletes hidden annotations, then flattens,
@@ -1280,8 +1296,14 @@ The gate stays MuPDF-only and checks the writer's own promises:
   3. Bounds are compared with each `Redaction.box` using the existing
      `overlap` helper and its `TOUCH` margin.
   4. A part that overlaps a box fails unless it is one of:
-     - a single axis-aligned rectangle: move, three lines and close, with
-       sides aligned in page space to within 0.01 pt;
+     - a single axis-aligned rectangle, drawn as move, three lines and close
+       (`re`), or as move and four lines whose last point is its first, with
+       or without a close after them (`section-boxes.pdf`). Its four corners
+       must form a rectangle in page space: the sides from one corner to the
+       next run horizontal, vertical, horizontal, vertical, or the other way
+       round, each to within 0.01 pt, and the last point is the first to
+       within 0.01 pt. A path that goes out and back along the axes is not
+       one;
      - a single straight line: move, line.
 
   A part still wholly under a box fails too, as a defence; MuPDF should
@@ -1715,7 +1737,7 @@ tests.
 | `bake` fails without saying so, and a widget or annotation stays live in the working copy | Slice 2 checks after step 4 that none is left, and refuses the document if one is |
 | Blanked images make the working copy larger, since they are stored with Flate | Accepted as for image redaction; measured in the NFRs |
 | Preparing a file with many partly hidden scans runs out of WebAssembly memory | Measured in the NFRs: the WebAssembly heap reached 344 MB for 5 half-hidden scans through steps 1 to 9, against MuPDF.js's 2 GB limit; 40 scans are measured only for steps 1 to 6 and 8 (865 MB resident). If the heap runs out, the save fails and preparation refuses the document, so nothing leaks. Today's image redaction grows the same way and peaks higher, so the owner accepts it (25 Nov 2026) |
-| The drawing rule refuses many ordinary files | Grids, shading and barcodes pass, because MuPDF judges each part. The grid, shading, barcode and signature-stroke fixtures measure it (Detailed item 29) |
+| The drawing rule refuses many ordinary files | Grids, shading and barcodes pass, because MuPDF judges each part. The grid, shading, barcode and signature-stroke fixtures measure it (Detailed item 29). A form generator's section boxes drawn as four lines back to their start were refused, on about 10% and 29% of the letters of two of the owner's own forms, until the rule accepted that rectangle too (owner, 29 Nov 2026; `section-boxes.pdf`) |
 | Scanned pages with misplaced OCR boxes can leave parts of letters visible (#6), against PRD DOC-4 ("refused or flagged, never passed through silently") | Left to the OCR phase by the owner (25 Nov 2026). Recorded here as a known gap |
 | On a scanned page with an invisible OCR text layer, a text mark's box is the OCR layer's box, which can be shorter than the scanned letters: the descenders of the marked letters (g, j, p, q, y) survive in the image just below the box. The pixels inside the box are blanked and the OCR text is removed. Nothing catches it: the gate checks only the text layer, and `rendered` compares pixels outside the boxes, where the leftover ink is unchanged from the original, so it passes. Found by the owner on a real scanned file | None in Phase 3. Kept as is by the owner (26 Nov 2026), and deferred to the OCR phase, which will size boxes from the scan itself (#6) |
 | White, covered or clipped text keeps unmarked data (#34) | Out of Phase 3, named in the Overview, tracked in #34 |

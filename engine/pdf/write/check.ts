@@ -114,20 +114,29 @@ function imagesUnderBoxes(page: mupdf.Page, redactions: readonly Redaction[]): b
   return shows || failed;
 }
 
-// How far, in points, a side may lean and still count as horizontal or vertical.
+// How far, in points, a side may lean and still count as horizontal or vertical, or a path's
+// last point miss its first and still return to it.
 const ALIGNED = 0.01;
+const near = (a: number, b: number) => Math.abs(a - b) <= ALIGNED;
 
-/** A single rectangle with its sides along the page's axes: move, three lines and close. */
+/**
+ * A single rectangle with its sides along the page's axes: move, three lines and close, as `re`
+ * draws it, or move and four lines back to the start, with or without a close, as some form
+ * generators draw a box. Its sides run horizontal and vertical in turn, so a path that goes out
+ * and back along the axes is not one.
+ */
 function isRectangle({ steps, points }: PathPart): boolean {
-  if (steps !== "MLLLZ") return false;
-  return points.every(([x, y], i) => {
-    const [nextX, nextY] = points[(i + 1) % points.length] ?? [x, y];
-    return Math.abs(nextX - x) <= ALIGNED || Math.abs(nextY - y) <= ALIGNED;
-  });
+  const [a, b, c, d, back, ...rest] = points;
+  if (a === undefined || b === undefined || c === undefined || d === undefined || rest.length > 0) return false;
+  const closed =
+    steps === "MLLLZ"
+      ? back === undefined
+      : (steps === "MLLLL" || steps === "MLLLLZ") && back !== undefined && near(back[0], a[0]) && near(back[1], a[1]);
+  const sides = (fixed: 0 | 1, other: 0 | 1) => near(a[fixed], b[fixed]) && near(b[other], c[other]) && near(c[fixed], d[fixed]) && near(d[other], a[other]);
+  return closed && (sides(1, 0) || sides(0, 1));
 }
 
-const sameBox = (a: Box, b: Box) =>
-  Math.abs(a.x0 - b.x0) <= ALIGNED && Math.abs(a.y0 - b.y0) <= ALIGNED && Math.abs(a.x1 - b.x1) <= ALIGNED && Math.abs(a.y1 - b.y1) <= ALIGNED;
+const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1);
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
