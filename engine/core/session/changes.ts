@@ -86,19 +86,23 @@ export type SessionChange =
   | { readonly type: "pageSearched"; readonly document: DocumentId; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
   /** The run ended, finished, stopped or failed: what it did. */
   | { readonly type: "runEnded"; readonly document: DocumentId; readonly record: RunRecord }
-  /** A findings review opened on an ended run's hits, or on those stored, with the user's stored changes by finding key and the resolver's findings. */
+  /**
+   * A findings review opened on an ended run's hits, or on those stored, with the characters of
+   * the pages that hold them, the user's stored changes by finding key and the resolver's findings.
+   */
   | {
       readonly type: "findingsOpened";
       readonly document: DocumentId;
       readonly run: string;
       readonly hits: readonly Hit[];
+      readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
       readonly ended: RunRecord["ended"];
       readonly notSearched: readonly PageIndex[];
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
     }
-  /** The user changed the finding `key`. */
-  | { readonly type: "findingChanged"; readonly document: DocumentId; readonly key: string; readonly change: FindingChange }
+  /** The user changed a finding: `keys` are its own and those of the findings that became one with it. */
+  | { readonly type: "findingChanged"; readonly document: DocumentId; readonly keys: readonly string[]; readonly change: FindingChange }
   /** The resolver's findings for the open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly findings: readonly Finding[] }
   /** Confirming the findings review began: the operation `marking`. */

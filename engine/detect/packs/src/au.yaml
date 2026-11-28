@@ -1,3 +1,289 @@
 # How to write a rule: tools/packs/README.md.
+#
+# Many Australian numbers are 8 to 11 digits. The TFN, ACN, ABN and Medicare number each have a
+# check digit, which an unrelated number passes by chance about one time in 10 or 11 (the ABN one
+# in 89). So a checked rule gives way to a rule with a label on the same span: a labelled bank
+# account, driver's licence, ACN or Medicare number is not named a TFN, ACN, ABN or Medicare
+# number because it passes their check. Where two rules are both checked on one span, the one
+# written first comes first: the TFN before the ACN, the ABN before the Medicare number. No rule
+# gives way in a circle: two rules that gave way to each other would both drop a value that both
+# labels touch.
+#
+# An ABN is two check digits and nine more, and a company's nine are its ACN. So the last nine
+# digits of a grouped ABN are also offered as an ACN (and, one time in 11, as a TFN), overlapping
+# the ABN. That is kept: a guard against it would also drop a TFN or an ACN written after a
+# two-digit number on its line.
 pack: au
-rules: []
+rules:
+  - id: au-tfn
+    identifier: au-tfn
+    # 9 digits for a person, 8 for an older or non-individual number, written 3, 3 and 3 (or 2).
+    # The check comes from python-stdnum, not from the ATO, so a label alone also finds a value.
+    pattern: '(\d{3}{sep?}\d{3}{sep?}\d{2,3}(?![0-9]))'
+    value: 1
+    needs: labelled
+    # "Tax file number" also matches "Payee’s tax file number" written with a curly apostrophe.
+    labels: ["Tax file number", "Tax file no", "TFN"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: tfn
+    stdnum: au.tfn
+    yieldsTo: [au-acn, au-bank-account, au-drivers-licence]
+    source: "python-stdnum au.tfn: 8 (older numbers) or 9 digits with a check digit; the digits weighted 1, 4, 3, 7, 5, 8, 6, 9, 10 from the left (an 8-digit number takes the first eight) sum to a multiple of 11; the same in stdnum-js au/tfn.ts, written 'nnn nnn nnn' or 'nnn nnn nn'. Microsoft Purview, Australia tax file number: eight to nine digits, three, three and two to three, with optional spaces, the last a check digit. Wikipedia, Tax file number: individuals receive a 9-digit TFN and non-individuals an 8-digit one; its worked example 123 456 782 uses the same weights. The labels are drawn from Purview's Keyword_australia_tax_file_number and Presidio's context. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/au/tfn.py"
+    licence: "python-stdnum is LGPL 2.1 or later and stdnum-js MIT; the rule is written from their statements, no code is copied. Wikipedia text is CC BY-SA 4.0. Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-tax-file-number" }
+    examples:
+      - "628 194 821"
+      - "252 760 189"
+      # Eight digits.
+      - "750 047 43"
+      - "547 105 90"
+      # No label: the check alone.
+      - { value: "385 280 841", line: "Payee {value}" }
+      # Passes the ACN check too: both are checked, and the TFN comes first.
+      - "532 870 465"
+    nearMisses:
+      # Fail the check, and no label.
+      - { value: "465 159 980", line: "Ref {value}" }
+      - { value: "319 337 34", line: "Ref {value}" }
+      # Seven digits.
+      - "482 105 6"
+
+  - id: au-acn
+    identifier: au-acn
+    # 9 digits, written 3, 3 and 3. The check comes from python-stdnum and Presidio, not from ASIC,
+    # so a label alone also finds a value.
+    pattern: '(\d{3}{sep?}\d{3}{sep?}\d{3})'
+    value: 1
+    needs: labelled
+    labels: ["Australian Company Number", "Australian Company No", "Australia Company Number", "Australia Company No", "Company number", "Company no", "A.C.N.", "ACN"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: acn
+    stdnum: au.acn
+    yieldsTo: [au-bank-account, au-drivers-licence]
+    source: "ASIC, Australian Company Number (ACN): a unique 9-digit number that identifies a company; it states no check method. python-stdnum au.acn and Presidio au_acn_recognizer.py: the first eight digits weighted 8 down to 1, and the ninth is 10 less that sum modulo 10, modulo 10. Microsoft Purview, Australia company number: three, three and three digits, with a checksum. The labels are drawn from Purview's Keyword_australia_company_number and Presidio's context. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/au/acn.py and https://raw.githubusercontent.com/microsoft/presidio/main/presidio-analyzer/presidio_analyzer/predefined_recognizers/country_specific/australia/au_acn_recognizer.py"
+    licence: "python-stdnum is LGPL 2.1 or later and Presidio MIT; the rule is written from their statements, no code is copied. ASIC's page is © Commonwealth of Australia, its terms not read. Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://asic.gov.au/for-business/registering-a-company/steps-to-register-a-company/australian-company-numbers/australian-company-number-digit-check" }
+    examples:
+      - "710 672 432"
+      - "994817426"
+      # No label: the check alone.
+      - { value: "369 364 670", line: "Company {value}" }
+      # Passes the TFN check too: next to an ACN label, the TFN rule gives way.
+      - "606 349 222"
+      # A TFN label reaches it from the pair before; the ACN's own label and check win.
+      - { value: "732 553 669", line: "TFN: 539 336 338 {label}: {value}" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "554 064 474", line: "Company {value}" }
+
+  - id: au-abn
+    identifier: au-abn
+    # 11 digits, written 2, 3, 3 and 3: two check digits and nine more.
+    pattern: '(\d{2}{sep?}\d{3}{sep?}\d{3}{sep?}\d{3})'
+    value: 1
+    needs: labelled
+    # "ABN" also matches "Payer’s ABN" written with a curly apostrophe.
+    labels: ["Australian Business Number", "Australia Business No", "Business number", "Business no", "Business ID", "A.B.N.", "ABN"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    # The validator follows the ABR's own steps, which also pass some numbers starting 00 to 10;
+    # python-stdnum's check digits (11 to 99) never give those, so no example starts that way.
+    validator: abn
+    stdnum: au.abn
+    yieldsTo: [au-medicare-number]
+    source: "Australian Business Register, ABN format: an 11-digit ABN is a 9-digit identifier with two leading check digits, derived by modulus 89; subtract 1 from the first digit, weight the 11 digits 10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, sum, and the remainder after dividing by 89 is zero for a valid ABN (example 51 824 753 556). Microsoft Purview, Australian business number: two, three, three and three digits with an optional hyphen or space, found without a keyword at medium confidence. The labels are drawn from Purview's Keyword_australia_business_number and Presidio's context. https://abr.business.gov.au/Help/AbnFormat"
+    licence: "The ABR's page is © Commonwealth of Australia, its terms not read. Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://abr.business.gov.au/Help/AbnFormat" }
+    examples:
+      - "31 023 281 556"
+      - "14281152896"
+      - { value: "46 489 170 070", line: "{label} {value}" }
+      # No label: the check alone.
+      - { value: "20 052 172 123", line: "Supplier {value}" }
+      # Passes the Medicare check too: both are checked, and the ABN comes first.
+      - "64 043 407 251"
+    nearMisses:
+      # Fail the check, and no label.
+      - { value: "20 210 944 159", line: "Supplier {value}" }
+      - { value: "84 222 361 780", line: "Supplier {value}" }
+
+  - id: au-medicare-number
+    identifier: au-medicare-number
+    # 10 digits written 4, 5 and 1, the first 2 to 6, the ninth a check digit and the tenth the issue
+    # number; then, optionally, the individual reference number, one digit, taken only where it ends
+    # the number. The check comes from Presidio, not from Services Australia, so a label alone also
+    # finds a value.
+    pattern: '([2-6]\d{3}{sep?}\d{5}{sep?}\d(?:{sep?}\d(?![0-9]))?)'
+    value: 1
+    needs: labelled
+    labels: ["Medicare card number", "Medicare card no", "Medicare number", "Medicare no", "Medicare card", "Medicare"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: medicareNumber
+    yieldsTo: [au-bank-account, au-drivers-licence]
+    source: "Presidio au_medicare_recognizer.py: the first digit 2 to 6, written 4, 5 and 1 digits or 10 together; the first eight digits weighted 1, 3, 7, 9, 1, 3, 7, 9, and their sum modulo 10 is the ninth. Microsoft Purview, Australia medical account number: 10 to 11 digits, the first 2 to 6, the ninth a check digit, the tenth the issue digit, an optional eleventh the individual number. The labels are drawn from Presidio's context and Purview's Keyword_Australia_Medical_Account_Number. https://raw.githubusercontent.com/microsoft/presidio/main/presidio-analyzer/presidio_analyzer/predefined_recognizers/country_specific/australia/au_medicare_recognizer.py and https://learn.microsoft.com/en-us/purview/sit-defn-australia-medical-account-number"
+    licence: "Presidio is MIT-licensed; the rule is written from its statements, no code is copied. Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-medical-account-number" }
+    examples:
+      - "2567 03782 6"
+      - "3831113118"
+      # With the individual reference number.
+      - "6989 23144 8 2"
+      - "3685 14041 2 1"
+      # No label: the check alone.
+      - { value: "6844 53682 0", line: "Card {value}" }
+      # Passes the ABN check too: next to a Medicare label, the ABN rule gives way.
+      - "2785 21717 8 6"
+      # A number after it on the line.
+      - { value: "5097 88289 1", line: "{label}: {value} 2026" }
+    nearMisses:
+      # The first digit is 1.
+      - "1731 11090 3"
+      # Fails the check, and no label.
+      - { value: "4481 24612 1", line: "Card {value}" }
+
+  - id: au-bsb
+    identifier: au-bank-account
+    # Six digits, written 3 and 3. No check, so it needs a label.
+    pattern: '(\d{3}{sep?}\d{3})'
+    value: 1
+    needs: labelled
+    labels: ["BSB number", "BSB no", "BSB", "Bank state branch number", "Bank state branch"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Microsoft Purview, Australia bank account number: six to 10 digits with or without a bank state branch number, the branch number three digits, a hyphen and three digits; no checksum. Wikipedia, Bank state branch: six numerals, usually presented as nnn-nnn. https://learn.microsoft.com/en-us/purview/sit-defn-australia-bank-account-number"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse). Wikipedia text is CC BY-SA 4.0"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-bank-account-number" }
+    examples:
+      - "682-533"
+      - "764 659"
+      - "246806"
+    nearMisses:
+      # No label.
+      - { value: "696-726", line: "Ref {value}" }
+      # Five digits.
+      - "682-53"
+
+  - id: au-bank-account
+    identifier: au-bank-account
+    # Six to 10 digits, found next to a label or near a BSB.
+    pattern: '(\d{6,10})'
+    value: 1
+    needs: labelled
+    labels: ["Bank account number", "Bank account", "Account number", "Account no", "Acct no", "Acc no", "A/C no", "Account"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    companion: { rule: au-bsb, distance: 40 }
+    source: "Microsoft Purview, Australia bank account number: the account number is 6 to 10 digits, with or without a bank state branch number; no checksum. https://learn.microsoft.com/en-us/purview/sit-defn-australia-bank-account-number"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-bank-account-number" }
+    examples:
+      - "23819179"
+      - "4848775"
+      - "977069"
+      - "8904927729"
+      - "279031683"
+      # Passes the TFN check: next to an account label, the TFN rule gives way.
+      - "977781880"
+      # No label: the BSB beside it.
+      - { value: "01389467", line: "BSB {companion}, {value}" }
+      - { value: "24337187", line: "BSB {companion} {value}" }
+      - { value: "831747175", line: "BSB {companion}-{value}" }
+    nearMisses:
+      # Neither a label nor a BSB.
+      - { value: "02061412", line: "Ref {value}" }
+      # Five digits, and eleven.
+      - "48201"
+      - "69588607849"
+
+  - id: au-passport
+    identifier: au-passport
+    # The letters Purview lists, then seven digits. Its shape is rare elsewhere, so the format alone
+    # finds it.
+    pattern: '((?:[NEDFACUX]|P[A-FUWXZ])\d{7})'
+    value: 1
+    needs: format
+    labels: ["Passport number", "Passport no", "Passport details", "Australian passport", "Passport", "Travel document number", "Travel document", "Document no"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Microsoft Purview, Australia passport number: one letter (N, E, D, F, A, C, U, X) and seven digits, or two letters (PA, PB, PC, PD, PE, PF, PU, PW, PX, PZ) and seven digits; no checksum; found by the pattern alone at low confidence. The labels are drawn from its Keyword_australia_passport_number. https://learn.microsoft.com/en-us/purview/sit-defn-australia-passport-number"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-passport-number" }
+    examples:
+      - "N4827163"
+      - "PA4827163"
+      # No label: the format alone.
+      - { value: "E7391046", line: "Holder {value}" }
+      - { value: "PU5038271", line: "Holder {value}" }
+    nearMisses:
+      # Six digits.
+      - "N482716"
+
+  - id: au-passport-other
+    identifier: au-passport
+    # Any one or two letters and seven digits, as stdnum-js allows; found next to a label.
+    pattern: '([A-Z]{1,2}\d{7})'
+    value: 1
+    needs: labelled
+    labels: ["Passport number", "Passport no", "Passport details", "Australian passport", "Passport", "Travel document number", "Travel document", "Document no"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "stdnum-js au/passport.ts: either one letter followed by seven digits, or two letters followed by seven digits, any letter (examples N1234567 and PA1234567). https://raw.githubusercontent.com/koblas/stdnum-js/main/src/au/passport.ts"
+    licence: "stdnum-js is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://raw.githubusercontent.com/koblas/stdnum-js/main/src/au/passport.ts" }
+    examples:
+      - "R6291034"
+      - "RT6291034"
+    nearMisses:
+      # No label, and not a letter Purview lists.
+      - { value: "R6291035", line: "Ref {value}" }
+
+  - id: au-drivers-licence
+    identifier: au-drivers-licence
+    # The forms Purview lists for the states and territories: 6 to 10 digits, in groups 2, 2 and 4;
+    # 3, 3 and 3 or 4; 1, 3, 3 and 3; or a letter and 5 digits, 2 letters and 4 digits, 4 digits and
+    # 2 letters. The lookarounds make the alternatives try in turn where a shorter one would end
+    # inside the number.
+    pattern: '((?<![A-Za-z0-9])(?:\d{2}{sep?}\d{2}{sep?}\d{4}|\d{3}{sep?}\d{3}{sep?}\d{3,4}|\d{sep?}\d{3}{sep?}\d{3}{sep?}\d{3}|\d{6,10}|[A-Za-z]\d{5}|[A-Za-z]{2}\d{4}|\d{4}[A-Za-z]{2})(?![A-Za-z0-9]))'
+    value: 1
+    needs: labelled
+    # "Licence", "Licence number" and "Licence no" also match "Driver’s licence" written with a
+    # curly apostrophe, which "Driver's licence" does not; "License" for the US spelling.
+    labels: ["Driver's licence number", "Driver's licence", "Drivers licence", "Driver licence", "Driver's lic", "Drivers lic", "Driver lic", "Driver's license", "Drivers license", "Licence number", "Licence no", "License number", "License no", "Licence", "License", "DL number", "DL no", "DL"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Microsoft Purview, Australia driver's license number: the formats of all states and territories, six to 10 digits or six alphanumeric characters: two, two and four digits; three, three and three or four digits; one, three, three and three digits, each with an optional space or hyphen; seven digits; a letter and five digits; two letters and four digits; four digits and two letters; no checksum. The labels are drawn from its Keyword_australia_drivers_license_number. https://learn.microsoft.com/en-us/purview/sit-defn-australia-drivers-license-number"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-australia-drivers-license-number" }
+    examples:
+      - "62 82 7191"
+      - "406 375 337"
+      - "985 402 4292"
+      - "6 012 038 676"
+      - "1247841"
+      - "199245"
+      - "1500540327"
+      - "S48271"
+      - "KT4827"
+      - "4827ZQ"
+      # Passes the TFN check: next to a licence label, the TFN rule gives way.
+      - "491 703 179"
+      # Passes the Medicare check: next to a licence label, the Medicare rule gives way.
+      - "277 351 8766"
+    nearMisses:
+      # No label.
+      - { value: "9931585", line: "Ref {value}" }
+      # Five characters, and eleven digits.
+      - "D4827"
+      - "05341552362"

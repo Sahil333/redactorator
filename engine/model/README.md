@@ -54,7 +54,7 @@ available are the ones declared in `engine/globals.ts`.
 - `DetectionErrorCode`: `detector-not-started`, `recognizer-failed`,
   `detector-failed`, why a run of Auto mode ended as failed.
 
-### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `resolver.ts`, `findingMarks.ts`)
+### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `findingMarks.ts`)
 
 The contracts of docs/designs/auto-mode.md, Technical Plan, section 3, and the
 resolver.
@@ -68,19 +68,30 @@ resolver.
   loads, `universal` always first), and `RunRecord`.
 - `identifiers.ts`: `identifierPacks`, each of the 65 identifier type ids and
   its pack.
-- `resolver.ts`: `resolve({ hits, marks, rejected, changes })`, the findings
+- `edges.ts`: a moved edge. `movedEdge(chars, places, page, start, end)` is
+  what a move stores: the normalised text of the range, trimmed of white
+  space, as the page's normalised view reads it; undefined for a range out
+  of the page, empty, off the finding, or with no letter or digit.
+  `edgePage(chars)` reads a page into that view once; `edgeSpan(page, place,
+  edge)` is the first span reading as the edge that overlaps the place;
+  `spanText` reads a span as a mark's text does; `pagesHolding` keeps the
+  characters of the pages that hold hits.
+- `resolver.ts`: `resolve({ hits, marks, rejected, changes, pages })`, the findings
   of one ended run, in the six steps of the design. A hit is left out where a
   text mark of its own key overlaps it, and when its key is rejected. Hits on
   one span are one finding's candidates, one per identifier, the default
   first: the stronger evidence, then the pack order, then the order of the
   hits (the order of the rules). Places that share a key are one finding. The
-  user's changes apply by key; findings whose values became one are joined,
-  and a place where the value as changed is marked is left out. Strongest
-  evidence first, then by first place. It reads no page text. The caller
-  passes the marks without the lost ones.
+  user's changes apply by key. A moved edge gives each place a span: the one
+  reading as the stored text where it overlaps the place, else the place as
+  found (`Finding.spans`), read from `pages`, the characters of the pages
+  that hold hits. Findings whose values became one are joined
+  (`Finding.joined`), ticked if any was, and a place where its span's value
+  is marked is left out. Strongest evidence first, then by first place. The
+  caller passes the marks without the lost ones.
 - `findingMarks.ts`: `findingMarks(texts, findings, marks)`, the marks a
   confirmed findings review makes: one per place of each ticked finding, over
-  its span there, typed with its chosen identifier, its target built by
+  its span there (`Finding.spans`), typed with its chosen identifier, its target built by
   `textTarget` as a hand mark's is, with ids after `marks`. Undefined when a
   place can't be built. Marks may overlap: each finding gets its own.
 

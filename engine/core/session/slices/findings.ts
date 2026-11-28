@@ -4,10 +4,14 @@ import type { Finding, FindingChange, Hit } from "../../../model/findings";
 import type { PageIndex } from "../../../model/geometry";
 import type { SessionChange } from "../changes";
 
-/** A document's open findings review: its run's hits, the user's changes by finding key, and the resolver's findings. */
+/**
+ * A document's open findings review: its run's hits, the characters of the pages that hold them,
+ * where moved edges are searched for, the user's changes by finding key, and the resolver's findings.
+ */
 interface OpenFindings {
   readonly run: string;
   readonly hits: readonly Hit[];
+  readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
   readonly ended: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
   readonly changes: ReadonlyMap<string, FindingChange>;
@@ -23,13 +27,14 @@ export const firstFindings: FindingsPart = new Map();
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, ended, notSearched, changes, findings: resolved } = change;
-      return new Map(part).set(change.document, { run, hits, ended, notSearched, changes, findings: resolved });
+      const { run, hits, pages, ended, notSearched, changes, findings: resolved } = change;
+      return new Map(part).set(change.document, { run, hits, pages, ended, notSearched, changes, findings: resolved });
     }
     case "findingChanged": {
       const open = part.get(change.document);
       if (open === undefined) return part;
-      const changes = new Map(open.changes).set(change.key, { ...open.changes.get(change.key), ...change.change });
+      const changes = new Map(open.changes);
+      for (const key of change.keys) changes.set(key, { ...open.changes.get(key), ...change.change });
       return new Map(part).set(change.document, { ...open, changes });
     }
     case "findingsResolved": {
