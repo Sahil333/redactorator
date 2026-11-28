@@ -6,7 +6,7 @@
   },
   // mod97 and weightedSum are for the pack slices' validators (docs/designs/auto-mode.md, slice
   // P0); the first slice to use one removes it here.
-  "ignoreExports": [{ "file": "engine/detect/validators/shared.ts", "exports": ["mod97", "weightedSum"] }],
+  "ignoreExports": [{ "file": "engine/detect/validators/shared.ts", "exports": ["mod97"] }],
   // A standing exemption, chosen by the owner on 28 Nov 2026: the tools run under Node in
   // `pnpm test:tools`, and the coverage file this audit reads counts browser tests only, so their
   // CRAP scores rest on fallow's estimate for untested code. Their cyclomatic and cognitive limits

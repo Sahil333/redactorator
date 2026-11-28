@@ -1,3 +1,185 @@
+# The finance industry's pack: identifiers of banks, businesses, securities and wallets
+# (docs/designs/auto-mode.md, Technical Plan, section 6).
 # How to write a rule: tools/packs/README.md.
 pack: finance
-rules: []
+rules:
+  - id: bic
+    identifier: bic
+    # 4 characters for the party, a 2-letter country code, 2 characters for the location, and an
+    # optional 3-character branch. Many capitalised words have that shape ("BARCLAYS", "COMPUTER"),
+    # so a BIC needs its label. Its companion cannot be the IBAN, which is in another pack.
+    pattern: '([A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)'
+    value: 1
+    needs: labelled
+    labels: ["BIC", "BIC Code", "SWIFT", "SWIFT Code", "SWIFT BIC", "Bank Identifier Code", "Business Identifier Code"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    # No stdnum module: python-stdnum checks only this shape, which the near-misses have too.
+    source: "SWIFT, BIC (Business Identifier Code), ISO 9362: 4 characters for the party prefix, the ISO 3166 country code, 2 characters for the party suffix, and an optional 3-character branch code (read by slice C0 on 2026-11-28; swift.com refused this slice's reader). python-stdnum bic: 8 or 11 characters, the country code without digits. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/bic.py"
+    licence: "SWIFT's page: its terms were not read. python-stdnum is LGPL 2.1 or later; the rule is written from its statements, no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/bic.py" }
+    examples:
+      - "QWERGB2L"
+      - "ZXCVDEFF500"
+      - "MNOPINBBXXX"
+      # The label after an IBAN on the same line.
+      - { value: "ASDFFRPP", line: "IBAN FR43 3002 7176 2300 0042 0861 793 {label}: {value}" }
+    nearMisses:
+      # The shape of a BIC, with no label.
+      - { value: "BARCLAYS", line: "Paid to {value}" }
+      - { value: "COMPUTER", line: "New {value} for the office" }
+
+  - id: lei
+    identifier: lei
+    # 20 characters, letters and digits, the last two check digits.
+    pattern: '([A-Z0-9]{18}\d{2})'
+    value: 1
+    # The check finds an LEI anywhere; a label alone also finds a mistyped one.
+    needs: labelled
+    labels: ["LEI", "LEI Code", "Legal Entity Identifier"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: lei
+    stdnum: lei
+    source: "ISO 17442 (2012 edition, its preview pages, read by slice C0 on 2026-11-28): 20 characters, characters 19 and 20 check digits by ISO 7064 MOD 97-10, valid when the remainder is 1. GLEIF: 'a unique 20-character alphanumeric code'. python-stdnum lei: the same check. https://www.gleif.org/en/about-lei/iso-17442-the-lei-code-structure"
+    licence: "ISO's preview pages are © ISO. GLEIF's page: its terms were not read. python-stdnum is LGPL 2.1 or later; no code is copied"
+    verified: { date: "2026-11-28", at: "https://www.gleif.org/en/about-lei/iso-17442-the-lei-code-structure" }
+    examples:
+      - "9845009LGMXG9EDN5829"
+      - "9845001U33XTPLPFT705"
+      # No label: the check alone.
+      - { value: "711000ZYX9DOWG5M4R20", line: "Counterparty {value}" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "711000ZYX9DOWG5M4R21", line: "Counterparty {value}" }
+
+  - id: isin
+    identifier: isin
+    # A 2-letter country code, 9 characters of the national number, and a check digit.
+    pattern: '([A-Z]{2}[A-Z0-9]{9}\d)'
+    value: 1
+    needs: labelled
+    labels: ["ISIN", "ISIN Code", "ISIN No"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: isin
+    stdnum: isin
+    source: "ANNA, Identifiers: 12 characters, the ISO 3166 alpha-2 country code, nine characters of the local numbering code, and a check digit computed by the modulus 10 'Double-Add-Double' formula. python-stdnum isin: letters are written as 10 to 35 first. https://anna-web.org/identifiers/"
+    licence: "ANNA's page: its terms were not read. python-stdnum is LGPL 2.1 or later; no code is copied"
+    verified: { date: "2026-11-28", at: "https://anna-web.org/identifiers/" }
+    examples:
+      - "USUJZDE8GXD6"
+      - "GB6NCF10EPF6"
+      - "IN91DHODZDO2"
+      # A US ISIN holds a CUSIP.
+      - "US7Q4X912070"
+      # No label: the check alone.
+      - { value: "DEC9IS0J8HT4", line: "Holding {value}" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "DEC9IS0J8HT5", line: "Holding {value}" }
+
+  - id: cusip
+    identifier: cusip
+    # 9 characters: 6 for the issuer, 2 for the issue (which may hold *, @ or #) and a check digit.
+    pattern: '([0-9A-Z]{6}[0-9A-Z*@#]{2}\d)'
+    value: 1
+    # A CUSIP of nine digits passes its check one time in ten by chance, so a label also finds one,
+    # and the check alone finds the rest: a missed CUSIP is the worse error.
+    needs: labelled
+    labels: ["CUSIP", "CUSIP No", "CUSIP Number"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: cusip
+    stdnum: cusip
+    source: "python-stdnum cusip: nine characters, six for the issuer and two for the issue, then a check digit: each character written as 0 to 35 (*, @ and # as 36 to 38), every second one doubled, the digits of the results summed, and the check is (10 - sum) modulo 10. CUSIP Global Services states nine characters with a check character but not the method (read by slice C0). https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/cusip.py"
+    licence: "python-stdnum is LGPL 2.1 or later; the rule is written from its statements, no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/cusip.py" }
+    examples:
+      - "7Q4X91207"
+      - "8K3P2Z100"
+      - "528179468"
+      # No label: the check alone.
+      - { value: "40192L552", line: "Holding {value}" }
+    nearMisses:
+      # Fail the check, and no label.
+      - { value: "40192L553", line: "Holding {value}" }
+      - { value: "528179461", line: "Order {value}" }
+
+  - id: crypto-wallet-base58
+    identifier: crypto-wallet-address
+    # The older Bitcoin forms, P2PKH (starts with 1) and P2SH (starts with 3): 26 to 34 Base58
+    # characters. Their check is Base58Check, which needs SHA-256, a hash the project does not
+    # have, so the rule needs a label (C0, "Rules left out").
+    pattern: '([13][1-9A-HJ-NP-Za-km-z]{25,33})'
+    value: 1
+    needs: labelled
+    labels: ["Wallet", "Wallet address", "Bitcoin address", "BTC address", "BTC", "Bitcoin", "Crypto address", "Deposit address", "Address"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    stdnum: bitcoin
+    source: "python-stdnum bitcoin: P2PKH and P2SH addresses start with 1 or 3, are Base58 (no 0, O, I or l), and decode to 25 bytes whose last 4 are the double SHA-256 of the rest (Base58Check). Presidio's crypto recognizer: (bc1|[13]) and 25 to 59 such characters, with the context words wallet, btc, bitcoin and crypto. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/bitcoin.py"
+    licence: "python-stdnum is LGPL 2.1 or later; the rule is written from its statements, no code is copied. Presidio is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/bitcoin.py" }
+    examples:
+      - "19tJucucyzgjDcY5h8Ri8WitonByM1eCoP"
+      - "3Bsw8jsBB1mJdp8LuyopZRZjExz2FWG8Pm"
+    nearMisses:
+      # No label.
+      - { value: "1NY4zLdMcgsWX8y1zP8kX3vRqfDpBc2rTe", line: "Ref {value}" }
+
+  - id: crypto-wallet-bech32
+    identifier: crypto-wallet-address
+    # A Bitcoin SegWit address: "bc1" and 11 to 71 characters of the Bech32 set, all lower case or
+    # all upper case, 14 to 74 characters in all. Bech32 for witness version 0, Bech32m after it.
+    pattern: '(bc1[02-9ac-hj-np-z]{11,71}|BC1[02-9AC-HJ-NP-Z]{11,71})'
+    value: 1
+    needs: labelled
+    labels: ["Wallet", "Wallet address", "Bitcoin address", "BTC address", "BTC", "Bitcoin", "Crypto address", "Deposit address", "Address"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: bech32
+    source: "BIP-173: a human-readable part ('bc' for Bitcoin), the separator 1, and data from the set qpzry9x8gf2tvdw0s3jn54khce6mua7l, at most 90 characters, never mixed case, with a BCH checksum whose polymod is 1; addresses are 14 to 74 characters. BIP-350: Bech32m replaces the constant 1 with 0x2bc830a3, for witness versions 1 to 16. https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki"
+    licence: "BIP-173 and BIP-350 are BSD-2-Clause licensed; the check is written from their statements"
+    verified: { date: "2026-11-28", at: "https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki" }
+    examples:
+      - "bc1qrkdcd56p5mu3gyedft0rvrepd2tm9793dg3dpf"
+      # Bech32m, a Taproot address.
+      - "bc1pfu4tdnreum8s2flp28lz02eptv337g8dlr87elp3c98kc3nmm4esrkh9q3"
+      # No label: the check alone, Bech32m for witness version 1.
+      - { value: "bc1p63psa37z5jx9alqv7pgylueap4qysh9v8ethjalyr7x2cq4r26kq42uzc3", line: "Sent to {value}" }
+      # No label: the check alone; upper case.
+      - { value: "BC1QEMPXVKM40AZZEQXY9HAXD4MWHLRXCN0VV656G2", line: "Sent to {value}" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "bc1qrkdcd56p5mu3gyedft0rvrepd2tm9793dg3dpq", line: "Sent to {value}" }
+      # Witness version 1 checked with Bech32's constant, which BIP-350 refuses, and no label.
+      - { value: "bc1p63psa37z5jx9alqv7pgylueap4qysh9v8ethjalyr7x2cq4r26kqqkvwan", line: "Sent to {value}" }
+
+  - id: crypto-wallet-ethereum
+    identifier: crypto-wallet-address
+    # 0x and 40 hexadecimal characters. EIP-55's mixed-case check needs Keccak-256, a hash the
+    # project does not have, so it is not checked (C0, "Rules left out"); the shape is distinctive.
+    pattern: '(0[xX][0-9A-Fa-f]{40})'
+    value: 1
+    needs: format
+    labels: ["Wallet", "Wallet address", "Ethereum address", "ETH address", "ETH", "Ethereum", "Crypto address", "Deposit address", "Address"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "EIP-55: an Ethereum address is a 20-byte value written as 0x and 40 hexadecimal characters; the checksum capitalises a letter where the Keccak-256 hash of the lower-case address has a nibble of 8 or more. https://eips.ethereum.org/EIPS/eip-55"
+    licence: "The EIP's page: its terms were not read; the rule is written from its statements"
+    verified: { date: "2026-11-28", at: "https://eips.ethereum.org/EIPS/eip-55" }
+    examples:
+      - "0xe4a966820de789da58b36d74959386e25b0f6883"
+      # No label: the shape alone.
+      - { value: "0x7A21cE0f49d4B3e1D25c09Ab6F3e8D14b9C07e52", line: "Sent to {value}" }
+    nearMisses:
+      # 39 hexadecimal characters.
+      - { value: "0x4b9c07e52d14e8f3b6ab09c25d1e3b4d49f0ce2", line: "Sent to {value}" }
