@@ -5,14 +5,13 @@
 // the hand marks the same file would need without Auto mode: one per planted value, since
 // approving a document marks its values' other places. The project's profile is chosen before Run
 // and not counted: it is chosen once for a project. It writes test-results/review-cost.json.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { packNames, packOrder, type PackId } from "../../engine/model/detection";
-import { isRecord, isText, parseAll } from "../../engine/model/guards";
+import { packOrder, type PackId } from "../../engine/model/detection";
 import { keyOf } from "../../engine/model/match";
 import { approveButton, fixturePath, openApp, openPdf } from "./app";
-import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
+import { choiceOf, chooseProfile, findingOf, findingRows, findingsPanel, plantedKeys, runButton } from "./auto";
 import { test } from "./coverage";
 
 interface Cost {
@@ -23,17 +22,11 @@ interface Cost {
   readonly handMarks: number;
   /** The found values unticked, so the reader can see why each was not wanted. */
   readonly unticked: readonly { readonly text: string | null; readonly identifier: string | null }[];
+  /** The keys of planted values that no row offered. */
+  readonly missed: readonly string[];
 }
 
 const results = new URL("../../test-results/", import.meta.url);
-
-/** The keys of the values a pack's PDF plants, from its truth file. */
-function plantedKeys(pack: PackId): Set<string> {
-  const truth: unknown = JSON.parse(readFileSync(fixturePath(`fixtures/packs/${pack}.truth.json`), "utf8"));
-  const values = isRecord(truth) ? parseAll(truth.values, (value) => (isRecord(value) && isText(value.text) ? value.text : undefined)) : undefined;
-  if (values === undefined) throw new Error(`fixtures/packs/${pack}.truth.json is not a truth file`);
-  return new Set(values.map(keyOf));
-}
 
 const generated = new Set(readdirSync(fixturePath("fixtures/packs")));
 const packs = packOrder.filter((pack) => generated.has(`${pack}.truth.json`));
@@ -47,7 +40,7 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       test.setTimeout(5 * 60_000);
       await openApp(page);
       await openPdf(page, fixturePath(`fixtures/packs/${pack}.pdf`));
-      await chooseProfile(page, pack === "universal" ? [] : [packNames[pack]]);
+      await chooseProfile(page, choiceOf(pack));
 
       let actions = 0;
       const press = async (control: Locator) => {
@@ -68,7 +61,9 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       await approveDocument(page, press);
 
       const unticked = extra.map(({ text, identifier }) => ({ text, identifier }));
-      costs.push({ pack, actions, findings: rows.length, unticks: extra.length, handMarks: planted.size, unticked });
+      const offered = new Set(rows.map(({ text }) => keyOf(text ?? "")));
+      const missed = [...planted].filter((key) => !offered.has(key));
+      costs.push({ pack, actions, findings: rows.length, unticks: extra.length, handMarks: planted.size, unticked, missed });
     });
   }
 
@@ -78,7 +73,9 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       { actions: 0, findings: 0, unticks: 0, handMarks: 0 },
     );
     await mkdir(results, { recursive: true });
-    await writeFile(new URL("review-cost.json", results), `${JSON.stringify({ packs: costs, pooled }, null, 2)}\n`);
+    // A failed test skips the rest of this serial block; the report names the packs it then lacks.
+    const notCounted = packs.filter((pack) => !costs.some((cost) => cost.pack === pack));
+    await writeFile(new URL("review-cost.json", results), `${JSON.stringify({ packs: costs, pooled, notCounted }, null, 2)}\n`);
   });
 });
 

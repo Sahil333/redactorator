@@ -4078,6 +4078,16 @@ The recognizer changed after C0 measured (pull request 66 keeps every rule's
 hit on a span and orders candidates by the nearest label); the time stays far
 under the limit. Every planted value was offered and every page searched.
 
+The speed file is statement-like, not the worst case. The planning session
+measured, on the production build at commit `dc9b98a`, pages each holding one
+card number and 240 sixteen-digit reference numbers in groups of four that
+fail the card's check: about 108 ms a page with every choice but India, and
+about 111 ms with all eight choices, so about 11
+seconds for 100 such pages. That meets G4 about five times over, not the 80
+times C0 estimated before the country packs existed. No such file was timed on
+the instrumented build. With India chosen, about one in ten of those reference
+numbers is also offered as an Aadhaar Virtual ID.
+
 **The cost of a findings review (G20).** `pnpm report:review-cost`, on the
 production build, on each pack's generated PDF with the profile set to the one
 choice that adds the pack (none for `universal`). The profile is chosen before
