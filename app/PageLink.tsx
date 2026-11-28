@@ -6,6 +6,7 @@ type PageLinkProps = {
   readonly page: PageIndex;
   /** A mark on the page to bring to the middle of the view, instead of the page's top. */
   readonly mark?: number;
+  readonly onFollow?: () => void;
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "onClick">;
 
 /**
@@ -13,7 +14,7 @@ type PageLinkProps = {
  * leaves the address alone, because the address names the open project and Back and Forward
  * follow it.
  */
-export function PageLink({ page, mark, ...link }: PageLinkProps) {
+export function PageLink({ page, mark, onFollow, ...link }: PageLinkProps) {
   const id = pageFrameId(page);
   return (
     <a
@@ -23,6 +24,7 @@ export function PageLink({ page, mark, ...link }: PageLinkProps) {
         event.preventDefault();
         if (mark === undefined) document.getElementById(id)?.scrollIntoView();
         else showMark(mark);
+        onFollow?.();
       }}
     />
   );

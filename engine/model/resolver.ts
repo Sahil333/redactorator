@@ -1,8 +1,10 @@
 // What Auto mode offers: the resolver turns one ended run's hits into findings
-// (docs/designs/auto-mode.md, Technical Plan, section 3). It needs no page text, as each hit
-// carries its own, and the same input always gives the same output.
+// (docs/designs/auto-mode.md, Technical Plan, section 3). Each hit carries its own text; the page
+// characters are read only to find a moved edge. The same input always gives the same output.
 import { packOrder } from "./detection";
+import { edgePage, edgeSpan, spanText, type EdgePage } from "./edges";
 import type { Candidate, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit } from "./findings";
+import type { PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
 import { keyOf } from "./match";
 import { markKey, type Mark } from "./marks";
@@ -16,6 +18,8 @@ export interface ResolverInput {
   readonly rejected: readonly string[];
   /** What the user changed in the open findings review, by finding key. */
   readonly changes: ReadonlyMap<string, FindingChange>;
+  /** The characters of each page that holds a hit, as the detection worker read them: a moved edge is searched for in them. */
+  readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
 }
 
 const strength: Readonly<Record<EvidenceLevel, number>> = { checked: 0, labelled: 1, format: 2 };
@@ -112,12 +116,12 @@ function spansOf({ hits, rejected }: ResolverInput, marked: Marked): Span[] {
   return [...spans.values()].sort((a, b) => byPlace(a.place, b.place));
 }
 
-/** A finding before the user's changes: its places in order, and its readings with the default first. */
+/** A finding before the user's changes: its places in order, and its readings by identifier. */
 interface Found {
   readonly key: string;
   readonly text: string;
   readonly places: readonly FindingPlace[];
-  readonly readings: readonly Reading[];
+  readonly readings: ReadonlyMap<MarkType, Reading>;
 }
 
 /** Step 4: places that share a key are one finding, which has every identifier found at any of them. */
@@ -129,55 +133,99 @@ function foundOf(spans: readonly Span[]): Found[] {
     found.places.push(place);
     for (const [identifier, reading] of readings) found.readings.set(identifier, joined(found.readings.get(identifier), reading));
   }
-  return [...byKey].map(([key, { text, places, readings }]) => ({ key, text, places, readings: [...readings.values()].sort(byDefault) }));
+  return [...byKey].map(([key, found]) => ({ key, ...found }));
 }
 
 const candidateOf = ({ identifier, evidence }: Reading): Candidate => ({ identifier, level: strongest(evidence), reasons: evidence });
 
-/** A finding with the user's change to it, and the key of its value as changed. */
-interface Changed {
+/** What one place of a finding marks: the span, the key of the value it reads as, and its text. */
+interface Spot {
+  readonly place: FindingPlace;
+  readonly span: FindingPlace;
   readonly value: string;
-  readonly finding: Finding;
+  readonly text: string;
 }
 
-function changedOf({ key, text, places, readings }: Found, change: FindingChange | undefined): Changed {
-  const candidates = readings.map(candidateOf);
-  const picked = candidates.findIndex(({ identifier }) => identifier === change?.candidate);
-  const chosen = Math.max(picked, 0);
-  const { level, reasons } = candidates[chosen] ?? { level: "format", reasons: [] };
+/** A found value with the user's change to it: the key of its value as changed, and what each of its places marks. */
+interface Changed {
+  readonly found: Found;
+  readonly change: FindingChange | undefined;
+  readonly value: string;
+  readonly spots: readonly Spot[];
+}
+
+/** Reads each page's characters into its normalised view once, as the edges need it. */
+function edgePages(pages: ResolverInput["pages"]): (page: PageIndex) => EdgePage | undefined {
+  const made = new Map<PageIndex, EdgePage>();
+  return (page) => {
+    const chars = pages.get(page);
+    if (made.has(page) || chars === undefined) return made.get(page);
+    const read = edgePage(chars);
+    made.set(page, read);
+    return read;
+  };
+}
+
+function changedOf(found: Found, change: FindingChange | undefined, pageOf: ReturnType<typeof edgePages>): Changed {
+  const asFound = (place: FindingPlace): Spot => ({ place, span: place, value: found.key, text: found.text });
   const edge = change?.edge;
-  const finding: Finding = { key, text, places, candidates, chosen, level, reasons, ticked: change?.ticked ?? true, ...(edge === undefined ? {} : { edge }) };
-  return { value: edge === undefined ? key : keyOf(edge), finding };
+  if (edge === undefined) return { found, change, value: found.key, spots: found.places.map(asFound) };
+  const value = keyOf(edge);
+  const spots = found.places.map((place): Spot => {
+    const page = pageOf(place.page);
+    const span = page && edgeSpan(page, place, edge);
+    return page === undefined || span === undefined ? asFound(place) : { place, span, value, text: spanText(page, span.start, span.end) };
+  });
+  return { found, change, value, spots };
 }
 
-/** Two findings whose values became one after the user's changes: the first keeps its key and choices, and gains the other's places and identifiers. */
-function merged(first: Finding, other: Finding): Finding {
-  const known = new Set(first.candidates.map(({ identifier }) => identifier));
+/**
+ * Findings whose values became one after the user's changes, as one finding: the first keeps its
+ * key and choice of identifier, and gains the others' places and identifiers; it is ticked if any
+ * was. A place where that value is already marked is left out, and undefined when none is left.
+ */
+function findingOf(group: readonly [Changed, ...Changed[]], marked: Marked): Finding | undefined {
+  const [first, ...others] = group;
+  const spots = group.flatMap(({ spots: each }) => each.filter(({ span, value }) => !isMarked(marked, value, span))).sort((a, b) => byPlace(a.place, b.place));
+  const [firstSpot] = spots;
+  if (firstSpot === undefined) return undefined;
+  const readings = new Map<MarkType, Reading>();
+  for (const { found } of group) for (const [identifier, reading] of found.readings) readings.set(identifier, joined(readings.get(identifier), reading));
+  const candidates = [...readings.values()].sort(byDefault).map(candidateOf);
+  const chosen = Math.max(candidates.findIndex(({ identifier }) => identifier === first.change?.candidate), 0);
+  const { level, reasons } = candidates[chosen] ?? { level: "format", reasons: [] };
+  const edge = group.find(({ change }) => change?.edge !== undefined)?.change?.edge;
   return {
-    ...first,
-    places: [...first.places, ...other.places].sort(byPlace),
-    candidates: [...first.candidates, ...other.candidates.filter(({ identifier }) => !known.has(identifier))],
-    ticked: first.ticked || other.ticked,
+    key: first.found.key,
+    text: firstSpot.text,
+    places: spots.map(({ place }) => place),
+    spans: spots.map(({ span }) => span),
+    joined: others.map(({ found }) => found.key),
+    candidates,
+    chosen,
+    level,
+    reasons,
+    ticked: group.some(({ change }) => change?.ticked ?? true),
+    ...(edge === undefined ? {} : { edge }),
   };
 }
 
 /** Step 5: the user's changes by key; findings whose values became one are joined, and places where that value is marked are left out. */
-function withChanges(found: readonly Found[], changes: ResolverInput["changes"], marked: Marked): Finding[] {
-  const byValue = new Map<string, Finding>();
+function withChanges(found: readonly Found[], { changes, pages }: ResolverInput, marked: Marked): Finding[] {
+  const pageOf = edgePages(pages);
+  const byValue = new Map<string, [Changed, ...Changed[]]>();
   for (const each of found) {
-    const { value, finding } = changedOf(each, changes.get(each.key));
-    const first = byValue.get(value);
-    byValue.set(value, first === undefined ? finding : merged(first, finding));
+    const changed = changedOf(each, changes.get(each.key), pageOf);
+    const group = byValue.get(changed.value);
+    if (group === undefined) byValue.set(changed.value, [changed]);
+    else group.push(changed);
   }
-  return [...byValue].flatMap(([value, finding]) => {
-    const places = finding.places.filter((place) => !isMarked(marked, value, place));
-    return places.length === 0 ? [] : [{ ...finding, places }];
-  });
+  return [...byValue.values()].flatMap((group) => findingOf(group, marked) ?? []);
 }
 
 /** The findings of `input`, strongest evidence first, then by first place (step 6). */
 export function resolve(input: ResolverInput): Finding[] {
   const marked = markedPlaces(input.marks);
-  const findings = withChanges(foundOf(spansOf(input, marked)), input.changes, marked);
+  const findings = withChanges(foundOf(spansOf(input, marked)), input, marked);
   return findings.sort((a, b) => strength[a.level] - strength[b.level] || byFirstPlace(a, b));
 }

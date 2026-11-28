@@ -1,13 +1,14 @@
 import type { KeyboardEvent } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
-import type { Finding } from "../engine/model/findings";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
+import { EdgeHandles } from "./EdgeHandles";
 import { PageView } from "./PageView";
 import { PICKER_WIDTH, TypePicker } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
+import type { OpenReview } from "./useFindings";
 import { useTextSelection } from "./useTextSelection";
 
 interface PageListProps {
@@ -15,8 +16,8 @@ interface PageListProps {
   readonly images: ReadonlyMap<PageIndex, ImageData>;
   readonly texts: ReadonlyMap<PageIndex, PageText>;
   readonly marks: readonly Mark[];
-  /** The open findings review's values, drawn apart from the marks; undefined while none is open. */
-  readonly findings: readonly Finding[] | undefined;
+  /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
+  readonly review: OpenReview | undefined;
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
   /** Undefined while the pages take no marks: in the preview, or while the engine is busy. */
@@ -60,9 +61,16 @@ function lastBox(target: MarkTarget): { readonly page: PageIndex; readonly box: 
   return piece && box && { page: piece.page, box };
 }
 
-/** Every page of the document, the marks on them, and the type picker for a new mark. */
+/** The edge handles of the findings review's selected finding on `page`, once its text is read. */
+function SelectedEdges({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview | undefined }) {
+  const finding = review?.selected;
+  if (review === undefined || finding === undefined || text === undefined) return null;
+  return <EdgeHandles page={page} text={text} finding={finding} selections={review.selections} onEdges={({ start, end }) => review.setEdges(finding.key, page.index, start, end)} />;
+}
+
+/** Every page of the document, the marks on them, the type picker for a new mark, and the selected found value's edge handles. */
 export function PageList(props: PageListProps) {
-  const { pages, images, texts, marks, pending, highlighted, tool, typeOptions, lastType } = props;
+  const { pages, images, texts, marks, pending, highlighted, tool, typeOptions, lastType, review } = props;
   const selecting = useTextSelection({ pages, tool, texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
   const end = pending && lastBox(pending.target);
 
@@ -74,7 +82,7 @@ export function PageList(props: PageListProps) {
           page={page}
           image={images.get(page.index)}
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
-          found={{ text: texts.get(page.index), places: props.findings?.flatMap(({ places }) => places.filter((place) => place.page === page.index)) ?? [] }}
+          found={{ text: texts.get(page.index), spans: review?.findings.flatMap(({ spans }) => spans.filter((span) => span.page === page.index)) ?? [] }}
           pending={pending}
           highlighted={highlighted}
           tool={tool}
@@ -84,6 +92,7 @@ export function PageList(props: PageListProps) {
           onHighlight={props.onHighlight}
           refused={props.refused?.page === page.index ? props.refused.boxes : []}
         >
+          <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
           {end?.page === page.index && (
             <PickerAt
               page={page}

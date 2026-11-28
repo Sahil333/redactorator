@@ -55,9 +55,16 @@ export interface Candidate {
 /** One value in one document, with all its places: what the user ticks or unticks. Made by the resolver, never stored. */
 export interface Finding {
   readonly key: string;
-  /** As written at the first place. */
+  /** As the first place's span reads. */
   readonly text: string;
   readonly places: readonly FindingPlace[];
+  /**
+   * What confirming marks at each place, in the order of `places`: the span the user moved the
+   * edges to where that span is found there, else the place as found.
+   */
+  readonly spans: readonly FindingPlace[];
+  /** The keys of the findings that became one with this one, as the user's changes made their values equal. */
+  readonly joined: readonly string[];
   readonly candidates: readonly Candidate[];
   /** The index of the chosen candidate. */
   readonly chosen: number;

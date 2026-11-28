@@ -1,7 +1,6 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { profilePacks, type Profile, type RunRecord } from "../../../model/detection";
-import type { PageText } from "../../../model/document";
 import type { Hit } from "../../../model/findings";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
@@ -9,7 +8,7 @@ import type { DetectionClient } from "../../detect-client/client";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
-import { storedTexts, type ReadingSource } from "./readings";
+import { storedTexts, workerChars, type ReadingSource } from "./readings";
 
 /** What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes land, the detection worker, and the findings review it tells of a run that starts and hands one that ended to. */
 interface DetectionHost {
@@ -27,14 +26,6 @@ const done: Result<void> = { ok: true, value: undefined };
 const noProfile: Result<never> = { ok: false, error: { code: "no-profile" } };
 // The client resolves every run; a rejection is a fault in it, and ends the run as the worker failing would.
 const failed: Ended = { ended: "failed", code: "detector-failed", packs: [] };
-
-/**
- * A page's characters as the detection worker takes them: one per `PageText.chars` entry, in
- * order, so a hit's indexes are the page's own; "\n" where the character has no box, else its
- * `c`. The worker reads a hit's `text` with `rangeText`, which reads a boxless character as a
- * space, so it equals `rangeText` over the stored page, the test a stored hit must pass later.
- */
-const workerChars = ({ chars }: PageText): string[] => chars.map(({ c, box }) => (box === undefined ? "\n" : c));
 
 /**
  * `document`'s page texts as this build stored them, each page as the characters the client
@@ -87,7 +78,7 @@ export function detectionOf({ source, allowed, dispatch, client, findings }: Det
     const notSearched = pages.flatMap(({ index }) => (searched.has(index) ? [] : [index]));
     const record: RunRecord = { run, ...result, profile, pages: pages.length, notSearched, hitsPerRule: hitsPerRule(hits), errors };
     dispatch({ type: "runEnded", document, record });
-    findings.ended(document, record, hits);
+    findings.ended(document, record, hits, pages);
   }
 
   return {

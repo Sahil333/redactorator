@@ -33,7 +33,7 @@ function textMark(id: number, text: string, start: number, page: PageIndex = fir
   return { id, type: "other", linkId: "", isNew: false, target: { kind: "text", text, pieces: [{ page, start, end: start + text.length, boxes: [box], text }] } };
 }
 
-const resolved = (input: Partial<ResolverInput>) => resolve({ hits: [], marks: [], rejected: [], changes: new Map(), ...input });
+const resolved = (input: Partial<ResolverInput>) => resolve({ hits: [], marks: [], rejected: [], changes: new Map(), pages: new Map(), ...input });
 
 describe("resolve", () => {
   test("a hit where a mark of the same value sits is left out; one inside or around a mark of another value is kept", () => {
@@ -116,18 +116,26 @@ describe("resolve", () => {
 
   test("findings whose values became one are joined, ticked if either was, and a place where the value as changed is marked is left out", () => {
     const hits = [hit("123-45-6789", 0), hit("123-45", 20), hit("123-45-6789", 40)];
+    const pages = new Map([[first, [..."123-45-6789".padEnd(20), ..."123-45".padEnd(20), ..."123-45-6789"]]]);
+    // The edge is kept as normalised text, where the joiners between digits are gone.
     const changes = new Map<string, FindingChange>([
-      ["123456789", { ticked: false, edge: "123-45" }],
+      ["123456789", { ticked: false, edge: "12345" }],
       ["12345", { ticked: true }],
     ]);
-    const [finding, ...rest] = resolved({ hits, changes, marks: [textMark(1, "123-45", 40)] });
+    const [finding, ...rest] = resolved({ hits, changes, pages, marks: [textMark(1, "123-45", 40)] });
     expect(rest).toEqual([]);
     expect(finding).toMatchObject({
       key: "123456789",
-      edge: "123-45",
+      text: "123-45",
+      edge: "12345",
       ticked: true,
+      joined: ["12345"],
       places: [
         { page: first, start: 0, end: 11 },
+        { page: first, start: 20, end: 26 },
+      ],
+      spans: [
+        { page: first, start: 0, end: 6 },
         { page: first, start: 20, end: 26 },
       ],
     });
