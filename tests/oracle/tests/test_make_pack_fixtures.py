@@ -42,8 +42,8 @@ def test_an_example_that_fails_its_check_or_a_near_miss_that_passes_it_is_refuse
         generator.check_with_stdnum(pack({**CARD, "nearMisses": ["4000 0566 5566 5556"]}))
 
 
-def test_the_pdf_is_read_with_the_en_dash_the_minus_sign_and_the_no_break_space_as_written():
-    lines = ["Card 4000–0566", "Card 4000−0566", "Card 4000 0566", "A (bracket) and a \\"]
+def test_the_pdf_is_read_with_the_en_dash_the_minus_sign_the_no_break_space_and_the_curly_apostrophe_as_written():
+    lines = ["Card 4000–0566", "Card 4000−0566", "Card 4000 0566", "Driver’s License", "A (bracket) and a \\"]
     text = extract_text(io.BytesIO(generator.pack_pdf(lines)))
     for line in lines:
         assert line in text

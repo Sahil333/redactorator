@@ -37,13 +37,14 @@ SEPARATORS = ["", " ", "-", ".", "–", "−", " "]
 JOINER = re.compile(r"(?<=\d)[\s\-.‐-―−](?=\d)")
 
 # Helvetica in WinAnsi, with the minus sign at code 0x81, and a ToUnicode map so that every reader
-# reads the en dash, the minus sign and the no-break space as those characters.
-CODES = {"–": "\\226", "−": "\\201", " ": "\\240"}
+# reads the en dash, the minus sign, the no-break space and the curly apostrophe (U+2019, as
+# typeset text writes "Driver’s") as those characters.
+CODES = {"–": "\\226", "−": "\\201", " ": "\\240", "’": "\\222"}
 FONT = ("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding "
         "/Differences [129 /minus] >> /ToUnicode 4 0 R >>")
 TO_UNICODE = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /PackFixture def "
               b"1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <20> <7E> <0020> endbfrange "
-              b"3 beginbfchar <81> <2212> <96> <2013> <A0> <00A0> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end")
+              b"4 beginbfchar <81> <2212> <92> <2019> <96> <2013> <A0> <00A0> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end")
 
 FONT_SIZE = 10
 TOP = 750

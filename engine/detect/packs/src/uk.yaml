@@ -57,6 +57,9 @@ rules:
       - { value: "413 721 5901", line: "Patient letter {value}" }
       # Passes the UTR check too: next to an NHS label, the NHS rule comes first.
       - "743 883 1701"
+      # Passes the UTR check too, with a UTR label farther back than its own.
+      - { value: "1001472934", line: "Your reference: 4471  NHS No: {value}" }
+      - { value: "1002011426", line: "UTR: 1001560043  NHS No: {value}" }
     nearMisses:
       # Fail the check, and no label.
       - { value: "192 815 9013", line: "Ref {value}" }

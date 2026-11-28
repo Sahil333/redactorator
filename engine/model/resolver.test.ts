@@ -66,6 +66,27 @@ describe("resolve", () => {
     expect(finding).toMatchObject({ chosen: 0, level: "checked", reasons: [checksum], ticked: true });
   });
 
+  test("the nearest naming label picks the default before stronger evidence, its nearest place counting for a value at two places", () => {
+    // A label with no distance does not name the value: at the second place the SSN label reaches past a value of its own.
+    const ssn = (distance?: number): Evidence => ({ kind: "label", level: "labelled", label: "SSN", ...(distance !== undefined && { distance }) });
+    const ein: Evidence[] = [{ kind: "list", level: "checked", list: "EIN prefix" }, { kind: "label", level: "labelled", label: "EIN", distance: 5 }];
+    const hits = [
+      hit("271048563", 0, { evidence: [ssn(2)] }),
+      hit("271048563", 0, { identifier: "us-ein", rule: "us-ein", evidence: ein }),
+      hit("271048563", 0, { page: second, evidence: [ssn()] }),
+      hit("271048563", 0, { page: second, identifier: "us-ein", rule: "us-ein", evidence: ein }),
+    ];
+    expect(resolved({ hits }).map(({ candidates }) => candidates.map(({ identifier }) => identifier))).toEqual([["us-ssn", "us-ein"]]);
+  });
+
+  test("on an equal distance the longer naming label picks the default", () => {
+    const hits = [
+      hit("271048563", 0, { evidence: [{ kind: "label", level: "labelled", label: "Tax ID", distance: 2 }] }),
+      hit("271048563", 0, { identifier: "us-ein", rule: "us-ein", evidence: [{ kind: "label", level: "labelled", label: "Federal Tax ID", distance: 2 }] }),
+    ];
+    expect(resolved({ hits }).map(({ candidates }) => candidates.map(({ identifier }) => identifier))).toEqual([["us-ein", "us-ssn"]]);
+  });
+
   test("with equal evidence, the order of the packs, then of the rules, picks the default", () => {
     const card = hit("4111111111111111", 0, { identifier: "us-bank-account" });
     const other = { ...card, identifier: "payment-card" };

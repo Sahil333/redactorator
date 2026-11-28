@@ -132,3 +132,16 @@ describe("a validator that throws", () => {
     expect(recognizer.detect(page(0), [..."1111 2222 3333, 4444"]).errors).toBe(2);
   });
 });
+
+describe("a label with an apostrophe", () => {
+  // The fixture's font writes U+2019 only (tests/e2e/label-pairing.spec.ts); U+2018 and U+02BC
+  // stand for an apostrophe in some typeset and converted text.
+  test.each(["’", "‘", "ʼ", "'"])("is named as the rule writes it when the page writes the apostrophe as %s", (apostrophe) => {
+    const loaded = loadPacks(["us"]);
+    if (loaded === undefined) throw new Error("The us pack does not load");
+    const recognizer = patternRecognizer(jsRegexEngine, validators);
+    recognizer.load(loaded.packs, loaded.lists);
+    const [hit] = recognizer.detect(page(0), [...`Driver${apostrophe}s License: D5938217`]).hits;
+    expect(hit?.evidence).toEqual([{ kind: "label", level: "labelled", label: "Driver's License", distance: 2 }]);
+  });
+});

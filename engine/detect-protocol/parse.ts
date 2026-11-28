@@ -27,8 +27,8 @@ function parseEvidence(value: unknown): Evidence | undefined {
   if (!isRecord(value)) return undefined;
   const level = evidenceLevels.find((known) => known === value.level);
   if (level === undefined) return undefined;
-  const { kind, label, list, companion } = value;
-  if (kind === "label") return isName(label) ? { kind, level, label } : undefined;
+  const { kind, label, distance, list, companion } = value;
+  if (kind === "label") return isName(label) && (distance === undefined || isOffset(distance)) ? { kind, level, label, ...(distance !== undefined && { distance }) } : undefined;
   if (kind === "list") return isName(list) ? { kind, level, list } : undefined;
   if (kind === "companion") return isName(companion) ? { kind, level, companion } : undefined;
   const plain = plainEvidenceKinds.find((known) => known === kind);

@@ -45,6 +45,10 @@ rules:
       - { value: "516 613 189", line: "Employee {value}" }
       # A province and an amount after it, in a payroll row.
       - { value: "134 109 461", line: "{label}: {value} ON 1234.56" }
+      # A label of another rule reaches this value too, past the value it labels.
+      - { value: "246813570", line: "DL: 6293841  SIN: {value}" }
+      - { value: "246813588", line: "Account: 5938274  SIN: {value}" }
+      - { value: "246813596", line: "Business Number: 871203451  SIN: {value}" }
     nearMisses:
       # Fails the check, and no label.
       - { value: "625 276 018", line: "Employee {value}" }
@@ -115,6 +119,8 @@ rules:
       - "9786579757"
       # No label: the check alone.
       - { value: "9432 319 484", line: "Patient {value}" }
+      # A label of another rule reaches this value too, past the value it labels.
+      - { value: "9628401735", line: "Account: 6049381  PHN: {value}" }
     nearMisses:
       # Fails the check, and no label.
       - { value: "9757 491 183", line: "Patient {value}" }

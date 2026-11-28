@@ -78,9 +78,18 @@ function evidenceId(evidence: Evidence): string {
   }
 }
 
+/** The label with the smaller distance of two that are the same evidence; one with none is the farther. */
+const nearer = (a: Evidence, b: Evidence): Evidence =>
+  a.kind === "label" && b.kind === "label" && (b.distance ?? Infinity) < (a.distance ?? Infinity) ? b : a;
+
 function joined(was: Reading | undefined, now: Reading): Reading {
   if (was === undefined) return now;
-  const evidence = new Map([...was.evidence, ...now.evidence].map((each) => [evidenceId(each), each]));
+  const evidence = new Map<string, Evidence>();
+  for (const each of [...was.evidence, ...now.evidence]) {
+    const id = evidenceId(each);
+    const first = evidence.get(id);
+    evidence.set(id, first === undefined ? each : nearer(first, each));
+  }
   return { identifier: was.identifier, evidence: [...evidence.values()], order: Math.min(was.order, now.order) };
 }
 
@@ -89,9 +98,28 @@ const packRank = (identifier: MarkType): number => {
   return pack === undefined ? packOrder.length : packOrder.indexOf(pack);
 };
 
-/** The default first: the stronger evidence, then the order of the packs, then the order of the rules. */
+/** The reading's label that names its value nearest, with its length: the smaller distance, then the longer label. */
+function namingLabel({ evidence }: Reading): { readonly distance: number; readonly length: number } | undefined {
+  let best: { distance: number; length: number } | undefined;
+  for (const each of evidence) {
+    if (each.kind !== "label" || each.distance === undefined) continue;
+    const label = { distance: each.distance, length: each.label.length };
+    if (best === undefined || label.distance < best.distance || (label.distance === best.distance && label.length > best.length)) best = label;
+  }
+  return best;
+}
+
+/** A reading with a label that names its value before one without, the nearer label first, and on an equal distance the longer. */
+function byNamingLabel(a: Reading, b: Reading): number {
+  const x = namingLabel(a);
+  const y = namingLabel(b);
+  if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+  return x.distance - y.distance || y.length - x.length;
+}
+
+/** The default first: the nearest label that names the value, then the stronger evidence, then the order of the packs, then the order of the rules. */
 const byDefault = (a: Reading, b: Reading): number =>
-  strength[strongest(a.evidence)] - strength[strongest(b.evidence)] || packRank(a.identifier) - packRank(b.identifier) || a.order - b.order;
+  byNamingLabel(a, b) || strength[strongest(a.evidence)] - strength[strongest(b.evidence)] || packRank(a.identifier) - packRank(b.identifier) || a.order - b.order;
 
 const byPlace = (a: FindingPlace, b: FindingPlace): number => a.page - b.page || a.start - b.start || a.end - b.end;
 

@@ -590,7 +590,7 @@ A hit never carries the label text around the value.
 | --- | --- | --- |
 | `checksum` | Luhn, Verhoeff, modulus 97 passed | `checked` |
 | `list` | the IFSC's first four letters are a known bank code | `checked` |
-| `label` | "Account No" within the rule's distance. It carries which of the rule's labels matched, so the panel can name it | `labelled` |
+| `label` | "Account No" within the rule's distance. It carries which of the rule's labels matched, so the panel can name it, and, when the label names the value, its distance in characters | `labelled` |
 | `companion` | a valid IFSC in the same block as the account number | `labelled` |
 | `format` | the shape alone | `format` |
 | `model` | a score from a model, mapped into the three levels by its recognizer | any |
@@ -617,7 +617,7 @@ spreading and validators:
 **Recognizer** (`engine/detect`). `load(packs)` once, then `detect(page)` for
 each page, returning hits and never findings. The pattern recognizer is the
 only one in this phase. Evidence that needs two hits is worked out inside it:
-a companion, and a rule that gives way to another (`yieldsTo` below).
+a companion, and whether a label names its value (the label, below).
 
 **Validators** are small pure functions on the matched text: check-digit
 algorithms such as Luhn, Verhoeff and modulus 97. They look nothing up. A
@@ -635,12 +635,29 @@ JavaScript `RegExp` with the `d` flag for group positions and the `u` flag.
 evidence), `labels` and `distance`, `notNextTo` (digit or letter, checked in
 code after the match), `validator` (a name), `list` (a name), `companion`
 (another rule and a distance), `yieldsTo` (a list of other rules), `source`,
-`licence`, `verified` (date and where the format was checked). `yieldsTo`
-works like this: if one of the named rules has a labelled hit on the same
-span, this rule's hit is dropped. For example, a twelve-digit number labelled
-UAN can pass the Aadhaar check by chance; `yieldsTo` stops it being called an
-Aadhaar number. The source format of a rule is in the Detailed Implementation
-Plan, section 2.
+`licence`, `verified` (date and where the format was checked).
+
+**The label.** A rule's label counts for a value within the rule's distance, on
+its side, in the same block. Labels are compared after `keyOf`, with a curly
+apostrophe (U+2019, U+2018) and the modifier letter apostrophe (U+02BC) read as
+the straight one, since typeset text writes "Driver’s"; the prime is not an
+apostrophe and is not folded, and accents are not folded (owner, 29 Nov 2026).
+Of a rule's labels, the nearest is the one the panel names; on an equal
+distance, the longer. A label is evidence wherever it lies within reach. It
+also *names* the value, which decides the default candidate, unless a value
+of its identifier lies between them: in `SSN: 538-41-2296  EIN: 274190553` the
+SSN label is evidence for the second number but names only the first. A
+naming label carries its distance on its evidence.
+
+**`yieldsTo`** (a list of other rules) no longer drops a hit: every rule's hit
+on a span stays a candidate (owner, 28 Nov 2026). It decides only an exact
+tie: when this rule's label is the very same label on the page as that of a
+rule on the same span it gives way to, this rule's label does not name the
+value. `TIN: 271048563` is SSN first and EIN second, because the EIN rule gives
+way to the SSN rule. Before this change a rule dropped its hit wherever a
+named rule had any label on the span, so a label reaching back past a nearer
+one named the value (`DL: 5182730  SIN: 135260180` was a driver's licence).
+The source format of a rule is in the Detailed Implementation Plan, section 2.
 
 **Pack.** `id`, `version` (the first 12 hex digits of the SHA-256 of its
 compiled rules, written by the compiler), `rules`.
@@ -678,13 +695,17 @@ hit carries its own. Output: the findings. In order:
     counted: its stored positions point at other characters.
 2.  Drop a hit whose key is one of the document's rejected values.
 3.  Join hits on exactly the same span into one set of candidates, one per
-    identifier. The default is the identifier with the stronger evidence, then
+    identifier. The default is the identifier whose label names the value
+    nearest (section 3, the label), then the longer label; an identifier
+    with no naming label comes after every one with one, even when it is
+    checked (owner, 28 Nov 2026). Then the stronger evidence, then
     the order of the packs (section 6), then the order of the rules in the
     pack (brief S39). Hits on different spans stay apart, also when the spans
     overlap: each becomes a finding of its own (decision D11).
 4.  Join places that share a key into one finding (brief S10, S36). A finding
-    has one identifier: the one with the strongest evidence at any of its
-    places.
+    has one default identifier, by the order of step 3 over all its places:
+    an identifier's nearest naming label at any place, and its strongest
+    evidence at any place.
 5.  Apply the user's stored changes by key, and drop a change whose finding
     no longer exists. If two findings now have the same key, they become one;
     the merged finding is ticked if either was. Then drop a place where a mark

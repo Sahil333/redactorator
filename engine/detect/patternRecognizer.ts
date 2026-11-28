@@ -1,7 +1,7 @@
 // The recognizer of this phase: a pack's rules as regular expressions over the page as written.
 // Each match is checked for its neighbours, by its validator, in its list and for a label near
-// it; then the evidence that needs two hits is worked out: a companion, and one rule giving way
-// to another (docs/designs/auto-mode.md, Technical Plan, section 3).
+// it; then the evidence that needs two hits is worked out: a companion, and whether a label names
+// its value (docs/designs/auto-mode.md, Technical Plan, section 3).
 import { packOrder } from "../model/detection";
 import type { PageChar, PageText } from "../model/document";
 import type { Evidence, EvidenceLevel, Hit } from "../model/findings";
@@ -73,7 +73,7 @@ function loaded(rule: Rule, validators: Readonly<Record<string, Validator>>, lis
     ...(rule.list && { listGroup: rule.list.group }),
     ...(validator && { validator }),
     ...(list && { list: { title: list.title, entries: new Set(list.entries.map((entry) => entry.toLowerCase())) } }),
-    ...(labels && { labels: { ...labels, keys: labels.words.map(keyOf) } }),
+    ...(labels && { labels: { ...labels, keys: labels.words.map((word) => foldApostrophes(keyOf(word))) } }),
   };
 }
 
@@ -98,46 +98,58 @@ function nearby(chars: readonly string[], { start, end }: Range, distance: numbe
   return { start: end, end: to };
 }
 
+/**
+ * A label's apostrophe as the rule writes it: typeset text writes "Driver's" with U+2019, and
+ * sometimes U+2018 or U+02BC. Each is one UTF-16 unit, as the straight one is, so positions keep.
+ */
+const foldApostrophes = (text: string): string => text.replace(/[\u2018\u2019\u02BC]/gu, "'");
+
 /** Where `key` sits in `region` on word boundaries: each place as a range of the page's characters. */
 function placesOf(chars: readonly string[], region: Range, key: string): Range[] {
   const view = normalise(chars.slice(region.start, region.end));
+  const text = foldApostrophes(view.text);
   const places: Range[] = [];
-  for (let at = view.text.indexOf(key); at !== -1; at = view.text.indexOf(key, at + 1)) {
+  for (let at = text.indexOf(key); at !== -1; at = text.indexOf(key, at + 1)) {
     const start = (view.from[at] ?? 0) + region.start;
     const end = (view.from[at + key.length - 1] ?? 0) + region.start + 1;
-    const before = at === 0 ? chars[start - 1] : view.text[at - 1];
-    const after = at + key.length === view.text.length ? chars[end] : view.text[at + key.length];
+    const before = at === 0 ? chars[start - 1] : text[at - 1];
+    const after = at + key.length === text.length ? chars[end] : text[at + key.length];
     if (!isWordUnit(before) && !isWordUnit(after)) places.push({ start, end });
   }
   return places;
 }
 
-/** The label nearest the value on one side, as the rule writes it, with how far it lies; undefined when none is there. */
-function nearestLabel(chars: readonly string[], value: Range, { words, keys, distance }: NonNullable<Loaded["labels"]>, side: "before" | "after"): { readonly word: string; readonly gap: number } | undefined {
+/** A rule's label found near a value: the word as the rule writes it, where it sits, and the characters between it and the value. */
+interface Label {
+  readonly word: string;
+  readonly place: Range;
+  readonly gap: number;
+}
+
+/** The nearer of two labels; on an equal distance the longer, as the more specific. */
+const isNearer = (label: Label, than: Label | undefined): boolean =>
+  than === undefined || label.gap < than.gap || (label.gap === than.gap && label.word.length > than.word.length);
+
+/** Every one of the rule's labels within its distance of the value on one side. */
+function labelsOn(chars: readonly string[], value: Range, { words, keys, distance }: NonNullable<Loaded["labels"]>, side: "before" | "after"): Label[] {
   const region = nearby(chars, value, distance, side);
-  let nearest: { word: string; gap: number } | undefined;
-  for (const [index, key] of keys.entries()) {
-    const word = words[index] ?? key;
-    for (const place of placesOf(chars, region, key)) {
-      const gap = side === "before" ? value.start - place.end : place.start - value.end;
-      if (nearest === undefined || gap < nearest.gap) nearest = { word, gap };
-    }
-  }
-  return nearest;
+  return keys.flatMap((key, index) =>
+    placesOf(chars, region, key).map((place) => ({ word: words[index] ?? key, place, gap: side === "before" ? value.start - place.end : place.start - value.end })),
+  );
 }
 
-function labelEvidence(chars: readonly string[], value: Range, labels: NonNullable<Loaded["labels"]>): Evidence | undefined {
+/** The rule's label nearest the value, within its distance on its side; undefined when none is there. */
+function nearestLabel(chars: readonly string[], value: Range, labels: NonNullable<Loaded["labels"]>): Label | undefined {
   const sides: readonly ("before" | "after")[] = labels.side === "either" ? ["before", "after"] : [labels.side];
-  const found = sides.map((side) => nearestLabel(chars, value, labels, side)).filter((label) => label !== undefined);
-  const [nearest] = found.toSorted((a, b) => a.gap - b.gap);
-  return nearest && { kind: "label", level: "labelled", label: nearest.word };
+  return sides.flatMap((side) => labelsOn(chars, value, labels, side)).reduce<Label | undefined>((nearest, label) => (isNearer(label, nearest) ? label : nearest), undefined);
 }
 
-/** A match the first pass kept, with the evidence it has on its own. */
+/** A match the first pass kept, with the evidence it has on its own and its nearest label. */
 interface Candidate {
   readonly entry: Loaded;
   readonly range: Range;
   readonly evidence: readonly Evidence[];
+  readonly label?: Label;
 }
 
 const meetsNeeds = ({ entry, evidence }: Candidate): boolean => strongest(evidence) >= strength[entry.rule.needs];
@@ -161,6 +173,33 @@ function withCompanion(candidate: Candidate, all: readonly Candidate[], chars: r
   return near ? { ...candidate, evidence: [...candidate.evidence, { kind: "companion", level: "labelled", companion: near.entry.rule.identifier }] } : candidate;
 }
 
+/** Whether a kept value of the candidate's identifier lies between it and its label: the label names that value, not this one. Rules of one identifier share their labels. */
+function reachesPast({ entry, range, label }: Candidate, kept: readonly Candidate[]): boolean {
+  if (label === undefined) return false;
+  const between = label.place.end <= range.start ? { start: label.place.end, end: range.start } : { start: range.end, end: label.place.start };
+  return kept.some((other) => other.entry.rule.identifier === entry.rule.identifier && other.range.start >= between.start && other.range.end <= between.end);
+}
+
+const sameRange = (a: Range, b: Range): boolean => a.start === b.start && a.end === b.end;
+
+/**
+ * Whether the candidate's label names its value: it does not reach past a value of its identifier,
+ * and is not the very label, on the page, of a rule on the same span that this rule gives way to.
+ */
+function names(candidate: Candidate, kept: readonly Candidate[]): candidate is Candidate & { readonly label: Label } {
+  const { entry, range, label } = candidate;
+  if (label === undefined || reachesPast(candidate, kept)) return false;
+  const yieldsTo = new Set(entry.rule.yieldsTo);
+  return !kept.some((other) => yieldsTo.has(other.entry.rule.id) && sameRange(other.range, range) && other.label !== undefined && sameRange(other.label.place, label.place) && !reachesPast(other, kept));
+}
+
+/** The candidate with its label's distance on its label evidence, when the label names the value; the resolver puts the nearest naming label first. */
+function withDistance(candidate: Candidate, kept: readonly Candidate[]): Candidate {
+  if (!names(candidate, kept)) return candidate;
+  const { gap } = candidate.label;
+  return { ...candidate, evidence: candidate.evidence.map((each) => (each.kind === "label" ? { ...each, distance: gap } : each)) };
+}
+
 /** How many values met an error, a value being a span of the page; the retry after a rejected match can meet one value more than once. */
 function errorCount(spans: readonly Range[]): number {
   let count = 0;
@@ -176,7 +215,7 @@ function errorCount(spans: readonly Range[]): number {
  * A value's evidence of its own: its check, its list and its label, else its format; or "error"
  * when its validator failed with one. A validator sees the value's letters and digits only.
  */
-function ownEvidence(entry: Loaded, chars: readonly string[], range: Range, value: string, listed: string | undefined): readonly Evidence[] | "error" {
+function ownEvidence(entry: Loaded, label: Label | undefined, value: string, listed: string | undefined): readonly Evidence[] | "error" {
   const evidence: Evidence[] = [];
   try {
     if (entry.validator?.(value.replace(/[^\p{L}\p{N}]/gu, ""))) evidence.push(checksum);
@@ -185,8 +224,7 @@ function ownEvidence(entry: Loaded, chars: readonly string[], range: Range, valu
     return "error";
   }
   if (entry.list !== undefined && listed !== undefined && entry.list.entries.has(listed.toLowerCase())) evidence.push({ kind: "list", level: "checked", list: entry.list.title });
-  const label = entry.labels && labelEvidence(chars, range, entry.labels);
-  if (label !== undefined) evidence.push(label);
+  if (label !== undefined) evidence.push({ kind: "label", level: "labelled", label: label.word });
   return evidence.length > 0 ? evidence : [format];
 }
 
@@ -215,12 +253,13 @@ export function patternRecognizer(engine: RegexEngine, validators: Readonly<Reco
         const { rule } = entry;
         const range = charRange(view, value.start, value.end);
         if (range === undefined || (rule.notNextTo !== undefined && isNextTo(view.text, value, rule.notNextTo))) return undefined;
-        const evidence = ownEvidence(entry, chars, range, view.text.slice(value.start, value.end), list && view.text.slice(list.start, list.end));
+        const label = entry.labels && nearestLabel(chars, range, entry.labels);
+        const evidence = ownEvidence(entry, label, view.text.slice(value.start, value.end), list && view.text.slice(list.start, list.end));
         if (evidence === "error") {
           errored.push(range);
           return undefined;
         }
-        const candidate = { entry, range, evidence };
+        const candidate = { entry, range, evidence, ...(label && { label }) };
         // A rule with a companion keeps a match that its companion could still raise to what it needs.
         const couldMeet = rule.companion !== undefined && strength.labelled >= strength[rule.needs];
         return meetsNeeds(candidate) || couldMeet ? candidate : undefined;
@@ -228,10 +267,9 @@ export function patternRecognizer(engine: RegexEngine, validators: Readonly<Reco
 
       const candidates = compiled.scan(view.text, firstPass);
       const kept = candidates.map((candidate) => withCompanion(candidate, candidates, chars)).filter(meetsNeeds);
-      const labelled = new Set(kept.filter(({ evidence }) => evidence.some(({ kind }) => kind === "label")).map(({ entry, range }) => `${entry.rule.id}:${range.start}:${range.end}`));
       const text = pageTextOf(chars);
       const hits = kept
-        .filter(({ entry, range }) => !entry.rule.yieldsTo?.some((other) => labelled.has(`${other}:${range.start}:${range.end}`)))
+        .map((candidate) => withDistance(candidate, kept))
         .map(({ entry: { rule }, range, evidence }): Hit => ({ page, ...range, text: rangeText(text, range.start, range.end), identifier: rule.identifier, evidence, rule: rule.id, recognizer: "pattern" }));
       return { hits, errors: errorCount(errored) };
     },
