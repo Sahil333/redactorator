@@ -93,6 +93,69 @@ rules:
       - { value: "jane.roe@example", asWritten: true }
       - { value: "jane.roe.example.com", asWritten: true }
 
+  - id: phone-international
+    identifier: phone
+    # A number written with + and its country code. For the five countries of the profile the
+    # national number has its exact length and leading digit; any other country's takes 7 to 15
+    # digits in all, as E.164 allows. The + makes the shape distinctive, so no label is needed.
+    pattern: '(\+1{sep?}(?:\([2-9]\d{2}\)|[2-9]\d{2}){sep?}[2-9]\d{2}{sep?}\d{4}(?!{sep?}\d)|\+44{sep?}(?:\(0\){sep?})?(?:[1-357-9](?:{sep?}\d){9}|[18](?:{sep?}\d){8})(?!{sep?}\d)|\+91{sep?}[2-9](?:{sep?}\d){9}(?!{sep?}\d)|\+61{sep?}(?:\(0\){sep?})?[2-478](?:{sep?}\d){8}(?!{sep?}\d)|\+[1-9](?:{sep?}\d){6,14})'
+    value: 1
+    needs: format
+    notNextTo: digit
+    source: "libphonenumber's metadata, the numbering plans for each region: US and CA, country code 1, national numbers [2-9]\\d{9}, the exchange starting 2 to 9, written ($1) $2-$3; GB, country code 44, national prefix 0, national numbers [1-357-9]\\d{9} or [18]\\d{8}; IN, country code 91, national prefix 0, [2-9]\\d{9}; AU, country code 61, national prefix 0, [2-478]\\d{8}. validator.js isMobilePhone, en-US, en-CA, en-GB, en-IN and en-AU, the same forms for mobiles. E.164, as Wikipedia states it: a country code of one to three digits and at most fifteen digits in all. https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml"
+    licence: "libphonenumber is Apache 2.0, validator.js MIT; the rule is written from their statements, no code is copied. Wikipedia's text is CC BY-SA"
+    verified: { date: "2026-11-28", at: "https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml" }
+    # The numbers are in ranges kept for drama and examples: NANPA's 555-0100 to 0199, Ofcom's
+    # 020 7946 0xxx and 07700 900xxx, and ACMA's 02 5550 xxxx and 0491 570 xxx.
+    examples:
+      - "+1 212 555 0147"
+      - { value: "+1 (202) 555-0183", line: "Call {value} after six" }
+      - "+44 20 7946 0018"
+      - "+44 (0)20 7946 0123"
+      - "+44 7700 900461"
+      - "+91 98765 43210"
+      - "+61 2 5550 4321"
+      - "+61 491 570 156"
+      # Another country: E.164's length only.
+      - "+971 4 555 0192"
+    nearMisses:
+      # Too few digits.
+      - { value: "+12 34", line: "Score {value}" }
+
+  - id: phone
+    identifier: phone
+    # The national forms of the five countries of the profile, next to a label: a US or Canadian
+    # number of 10 digits, area code and exchange starting 2 to 9, with an optional 1; a number
+    # after the trunk prefix 0 of 10 or 11 digits in all (the UK, India, Australia); and an Indian
+    # mobile of 10 digits starting 6 to 9. A digit run of that length is no phone number on its own,
+    # so it needs its label. The lookbehind leaves a number with + to the rule above.
+    pattern: '(?<![+\d]|\+\d{1,3}{sep?})((?:1{sep?})?(?:\([2-9]\d{2}\){sep?}|[2-9]\d{2}{sep?})[2-9]\d{2}{sep?}\d{4}|\(?0[1-9](?:\)?{sep?}\d){8,9}|[6-9](?:{sep?}\d){9})(?!{sep?}\d)'
+    value: 1
+    needs: labelled
+    labels: ["Phone", "Phone No", "Phone Number", "Telephone", "Telephone No", "Tel", "Tel No", "Mobile", "Mobile No", "Mobile Number", "Mob", "Cell", "Cell Phone", "Cellphone", "Fax", "Fax No", "Contact No", "Contact Number", "Contact", "Ph", "Landline", "Home Phone", "Work Phone", "Daytime Phone"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "libphonenumber's metadata, the numbering plans for each region: US and CA, national numbers [2-9]\\d{9}, the exchange starting 2 to 9, national prefix 1, written ($1) $2-$3; GB, national prefix 0, national numbers [1-357-9]\\d{9} or [18]\\d{8}; IN, national prefix 0, [2-9]\\d{9}, mobiles starting 6 to 9, written $1 $2 in fives; AU, national prefix 0, [2-478]\\d{8}. validator.js isMobilePhone: en-IN (\\+?91|0)?[6789]\\d{9}. The labels follow Presidio's phone context words (phone, telephone, cell, cellphone, mobile). https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml"
+    licence: "libphonenumber is Apache 2.0, validator.js and Presidio MIT; the rule is written from their statements, no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml" }
+    examples:
+      - "(212) 555-0199"
+      - "212-555-0147"
+      - "1-312-555-0122"
+      - "020 7946 0958"
+      - "07700 900877"
+      - "(020) 7946 0371"
+      - "98765 43210"
+      - "011 2345 6789"
+      - "(02) 5550 1234"
+      - "0491 570 006"
+    nearMisses:
+      # No label.
+      - { value: "2125550148", line: "Order {value}" }
+      # The national part of a number with +: the rule above finds the whole.
+      - { value: "98765 43211", line: "{label}: +91 {value}" }
+
   - id: date-of-birth
     identifier: date-of-birth
     # A date is a date of birth only next to a label that says so; a date alone is not a finding.
