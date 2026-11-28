@@ -122,13 +122,38 @@ rules:
       # Too few digits.
       - { value: "+12 34", line: "Score {value}" }
 
+  - id: phone-bracketed
+    identifier: phone
+    # A national number whose area code is in brackets: "(212) 555-0147" in the US and Canada, and
+    # after the trunk prefix 0 in the UK, India and Australia, "(020) 7946 0018" or
+    # "(02) 9876 5432", 10 or 11 digits in all. No other number is written so, so no label is
+    # needed. Each bracket length has its own count of digits after it.
+    pattern: '(?<![+\d]|\+\d{1,3}{sep?})(\([2-9]\d{2}\){sep?}[2-9]\d{2}{sep?}\d{4}|\(0[1-9]\)(?:{sep?}\d){8,9}|\(0[1-9]\d\)(?:{sep?}\d){7,8}|\(0[1-9]\d{2}\)(?:{sep?}\d){6,7}|\(0[1-9]\d{3}\)(?:{sep?}\d){5,6})(?!{sep?}\d)'
+    value: 1
+    needs: format
+    notNextTo: digit
+    source: "libphonenumber's metadata: US and CA national numbers [2-9]\\d{9}, the exchange starting 2 to 9, written ($1) $2-$3; GB, IN and AU, national prefix 0, national numbers of 9 or 10 digits (GB [1-357-9]\\d{9} or [18]\\d{8}, IN [2-9]\\d{9}, AU [2-478]\\d{8}). validator.js isMobilePhone en-US: an area code in brackets. https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml"
+    licence: "libphonenumber is Apache 2.0, validator.js MIT; the rule is written from their statements, no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/google/libphonenumber/blob/befcd5e5539f992e3919d3eb1061ee3b63896b09/resources/PhoneNumberMetadata.xml" }
+    examples:
+      - { value: "(212) 555-0136", line: "Call {value} today" }
+      - { value: "(020) 7946 0444", line: "Call {value} today" }
+      - { value: "(0161) 496 0123", line: "Call {value} today" }
+      - { value: "(02) 5550 4987", line: "Call {value} today" }
+    nearMisses:
+      # Too few digits after the bracket.
+      - { value: "(212) 555-014", line: "Call {value} today" }
+
   - id: phone
     identifier: phone
     # The national forms of the five countries of the profile, next to a label: a US or Canadian
     # number of 10 digits, area code and exchange starting 2 to 9, with an optional 1; a number
     # after the trunk prefix 0 of 10 or 11 digits in all (the UK, India, Australia); and an Indian
-    # mobile of 10 digits starting 6 to 9. A digit run of that length is no phone number on its own,
-    # so it needs its label. The lookbehind leaves a number with + to the rule above.
+    # mobile of 10 digits starting 6 to 9. The lookbehind leaves a number with + to the rule above.
+    # By the owner's decision of 28 Nov 2026 (option A), a national number with no label and no
+    # bracketed area code is not found, written in groups or not: "212-555-0147",
+    # "020 7946 0018", "98765 43210" and "0412 345 678" alone are left out ("Rules left out"),
+    # because most 10- and 11-digit numbers in a statement have those shapes too.
     pattern: '(?<![+\d]|\+\d{1,3}{sep?})((?:1{sep?})?(?:\([2-9]\d{2}\){sep?}|[2-9]\d{2}{sep?})[2-9]\d{2}{sep?}\d{4}|\(?0[1-9](?:\)?{sep?}\d){8,9}|[6-9](?:{sep?}\d){9})(?!{sep?}\d)'
     value: 1
     needs: labelled
@@ -151,8 +176,12 @@ rules:
       - "(02) 5550 1234"
       - "0491 570 006"
     nearMisses:
-      # No label.
+      # No label, by the owner's decision: plain, and in each country's groups.
       - { value: "2125550148", line: "Order {value}" }
+      - { value: "212-555-0161", line: "Order {value}" }
+      - { value: "020 7946 0018", line: "Order {value}" }
+      - { value: "98765 43219", line: "Order {value}" }
+      - { value: "0491 570 110", line: "Order {value}" }
       # The national part of a number with +: the rule above finds the whole.
       - { value: "98765 43211", line: "{label}: +91 {value}" }
 
