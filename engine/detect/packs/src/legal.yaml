@@ -287,8 +287,9 @@ rules:
     # it ("IMEI 1 35-..." on a dual-SIM label), out of the value.
     pattern: '(\d{15}|\d{2}{sep}\d{6}{sep}\d{6}{sep}\d|\d{8}{sep}\d{6}{sep}\d)'
     value: 1
-    # Every IMEI passes Luhn, as a card does, so the check alone would offer it as a card: the
-    # payment card rule gives way to it next to its label. A label alone also finds a mistyped one.
+    # Every IMEI passes Luhn, as a card does, so the check alone would offer it as a card: next to
+    # its label the IMEI comes first and the card is a candidate after it. A label alone also finds
+    # a mistyped one.
     needs: labelled
     labels: ["IMEI", "IMEI No", "IMEI Number"]
     labelSide: before

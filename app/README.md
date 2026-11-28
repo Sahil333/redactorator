@@ -21,6 +21,14 @@ The app has three screens:
   drawn from engine pixels, and marks made by drawing a box or selecting text,
   with the pointer or the keyboard.
 
+Auto mode lives in the Workspace: the Run control and the profile chooser in
+the top bar (`AutoControls`, `ProfileChooser`), and the findings panel, which
+takes the marks panel's place while a document's findings review is open
+(`FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
+unticks, picks another type or moves an edge, and confirms; the engine then
+turns the ticked found values into marks. Which identifiers each choice adds
+is listed in [engine/detect/README.md](../engine/detect/README.md).
+
 ## Interface
 
 ### Entry and shell

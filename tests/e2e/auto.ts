@@ -1,5 +1,22 @@
 // Page helpers for Auto mode's tests.
+import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { packNames, type PackId } from "../../engine/model/detection";
+import { isRecord, isText, parseAll } from "../../engine/model/guards";
+import { keyOf } from "../../engine/model/match";
+import { fixturePath } from "./app";
+
+/** The choice in the chooser that adds `pack`; none for the pack every run uses. */
+export const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
+
+/** The keys of the values a generated file plants, from its truth file `fixtures/packs/{name}.truth.json`. */
+export function plantedKeys(name: string): Set<string> {
+  const path = `fixtures/packs/${name}.truth.json`;
+  const truth: unknown = JSON.parse(readFileSync(fixturePath(path), "utf8"));
+  const values = isRecord(truth) ? parseAll(truth.values, (value) => (isRecord(value) && isText(value.text) ? value.text : undefined)) : undefined;
+  if (values === undefined) throw new Error(`${path} is not a truth file`);
+  return new Set(values.map(keyOf));
+}
 
 /** The entry in the top bar that opens the chooser for the project. */
 export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "What to look for" });

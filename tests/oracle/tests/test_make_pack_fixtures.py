@@ -52,3 +52,13 @@ def test_the_pdf_is_read_with_the_en_dash_the_minus_sign_the_no_break_space_and_
 def test_a_character_the_font_cannot_write_is_refused():
     with pytest.raises(generator.FixtureError):
         generator.pdf_string("café")
+
+
+def test_the_speed_file_spreads_every_planted_line_once_among_statement_rows_on_100_pages():
+    ifsc = {"id": "ifsc", "identifier": "in-ifsc", "labels": ["IFSC"], "examples": ["HDFC0001234"], "nearMisses": ["HDFC1001234"]}
+    packs = [generator.lines_and_truth(pack(CARD)), generator.lines_and_truth({"pack": "in", "rules": [ifsc]})]
+    lines, truth = generator.speed_lines(packs)
+    planted = [line for pack_lines, _ in packs for line in pack_lines]
+    assert len(lines) == 100 * 60
+    assert [line for line in lines if line in planted] == planted
+    assert truth == {"pages": 100, "values": [value for _, each in packs for value in each["values"]]}

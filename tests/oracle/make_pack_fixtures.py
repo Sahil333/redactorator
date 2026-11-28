@@ -8,6 +8,11 @@ identifier and its number of places, and each near-miss. tests/e2e/packs.spec.ts
 on each PDF and matches its rows against the truth (docs/designs/auto-mode.md, Technical Plan,
 section 9). Every value is synthetic.
 
+It also writes speed-100.pdf, the 100-page file of goal G4: every pack's planted lines, spread
+among statement rows of dates, payees, references and amounts, 60 lines to a page.
+speed-100.truth.json lists its planted values. tests/e2e/auto-speed.spec.ts times a run with
+every pack loaded on it.
+
 A rule's `stdnum` names a python-stdnum module: each example must pass its `is_valid`, and each
 near-miss must fail it.
 
@@ -19,6 +24,7 @@ Run: uv run --project tests/oracle python tests/oracle/make_pack_fixtures.py
 
 import importlib
 import json
+import random
 import re
 import shutil
 import sys
@@ -51,6 +57,15 @@ TOP = 750
 # Lines this far apart are read as separate blocks, so a label never reaches the next block's value.
 LINE_GAP = 40
 LINES_PER_PAGE = 18
+
+# speed-100.pdf: 100 pages of 60 lines, 12 points apart, as a bank statement is set.
+SPEED_PAGES = 100
+SPEED_LINES_PER_PAGE = 60
+SPEED_LINE_GAP = 12
+PAYEES = ["CARD PURCHASE NORTHWIND GROCERS", "DIRECT DEBIT CONTOSO ENERGY", "TRANSFER TO SAVINGS",
+          "STANDING ORDER RENT", "CARD PURCHASE FABRIKAM FUEL", "SALARY ADVENTURE WORKS",
+          "CASH WITHDRAWAL", "DIRECT DEBIT LITWARE MOBILE", "CARD PURCHASE TAILSPIN AIR",
+          "INTEREST PAID", "CHEQUE DEPOSIT", "BANK CHARGES"]
 
 
 class FixtureError(Exception):
@@ -130,24 +145,61 @@ def pdf_string(text: str) -> str:
     return out
 
 
-def pack_pdf(lines: list[str]) -> bytes:
-    pages = [lines[at : at + LINES_PER_PAGE] for at in range(0, len(lines), LINES_PER_PAGE)]
-    contents = ["".join(f"BT /F1 {FONT_SIZE} Tf 72 {TOP - LINE_GAP * i} Td ({pdf_string(line)}) Tj ET\n" for i, line in enumerate(page)) for page in pages]
+def pack_pdf(lines: list[str], per_page: int = LINES_PER_PAGE, gap: int = LINE_GAP) -> bytes:
+    pages = [lines[at : at + per_page] for at in range(0, len(lines), per_page)]
+    contents = ["".join(f"BT /F1 {FONT_SIZE} Tf 72 {TOP - gap * i} Td ({pdf_string(line)}) Tj ET\n" for i, line in enumerate(page)) for page in pages]
     return pages_pdf(contents, FONT, [stream("", TO_UNICODE)])
+
+
+def statement_row(rng: random.Random, day: int) -> str:
+    """One row of a statement: a date, a payee and reference, an amount and a balance."""
+    date = f"{day % 28 + 1:02d}/{day // 28 % 12 + 1:02d}/2026"
+    amount = rng.randint(100, 250000) / 100
+    balance = rng.randint(100000, 2000000) / 100
+    return f"{date}  {rng.choice(PAYEES)} REF {rng.randint(10000, 99999)}  -{amount:,.2f}  {balance:,.2f}"
+
+
+def speed_lines(packs: list[tuple[list[str], dict]]) -> tuple[list[str], dict]:
+    """speed-100.pdf's lines, every pack's planted lines spread evenly among statement rows, and its truth file."""
+    planted_lines = [line for lines, _ in packs for line in lines]
+    total = SPEED_PAGES * SPEED_LINES_PER_PAGE
+    if len(planted_lines) > total:
+        raise FixtureError(f"speed-100.pdf holds {total} lines, fewer than the {len(planted_lines)} planted lines")
+    rng = random.Random(100)
+    lines = []
+    placed = 0
+    for at in range(total):
+        # The next planted line when one is due by this point, so they spread evenly; a statement row otherwise.
+        if (at + 1) * len(planted_lines) // total > placed:
+            lines.append(planted_lines[placed])
+            placed += 1
+        else:
+            lines.append(statement_row(rng, at))
+    values = [value for _, truth in packs for value in truth["values"]]
+    return lines, {"pages": SPEED_PAGES, "values": values}
 
 
 def outputs() -> dict[str, bytes]:
     """Every file the generator writes into fixtures/packs/, by name. A pack with no rules has none."""
     files = {}
+    packs = []
     for source in sorted(SOURCES.glob("*.yaml")):
         pack = yaml.safe_load(source.read_text(encoding="utf-8"))
         if not pack["rules"]:
             continue
         check_with_stdnum(pack)
         lines, truth = lines_and_truth(pack)
+        packs.append((lines, truth))
         files[f"{pack['pack']}.pdf"] = pack_pdf(lines)
-        files[f"{pack['pack']}.truth.json"] = (json.dumps(truth, indent=2, ensure_ascii=False) + "\n").encode()
+        files[f"{pack['pack']}.truth.json"] = truth_json(truth)
+    lines, truth = speed_lines(packs)
+    files["speed-100.pdf"] = pack_pdf(lines, SPEED_LINES_PER_PAGE, SPEED_LINE_GAP)
+    files["speed-100.truth.json"] = truth_json(truth)
     return files
+
+
+def truth_json(truth: dict) -> bytes:
+    return (json.dumps(truth, indent=2, ensure_ascii=False) + "\n").encode()
 
 
 def main() -> int:

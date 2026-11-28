@@ -15,6 +15,28 @@ expression over the page as written, with a value group, and optionally
 to. The rules are written in YAML and compiled by `tools/packs/`; how to write
 one is in [tools/packs/README.md](../../tools/packs/README.md).
 
+### The packs
+
+Nine packs, 92 rules for 65 identifiers. Each run loads `universal` and one pack
+for each country and industry its profile chooses. A pack lists identifier ids
+from `dataset/ground-truth.schema.json`; `engine/model/identifiers.ts` gives
+each id its pack.
+
+- `universal` (Used everywhere, in every run): `payment-card`, `iban`, `email`, `phone`, `date-of-birth`.
+- `us` (United States): `us-ssn`, `us-itin`, `us-ein`, `us-ptin`, `us-routing-number`, `us-bank-account`, `us-passport`, `us-drivers-license`, `us-npi`, `us-dea-number`, `us-mbi`.
+- `uk` (United Kingdom): `uk-nino`, `uk-nhs-number`, `uk-utr`, `uk-vat-number`, `uk-driving-licence`, `uk-passport`, `uk-sort-code-account`, `uk-vehicle-registration`.
+- `in` (India): `in-aadhaar`, `in-aadhaar-vid`, `in-pan`, `in-gstin`, `in-voter-id`, `in-passport`, `in-driving-licence`, `in-vehicle-registration`, `in-bank-account`, `in-ifsc`, `in-upi-id`, `in-tan`, `in-uan`, `in-abha-number`.
+- `ca` (Canada): `ca-sin`, `ca-business-number`, `ca-bc-phn`, `ca-bank-account`, `ca-passport`, `ca-drivers-licence`.
+- `au` (Australia): `au-tfn`, `au-abn`, `au-acn`, `au-medicare-number`, `au-bank-account`, `au-passport`, `au-drivers-licence`.
+- `finance` (Finance): `bic`, `lei`, `isin`, `cusip`, `crypto-wallet-address`.
+- `legal` (Legal): `us-court-case-number`, `ip-address`, `url`, `mac-address`, `imei`.
+- `medical` (Medical): `us-provider-tax-id`, `health-insurance-member-id`, `insurance-claim-number`, `prescription-number`.
+
+Every identifier has at least one rule. What a rule leaves out (a form of an
+identifier it does not find, or a check it does not make) is listed in one
+place, with the reason for each: `docs/designs/auto-mode.md`, Detailed
+Implementation Plan, section 2, "Rules left out".
+
 ## Interface
 
 - `detectWorker.ts`: the worker entry, the only file here that knows it runs

@@ -3,12 +3,12 @@
 // Plan, section 9). The PDFs and truth files are written by tests/oracle/make_pack_fixtures.py.
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { packNames, packOrder, type PackId } from "../../engine/model/detection";
+import { packOrder, type PackId } from "../../engine/model/detection";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../engine/model/guards";
 import { identifierPacks } from "../../engine/model/identifiers";
 import { keyOf } from "../../engine/model/match";
 import { fixturePath, openApp, openPdf, saved, storedJson } from "./app";
-import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
+import { chooseForThisRun, chooseProfile, choiceOf, findingOf, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 
 interface Truth {
@@ -31,10 +31,9 @@ function readTruth(name: string): Truth {
   return { pack, values, nearMisses };
 }
 
-const truths = readdirSync(fixturePath("fixtures/packs")).filter((name) => name.endsWith(".truth.json")).toSorted().map(readTruth);
-
-/** The choice in the chooser that adds `pack`; none for the pack every run uses. */
-const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
+// The pack truth files: the generator also writes speed-100.truth.json, which belongs to no pack.
+const packTruths = new Set(packOrder.map((pack) => `${pack}.truth.json`));
+const truths = readdirSync(fixturePath("fixtures/packs")).filter((name) => packTruths.has(name)).toSorted().map(readTruth);
 
 /** Waits for the run to end: its findings panel opens, or the line says it found nothing. */
 async function runEnded(page: Page): Promise<void> {

@@ -2,12 +2,13 @@
 #
 # Many Australian numbers are 8 to 11 digits. The TFN, ACN, ABN and Medicare number each have a
 # check digit, which an unrelated number passes by chance about one time in 10 or 11 (the ABN one
-# in 89). So a checked rule gives way to a rule with a label on the same span: a labelled bank
-# account, driver's licence, ACN or Medicare number is not named a TFN, ACN, ABN or Medicare
-# number because it passes their check. Where two rules are both checked on one span, the one
-# written first comes first: the TFN before the ACN, the ABN before the Medicare number. No rule
-# gives way in a circle: two rules that gave way to each other would both drop a value that both
-# labels touch.
+# in 89). A rule whose label names the value comes before a rule that only its check found, so a
+# labelled bank account, driver's licence, ACN or Medicare number is offered under its own name
+# first, and the TFN, ACN, ABN or Medicare number whose check it passes is a candidate after it.
+# Where two rules are both checked on one span and no label names it, the one written first comes
+# first: the TFN before the ACN, the ABN before the Medicare number. A rule that gives way comes
+# after the other only where both have the very same label on the page. No rule gives way in a
+# circle: two rules that gave way to each other would leave the label they share naming neither.
 #
 # An ABN is two check digits and nine more, and a company's nine are its ACN. So the last nine
 # digits of a grouped ABN are also offered as an ACN (and, one time in 11, as a TFN), overlapping
@@ -76,7 +77,7 @@ rules:
       - "994817426"
       # No label: the check alone.
       - { value: "369 364 670", line: "Company {value}" }
-      # Passes the TFN check too: next to an ACN label, the TFN rule gives way.
+      # Passes the TFN check too: its ACN label names it, so the TFN is a candidate after the ACN.
       - "606 349 222"
       # A TFN label reaches it from the pair before; the ACN's own label and check win.
       - { value: "732 553 669", line: "TFN: 539 336 338 {label}: {value}" }
@@ -144,7 +145,7 @@ rules:
       - "3685 14041 2 1"
       # No label: the check alone.
       - { value: "6844 53682 0", line: "Card {value}" }
-      # Passes the ABN check too: next to a Medicare label, the ABN rule gives way.
+      # Passes the ABN check too: its Medicare label names it, so the ABN is a candidate after it.
       - "2785 21717 8 6"
       # A number after it on the line.
       - { value: "5097 88289 1", line: "{label}: {value} 2026" }
@@ -197,7 +198,7 @@ rules:
       - "977069"
       - "8904927729"
       - "279031683"
-      # Passes the TFN check: next to an account label, the TFN rule gives way.
+      # Passes the TFN check: its account label names it, so the TFN is a candidate after it.
       - "977781880"
       # No label: the BSB beside it.
       - { value: "01389467", line: "BSB {companion}, {value}" }
@@ -283,9 +284,9 @@ rules:
       - "S48271"
       - "KT4827"
       - "4827ZQ"
-      # Passes the TFN check: next to a licence label, the TFN rule gives way.
+      # Passes the TFN check: its licence label names it, so the TFN is a candidate after it.
       - "491 703 179"
-      # Passes the Medicare check: next to a licence label, the Medicare rule gives way.
+      # Passes the Medicare check: its licence label names it, so the Medicare number comes after.
       - "277 351 8766"
     nearMisses:
       # No label.

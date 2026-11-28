@@ -74,7 +74,12 @@ uv run --project tests/oracle python -m pytest tests/oracle
 is a line of its own block, a grouped number is written in seven ways, and
 python-stdnum checks each example and near-miss of a rule that names a
 `stdnum` module. `tests/e2e/packs.spec.ts` matches Auto mode's rows against the
-truth file. `pnpm packs` runs it after the pack compiler. The files are not
+truth file. It also writes `speed-100.pdf`, 100 pages of 60 lines, 12 points
+apart: every pack's planted lines spread evenly among synthetic statement rows
+(a date, a payee and reference, an amount and a balance), and
+`speed-100.truth.json` with the planted values. `tests/e2e/auto-speed.spec.ts`
+times a run with every pack loaded on it. `pnpm packs` runs it after the pack
+compiler. The files are not
 committed: `pnpm build`, `pnpm dev` and the tests run `pnpm packs` first. How to write a rule's
 examples: [tools/packs/README.md](../../tools/packs/README.md).
 

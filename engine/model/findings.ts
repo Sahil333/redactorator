@@ -23,7 +23,7 @@ export type Evidence =
   /**
    * `label`: the rule's label that matched, as the pack writes it. `distance`, the characters
    * between it and the value, is there when the label names the value: the nearest naming label
-   * decides the default candidate. It is absent when a value of the same rule lies between them, or
+   * decides the default candidate. It is absent when a value of the same identifier lies between them, or
    * when the label is also that of a rule this one gives way to.
    */
   | { readonly kind: "label"; readonly level: EvidenceLevel; readonly label: string; readonly distance?: number }

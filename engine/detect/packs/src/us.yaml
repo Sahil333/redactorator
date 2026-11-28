@@ -1,9 +1,11 @@
 # How to write a rule: tools/packs/README.md.
 #
-# Many US numbers are nine digits. A rule whose own check is weak (the EIN's prefix list, the
-# routing number's and the NPI's check digits) gives way to a rule that has a label on the same
-# span, so a labelled SSN is not named an EIN by chance. No rule gives way in a circle: two rules
-# that gave way to each other would both drop a value that both labels touch.
+# Many US numbers are nine digits. A rule whose label names the value comes before a rule that
+# only its own check found (the EIN's prefix list, the routing number's and the NPI's check
+# digits), so a labelled SSN is named an SSN and the EIN is a candidate after it. Where two rules
+# have the very same label on the page, as "TIN" is an SSN and an EIN label, the rule that gives
+# way comes after. No rule gives way in a circle: two rules that gave way to each other would
+# leave the label they share naming neither.
 pack: us
 rules:
   - id: us-ssn
@@ -70,8 +72,8 @@ rules:
     distance: 40
     notNextTo: letter-or-digit
     validator: abaRouting
-    # It does not give way to us-ein, whose label can reach it from the pair before. Where both
-    # are checked, this rule comes first, and the EIN stays a candidate.
+    # It does not give way to us-ein. Where both are checked and no label names the value, this
+    # rule comes first, and the EIN stays a candidate.
     yieldsTo: [us-ssn, us-itin, us-passport, us-drivers-license, us-bank-account, us-provider-tax-id, health-insurance-member-id, insurance-claim-number, prescription-number]
     stdnum: us.rtn
     source: "Microsoft Purview, ABA routing number: nine digits, the first two in the ranges 00-12, 21-32, 61-72 or 80, then two digits, an optional hyphen, four digits, an optional hyphen and a digit, with a checksum; found without a keyword at low confidence; Presidio aba_routing_recognizer.py: the check, weights 3, 7, 1 repeated, the sum divisible by 10. https://learn.microsoft.com/en-us/purview/sit-defn-aba-routing and https://github.com/data-privacy-stack/presidio/blob/eb93051b60b7daa44b4b8b1acdcce60522bacc8a/presidio-analyzer/presidio_analyzer/predefined_recognizers/country_specific/us/aba_routing_recognizer.py"
@@ -100,7 +102,8 @@ rules:
     distance: 40
     notNextTo: letter-or-digit
     list: { name: us-ein-prefixes, group: 2 }
-    # Most two-digit numbers are EIN prefixes, so the prefix gives way to any label.
+    # Most two-digit numbers are EIN prefixes, so where a label such as "TIN" is both this rule's
+    # and another's, the other comes first and the EIN after it.
     yieldsTo: [us-ssn, us-itin, us-passport, us-drivers-license, us-bank-account, us-provider-tax-id, health-insurance-member-id, insurance-claim-number, prescription-number]
     stdnum: us.ein
     source: "python-stdnum us.ein: two digits, an optional hyphen and seven digits, the prefix one the IRS lists; IRS, How EINs are assigned and valid EIN prefixes: the valid prefixes by campus. The labels are the names IRS forms give the number (W-2 box b, W-9, 1099). https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/us/ein.py and https://www.irs.gov/businesses/small-businesses-self-employed/how-eins-are-assigned-and-valid-ein-prefixes"
@@ -156,7 +159,8 @@ rules:
       - "000123456789"
       - "98765432109876543"
       - "31450092001876"
-      # The pair before lends a routing label, and the routing check fails: the routing rule gives way.
+      # The pair before lends a routing label, which reaches past a routing number and so does not
+      # name this value: the bank account comes first, the routing number after it.
       - { value: "123456781", line: "Routing No: 210034565 Checking Account: {value}" }
     nearMisses:
       # Too short, though labelled.

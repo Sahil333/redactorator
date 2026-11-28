@@ -18,7 +18,8 @@ rules:
     distance: 40
     notNextTo: letter-or-digit
     list: { name: us-ein-prefixes, group: 2 }
-    # A number with a valid prefix gives way to a label that names it otherwise.
+    # A number with a valid prefix that a member, claim or prescription label names is offered
+    # under that name first, and as a provider tax ID after it.
     yieldsTo: [health-insurance-member-id, insurance-claim-number, prescription-number]
     source: "Presidio UsProviderTaxIdRecognizer (us_healthcare_admin_recognizers.py): CMS uses a provider's EIN or SSN as the billing provider tax ID; Presidio matches an EIN with a valid IRS prefix after a provider tax ID label, and, more weakly, alone. The SSN form is CMS's, as Presidio states it. https://github.com/data-privacy-stack/presidio/blob/eb93051b60b7daa44b4b8b1acdcce60522bacc8a/presidio-analyzer/presidio_analyzer/predefined_recognizers/country_specific/us/us_healthcare_admin_recognizers.py"
     licence: "Presidio is MIT-licensed"
@@ -53,7 +54,7 @@ rules:
       - "W2837461509"
       - "MBR-44718290"
       - "8471 2093 66"
-      # Nine digits with an EIN prefix: the provider tax ID gives way.
+      # Nine digits with an EIN prefix: the member ID comes first, the provider tax ID after it.
       - "612048375"
       # A label written with a curly apostrophe, as typeset text has it.
       - { value: "XQ7740215", line: "Insured’s ID Number: {value}" }
@@ -80,7 +81,7 @@ rules:
       - "CLM-0048213977"
       - "4815 2093 7714"
       - "2026A1184039"
-      # Nine digits with an EIN prefix: the provider tax ID gives way.
+      # Nine digits with an EIN prefix: the claim number comes first, the provider tax ID after it.
       - "518204736"
     nearMisses:
       - { value: "88304219", line: "Ref {value}" }

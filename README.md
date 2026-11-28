@@ -5,6 +5,17 @@
 Redactorator is a browser-only app that removes or pseudonymises personal data
 in documents. Nothing a user loads leaves the browser. Today it handles PDFs.
 
+The user marks the values to remove, by hand or with Auto mode, approves each
+document, and downloads a copy from which the marked content is deleted. Auto
+mode searches one document's text for numbers and codes with a fixed format,
+with the rules of the packs the project's profile chooses (the universal pack,
+five countries and three industries; the list is in
+[engine/detect/README.md](./engine/detect/README.md)). It offers what it finds
+as found values in a panel, all ticked; the user unticks or changes the wrong
+ones and confirms, and only then do the ticked values become marks. It does not
+find names or free-text addresses. The rules left out, and why, are in
+`docs/designs/auto-mode.md`, "Rules left out".
+
 The app (`./app`, React 19) talks to one `Engine` object. The engine core keeps
 projects in a folder the user picks, or in the browser's private storage. It
 does all PDF work in a Web Worker that runs MuPDF compiled to WebAssembly
@@ -44,7 +55,9 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 - `playwright.config.ts`: browser tests in `tests/e2e` run in Chrome against a
   build served by `pnpm build && pnpm preview`. Under `pnpm test` they run
   through `test:coverage` (`COVERAGE=1`), so the build is the instrumented
-  `dist-coverage/` one. The CSP header is the same in both builds.
+  `dist-coverage/` one. The CSP header is the same in both builds. Tests
+  tagged `@report` measure and have no pass mark; the default run leaves them
+  out, and `pnpm report:review-cost` runs them (`REPORT=1`).
 - `vitest.config.ts`: unit tests are the `{app,engine}/**/*.test.{ts,tsx}`
   files next to the code.
 
@@ -52,10 +65,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 - app: [./app/README.md](./app/README.md) - The browser UI. It starts the engine once a store is chosen, shows the project list or an open project, and draws engine-rendered pages on canvases. Outputs leave only as local saves.
 - engine: [./engine/README.md](./engine/README.md) - Everything below the UI: the public API, the core (Library and Session), the data model, the storage port, the PDF worker and its protocol, and the browser host.
-- tools: [./tools/README.md](./tools/README.md) - Python developer tools. `tools/dataset` validates ground-truth files.
+- tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, and `tools/packs` compiles Auto mode's rules (`pnpm packs`).
 - tests/e2e - The Playwright browser tests, one per behaviour a user sees. They call the outside checker through `tests/e2e/oracle.ts`.
 - tests/oracle: [./tests/oracle/README.md](./tests/oracle/README.md) - The outside checker that judges written outputs. It shares no code with the app or MuPDF.
-- fixtures - Synthetic test PDFs, written by `tests/oracle/make_fixtures.py`, and `fixtures/golden/`: storage this build and the build before reader tags (`pre-phase-3/`) wrote, with the records expected after reading each, used by `tests/e2e/golden.spec.ts` and `tests/e2e/anchoring.spec.ts` to prove old projects still open, with their marks on their words.
+- fixtures - Synthetic test PDFs, written by `tests/oracle/make_fixtures.py`; `fixtures/packs/`, one PDF and truth file per pack and the 100-page speed file, written by `tests/oracle/make_pack_fixtures.py` through `pnpm packs` and not committed; and `fixtures/golden/`: storage this build and the build before reader tags (`pre-phase-3/`) wrote, with the records expected after reading each, used by `tests/e2e/golden.spec.ts` and `tests/e2e/anchoring.spec.ts` to prove old projects still open, with their marks on their words.
 - dataset: [./dataset/README.md](./dataset/README.md) - The ground-truth schema and dataset notes.
 - docs - Copies of the live PRD, HLD and Implementation Plan (not edited here), and `docs/designs/`, design documents written in this repo.
 - vendor/mupdf: [./vendor/mupdf/README.md](./vendor/mupdf/README.md) - The vendored MuPDF WebAssembly package (third-party).
@@ -120,3 +133,6 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 - Run: `pnpm test`, which runs the typecheck, fallow boundaries, vitest, the
   Python tools tests, the Playwright browser tests with coverage, and
   `fallow audit`.
+- Report: `pnpm report:review-cost` counts the cost of a findings review on
+  each pack's generated PDF, on the production build, and writes
+  `test-results/review-cost.json` (`tests/e2e/review-cost.spec.ts`).
