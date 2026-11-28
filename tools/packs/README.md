@@ -112,15 +112,22 @@ drops it.
 
 - **Labels** are compared after `keyOf` (`engine/model/match.ts`): case,
   spacing and punctuation at either end do not matter, so "Acct No." and
-  "acct no" match each other. A label must lie wholly within `distance`
-  characters of the value, sit on word boundaries, and be in the same block.
-  The nearest label is the one the panel names. There is no "same row" or
+  "acct no" match each other, and a curly apostrophe (U+2019, U+2018, U+02BC)
+  matches the straight one, so write "Driver's License". Accents are not
+  folded: "Numero" does not match "Numéro". A label must lie wholly within
+  `distance` characters of the value, sit on word boundaries, and be in the
+  same block. The nearest label is the one the panel names; on an equal
+  distance, the longer. A label also names the value, and the nearest naming
+  label of all rules on a span makes its rule the default candidate, unless a
+  value of its identifier lies between them: a label names the first value after
+  it, and is only evidence for the next. There is no "same row" or
   "same column" in this phase, so a label in a table drawn column by column is
   not found (C0, item 2). Prefer `labelSide: before`: in a table of two pairs
   to a row, the next pair's label follows the value.
-- **`yieldsTo`**: the hit is dropped when a named rule has a hit with a label
-  on exactly the same span. The Aadhaar rule gives way to the UAN rule this
-  way.
+- **`yieldsTo`**: never drops a hit. When a named rule has a hit on exactly
+  the same span whose label is the very same label on the page, this rule's
+  label does not name the value, so the named rule comes first: on
+  `TIN: 271048563` the SSN comes before the EIN.
 - **`companion`**: the companion rule must be in the same pack and must not
   have a companion of its own.
 
@@ -145,8 +152,9 @@ label never reaches the next value. A value whose digits are grouped is
 planted in seven ways: plain, and with a space, a hyphen, a dot, an en dash, a
 minus sign and a no-break space between its groups. The truth file lists each
 example once, with its number of places. Every value must be synthetic.
-Characters outside printable ASCII, the en dash, the minus sign and the
-no-break space cannot be written in the fixture's font.
+Characters outside printable ASCII, the en dash, the minus sign, the
+no-break space and the curly apostrophe (U+2019) cannot be written in the
+fixture's font.
 
 **How the browser test judges.** An example passes when a row has its key,
 its identifier and its number of places. A near-miss fails the test when a row
@@ -210,7 +218,7 @@ The generator:
 | --- | --- |
 | `the example ... fails stdnum.<module>` | The example is not a valid value; fix it |
 | `the near-miss ... passes stdnum.<module>` | The near-miss is a valid value; make it fail the check |
-| `the character ... cannot be written in the fixture's font` | Use printable ASCII, the en dash, the minus sign or the no-break space |
+| `the character ... cannot be written in the fixture's font` | Use printable ASCII, the en dash, the minus sign, the no-break space or the curly apostrophe |
 
 The browser test, `packs.spec.ts`, lists the examples missed and the
 near-misses found, and every other row.

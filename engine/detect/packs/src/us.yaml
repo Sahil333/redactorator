@@ -26,6 +26,8 @@ rules:
     examples:
       - "536-22-4187"
       - "401 73 9265"
+      # A label the EIN rule has too, on the very same place: the EIN gives way, so the SSN comes first.
+      - { value: "547-31-2086", line: "TIN: {value}" }
     nearMisses:
       - { value: "000-12-3456", line: "SSN: {value}" }
       - { value: "171-00-4567", line: "SSN: {value}" }
@@ -108,6 +110,8 @@ rules:
       - "27-1048563"
       # No label: the prefix alone.
       - { value: "84-2716390", line: "Employer {value}" }
+      # A label of another rule reaches this value too, past a nearer label of its own.
+      - { value: "274190553", line: "SSN: 538-41-2296  EIN: {value}" }
     nearMisses:
       # 07 is not a prefix, and no label.
       - { value: "07-1234567", line: "Employer {value}" }
@@ -204,6 +208,8 @@ rules:
       - "D4827163"
       - "482 716 395"
       - "S530-4821-7790"
+      # A label written with a curly apostrophe, as typeset text has it.
+      - { value: "D5938217", line: "Driver’s License: {value}" }
     nearMisses:
       # Too short, though labelled.
       - "D48"
@@ -230,6 +236,8 @@ rules:
       - "1462839519"
       # No label: the check alone.
       - { value: "2739 504 183", line: "Rendering {value}" }
+      # A label of another rule reaches this value too, past a nearer label of its own.
+      - { value: "1386402956", line: "Medical License: G48213  NPI: {value}" }
     nearMisses:
       # Fails the check, and no label.
       - { value: "1462839518", line: "Rendering {value}" }

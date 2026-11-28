@@ -42,7 +42,7 @@ export interface Rule {
   readonly list?: { readonly name: string; readonly group: number };
   /** A rule whose hit within `distance` characters, in the same block, is evidence for this one. */
   readonly companion?: { readonly rule: string; readonly distance: number };
-  /** Rules whose hit with a label on the same span drops this rule's hit. */
+  /** Rules that come before this one on the same span when both have the very same label on the page. */
   readonly yieldsTo?: readonly string[];
 }
 

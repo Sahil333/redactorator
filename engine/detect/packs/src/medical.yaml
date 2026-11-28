@@ -27,6 +27,8 @@ rules:
       - "46-3958271"
       # A provider's SSN.
       - "472-81-3065"
+      # A label of another rule reaches this value too, past a nearer label of its own.
+      - { value: "47-2869315", line: "Claim No: 617305284 Provider TIN: {value}" }
       # No label: the EIN prefix alone.
       - { value: "33-8172645", line: "Payee {value}" }
     nearMisses:
@@ -53,6 +55,8 @@ rules:
       - "8471 2093 66"
       # Nine digits with an EIN prefix: the provider tax ID gives way.
       - "612048375"
+      # A label written with a curly apostrophe, as typeset text has it.
+      - { value: "XQ7740215", line: "Insured’s ID Number: {value}" }
     nearMisses:
       # Five characters.
       - "AB123"

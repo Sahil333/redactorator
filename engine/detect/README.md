@@ -64,7 +64,7 @@ one is in [tools/packs/README.md](../../tools/packs/README.md).
   contract), so the text matches what `rangeText` reads on the stored page.
 - **A validator sees the value's letters and digits only**, and looks nothing
   up. One that throws costs that value only: it is counted in the page's
-  `errors` and the value is not offered (`patternRecognizer.ts:evidenceOf`).
+  `errors` and the value is not offered (`patternRecognizer.ts:ownEvidence`).
 - A hit is kept only when its evidence meets the rule's `needs`. Its evidence
   is each of `checksum` (a passed validator), `list` (its list group's text is
   an entry), `label` and `companion` that holds, else `format`
@@ -72,8 +72,14 @@ one is in [tools/packs/README.md](../../tools/packs/README.md).
   companion carry the rule's own words, never page text.
 - A label or a companion counts only within its distance in characters and
   in the same block: a block ends at two line ends in a row.
-- A rule that `yieldsTo` another loses its hit where the other has a hit with
-  a label on the same span.
+- No hit is dropped for another rule's sake. A label's evidence carries its
+  distance when the label names the value: no value of its identifier lies
+  between them, and it is not the same label on the page as that of a rule on
+  the same span that this rule `yieldsTo` (`patternRecognizer.ts:names`). The
+  resolver makes the nearest naming label's rule the default. A rule's nearest
+  label is the one named; on an equal distance, the longer.
+- Labels are compared with U+2019, U+2018 and U+02BC read as the straight
+  apostrophe (`foldApostrophes`); `keyOf` and `normalise` are unchanged.
 - `errors` counts values, not checks: spans that met an error and overlap
   count once, since the retry after a rejected match can meet one value again
   (`patternRecognizer.ts:errorCount`).

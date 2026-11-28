@@ -43,6 +43,10 @@ rules:
       - { value: "385 280 841", line: "Payee {value}" }
       # Passes the ACN check too: both are checked, and the TFN comes first.
       - "532 870 465"
+      # A label of another rule reaches this value too, past the value it labels.
+      - { value: "734205162", line: "Account: 34920185 TFN: {value}" }
+      - { value: "734 205 170", line: "ACN: 815 203 466 TFN: {value}" }
+      - { value: "734205189", line: "Licence: S59382 TFN: {value}" }
     nearMisses:
       # Fail the check, and no label.
       - { value: "465 159 980", line: "Ref {value}" }
@@ -107,6 +111,8 @@ rules:
       - { value: "20 052 172 123", line: "Supplier {value}" }
       # Passes the Medicare check too: both are checked, and the ABN comes first.
       - "64 043 407 251"
+      # A label of another rule reaches this value too, past the value it labels.
+      - { value: "42093170609", line: "Medicare: 3678 14926 0 ABN: {value}" }
     nearMisses:
       # Fail the check, and no label.
       - { value: "20 210 944 159", line: "Supplier {value}" }

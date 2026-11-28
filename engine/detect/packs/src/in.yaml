@@ -52,6 +52,8 @@ rules:
     examples:
       - "2345 6789 0124"
       - "3765 4321 0981"
+      # The UAN label reaches this value too, past the UAN it labels.
+      - { value: "3456 7890 1201", line: "UAN: 100198765432  Aadhaar: {value}" }
     nearMisses:
       # Fails the Verhoeff check.
       - "2345 6789 0125"

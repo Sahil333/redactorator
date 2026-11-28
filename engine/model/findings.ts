@@ -20,8 +20,13 @@ export const plainEvidenceKinds = ["checksum", "format", "model"] as const;
  */
 export type Evidence =
   | { readonly kind: (typeof plainEvidenceKinds)[number]; readonly level: EvidenceLevel }
-  /** `label`: the rule's label that matched, as the pack writes it. */
-  | { readonly kind: "label"; readonly level: EvidenceLevel; readonly label: string }
+  /**
+   * `label`: the rule's label that matched, as the pack writes it. `distance`, the characters
+   * between it and the value, is there when the label names the value: the nearest naming label
+   * decides the default candidate. It is absent when a value of the same rule lies between them, or
+   * when the label is also that of a rule this one gives way to.
+   */
+  | { readonly kind: "label"; readonly level: EvidenceLevel; readonly label: string; readonly distance?: number }
   /** `list`: the list's name for the user, such as "Indian bank code". */
   | { readonly kind: "list"; readonly level: EvidenceLevel; readonly list: string }
   /** `companion`: the identifier of the value found beside this one. */
