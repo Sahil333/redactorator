@@ -2997,6 +2997,7 @@ written by its pack slice, which records the choice.
 | `uk-sort-code-account` (validator only) | Vocalink's modulus checks need its weight table, a row of weights for each sort code range, which changes every few months; a validator looks nothing up, and the design names no list for it. The sort code and the account number are written as label rules, the account number with the sort code as its companion | A list of Vocalink's weight table, and a way for a check to read it |
 | `uk-utr` (13-digit check only) | HMRC's design pattern allows 13 digits but no source says which ten carry the check; the 13-digit form is written as a label rule | A source that says where the 10-digit UTR sits in the 13 |
 | `uk-vehicle-registration` (Northern Ireland and dateless forms) | Presidio gives the current, prefix and suffix forms only; the GOV.UK guidance on number plates (INF104) could not be read | A source that states those forms |
+| `ca-drivers-licence` (Yukon, Northwest Territories and Nunavut forms) | Microsoft Purview gives a form for each of the ten provinces and none for the three territories; no other source read states them. A territory's licence is found only where its form matches a province's | A source that states the territories' forms |
 
 ### 3. Target files, by slice
 

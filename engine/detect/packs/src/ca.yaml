@@ -1,3 +1,276 @@
 # How to write a rule: tools/packs/README.md.
+#
+# A SIN and a Business Number are both nine digits with the same Luhn check, so a nine-digit
+# number that passes it is both. With no label, the SIN comes first by rule order and the BN is a
+# candidate. The SIN gives way to a labelled BN, and both give way to a labelled bank account,
+# transit number or driver's licence on the same span, whose labels say more than the check. No
+# rule gives way in a circle: two rules that gave way to each other would both drop a value that
+# both labels touch.
+#
+# Labels must be printable ASCII (the fixture's font), so a label cannot hold a curly apostrophe
+# or an accent, and the recognizer folds neither: "Numero" does not match "Numéro", nor
+# "Driver's" "Driver’s". So every label with an apostrophe or a French word has another label of
+# the same rule that matches the words after it ("Assurance sociale" for "Numéro d’assurance
+# sociale").
 pack: ca
-rules: []
+rules:
+  - id: ca-sin
+    identifier: ca-sin
+    # Nine digits, written 3, 3 and 3. Not when one of the CRA's program identifiers and a 4-digit
+    # reference follow, as in a Business Number's program account ("123456782 RP 0001"); a province
+    # code and an amount ("ON 1234.56") do not stop it. The check is the CRA's; a label alone
+    # also finds a value, because the CRA asks for a SIN to be reported as given, even if invalid.
+    pattern: '(\d{3}{sep?}\d{3}{sep?}\d{3})(?!{sep?}(?:R[CDEGMNPRTUZ]|LT|PT){sep?}\d{4}(?!\d))'
+    value: 1
+    needs: labelled
+    # Purview's Keyword_sin, without accents, and the names CRA slips and payroll give the number.
+    # "Assurance sociale" and "Assurance social" catch the French names written with an accent or a
+    # curly apostrophe; "Identification number" catches "Recipient’s identification number" (T5).
+    labels: ["Social Insurance Number", "Social Insurance No", "Social Insurance", "Social Ins", "Soc Ins", "SIN", "SIN No", "SIN#", "SINs", "S.I.N.", "NAS", "Numero d'assurance sociale", "Numero d'assurance social", "Carte d'assurance sociale", "Assurance sociale", "Assurance social", "Recipient's identification number", "Recipient identification number", "Identification number", "National identification number", "National ID", "SSN", "Social Security"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: sin
+    yieldsTo: [ca-business-number, ca-bank-account, ca-bank-transit, ca-drivers-licence]
+    stdnum: ca.sin
+    source: "CRA, Validating a Social Insurance Number (archived by Library and Archives Canada, 2006): the check digit by the Luhn steps, worked on 999 999 998; report the SIN that was provided, even if it is not a valid number. python-stdnum 2.1 ca.sin and stdnum-js ca/sin: 9 digits, numbers starting with 0 or 8 are not SINs. ESDC: a 9-digit number; a temporary resident's SIN starts with 9. Microsoft Purview, Canada social insurance number: nine digits, optional hyphens or spaces in groups of three, a checksum, a keyword from Keyword_sin. https://bac-lac.wayback.archive-it.org/web/20061210041004/http:/www.cra-arc.gc.ca/eservices/magmedia/sin-e.pdf , https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/ca/sin.py , https://www.canada.ca/en/employment-social-development/services/sin.html and https://learn.microsoft.com/en-us/purview/sit-defn-canada-social-insurance-number"
+    licence: "The CRA paper and the ESDC page are Government of Canada works, their terms not read; python-stdnum is LGPL 2.1 or later and stdnum-js MIT, the rule written from their statements, no code copied; Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://bac-lac.wayback.archive-it.org/web/20061210041004/http:/www.cra-arc.gc.ca/eservices/magmedia/sin-e.pdf" }
+    examples:
+      - "135 260 180"
+      - "415908300"
+      # A temporary resident's SIN.
+      - "910 033 901"
+      # No label: the check alone. A BN by the same check, so one finding with two candidates.
+      - { value: "516 613 189", line: "Employee {value}" }
+      # A province and an amount after it, in a payroll row.
+      - { value: "134 109 461", line: "{label}: {value} ON 1234.56" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "625 276 018", line: "Employee {value}" }
+      # Eight digits, though labelled.
+      - "625 276 01"
+
+  - id: ca-business-number
+    identifier: ca-business-number
+    # Nine digits, plain, written 5 and 4 or 3, 3 and 3. The value leaves out a program account's
+    # two letters and four-digit reference ("RT 0001"), so the BN is one value however it is
+    # written; letters may stand on either side of it ("BN123456782RT0001").
+    pattern: '(\d{9}|\d{5}{sep}\d{4}|\d{3}{sep}\d{3}{sep}\d{3})'
+    value: 1
+    needs: labelled
+    # The names on CRA notices and invoices; "Entreprise" catches "Numéro d’entreprise". A T4's
+    # "Employer's account number" (box 54) and "program account number" are left out: they hold the
+    # bank label "Account number", which would name a plain nine digits a bank account and drop
+    # this rule's hit. The program account after them is still found, by its check, as a BN.
+    labels: ["Business Number", "Business No", "CRA Business Number", "BN", "BN9", "BN15", "GST/HST registration number", "GST/HST number", "GST/HST No", "GST/HST", "GST number", "HST number", "TPS/TVH", "Numero d'entreprise", "No d'entreprise", "Entreprise"]
+    labelSide: before
+    distance: 40
+    notNextTo: digit
+    validator: businessNumber
+    yieldsTo: [ca-bank-account, ca-bank-transit, ca-drivers-licence]
+    stdnum: ca.bn
+    source: "CRA, Validating a Social Insurance Number (archived, 2006): the same formula validates the first nine digits of a Business Number (BN). CRA, Program accounts: a 9-digit BN, then a 2-letter program identifier (RT, RP, RC, RZ, RR, RG, RD, RE, RM, RN, LT, RU, PT) and a 4-digit reference number, for example 123456789 RT 0001. python-stdnum 2.1 ca.bn: 9 digits with the Luhn check, written 12302 6635. https://bac-lac.wayback.archive-it.org/web/20061210041004/http:/www.cra-arc.gc.ca/eservices/magmedia/sin-e.pdf , https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/business-registration/business-number-program-account/need-program-accounts.html and https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/ca/bn.py"
+    licence: "The CRA pages are Government of Canada works, their terms not read; python-stdnum is LGPL 2.1 or later, the rule written from its statements, no code copied"
+    verified: { date: "2026-11-28", at: "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/business-registration/business-number-program-account/need-program-accounts.html" }
+    examples:
+      # Labelled: the SIN rule gives way.
+      - "760913905"
+      - "76792 9086"
+      - "137 877 890"
+      # A program account after it.
+      - { value: "432879211", line: "{label}: {value} RT 0001" }
+      - { value: "848219937", line: "{label}: {value}RZ0001" }
+      # No label: the check alone, and a program account, so it is not a SIN.
+      - { value: "574218095", line: "Payroll {value} RP 0001" }
+      # No label, and starting with 0: never a SIN.
+      - { value: "024628190", line: "Supplier {value}" }
+      # Letters right before it, and no label: the check alone.
+      - { value: "468523477", line: "Invoice BN{value}RT0001" }
+    nearMisses:
+      # Fail the check, and no label.
+      - { value: "50612 3100", line: "Supplier {value}" }
+      - { value: "955597971", line: "Supplier {value} RT 0001" }
+
+  - id: ca-bc-phn
+    identifier: ca-bc-phn
+    # Ten digits starting 9, written 4, 3 and 3. The check is python-stdnum's; a label alone also
+    # finds a value.
+    pattern: '(9\d{3}{sep?}\d{3}{sep?}\d{3})'
+    value: 1
+    needs: labelled
+    # The names on the BC Services Card, MSP letters and clinic forms.
+    labels: ["Personal Health Number", "Personal Health No", "BC PHN", "PHN", "Health Number", "Health card number", "BC Services Card", "CareCard", "Care Card", "MSP number", "MSP"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: bcPhn
+    yieldsTo: [ca-bank-account]
+    stdnum: ca.bc_phn
+    source: "python-stdnum 2.1 ca.bc_phn: a 10-digit number, the first digit always 9, the last a MOD-11 check digit, (11 - sum) modulo 11 over digits 2 to 9 weighted 2, 4, 8, 5, 10, 9, 7, 3, each product modulo 11; written 9698 658 215. stdnum-js ca/bc_bhn: the same. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/ca/bc_phn.py and https://github.com/koblas/stdnum-js/blob/3598e84f3cbda37ca678b7676bc3cf213c2ed1cd/src/ca/bc_bhn.ts"
+    licence: "python-stdnum is LGPL 2.1 or later and stdnum-js MIT; the rule is written from their statements, no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/ca/bc_phn.py" }
+    examples:
+      - "9518 190 938"
+      - "9786579757"
+      # No label: the check alone.
+      - { value: "9432 319 484", line: "Patient {value}" }
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "9757 491 183", line: "Patient {value}" }
+      # Starts with 8, though labelled.
+      - "8757 491 182"
+
+  - id: ca-bank-transit
+    identifier: ca-bank-account
+    # The branch (transit) number of 5 digits, alone or with the 3-digit institution number after
+    # it, as at the foot of a cheque; or a 0 and the 8 digits, the electronic form. The institution
+    # is taken only where it ends the number.
+    pattern: '(0\d{8}|\d{5}(?:{sep?}\d{3}(?!\d))?)'
+    value: 1
+    needs: labelled
+    # The names on direct deposit forms and void cheques. "Succursale" catches "Numéro de succursale".
+    labels: ["Transit number", "Transit No", "Transit #", "Transit", "Branch transit number", "Branch number", "Branch No", "Branch/Transit", "Routing number", "Routing No", "Numero de succursale", "No de succursale", "Succursale"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Public Services and Procurement Canada, Direct deposit enrolment form, completion instructions: on a cheque, 5 digits are the branch number, then 3 digits the institution number, then the account number, of various lengths (French: numéro de succursale, numéro d'institution, numéro de compte). Microsoft Purview, Canada bank account number: a transit number is five digits, a hyphen and three digits, or a zero and eight digits; no checksum. https://www.canada.ca/en/public-services-procurement/services/payments-to-from-government/direct-deposit/individuals-canada/enrolment-form/completion-instructions.html and https://learn.microsoft.com/en-us/purview/sit-defn-canada-bank-account-number"
+    licence: "The PSPC page is a Government of Canada work, its terms not read; Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://www.canada.ca/en/public-services-procurement/services/payments-to-from-government/direct-deposit/individuals-canada/enrolment-form/completion-instructions.html" }
+    examples:
+      - "31204-002"
+      - "48219"
+      - "003104812"
+    nearMisses:
+      # No label.
+      - { value: "41207-003", line: "Ref {value}" }
+      # Four digits, though labelled.
+      - "3120"
+
+  - id: ca-bank-institution
+    identifier: ca-bank-account
+    # The 3-digit institution number on its own, next to its label.
+    pattern: '(\d{3})'
+    value: 1
+    needs: labelled
+    # "Institution" catches "Numéro d’institution".
+    labels: ["Institution number", "Institution No", "Institution #", "Financial institution number", "Financial institution", "Bank number", "Numero d'institution", "No d'institution", "Institution"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Public Services and Procurement Canada, Direct deposit enrolment form, completion instructions: the institution number is 3 digits, after the 5-digit branch number at the foot of a cheque. https://www.canada.ca/en/public-services-procurement/services/payments-to-from-government/direct-deposit/individuals-canada/enrolment-form/completion-instructions.html"
+    licence: "A Government of Canada work, its terms not read"
+    verified: { date: "2026-11-28", at: "https://www.canada.ca/en/public-services-procurement/services/payments-to-from-government/direct-deposit/individuals-canada/enrolment-form/completion-instructions.html" }
+    examples:
+      - "003"
+      - "815"
+    nearMisses:
+      # No label.
+      - { value: "004", line: "Ref {value}" }
+      # Four digits, though labelled.
+      - "0031"
+
+  - id: ca-bank-account
+    identifier: ca-bank-account
+    # 7 to 12 digits, found next to a label or near a transit number. Not when one of the CRA's
+    # program identifiers and a 4-digit reference follow, which make it a Business Number's program
+    # account.
+    pattern: '(\d{7,12})(?!{sep?}(?:R[CDEGMNPRTUZ]|LT|PT){sep?}\d{4}(?!\d))'
+    value: 1
+    needs: labelled
+    # "Compte" catches "Numéro de compte".
+    labels: ["Account number", "Account No", "Account #", "Acct No", "Acct #", "A/C No", "Bank account number", "Bank account", "Chequing account", "Savings account", "Account", "Numero de compte", "No de compte", "Compte"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    companion: { rule: ca-bank-transit, distance: 40 }
+    source: "Microsoft Purview, Canada bank account number: 7 or 12 digits, no checksum, found with a keyword such as institution number or direct deposit. Public Services and Procurement Canada: the account number, of various lengths, follows the branch and institution numbers on a cheque. The rule takes every length from 7 to 12, as a missed value is the worse error. https://learn.microsoft.com/en-us/purview/sit-defn-canada-bank-account-number and https://www.canada.ca/en/public-services-procurement/services/payments-to-from-government/direct-deposit/individuals-canada/enrolment-form/completion-instructions.html"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse); the PSPC page is a Government of Canada work, its terms not read"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-canada-bank-account-number" }
+    examples:
+      - "4827163"
+      - "001234567890"
+      # Passes the SIN check too: the SIN and BN rules give way.
+      - "999603087"
+      # A province and a year after it.
+      - { value: "5093817", line: "{label}: {value} BC 2025" }
+      # No label: the transit number beside it.
+      - { value: "31958402", line: "Transit {companion}, {value}" }
+    nearMisses:
+      # Neither a label nor a transit number.
+      - { value: "83920174", line: "Ref {value}" }
+      # Thirteen digits.
+      - "4820193756201"
+
+  - id: ca-passport
+    identifier: ca-passport
+    # Two letters and six digits, or, since 2023, a letter, six digits and two letters. No check
+    # digit, so it needs a label.
+    pattern: '([A-Za-z]{2}\d{6}|[A-Za-z]\d{6}[A-Za-z]{2})'
+    value: 1
+    needs: labelled
+    # Purview's Keyword_passport, the ASCII ones; "Passeport" catches "Numéro de passeport".
+    labels: ["Passport Number", "Passport No", "Passport #", "PassportID", "Passportno", "Canadian passport", "Passport", "Numero de passeport", "No de passeport", "Passeport"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "IRCC, Features of Canada's new passport: the first character is always a letter, the next 6 are numbers, the last 2 are letters. Microsoft Purview, Canada passport number: two uppercase letters followed by six digits, no checksum, with a passport keyword. stdnum-js ca/passport and validator.js isPassportNumber (CA): both forms, the input upper-cased. https://www.canada.ca/en/immigration-refugees-citizenship/services/canadian-passports/new-passport-features.html , https://learn.microsoft.com/en-us/purview/sit-defn-canada-passport-number and https://github.com/koblas/stdnum-js/blob/3598e84f3cbda37ca678b7676bc3cf213c2ed1cd/src/ca/passport.ts"
+    licence: "The IRCC page is a Government of Canada work, its terms not read; stdnum-js and validator.js are MIT-licensed; Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://www.canada.ca/en/immigration-refugees-citizenship/services/canadian-passports/new-passport-features.html" }
+    examples:
+      - "GK482716"
+      - "P738201QX"
+      - "hn204857"
+    nearMisses:
+      # No label.
+      - { value: "GK482799", line: "Ref {value}" }
+      # stdnum-js's invalid forms.
+      - "ABC12345"
+      - "123456AB"
+
+  - id: ca-drivers-licence
+    identifier: ca-drivers-licence
+    # Purview's form for each province, longest first, as the first alternative that matches wins:
+    # Ontario (a letter and 14 digits), Quebec (a letter and 12), Newfoundland and Labrador (a letter
+    # and 9), Manitoba, Nova Scotia, Alberta (6 digits, a hyphen, 3), then the all-digit forms of
+    # 5 to 9 digits (Alberta, British Columbia, New Brunswick, Prince Edward Island, Saskatchewan).
+    # Ontario's and Quebec's digits may be grouped as the cards print them.
+    pattern: '([A-Z]\d{4}{sep?}\d{5}{sep?}\d[0156]\d[0-3]\d|[A-Z]\d{4}{sep?}\d{6}{sep?}\d{2}|[A-Z]\d{9}|[A-Z]{2}-?[A-Z]{2}-?[A-Z]{2}-?[A-Z]\d{3}[A-Z]{2}|[A-Z]{5}-?[0-3]\d[01]\d{6}|\d{6}{sep}\d{3}|\d{5,9})'
+    value: 1
+    needs: labelled
+    # Purview's Keyword_canada_drivers_license, one spelling of each, without "id" and
+    # "identification", which Purview pairs with a province's name. "Licence", "License" and "Lic"
+    # catch "Driver’s licence" written with a curly apostrophe; "Permis" catches "Numéro de permis".
+    labels: ["Driver's Licence Number", "Driver's Licence", "Driver's License", "Driver's Lic", "Drivers Licence", "Drivers License", "Drivers Lic", "Driver Licence", "Driver License", "Driver Lic", "DriversLicence", "DriversLicense", "DriverLicence", "DriverLicense", "DriverLic", "DL", "DLS", "DL#", "CDL", "Licence Number", "License Number", "Licence No", "Licence", "License", "Lic", "Permis de conduire", "No de permis", "Permis"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Microsoft Purview, Canada driver's license number: the format varies by province: Alberta six digits, a hyphen and three digits, or five to nine digits; British Columbia seven digits; Manitoba two letters, two letters, two letters (each pair with an optional hyphen), a letter, three digits, two letters; New Brunswick five to seven digits; Newfoundland and Labrador a letter and nine digits; Nova Scotia five letters, an optional hyphen, a digit 0 to 3, a digit, a digit 0 or 1, six digits; Ontario a letter, four digits, an optional hyphen, five digits, then a digit, a digit 0, 1, 5 or 6, a digit, a digit 0 to 3, a digit; Prince Edward Island five to six digits; Quebec a letter and twelve digits; Saskatchewan eight digits. No checksum; keywords from Keyword_canada_drivers_license. https://learn.microsoft.com/en-us/purview/sit-defn-canada-drivers-license-number"
+    licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
+    verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-canada-drivers-license-number" }
+    examples:
+      # Ontario.
+      - "S5306-48217-60415"
+      # Quebec.
+      - "T4827-160395-27"
+      # Newfoundland and Labrador.
+      - "A482716395"
+      # Manitoba.
+      - { value: "LE-ON-AR-D482MK", asWritten: true }
+      - "SMITHJW482QX"
+      # Nova Scotia.
+      - { value: "JONES-210987654", asWritten: true }
+      - "WHITE310456123"
+      # Alberta.
+      - "120584-317"
+      - "604821397"
+      # British Columbia, Saskatchewan, New Brunswick, Prince Edward Island.
+      - "5182730"
+      - "61839027"
+      - "70412"
+      - "382915"
+    nearMisses:
+      # No label.
+      - { value: "4827199", line: "Ref {value}" }
+      # Four digits, though labelled.
+      - "1234"
