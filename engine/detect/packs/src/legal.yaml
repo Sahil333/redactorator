@@ -7,10 +7,10 @@ rules:
     identifier: us-court-case-number
     # PACER's forms: an optional office digit and colon, a year of 2 or 4 digits, a case type of
     # 2 letters (group 2, looked up in the case-type list) and a number of up to 5 digits, with a
-    # hyphen, a space or nothing between them; then judge initials and a defendant number, as the
+    # hyphen or nothing between them (the form with spaces is the next rule's); then judge initials and a defendant number, as the
     # AO's enhanced format adds them. Each tail is taken only where it ends, so a word after the
     # number does not cost the number.
-    pattern: '((?:\d:)?(?:\d{4}|\d{2}){sep?}([A-Za-z]{2}){sep?}\d{1,5}(?:-[A-Za-z]{2,4}(?![A-Za-z0-9])){0,3}(?:-\d{1,3}(?![A-Za-z0-9]))?)'
+    pattern: '((?:\d:)?(?:\d{4}|\d{2})[-\u2010-\u2015\u2212]?([A-Za-z]{2})[-\u2010-\u2015\u2212]?\d{1,5}(?:-[A-Za-z]{2,4}(?![A-Za-z0-9])){0,3}(?:-\d{1,3}(?![A-Za-z0-9]))?)'
     value: 1
     # A known case type checks the number; a label alone also finds one, for a court's own type.
     needs: labelled
@@ -28,7 +28,6 @@ rules:
       - "1:2010-cr-00515-DJJ-MSK-1"
       - "3:2019op00417"
       - "22-CV-04821"
-      - "4:23 mj 0071"
       # A case type not on the list: the label alone.
       - "5:24-zz-00031"
       # No label: the case-type list alone.
@@ -41,12 +40,37 @@ rules:
       # A time of day, with no label.
       - { value: "10 am 15", line: "Starts at {value} minutes past" }
 
+  - id: us-court-case-number-spaced
+    identifier: us-court-case-number
+    # PACER's form with spaces, o:yy tp nnnnn. Words between numbers have that shape too ("case 12
+    # of 24"), so this form needs a number of 3 to 5 digits, and a label that names a number, not
+    # the bare word "Case"; a case type on the list checks it anywhere.
+    pattern: '((?:\d:)?(?:\d{4}|\d{2}){sep}([A-Za-z]{2}){sep}\d{3,5})'
+    value: 1
+    needs: labelled
+    labels: ["Case No", "Case Number", "Civil Action No", "Criminal No", "Criminal Action No", "Docket No", "Docket Number", "Bankruptcy No", "Bankruptcy Case No", "Adversary No", "Adversary Proceeding No", "Adv. Pro. No", "Misc. No", "Appeal No"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    list: { name: us-court-case-types, group: 2 }
+    source: "Administrative Office of the US Courts, PACER Case Locator API User Guide (November 2024), caseNumberFull: the forms yy tp nnnnn and o:yy tp nnnnn, the year 2 or 4 digits, the number up to 5 digits, the case type up to 2 characters, the office 1 digit. https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf"
+    licence: "A US federal judiciary publication; it states no terms"
+    verified: { date: "2026-11-28", at: "https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf" }
+    examples:
+      - "4:23 mj 0071"
+      # No label: the case-type list alone.
+      - { value: "2:24 cv 00318", line: "See {value} at page 4" }
+    nearMisses:
+      # Words between numbers after the word case.
+      - { value: "12 of 24", line: "In this case {value} were heard" }
+      - { value: "12 in 2024", line: "The case {value} was" }
+
   - id: us-court-case-number-plain
     identifier: us-court-case-number
     # The forms with no case type, yy-nnnnn and o:yy-nnnnn, as bankruptcy courts write them. Digits
     # alone say nothing, so a label is needed. The lookarounds keep a date, and the parts of a case
     # number with a type (its year, or its number after the type), from being taken.
-    pattern: '(?<!\d{sep?}|\d:|\d{sep?}[A-Za-z]{2}{sep?})((?:\d:)?(?:\d{4}|\d{2}){sep?}\d{1,5})(?!{sep?}\d|{sep?}[A-Za-z]{2}{sep?}\d)'
+    pattern: '(?<!\d[-.\u2010-\u2015\u2212]?|\d:|\d{sep?}[A-Za-z]{2}{sep?})((?:\d:)?(?:\d{4}|\d{2}){sep?}\d{1,5})(?![-.\u2010-\u2015\u2212]?\d|{sep?}[A-Za-z]{2}{sep?}\d)'
     value: 1
     needs: labelled
     labels: ["Case No", "Case Number", "Bankruptcy No", "Bankruptcy Case No", "Docket No", "Docket Number", "Adversary No", "Adversary Proceeding No", "Adv. Pro. No", "Appeal No", "Civil Action No", "Criminal No"]
@@ -59,6 +83,8 @@ rules:
     examples:
       - "23-10045"
       - "2:2019-00417"
+      # A number after it on the line.
+      - { value: "23-10051", line: "{label}: {value} 2024" }
     nearMisses:
       # No label.
       - { value: "23-10046", line: "Invoice {value}" }
@@ -256,8 +282,9 @@ rules:
 
   - id: imei
     identifier: imei
-    # 15 digits, the last a Luhn check digit, in any grouping (often 2, 6, 6 and 1).
-    pattern: '(\d(?:{sep?}\d){14})'
+    # 15 digits, the last a Luhn check digit, in any grouping (often 2, 6, 6 and 1), not starting
+    # inside a longer number.
+    pattern: '(?<!\d{sep?})(\d(?:{sep?}\d){14})'
     value: 1
     # Every IMEI passes Luhn, as a card does, so the check alone would offer it as a card: the
     # payment card rule gives way to it next to its label. A label alone also finds a mistyped one.
@@ -278,12 +305,14 @@ rules:
     nearMisses:
       # Fails the check, and no label.
       - { value: "35-209900-176148-2", line: "Ref {value}" }
+      # The last 15 digits of a longer grouped number, next to the label.
+      - { value: "5420 3237 5180 177", line: "{label}: 49 0154 2032 {value}" }
 
   - id: imei-sv
     identifier: imei
     # The IMEISV: the same 14 digits and a 2-digit software version in place of the check digit, so
     # there is nothing to check and a label is needed.
-    pattern: '(\d(?:{sep?}\d){15})'
+    pattern: '(?<!\d{sep?})(\d(?:{sep?}\d){15})'
     value: 1
     needs: labelled
     labels: ["IMEISV", "IMEI SV", "IMEI/SV", "IMEI"]

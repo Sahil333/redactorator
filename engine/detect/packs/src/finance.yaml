@@ -152,11 +152,15 @@ rules:
       - "bc1qrkdcd56p5mu3gyedft0rvrepd2tm9793dg3dpf"
       # Bech32m, a Taproot address.
       - "bc1pfu4tdnreum8s2flp28lz02eptv337g8dlr87elp3c98kc3nmm4esrkh9q3"
+      # No label: the check alone, Bech32m for witness version 1.
+      - { value: "bc1p63psa37z5jx9alqv7pgylueap4qysh9v8ethjalyr7x2cq4r26kq42uzc3", line: "Sent to {value}" }
       # No label: the check alone; upper case.
       - { value: "BC1QEMPXVKM40AZZEQXY9HAXD4MWHLRXCN0VV656G2", line: "Sent to {value}" }
     nearMisses:
       # Fails the check, and no label.
       - { value: "bc1qrkdcd56p5mu3gyedft0rvrepd2tm9793dg3dpq", line: "Sent to {value}" }
+      # Witness version 1 checked with Bech32's constant, which BIP-350 refuses, and no label.
+      - { value: "bc1p63psa37z5jx9alqv7pgylueap4qysh9v8ethjalyr7x2cq4r26kqqkvwan", line: "Sent to {value}" }
 
   - id: crypto-wallet-ethereum
     identifier: crypto-wallet-address
