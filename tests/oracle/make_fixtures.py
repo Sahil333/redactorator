@@ -1331,6 +1331,37 @@ def drawings() -> bytes:
     return write_pdf(page_objects("/MediaBox [0 0 612 792]", stream("", content.encode())), "/Root 1 0 R")
 
 
+# section-boxes.pdf: two form sections, each a box drawn as four lines back to its start point, as some
+# form generators draw them: filled white, then stroked with a 0.25 pt line, as two paths. The first
+# ends there, the second closes after its fourth line too. A value is written inside each, underlined by
+# a 0.5 pt line its mark's box covers whole, which redaction removes while the box stays. Below them,
+# shapes a box may not partly cover: an open zigzag, a parallelogram drawn both with a fourth line and
+# with a close after it, and a bow-tie, which leave their start or lean; and an out-and-back path along
+# the axes that returns to its start, drawn both with a fourth line and with a close, which is not a
+# rectangle.
+SECTION_BOXES = {"line-closed": "4400 8601", "line-closed-and-closed": "4400 8602"}
+SECTION_SHAPES = {
+    "zigzag": "72 300 m 112 330 l 152 300 l 192 330 l 232 300 l",
+    "parallelogram": "320 300 m 420 300 l 440 340 l 340 340 l 320 300 l",
+    "parallelogram-closed": "460 300 m 540 300 l 560 340 l 480 340 l 460 300 l h",
+    "bow-tie": "72 180 m 152 240 l 152 180 l 72 240 l 72 180 l",
+    "out-and-back": "320 180 m 420 180 l 420 240 l 420 180 l 320 180 l",
+    "out-and-back-closed": "320 80 m 420 80 l 420 140 l 420 80 l h",
+}
+
+
+def section_boxes() -> bytes:
+    def section(y: int, close: str, value: str) -> str:
+        box = f"20 {y} m 574 {y} l 574 {y + 60} l 20 {y + 60} l 20 {y} l {close}"
+        underline = f"q 0 G 0.5 w 121 {y + 20.5} m 175.5 {y + 20.5} l S Q\n"
+        return f"q 1 g {box}f Q\nq 0 G 0.25 w {box}S Q\n" + line(32, y + 44, 10, "Section") + line(120, y + 22, 12, value) + underline
+
+    v = SECTION_BOXES
+    content = (line(72, 740, 12, "Section boxes") + section(488, "", v["line-closed"]) + section(388, "h ", v["line-closed-and-closed"])
+               + "".join(f"q 0 G 1 w {shape} S Q\n" for shape in SECTION_SHAPES.values()))
+    return write_pdf(page_objects("/MediaBox [0 0 612 792]", stream("", content.encode())), "/Root 1 0 R")
+
+
 # layer-states.pdf: content and annotations on a layer that is off only by the default
 # configuration's /BaseState /OFF, and on a layer rule (an OCMD, /P /AllOn) that is not met.
 LAYER_STATES = {"base-state-annotation": "4400 8801", "rule-annotation": "4400 8802", "base-state-text": "4400 8803", "rule-text": "4400 8804"}
@@ -1655,7 +1686,7 @@ if __name__ == "__main__":
                         ("abbreviated-stream-keys", abbreviated_stream_keys), ("hybrid-xfa", hybrid_xfa), ("grey-soft-masks", grey_soft_masks), ("image-prefilters", image_prefilters), ("jpeg-extension", jpeg_extension), ("jpeg-long-adobe", jpeg_long_adobe), ("icc-under-dct", icc_under_dct), ("inline-jpeg", inline_jpeg),
                         ("tall-letter-boxes", tall_letter_boxes), ("signature-stroke", signature_stroke),
                         *[(f"marked-{where}", lambda where=where: marked_elsewhere(where)) for where in MARKED],
-                        ("kept-names", kept_names), ("drawings", drawings), ("layer-states", layer_states),
+                        ("kept-names", kept_names), ("drawings", drawings), ("section-boxes", section_boxes), ("layer-states", layer_states),
                         ("jpeg-thumbnail", jpeg_thumbnail), ("actual-text-only", actual_text_only), ("wide-letter-boxes", wide_letter_boxes),
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
