@@ -1,4 +1,5 @@
-# The pack every run uses (docs/designs/auto-mode.md, Technical Plan, section 6).
+# The pack every run uses (docs/designs/auto-mode.md, Technical Plan, section 6). Its rules meet
+# every document, whatever the profile, so none of them may depend on which countries were chosen.
 # How to write a rule: tools/packs/README.md.
 pack: universal
 rules:
@@ -13,7 +14,10 @@ rules:
     notNextTo: letter-or-digit
     validator: card
     stdnum: luhn
-    source: "Microsoft Purview, credit card number: 14 to 19 digits, formatted or unformatted, passing the Luhn test. https://learn.microsoft.com/en-us/purview/sit-defn-credit-card-number"
+    # Every IMEI passes Luhn, so a plain IMEI is also a card candidate, and pack order would make the
+    # card the default. Next to an IMEI label it is an IMEI; the value is found either way.
+    yieldsTo: [imei, imei-sv]
+    source: "Microsoft Purview, credit card number: 14 to 19 digits that can be formatted or unformatted, passing the Luhn test. https://learn.microsoft.com/en-us/purview/sit-defn-credit-card-number"
     licence: "Microsoft Learn's terms allow informational, non-commercial or personal use, without changes, with the copyright notice (https://learn.microsoft.com/en-us/legal/termsofuse)"
     verified: { date: "2026-11-28", at: "https://learn.microsoft.com/en-us/purview/sit-defn-credit-card-number" }
     examples:
@@ -25,20 +29,98 @@ rules:
       - "4000 0566 5566 5557"
       - "5500 0000 0000 0005"
 
+  - id: iban
+    identifier: iban
+    # A country code, two check digits and the country's own number of characters, from SWIFT's
+    # registry. Each length is written out because the printed form groups by four with spaces, and
+    # a pattern that let the last group run on would take a following word such as "BIC" into the
+    # value. Separators are allowed between any two characters. Upper case, as ISO 13616 writes it.
+    pattern: '((?:NO)\d{2}(?:{sep?}[A-Z0-9]){11}|(?:BE)\d{2}(?:{sep?}[A-Z0-9]){12}|(?:DK|FI|FK|FO|GL|NL|SD)\d{2}(?:{sep?}[A-Z0-9]){14}|(?:MK|SI)\d{2}(?:{sep?}[A-Z0-9]){15}|(?:AT|BA|EE|KZ|LT|LU|MN|XK)\d{2}(?:{sep?}[A-Z0-9]){16}|(?:CH|HR|LI|LV)\d{2}(?:{sep?}[A-Z0-9]){17}|(?:BG|BH|CR|DE|GB|GE|IE|ME|RS|VA)\d{2}(?:{sep?}[A-Z0-9]){18}|(?:AE|GI|IL|IQ|OM|SO|TL)\d{2}(?:{sep?}[A-Z0-9]){19}|(?:AD|CZ|ES|MD|PK|RO|SA|SE|SK|TN|VG)\d{2}(?:{sep?}[A-Z0-9]){20}|(?:LY|PT|ST)\d{2}(?:{sep?}[A-Z0-9]){21}|(?:IS|TR)\d{2}(?:{sep?}[A-Z0-9]){22}|(?:BI|DJ|FR|GR|IT|MC|MR|SM)\d{2}(?:{sep?}[A-Z0-9]){23}|(?:AL|AZ|BY|CY|DO|GT|HN|HU|LB|NI|PL|SV)\d{2}(?:{sep?}[A-Z0-9]){24}|(?:BR|EG|PS|QA|UA)\d{2}(?:{sep?}[A-Z0-9]){25}|(?:JO|KW|MU|YE)\d{2}(?:{sep?}[A-Z0-9]){26}|(?:MT|SC)\d{2}(?:{sep?}[A-Z0-9]){27}|(?:LC)\d{2}(?:{sep?}[A-Z0-9]){28}|(?:RU)\d{2}(?:{sep?}[A-Z0-9]){29})'
+    value: 1
+    # The check finds an IBAN anywhere; a label alone also finds one, so that a mistyped IBAN next to
+    # its label is not missed.
+    needs: labelled
+    labels: ["IBAN", "IBAN No", "IBAN Number", "International Bank Account Number"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    validator: iban
+    stdnum: iban
+    source: "ISO 13616 (1997 edition, its preview pages, read by slice C0 on 2026-11-28): a country code, two check digits by ISO 7064 MOD 97-10 with the first four characters moved to the end and a remainder of 1, and up to 30 further characters. Each country's length is SWIFT's IBAN registry, as python-stdnum's iban.dat records it: 'generated from iban-registry_1.txt, downloaded from https://www.swift.com/node/11971' (89 countries); swift.com refused this slice's reader. https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/iban.dat"
+    licence: "ISO's preview pages are © ISO. python-stdnum is LGPL 2.1 or later; the lengths are read from its data file and no code is copied"
+    verified: { date: "2026-11-28", at: "https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/iban.dat" }
+    examples:
+      - "GB05 QWER 6016 1347 3029 15"
+      - "DE42 5123 0800 7350 2918 46"
+      - "FR43 3002 7176 2300 0042 0861 793"
+      - "NL32 XYZB 0471 9283 65"
+      # The shortest IBAN, Norway's.
+      - "NO82 1234 1000 007"
+      # Ends in letters: Mauritius gives the currency last.
+      - "MU26 QQQQ 0101 1010 3030 0200 000M UR"
+      - "AE07 0331 2345 6789 0123 456"
+      # A word in capitals after it on the line stays out of the value.
+      - { value: "SA03 8000 0000 6080 1016 7519", line: "{label}: {value} BIC ABCDSAJE" }
+      # No label: the check alone.
+      - { value: "GB93ZXCV40512877104630", line: "Pay to {value}" }
+    nearMisses:
+      # Wrong check digits, and no label.
+      - { value: "GB06 QWER 6016 1347 3029 15", line: "Ref {value}" }
+      - { value: "DE43 5123 0800 7350 2918 46", line: "Ref {value}" }
+
   - id: email
     identifier: email
     # A local part of letters, digits and the marks RFC 5322 allows, an @, then dot-separated
-    # labels and a top-level domain of letters. The lookbehind starts it where the address starts.
-    pattern: "((?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63})"
+    # labels and a top-level domain of letters (group 2, looked up in IANA's list). The lookbehind
+    # starts it where the address starts.
+    pattern: "((?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+([A-Za-z]{2,63}))"
     value: 1
     needs: format
     notNextTo: letter-or-digit
-    source: "Presidio's email recognizer: a local part, an @, and a domain with at least one dot. https://raw.githubusercontent.com/data-privacy-stack/presidio/main/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/email_recognizer.py"
+    list: { name: top-level-domains, group: 2 }
+    source: "Presidio's email recognizer: a local part, an @, and a domain with at least one dot. The top-level domain is looked up in IANA's list (the list top-level-domains). https://raw.githubusercontent.com/data-privacy-stack/presidio/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/email_recognizer.py"
     licence: "Presidio is MIT-licensed"
-    verified: { date: "2026-11-28", at: "https://raw.githubusercontent.com/data-privacy-stack/presidio/main/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/email_recognizer.py" }
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/email_recognizer.py" }
     examples:
-      - "jane.roe@example.com"
-      - "j.smith+billing@mail.example.org"
+      - { value: "jane.roe@example.com", asWritten: true }
+      # A plus sign, and a subdomain.
+      - { value: "j.smith+billing@mail.example.org", asWritten: true }
+      # A hyphen in the domain, and a country's second-level domain.
+      - { value: "ravi.k@acme-bank.co.in", asWritten: true }
+      # A top-level domain not on IANA's list: the format alone.
+      - { value: "accounts@ledger.example.corpx", asWritten: true }
     nearMisses:
-      - "jane.roe@example"
-      - "jane.roe.example.com"
+      - { value: "jane.roe@example", asWritten: true }
+      - { value: "jane.roe.example.com", asWritten: true }
+
+  - id: date-of-birth
+    identifier: date-of-birth
+    # A date is a date of birth only next to a label that says so; a date alone is not a finding.
+    # The forms are Presidio's date patterns: day, month and year with a slash, a hyphen or a dot,
+    # in either order, the year first with a hyphen or a slash, and a day with a month's short
+    # name. The month's full name, and the month before the day ("March 14, 1985"), are wider than
+    # Presidio, because a missed date of birth is the worse error.
+    pattern: '((?:0?[1-9]|[12]\d|3[01])[/.\-](?:0?[1-9]|[12]\d|3[01])[/.\-](?:\d{4}|\d{2})|\d{4}[/.\-](?:0?[1-9]|1[0-2])[/.\-](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?{sep}(?:Jan(?:uary)?|JAN(?:UARY)?|Feb(?:ruary)?|FEB(?:RUARY)?|Mar(?:ch)?|MAR(?:CH)?|Apr(?:il)?|APR(?:IL)?|May|MAY|June?|JUNE?|July?|JULY?|Aug(?:ust)?|AUG(?:UST)?|Sep(?:t(?:ember)?)?|SEP(?:T(?:EMBER)?)?|Oct(?:ober)?|OCT(?:OBER)?|Nov(?:ember)?|NOV(?:EMBER)?|Dec(?:ember)?|DEC(?:EMBER)?)\.?,?{sep}(?:\d{4}|\d{2})|(?:Jan(?:uary)?|JAN(?:UARY)?|Feb(?:ruary)?|FEB(?:RUARY)?|Mar(?:ch)?|MAR(?:CH)?|Apr(?:il)?|APR(?:IL)?|May|MAY|June?|JUNE?|July?|JULY?|Aug(?:ust)?|AUG(?:UST)?|Sep(?:t(?:ember)?)?|SEP(?:T(?:EMBER)?)?|Oct(?:ober)?|OCT(?:OBER)?|Nov(?:ember)?|NOV(?:EMBER)?|Dec(?:ember)?|DEC(?:EMBER)?)\.?{sep}(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?,?{sep}\d{4})'
+    value: 1
+    needs: labelled
+    labels: ["Date of birth", "DOB", "D.O.B", "Birth date", "Birthdate", "Born", "Born on"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Presidio's date recognizer: mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd, mm-dd-yyyy, dd-mm-yyyy, yyyy-mm-dd, dd.mm.yyyy and dd-MMM-yyyy, with two- or four-digit years. Presidio gives no source for a date of birth; it is a date found by its label. https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/date_recognizer.py"
+    licence: "Presidio is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/date_recognizer.py" }
+    examples:
+      - { value: "14/03/1985", asWritten: true }
+      - { value: "03/14/1985", line: "{label} (MM/DD/YYYY): {value}", asWritten: true }
+      - { value: "1979-11-02", asWritten: true }
+      - { value: "21.07.1990", asWritten: true }
+      - { value: "5-6-72", asWritten: true }
+      - { value: "14 March 1985", asWritten: true }
+      - { value: "2nd Feb 1979", asWritten: true }
+      - { value: "09-SEP-1964", asWritten: true }
+      - { value: "August 30, 2001", asWritten: true }
+    nearMisses:
+      # A date with no label.
+      - { value: "15/04/1986", line: "Invoice date {value}", asWritten: true }
+      - { value: "12 January 2026", line: "Statement period ends {value}", asWritten: true }

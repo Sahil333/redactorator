@@ -1,3 +1,8 @@
-# A placeholder: its pack slice fills it (tools/packs/README.md, "Add a list").
+# Case type codes of US federal courts, for the court case number rule: a case type on this list
+# raises the number to checked (docs/designs/auto-mode.md, section 6, Lists).
 name: us-court-case-types
-entries: []
+title: US court case type
+source: "Administrative Office of the US Courts, PACER Case Locator (PCL) API User Guide, November 2024, Appendix F, Case Types: 'the most commonly used case type codes', created and assigned by individual courts, whose meanings can vary from court to court (70 codes). https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf"
+licence: "A US federal judiciary publication; it states no terms, and the site gives none beyond its privacy page"
+read: "2026-11-28"
+entries: ["1453c", "158d", "2255", "23f", "ag", "agen", "agpet", "ap", "bail", "bap", "bk", "bkcy", "bkd", "bkp", "cafc", "civil", "cm", "cr", "crim", "ct", "cv", "cv.pr", "cv.us", "cvpri", "cvrgt", "cvus", "dcrim", "dm", "dp", "dpw", "hc", "hc.st", "img", "ins", "mand", "mc", "md", "misc", "mj", "ml", "mp", "mr", "ms", "msop", "mv", "ncrim", "ohndca", "op", "opus", "other", "pcd", "pcf", "po", "pr", "prici", "prsw", "prswo", "prus", "pt", "r5.dc", "rj", "rvw", "rvw.i", "stp", "tax", "tp", "usc", "usp", "vv", "xc"]

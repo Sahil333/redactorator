@@ -1,3 +1,297 @@
+# The legal industry's pack: court case numbers, and the device and network identifiers that
+# subpoena returns and discovery files carry (docs/designs/auto-mode.md, Technical Plan, section 6).
 # How to write a rule: tools/packs/README.md.
 pack: legal
-rules: []
+rules:
+  - id: us-court-case-number
+    identifier: us-court-case-number
+    # PACER's forms: an optional office digit and colon, a year of 2 or 4 digits, a case type of
+    # 2 letters (group 2, looked up in the case-type list) and a number of up to 5 digits, with a
+    # hyphen, a space or nothing between them; then judge initials and a defendant number, as the
+    # AO's enhanced format adds them. Each tail is taken only where it ends, so a word after the
+    # number does not cost the number.
+    pattern: '((?:\d:)?(?:\d{4}|\d{2}){sep?}([A-Za-z]{2}){sep?}\d{1,5}(?:-[A-Za-z]{2,4}(?![A-Za-z0-9])){0,3}(?:-\d{1,3}(?![A-Za-z0-9]))?)'
+    value: 1
+    # A known case type checks the number; a label alone also finds one, for a court's own type.
+    needs: labelled
+    labels: ["Case No", "Case Number", "Case", "Civil Action No", "Civil Action", "Criminal No", "Criminal Action No", "Docket No", "Docket Number", "Docket", "Bankruptcy No", "Bankruptcy Case No", "Adversary No", "Adversary Proceeding No", "Adv. Pro. No", "Misc. No", "Appeal No"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    list: { name: us-court-case-types, group: 2 }
+    source: "Administrative Office of the US Courts, PACER Case Locator API User Guide (November 2024), caseNumberFull: 'the most common format is o:yy-tp-nnnnn', with yy-nnnnn, yy-tp-nnnnn, yy tp nnnnn, yytpnnnnn, o:yy-nnnnn, o:yy tp nnnnn and o:yytpnnnnn also accepted; the year 2 or 4 digits, the number up to 5 digits, the case type up to 2 characters, the office 1 digit. Public user group notes of 11 May 2023: the enhanced format adds hyphens, judge initials and a defendant number, as in 1:2010-cr-00515-DJJ-MSK-1. https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf"
+    licence: "US federal judiciary publications; they state no terms"
+    verified: { date: "2026-11-28", at: "https://www.uscourts.gov/file/78483/download" }
+    examples:
+      - "1:21-cv-01234"
+      - "2:1988-bk-01906"
+      - "1:2010-cr-00515-DJJ-MSK-1"
+      - "3:2019op00417"
+      - "22-CV-04821"
+      - "4:23 mj 0071"
+      # A case type not on the list: the label alone.
+      - "5:24-zz-00031"
+      # No label: the case-type list alone.
+      - { value: "1:22-cr-00417", line: "See {value}, order of the court" }
+      # A word in capitals after it on the line stays out of the value.
+      - { value: "1:23-cv-00562-JRT", line: "{label}: {value} ORDER" }
+    nearMisses:
+      # A case type not on the list, and no label.
+      - { value: "2:24-zq-00012", line: "Ref {value}" }
+      # A time of day, with no label.
+      - { value: "10 am 15", line: "Starts at {value} minutes past" }
+
+  - id: us-court-case-number-plain
+    identifier: us-court-case-number
+    # The forms with no case type, yy-nnnnn and o:yy-nnnnn, as bankruptcy courts write them. Digits
+    # alone say nothing, so a label is needed. The lookarounds keep a date, and the parts of a case
+    # number with a type (its year, or its number after the type), from being taken.
+    pattern: '(?<!\d{sep?}|\d:|\d{sep?}[A-Za-z]{2}{sep?})((?:\d:)?(?:\d{4}|\d{2}){sep?}\d{1,5})(?!{sep?}\d|{sep?}[A-Za-z]{2}{sep?}\d)'
+    value: 1
+    needs: labelled
+    labels: ["Case No", "Case Number", "Bankruptcy No", "Bankruptcy Case No", "Docket No", "Docket Number", "Adversary No", "Adversary Proceeding No", "Adv. Pro. No", "Appeal No", "Civil Action No", "Criminal No"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Administrative Office of the US Courts, PACER Case Locator API User Guide (November 2024), caseNumberFull: the forms yy-nnnnn and o:yy-nnnnn, the year 2 or 4 digits, the number up to 5 digits, the office 1 digit. https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf"
+    licence: "A US federal judiciary publication; it states no terms"
+    verified: { date: "2026-11-28", at: "https://pacer.uscourts.gov/sites/default/files/files/PCL-API-Document_4.pdf" }
+    examples:
+      - "23-10045"
+      - "2:2019-00417"
+    nearMisses:
+      # No label.
+      - { value: "23-10046", line: "Invoice {value}" }
+      # The year of a case number with a type, and its number after the type.
+      - { value: "7:1991", line: "{label}: {value}-bk-00213" }
+      - { value: "0093", line: "{label}: 6:22 mj {value}" }
+      # A date after a label is not a case number.
+      - { value: "2024-01-05", line: "{label} 23-10047 filed {value}", asWritten: true }
+
+  - id: ip-address-v4
+    identifier: ip-address
+    # Four numbers of 0 to 255 with dots, and an optional prefix length. The compiler refuses a
+    # format-only rule for a value of digits and dots, so an IPv4 address needs its label here.
+    # The lookbehind leaves the IPv4 tail of an IPv6 address to the IPv6 rule.
+    pattern: '(?<![\d.]|:[0-9A-Fa-f]{0,4}:)((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?:/(?:3[0-2]|[12]?\d))?)(?!\.?\d)'
+    value: 1
+    needs: labelled
+    labels: ["IP", "IP address", "IP addr", "IPv4", "IPv4 address", "Source IP", "Destination IP", "Client IP", "Server IP", "Remote IP", "Login IP", "Host"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Presidio's IP recognizer: four octets of 0 to 255 with dots, an optional /0 to /32, and the context words ip, ipv4 and ipv6; validator.js isIP. https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/ip_recognizer.py"
+    licence: "Presidio and validator.js are MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/ip_recognizer.py" }
+    # The values are in the ranges kept for documentation (RFC 5737).
+    examples:
+      - { value: "192.0.2.17", asWritten: true }
+      - { value: "198.51.100.204", asWritten: true }
+      - { value: "203.0.113.0/24", asWritten: true }
+      - { value: "10.20.30.40", asWritten: true }
+    nearMisses:
+      # An octet over 255.
+      - { value: "192.0.2.256", asWritten: true }
+      # No label.
+      - { value: "198.51.100.7", line: "Version {value}", asWritten: true }
+      # The IPv4 tail of an IPv6 address is the IPv6 rule's.
+      - { value: "192.0.2.129", line: "{label}: ::ffff:{value}", asWritten: true }
+
+  - id: ip-address-v6
+    identifier: ip-address
+    # RFC 4291's text forms, as Presidio writes them: eight groups of 1 to 4 hexadecimal digits,
+    # groups of zeros shortened to "::", and an IPv4 address in the last 32 bits. The colons make
+    # the shape distinctive.
+    pattern: '(?<![0-9A-Fa-f:.])((?:[0-9A-Fa-f]{1,4}:){6}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|::(?:[Ff]{4}(?::0{1,4})?:)?(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|(?:[0-9A-Fa-f]{1,4}:){1,5}:(?:[0-9A-Fa-f]{1,4}:){0,4}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,7})(?![0-9A-Fa-f:]|\.\d)'
+    value: 1
+    needs: format
+    labels: ["IP", "IP address", "IPv6", "IPv6 address", "Source IP", "Destination IP", "Client IP", "Server IP", "Remote IP", "Login IP", "Host"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "Presidio's IP recognizer: the IPv6 forms of RFC 4291 section 2.2, full, compressed with ::, and with an embedded IPv4 address; validator.js isIP. https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/ip_recognizer.py"
+    licence: "Presidio and validator.js are MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/ip_recognizer.py" }
+    # The values are in the prefix kept for documentation, 2001:db8::/32 (RFC 3849).
+    examples:
+      - { value: "2001:0db8:85a3:0000:0000:8a2e:0370:7334", asWritten: true }
+      - { value: "2001:db8::8a2e:370:7334", asWritten: true }
+      - { value: "2001:db8:0:0:1::1", asWritten: true }
+      - { value: "::ffff:192.0.2.128", asWritten: true }
+      # No label: the shape alone.
+      - { value: "2001:db8:4::17", line: "Connected from {value} at noon", asWritten: true }
+    nearMisses:
+      # A time of day.
+      - { value: "12:30:45", line: "Logged at {value}", asWritten: true }
+
+  - id: url
+    identifier: url
+    # A scheme, a host (a domain, whose top-level domain is group 2, or an IPv4 address), a port
+    # and a path. The path does not end with a mark that ends a sentence.
+    pattern: '((?:[Hh][Tt][Tt][Pp][Ss]?|[Ff][Tt][Pp])://(?:(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,63})|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?(?:[/?#](?:[^\s<>"]*[^\s<>"''.,;:!?)\]])?)?)'
+    value: 1
+    needs: format
+    notNextTo: letter-or-digit
+    list: { name: top-level-domains, group: 2 }
+    source: "Presidio's URL recognizer: an optional https?:// scheme, an optional www, a host and a top-level domain from its list; the top-level domain is looked up in IANA's list (the list top-level-domains). validator.js isURL: the protocols http, https and ftp, a host, a port and a path. https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py"
+    licence: "Presidio and validator.js are MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py" }
+    examples:
+      - { value: "https://www.example.com/account/settings?id=42", asWritten: true }
+      - { value: "http://portal.example.org:8080/login", asWritten: true }
+      - { value: "ftp://files.example.net/", asWritten: true }
+      - { value: "https://192.0.2.10/admin", asWritten: true }
+      # A full stop after it ends the sentence, not the URL.
+      - { value: "https://example.edu/a/b", line: "See {value}.", asWritten: true }
+    nearMisses:
+      # A host with no top-level domain.
+      - { value: "http://intranet", asWritten: true }
+
+  - id: url-www
+    identifier: url
+    # A host that starts with www, with no scheme.
+    pattern: '(?<![/@A-Za-z0-9.-])([Ww][Ww][Ww]\d{0,3}\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,63})(?::\d{1,5})?(?:[/?#](?:[^\s<>"]*[^\s<>"''.,;:!?)\]])?)?)'
+    value: 1
+    needs: format
+    notNextTo: letter-or-digit
+    list: { name: top-level-domains, group: 2 }
+    source: "Presidio's URL recognizer: a non-schema URL, www, a host and a top-level domain; the top-level domain is looked up in IANA's list. https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py"
+    licence: "Presidio is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py" }
+    examples:
+      - { value: "www.example-law.com", asWritten: true }
+      - { value: "WWW.EXAMPLE.CO.UK/contact", asWritten: true }
+    nearMisses:
+      # No top-level domain.
+      - { value: "www.example", asWritten: true }
+
+  - id: url-bare
+    identifier: url
+    # A lower-case domain with no scheme and no www, such as example.co.uk/contact. Many words
+    # joined by a dot look like one, so its top-level domain (group 2) must be on IANA's list. The
+    # lookarounds keep the domain of an email address, and a URL's own parts, out.
+    pattern: '(?<![/@A-Za-z0-9._-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})(?![@A-Za-z0-9_-])(?::\d{1,5})?(?:[/?#](?:[^\s<>"]*[^\s<>"''.,;:!?)\]])?)?)'
+    value: 1
+    needs: checked
+    notNextTo: letter-or-digit
+    list: { name: top-level-domains, group: 2 }
+    source: "Presidio's URL recognizer: a non-schema URL, a host and a top-level domain from its list; here the list is IANA's (the list top-level-domains). https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py"
+    licence: "Presidio is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py" }
+    examples:
+      - { value: "example.co.uk/contact", asWritten: true }
+      - { value: "client-portal.example.io", line: "Log in at {value}.", asWritten: true }
+    nearMisses:
+      # The domain of an email address.
+      - { value: "example.net", line: "Mail jane@{value}", asWritten: true }
+      # A file name: pdf is not a top-level domain.
+      - { value: "report.pdf", line: "Attached {value}", asWritten: true }
+
+  - id: mac-address
+    identifier: mac-address
+    # Six octets in hexadecimal with colons. The colons make the shape distinctive.
+    pattern: '(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:])'
+    value: 1
+    needs: format
+    labels: ["MAC", "MAC address", "MAC addr", "Ethernet address", "Hardware address", "Physical address", "Wi-Fi address", "Bluetooth address", "BSSID"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "IEEE Registration Authority, Guidelines for Use of EUI, OUI, and CID (2017-08-03): an EUI-48 is written as a base-16 number of twelve digits, or as octets separated by hyphens, as in AC-DE-48-23-45-67. validator.js isMACAddress: six octets separated by colons, hyphens or spaces, three groups of four with dots, or twelve digits with no separators. https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf"
+    licence: "The IEEE paper is © IEEE; its terms were not read. validator.js is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf" }
+    examples:
+      - { value: "02:1a:2b:3c:4d:5e", asWritten: true }
+      - { value: "3C:5A:B4:0D:91:E7", line: "Device {value} joined", asWritten: true }
+    nearMisses:
+      # Five octets.
+      - { value: "0a:1b:2c:3d:4e", asWritten: true }
+
+  - id: mac-address-hyphen
+    identifier: mac-address
+    # IEEE's own form, octets with hyphens, when one octet holds a letter: then it is not a number,
+    # and its shape is distinctive. The forms of digits only are the next rule's, with a label.
+    pattern: '(?<![0-9A-Fa-f.:-])((?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f])-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}|[0-9A-Fa-f]{2}-(?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f])-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}|[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-(?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f])-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}|[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-(?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f])-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}|[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-(?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f])-[0-9A-Fa-f]{2}|[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-(?:[A-Fa-f][0-9A-Fa-f]|[0-9][A-Fa-f]))(?![0-9A-Fa-f-])'
+    value: 1
+    needs: format
+    labels: ["MAC", "MAC address", "MAC addr", "Ethernet address", "Hardware address", "Physical address", "Wi-Fi address", "Bluetooth address", "BSSID"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "IEEE Registration Authority, Guidelines for Use of EUI, OUI, and CID (2017-08-03): an EUI-48 written as octets separated by hyphens, the IEEE RA hexadecimal representation, as in AC-DE-48-23-45-67. https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf"
+    licence: "The IEEE paper is © IEEE; its terms were not read"
+    verified: { date: "2026-11-28", at: "https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf" }
+    examples:
+      - { value: "5C-F3-70-8B-12-04", asWritten: true }
+      # No label: the shape alone.
+      - { value: "02-00-5E-10-00-7F", line: "Device {value} joined", asWritten: true }
+    nearMisses:
+      # Five octets.
+      - { value: "0A-1B-2C-3D-4E", line: "Code {value}", asWritten: true }
+
+  - id: mac-address-labelled
+    identifier: mac-address
+    # The forms a label is needed for: hyphens with digits only, three groups of four with dots
+    # (as Cisco writes it), and twelve digits with no separators.
+    pattern: '(?<![0-9A-Fa-f.:-])([0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5}|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}|[0-9A-Fa-f]{12})(?![0-9A-Fa-f:-]|\.[0-9A-Fa-f])'
+    value: 1
+    needs: labelled
+    labels: ["MAC", "MAC address", "MAC addr", "Ethernet address", "Hardware address", "Physical address", "Wi-Fi address", "Bluetooth address", "BSSID"]
+    labelSide: before
+    distance: 40
+    notNextTo: letter-or-digit
+    source: "IEEE Registration Authority, Guidelines for Use of EUI, OUI, and CID (2017-08-03): an EUI-48 as octets separated by hyphens, or as a pure base-16 number, as in ACDE48234567. validator.js isMACAddress: also three groups of four hexadecimal digits with dots. https://raw.githubusercontent.com/validatorjs/validator.js/9ff342479591ca5a43cb30000195bcf55c1bbed9/src/lib/isMACAddress.js"
+    licence: "The IEEE paper is © IEEE; its terms were not read. validator.js is MIT-licensed"
+    verified: { date: "2026-11-28", at: "https://raw.githubusercontent.com/validatorjs/validator.js/9ff342479591ca5a43cb30000195bcf55c1bbed9/src/lib/isMACAddress.js" }
+    examples:
+      - { value: "02-00-00-12-34-56", asWritten: true }
+      - { value: "0200.5e10.3a7f", asWritten: true }
+      - { value: "02005E1043B9", asWritten: true }
+    nearMisses:
+      # Digits only, and no label.
+      - { value: "02-00-00-65-43-21", line: "Ref {value}", asWritten: true }
+
+  - id: imei
+    identifier: imei
+    # 15 digits, the last a Luhn check digit, in any grouping (often 2, 6, 6 and 1).
+    pattern: '(\d(?:{sep?}\d){14})'
+    value: 1
+    # Every IMEI passes Luhn, as a card does, so the check alone would offer it as a card: the
+    # payment card rule gives way to it next to its label. A label alone also finds a mistyped one.
+    needs: labelled
+    labels: ["IMEI", "IMEI No", "IMEI Number"]
+    labelSide: before
+    distance: 40
+    notNextTo: digit
+    validator: imei
+    stdnum: imei
+    source: "ETSI TS 123 003 (3GPP TS 23.003), version 19.8.0, section 6.2.1 and Annex B: an 8-digit Type Allocation Code, a 6-digit serial number and a check digit by the Luhn formula of Annex B. python-stdnum imei: written as 35-417803-685978-1. https://www.etsi.org/deliver/etsi_ts/123000_123099/123003/19.08.00_60/ts_123003v190800p.pdf"
+    licence: "ETSI's specification is © ETSI. python-stdnum is LGPL 2.1 or later; no code is copied"
+    verified: { date: "2026-11-28", at: "https://www.etsi.org/deliver/etsi_ts/123000_123099/123003/19.08.00_60/ts_123003v190800p.pdf" }
+    examples:
+      - "35-209900-176148-1"
+      - "49-015420-323751-8"
+      - "86 384704 120369 6"
+    nearMisses:
+      # Fails the check, and no label.
+      - { value: "35-209900-176148-2", line: "Ref {value}" }
+
+  - id: imei-sv
+    identifier: imei
+    # The IMEISV: the same 14 digits and a 2-digit software version in place of the check digit, so
+    # there is nothing to check and a label is needed.
+    pattern: '(\d(?:{sep?}\d){15})'
+    value: 1
+    needs: labelled
+    labels: ["IMEISV", "IMEI SV", "IMEI/SV", "IMEI"]
+    labelSide: before
+    distance: 40
+    notNextTo: digit
+    source: "ETSI TS 123 003 (3GPP TS 23.003), version 19.8.0, section 6.2.2: the IMEISV is 16 digits, the 8-digit Type Allocation Code, the 6-digit serial number and a 2-digit software version number; the check digit is not applied to it. https://www.etsi.org/deliver/etsi_ts/123000_123099/123003/19.08.00_60/ts_123003v190800p.pdf"
+    licence: "ETSI's specification is © ETSI; the rule is written from its statements"
+    verified: { date: "2026-11-28", at: "https://www.etsi.org/deliver/etsi_ts/123000_123099/123003/19.08.00_60/ts_123003v190800p.pdf" }
+    examples:
+      - "35-209900-176148-12"
+    nearMisses:
+      # No label.
+      - { value: "35-209900-176148-13", line: "Ref {value}" }
