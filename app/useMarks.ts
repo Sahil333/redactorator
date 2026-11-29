@@ -14,7 +14,8 @@ export type Marks = ReturnType<typeof useMarks>;
 export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[]) {
   const [pending, setPending] = useState<Pending | undefined>(undefined);
   const [highlighted, setHighlighted] = useState<Mark["id"] | undefined>(undefined);
-  const [lastType, setLastType] = useState<MarkType>("person");
+  // Redacted, so a project's first mark of free-form text needs only Enter.
+  const [lastType, setLastType] = useState<MarkType>("other");
   const documentKey = handle?.document;
   const [shownKey, setShownKey] = useState(documentKey);
   if (shownKey !== documentKey) {

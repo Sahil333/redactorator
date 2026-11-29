@@ -19,8 +19,9 @@ document generator. Real-world documents and their labels never enter this repos
   (development or test), `sha256` of the file's bytes, and `box_unit`: `pt` for
   PDFs, `px` for images, `none` for text.
 - `entities`: one per spelling. `type` is a general type (a DET-1 type, `signature`,
-  `photo` or `other`, in `$defs.generalType`), an identifier that Auto mode finds
-  (such as `us-ssn` or `in-aadhaar`, in `$defs.identifierType`), or `custom:<name>`
+  `photo` or `other`, which the app shows as Redacted, in `$defs.generalType`), an
+  identifier that Auto mode finds (such as `us-ssn` or `in-aadhaar`, in
+  `$defs.identifierType`), or `custom:<name>`
   for a type the labeller typed in. Six general types are identifiers too (`email`,
   `phone`, `date-of-birth`, `payment-card`, `ip-address`, `url`) and are listed
   once, as general types. `value` is the text, and is left out for a box with no

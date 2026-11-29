@@ -156,7 +156,7 @@ test("a value inside a wider mark gets a mark of its own there, so approving tha
   await markText(page, 1, aAccount, "Financial account");
   await show(page, "letter-b.pdf");
   // Both places of the account in letter-b.pdf lie inside this mark.
-  await markText(page, 1, bAccountLine, "Other");
+  await markText(page, 1, bAccountLine, "Redacted");
 
   await show(page, "letter-a.pdf");
   await approve(page, /hides 2 places in letter-b\.pdf/);
@@ -183,7 +183,7 @@ test("a value marked but not approved stays in the other documents", async ({ pa
 
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   const output = await applyAndDownload(page);
   await judge(letterB, output, [{ check: "present", text: "JANE ROE" }, { check: "present", text: "Jane Roe in person" }]);
 });
@@ -258,7 +258,7 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Hidden in this project" })).toHaveText([/Jane Roe.*1 place in 1 document/]);
   await page.getByRole("button", { name: "This document" }).click();
 
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   const output = await applyAndDownload(page);
   await judge(letterB, output, [{ check: "present", text: "JANE ROE" }, { check: "present", text: "Jane Roe in person" }]);
 });
@@ -266,7 +266,7 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
 test("a box over most of a logo hides the same part of every copy of it in another document, however it is drawn there", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, /hides 3 places in logo-b\.pdf/);
 
   // Reload: the parts of images spread are kept.
@@ -289,7 +289,7 @@ test("a box over most of a logo hides the same part of every copy of it in anoth
 test("a document added later gets the hidden parts of images", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, undefined);
 
   await addDocuments(page, logoB);
@@ -301,7 +301,7 @@ test("a document added later gets the hidden parts of images", async ({ page }) 
 test("Don't hide here keeps the copies of a logo in one document", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, /hides 3 places in logo-b\.pdf/);
 
   await show(page, "logo-b.pdf");
@@ -312,8 +312,8 @@ test("Don't hide here keeps the copies of a logo in one document", async ({ page
 test("a box not mostly on an image, or on an image too big, small or plain to tell apart, stays in its document", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB, unmatchableImages);
-  await drawBox(page, 1, reference, "Other");
-  await drawBox(page, 1, offLogo, "Other");
+  await drawBox(page, 1, reference, "Redacted");
+  await drawBox(page, 1, offLogo, "Redacted");
   await expect(marks(page)).toHaveText([/Stays in this document/, /Stays in this document/]);
   // Nothing spreads, so there is no heads-up.
   await approve(page, undefined);
@@ -321,9 +321,9 @@ test("a box not mostly on an image, or on an image too big, small or plain to te
 
   // Page 2 draws the same three images; a scan's page is one image, and two scans of one form would look alike.
   await show(page, "unmatchable-images.pdf");
-  await drawBox(page, 1, [150, 250, 350, 350], "Other");
-  await drawBox(page, 1, [100, 96, 196, 192], "Other");
-  await drawBox(page, 1, [300, 64, 428, 192], "Other");
+  await drawBox(page, 1, [150, 250, 350, 350], "Redacted");
+  await drawBox(page, 1, [100, 96, 196, 192], "Redacted");
+  await drawBox(page, 1, [300, 64, 428, 192], "Redacted");
   await approve(page, undefined);
   await expect(marks(page)).toHaveText([/page 1.*Stays/, /page 1.*Stays/, /page 1.*Stays/]);
 });
@@ -332,8 +332,8 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
   await openApp(page);
   await openPdf(page, signatures);
   // The left 90% of each on page 1, spilling past their other edges.
-  await drawBox(page, 1, [90, 154, 272.8, 302], "Other");
-  await drawBox(page, 1, [90, 454, 272.8, 602], "Other");
+  await drawBox(page, 1, [90, 154, 272.8, 302], "Redacted");
+  await drawBox(page, 1, [90, 454, 272.8, 602], "Redacted");
   await approve(page, /It also hides 2 places more in this document/);
 
   const output = await applyAndDownload(page);
@@ -368,18 +368,18 @@ test("a type change spreads on approval", async ({ page }) => {
 
   await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   const picker = page.getByRole("combobox", { name: "Type for this mark" });
-  await picker.fill("Other");
+  await picker.fill("Redacted");
   await picker.press("Enter");
   await approve(page, /changes the type of 2 places in letter-b\.pdf/);
 
   await show(page, "letter-b.pdf");
-  await expect(marks(page)).toHaveText([/Other · 2 places/]);
+  await expect(marks(page)).toHaveText([/Redacted · 2 places/]);
 });
 
 test("the review steps through new marks; a spread marks a download as changed; approval names the file and ends undo", async ({ page }) => {
   await openLetters(page);
   await show(page, "letter-b.pdf");
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   await applyAndDownload(page);
   await page.getByRole("button", { name: "Back to editing" }).click();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");

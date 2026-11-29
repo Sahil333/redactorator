@@ -601,7 +601,7 @@ test("undo in labelling mode keeps the link ids typed since", async ({ page }) =
   await openApp(page, "/?label");
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await page.getByRole("textbox", { name: "Link id for Jane Roe on page 1" }).fill("p1");
 
   await page.getByRole("button", { name: "Undo" }).click();
