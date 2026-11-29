@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, tabTo } from "./app";
+import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -196,8 +196,7 @@ test("the settings panel opens in the middle of the window with Appearance and P
   const appearance = settings.getByRole("tab", { name: "Appearance" });
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");
-  await expect(settings.getByRole("tabpanel", { name: "Appearance" })).toContainText("Print the type in each box");
-  await expect(settings.getByRole("radiogroup", { name: "Box colour" })).toBeVisible();
+  await expect(settings.getByRole("tabpanel", { name: "Appearance" }).getByRole("heading", { name: "Redaction boxes" })).toBeVisible();
 
   const window = page.viewportSize() ?? { width: 0, height: 0 };
   const box = await settings.boundingBox();
@@ -312,6 +311,43 @@ test("a cleared name and Enter keep the name as it was and write nothing; a type
   await page.keyboard.press("Enter");
   await expect(breadcrumb(page).getByRole("button", { name: "Rename Kept" })).toBeFocused();
   await expect.poll(writes).toBe(1);
+});
+
+test("Appearance groups its settings under Redaction boxes: a Colour row and a Print type row, their labels in one column and their controls in another", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const appearance = settings.getByRole("tabpanel", { name: "Appearance" });
+
+  await expect(appearance.getByRole("heading", { name: "Redaction boxes" })).toBeVisible();
+  const colours = appearance.getByRole("radiogroup", { name: "Redaction box colour" });
+  await expect(colours.getByRole("radio")).toHaveCount(2);
+  await expect(colours).toContainText("BlackWhiteCustom");
+  await expect(colours.getByLabel("Custom colour")).toBeVisible();
+  const print = appearance.getByRole("switch", { name: "Print type, like [PERSON]" });
+  await expect(print).toHaveAttribute("aria-checked", "false");
+  const lefts = await Promise.all(
+    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type, like [PERSON]", { exact: true }), colours, print].map(async (each) => (await each.boundingBox())?.x),
+  );
+  expect(lefts[0]).toBe(lefts[1]);
+  expect(lefts[2]).toBe(lefts[3]);
+  expect(lefts[2]).toBeGreaterThan(lefts[0] ?? Infinity);
+});
+
+test("the Print type switch works from the keyboard, shows the outline under keyboard focus, and its setting is stored", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const print = settings.getByRole("switch", { name: "Print type, like [PERSON]" });
+  await tabTo(page, print);
+  await expect(print).toHaveCSS("outline-style", "solid");
+
+  await page.keyboard.press("Space");
+  await expect(print).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":true');
+  await page.keyboard.press("Enter");
+  await expect(print).toHaveAttribute("aria-checked", "false");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":false');
 });
 
 test("the project's name field shows its border and no focus outline while it is edited; the name shows its outline when tabbed to", async ({ page }) => {

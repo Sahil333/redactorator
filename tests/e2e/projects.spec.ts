@@ -235,7 +235,7 @@ test("marks, custom types and appearance survive a reload", async ({ page }) => 
 
   await expect(marks(page)).toHaveText([/Jane Roe.*Client · page 1/]);
   await openSettings(page, "Appearance");
-  await expect(page.getByLabel("Print the type in each box")).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Print type, like [PERSON]" })).toHaveAttribute("aria-checked", "true");
 });
 
 test("undo and redo a mark, with the buttons and the keys", async ({ page }) => {

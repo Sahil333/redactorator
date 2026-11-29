@@ -216,7 +216,7 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
 
   const settings = await openSettings(page, "Appearance");
   await expect(settings).toContainText("The appearance can be changed on the original pages.");
-  await expect(settings.getByLabel("Print the type in each box")).toBeDisabled();
+  await expect(settings.getByRole("switch", { name: "Print type, like [PERSON]" })).toBeDisabled();
   await expect(settings.getByRole("radio", { name: "White" })).toBeDisabled();
   await expect(settings.getByLabel("Custom colour")).toBeDisabled();
 
@@ -230,7 +230,7 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
 
   await showOriginal(page);
   const again = await openSettings(page, "Appearance");
-  await expect(again.getByLabel("Print the type in each box")).toBeEnabled();
+  await expect(again.getByRole("switch", { name: "Print type, like [PERSON]" })).toBeEnabled();
   await expect(again).not.toContainText("The appearance can be changed on the original pages.");
 });
 

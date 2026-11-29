@@ -364,7 +364,7 @@ test("removing a hidden value stops hiding it everywhere once its document is ap
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByText("Nothing is hidden across the project yet.")).toBeVisible();
+  await expect(page.getByText("Nothing is marked across the project yet.")).toBeVisible();
 });
 
 test("a type change spreads on approval", async ({ page }) => {
@@ -677,5 +677,5 @@ test("cancelling the approval heads-up approves nothing and changes no other doc
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByText("Nothing is hidden across the project yet.")).toBeVisible();
+  await expect(page.getByText("Nothing is marked across the project yet.")).toBeVisible();
 });

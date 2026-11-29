@@ -134,10 +134,11 @@ const presets = [
   { label: "White", colour: "#ffffff" },
 ] as const;
 
-/** How the boxes in the output look; read-only while the cleaned pages show. */
+/** How the redaction boxes in the output look; read-only while the cleaned pages show. */
 function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps, "appearance" | "onAppearance">) {
   const custom = !presets.some((preset) => preset.colour === appearance.colour);
   const noteId = useId();
+  const printId = useId();
   const set = (changed: Partial<Appearance>) => onAppearance?.({ ...appearance, ...changed });
   return (
     <>
@@ -146,8 +147,14 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
           The appearance can be changed on the original pages.
         </p>
       )}
-      <fieldset disabled={onAppearance === undefined} aria-describedby={onAppearance === undefined ? noteId : undefined} className="min-w-0 disabled:opacity-40">
-        <div role="radiogroup" aria-label="Box colour" className="flex flex-wrap items-center gap-2">
+      <h4 className="mb-2 text-xs font-semibold text-ink-muted">Redaction boxes</h4>
+      <fieldset
+        disabled={onAppearance === undefined}
+        aria-describedby={onAppearance === undefined ? noteId : undefined}
+        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 disabled:opacity-40"
+      >
+        <span>Colour</span>
+        <div role="radiogroup" aria-label="Redaction box colour" className="flex flex-wrap items-center gap-2">
           {presets.map((preset) => (
             <label
               key={preset.colour}
@@ -175,10 +182,20 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
             Custom
           </label>
         </div>
-        <label className="mt-3 flex items-center gap-2">
-          <input type="checkbox" checked={appearance.label} onChange={(event) => set({ label: event.target.checked })} className="size-4 shrink-0 accent-accent" />
-          Print the type in each box, like [PERSON]
-        </label>
+        <label htmlFor={printId}>Print type, like [PERSON]</label>
+        <button
+          id={printId}
+          type="button"
+          role="switch"
+          aria-checked={appearance.label}
+          onClick={() => set({ label: !appearance.label })}
+          className="group relative h-5 w-9 shrink-0 justify-self-start rounded-full border border-field bg-paper-sunk aria-checked:border-accent aria-checked:bg-accent disabled:cursor-not-allowed"
+        >
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-white motion-reduce:transition-none"
+          />
+        </button>
       </fieldset>
     </>
   );
