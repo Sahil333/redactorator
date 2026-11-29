@@ -14,7 +14,7 @@ export function canStep({ parts }: SessionView, document: DocumentId, direction:
 /**
  * The output while it still matches what it was written from: the open document, its marks and
  * kept-visible list (by its edit count), and the appearance (by identity, so choosing one again
- * drops it, as Back to editing does). Once the PDF worker stops, no output can be trusted.
+ * drops it). Once the PDF worker stops, no output can be trusted.
  */
 export function validOutput({ worker, settings, parts }: SessionView): OutputPart | undefined {
   const { output, viewer, record } = parts;

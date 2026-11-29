@@ -23,7 +23,7 @@ interface PageViewProps {
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the marks panel. */
   readonly highlighted: Mark["id"] | undefined;
-  /** Undefined in the preview, or while the engine is busy: the page takes no marks. */
+  /** Undefined on the cleaned pages, or while the engine is busy: the page takes no marks. */
   readonly tool: Tool | undefined;
   /** This page's part in the document's text selection. */
   readonly text: TextSelecting;
@@ -32,7 +32,7 @@ interface PageViewProps {
   /** A box drawn on this page. */
   readonly onMark: (target: MarkTarget) => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** Where a refused Preview points on this page, such as the unmarked letters it would remove. */
+  /** Where a refused cleaned file points on this page, such as the unmarked letters it would remove. */
   readonly refused: readonly Box[];
   readonly children?: ReactNode;
 }

@@ -10,7 +10,7 @@ import { openPdf, writeAndCheck, WriteRefused } from "./write";
 /**
  * With no edits there is nothing to write: the working copy is the cleaned file, downloaded as it
  * is once its structure passes (review answer 6). A copy is posted, as the working bytes stay for
- * the next Preview.
+ * the next apply.
  */
 function unchanged(working: mupdf.PDFDocument, workingBytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument } {
   if (checkStructure(working) !== undefined) throw new WriteRefused("check-failed");
