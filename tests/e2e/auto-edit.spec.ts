@@ -201,6 +201,23 @@ test("a value with one candidate shows its type next to its places; its pencil s
   expect(await lefts()).toEqual(hidden);
 });
 
+test("a row whose places run long keeps its pencil inside the row, in the narrowest Findings panel", async ({ page }) => {
+  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places, pages 1, 2, … and 12".
+  await fakeDetection(page, preparedHits, [["Statement", "us-bank-account", checked]]);
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await chooseProfile(page, []);
+  await runAuto(page, 1);
+  await page.getByRole("separator", { name: "Resize the findings panel" }).press("Home");
+  const row = rowOf(page, "Statement");
+  const pencil = row.getByRole("button", { name: "Change the type of Statement" });
+  await row.hover();
+
+  const [rowBox, pencilBox] = await Promise.all([row.boundingBox(), pencil.boundingBox()]);
+  if (rowBox === null || pencilBox === null) throw new Error("The row or its pencil is not on screen");
+  expect(pencilBox.x + pencilBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+});
+
 test("a lengthened edge marks the wider text where it is present, and the value as found elsewhere: edges moved in 2 of 3 places", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   await lengthenAccount(page);
