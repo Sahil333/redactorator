@@ -39,7 +39,7 @@ One word for one thing. The left column is what the app says today.
 | "1 unticked value stays in the file and will not be offered again in this document." | "1 unticked finding stays in the file and will not be offered again in this document." | The confirm dialog |
 | (a confirm with nothing ticked) | "Accept with nothing ticked?" and "All 7 findings stay in the file and will not be offered again in this document." | The confirm dialog |
 | "Close without marking?" | "Close without accepting?" | The close dialog |
-| "Run Auto mode" | "Auto", with a four-point star | The top bar |
+| "Run Auto mode" | "Auto", with three four-point stars | The top bar |
 | "What to look for" | "Patterns" | The settings panel, the chip and its popover |
 | "Select text", "Draw box" | Two icons, with those words as hover text and as the name a screen reader reads | The top bar |
 | "Other" (the general type) | "Redacted" | The type list. The stored id stays `other` |
@@ -117,7 +117,7 @@ covers:
     plain text. This keeps the picker as the sign that a row has more than
     one candidate.
 *   **Any row's type can be changed to any type.** On a row with one
-    candidate, a pencil shows beside the type when the row is hovered or has
+    candidate, a pencil shows after the row's places when the row is hovered or has
     keyboard focus. It opens the same type picker a hand mark uses, with
     every type.
 
@@ -417,15 +417,15 @@ Points 1, 3, 4, 8, 9, and the project's name.
 
 ### The Auto button
 
-*   A star and the word "Auto" on the app's pale green, with dark green text
+*   Three stars and the word "Auto" on the app's pale green, with dark green text
     so that it stays readable.
-*   **During a run the button keeps its size and its place.** The star and
+*   **During a run the button keeps its size and its place.** The stars and
     "Auto" become a stop square and "Stop", and a thin line along the
     button's bottom edge grows with the pages searched. Nothing beside the
     button moves. "Searching page 46 of 300" shows in the notification area
-    for as long as the run lasts.
+    for as long as the run lasts, unless it is dismissed.
 
-The star is widely read as "AI". This phase's Auto mode is rules. The author
+Stars are widely read as "AI". This phase's Auto mode is rules. The author
 accepted the icon: the models of a later phase will run from the same button.
 
 ### Patterns
@@ -450,8 +450,9 @@ The settings button opens a panel in the middle of the window, about half its
 size, in place of today's small popover. A menu on the left lists the
 sections; the chosen section shows on the right. Two sections for now:
 
-*   **Appearance**: today's two settings, the box colour and "Print the type
-    in each box".
+*   **Appearance**: under the heading "Redaction boxes", the box colour,
+    as Black, White or Custom with a swatch of the colour in use, and a
+    switch, "Print type in the redaction box".
 *   **Patterns**: the countries and industries, each with what it adds.
 
 ### Tools
@@ -487,6 +488,8 @@ Rules:
 *   A message that reports success goes by itself after about six seconds.
 *   Any other message stays until it is dismissed, until a newer message of
     the same kind takes its place, or until the user opens another document.
+*   Every message can be dismissed, a success and a run's progress too. A
+    dismissed progress line shows again with the next run.
 *   At most three show at once, newest at the bottom; older ones fold into
     "2 more".
 *   Each is announced to a screen reader when it appears.
@@ -632,7 +635,7 @@ All by the author on 2026-11-29.
 
 | Point | Decision |
 | --- | --- |
-| 1 | The Auto button with a star, on pale green. During a run it keeps its size and place and reads "Stop" |
+| 1 | The Auto button with three stars, on pale green. During a run it keeps its size and place and reads "Stop" |
 | 2 | The general type is "Redacted", first in the list, the default for a project's first mark |
 | 3 | One notification area at the bottom-right of the pages, with the rules above |
 | 4 | Patterns move into a new settings panel; a chip beside the Auto button names the choice |

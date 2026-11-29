@@ -34,9 +34,12 @@ interface Sources {
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
 }
 
-/** The run in progress, or the open document's last refusal of a run, confirm or close, or its line about the last run. */
-function runMessage({ running, refusal, here }: Findings): Message | undefined {
-  if (running !== undefined) return { id: "running", tone: "progress", text: `Searching page ${running.page} of ${running.pages}`, ofDocument: false };
+/**
+ * The run in progress, or the open document's last refusal of a run, confirm or close, or its line
+ * about the last run. `run` counts the runs, so a dismissed progress line shows again with the next.
+ */
+function runMessage({ running, refusal, here }: Findings, run: number): Message | undefined {
+  if (running !== undefined) return { id: `running-${run}`, tone: "progress", text: `Searching page ${running.page} of ${running.pages}`, ofDocument: false };
   if (refusal !== undefined) return { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true };
   const line = here && runLine(here);
   return line && here?.notice && { id: occurrenceOf(here.notice), ...line, ofDocument: true };
@@ -62,16 +65,18 @@ function errorMessage(error: Sources["error"]): Message | undefined {
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
 export function useMessages({ findings, error, making, checked, saveProblem, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
+  const runs = useOccurrence(findings.running === undefined);
+  const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
   const openings = useOccurrence(newMarks?.document);
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
-    runMessage(findings),
+    runMessage(findings, runs),
     droppedMessage(findings),
     errorMessage(error),
-    making ? { id: "making", tone: "progress", text: "Making and checking the cleaned file…", ofDocument: false } : undefined,
+    making ? { id: `making-${makings}`, tone: "progress", text: "Making and checking the cleaned file…", ofDocument: false } : undefined,
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.markCount, checked.approved), ofDocument: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
- * How a message behaves. A success goes by itself; progress lasts as long as its work and cannot be
- * dismissed; the others stay until dismissed.
+ * How a message behaves. A success goes by itself; progress lasts as long as its work; the others
+ * stay. Any of them can be dismissed.
  */
 type Tone = "success" | "failure" | "info" | "progress";
 
@@ -162,22 +162,20 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
                 {action.label}
               </button>
             ))}
-            {(message.tone === "failure" || message.tone === "info") && (
-              <button
-                type="button"
-                aria-label="Dismiss"
-                title="Dismiss"
-                onClick={(event) => {
-                  const item = event.currentTarget.closest("li");
-                  if (item !== null) dismiss(message, item);
-                }}
-                className="grid size-6 shrink-0 place-items-center rounded opacity-80 hover:bg-paper-sunk hover:opacity-100"
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round]">
-                  <path d="M5 5l10 10M15 5 5 15" />
-                </svg>
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="Dismiss"
+              title="Dismiss"
+              onClick={(event) => {
+                const item = event.currentTarget.closest("li");
+                if (item !== null) dismiss(message, item);
+              }}
+              className="grid size-6 shrink-0 place-items-center rounded opacity-80 hover:bg-paper-sunk hover:opacity-100"
+            >
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round]">
+                <path d="M5 5l10 10M15 5 5 15" />
+              </svg>
+            </button>
           </li>
         ))}
       </ol>

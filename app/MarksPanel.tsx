@@ -92,7 +92,7 @@ function ViewPicker({ view, onView, newCount }: { readonly view: View; readonly 
 /** The values hidden in every document of the project, and how far each reaches. */
 function ProjectList({ hidden, reach }: Pick<MarksPanelProps, "hidden" | "reach">) {
   if (hidden.length === 0) {
-    return <p className="px-4 text-ink-muted">Nothing is hidden across the project yet. Approving a document hides its marked text, and its boxes over images, in every document.</p>;
+    return <p className="px-4 text-ink-muted">Nothing is marked across the project yet. Approving a document marks its marked text, and its boxes over images, in every document.</p>;
   }
   return (
     <ul aria-label="Hidden in this project" className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
@@ -261,7 +261,7 @@ export function MarksPanel({ id, width, marks, hidden, reach, images, highlighte
   const newMarks = marks.filter((mark) => mark.isNew);
   const items = itemsOf(view === "new" ? newMarks : marks);
 
-  const empty = view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it for removal.";
+  const empty = view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.";
   return (
     <aside id={id} aria-label="Marks" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
       <div className="flex items-baseline justify-between px-4 pt-4 pb-2">

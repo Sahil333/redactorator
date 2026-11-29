@@ -1,4 +1,4 @@
-// Marks may overlap. With "Print the type in each box" on, a box prints no type where another box
+// Marks may overlap. With "Print type in the redaction box" on, a box prints no type where another box
 // lies over the place its type would go; everything under every box is deleted as ever
 // (docs/designs/nested-marks-note.md).
 import { expect, type Page } from "@playwright/test";

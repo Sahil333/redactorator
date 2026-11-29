@@ -113,6 +113,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
   const name = markTypeLabel(finding.type);
   const [first] = finding.places;
   const moved = movedText(finding);
+  const several = finding.candidates.length > 1;
   return (
     // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
     <li data-text={finding.text} data-identifier={finding.type} data-places={finding.places.length} className="group relative flex items-start gap-2 border-b border-rule px-4 py-2">
@@ -140,23 +141,24 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
           </PageLink>
         )}
         <p className="flex items-center gap-1 text-xs text-ink-muted">
-          {finding.candidates.length > 1 ? (
+          {several ? (
             <CandidatePicker id={nameId} finding={finding} onChoose={onChoose} onAnother={() => setPicking(true)} />
           ) : (
-            <>
-              <span id={nameId}>{name}</span>
-              <button
-                type="button"
-                aria-label={`Change the type of ${finding.text}`}
-                title="Change the type"
-                onClick={() => setPicking(true)}
-                className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
-              >
-                <PencilIcon />
-              </button>
-            </>
+            <span id={nameId}>{name}</span>
           )}
           <span>· {placesText(finding)}</span>
+          {/* Last on the line, so the room it keeps while hidden leaves no gap between the type and its places. */}
+          {!several && (
+            <button
+              type="button"
+              aria-label={`Change the type of ${finding.text}`}
+              title="Change the type"
+              onClick={() => setPicking(true)}
+              className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
+            >
+              <PencilIcon />
+            </button>
+          )}
         </p>
         <p className="text-xs text-ink-muted">{reasonsText(finding, name)}</p>
         {moved === undefined ? null : <p className="text-xs text-warn">{moved}</p>}

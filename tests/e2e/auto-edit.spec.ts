@@ -176,6 +176,48 @@ test("a value with one candidate shows its type and a pencil that opens the type
   await expect(marks(page)).toHaveText([new RegExp(`^${account}Redacted · 3 places`)]);
 });
 
+test("a value with one candidate shows its type next to its places; its pencil shows after them, and nothing on the line moves when it does", async ({ page }) => {
+  await reviewOf(page, [[account, "us-bank-account", checked]], 1);
+  const row = rowOf(page, account);
+  const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
+  const type = row.getByText("Bank account number (US)", { exact: true });
+  const places = row.getByText("· 3 places, page 1", { exact: true });
+  const lefts = () => Promise.all([type, places, pencil].map(async (each) => (await each.boundingBox())?.x));
+  const [typeBox, placesBox] = await Promise.all([type.boundingBox(), places.boundingBox()]);
+  if (typeBox === null || placesBox === null) throw new Error("The row's type or places are not on screen");
+  // The line's gap, with no room kept between them for the pencil.
+  expect(placesBox.x - (typeBox.x + typeBox.width)).toBeLessThanOrEqual(4.5);
+  await expect(pencil).toHaveCSS("opacity", "0");
+  const hidden = await lefts();
+  expect(hidden[2]).toBeGreaterThan(placesBox.x + placesBox.width - 1);
+
+  await row.hover();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  expect(await lefts()).toEqual(hidden);
+  await page.mouse.move(0, 0);
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await pencil.focus();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  expect(await lefts()).toEqual(hidden);
+});
+
+test("a row whose places run long keeps its pencil inside the row, in the narrowest Findings panel", async ({ page }) => {
+  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places, pages 1, 2, … and 12".
+  await fakeDetection(page, preparedHits, [["Statement", "us-bank-account", checked]]);
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await chooseProfile(page, []);
+  await runAuto(page, 1);
+  await page.getByRole("separator", { name: "Resize the findings panel" }).press("Home");
+  const row = rowOf(page, "Statement");
+  const pencil = row.getByRole("button", { name: "Change the type of Statement" });
+  await row.hover();
+
+  const [rowBox, pencilBox] = await Promise.all([row.boundingBox(), pencil.boundingBox()]);
+  if (rowBox === null || pencilBox === null) throw new Error("The row or its pencil is not on screen");
+  expect(pencilBox.x + pencilBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+});
+
 test("a lengthened edge marks the wider text where it is present, and the value as found elsewhere: edges moved in 2 of 3 places", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   await lengthenAccount(page);

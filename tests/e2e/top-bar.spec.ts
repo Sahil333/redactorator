@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, tabTo } from "./app";
+import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -59,6 +59,28 @@ test("the Auto button keeps its size and place during a run, reads Stop, and not
   await stopButton(page).click();
   await expect(runButton(page)).toBeVisible();
   expect(await placesOf(page)).toEqual(idle);
+});
+
+test("the Auto button keeps little room around its star and its word, while it reads Auto and while it reads Stop", async ({ page }) => {
+  await fakeDetection(page, neverAnswers);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  // The room between the button's edges and its icon on the left, and its word's letters on the right.
+  const room = (button: Locator) =>
+    button.evaluate((element) => {
+      const edges = element.getBoundingClientRect();
+      const icon = element.querySelector("svg")?.getBoundingClientRect();
+      const word = [...element.querySelectorAll("span")].find((span) => getComputedStyle(span).visibility === "visible" && span.children.length === 0);
+      const letters = document.createRange();
+      if (word !== undefined) letters.selectNodeContents(word);
+      return [(icon?.left ?? edges.right) - edges.left, edges.right - letters.getBoundingClientRect().right].map(Math.round);
+    });
+
+  // The padding and the border are 11 pixels; the shorter word may leave a pixel or so more.
+  expect(Math.max(...(await room(runButton(page))))).toBeLessThanOrEqual(13);
+  await runButton(page).click();
+  expect(Math.max(...(await room(stopButton(page))))).toBeLessThanOrEqual(13);
 });
 
 test("every control of the top bar keeps its place on the original and the cleaned pages; Auto and the tools are dimmed there and out of the keyboard's reach", async ({ page }) => {
@@ -174,8 +196,7 @@ test("the settings panel opens in the middle of the window with Appearance and P
   const appearance = settings.getByRole("tab", { name: "Appearance" });
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");
-  await expect(settings.getByRole("tabpanel", { name: "Appearance" })).toContainText("Print the type in each box");
-  await expect(settings.getByRole("radiogroup", { name: "Box colour" })).toBeVisible();
+  await expect(settings.getByRole("tabpanel", { name: "Appearance" }).getByRole("heading", { name: "Redaction boxes" })).toBeVisible();
 
   const window = page.viewportSize() ?? { width: 0, height: 0 };
   const box = await settings.boundingBox();
@@ -290,4 +311,109 @@ test("a cleared name and Enter keep the name as it was and write nothing; a type
   await page.keyboard.press("Enter");
   await expect(breadcrumb(page).getByRole("button", { name: "Rename Kept" })).toBeFocused();
   await expect.poll(writes).toBe(1);
+});
+
+test("Appearance groups its settings under Redaction boxes: a Colour row and a Print type row, their labels aligned left and their controls aligned right", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const appearance = settings.getByRole("tabpanel", { name: "Appearance" });
+
+  await expect(appearance.getByRole("heading", { name: "Redaction boxes" })).toBeVisible();
+  const colours = appearance.getByRole("radiogroup", { name: "Redaction box colour" });
+  await expect(colours.getByRole("radio")).toHaveCount(3);
+  for (const [at, name] of ["Black", "White", "Custom"].entries()) await expect(colours.getByRole("radio").nth(at)).toHaveAccessibleName(name);
+  const print = appearance.getByRole("switch", { name: "Print type in the redaction box" });
+  await expect(print).toHaveAttribute("aria-checked", "false");
+  // The labels line up on the left; the controls, the swatch last on its row, line up on the right.
+  const edges = (each: Locator) => each.evaluate((element) => element.getBoundingClientRect()).then(({ left, right }) => ({ left: Math.round(left), right: Math.round(right) }));
+  const [colour, printLabel, swatch, printSwitch] = await Promise.all(
+    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type in the redaction box", { exact: true }), appearance.getByLabel(/^Colour in use: /), print].map(edges),
+  );
+  expect(colour?.left).toBe(printLabel?.left);
+  expect(swatch?.right).toBe(printSwitch?.right);
+  expect(printSwitch?.right).toBe((await edges(appearance.locator("fieldset"))).right);
+  // They keep 36 pixels from the panel's right edge: its padding and a margin of their own.
+  expect((await edges(appearance)).right - (printSwitch?.right ?? 0)).toBe(36);
+  expect(printSwitch?.left).toBeGreaterThan(printLabel?.right ?? Infinity);
+});
+
+test("the box colour is one switch of words and one swatch: Black and White set their colour, Custom opens the picker, the swatch is the colour field, and arrows move between the words", async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.set(globalThis, "pickersShown", 0);
+    HTMLInputElement.prototype.showPicker = function () {
+      Reflect.set(globalThis, "pickersShown", Number(Reflect.get(globalThis, "pickersShown")) + 1);
+    };
+  });
+  const pickersShown = () => page.evaluate(() => Reflect.get(globalThis, "pickersShown"));
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const colours = settings.getByRole("radiogroup", { name: "Redaction box colour" });
+  const swatch = settings.getByLabel(/^Colour in use: /);
+  await expect(swatch).toHaveCount(1);
+  await expect(colours.getByLabel(/^Colour in use: /)).toHaveCount(0);
+  await expect(colours.locator("label span")).toHaveCount(0);
+  await expect(swatch).toHaveAccessibleName("Colour in use: Black. Opens the colour picker");
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeChecked();
+
+  await colours.getByText("White", { exact: true }).click();
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  await expect(swatch).toHaveValue("#ffffff");
+  await expect(swatch).toHaveAccessibleName("Colour in use: White. Opens the colour picker");
+  // A white swatch keeps its edge against the panel.
+  await expect(swatch).toHaveCSS("border-top-color", "rgb(133, 122, 105)");
+
+  await colours.getByText("Custom", { exact: true }).click();
+  expect(await pickersShown()).toBe(1);
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  // The swatch is the browser's own colour field, whose click opens the picker; a test can only fill it.
+  await expect(swatch).toHaveAttribute("type", "color");
+  await swatch.fill("#336699");
+  await expect(colours.getByRole("radio", { name: "Custom" })).toBeChecked();
+  await expect(swatch).toHaveAccessibleName("Colour in use: #336699. Opens the colour picker");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"colour":"#336699"');
+
+  await colours.getByRole("radio", { name: "Custom" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeChecked();
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeFocused();
+  await expect(colours.locator("label").first()).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("ArrowRight");
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  await expect(swatch).toHaveValue("#ffffff");
+});
+
+test("the Print type switch works from the keyboard, shows the outline under keyboard focus, and its setting is stored", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const print = settings.getByRole("switch", { name: "Print type in the redaction box" });
+  await tabTo(page, print);
+  await expect(print).toHaveCSS("outline-style", "solid");
+
+  await page.keyboard.press("Space");
+  await expect(print).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":true');
+  await page.keyboard.press("Enter");
+  await expect(print).toHaveAttribute("aria-checked", "false");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":false');
+});
+
+test("the project's name field shows its border and no focus outline while it is edited; the name shows its outline when tabbed to", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
+
+  await name.click();
+
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "none");
+  await expect(field).toHaveCSS("border-top-style", "solid");
+  await expect(field).toHaveCSS("border-top-color", "rgb(133, 122, 105)");
+  await page.keyboard.press("Escape");
+  await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
+  await tabTo(page, name);
+  await expect(name).toHaveCSS("outline-style", "solid");
 });
