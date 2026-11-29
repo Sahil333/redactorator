@@ -14,6 +14,7 @@ import {
   inExplorer,
   marks,
   markText,
+  notifications,
   openApp,
   openPdf,
   projectFolder,
@@ -183,7 +184,7 @@ test("confirm marks every place of each ticked value with its identifier, after 
   await page.getByRole("button", { name: "Back to editing" }).click();
 
   await runButton(page).click();
-  await expect(page.getByRole("banner")).toContainText("Auto mode found nothing new in this document.");
+  await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 

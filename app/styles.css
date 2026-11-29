@@ -41,16 +41,17 @@
   }
 }
 
-/* The appearance settings open under their button. Without anchor positioning the
+/* The patterns popover opens under its chip. Without anchor positioning the
    popover keeps its default place, the middle of the window. */
 @supports (position-area: bottom) {
-  .appearance-anchor {
-    anchor-name: --appearance;
+  .patterns-anchor {
+    anchor-name: --patterns;
   }
 
-  .appearance-popover {
-    position-anchor: --appearance;
-    position-area: bottom span-left;
+  .patterns-popover {
+    position-anchor: --patterns;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline;
     inset: auto;
     margin: 6px 0 0;
   }

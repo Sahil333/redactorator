@@ -47,9 +47,9 @@ export interface Findings {
   readonly review: OpenReview | undefined;
   /** The open document's notice of a dropped findings review; undefined while it has none. */
   readonly dropped: DroppedNotice | undefined;
-  /** Why the open document's last Run, Confirm or Close was refused. */
-  readonly refusal: string | undefined;
-  /** The first Run on a project with no profile: the chooser asks for one, then the run starts. */
+  /** Why the open document's last Run, Confirm or Close was refused; a new object for each refusal. */
+  readonly refusal: { readonly text: string } | undefined;
+  /** The first Run on a project with no profile: the patterns popover asks for one, then the run starts. */
   readonly asking: boolean;
   /** Runs Auto mode on the open document; `profile` replaces the project's for this run only. */
   readonly run: (profile?: Profile) => void;
@@ -141,7 +141,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     running,
     review,
     dropped,
-    refusal: refused?.document === active ? refused?.text : undefined,
+    refusal: refused?.document === active ? refused : undefined,
     asking,
     run,
     onAsked: () => setAsking(false),

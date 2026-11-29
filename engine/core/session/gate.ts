@@ -16,7 +16,7 @@ export interface SessionView {
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries,
  * and Back to editing. `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
  * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
- * three; `profile` is `profile.set`.
+ * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
  */
 type SessionCommand =
   | "add"

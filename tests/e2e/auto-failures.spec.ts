@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, fixturePath, marks, markText, openApp, openPdf, type PointBox } from "./app";
+import { approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
 import { chooseProfile, findingOf, findingRows, findingsPanel, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -74,13 +74,13 @@ const noPage: readonly { readonly fault: Fault; readonly what: string; readonly 
 ];
 
 for (const { fault, what, sentence } of noPage) {
-  test(`${what} searches no page: its sentence shows beside Run, no panel opens, and the document can be approved and run again`, async ({ page }) => {
+  test(`${what} searches no page: its sentence shows in the notification area, no panel opens, and the document can be approved and run again`, async ({ page }) => {
     await openPages(page, fault);
 
     await runButton(page).click();
 
-    const banner = page.getByRole("banner");
-    await expect(banner).toContainText(sentence);
+    const shown = notifications(page);
+    await expect(shown).toContainText(sentence);
     await expect(runButton(page)).toBeEnabled();
     await expect(findingsPanel(page)).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
@@ -90,7 +90,7 @@ for (const { fault, what, sentence } of noPage) {
     await runButton(page).click();
     await expect(findingRows(page)).toHaveCount(3);
     expect(await texts(page)).toEqual(cards);
-    await expect(banner).not.toContainText(sentence);
+    await expect(shown).not.toContainText(sentence);
   });
 }
 
@@ -104,18 +104,18 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
   expect(await texts(page)).toEqual(cards.slice(0, 1));
   await expect(panel).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
   await expect(panel).not.toContainText("Stopped.");
-  await expect(page.getByRole("banner")).not.toContainText("Auto mode stopped because of an error.");
+  await expect(notifications(page)).not.toContainText("Auto mode stopped because of an error.");
   await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a run that fails after its searched pages gave nothing new names the pages not searched beside Run", async ({ page }) => {
+test("a run that fails after its searched pages gave nothing new names the pages not searched in the notification area", async ({ page }) => {
   await openPages(page, { at: 2, by: "error" });
   await markText(page, 1, firstCard, "Payment card");
   await expect(marks(page)).toHaveCount(1);
 
   await runButton(page).click();
 
-  await expect(page.getByRole("banner")).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
+  await expect(notifications(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
   await expect(runButton(page)).toBeEnabled();
@@ -127,8 +127,8 @@ test("a worker that answers 11 pages and then nothing counts on page 12 until St
 
   await runButton(page).click();
 
-  const banner = page.getByRole("banner");
-  await expect(banner).toContainText("Searching page 12 of 12");
+  const shown = notifications(page);
+  await expect(shown).toContainText("Searching page 12 of 12");
   await expect(findingsPanel(page)).toHaveCount(0);
   await stopButton(page).click();
 
@@ -137,6 +137,6 @@ test("a worker that answers 11 pages and then nothing counts on page 12 until St
   expect(await texts(page)).toEqual(cards.slice(0, 2));
   await expect(panel).toContainText("Stopped. Pages 12 to 12 were not searched.");
   await expect(panel).not.toContainText("ended early");
-  await expect(banner).not.toContainText("Searching page");
+  await expect(shown).not.toContainText("Searching page");
   await expect(approveButton(page)).toBeEnabled();
 });

@@ -28,6 +28,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  openSettings,
   projectFolder,
   printTypes,
   rotatedCroppedPdf,
@@ -233,7 +234,7 @@ test("marks, custom types and appearance survive a reload", async ({ page }) => 
   await page.getByRole("button", { name: firstProject, exact: true }).click();
 
   await expect(marks(page)).toHaveText([/Jane Roe.*Client · page 1/]);
-  await page.getByRole("button", { name: "Appearance" }).click();
+  await openSettings(page, "Appearance");
   await expect(page.getByLabel("Print the type in each box")).toBeChecked();
 });
 

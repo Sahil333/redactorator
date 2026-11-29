@@ -68,6 +68,7 @@ export type ErrorCode =
   | "empty-box"
   | "worker-not-ready"
   | "no-plan"
+  | "empty-name"
   // Auto mode's.
   | "busy-detecting"
   | "findings-open"

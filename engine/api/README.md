@@ -44,6 +44,11 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `findings`: `setTicked`, `choose`, `setEdges`, `confirm`, `close` and
     `dismissNotice`, per document and finding key: its findings review
   - `profile`: `set`, the countries and industries Auto mode looks for
+  - `project`: `rename`, the open project's name, saved with the next save.
+    The Library's `rename` refuses the open project (`open-here`), since the
+    Session would write over it; both take `model/project.ts:projectName`, so
+    a name loses its spaces at either end and an empty one is refused
+    (`empty-name`)
   - `output`: `apply`, `bytes`, `discard`
   - `labelling`: `link`, `exportGroundTruth`
 

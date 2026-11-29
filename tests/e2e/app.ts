@@ -53,6 +53,17 @@ export const inExplorer = (page: Page, file: string) => explorer(page).getByRole
 /** The open document's marks, in the marks panel. */
 export const marks = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
 
+/** The messages at the bottom-right of the pages. */
+export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
+
+/** Opens the settings panel at `section`. */
+export async function openSettings(page: Page, section: "Appearance" | "Patterns"): Promise<Locator> {
+  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: section }).click();
+  return settings;
+}
+
 export const approveButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Approve", exact: true });
 
 /**
@@ -333,8 +344,10 @@ export async function addType(page: Page, name: string): Promise<void> {
 
 /** Turns on the setting that prints each mark's type in its box. */
 export async function printTypes(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Appearance" }).click();
-  await page.getByLabel("Print the type in each box").check();
+  const settings = await openSettings(page, "Appearance");
+  await settings.getByLabel("Print the type in each box").check();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
 }
 
 /** The checked output's download button: a preview until the document is approved. */

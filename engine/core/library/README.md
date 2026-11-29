@@ -58,7 +58,9 @@ engine root reduces which Session is open and the problems
   has landed (`gate.ts:can`).
 - `rename`, `duplicate`, `archive` and `remove` run through
   `effects/manage.ts:whileLocked`, on a project that is in the current list
-  (otherwise `unknown-project`) (`facade.ts:manage`).
+  (otherwise `unknown-project`) (`facade.ts:manage`). `rename` takes the name
+  through `model/project.ts:projectName`, as the Session's `project.rename`
+  does, and refuses an empty one with `empty-name`.
 - `folders.check` reports `one-project` when the picked folder is itself a
   project folder (`facade.ts:check`).
 - `create` and `importFrom` return `no-store` when there is no store

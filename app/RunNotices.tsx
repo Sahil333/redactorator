@@ -16,14 +16,19 @@ function notSearchedLine({ ended, notSearched }: RunEnd): string | undefined {
   return `${how} Pages ${first + 1} to ${last + 1} were not searched.`;
 }
 
-/** The line about the open document's last run beside the Run control, while no findings review shows its own. */
-export function runLine({ findings, notice }: DocumentDetection): string | undefined {
+/** The open document's line about its last run, while no findings review shows its own: what it says, and whether it reports success. */
+export function runLine({ findings, notice }: DocumentDetection): { readonly text: string; readonly tone: "success" | "info" | "failure" } | undefined {
   if (findings !== undefined) return undefined;
   switch (notice?.kind) {
-    case "nothing-found":
-      return notSearchedLine(notice) ?? "Auto mode found nothing new in this document.";
-    case "run-failed":
-      return errorText({ code: notice.code });
+    case "nothing-found": {
+      const notSearched = notSearchedLine(notice);
+      if (notSearched === undefined) return { text: "Auto mode found nothing new in this document.", tone: "success" };
+      return { text: notSearched, tone: notice.ended === "failed" ? "failure" : "info" };
+    }
+    case "run-failed": {
+      const text = errorText({ code: notice.code });
+      return text === undefined ? undefined : { text, tone: "failure" };
+    }
     default:
       return undefined;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { PageIndex } from "../engine/model/geometry";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
@@ -23,11 +23,13 @@ import { useImages } from "./useImages";
 import { incomingFiles } from "./incomingFiles";
 import { useMarks } from "./useMarks";
 import { errorText } from "./errors";
-import { useFindings } from "./useFindings";
+import { Notifications } from "./Notifications";
+import { useFindings, type Findings } from "./useFindings";
+import { useMessages } from "./useMessages";
 import { useTabs } from "./useTabs";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
 import { useUndoKeys } from "./useUndoKeys";
-import { initialWidths, Workspace, type Review } from "./Workspace";
+import { focusMarksPanel, initialWidths, Workspace, type Review } from "./Workspace";
 
 interface ProjectViewProps {
   readonly session: Session;
@@ -91,24 +93,12 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
   );
 }
 
-/** Why saving the project, approving, or something outside the project failed. */
-function Alerts({ saveFailed, problems }: { readonly saveFailed: boolean; readonly problems: readonly (string | undefined)[] }) {
-  return [saveFailed ? errorText({ code: "save-failed" }) : undefined, ...problems]
-    .filter((message) => message !== undefined)
-    .map((message) => (
-      <p key={message} role="alert" className="m-4 mb-0 rounded-md border border-mark/40 bg-fail-wash px-3 py-2 text-mark">
-        {message}
-      </p>
-    ));
-}
-
 /** The open document's place in the project's review, for the workspace. */
-function reviewOf(session: Session, { project, reach, newFrom, documentStatus }: SessionState, document: ProjectDocument | undefined): Review {
+function reviewOf(session: Session, { project, reach, documentStatus }: SessionState, document: ProjectDocument | undefined): Review {
   return {
     file: document?.file ?? "",
     hidden: project.hidden,
     reach,
-    newFrom,
     approved: document?.review === "approved",
     lost: new Set(document && documentStatus.get(document.id)?.lost),
     onKeepHere: (mark) => {
@@ -225,6 +215,8 @@ interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "hand
   readonly missing: string | undefined;
   readonly pageInView: PageInView | undefined;
   readonly onPageInView: (pageInView: PageInView) => void;
+  /** The notification area, over the pages. */
+  readonly children: ReactNode;
 }
 
 interface PageInView {
@@ -236,14 +228,15 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
   pageInView !== undefined && pageInView.document === active ? pageInView.page : undefined;
 
 /** The open tab's content: its pages and marks once the engine has it, or why it can't be shown. */
-function DocumentPanel({ active, shown, missing, pageInView, onPageInView, ...workspace }: DocumentPanelProps) {
+function DocumentPanel({ active, shown, missing, pageInView, onPageInView, children, ...workspace }: DocumentPanelProps) {
   return (
     <div
       id={DOCUMENT_PANEL_ID}
       role="tabpanel"
       aria-labelledby={active === undefined ? undefined : tabId(active)}
-      className="flex min-h-0 min-w-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1"
     >
+      {children}
       {shown !== undefined && active !== undefined ? (
         <Workspace
           key={active}
@@ -287,6 +280,51 @@ function openInTabs(tabs: ReturnType<typeof useTabs>, documents: readonly Docume
   if (first !== undefined) tabs.open(first);
 }
 
+/**
+ * The notification area's messages for the open project, and the top bar's rename, whose refusal
+ * is one of them.
+ */
+function useProjectMessages(
+  { session, opened, failure, problem }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem">,
+  { shown, activeDocument, markCount, findings }: { readonly shown: DocumentHandle | undefined; readonly activeDocument: ProjectDocument | undefined; readonly markCount: number; readonly findings: Findings },
+) {
+  const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
+  const { output } = opened;
+  const messages = useMessages({
+    findings,
+    error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
+    checked: output && { output, markCount, approved: activeDocument?.review === "approved" },
+    saveFailed: opened.save === "failed",
+    problem,
+    renameRefusal,
+    newMarks: newMarksOf(activeDocument, opened.newFrom),
+  });
+  function rename(name: string) {
+    const renamed = session.project.rename(name);
+    const text = renamed.ok ? undefined : errorText(renamed.error);
+    setRenameRefusal(text === undefined ? undefined : { text });
+  }
+  return { messages, rename };
+}
+
+/** The open document's new marks for the notification area: how many, and the documents whose approval brought them. */
+function newMarksOf(document: ProjectDocument | undefined, from: readonly string[]) {
+  const count = document?.marks.filter((mark) => mark.isNew).length ?? 0;
+  return document === undefined || count === 0 ? undefined : { document: document.id, count, from };
+}
+
+/**
+ * "Preparing 2 documents…" for a screen reader. Mounted before any add, and apart from the
+ * documents list, which can be hidden, so each add is announced as it starts.
+ */
+function AddingStatus({ count }: { readonly count: number }) {
+  return (
+    <p aria-live="polite" className="sr-only">
+      {count > 0 && `Preparing ${count === 1 ? "1 document" : `${count} documents`}…`}
+    </p>
+  );
+}
+
 /** Saves every change so far when the page is left. */
 function useFlushOnLeave(session: Session) {
   useEffect(() => {
@@ -314,6 +352,7 @@ export function ProjectView(props: ProjectViewProps) {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
+  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, markCount: marking.marks.length, findings });
   const byId = new Map(project.documents.map((document) => [document.id, document]));
   const openDocuments = tabs.tabs.flatMap((id) => byId.get(id) ?? []);
 
@@ -322,6 +361,7 @@ export function ProjectView(props: ProjectViewProps) {
       <TopBar
         labelling={labelling}
         projectName={project.name}
+        onRename={rename}
         onProjects={onClose}
         saveState={save}
         status={statusText(worker, props.opened.operation, shown, pageOf(pageInView, active))}
@@ -331,10 +371,7 @@ export function ProjectView(props: ProjectViewProps) {
         editing={shown !== undefined && output === undefined ? editing : undefined}
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings }}
       />
-      {/* Mounted before any add, and apart from the documents list, which can be hidden, so a screen reader announces each add as it starts. */}
-      <p aria-live="polite" className="sr-only">
-        {adding.length > 0 && `Preparing ${adding.length === 1 ? "1 document" : `${adding.length} documents`}…`}
-      </p>
+      <AddingStatus count={adding.length} />
       {labels}
       {undo}
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
@@ -342,7 +379,6 @@ export function ProjectView(props: ProjectViewProps) {
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
         {panels.documents && <Explorer documents={project.documents} adding={adding} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Alerts saveFailed={save === "failed"} problems={[props.problem]} />
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
           <DocumentTabs documents={openDocuments} active={active} canSwitch={can.switchDocument} onSelect={tabs.open} onClose={tabs.close} />
           <DocumentPanel
@@ -357,10 +393,8 @@ export function ProjectView(props: ProjectViewProps) {
             canMark={can.mark}
             error={failure.error}
             onFailure={failure.failed}
-            onDismissError={failure.clear}
             marks={marking}
             findings={findings.review}
-            dropped={findings.dropped}
             review={reviewOf(session, props.opened, activeDocument)}
             images={images}
             tool={tool}
@@ -374,7 +408,9 @@ export function ProjectView(props: ProjectViewProps) {
               focus.backToEditing();
               session.output.discard();
             }}
-          />
+          >
+            <Notifications messages={messages} opening={active} right={shown === undefined ? 0 : widths.marks + 1} onEmpty={focusMarksPanel} />
+          </DocumentPanel>
         </div>
       </div>
     </div>

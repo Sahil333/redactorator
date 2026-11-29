@@ -1,0 +1,195 @@
+// The workbench's top bar: the Auto button, the tools, and the settings panel.
+import { expect, type Locator, type Page } from "@playwright/test";
+import { firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, tabTo } from "./app";
+import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
+import { test } from "./coverage";
+import { fakeDetection, type DetectionWorkerScope } from "./fakes";
+
+const cardPdf = fixturePath("fixtures/auto-card.pdf");
+
+/** A detection worker that loads any packs and never answers a page. */
+function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
+  scope.addEventListener("message", ({ data }) => {
+    if (data.type === "load") scope.postMessage({ type: "ready", run: data.run, packs: data.packs.map((id) => ({ id, version: "000000000000" })) });
+    else acted();
+  });
+}
+
+/** Where every control of the top bar is. */
+const placesOf = (page: Page) =>
+  page
+    .getByRole("banner")
+    .locator("button, a, label")
+    .evaluateAll((controls) =>
+      controls.map((control) => {
+        const { x, y, width, height } = control.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      }),
+    );
+
+/** The contrast ratio of an element's text against its own background, both read as the browser drew them. */
+const contrastOf = (control: Locator) =>
+  control.evaluate((element) => {
+    const channels = (colour: string) => (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const luminance = (colour: string) => {
+      const [r = 0, g = 0, b = 0] = channels(colour).map((value) => {
+        const c = value / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(element);
+    const [lighter, darker] = [luminance(style.color), luminance(style.backgroundColor)].toSorted((a, b) => b - a);
+    return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
+  });
+
+test("the Auto button keeps its size and place during a run, reads Stop, and nothing in the top bar moves", async ({ page }) => {
+  await fakeDetection(page, neverAnswers);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await saved(page);
+  const idle = await placesOf(page);
+
+  await runButton(page).click();
+
+  await expect(stopButton(page)).toBeVisible();
+  await expect(runButton(page)).toHaveCount(0);
+  expect(await placesOf(page)).toEqual(idle);
+  await stopButton(page).click();
+  await expect(runButton(page)).toBeVisible();
+  expect(await placesOf(page)).toEqual(idle);
+});
+
+test("the Auto button's green text and the chip's muted text reach 4.5:1 against their backgrounds", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  expect(await contrastOf(runButton(page))).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastOf(profileEntry(page))).toBeGreaterThanOrEqual(4.5);
+});
+
+test("the tools are icons named for a screen reader and on hover; the chosen one is pressed, and the keyboard picks the other", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const tools = page.getByRole("group", { name: "Tool" });
+  const select = tools.getByRole("button", { name: "Select text" });
+  const draw = tools.getByRole("button", { name: "Draw box" });
+  await expect(tools.getByRole("button")).toHaveCount(2);
+  await expect(select).toHaveAttribute("title", "Select text");
+  await expect(draw).toHaveAttribute("title", "Draw box");
+  await expect(select).toHaveText("");
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+  await expect(draw).toHaveAttribute("aria-pressed", "false");
+
+  await tabTo(page, draw);
+  await page.keyboard.press("Enter");
+
+  await expect(draw).toHaveAttribute("aria-pressed", "true");
+  await expect(select).toHaveAttribute("aria-pressed", "false");
+  const background = (tool: Locator) => tool.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(await background(draw)).not.toEqual(await background(select));
+});
+
+test("the settings panel opens in the middle of the window with Appearance and Patterns, and takes focus and gives it back", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const button = page.getByRole("banner").getByRole("button", { name: "Settings", exact: true });
+  await button.focus();
+  await page.keyboard.press("Enter");
+
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Patterns"]);
+  const appearance = settings.getByRole("tab", { name: "Appearance" });
+  await expect(appearance).toBeFocused();
+  await expect(appearance).toHaveAttribute("aria-selected", "true");
+  await expect(settings.getByRole("tabpanel", { name: "Appearance" })).toContainText("Print the type in each box");
+  await expect(settings.getByRole("radiogroup", { name: "Box colour" })).toBeVisible();
+
+  const window = page.viewportSize() ?? { width: 0, height: 0 };
+  const box = await settings.boundingBox();
+  expect(box).not.toBeNull();
+  if (box !== null) {
+    expect(box.width).toBeGreaterThanOrEqual(window.width * 0.4);
+    expect(box.width).toBeLessThanOrEqual(window.width * 0.7);
+    expect(Math.abs(box.x + box.width / 2 - window.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - window.height / 2)).toBeLessThan(2);
+  }
+
+  await page.keyboard.press("ArrowDown");
+  const patterns = settings.getByRole("tab", { name: "Patterns" });
+  await expect(patterns).toBeFocused();
+  await expect(patterns).toHaveAttribute("aria-selected", "true");
+  const section = settings.getByRole("tabpanel", { name: "Patterns" });
+  await expect(section.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
+  await expect(section.getByRole("checkbox", { name: "United Kingdom" })).toHaveAccessibleDescription(/^Adds: National Insurance number/);
+  await page.keyboard.press("Tab");
+  await expect(section.getByRole("checkbox", { name: "United States" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(profileEntry(page)).toHaveText("US");
+
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  await openSettings(page, "Patterns");
+  await expect(page.getByRole("dialog", { name: "Settings" }).getByRole("checkbox", { name: "United States" })).toBeChecked();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close settings" }).click();
+  await expect(settings).toHaveCount(0);
+});
+
+const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
+
+/** The name in the project file of the one stored project named `name`; `projectFile` throws unless exactly one is. */
+async function storedUnder(page: Page, name: string): Promise<unknown> {
+  await saved(page);
+  const project = await projectFile(page, name);
+  return typeof project === "object" && project !== null ? Reflect.get(project, "name") : undefined;
+}
+
+test("the project's name in the top bar is edited in place: Enter renames it, keeping the open document and its undo", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  await expect(name).toHaveText(firstProject);
+
+  await tabTo(page, name);
+  await page.keyboard.press("Enter");
+  const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(firstProject);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("  Client letters  ");
+  await page.keyboard.press("Enter");
+
+  await expect(breadcrumb(page).getByRole("button", { name: "Rename Client letters" })).toBeFocused();
+  expect(await storedUnder(page, "Client letters")).toBe("Client letters");
+  await expect(marks(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+
+  await breadcrumb(page).getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByRole("button", { name: "Client letters", exact: true })).toBeVisible();
+});
+
+test("Escape, leaving the field, or an empty name keeps the project's name as it was", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
+
+  await name.click();
+  await field.fill("Something else");
+  await page.keyboard.press("Escape");
+  await expect(name).toBeFocused();
+
+  await name.click();
+  await field.fill("   ");
+  await page.keyboard.press("Enter");
+
+  await name.click();
+  await field.fill("Elsewhere");
+  await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
+
+  await expect(name).toHaveText(firstProject);
+  expect(await storedUnder(page, firstProject)).toBe(firstProject);
+});

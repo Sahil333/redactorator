@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ComponentProps, type RefObject } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { CheckedBanner } from "./CheckedBanner";
+import { CheckedBanner, checkedFiles } from "./CheckedBanner";
 import { baseName, savePdf } from "./download";
 import { DropZone } from "./DropZone";
 import { firstPage, markPages, type Mark } from "../engine/model/marks";
@@ -10,40 +10,25 @@ import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import { PageList } from "./PageList";
 import type { HiddenValue } from "../engine/model/project";
-import { ReviewBanner } from "./ReviewBanner";
 import type { Reach } from "../engine/model/spread";
 import { Splitter } from "./Splitter";
 import { Thumbnails, thumbnailsWidth } from "./Thumbnails";
 import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
-import { errorText } from "./errors";
 import { FindingsPanel } from "./FindingsPanel";
+import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
-import { FindingsDroppedNotice } from "./FindingsDroppedNotice";
-import type { DroppedNotice, OpenReview } from "./useFindings";
+import type { OpenReview } from "./useFindings";
 import type { Marks } from "./useMarks";
 
 const THUMBNAILS_ID = "thumbnails";
 const MARKS_PANEL_ID = "marks-panel";
 
 /** Moves focus to the marks panel's heading, so a screen reader names the panel that is now there. */
-const focusMarksPanel = () => document.getElementById(marksHeadingId(MARKS_PANEL_ID))?.focus();
-
-/** The notice, whose Dismiss also moves focus to the marks panel, since the button goes with it. */
-function focusingAfterDismiss(notice: DroppedNotice | undefined): DroppedNotice | undefined {
-  return (
-    notice && {
-      ...notice,
-      onDismiss: () => {
-        notice.onDismiss();
-        focusMarksPanel();
-      },
-    }
-  );
-}
+export const focusMarksPanel = () => document.getElementById(marksHeadingId(MARKS_PANEL_ID))?.focus();
 
 /** The side panels' widths in CSS pixels. They outlast one document, so the app keeps them. */
 export interface PanelWidths {
@@ -59,8 +44,6 @@ export interface Review {
   readonly file: string;
   readonly hidden: readonly HiddenValue[];
   readonly reach: ReadonlyMap<string, Reach>;
-  /** The documents whose approval brought this one's new marks. */
-  readonly newFrom: readonly string[];
   readonly approved: boolean;
   /** Its marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
@@ -73,11 +56,6 @@ const newInOrder = (marks: readonly Mark[]) =>
     .filter((mark) => mark.isNew)
     .toSorted((a, b) => firstPage(a.target) - firstPage(b.target) || (a.target.kind === "text" && b.target.kind === "text" ? a.target.pieces[0].start - b.target.pieces[0].start : 0));
 
-const checkedFiles = {
-  cleaned: { note: "This is the cleaned file.", download: "Download cleaned PDF", ending: "redacted" },
-  preview: { note: "This document isn't approved yet, so this is a preview.", download: "Download preview", ending: "preview" },
-} as const;
-
 interface WorkspaceProps {
   readonly session: Session;
   /** The open document. */
@@ -88,16 +66,13 @@ interface WorkspaceProps {
   readonly ready: boolean;
   /** Whether the Session takes changes to the marks: not while approval works out what spreads, or waits for its heads-up. */
   readonly canMark: boolean;
+  /** What went wrong with the PDF worker; a refused Preview's boxes are highlighted on their page. The notification area says it. */
   readonly error: EngineError | undefined;
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
-  /** Puts the error away, and with it a refused Preview's highlight. */
-  readonly onDismissError: () => void;
   readonly marks: Marks;
   /** The document's open findings review, shown in the marks panel's place. */
   readonly findings: OpenReview | undefined;
-  /** The notice that the document's findings review was dropped, shown over its pages. */
-  readonly dropped: DroppedNotice | undefined;
   readonly review: Review;
   /** The document's images a box can spread over; undefined until they are read. */
   readonly images: readonly PlacedImage[] | undefined;
@@ -166,15 +141,12 @@ export function Workspace(props: WorkspaceProps) {
       <div className="relative flex min-w-0 flex-1">
         <DropZone
           ref={zoom.ref}
-          error={errorText(props.error)}
-          {...(refused !== undefined && { onDismissError: props.onDismissError })}
           onFiles={props.onFiles}
           onScroll={(event) => props.onCurrentPage(pageInMiddle(event.currentTarget, pages))}
         >
           {output !== undefined && (
             <CheckedBanner
-              markCount={marks.marks.length}
-              file={checked}
+              download={checked.download}
               downloadRef={props.downloadRef}
               onBack={props.onBack}
               onDownload={async () => {
@@ -184,19 +156,6 @@ export function Workspace(props: WorkspaceProps) {
                 if (await savePdf(new Blob([bytes.value], { type: "application/pdf" }), `${baseName(review.file)}-${checked.ending}.pdf`)) review.onDownloaded();
               }}
             />
-          )}
-          {output === undefined && (
-            <>
-              <FindingsDroppedNotice notice={focusingAfterDismiss(props.dropped)} />
-              <ReviewBanner
-                marks={newInOrder(marks.marks)}
-                from={review.newFrom}
-                onShow={(mark) => {
-                  marks.highlight(mark.id);
-                  showMark(mark.id);
-                }}
-              />
-            </>
           )}
           <PageScale value={zoom.scale}>
             <PageList
@@ -264,7 +223,15 @@ function SidePanel({ marks, review, findings, widths, onWidths, canMark, images,
           onKeepHere={review.onKeepHere}
           lost={review.lost}
           {...(labelling && { onLink: marks.link })}
-        />
+        >
+          <NewMarksStrip
+            marks={newInOrder(marks.marks)}
+            onShow={(mark) => {
+              marks.highlight(mark.id);
+              showMark(mark.id);
+            }}
+          />
+        </MarksPanel>
       ) : (
         <FindingsPanel id={MARKS_PANEL_ID} width={widths.marks} review={findings} />
       )}

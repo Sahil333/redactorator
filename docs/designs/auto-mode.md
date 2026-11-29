@@ -333,8 +333,9 @@ Asked in a pull request, with no answer recorded:
 
 *   **Given**: a project whose profile is the United States and finance, and
     an open 100-page bank file with no marks.
-*   **When**: the user presses "Run Auto mode".
-*   **Then**: the run shows the page it is on. When it finishes, the findings
+*   **When**: the user presses "Auto".
+*   **Then**: the button reads "Stop" at the same size, and the notification
+    area shows the page the run is on. When it finishes, the findings
     panel takes the place of the marks panel, with every finding ticked,
     strongest evidence first. Each finding shows its identifier's name, the
     exact text that will be removed, the number of places, and the reason
@@ -418,7 +419,7 @@ Asked in a pull request, with no answer recorded:
 *   **Then**: the worker is ended at once. If pages 1 to 11 gave findings,
     the findings panel opens with them and one line: "Stopped. Pages 12 to 100
     were not searched." If they gave none, no panel opens and the same line is
-    shown beside the Run control. The document cannot be approved while a run
+    shown in the notification area (polish design, piece 2). The document cannot be approved while a run
     is in progress, and can be once it has stopped.
 
 ### CUJ 8: Close the findings panel without confirming
@@ -436,17 +437,19 @@ Asked in a pull request, with no answer recorded:
 
 *Goals: G7. Plan: section 6.*
 
-*   **Given**: a new project, which has no profile.
-*   **When**: the user presses "Run Auto mode" for the first time.
-*   **Then**: a chooser asks for countries and industries, with nothing
-    selected, and lists under each choice the identifiers it adds. The user
-    may continue with nothing selected; the run then looks only for the
-    identifiers used in any country. The answer is stored as the project's
-    profile and the run starts. Later, for an Indian back office preparing a
-    US client's file that carries the preparer's own Indian tax numbers, the
-    user picks "For this run only" and chooses the United States, India and
-    finance. That run uses those packs; the project's profile is unchanged
-    afterwards.
+*   **Given**: a new project, which has no profile. The chip beside the Auto
+    button reads "Universal only".
+*   **When**: the user presses "Auto" for the first time.
+*   **Then**: the patterns popover opens under the chip and asks for
+    countries and industries, with nothing selected. The user may continue
+    with nothing selected; the run then looks only for the identifiers used
+    in any country. **Save** stores the answer as the project's profile and
+    starts the run; the chip then names the choice ("US, UK +3"). Settings,
+    under Patterns, lists under each choice the identifiers it adds. Later,
+    for an Indian back office preparing a US client's file that carries the
+    preparer's own Indian tax numbers, the user opens the chip, chooses the
+    United States, India and finance, and presses **Run once with these**.
+    That run uses those packs; the project's profile is unchanged afterwards.
 
 ### CUJ 10: A maintainer adds an identifier
 
@@ -1047,8 +1050,8 @@ Every way a confirm can end without marks ends `marking` with the record
 `findingsNotApplied`: stored texts missing (the update starts and the review
 stays open), an original that is gone, a review that ended while the texts
 were read, text that changed (`findings-dropped`), and a fault while the marks
-are built (`confirm-failed`, whose sentence the app shows beside the Run
-control). A confirm never rejects. `Session.close` waits for a confirm under
+are built (`confirm-failed`, whose sentence the app shows in the
+notification area). A confirm never rejects. `Session.close` waits for a confirm under
 way before its last save.
 
 If no finding is ticked, the record carries only rejected values. It is then
@@ -1283,14 +1286,20 @@ pack to a run. One pack, `universal`, is in every run and is not a choice.
     (brief S19, S32, S37).
 *   **No default** (author, 28 Nov 2026). A new project has no profile.
     `detection.run` on a project without one is refused with `no-profile`,
-    and the app answers by showing the chooser. The chooser starts with
-    nothing selected. Under each choice it lists the names of the identifiers
-    that choice adds. It may be submitted with nothing selected; the profile
-    is then two empty sets and a run uses `universal` only. Its answer is
-    stored with `profile.set` and the run starts.
-*   **For one run only.** The chooser can also be opened from the Run control,
-    filled in with the project's profile. Its answer is passed to
-    `detection.run` and replaces the project's profile for that run.
+    and the app answers by opening the patterns popover under the chip beside
+    the Auto button. It starts with nothing selected. It may be saved with
+    nothing selected; the profile is then two empty sets and a run uses
+    `universal` only. Its **Save** stores the answer with `profile.set` and
+    starts the run (polish design, piece 2).
+*   **The chip and its popover.** The chip names the project's choice: up to
+    two short names in the chooser's order ("US", "UK", "India", "Canada",
+    "Australia", "Finance", "Legal", "Medical"), then a count, as in "US, UK
+    +3"; "Universal only" with nothing chosen. Its popover is filled in with
+    the project's profile. **Save** stores the choice. **Run once with these**
+    passes it to `detection.run`, where it replaces the project's profile for
+    that run, and stores nothing.
+*   **Settings, under Patterns,** lists every choice with the names of the
+    identifiers it adds, and stores a change at once with `profile.set`.
 *   **Setting the profile** changes the project record. It is not undone and
     does not put any document back in review. It is refused while another
     operation runs.
@@ -1355,7 +1364,7 @@ New refusals, added to `engine/core/session/gate.ts`. `busy-updating` and
 | No findings review is open on a document | Every `findings` command on it but `dismissNotice` | `no-findings` |
 | Documents are being updated | `findings.dismissNotice`; the state's `can.dismiss` is then false, and the notice's Dismiss button is disabled (R2) | `busy-updating` |
 | A `findings` command names a finding, candidate or range that does not exist | That command | `unknown-finding` |
-| The project has no profile and the run names none | `detection.run`. The run's effect refuses it, not the gate, because only the command sees its `profile`; `can.run` stays true, and the app answers by showing the chooser (C1) | `no-profile` |
+| The project has no profile and the run names none | `detection.run`. The run's effect refuses it, not the gate, because only the command sees its `profile`; `can.run` stays true, and the app answers by opening the patterns popover (C1; polish design, piece 2) | `no-profile` |
 | The document's prepared files are not read yet, or documents are being prepared again | `detection.run` and every `findings` command | `busy-updating` |
 | The document could not be prepared, or its original is missing | `detection.run`. A missing original is found when the run reads the stored texts, and a store that cannot be read counts as one (E1) | the document's existing error code; `original-missing` |
 | An approval is being planned or its dialog is open | `detection.run`, `findings.confirm`, `findings.close`, `profile.set` | `busy-approving` |
@@ -1376,14 +1385,14 @@ run starts a new worker.
 | What goes wrong | What happens |
 | --- | --- |
 | A validator fails with an error on one value | That value counts as not having passed its check. The error is counted in the page's reply and in the run record. The run goes on |
-| The worker cannot be started, or fails before it ever answered | The run ends as failed with `detector-not-started`. No page was searched, so no panel opens. The `run-failed` notice's line beside the Run control gives the sentence for the code |
+| The worker cannot be started, or fails before it ever answered | The run ends as failed with `detector-not-started`. No page was searched, so no panel opens. The `run-failed` notice's line in the notification area gives the sentence for the code |
 | The packs cannot be loaded | The same, with `recognizer-failed` |
-| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13). When it fails on the first page, no page answered, so it is shown as the two rows above: the sentence for the code. When some pages were searched and nothing is left to offer, the "ended early" line shows beside the Run control (W2) |
+| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13). When it fails on the first page, no page answered, so it is shown as the two rows above: the sentence for the code. When some pages were searched and nothing is left to offer, the "ended early" line shows in the notification area (W2; polish design, piece 2) |
 | A page never answers | The page counter does not move. The app sets no limit (G5). Stop ends the worker, and the run ends early in the same way |
 | The stored text is missing when a run starts | The existing update that prepares the document again starts, and the run is refused with `busy-updating`. With the original gone too, it is refused with `original-missing` |
 | The Session closes during a run | The run is stopped and its hits are lost, as on a reload. Its run record is written, as "stopped". The worker is ended |
-| Building the marks at confirm meets a fault | Nothing is marked or deleted, `marking` ends (`findingsNotApplied`), and the confirm returns `confirm-failed`, whose sentence shows beside the Run control (R2) |
-| The save after a confirm fails | The marks are in the Session; nothing stored is deleted, and the existing "could not be saved" alert shows. The stored review keeps its ticks until a save succeeds (R2) |
+| Building the marks at confirm meets a fault | Nothing is marked or deleted, `marking` ends (`findingsNotApplied`), and the confirm returns `confirm-failed`, whose sentence shows in the notification area (R2) |
+| The save after a confirm fails | The marks are in the Session; nothing stored is deleted, and the existing "could not be saved" message shows in the notification area. The stored review keeps its ticks until a save succeeds (R2) |
 | A stored findings file cannot be read | It is left alone and the document has no findings review (section 5) |
 
 A run that ended as failed or early blocks nothing: the document can be
@@ -2262,7 +2271,7 @@ accepted. A missed value is the worst error, so those come first.
 | An identifier broken across a line end is not found | Measured in slice C0: 21% of the identifiers in a narrow statement column, and every value written one character to a box. Accepted for this phase by the author; reading layout is a research area for later |
 | A value whose label sits in another block is missed: a table drawn column by column, or a column header | Measured in slice C0: no label was found for any value of such a table. Accepted for this phase by the author (Non-Goals) |
 | A bank account number written in groups, such as "1234 5678", is not found by the UK, Australian and Indian packs | No source read shows a grouped form, and allowing separators would join the account number to the next number on its line (slices PK, PA, PI). Accepted in each slice |
-| The user leaves a country or industry out of the profile, and its identifiers are not searched | A new project has no profile; the first run asks, and the chooser lists what each choice adds. A wrong choice still misses: accepted |
+| The user leaves a country or industry out of the profile, and its identifiers are not searched | A new project has no profile; the first run asks, the chip beside the Auto button names the choice, and Settings lists what each choice adds. A wrong choice still misses: accepted |
 | Found values stay in the file because the user closed the panel, approved with the panel open, or downloaded during a findings review | Close and the approval dialog state the number of found values that stay. The panel says that found values are removed only once confirmed. Accepted by the author |
 | A pattern runs for minutes on one page | The pack build fails on slow shapes, with a negative control. The run shows its page; Stop keeps the findings of earlier pages and says which pages were not searched. Those pages stay unsearched until the rule is fixed: accepted |
 | A check function fails with an error on a value that is in fact valid | The value is not offered. The error is counted in the run record, and a pack's browser test would catch a rule that fails on its own examples. Accepted |
@@ -2305,8 +2314,9 @@ and the writer's check is unchanged. Its history is in
 *   **Speed.** G4. Reopening a project with an open findings review runs the
     resolver only, never a run.
 *   **Accessibility.** WCAG 2.2 at level AA is kept. The findings panel, the
-    chooser and the three dialogs work from the keyboard and with a screen
-    reader.
+    Auto button, the patterns chip and popover, the settings panel, the
+    notification area and the three dialogs work from the keyboard and with a
+    screen reader.
 *   **Rollout and rollback.** D2: the new project fields are optional when
     read, so every existing project opens. An older build that opens and
     saves a project drops the fields it does not know.
@@ -2800,9 +2810,9 @@ browser test reaches, on purpose. So:
     This plan first named the first and the third `redactorator-findings-hits`
     and `redactorator-run-record`; slice R2 built the shorter names.
 *   **A run's id** is a UUID made when the run starts.
-*   **The page counter** is part of the Run control's own text and does not
-    have the status role, so the tests that expect one status element keep
-    working. It sits in a polite live region.
+*   **The page counter** is a message in the notification area (polish
+    design, piece 2), which is a polite live region without the status role,
+    so the tests that expect one status element keep working.
 *   **Pack order** for ties: `universal`, `us`, `uk`, `in`, `ca`, `au`,
     `finance`, `legal`, `medical`, then the order of rules in the pack's
     source.
@@ -2962,8 +2972,8 @@ The exact text of what the user reads. `{n}`, `{m}`, `{a}`, `{b}` and
 
 | Where | Text | Slice |
 | --- | --- | --- |
-| Run control | "Run Auto mode"; while running: "Searching page {a} of {b}" and "Stop" | V1 |
-| Run control menu | "For this run only" | V1 |
+| Run control | "Run Auto mode"; while running: "Searching page {a} of {b}" and "Stop". Replaced: see "After the polish, piece 2" below | V1 |
+| Run control menu | "For this run only". Removed in the polish, piece 2 | V1 |
 | Chooser, title | "What should Auto mode look for?" | F1 |
 | Chooser, under each choice | "Adds: {names}" | F1 |
 | Panel, instruction line | "Found values are removed only once you confirm." | V1 |
@@ -3006,6 +3016,22 @@ additions, each chosen by the slice that built it:
 | Edge handles | Sliders "Start of the found value, place {i} of {n}" and "End of the found value, place {i} of {n}"; for screen readers, "Left and Right arrows move this edge by one letter or digit." | R3 |
 | "Wider in {a} of {b} places." | In the finding's row, not under the panel | R3 |
 | Type picker | "Add “{name}” as a new type", with curly quotes | U1 |
+
+**After the polish, piece 2.** The polish design
+([auto-mode-polish.md](./auto-mode-polish.md)) replaced the Run control, its
+menu and the chooser, and moved every line about a run into one notification
+area at the bottom-right of the pages:
+
+| Where | Text |
+| --- | --- |
+| Auto button | "Auto", with a four-point star; during a run "Stop", with a stop square. A line along its bottom edge grows with the pages searched |
+| Patterns chip | Up to two of "US", "UK", "India", "Canada", "Australia", "Finance", "Legal", "Medical", then "+{n}"; "Universal only" with nothing chosen. Its accessible name is "Patterns: " and that text |
+| Patterns popover | Title "Patterns"; "Always: {names}"; the groups "Countries" and "Industries"; buttons "Run once with these" and "Save" |
+| Settings | The button "Settings"; the panel "Settings" with the tabs "Appearance" and "Patterns", and "Close settings". Under Patterns: "Every run looks for {names}, whatever you choose." and "Adds: {names}" under each choice |
+| Tools | Icons named "Select text" and "Draw box", the same words as hover text |
+| Notification area | The list "Notifications". "Searching page {a} of {b}" while a run lasts; "Nothing new", "Stopped", "Ended early" and the codes' sentences above; the preview's "Checked: …"; "Your latest changes could not be saved…"; each message's "Dismiss"; "{n} more" and "Show fewer" when more than three show |
+| Dropped notice | "The findings of this document were dropped, because …" (the R2 sentences with "findings" for "found values"), with "Run" and "Dismiss" |
+| New marks | Once, when the document is opened: "{n} new marks from {file}. Check each one, then approve this document." Under the Marks heading, the strip "New marks": "New · {n} marks", then "New · {i} of {n}, page {p}", and the arrows "Previous new mark" and "Next new mark" |
 
 #### The tools' build
 

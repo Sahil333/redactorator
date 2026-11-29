@@ -23,6 +23,7 @@ import {
   markText,
   marks,
   mostOfLogo,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
@@ -58,7 +59,11 @@ const otherImage = [420, 300, 564, 396] as const;
 // "Jane Roe" and the line-feed glyph after it in line-feed-glyph.pdf.
 const janeRoeAndLineFeed: PointBox = [101.3, 79.1, 156.0, 95.6];
 
-const newMarks = (page: Page) => page.getByRole("region", { name: "New marks" });
+/** The sentence about the open document's new marks, in the notification area. */
+const newMarks = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: /new marks? from/ });
+
+/** The strip under the Marks panel's heading that steps through the new marks. */
+const newMarksStrip = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: "New marks" });
 
 /**
  * Rewrites the stored project named `project` as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
@@ -251,6 +256,7 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
   await page.getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" }).click();
   await expect(marks(page)).toHaveCount(0);
   await expect(newMarks(page)).toHaveCount(0);
+  await expect(newMarksStrip(page)).toHaveCount(0);
   // The value is still hidden across the project.
   await page.getByRole("button", { name: "Whole project" }).click();
   await expect(page.getByRole("list", { name: "Hidden in this project" })).toHaveText([/Jane Roe.*1 place in 1 document/]);
@@ -390,19 +396,29 @@ test("the review steps through new marks; a spread marks a download as changed; 
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Changed since download");
 
   await show(page, "letter-b.pdf");
-  const banner = newMarks(page);
-  await expect(banner).toContainText("2 new marks from letter-a.pdf");
-  await banner.getByRole("button", { name: "Next" }).click();
-  await expect(banner).toContainText("1 of 2, page 1");
+  await expect(newMarks(page)).toHaveText(/^2 new marks from letter-a\.pdf\. Check each one, then approve this document\./);
+  const strip = newMarksStrip(page);
+  await expect(strip).toHaveText(/^New · 2 marks/);
+  await strip.getByRole("button", { name: "Next new mark" }).click();
+  await expect(strip).toHaveText(/^New · 1 of 2, page 1/);
   // Stepping to a new mark shows its type on the page.
   await expect(page.locator("#page-1").getByText("Person", { exact: true })).toBeVisible();
-  await banner.getByRole("button", { name: "Next" }).click();
-  await expect(banner).toContainText("2 of 2, page 1");
-  await banner.getByRole("button", { name: "Previous" }).click();
-  await expect(banner).toContainText("1 of 2, page 1");
+  await strip.getByRole("button", { name: "Next new mark" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(strip).toHaveText(/^New · 2 of 2, page 1/);
+  await strip.getByRole("button", { name: "Previous new mark" }).click();
+  await expect(strip).toHaveText(/^New · 1 of 2, page 1/);
+  await expect(strip.getByRole("button", { name: "Previous new mark" })).toHaveAttribute("title", "Previous new mark");
+  await newMarks(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(newMarks(page)).toHaveCount(0);
+  await expect(strip).toBeVisible();
+  // The sentence shows again each time the document is opened.
+  await show(page, "letter-a.pdf");
+  await show(page, "letter-b.pdf");
+  await expect(newMarks(page)).toHaveCount(1);
 
   await approve(page, undefined);
-  await expect(newMarks(page)).toHaveCount(0);
+  await expect(newMarksStrip(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(downloadButton(page)).toHaveText("Download cleaned PDF");
   const output = await saveFile(page, () => downloadButton(page).click());

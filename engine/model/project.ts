@@ -60,6 +60,12 @@ export interface HiddenValue {
   readonly image?: ImageAnchor;
 }
 
+/** A project's name as typed, without spaces at either end; undefined when nothing is left. Both renames take this rule. */
+export function projectName(typed: string): string | undefined {
+  const name = typed.trim();
+  return name === "" ? undefined : name;
+}
+
 export interface Project {
   readonly id: string;
   readonly name: string;

@@ -21,8 +21,8 @@ The app has three screens:
   drawn from engine pixels, and marks made by drawing a box or selecting text,
   with the pointer or the keyboard.
 
-Auto mode lives in the Workspace: the Run control and the profile chooser in
-the top bar (`AutoControls`, `ProfileChooser`), and the findings panel, which
+Auto mode lives in the Workspace: the Auto button and the patterns chip in
+the top bar (`AutoControls`, `Patterns`), and the findings panel, which
 takes the marks panel's place while a document's findings review is open
 (`FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
 unticks, picks another type or moves an edge, and confirms; the engine then
@@ -69,26 +69,47 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   document view (thumbnails, pages, marks panel) and the checked-output preview
   with its download.
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header with save state,
-  status, Auto mode's controls, undo and redo, tool picker, Add documents,
-  Approve, Preview, and Export labels.
-- `AutoControls`, `Auto` (AutoControls.tsx): Auto mode's controls in the top
-  bar: "What to look for", which opens the chooser for the project, and the
-  Run control: "Run Auto mode" and its menu ("For this run only"), or during a
-  run "Searching page {a} of {b}" and Stop. The first Run on a project with no
-  profile is refused with `no-profile`, and the control answers by opening the
-  chooser, whose answer is stored before the run starts.
+  status, Auto mode's controls, undo and redo, the two tool icons ("Select
+  text", "Draw box", each named on hover and for a screen reader), Add
+  documents, Settings, Approve, Preview, and Export labels. No message shows
+  in it; messages go to the notification area.
+- `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
+  run reads Stop at the same size, with a line along its bottom edge that grows
+  with the pages searched, and the chip that names the patterns ("US, UK +3",
+  or "Universal only") and opens their popover. The first run on a project with
+  no profile is refused with `no-profile`, and the popover opens; its Save then
+  stores the choice and starts the run.
+- `chipText`, `PatternsPopover`, `PatternsSection` (Patterns.tsx): the
+  countries and industries Auto mode looks for. The popover has Save, which
+  stores the choice with `profile.set`, and "Run once with these", which runs
+  with it and stores nothing. The settings panel's section lists "Adds: ..."
+  under each choice, from `identifierPacks` and the schema's type names, and
+  stores a change at once. A refusal shows its sentence in either.
+- `SettingsPanel` (SettingsPanel.tsx): the settings button and the panel it
+  opens in the middle of the window: Appearance (box colour, and a checkbox
+  that sets `appearance.label` to print the type in each box) and Patterns,
+  as tabs in a menu on the left.
+- `Notifications`, `Message`, `occurrenceOf`, `useOccurrence`
+  (Notifications.tsx): the one notification area, at the bottom-right of the
+  pages. A success goes by itself after about six seconds, unless the pointer
+  is over it; other messages stay until dismissed, until a newer one of the
+  same kind takes their place, or, for those not the open document's own,
+  until another document is opened. At most three show, newest at the bottom,
+  with older ones folded into "{n} more". The list is a live region; a
+  failure's text is an alert.
+- `useMessages` (useMessages.ts): the messages, each from where it is kept:
+  the run in progress, the open document's run line or refusal, its dropped
+  findings with Run, the PDF worker's error (a refused Preview), the checked
+  output's line, a failed save, a problem outside the project, and the open
+  document's new marks. A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
   from the state for the open document and the project's run in progress, and
   wraps `detection.run` and `detection.stop`, and for the open findings review
   `findings.setTicked`, `choose`, `setEdges`, `confirm` and `close`, and the
   selected finding whose edge handles the pages show, and for a dropped findings
   review's notice `findings.dismissNotice` (`DroppedNotice`). It keeps the
-  sentence for a refused Run, Confirm or Close, and whether the chooser must
+  sentence for a refused Run, Confirm or Close, and whether the popover must
   ask for a profile first.
-- `FindingsDroppedNotice` (FindingsDroppedNotice.tsx): over the pages of a
-  document whose findings review was dropped, the sentence for its reason from
-  the design's wording table (a reader change, or its text changed), with Run
-  Auto mode and Dismiss. Dismiss moves focus to the marks panel's heading.
 - `FindingsPanel` (FindingsPanel.tsx): the open findings review, in the marks
   panel's place: "Found values", the instruction line, the line about pages
   not searched, the rows, Close and the confirm button, whose label states the
@@ -109,28 +130,23 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `ProjectView` opens the undo dialog in place of undoing when the state's
   `nextUndo` is a findings review, from the Undo button and from the keys.
 - `runLine`, `NotSearched` (RunNotices.tsx): the lines about a run from the
-  design's wording table, beside the Run control and in the panel: "Stopped."
+  design's wording table, in the notification area and in the panel: "Stopped."
   or, for a failure, "The run ended early because of an error.", with the
   pages not searched; for a run that searched no page, the sentence for its
   code from `errors.ts`.
 - `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home and for the Run control.
-- `ProfileChooser` (ProfileChooser.tsx): the dialog that asks which countries
-  and industries Auto mode looks for, with "Adds: ..." under each choice, from
-  `identifierPacks` and the schema's type names. It starts from the project's
-  profile, or with nothing selected, and may be saved with nothing selected. Its
-  `purpose` is `project` (stored with `profile.set`) or `run` (the first run's,
-  or one run's). A refusal keeps it open with its sentence.
+  projects on Home.
 - `ApproveDialog` (ApproveDialog.tsx): the heads-up shown while an
   `ApprovalPlan` waits: where the approval spreads, how many found values of
   the document's open findings review stay unmarked, and under "Removed from
   this file" the plan's `removed` kinds, one line each in the design's
   Appendix A.3 words and order. It confirms or cancels the plan.
-- `CheckedBanner`, `ReviewBanner`, `LabelExport`, `AppearanceSettings`: the
-  output banner, a walk through new marks brought in by another document's
-  approval, the ground-truth label form, and the box appearance settings (box
-  colour, and a checkbox that sets `appearance.label` to print the type in each
-  box).
+- `CheckedBanner`, `checkedText`, `NewMarksStrip`, `newMarksText`,
+  `LabelExport`: the bar over the checked output with Back to editing and
+  Download, and its line for the notification area; the strip under the Marks
+  panel's heading that steps through new marks brought in by another
+  document's approval ("New · 1 of 3, page 1"), and their sentence for the
+  notification area; and the ground-truth label form.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`: the
   document tabs and the document list, where each PDF being added shows at
   once with "Preparing…". Open tabs are remembered per project.
@@ -224,10 +240,13 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   are drawn on the pages apart from the marks (`PageView.tsx:FindingLayer`), their boxes worked
   out from the viewer's page text, and not over the output. Other documents
   stay as they are.
-- The Run control's page counter and its lines sit in an `aria-live` region,
-  not a status, so the top bar's page status stays the only one. Focus left
-  with nowhere to go as Run gives way to Stop, or Stop to Run, moves to the
-  button that takes its place; the findings panel takes it only then too.
+- The notification area is an `aria-live` list, not a status, so the top
+  bar's page status stays the only one. It stays in place across documents,
+  so a message that comes with opening one is still read out. The Auto button
+  is one element as Auto and as Stop, so focus stays on it; focus left with
+  nowhere to go as a run starts or ends, such as after a notification's Run,
+  moves to it. Dismissing a message moves focus to the next message's first
+  button, or else to the marks panel's heading.
   Once Confirm or Close takes the findings panel away, focus left with nowhere
   to go moves to the marks panel's heading, so a screen reader names the
   panel now there; opening a document moves no focus
@@ -241,8 +260,8 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   pages counted from 1 (`useEngineError.failed` keeps a writer refusal, which
   has no message). Its boxes, such as the unmarked letters a mark would also
   remove, are highlighted on its page (`Workspace.tsx:refusedBoxes`, through
-  `PageList` to `PageView`) until Dismiss, which `DropZone` shows beside such
-  a refusal, or the next Preview. A lost mark's row in `MarksPanel` says
+  `PageList` to `PageView`) until the refusal's Dismiss in the notification
+  area, or the next Preview. A lost mark's row in `MarksPanel` says
   "Mark again"; marking its letters again replaces it.
   While a project's documents are prepared again for this build, the status
   line says "Updating documents…" (`ProjectView.tsx:statusText`).
@@ -300,7 +319,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`, `documents.markDownloaded`,
   `output.apply` and `discard`, `approval.plan`, `confirm` and `cancel`,
-  `history.undo` and `redo`, `profile.set` (`ProfileChooser`), `flush`, and
+  `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,
   `remove`, plus `folders.check`, `folders.importFrom`, `folders.switchTo` and
