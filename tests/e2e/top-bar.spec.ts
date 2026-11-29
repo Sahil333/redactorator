@@ -313,7 +313,7 @@ test("a cleared name and Enter keep the name as it was and write nothing; a type
   await expect.poll(writes).toBe(1);
 });
 
-test("Appearance groups its settings under Redaction boxes: a Colour row and a Print type row, their labels in one column and their controls in another", async ({ page }) => {
+test("Appearance groups its settings under Redaction boxes: a Colour row and a Print type row, their labels aligned left and their controls aligned right", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   const settings = await openSettings(page, "Appearance");
@@ -325,12 +325,15 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
   for (const [at, name] of ["Black", "White", "Custom"].entries()) await expect(colours.getByRole("radio").nth(at)).toHaveAccessibleName(name);
   const print = appearance.getByRole("switch", { name: "Print type in the redaction box" });
   await expect(print).toHaveAttribute("aria-checked", "false");
-  const lefts = await Promise.all(
-    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type in the redaction box", { exact: true }), colours, print].map(async (each) => (await each.boundingBox())?.x),
+  // The labels line up on the left; the controls, the swatch last on its row, line up on the right.
+  const edges = (each: Locator) => each.evaluate((element) => element.getBoundingClientRect()).then(({ left, right }) => ({ left: Math.round(left), right: Math.round(right) }));
+  const [colour, printLabel, swatch, printSwitch] = await Promise.all(
+    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type in the redaction box", { exact: true }), appearance.getByLabel(/^Colour in use: /), print].map(edges),
   );
-  expect(lefts[0]).toBe(lefts[1]);
-  expect(lefts[2]).toBe(lefts[3]);
-  expect(lefts[2]).toBeGreaterThan(lefts[0] ?? Infinity);
+  expect(colour?.left).toBe(printLabel?.left);
+  expect(swatch?.right).toBe(printSwitch?.right);
+  expect(printSwitch?.right).toBe((await edges(appearance.locator("fieldset"))).right);
+  expect(printSwitch?.left).toBeGreaterThan(printLabel?.right ?? Infinity);
 });
 
 test("the box colour is one switch of words and one swatch: Black and White set their colour, Custom opens the picker, the swatch is the colour field, and arrows move between the words", async ({ page }) => {

@@ -143,7 +143,7 @@ function ColourChoice({ colour, onColour }: { readonly colour: string; readonly 
   const preset = presets.find((each) => each.colour === colour);
   const choices = [...presets, { label: "Custom", colour: undefined }];
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 justify-self-end">
       <div role="radiogroup" aria-label="Redaction box colour" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
         {choices.map((choice) => (
           <label
@@ -204,7 +204,7 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
           role="switch"
           aria-checked={appearance.label}
           onClick={() => set({ label: !appearance.label })}
-          className="group relative h-5 w-9 shrink-0 justify-self-start rounded-full border border-field bg-paper-sunk aria-checked:border-accent aria-checked:bg-accent disabled:cursor-not-allowed"
+          className="group relative h-5 w-9 shrink-0 justify-self-end rounded-full border border-field bg-paper-sunk aria-checked:border-accent aria-checked:bg-accent disabled:cursor-not-allowed"
         >
           <span
             aria-hidden="true"
