@@ -46,7 +46,7 @@ export const runButton = (page: Page): Locator => page.getByRole("banner").getBy
 
 export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
 
-/** Opens the patterns popover, whose "Run once with these" runs with its choices and stores nothing. */
+/** Opens the patterns popover; the caller ticks the choices and presses "Run once with these", which stores nothing. Kept under its old name for the tests that use it. */
 export async function chooseForThisRun(page: Page): Promise<Locator> {
   return openProfileChooser(page);
 }

@@ -136,7 +136,7 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
         <button
           type="button"
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => setExpanded((current) => !current)}
           className="pointer-events-auto self-end rounded-md border border-rule bg-paper-raised px-2.5 py-1 text-xs text-ink-muted shadow-[0_2px_8px_rgb(31_27_22/0.12)] hover:text-ink"
         >
           {folded > 0 ? `${folded} more` : "Show fewer"}
