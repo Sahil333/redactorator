@@ -658,6 +658,8 @@ All by the author on 2026-11-29.
 | After pieces 2 to 5 | An eye button switches between the original and the cleaned pages; Download is one icon in the top bar; the Settings button shows whenever a project is open; an empty name reverts (piece 6) |
 | After pieces 2 to 5 | Kept as built: the last type used is forgotten when a project is reopened; a query or a fragment counts as a path for a bare domain; `.pl` and `.ai` are not treated as file endings; a failure's announcement to screen readers |
 | After pieces 2 to 5 | No work for now on the year offered as a court case number in `Case No: 23-10051 2024` |
+| 29 Nov 2026, piece 6 | "No such edit actions shall be allowed when the eye is on": while the cleaned pages show, nothing changes the marks, the findings or the appearance |
+| 29 Nov 2026, piece 6 | Approve stays usable in the cleaned view: "Keep Approve on". After an approval there the cleaned pages are made again and keep showing |
 
 Also decided: **no change to the Provider tax ID rule.** With Medical chosen,
 any nine digits with a valid EIN prefix are a "checked" Provider tax ID with
@@ -702,8 +704,15 @@ Each piece asks the author before it builds one of these differently.
     says "This document isn't approved yet, so this is a preview." With the
     bar gone, proposed: that sentence joins the "Checked…" message in the
     notification area.
-*   **Piece 6, what the panels allow in the cleaned view.** Proposed: as in
-    today's preview; the piece says what that is and changes nothing.
+*   **Piece 6, what the panels allow in the cleaned view.** Decided by the
+    author on 29 Nov 2026, in place of the proposal "as in today's preview":
+    "No such edit actions shall be allowed when the eye is on". While the
+    cleaned pages show, the Marks panel's remove, type, "Don't hide here" and
+    link id controls, Undo and Redo with their keys, the Findings panel's
+    ticks, types, Accept and Close, and the Appearance settings are disabled,
+    each panel saying they can be changed on the original pages. The eye,
+    Download, Approve, Settings with its Patterns, the marks' links, zoom, the
+    page list, other documents and Projects stay usable.
 *   **Piece 6, a document with no marks.** Proposed: the eye and Download
     work as for any document, since a document with no marks is still
     prepared before it is saved.

@@ -1,8 +1,8 @@
-// Preview: the writer's gate refusing a cleaned file with a reason the user can act on, and a
+// The cleaned pages: the writer's gate refusing a cleaned file with a reason the user can act on, and a
 // document with no marks downloading as its working copy (docs/designs/pdf-leak-suite.md, part 6).
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
-import { applyAndDownload, downloadButton, drawBox, firstProject, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, saved, saveFile, show, workingCopy, type PointBox } from "./app";
+import { applyAndDownload, downloadButton, drawBox, eyeButton, firstProject, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, saved, saveFile, show, showCleaned, showOriginal, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { refuseApply } from "./fakes";
 import { judge } from "./oracle";
@@ -10,7 +10,6 @@ import { judge } from "./oracle";
 const hiddenContent = fixturePath("fixtures/hidden-content.pdf");
 const tallLetterBoxes = fixturePath("fixtures/tall-letter-boxes.pdf");
 const signatureStroke = fixturePath("fixtures/signature-stroke.pdf");
-const preview = (page: Page) => page.getByRole("button", { name: "Preview", exact: true });
 const refused = (page: Page, pageNumber: number) => page.locator(`#page-${pageNumber} [data-refused]`);
 
 test("a document with no marks downloads as its working copy, with what preparation removed gone (CUJ 4)", async ({ page }) => {
@@ -18,7 +17,7 @@ test("a document with no marks downloads as its working copy, with what preparat
   await openPdf(page, hiddenContent);
   await saved(page);
 
-  await preview(page).click();
+  await showCleaned(page);
   await expect(notifications(page).getByRole("listitem")).toHaveText(/^Checked: nothing is marked, and the file's metadata is gone\./);
   const output = await saveFile(page, () => downloadButton(page).click());
   const working = await workingCopy(page, firstProject, "hidden-content.pdf");
@@ -35,11 +34,11 @@ test("a mark that would also remove unmarked letters next to it is refused, and 
   await openPdf(page, tallLetterBoxes);
   await markText(page, 1, tallJane, "Person");
 
-  await preview(page).click();
+  await eyeButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("Cleaning would also remove unmarked text next to a mark on page 1. The extra letters are highlighted.");
   await expect(refused(page, 1)).not.toHaveCount(0);
-  await expect(downloadButton(page)).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(refused(page, 1)).toHaveCount(0);
@@ -57,16 +56,16 @@ test("a box over part of a drawing is refused until it covers the whole drawing;
   await show(page, "signature-stroke.pdf");
   await drawBox(page, 2, mostOfSignature, "Signature");
 
-  await preview(page).click();
+  await eyeButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("A box on page 2 covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.");
   await expect(refused(page, 2)).toHaveCount(1);
-  await expect(downloadButton(page)).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
   await judge(oneWordPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }]);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
 
   await show(page, "signature-stroke.pdf");
   await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
@@ -85,15 +84,15 @@ test("each refusal of the cleaned file says why in the app's own words, naming t
     { error: { code: "text-moved", data: { page: 0 } }, says: "Other text on page 1 would move in the cleaned file. This PDF can't be cleaned here yet." },
     { error: { code: "check-failed", data: { page: 0 } }, says: "The cleaned file failed a check on page 1. This PDF can't be cleaned here yet." },
     { error: { code: "check-failed" }, says: "The cleaned file failed a check. This PDF can't be cleaned here yet." },
-    { error: { code: "apply-failed" }, says: "The marks could not be applied. Preview again." },
+    { error: { code: "apply-failed" }, says: "The marks could not be applied. Try again." },
   ] as const;
   await refuseApply(page, refusals.map(({ error }) => error));
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   for (const { says } of refusals) {
-    await preview(page).click();
+    await eyeButton(page).click();
     await expect(page.getByRole("alert")).toHaveText(says);
-    await expect(downloadButton(page)).toHaveCount(0);
+    await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   }
 });

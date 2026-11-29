@@ -10,6 +10,7 @@ import {
   bStatement,
   dear,
   drawBox,
+  eyeButton,
   firstProject,
   inExplorer,
   janeRoe,
@@ -17,12 +18,14 @@ import {
   letterB,
   markText,
   marks,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
   projectFile,
   saved,
   show,
+  showOriginal,
   twoPagePdf,
   workingCopyName,
 } from "./app";
@@ -51,7 +54,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
   await markText(page, 1, dear, "Redacted");
   await undoButton(page).click();
   await applyAndDownload(page);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
 
   await redoButton(page).click();
@@ -59,7 +62,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
   await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 
   await applyAndDownload(page);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
   await undoButton(page).click();
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Changed since download");
@@ -134,9 +137,9 @@ test("undo waits while an apply runs", async ({ page }) => {
   await markText(page, 1, janeRoe, "Person");
   await expect(undoButton(page)).toBeEnabled();
 
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await eyeButton(page).click();
 
-  await expect(page.getByRole("status")).toHaveText("Previewing…");
+  await expect(notifications(page)).toContainText("Making and checking the cleaned file…");
   await expect(undoButton(page)).toBeDisabled();
   await expect(page.getByText("Checked:")).toBeVisible();
 });

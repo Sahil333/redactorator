@@ -255,12 +255,6 @@ export function openSession(
         const output = validOutput(at.value);
         return output === undefined ? staleHandle : { ok: true, value: output.bytes };
       },
-      discard() {
-        const at = allowed("query");
-        if (!at.ok) return at;
-        dispatch({ type: "outputDiscarded" });
-        return done;
-      },
     },
     labelling: {
       link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),

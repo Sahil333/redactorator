@@ -10,6 +10,8 @@ export interface Auto {
   readonly profile: Profile | undefined;
   readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly findings: Findings;
+  /** While the cleaned pages show, no run starts from here; Stop still ends one under way. */
+  readonly cleanedShown: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface Auto {
  * opens their popover. The first run on a project with no profile opens the popover, whose Save
  * then stores the choice and starts the run.
  */
-export function AutoControls({ profile, onSetProfile, findings }: Auto) {
+export function AutoControls({ profile, onSetProfile, findings, cleanedShown }: Auto) {
   const popoverId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
@@ -31,7 +33,7 @@ export function AutoControls({ profile, onSetProfile, findings }: Auto) {
 
   return (
     <div className="flex items-center gap-2">
-      <AutoButton findings={findings} />
+      <AutoButton findings={findings} off={cleanedShown} />
       <button
         ref={chipRef}
         type="button"
@@ -55,7 +57,7 @@ export function AutoControls({ profile, onSetProfile, findings }: Auto) {
           if (set.ok && asking) findings.run();
           return set;
         }}
-        canRun={findings.here?.can.run === true}
+        canRun={!cleanedShown && findings.here?.can.run === true}
         onRunOnce={findings.run}
         onClosed={() => {
           if (asking) findings.onAsked();
@@ -74,12 +76,12 @@ const icons = {
  * Auto, or during a run Stop, in one button of one size, so nothing beside it moves. A line along
  * its bottom edge grows with the pages searched; the notification area says which page.
  */
-function AutoButton({ findings }: { readonly findings: Findings }) {
+function AutoButton({ findings, off }: { readonly findings: Findings; readonly off: boolean }) {
   const { here, running } = findings;
   const ref = useRef<HTMLButtonElement>(null);
   const idle = running === undefined;
 
-  const disabled = idle && here?.can.run !== true;
+  const disabled = idle && (off || here?.can.run !== true);
 
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);

@@ -277,18 +277,27 @@ export async function saveDownload(page: Page, start: () => Promise<void>): Prom
 }
 
 /** How the stand-in for Chrome's save dialog ends the next save. */
-type SaveOutcome = "save" | "cancel" | "fail";
+type SaveOutcome = "save" | "cancel" | "fail" | "no-gesture";
 
 /**
  * Stands in for Chrome's save dialog, which a test can't drive. "save" keeps the file in the
- * page for `saveFile`; "cancel" ends as a user's cancel does; "fail" fails the write. Like
- * Chrome, it takes a moment to open and refuses a second dialog while one is open.
+ * page for `saveFile`; "cancel" ends as a user's cancel does; "fail" fails the write;
+ * "no-gesture" refuses to open once, as Chrome does when the click that asked was too long ago,
+ * and then saves. Like Chrome, it takes a moment to open and refuses a second dialog while one
+ * is open. `window.dialogs` counts the dialogs asked for.
  */
 export async function standInForSaveDialog(page: Page, outcome: SaveOutcome): Promise<void> {
   await page.evaluate((outcome) => {
     Reflect.deleteProperty(window, "savedFile");
+    Reflect.set(window, "dialogs", 0);
     let open = false;
+    let gestureRefused = false;
     Reflect.set(window, "showSaveFilePicker", async ({ suggestedName }: { readonly suggestedName: string }) => {
+      Reflect.set(window, "dialogs", Number(Reflect.get(window, "dialogs")) + 1);
+      if (outcome === "no-gesture" && !gestureRefused) {
+        gestureRefused = true;
+        throw new DOMException("Must be handling a user gesture to show a file picker.", "SecurityError");
+      }
       if (open) {
         Reflect.set(window, "refusedDialogs", Number(Reflect.get(window, "refusedDialogs") ?? 0) + 1);
         throw new DOMException("File picker already active.", "NotAllowedError");
@@ -350,13 +359,29 @@ export async function printTypes(page: Page): Promise<void> {
   await expect(settings).toHaveCount(0);
 }
 
-/** The checked output's download button: a preview until the document is approved. */
-export const downloadButton = (page: Page): Locator => page.getByRole("button", { name: /^Download (preview|cleaned PDF)$/ });
+/** The top bar's eye, which switches between the original and the cleaned pages. */
+export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|original) pages$/ });
 
-/** Applies the marks, waits for the check to pass, and saves the cleaned file to a temporary file. */
+/** The top bar's download icon: a preview until the document is approved. */
+export const downloadButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Download (preview|cleaned)$/ });
+
+/** Turns the eye on and waits for the cleaned file to be made, checked and shown. */
+export async function showCleaned(page: Page): Promise<void> {
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+}
+
+/** Turns the eye off: the original pages, with their marks, show again. */
+export async function showOriginal(page: Page): Promise<void> {
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+}
+
+/** Shows the cleaned pages, then saves the file they show to a temporary file. */
 export async function applyAndDownload(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Checked:")).toBeVisible();
+  await showCleaned(page);
   return saveFile(page, () => downloadButton(page).click());
 }
 
@@ -401,6 +426,15 @@ export async function storedJson(page: Page, path: string): Promise<unknown> {
   return JSON.parse(text);
 }
 
+/** The project file in a project's records folder, wherever the build that wrote it kept it. */
+async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
+  for (const place of ["pdf-3/", "pdf-2/", ""]) {
+    const text = await storedText(page, `${records}/${place}project.json`);
+    if (text !== undefined) return text;
+  }
+  return undefined;
+}
+
 /**
  * The folder, in the browser's private storage under `within` (its root by default), of the
  * project named `name`, found by reading each project file there: this build's, an older
@@ -410,9 +444,7 @@ export async function projectFolder(page: Page, name: string, within = ""): Prom
   const folders = (within === "" ? await storedNames(page) : await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
   const named: string[] = [];
   for (const folder of folders) {
-    const records = `${within === "" ? "" : `${within}/`}${folder}/.redactorator`;
-    const text =
-      (await storedText(page, `${records}/pdf-3/project.json`)) ?? (await storedText(page, `${records}/pdf-2/project.json`)) ?? (await storedText(page, `${records}/project.json`));
+    const text = await storedProjectText(page, `${within === "" ? "" : `${within}/`}${folder}/.redactorator`);
     if (text !== undefined && Reflect.get(Object(JSON.parse(text)), "name") === name) named.push(folder);
   }
   const [only, ...more] = named;

@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import { parseProject, parseTexts } from "../../engine/core/formats/project";
 import { isPageIndex } from "../../engine/model/geometry";
 import { rangeText } from "../../engine/model/pageText";
-import { applyAndDownload, crossPagePdf, downloadButton, filesIn, janeRoe, loadStorage, markText, marks, oneWordPdf, openApp, saved, show, storedFiles, storedNamesIn } from "./app";
+import { applyAndDownload, crossPagePdf, eyeButton, filesIn, janeRoe, loadStorage, markText, marks, oneWordPdf, openApp, saved, show, storedFiles, storedNamesIn } from "./app";
 import { test } from "./coverage";
 import { holdPreparation } from "./fakes";
 import { judge } from "./oracle";
@@ -116,13 +116,13 @@ test("a mark whose stored letters are on its page no more is lost: the panel say
   await show(page, "cross-page.pdf");
   await expect(marks(page)).toHaveText([/Mark again/]);
 
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await eyeButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("A mark on page 1 no longer matches the page. Mark it again.");
-  await expect(downloadButton(page)).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("marking a lost mark's word again takes its place, and Preview then passes (CUJ 7)", async ({ page }) => {
+test("marking a lost mark's word again takes its place, and the cleaned file then passes (CUJ 7)", async ({ page }) => {
   // The older build's "Jane Roe" in one-word.pdf, three characters off and with its box moved past
   // "thank you", so neither its offsets nor its box find it in this build's text.
   const storage = await mkdtemp(join(tmpdir(), "pre-phase-3-"));

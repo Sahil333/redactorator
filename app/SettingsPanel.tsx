@@ -6,7 +6,8 @@ import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
   readonly appearance: Appearance;
-  readonly onAppearance: (appearance: Appearance) => void;
+  /** Absent while the cleaned pages show: the Appearance section shows its settings disabled, and says where they can be changed. */
+  readonly onAppearance?: (appearance: Appearance) => void;
   readonly profile: Profile | undefined;
   readonly onSetProfile: (profile: Profile) => Result<void>;
 }
@@ -103,7 +104,7 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
         >
           <h3 className="mb-3 font-display font-semibold text-base">{section}</h3>
           {section === "Appearance" ? (
-            <AppearanceSection appearance={settings.appearance} onAppearance={settings.onAppearance} />
+            <AppearanceSection appearance={settings.appearance} {...(settings.onAppearance && { onAppearance: settings.onAppearance })} />
           ) : (
             <PatternsSection profile={settings.profile} onSetProfile={settings.onSetProfile} />
           )}
@@ -130,48 +131,52 @@ const presets = [
   { label: "White", colour: "#ffffff" },
 ] as const;
 
-/** How the boxes in the output look. */
+/** How the boxes in the output look; read-only while the cleaned pages show. */
 function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps, "appearance" | "onAppearance">) {
   const custom = !presets.some((preset) => preset.colour === appearance.colour);
+  const noteId = useId();
+  const set = (changed: Partial<Appearance>) => onAppearance?.({ ...appearance, ...changed });
   return (
     <>
-      <div role="radiogroup" aria-label="Box colour" className="flex flex-wrap items-center gap-2">
-        {presets.map((preset) => (
-          <label
-            key={preset.colour}
-            className="flex cursor-pointer items-center gap-1.5 rounded border border-rule px-2 py-1 has-checked:border-accent has-checked:bg-accent-wash has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-          >
+      {onAppearance === undefined && (
+        <p id={noteId} className="mb-3 text-ink-muted">
+          The appearance can be changed on the original pages.
+        </p>
+      )}
+      <fieldset disabled={onAppearance === undefined} aria-describedby={onAppearance === undefined ? noteId : undefined} className="min-w-0 disabled:opacity-40">
+        <div role="radiogroup" aria-label="Box colour" className="flex flex-wrap items-center gap-2">
+          {presets.map((preset) => (
+            <label
+              key={preset.colour}
+              className="flex cursor-pointer items-center gap-1.5 rounded border border-rule px-2 py-1 has-checked:border-accent has-checked:bg-accent-wash has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed"
+            >
+              <input
+                type="radio"
+                name="box-colour"
+                checked={appearance.colour === preset.colour}
+                onChange={() => set({ colour: preset.colour })}
+                className="sr-only"
+              />
+              <span className="size-3.5 rounded-sm border border-ink-muted" style={{ background: preset.colour }} />
+              {preset.label}
+            </label>
+          ))}
+          <label className={`flex items-center gap-1.5 rounded border px-2 py-1 ${custom ? "border-accent bg-accent-wash" : "border-rule"}`}>
             <input
-              type="radio"
-              name="box-colour"
-              checked={appearance.colour === preset.colour}
-              onChange={() => onAppearance({ ...appearance, colour: preset.colour })}
-              className="sr-only"
+              type="color"
+              aria-label="Custom colour"
+              value={appearance.colour}
+              onChange={(event) => set({ colour: event.target.value })}
+              className="size-4 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed"
             />
-            <span className="size-3.5 rounded-sm border border-ink-muted" style={{ background: preset.colour }} />
-            {preset.label}
+            Custom
           </label>
-        ))}
-        <label className={`flex items-center gap-1.5 rounded border px-2 py-1 ${custom ? "border-accent bg-accent-wash" : "border-rule"}`}>
-          <input
-            type="color"
-            aria-label="Custom colour"
-            value={appearance.colour}
-            onChange={(event) => onAppearance({ ...appearance, colour: event.target.value })}
-            className="size-4 cursor-pointer border-0 bg-transparent p-0"
-          />
-          Custom
+        </div>
+        <label className="mt-3 flex items-center gap-2">
+          <input type="checkbox" checked={appearance.label} onChange={(event) => set({ label: event.target.checked })} className="size-4 shrink-0 accent-accent" />
+          Print the type in each box, like [PERSON]
         </label>
-      </div>
-      <label className="mt-3 flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={appearance.label}
-          onChange={(event) => onAppearance({ ...appearance, label: event.target.checked })}
-          className="size-4 shrink-0 accent-accent"
-        />
-        Print the type in each box, like [PERSON]
-      </label>
+      </fieldset>
     </>
   );
 }

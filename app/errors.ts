@@ -11,7 +11,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.`,
   "check-failed": (data) =>
     data("page") === "" ? "The cleaned file failed a check. This PDF can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This PDF can't be cleaned here yet.`,
-  "apply-failed": () => "The marks could not be applied. Preview again.",
+  "apply-failed": () => "The marks could not be applied. Try again.",
   "worker-not-running": () => "The PDF engine is not running. Reload the page to try again.",
   "unexpected-reply": () => "The PDF engine sent something unexpected. Reload the page to try again.",
   "unreadable-reply": () => "The PDF engine sent something unreadable. Reload the page to try again.",

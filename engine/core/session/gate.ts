@@ -13,8 +13,8 @@ export interface SessionView {
 /**
  * The Session's commands, by what the gate asks of each. `add` is `marks.add`; `mark` is the other
  * mark commands and `labelling.link`; `history` is undo and redo; `approve` is `approval.plan`, and
- * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries,
- * and Back to editing. `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
+ * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
+ * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
  * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
  * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
  */

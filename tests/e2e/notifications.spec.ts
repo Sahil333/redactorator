@@ -1,6 +1,6 @@
 // The notification area at the bottom-right of the pages, and its rules (docs/designs/auto-mode-polish.md, piece 2).
 import { expect, type Page } from "@playwright/test";
-import { dear, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show } from "./app";
+import { dear, downloadButton, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show } from "./app";
 import { chooseProfile, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
@@ -85,22 +85,21 @@ test("a newer message of the same kind takes the place of the older", async ({ p
   await expect(message(page, stopped)).toHaveCount(1);
 });
 
-test("a preview's Checked line takes the place of its refusal, goes by itself, and leaves Download", async ({ page }) => {
+test("a cleaned file's Checked line takes the place of its refusal, goes by itself, and leaves the cleaned pages showing", async ({ page }) => {
   await refuseApply(page, [{ code: "apply-failed" }]);
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  const preview = page.getByRole("button", { name: "Preview", exact: true });
-
-  await preview.click();
-  await expect(notifications(page).getByRole("alert")).toHaveText("The marks could not be applied. Preview again.");
-  await preview.click();
+  await eyeButton(page).click();
+  await expect(notifications(page).getByRole("alert")).toHaveText("The marks could not be applied. Try again.");
+  await eyeButton(page).click();
 
   await expect(messages(page)).toHaveCount(1);
   await expect(message(page, "Checked: no text is left under the mark")).toContainText("This document isn't approved yet, so this is a preview.");
-  await expect(page.getByRole("button", { name: "Download preview" })).toBeVisible();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(messages(page)).toHaveCount(0, { timeout: 9000 });
-  await expect(page.getByRole("button", { name: "Download preview" })).toBeVisible();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
 });
 
 test("opening another document puts away the messages; the first document's own come back with it", async ({ page }) => {
@@ -132,7 +131,7 @@ test("at most three messages show, newest at the bottom; older ones fold into a 
   await chooseProfile(page, []);
   await runAndStop(page);
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await eyeButton(page).click();
   await expect(message(page, "The marks could not be applied.")).toHaveCount(1);
   await saved(page);
   await failWrites(page);

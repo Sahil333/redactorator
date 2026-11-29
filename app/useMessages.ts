@@ -1,11 +1,11 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { checkedText } from "./CheckedBanner";
 import { errorText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { runLine } from "./RunNotices";
+import { checkedText, type SaveProblem } from "./useCleanedView";
 import type { DroppedNotice, Findings } from "./useFindings";
 
 const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
@@ -17,10 +17,14 @@ const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
   readonly findings: Findings;
-  /** The PDF worker's error while a document's pages show, such as a refused Preview; dismissing it puts away the refusal's highlight too. */
+  /** The PDF worker's error while a document's pages show, such as a refused cleaned file; dismissing it puts away the refusal's highlight too. */
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
-  /** The checked output, while it shows. */
+  /** Whether the open document's cleaned file is being made and checked. */
+  readonly making: boolean;
+  /** The open document's checked cleaned file, while it still matches the marks and the appearance. */
   readonly checked: { readonly output: DocumentHandle; readonly markCount: number; readonly approved: boolean } | undefined;
+  /** Why the last download saved nothing. */
+  readonly saveProblem: SaveProblem | undefined;
   readonly saveFailed: boolean;
   /** Why something outside the project failed, such as saving the settings. */
   readonly problem: string | undefined;
@@ -57,7 +61,7 @@ function errorMessage(error: Sources["error"]): Message | undefined {
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, checked, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
+export function useMessages({ findings, error, making, checked, saveProblem, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
   const openings = useOccurrence(newMarks?.document);
@@ -67,7 +71,9 @@ export function useMessages({ findings, error, checked, saveFailed, problem, ren
     runMessage(findings),
     droppedMessage(findings),
     errorMessage(error),
+    making ? { id: "making", tone: "progress", text: "Making and checking the cleaned file…", ofDocument: false } : undefined,
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.markCount, checked.approved), ofDocument: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
     problem === undefined || problem === "" ? undefined : { id: `problem-${problems}`, tone: "failure", text: problem, ofDocument: false },
     renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },

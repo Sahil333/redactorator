@@ -10,7 +10,7 @@ export interface OutputPart {
 }
 
 /**
- * The latest cleaned file; another document opening, a new apply, Back to editing, or preparing
+ * The latest cleaned file; another document opening, a new apply, or preparing
  * the documents again, which can change the working copy it was written from, drops it.
  */
 export function output(part: OutputPart | undefined, change: SessionChange): OutputPart | undefined {
@@ -19,7 +19,6 @@ export function output(part: OutputPart | undefined, change: SessionChange): Out
       return { tag: change.tag, bytes: change.bytes, shown: change.shown };
     case "opening":
     case "applyStarted":
-    case "outputDiscarded":
     case "updateStarted":
       return undefined;
     default:

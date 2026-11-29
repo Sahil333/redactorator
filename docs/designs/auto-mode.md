@@ -232,8 +232,9 @@ maps each goal to its test is in the Verification Plan.
     finding out of the browser.
 *   **Any change to how the output file is written.**
 *   **Hand marking while a document's findings review is open** (brief S31).
-*   **A warning or a refusal on Preview or Download during a findings
-    review.** The output shows the marks as they are.
+*   **A warning or a refusal on the cleaned pages or Download during a
+    findings review.** The cleaned file shows the marks as they are. (Preview
+    became the top bar's eye in the polish design, piece 6.)
 *   **Keeping a value in some places of a document and removing it in others**
     (brief S36).
 *   **The stage of model findings.** Its state and storage are built with the
@@ -1167,8 +1168,9 @@ findings review, so the app shows the dialog (CUJ 6). Redo puts the marks back
 and keeps the tag. Rejected values are not part of what undo restores
 (decision D13). The step is lost when any undo step is lost (CUJ 6).
 
-**Preview and Download during a run or a findings review** (author, 27 Nov
-2026). Neither is refused and neither shows a warning. The output is made from
+**The cleaned pages and Download during a run or a findings review** (author,
+27 Nov 2026; Preview became the top bar's eye in the polish design, piece 6).
+Neither is refused and neither shows a warning. The output is made from
 the document's marks as they are at that moment. The panel's instruction line,
 "Found values are removed only once you confirm.", was removed by the polish
 design.
@@ -3041,7 +3043,7 @@ area at the bottom-right of the pages:
 | Patterns popover | Title "Patterns"; "Always: {names}"; the groups "Countries" and "Industries"; buttons "Run once with these" and "Save" |
 | Settings | The button "Settings"; the panel "Settings" with the tabs "Appearance" and "Patterns", and "Close settings". Under Patterns: "Every run looks for {names}, whatever you choose." and "Adds: {names}" under each choice |
 | Tools | Icons named "Select text" and "Draw box", the same words as hover text |
-| Notification area | The list "Notifications". "Searching page {a} of {b}" while a run lasts; "Nothing new", "Stopped", "Ended early" and the codes' sentences above; the preview's "Checked: …"; "Your latest changes could not be saved…"; each message's "Dismiss"; "{n} more" and "Show fewer" when more than three show |
+| Notification area | The list "Notifications". "Searching page {a} of {b}" while a run lasts; "Nothing new", "Stopped", "Ended early" and the codes' sentences above; the cleaned file's "Checked: …"; "Your latest changes could not be saved…"; each message's "Dismiss"; "{n} more" and "Show fewer" when more than three show |
 | Dropped notice | "The findings of this document were dropped, because …" (the R2 sentences with "findings" for "found values"), with "Run" and "Dismiss" |
 | New marks | Once, when the document is opened: "{n} new marks from {file}. Check each one, then approve this document." Under the Marks heading, the strip "New marks": "New · {n} marks", then "New · {i} of {n}, page {p}", and the arrows "Previous new mark" and "Next new mark" |
 
@@ -3063,6 +3065,18 @@ words. "Findings" stands for "found values" wherever the user reads it:
 | Row reasons | "Chosen by user" for a type no candidate has |
 | Moved edges | "Edges moved in {a} of {b} places"; "Edges moved" for a value at one place. It replaces "Wider in {a} of {b} places." |
 | Edge handles | Sliders "Start of the finding, place {i} of {n}" and "End of the finding, place {i} of {n}" |
+
+**After the polish, piece 6.** The same design's "Piece 6: the cleaned view,
+Download, and two small fixes" replaced Preview, the bar over the preview with
+"Back to editing" and its Download, and the status "Previewing…":
+
+| Where | Text |
+| --- | --- |
+| Eye | An icon button, a toggle: "Show cleaned pages", and "Show original pages" while pressed, as hover text and accessible name. For screen readers, "Showing the cleaned pages." and "Showing the original pages." once the view switches |
+| Download | An icon button: "Download preview" until the document is approved, "Download cleaned" after, as hover text and accessible name. The files stay `<name>-preview.pdf` and `<name>-redacted.pdf` |
+| Notification area | "Making and checking the cleaned file…" while it is made; "Checked: …" with "This document isn't approved yet, so this is a preview." or "This is the cleaned file."; "The file could not be saved, so it may be empty or missing where you picked. Try again."; "The cleaned file is checked. Press Download again to save it." when Chrome no longer opens its save dialog |
+| `apply-failed` | "The marks could not be applied. Try again." |
+| While the cleaned pages show | "Marks can be changed on the original pages." in the Marks panel, "Findings can be changed on the original pages." in the Findings panel, and "The appearance can be changed on the original pages." in Settings, whose controls are disabled |
 
 #### The tools' build
 

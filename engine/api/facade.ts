@@ -98,8 +98,6 @@ export interface Session {
     apply(): Promise<Result<void>>;
     /** The valid output's bytes, for Download. */
     bytes(): Result<Uint8Array<ArrayBuffer>>;
-    /** Back to editing. */
-    discard(): Result<void>;
   };
   /** Auto mode's run on one document; one run at a time in a project. */
   readonly detection: {

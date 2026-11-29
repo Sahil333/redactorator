@@ -32,6 +32,8 @@ import {
   saved,
   saveFile,
   show,
+  showCleaned,
+  showOriginal,
   standInForSaveDialog,
   toScreen,
   type PointBox,
@@ -172,7 +174,7 @@ test("a value inside a wider mark gets a mark of its own there, so approving tha
     { check: "absent", values: ["1234-5678", "1234.5678", "Her account"] },
     { check: "present", text: "She lives on Monroe Street." },
   ]);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await show(page, "letter-a.pdf");
   await expect(marks(page)).toHaveText([/1234 5678/]);
   await judge(letterA, await applyAndDownload(page), [
@@ -385,7 +387,7 @@ test("the review steps through new marks; a spread marks a download as changed; 
   await show(page, "letter-b.pdf");
   await markText(page, 1, bStatement, "Redacted");
   await applyAndDownload(page);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");
 
   await show(page, "letter-a.pdf");
@@ -419,8 +421,9 @@ test("the review steps through new marks; a spread marks a download as changed; 
 
   await approve(page, undefined);
   await expect(newMarksStrip(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(downloadButton(page)).toHaveText("Download cleaned PDF");
+  await showCleaned(page);
+  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
+  await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
   const output = await saveFile(page, () => downloadButton(page).click());
   expect(output).toMatch(/letter-b-redacted\.pdf$/);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");
@@ -460,7 +463,7 @@ test("a form field's value, made part of the page, is marked, spread and removed
   await approve(page, /hides 1 place in one-word\.pdf/);
   await judge(formPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "structure" }]);
 
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await show(page, "one-word.pdf");
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await judge(oneWordPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "positions", words: ["Jane Roe"] }]);
@@ -470,7 +473,7 @@ test("a document counts as downloaded only once its file is saved: a cancelled o
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await showCleaned(page);
 
   await standInForSaveDialog(page, "cancel");
   await downloadButton(page).click();
@@ -487,7 +490,7 @@ test("a document counts as downloaded only once its file is saved: a cancelled o
   await saved(page);
   await page.reload();
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await showCleaned(page);
   // A double click saves once: a second dialog while the first opens would be refused.
   await saveFile(page, () => downloadButton(page).dblclick());
   expect(await page.evaluate(() => Reflect.get(window, "refusedDialogs") ?? 0)).toBe(0);

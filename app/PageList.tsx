@@ -20,7 +20,7 @@ interface PageListProps {
   readonly review: OpenReview | undefined;
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
-  /** Undefined while the pages take no marks: in the preview, or while the engine is busy. */
+  /** Undefined while the pages take no marks: on the cleaned pages, or while the engine is busy. */
   readonly tool: Tool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
   readonly lastType: MarkType;
@@ -29,7 +29,7 @@ interface PageListProps {
   readonly onPick: (type: MarkTypeOption) => void;
   readonly onCancel: () => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** Where a refused Preview points: boxes on one page. */
+  /** Where a refused cleaned file points: boxes on one page. */
   readonly refused: { readonly page: number; readonly boxes: readonly Box[] } | undefined;
 }
 

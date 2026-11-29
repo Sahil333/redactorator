@@ -13,6 +13,8 @@ interface FindingsPanelProps {
   readonly review: OpenReview;
   /** Every type a mark can have, for a finding's type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
+  /** Why no finding can be changed now, such as while the cleaned pages show: said under the heading, with every control disabled. */
+  readonly locked?: string;
 }
 
 /** One checkbox for every finding: ticked when all are, empty when none is, a dash when some are. A click ticks all, or unticks all when all are ticked. */
@@ -39,7 +41,7 @@ function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonl
  * review opened in, to tick or untick, retype, or select to move its edges on the pages; then
  * accept or close, each after a dialog.
  */
-export function FindingsPanel({ id, width, review, typeOptions }: FindingsPanelProps) {
+export function FindingsPanel({ id, width, review, typeOptions, locked }: FindingsPanelProps) {
   const { findings } = review;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
@@ -52,45 +54,48 @@ export function FindingsPanel({ id, width, review, typeOptions }: FindingsPanelP
 
   return (
     <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
-      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-        <SelectAll ticked={ticked} all={findings.length} onTicked={review.setAllTicked} />
-        <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
-          Findings
-        </h2>
-        <span className="text-xs text-ink-muted">{plural(findings.length, "finding")}</span>
-      </div>
-      <NotSearched run={review} />
-      <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
-        {findings.map((finding) => (
-          <FindingRow
-            key={finding.key}
-            finding={finding}
-            typeOptions={typeOptions}
-            selected={review.selected?.key === finding.key}
-            onTicked={(on) => review.setTicked(finding.key, on)}
-            onSelect={() => review.select(finding.key)}
-            onChoose={(type) => review.choose(finding.key, type)}
-          />
-        ))}
-      </ul>
-      <div className="flex shrink-0 justify-end gap-2 border-t border-rule px-4 py-3">
-        <button
-          type="button"
-          disabled={!review.canClose}
-          onClick={() => setAsking("close")}
-          className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
-        >
-          Close
-        </button>
-        <button
-          type="button"
-          disabled={!review.canConfirm}
-          onClick={() => setAsking("confirm")}
-          className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
-        >
-          Accept
-        </button>
-      </div>
+      <fieldset disabled={locked !== undefined} className="contents">
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+          <SelectAll ticked={ticked} all={findings.length} onTicked={review.setAllTicked} />
+          <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
+            Findings
+          </h2>
+          <span className="text-xs text-ink-muted">{plural(findings.length, "finding")}</span>
+        </div>
+        {locked !== undefined && <p className="px-4 pb-2 text-xs text-ink-muted">{locked}</p>}
+        <NotSearched run={review} />
+        <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
+          {findings.map((finding) => (
+            <FindingRow
+              key={finding.key}
+              finding={finding}
+              typeOptions={typeOptions}
+              selected={review.selected?.key === finding.key}
+              onTicked={(on) => review.setTicked(finding.key, on)}
+              onSelect={() => review.select(finding.key)}
+              onChoose={(type) => review.choose(finding.key, type)}
+            />
+          ))}
+        </ul>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-rule px-4 py-3">
+          <button
+            type="button"
+            disabled={!review.canClose}
+            onClick={() => setAsking("close")}
+            className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            disabled={!review.canConfirm}
+            onClick={() => setAsking("confirm")}
+            className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
+          >
+            Accept
+          </button>
+        </div>
+      </fieldset>
       {asking === "confirm" && (
         <ConfirmFindingsDialog
           ticked={ticked}

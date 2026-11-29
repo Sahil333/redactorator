@@ -66,13 +66,36 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 ### Workspace and review
 
 - `Workspace`, `PanelWidths`, `initialWidths`, `Review` (Workspace.tsx): the open
-  document view (thumbnails, pages, marks panel) and the checked-output preview
-  with its download.
+  document view (thumbnails, pages, marks panel), showing either the original
+  pages with their marks or the checked cleaned pages.
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header with save state,
   status, Auto mode's controls, undo and redo, the two tool icons ("Select
   text", "Draw box", each named on hover and for a screen reader), Add
-  documents, Settings, Approve, Preview, and Export labels. No message shows
-  in it; messages go to the notification area.
+  documents, Settings (whenever a project is open), Export labels, the eye,
+  the download icon and Approve. Every control keeps its place on the
+  original and the cleaned pages; on the cleaned pages the Auto button and the
+  tools are disabled. The eye is a toggle button ("Show cleaned pages", and
+  "Show original pages" while pressed); the download icon is named "Download
+  preview" until the document is approved and "Download cleaned" after. A
+  visually hidden live line says "Showing the cleaned pages." or "Showing the
+  original pages." once the view switches. No message shows in the top bar;
+  messages go to the notification area.
+- `useCleanedView`, `checkedFile`, `checkedText`, `SaveProblem`
+  (useCleanedView.ts): the eye's switch and Download. Turning the eye on calls
+  `session.output.apply()` unless the state still has an `output` for the
+  open document, which the engine keeps only while it matches the marks and
+  the appearance; turning it off keeps that file. A refusal turns the eye
+  off. While the cleaned pages show, nothing changes the marks, the findings
+  or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
+  `canMark` false and the findings panel `locked`, undo and redo are held
+  (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
+  so the settings' Appearance section is read-only. Each says the change can
+  be made on the original pages. Approve stays: an approval leaves the file
+  out of date, and it is made again while the cleaned pages keep showing. Download takes `session.output.bytes()`, making the
+  file first while there is none, and again while a change made during the
+  apply left it out of date; it saves `<base>-preview.pdf` or
+  `<base>-redacted.pdf`. `checkedText` is the "Checked…" line for the
+  notification area.
 - `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
   run reads Stop at the same size, with a line along its bottom edge that grows
   with the pages searched, and the chip that names the patterns ("US, UK +3",
@@ -99,9 +122,10 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   failure's text is an alert.
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
   the run in progress, the open document's run line or refusal, its dropped
-  findings with Run, the PDF worker's error (a refused Preview), the checked
-  output's line, a failed save, a problem outside the project, and the open
-  document's new marks. A new occurrence comes with a new id.
+  findings with Run, the PDF worker's error (a refused cleaned file), "Making
+  and checking the cleaned file…" while an apply runs, the checked file's
+  line, a download that saved nothing, a failed save, a problem outside the
+  project, and the open document's new marks. A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
   from the state for the open document and the project's run in progress, and
   wraps `detection.run` and `detection.stop`, and for the open findings review
@@ -143,9 +167,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   the document's open findings review stay unmarked, and under "Removed from
   this file" the plan's `removed` kinds, one line each in the design's
   Appendix A.3 words and order. It confirms or cancels the plan.
-- `CheckedBanner`, `checkedText`, `NewMarksStrip`, `newMarksText`,
-  `LabelExport`: the bar over the checked output with Back to editing and
-  Download, and its line for the notification area; the strip under the Marks
+- `NewMarksStrip`, `newMarksText`, `LabelExport`: the strip under the Marks
   panel's heading that steps through new marks brought in by another
   document's approval ("New · 1 of 3, page 1"), and their sentence for the
   notification area; and the ground-truth label form.
@@ -168,7 +190,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `showSaveFilePicker` and `writeWhole`.
 - `errorText` (errors.ts): the sentence the user sees for an `EngineError`.
 - Engine hooks: `useEngineState`, `useEngineError`, `useProblem`,
-  `engineStatus`, `useDocumentInEngine`, `useUndoKeys`, `useHandOffFocus`.
+  `engineStatus`, `useDocumentInEngine`, `useUndoKeys`.
 
 ### Viewer and marking
 
@@ -229,13 +251,16 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   Enter confirms. Cancel or Escape calls `session.approval.cancel(planId)`.
 - `ApproveDialog.tsx:Removed` shows kinds only, from fixed sentences: never a
   value or a count.
-- `Workspace.tsx:Workspace`: the download takes `session.output.bytes()`. If
-  the bytes are not ok, it throws "The output is out of date" and saves
-  nothing. An approved output is saved as `<base>-redacted.pdf`, an unapproved
-  one as `<base>-preview.pdf`. `onDownloaded` runs only when `savePdf` returns
-  true.
-- `Workspace.tsx:Workspace`: marking is allowed only when no output is shown
-  and the engine is ready. Marks are not drawn over the output.
+- `useCleanedView.ts:download`: the file saved is always the bytes
+  `session.output.bytes()` gives at that moment, which the engine gives only
+  for a file that matches the marks and the appearance as they are; while it
+  refuses, the marks as they are are applied again, and a refusal of the
+  apply saves nothing. `documents.markDownloaded` runs only when `savePdf`
+  returns true. Chrome opens its save dialog only soon after a click: when it
+  refuses (`SecurityError`), nothing is saved and the notification area asks
+  for a second press, which saves the file already checked.
+- `Workspace.tsx:Workspace`: marking is allowed only while the original pages
+  show and the engine is ready. Marks are not drawn over the cleaned pages.
 - While a document's findings review is open, hand marking is off: the gate
   refuses `marks.add` there, so its pages take no marks, and the top bar's
   tools are disabled (`Editing.markingOff`); the selected found value's edge
@@ -254,23 +279,26 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   to go moves to the marks panel's heading, so a screen reader names the
   panel now there; opening a document moves no focus
   (`Workspace.tsx:useFocusAfterFindings`).
-- `CheckedBanner.tsx`: Download is disabled while a save runs, so only one save
-  runs at a time.
+- Focus: the eye and the download icon are never disabled while their own work
+  runs, so they keep focus; they are `aria-disabled` then, and a press is
+  ignored (Download's also waits, so only one save runs at a time). Focus
+  stays on the eye when it is pressed; Download is the next control.
 - `TopBar.tsx:EditingActions`: Approve and Export labels are disabled while
-  busy. Preview is too, and works with no marks: the document then downloads
-  as its working copy.
-- A refused Preview says why in the sentence `errors.ts` gives its code, with
+  busy. The eye, while off, and Download are too, and both work with no
+  marks: the document then downloads as its working copy.
+- A refused cleaned file says why in the sentence `errors.ts` gives its code, with
   pages counted from 1 (`useEngineError.failed` keeps a writer refusal, which
   has no message). Its boxes, such as the unmarked letters a mark would also
   remove, are highlighted on its page (`Workspace.tsx:refusedBoxes`, through
   `PageList` to `PageView`) until the refusal's Dismiss in the notification
-  area, or the next Preview. A lost mark's row in `MarksPanel` says
+  area, or the next apply. A lost mark's row in `MarksPanel` says
   "Mark again"; marking its letters again replaces it.
   While a project's documents are prepared again for this build, the status
   line says "Updating documents…" (`ProjectView.tsx:statusText`).
   `ProjectView.tsx:useEditing` defines busy as: a mark waits for its type, or
   the engine cannot apply. Approve is also disabled while the engine cannot
-  approve, as during the document's run of Auto mode; Preview is not.
+  approve, as during the document's run of Auto mode; the eye and Download
+  are not.
 
 ### Projects folder
 
@@ -297,7 +325,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - A box becomes a mark only if both sides are at least `MIN_BOX_POINTS`
   (`usePointerMarking.ts:onPointerUp`). Keyboard resizing never goes below that
   size (`keyboardMarking.ts:boxStep`).
-- When `tool` is undefined (a preview, or the engine is busy), a page takes no
+- When `tool` is undefined (the cleaned pages, or the engine is busy), a page takes no
   marks (`PageView.tsx`, `useKeyboardMarking.ts:onKeyDown`).
 - `selection.ts:selectionTarget` returns undefined when a page's text is
   missing. `useTextSelection.ts:markWhenReady` waits for the text before it
@@ -321,7 +349,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
   `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`, `documents.markDownloaded`,
-  `output.apply` and `discard`, `approval.plan`, `confirm` and `cancel`,
+  `output.apply` and `bytes`, `approval.plan`, `confirm` and `cancel`,
   `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,

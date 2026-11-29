@@ -3,7 +3,7 @@ import type { EngineError } from "../engine/api/errors";
 import type { EngineState } from "../engine/api/state";
 import { writerErrorCodes } from "../engine/model/errors";
 
-// Why a Preview was refused, which the app words itself.
+// Why a cleaned file was refused, which the app words itself.
 const refusals = new Set<string>(writerErrorCodes);
 
 /**
