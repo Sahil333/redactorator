@@ -33,14 +33,14 @@ test("a text mark inside a wider one of another type: both are removed, and with
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, roe, "Other");
+  await markText(page, 1, roe, "Redacted");
   await expect(marks(page)).toHaveCount(2);
   await cleanedWithoutLabels(page);
   await printTypes(page);
 
   const output = await applyAndDownload(page);
 
-  await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe", "[PERSON]", "[OTHER]"] }, ...neighboursKept]);
+  await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe", "[PERSON]", "[REDACTED]"] }, ...neighboursKept]);
 });
 
 test("a text mark inside a wider one of the same type: with labels on neither box prints a type", async ({ page }) => {
@@ -59,28 +59,28 @@ test("a text mark inside a wider one of the same type: with labels on neither bo
 test("two text marks that share some letters: both are removed, and with labels on neither box prints a type", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  await markText(page, 1, dearJane, "Other");
+  await markText(page, 1, dearJane, "Redacted");
   await markText(page, 1, janeRoe, "Person");
   await expect(marks(page)).toHaveCount(2);
   await printTypes(page);
 
   const output = await applyAndDownload(page);
 
-  await judge(oneWordPdf, output, [{ check: "absent", values: ["Dear", "Jane Roe", "[PERSON]", "[OTHER]"] }, { check: "structure" }]);
+  await judge(oneWordPdf, output, [{ check: "absent", values: ["Dear", "Jane Roe", "[PERSON]", "[REDACTED]"] }, { check: "structure" }]);
 });
 
 test("a short mark at the end of a wide one: the wide box prints its type in its middle, the short one prints none", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, dearToWriting, "Person");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await expect(marks(page)).toHaveCount(2);
   await printTypes(page);
 
   const output = await applyAndDownload(page);
 
   await judge(oneWordPdf, output, [
-    { check: "absent", values: ["Dear", "Jane Roe", "thank", "[OTHER]"] },
+    { check: "absent", values: ["Dear", "Jane Roe", "thank", "[REDACTED]"] },
     { check: "present", text: "[PERSON]" },
     { check: "structure" },
   ]);
@@ -90,7 +90,7 @@ test("two text marks that only touch are cleaned with labels on, each box printi
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, ja, "Person");
-  await markText(page, 1, ne, "Other");
+  await markText(page, 1, ne, "Redacted");
   await expect(marks(page)).toHaveCount(2);
   await printTypes(page);
 
@@ -99,7 +99,7 @@ test("two text marks that only touch are cleaned with labels on, each box printi
   await judge(oneWordPdf, output, [
     { check: "absent", values: ["Jane"] },
     { check: "present", text: "[PERSON]" },
-    { check: "present", text: "[OTHER]" },
+    { check: "present", text: "[REDACTED]" },
     { check: "present", text: "Roe" },
   ]);
 });
@@ -109,14 +109,14 @@ test("marks on two closely set lines, whose boxes overlap along an edge, each pr
   await openPdf(page, crossPagePdf);
   // "Left" on the first two lines of page 2's left column: the lines are 15 points apart and
   // their boxes 16.5 high (tests/oracle/README.md).
-  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Other");
+  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Redacted");
   await markText(page, 2, [72.0, 154.1, 92.0, 170.6], "Person");
   await printTypes(page);
 
   const output = await applyAndDownload(page);
 
   await judge(crossPagePdf, output, [
-    { check: "present", text: "[OTHER]" },
+    { check: "present", text: "[REDACTED]" },
     { check: "present", text: "[PERSON]" },
     { check: "structure" },
   ]);
@@ -126,12 +126,12 @@ test("a drawn box across a text mark: both are cleaned, and with labels on neith
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await drawBox(page, 1, stripAcross, "Other");
+  await drawBox(page, 1, stripAcross, "Redacted");
   await expect(marks(page)).toHaveCount(2);
   await cleanedWithoutLabels(page);
   await printTypes(page);
 
   const output = await applyAndDownload(page);
 
-  await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe", "[PERSON]", "[OTHER]"] }, ...neighboursKept]);
+  await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe", "[PERSON]", "[REDACTED]"] }, ...neighboursKept]);
 });

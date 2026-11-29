@@ -37,7 +37,7 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await undoButton(page).click();
   await expect(redoButton(page)).toBeEnabled();
 
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
 
   await expect(redoButton(page)).toBeDisabled();
   await expect(marks(page)).toHaveText([/Dear/]);
@@ -47,7 +47,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await undoButton(page).click();
   await applyAndDownload(page);
   await page.getByRole("button", { name: "Back to editing" }).click();
@@ -93,9 +93,9 @@ test("approval ends undo only in the documents it changed", async ({ page }) => 
   await openApp(page);
   await openPdf(page, letterA, letterB, twoPagePdf);
   await show(page, "letter-b.pdf");
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   await show(page, "two-pages.pdf");
-  await drawBox(page, 1, [72, 300, 200, 340], "Other");
+  await drawBox(page, 1, [72, 300, 200, 340], "Redacted");
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
 

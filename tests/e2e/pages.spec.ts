@@ -22,7 +22,7 @@ test("a drag down to a page's footer leaves out the running header drawn after t
   await openPdf(page, crossPagePdf);
 
   // From the "T" of "The agreement…" down to the "P" of the footer "Page 1 of 3".
-  await markText(page, 1, [72, 99.1, 74, 754.7], "Other");
+  await markText(page, 1, [72, 99.1, 74, 754.7], "Redacted");
 
   const marks = page.getByRole("complementary", { name: "Marks" });
   await expect(marks).toContainText("The agreement was signed by Jane");
@@ -59,7 +59,7 @@ test("a drag that starts inside a page's footer keeps the footer, and still leav
 
   // From the "P" of "Page 1 of 3" to the comma of "Roe," on page 2.
   await dragAcrossPages(page, [1, 73, 748], [2, 96, 87]);
-  await pickType(page, "Other");
+  await pickType(page, "Redacted");
 
   const marks = page.getByRole("complementary", { name: "Marks" });
   await expect(marks).toContainText("Page 1 of 3 Roe,");
@@ -77,8 +77,8 @@ test("a drag released over a page whose text is still coming is marked once the 
   await dragAcrossPages(page, [1, 237, 107], [3, 110, 87]);
 
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toBeVisible({ timeout: 15_000 });
-  await pickType(page, "Other");
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Other · pages 1–3");
+  await pickType(page, "Redacted");
+  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Redacted · pages 1–3");
 });
 
 test("switching to Draw box drops a text selection", async ({ page }) => {

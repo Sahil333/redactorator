@@ -18,8 +18,8 @@ test("changes made while a save is under way are saved together in one more writ
   const release = await holdWrites(page, "project.json");
   const writes = await countWrites(page, "project.json");
 
-  await drawBox(page, 1, [72, 200, 200, 220], "Other");
-  for (let i = 1; i < 10; i++) await drawBox(page, 1, [72, 200 + 40 * i, 200, 220 + 40 * i], "Other");
+  await drawBox(page, 1, [72, 200, 200, 220], "Redacted");
+  for (let i = 1; i < 10; i++) await drawBox(page, 1, [72, 200 + 40 * i, 200, 220 + 40 * i], "Redacted");
   await release();
 
   await saved(page);
@@ -33,7 +33,7 @@ test("after a save fails, the next change saves both", async ({ page }) => {
 
   await markText(page, 1, janeRoe, "Person");
   await expect(page.getByRole("banner").getByText("Not saved")).toBeVisible();
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
 
   await saved(page);
   expect(await storedProject(page)).toHaveProperty(markCount, 2);
@@ -43,7 +43,7 @@ test("after the PDF engine stops, a mark removed from the open document is still
   await stopWorkerAfter(page);
   await openOneWord(page);
   await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await addDocuments(page, twoPagePdf);
   await expect(page.getByRole("region", { name: "1 file not added" })).toBeVisible();
 
