@@ -57,33 +57,38 @@ export interface Candidate {
   readonly reasons: readonly Evidence[];
 }
 
-/** One value in one document, with all its places: what the user ticks or unticks. Made by the resolver, never stored. */
+/** One value in one document, with all its places: one row of a findings review. Made by the resolver, never stored. */
 export interface Finding {
+  /** The key of the value as found. */
   readonly key: string;
-  /** As the first place's span reads. */
+  /** The value as found at its first place: the row's title, which no change of the user's alters. */
   readonly text: string;
   readonly places: readonly FindingPlace[];
-  /**
-   * What confirming marks at each place, in the order of `places`: the span the user moved the
-   * edges to where that span is found there, else the place as found.
-   */
+  /** What confirming marks at each place, in the order of `places`: the place as found with the row's moves applied there. */
   readonly spans: readonly FindingPlace[];
-  /** The keys of the findings that became one with this one, as the user's changes made their values equal. */
-  readonly joined: readonly string[];
+  /** The default first. */
   readonly candidates: readonly Candidate[];
-  /** The index of the chosen candidate. */
-  readonly chosen: number;
-  /** The normalised text of the span the user moved the edges to. */
-  readonly edge?: string;
-  /** The chosen candidate's. */
-  readonly level: EvidenceLevel;
+  /** What its marks are typed as: the default candidate's identifier, or the type the user picked, which need not be a candidate. */
+  readonly type: MarkType;
+  /** The evidence for `type`; empty when it is no candidate. */
   readonly reasons: readonly Evidence[];
   readonly ticked: boolean;
 }
 
+export const edges = ["start", "end"] as const;
+export type Edge = (typeof edges)[number];
+
+/**
+ * One change of one edge at one place, as `normalise` reads the text it moved over. It applies
+ * at every place where that text lies just beyond the edge (adds) or just inside it (removes)
+ * (docs/designs/auto-mode-polish.md, "Piece 1: the model of an edge move").
+ */
+export type EdgeMove = { readonly edge: Edge; readonly adds: string } | { readonly edge: Edge; readonly removes: string };
+
 /** What the user changed in an open findings review, by finding key. */
 export interface FindingChange {
   readonly ticked?: boolean;
-  readonly candidate?: MarkType;
-  readonly edge?: string;
+  readonly type?: MarkType;
+  /** In the order they were made. */
+  readonly moves?: readonly EdgeMove[];
 }

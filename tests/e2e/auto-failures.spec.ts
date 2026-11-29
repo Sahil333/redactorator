@@ -102,7 +102,9 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
   const panel = findingsPanel(page);
   await expect(findingRows(page)).toHaveCount(1);
   expect(await texts(page)).toEqual(cards.slice(0, 1));
-  await expect(panel).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
+  // A red warning box, for as long as the review is open.
+  const box = panel.getByText("The run ended early because of an error. Pages 3 to 12 were not searched.");
+  await expect(box).toHaveCSS("background-color", "rgb(246, 225, 221)");
   await expect(panel).not.toContainText("Stopped.");
   await expect(notifications(page)).not.toContainText("Auto mode stopped because of an error.");
   await expect(approveButton(page)).toBeEnabled();
@@ -135,8 +137,13 @@ test("a worker that answers 11 pages and then nothing counts on page 12 until St
   const panel = findingsPanel(page);
   await expect(findingRows(page)).toHaveCount(2);
   expect(await texts(page)).toEqual(cards.slice(0, 2));
-  await expect(panel).toContainText("Stopped. Pages 12 to 12 were not searched.");
+  // A yellow warning box, for as long as the review is open.
+  const box = panel.getByText("Stopped. Pages 12 to 12 were not searched.");
+  await expect(box).toHaveCSS("background-color", "rgb(246, 235, 196)");
+  await expect(box).toHaveCSS("color", "rgb(122, 90, 10)");
   await expect(panel).not.toContainText("ended early");
+  await findingRows(page).first().getByRole("checkbox").uncheck();
+  await expect(box).toBeVisible();
   await expect(shown).not.toContainText("Searching page");
   await expect(approveButton(page)).toBeEnabled();
 });

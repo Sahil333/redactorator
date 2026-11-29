@@ -55,8 +55,8 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       const extra = rows.filter(({ text }) => !planted.has(keyOf(text ?? "")));
       for (const { row } of extra) await press(row.getByRole("checkbox"));
 
-      await press(findingsPanel(page).getByRole("button", { name: /^(Mark|Keep all) / }));
-      await press(page.getByRole("dialog").getByRole("button", { name: "Confirm" }));
+      await press(findingsPanel(page).getByRole("button", { name: /^Accept$/ }));
+      await press(page.getByRole("dialog").getByRole("button", { name: "Accept" }));
       await expect(findingsPanel(page)).toHaveCount(0);
       await approveDocument(page, press);
 

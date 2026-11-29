@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { MarkTypeOption } from "../engine/model/markTypes";
 import { CloseFindingsDialog } from "./CloseFindingsDialog";
-import { ConfirmFindingsDialog, confirmLabel } from "./ConfirmFindingsDialog";
+import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import { FindingRow } from "./FindingRow";
 import { plural } from "./marks";
 import { NotSearched } from "./RunNotices";
@@ -10,14 +11,35 @@ interface FindingsPanelProps {
   readonly id: string;
   readonly width: number;
   readonly review: OpenReview;
+  /** Every type a mark can have, for a finding's type picker. */
+  readonly typeOptions: readonly MarkTypeOption[];
+}
+
+/** One checkbox for every finding: ticked when all are, empty when none is, a dash when some are. A click ticks all, or unticks all when all are ticked. */
+function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonly all: number; readonly onTicked: (ticked: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const some = ticked > 0 && ticked < all;
+  useEffect(() => {
+    if (ref.current !== null) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label="All findings"
+      checked={ticked === all}
+      onChange={() => onTicked(ticked !== all)}
+      className="size-4 shrink-0 accent-accent"
+    />
+  );
 }
 
 /**
- * A document's open findings review, in the marks panel's place: every found value, strongest
- * evidence first, to tick or untick, pick another identifier for, or select to move its edges on
- * the pages; then confirm or close, each after a dialog.
+ * A document's open findings review, in the marks panel's place: every finding, in the order the
+ * review opened in, to tick or untick, retype, or select to move its edges on the pages; then
+ * accept or close, each after a dialog.
  */
-export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
+export function FindingsPanel({ id, width, review, typeOptions }: FindingsPanelProps) {
   const { findings } = review;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
@@ -29,33 +51,34 @@ export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
   }, []);
 
   return (
-    <aside id={id} aria-label="Found values" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
-      <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
-        <h2 ref={headingRef} tabIndex={-1} className="font-display font-semibold text-lg">
-          Found values
+    <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
+      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+        <SelectAll ticked={ticked} all={findings.length} onTicked={review.setAllTicked} />
+        <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
+          Findings
         </h2>
-        <span className="text-xs text-ink-muted">{plural(findings.length, "value")}</span>
+        <span className="text-xs text-ink-muted">{plural(findings.length, "finding")}</span>
       </div>
-      <p className="mx-4 mb-2 text-ink-muted">Found values are removed only once you confirm.</p>
       <NotSearched run={review} />
       <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
         {findings.map((finding) => (
           <FindingRow
             key={finding.key}
             finding={finding}
+            typeOptions={typeOptions}
             selected={review.selected?.key === finding.key}
             onTicked={(on) => review.setTicked(finding.key, on)}
             onSelect={() => review.select(finding.key)}
-            onChoose={(candidate) => review.choose(finding.key, candidate)}
+            onChoose={(type) => review.choose(finding.key, type)}
           />
         ))}
       </ul>
-      <div className="flex flex-wrap justify-end gap-2 border-t border-rule px-4 py-3">
+      <div className="flex shrink-0 justify-end gap-2 border-t border-rule px-4 py-3">
         <button
           type="button"
           disabled={!review.canClose}
           onClick={() => setAsking("close")}
-          className="rounded-md border border-rule px-3 py-1.5 enabled:hover:bg-paper-sunk disabled:opacity-40"
+          className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
         >
           Close
         </button>
@@ -63,9 +86,9 @@ export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
           type="button"
           disabled={!review.canConfirm}
           onClick={() => setAsking("confirm")}
-          className="rounded-md bg-ink px-3.5 py-1.5 text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
+          className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
         >
-          {confirmLabel(ticked, findings.length)}
+          Accept
         </button>
       </div>
       {asking === "confirm" && (
@@ -81,7 +104,7 @@ export function FindingsPanel({ id, width, review }: FindingsPanelProps) {
       )}
       {asking === "close" && (
         <CloseFindingsDialog
-          values={findings.length}
+          findings={findings.length}
           onClose={() => {
             setAsking(undefined);
             review.close();

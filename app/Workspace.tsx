@@ -202,7 +202,7 @@ function useFocusAfterFindings(open: boolean) {
 /** The marks panel at the right, or the findings panel in its place while a findings review is open, and the splitter that resizes it. */
 function SidePanel({ marks, review, findings, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
   useFocusAfterFindings(findings !== undefined);
-  const label = findings === undefined ? "Resize the marks panel" : "Resize the found values panel";
+  const label = findings === undefined ? "Resize the marks panel" : "Resize the findings panel";
   return (
     <>
       <Splitter label={label} panel={MARKS_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
@@ -233,7 +233,7 @@ function SidePanel({ marks, review, findings, widths, onWidths, canMark, images,
           />
         </MarksPanel>
       ) : (
-        <FindingsPanel id={MARKS_PANEL_ID} width={widths.marks} review={findings} />
+        <FindingsPanel id={MARKS_PANEL_ID} width={widths.marks} review={findings} typeOptions={marks.typeOptions} />
       )}
     </>
   );

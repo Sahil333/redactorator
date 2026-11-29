@@ -4,9 +4,10 @@ import type { RunRecord } from "../../../model/detection";
 import type { PageText } from "../../../model/document";
 import { findingMarks } from "../../../model/findingMarks";
 import type { DroppedReason, Finding, FindingChange, Hit } from "../../../model/findings";
+import { isMarkType, type MarkType } from "../../../model/markTypes";
 import { markedAgain } from "../../../model/marks";
 import type { DocumentId } from "../../../model/project";
-import { movedEdge, pagesHolding } from "../../../model/edges";
+import { edgePage, movesAt, pagesHolding } from "../../../model/edges";
 import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { readsAt } from "../../../model/textAnchor";
@@ -31,6 +32,8 @@ interface FindingsHost {
   file(path: string, content: string | undefined): void;
   /** Saves now; resolves once every change so far is written: true if they all landed. */
   flush(): Promise<boolean>;
+  /** A type the user typed joins the settings. */
+  rememberType(type: MarkType): void;
 }
 
 /** The findings review's part that the Session's other effects call: runs that start and end, stored reviews, and records that changed a document's marks. */
@@ -95,10 +98,9 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
  * A document's findings review, behind the gate: ticking its findings, confirming it into marks and
  * rejected values, closing it, and dismissing a stored notice. It keeps the review in the reader
  * folder: the hits once, the state on each change, and the run record of every run; and deletes
- * them in the orders of section 5. A change to a finding applies to every finding that became one
- * with it, so the row the user sees changes whole.
+ * them in the orders of section 5.
  */
-export function findingsOf({ source, allowed, view, dispatch, change, file, flush }: FindingsHost): Session["findings"] & FindingsReview {
+export function findingsOf({ source, allowed, view, dispatch, change, file, flush, rememberType }: FindingsHost): Session["findings"] & FindingsReview {
   let underWay: Promise<unknown> = Promise.resolve();
   const filesOf = (document: DocumentId) => findingsFiles(recordsIn(source.folder, READER_TAG), document);
 
@@ -124,22 +126,22 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   }
 
   /**
-   * Applies the user's change to the finding `key` of `document`'s open findings review, and to
-   * those that became one with it, then resolves and stores the review again. `changeOf` gives the
-   * change, or undefined when the command's input fits no finding.
+   * Applies the user's change to the findings `keys` of `document`'s open findings review, then
+   * resolves and stores the review again. `changeOf` gives the change for the first, or undefined
+   * when the command's input fits no finding.
    */
   function changing(
     document: DocumentId,
-    key: string,
+    keys: readonly string[],
     changeOf: (at: { readonly finding: Finding; readonly open: NonNullable<ReturnType<SessionView["parts"]["findings"]["get"]>> }) => FindingChange | undefined,
   ): Result<void> {
     const at = allowed("findings", document);
     if (!at.ok) return at;
     const open = at.value.parts.findings.get(document);
-    const finding = open?.findings.find((each) => each.key === key);
+    const finding = open?.findings.find((each) => each.key === keys[0]);
     const change = open && finding && changeOf({ finding, open });
-    if (finding === undefined || change === undefined) return unknownFinding;
-    dispatch({ type: "findingChanged", document, keys: [finding.key, ...finding.joined], change });
+    if (finding === undefined || change === undefined || !keys.every((key) => open?.findings.some((each) => each.key === key))) return unknownFinding;
+    dispatch({ type: "findingChanged", document, keys, change });
     resolveAgain(document);
     storeState(document);
     return done;
@@ -189,8 +191,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const lostIds = new Set(now.parts.documents.get(document)?.lost);
     const lost = latest.marks.filter(({ id }) => lostIds.has(id));
     const replaces = [...new Set(marks.flatMap(({ target }) => markedAgain(lost, target)))];
-    // An unticked finding rejects every value that became one with it.
-    const rejected = open.findings.flatMap(({ key, joined, ticked }) => (ticked ? [] : [key, ...joined]));
+    const rejected = open.findings.flatMap(({ key, ticked }) => (ticked ? [] : [key]));
     const values = open.findings.filter(({ ticked }) => ticked).length;
     change({ type: "findingsApplied", document, values, marks, replaces, rejected });
     // Until the project holds the marks and rejected values, the stored review is what keeps them.
@@ -201,19 +202,24 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   return {
     setTicked(document, key, ticked) {
-      return changing(document, key, () => ({ ticked }));
+      return changing(document, [key], () => ({ ticked }));
     },
-    choose(document, key, candidate) {
-      return changing(document, key, ({ finding }) => {
-        const identifier = finding.candidates[candidate]?.identifier;
-        return identifier === undefined ? undefined : { candidate: identifier };
-      });
+    setAllTicked(document, ticked) {
+      const keys = view()?.parts.findings.get(document)?.findings.map(({ key }) => key) ?? [];
+      return changing(document, keys, () => ({ ticked }));
     },
-    setEdges(document, key, page, start, end) {
-      return changing(document, key, ({ finding, open }) => {
-        const chars = open.pages.get(page);
-        const edge = chars && movedEdge(chars, finding.places, page, start, end);
-        return edge === undefined ? undefined : { edge };
+    choose(document, key, type) {
+      const result = changing(document, [key], () => (isMarkType(type) ? { type } : undefined));
+      if (result.ok) rememberType(type);
+      return result;
+    },
+    setEdges(document, key, place, start, end) {
+      return changing(document, [key], ({ finding, open }) => {
+        const found = finding.places[place];
+        const span = finding.spans[place];
+        const chars = found && open.pages.get(found.page);
+        const moves = chars && span && movesAt(edgePage(chars), found, span, start, end);
+        return moves === undefined ? undefined : { moves: [...(open.changes.get(key)?.moves ?? []), ...moves] };
       });
     },
     confirm(document) {

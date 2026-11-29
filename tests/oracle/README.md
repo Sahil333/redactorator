@@ -175,6 +175,7 @@ rotation and crop applied):
 | `auto-shapes.pdf` | 612 × 792, two pages | Page 1: two card numbers that touch, `4222222222222220/4555555555555550`; and `4333 3333` ending one line and `3333 3339` starting the next, which no rule finds, since a line end is no separator. Page 2: 300 different card numbers, `4000 0000 0000 0010` on, six to a 7 pt line, with ", " between them |
 | `auto-pages.pdf` | 612 × 792, twelve pages | "Statement page N" on each page, and a different card number on pages 1, 5 and 12: `4666 6666 6666 6669`, `4777 7777 7777 7778` and `4888 8888 8888 8887` |
 | `auto-edges.pdf` | 612 × 792 | Six lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held", "Member 4471-2290-5531 since 2019", "Member card 4471 2290 5531 renewed" and "Card 4471.2290 issued", for moving the edges of a found value |
+| `auto-moves.pdf` | 612 × 792 | Five lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290" and "Member No: 44718290", for moving the edges of one place of a found value |
 
 ## Leak vectors
 

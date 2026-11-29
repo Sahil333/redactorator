@@ -105,28 +105,30 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
   from the state for the open document and the project's run in progress, and
   wraps `detection.run` and `detection.stop`, and for the open findings review
-  `findings.setTicked`, `choose`, `setEdges`, `confirm` and `close`, and the
+  `findings.setTicked`, `setAllTicked`, `choose`, `setEdges`, `confirm` and `close`, and the
   selected finding whose edge handles the pages show, and for a dropped findings
   review's notice `findings.dismissNotice` (`DroppedNotice`). It keeps the
   sentence for a refused Run, Confirm or Close, and whether the popover must
   ask for a profile first.
 - `FindingsPanel` (FindingsPanel.tsx): the open findings review, in the marks
-  panel's place: "Found values", the instruction line, the line about pages
-  not searched, the rows, Close and the confirm button, whose label states the
-  result ("Mark 3 values for removal", or with nothing ticked "Keep all 3
-  values in the file"). Each opens its dialog first; the state's
+  panel's place: a checkbox that ticks or unticks every finding, "Findings"
+  and their count, a warning box for pages a run did not search (yellow when
+  stopped, red when an error ended it), the rows, Close and Accept, which
+  never change their words or size. Each opens its dialog first; the state's
   `can.confirm` and `can.close` enable them.
-- `FindingRow` (FindingRow.tsx): one found value: its tick, its exact text as
-  its first place's span reads, a link that selects it and shows its edge
-  handles, its identifier's name or, with more than one candidate, a picker
-  (those as strong as the default, then "Other possible types ({n})"), its
-  places, why it was found, and "Wider in {a} of {b} places." The row's
+- `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
+  a link that selects it and shows its edge handles, its type: with more than
+  one candidate a picker (the candidates, nearest label first, then
+  "Another type…"), else the type and a pencil, each opening the full
+  `TypePicker`. Then its places, why it was found ("Chosen by user" for a type
+  no candidate has), and "Edges moved in {a} of {b} places", or "Edges moved"
+  for a value at one place. The row's
   `data-text`, `data-identifier` and `data-places` give tests the value, its
   identifier id and its number of places.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
   asks one question, with Cancel first. `ConfirmFindingsDialog`,
   `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
-  is confirmed, closed, or its marks undone, in the design's wording.
+  is accepted, closed, or its marks undone, in the design's wording.
   `ProjectView` opens the undo dialog in place of undoing when the state's
   `nextUndo` is a findings review, from the Undo button and from the keys.
 - `runLine`, `NotSearched` (RunNotices.tsx): the lines about a run from the
@@ -173,9 +175,10 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `PageList`, `PAGE_LIST_PADDING`, `PageView`, `PageLink`, `Thumbnails`,
   `thumbnailsWidth`: the page list, one page frame with its canvas and mark
   layer, links to a page or mark, and the thumbnail strip.
-- `EdgeHandles`: the selected found value's start and end handles at each of
+- `EdgeHandles`: the selected finding's start and end handles at each of
   its places on a page, sliders that the arrow keys move a letter at a time
-  and the pointer drags, with the span it marks outlined.
+  and the pointer drags, with the span it marks outlined. The edge with
+  keyboard focus is a thicker bar, with no box around it.
 - `Splitter`, `PanelWidth`: resize a side panel by drag or arrow keys.
 - `TypePicker`, `PICKER_WIDTH`: the combobox that picks a mark type or adds a
   custom one.

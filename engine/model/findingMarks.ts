@@ -6,21 +6,18 @@ import { nextId, type Mark } from "./marks";
 import { textTarget, type Texts } from "./selection";
 
 /**
- * One mark for each place of each ticked finding, over the finding's span there (the edited one
- * where it was found, else the value as found), typed with its
- * chosen identifier, with ids after `marks`; undefined when one of them can't be built from `texts`.
+ * One mark for each place of each ticked finding, over the finding's span there, typed with the
+ * finding's type, with ids after `marks`; undefined when one of them can't be built from `texts`.
  */
 export function findingMarks(texts: Texts, findings: readonly Finding[], marks: readonly Mark[]): Mark[] | undefined {
   let id = nextId(marks);
   const made: Mark[] = [];
   for (const finding of findings) {
     if (!finding.ticked) continue;
-    const type = finding.candidates[finding.chosen]?.identifier;
-    if (type === undefined) return undefined;
     for (const span of finding.spans) {
       const target = textTarget(texts, [span]);
       if (typeof target === "string") return undefined;
-      made.push({ id: id++, type, linkId: "", target, isNew: false });
+      made.push({ id: id++, type: finding.type, linkId: "", target, isNew: false });
     }
   }
   return made;

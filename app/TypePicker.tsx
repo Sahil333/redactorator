@@ -4,6 +4,8 @@ import { identifierPacks } from "../engine/model/identifiers";
 import { customMarkType, generalTypeIds, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 
 interface TypePickerProps {
+  /** The name of its text field; "Type for this mark" unless given. */
+  readonly label?: string;
   readonly options: readonly MarkTypeOption[];
   readonly initial: MarkType;
   readonly onPick: (option: MarkTypeOption) => void;
@@ -66,7 +68,7 @@ function listFor(options: readonly MarkTypeOption[], query: string): Listed {
  * gets a row that adds it; Enter alone still picks the highlighted type when any type matches.
  * Escape, a click outside or a Tab out of it cancels.
  */
-export function TypePicker({ options, initial, onPick, onCancel, onAdjust }: TypePickerProps) {
+export function TypePicker({ label = "Type for this mark", options, initial, onPick, onCancel, onAdjust }: TypePickerProps) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const { ungrouped, groups, added, choices } = listFor(options, query);
@@ -132,7 +134,7 @@ export function TypePicker({ options, initial, onPick, onCancel, onAdjust }: Typ
       <input
         autoFocus
         role="combobox"
-        aria-label="Type for this mark"
+        aria-label={label}
         aria-expanded="true"
         aria-controls={listId}
         aria-activedescendant={choices.length > 0 ? optionId(activeIndex) : undefined}

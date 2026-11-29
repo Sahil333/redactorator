@@ -1,7 +1,8 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Evidence, Finding } from "../engine/model/findings";
-import { markTypeLabel } from "../engine/model/markTypes";
+import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
+import { TypePicker } from "./TypePicker";
 import { pagesList, plural } from "./marks";
 
 /** Why a finding was found, in the design's words. `name` is the finding's identifier's name. */
@@ -28,68 +29,93 @@ function placesText({ places }: Finding): string {
   return `${plural(places.length, "place")}, ${pagesList(pages)}`;
 }
 
-/** How many of the finding's places mark a span wider than the value as found there. */
-const widerPlaces = ({ places, spans }: Finding): number =>
-  spans.filter((span, at) => {
-    const place = places[at];
-    return place !== undefined && (span.start < place.start || span.end > place.end);
-  }).length;
-
-interface IdentifierPickerProps {
-  readonly id: string;
-  readonly finding: Finding;
-  readonly onChoose: (candidate: number) => void;
+/** "Edges moved in 2 of 3 places", or "Edges moved" for a value at one place; nothing where every place marks its value as found. */
+function movedText({ places, spans }: Finding): string | undefined {
+  const moved = spans.filter((span, at) => span.start !== places[at]?.start || span.end !== places[at]?.end).length;
+  if (moved === 0) return undefined;
+  return places.length === 1 ? "Edges moved" : `Edges moved in ${moved} of ${places.length} places`;
 }
 
-/** The finding's identifier among its candidates: those as strong as the default first, then the weaker ones in a group of their own. */
-function IdentifierPicker({ id, finding, onChoose }: IdentifierPickerProps) {
-  const level = finding.candidates[0]?.level;
-  const strong: { readonly index: number; readonly name: string }[] = [];
-  const weaker: typeof strong = [];
-  finding.candidates.forEach(({ identifier, level: own }, index) => (own === level ? strong : weaker).push({ index, name: markTypeLabel(identifier) }));
-  const option = ({ index, name }: (typeof strong)[number]) => (
-    <option key={index} value={index}>
-      {name}
-    </option>
-  );
+/** Why the finding has its type: the evidence for it, or, for a type no candidate has, the user's choice. */
+function reasonsText(finding: Finding, name: string): string {
+  if (!finding.candidates.some(({ identifier }) => identifier === finding.type)) return "Chosen by user";
+  return finding.reasons.map((reason) => reasonText(reason, name)).join(", ");
+}
+
+const another = "another";
+
+interface CandidatePickerProps {
+  readonly id: string;
+  readonly finding: Finding;
+  readonly onChoose: (type: MarkType) => void;
+  readonly onAnother: () => void;
+}
+
+/** The finding's type among its candidates, nearest label first, then the type the user picked if it is none of them, then "Another type…". */
+function CandidatePicker({ id, finding, onChoose, onAnother }: CandidatePickerProps) {
+  // A pick with the pointer leaves no outline; the keyboard brings it back.
+  const [byPointer, setByPointer] = useState(false);
+  const types = finding.candidates.map(({ identifier }) => identifier);
+  const listed = types.includes(finding.type) ? types : [...types, finding.type];
   return (
     <select
       id={id}
       aria-label={`Type of ${finding.text}`}
-      value={finding.chosen}
-      onChange={(event) => onChoose(Number(event.target.value))}
-      className="max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted"
+      value={finding.type}
+      onPointerDown={() => setByPointer(true)}
+      onKeyDown={() => setByPointer(false)}
+      onBlur={() => setByPointer(false)}
+      onChange={(event) => {
+        if (event.target.value === another) onAnother();
+        else onChoose(event.target.value);
+      }}
+      className={`max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted ${byPointer ? "focus-visible:outline-none" : ""}`}
     >
-      {strong.map(option)}
-      {weaker.length > 0 ? <optgroup label={`Other possible types (${weaker.length})`}>{weaker.map(option)}</optgroup> : null}
+      {listed.map((type) => (
+        <option key={type} value={type}>
+          {markTypeLabel(type)}
+        </option>
+      ))}
+      <option value={another}>Another type…</option>
     </select>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+      <path d="M3 13v-3l8-8 3 3-8 8Z" />
+    </svg>
   );
 }
 
 interface FindingRowProps {
   readonly finding: Finding;
+  /** Every type a mark can have, for the type picker. */
+  readonly typeOptions: readonly MarkTypeOption[];
   /** Whether its edge handles are shown on the pages. */
   readonly selected: boolean;
   readonly onTicked: (ticked: boolean) => void;
   /** Shows the finding's edge handles on the pages. */
   readonly onSelect: () => void;
-  readonly onChoose: (candidate: number) => void;
+  readonly onChoose: (type: MarkType) => void;
 }
 
 /**
- * One found value: its tick, the exact text that would be removed, its identifier's name or a
- * picker among its candidates, its places, why it was found, and where its edges reach wider.
+ * One finding: its tick, the value as found, its type (a picker where Auto mode found several,
+ * else the type with a pencil to change it), its places, why it was found, and where its edges
+ * were moved.
  */
-export function FindingRow({ finding, selected, onTicked, onSelect, onChoose }: FindingRowProps) {
+export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect, onChoose }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
-  const identifier = finding.candidates[finding.chosen]?.identifier ?? "";
-  const name = markTypeLabel(identifier);
+  const [picking, setPicking] = useState(false);
+  const name = markTypeLabel(finding.type);
   const [first] = finding.places;
-  const wider = widerPlaces(finding);
+  const moved = movedText(finding);
   return (
-    // Tests read the value, its identifier and its places here, as the pack tests compare them with a truth file.
-    <li data-text={finding.text} data-identifier={identifier} data-places={finding.places.length} className="flex items-start gap-2 border-b border-rule px-4 py-2">
+    // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
+    <li data-text={finding.text} data-identifier={finding.type} data-places={finding.places.length} className="group relative flex items-start gap-2 border-b border-rule px-4 py-2">
       <input
         type="checkbox"
         checked={finding.ticked}
@@ -113,12 +139,42 @@ export function FindingRow({ finding, selected, onTicked, onSelect, onChoose }: 
             {finding.text}
           </PageLink>
         )}
-        <p className="text-xs text-ink-muted">
-          {finding.candidates.length > 1 ? <IdentifierPicker id={nameId} finding={finding} onChoose={onChoose} /> : <span id={nameId}>{name}</span>} · {placesText(finding)}
+        <p className="flex items-center gap-1 text-xs text-ink-muted">
+          {finding.candidates.length > 1 ? (
+            <CandidatePicker id={nameId} finding={finding} onChoose={onChoose} onAnother={() => setPicking(true)} />
+          ) : (
+            <>
+              <span id={nameId}>{name}</span>
+              <button
+                type="button"
+                aria-label={`Change the type of ${finding.text}`}
+                title="Change the type"
+                onClick={() => setPicking(true)}
+                className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
+              >
+                <PencilIcon />
+              </button>
+            </>
+          )}
+          <span>· {placesText(finding)}</span>
         </p>
-        <p className="text-xs text-ink-muted">{finding.reasons.map((reason) => reasonText(reason, name)).join(", ")}</p>
-        {wider > 0 ? <p className="text-xs text-ink-muted">{`Wider in ${wider} of ${finding.places.length} places.`}</p> : null}
+        <p className="text-xs text-ink-muted">{reasonsText(finding, name)}</p>
+        {moved === undefined ? null : <p className="text-xs text-warn">{moved}</p>}
       </div>
+      {picking && (
+        <div className="absolute top-full right-4 z-10">
+          <TypePicker
+            label={`Type for ${finding.text}`}
+            options={typeOptions}
+            initial={finding.type}
+            onPick={(type) => {
+              setPicking(false);
+              onChoose(type.id);
+            }}
+            onCancel={() => setPicking(false)}
+          />
+        </div>
+      )}
     </li>
   );
 }

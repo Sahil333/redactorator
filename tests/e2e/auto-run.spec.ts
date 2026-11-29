@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
-import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, profileChooser, profileEntry, recordNotifications, runButton, stopButton } from "./auto";
+import { chooseProfile, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordNotifications, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -69,7 +69,9 @@ test("a run counts its pages, then lists the card number in the marks panel's pl
   await expect(findingRows(page)).toHaveCount(1);
   expect(await shown()).toContainEqual(expect.stringContaining("Searching page 1 of 1"));
   await expect(page.getByRole("complementary", { name: "Marks" })).toHaveCount(0);
-  await expect(panel).toContainText("Found values are removed only once you confirm.");
+  await expect(panel.getByRole("heading", { name: "Findings" })).toBeVisible();
+  await expect(panel).toContainText("1 finding");
+  await expect(panel).not.toContainText("removed only once");
   const row = findingRows(page).first();
   expect(await findingOf(row)).toEqual({ text: card, identifier: "payment-card", places: 1 });
   await expect(row).toContainText("Payment card");
@@ -78,7 +80,7 @@ test("a run counts its pages, then lists the card number in the marks panel's pl
   await expect(row).toContainText("passed its check");
   await expect(row.getByRole("checkbox", { name: `Payment card ${card}` })).toBeChecked();
   await expect(panel).not.toContainText(nearMiss);
-  await expect(panel.getByRole("button", { name: "Mark 1 value for removal" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Accept" })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Close" })).toBeEnabled();
   await expect(runButton(page)).toBeDisabled();
 });
@@ -145,7 +147,7 @@ test("a run for this run only uses its own choices and leaves the project's prof
   await openPdf(page, cardPdf);
   await chooseProfile(page, ["United States"]);
 
-  const chooser = await chooseForThisRun(page);
+  const chooser = await openProfileChooser(page);
   await expect(chooser.getByRole("checkbox", { name: "United States" })).toBeChecked();
   await chooser.getByRole("checkbox", { name: "United States" }).uncheck();
   await chooser.getByRole("checkbox", { name: "India" }).check();

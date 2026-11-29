@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
-import { joinerClass } from "../engine/model/match";
+import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
 import { boxStyle, pointOnPage } from "./pageGeometry";
 
@@ -15,10 +15,9 @@ interface EdgeHandlesProps {
   readonly finding: Finding;
   /** Counts the selections: each one puts focus on the start handle of the finding's first place. */
   readonly selections: number;
-  readonly onEdges: (span: FindingPlace) => void;
+  /** Moves the edges of the finding's `place`th place to `span`. */
+  readonly onEdges: (place: number, span: FindingPlace) => void;
 }
-
-const isJoiner = new RegExp(`^${joinerClass}$`);
 
 /**
  * Whether a step of an edge can stop at the character at `offset`: it is drawn, and is no space
@@ -27,7 +26,7 @@ const isJoiner = new RegExp(`^${joinerClass}$`);
  */
 const isLetter = (text: PageText, offset: number): boolean => {
   const char = text.chars[offset];
-  return char?.box !== undefined && !isJoiner.test(char.c);
+  return char?.box !== undefined && !isJoiner(char.c);
 };
 
 /** The nearest letter from `offset` in `step`'s direction, `offset` itself excluded. */
@@ -129,17 +128,19 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="absolute flex w-2.5 cursor-ew-resize touch-none justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-accent"
+      className="group absolute flex w-2.5 cursor-ew-resize touch-none justify-center outline-none"
       style={handleStyle(page, box, edge)}
     >
-      <span aria-hidden="true" className="h-full w-0.5 bg-accent" />
+      {/* No box around the handle, which would cover the letters beside it: with keyboard focus the bar grows thicker. */}
+      <span aria-hidden="true" className="h-full w-0.5 rounded-full bg-accent group-focus-visible:w-[5px]" />
     </div>
   );
 }
 
 /**
  * The selected finding's edge handles at each of its places on this page, over the span it marks
- * there, and the span outlined. Moving one edge at one place moves it at every place.
+ * there, and the span outlined. A move at one place applies at every place where the text it moves
+ * over is next to that edge.
  */
 export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHandlesProps) {
   const hintId = useId();
@@ -151,15 +152,15 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
       {spans.flatMap((marked, at) => {
         const found = finding.places[at];
         if (marked.page !== page.index || found === undefined) return [];
-        // Keyed by the place as found, so a join that adds places keeps each handle on its own.
+        // Keyed by the place as found, so each handle keeps its own while the spans change.
         const id = `${found.start}-${found.end}`;
         const span = draft?.at === at ? draft.span : marked;
         const boxes = rangeBoxes(text, span.start, span.end);
         const first = boxes[0];
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
-        const place = `of the found value, place ${at + 1} of ${spans.length}`;
-        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges };
+        const place = `of the finding, place ${at + 1} of ${spans.length}`;
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace) => onEdges(at, next) };
         return [
           ...boxes.map((box, index) => (
             <div key={`${id}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />

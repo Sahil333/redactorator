@@ -37,9 +37,11 @@ write project folders.
     values' text.
   - `parseState(text)` and `stateJson(state)`: format
     `redactorator-findings-state`, version 1, `FindingsState`: `{ kind:
-    "open", run, changes }`, the user's changes by finding key, or `{ kind:
-    "dropped", reason }`, `"reader-changed"` or `"text-changed"`
-    (`DroppedReason`).
+    "open", run, changes }`, the user's changes by finding key (`ticked`,
+    `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`), or
+    `{ kind: "dropped", reason }`, `"reader-changed"` or `"text-changed"`
+    (`DroppedReason`). A change holding `candidate` or `edge`, as an older
+    build wrote it, makes the file one this build cannot read.
   - `parseRun(text)` and `runJson(record)`: format `redactorator-run`,
     version 1, a `RunRecord`. It holds no value from the document.
   - Each parser returns undefined for a file it can't use, damaged or newer:

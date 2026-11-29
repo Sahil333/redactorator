@@ -7,7 +7,8 @@ const isSpace = (c: string) => c.trim() === "";
 // What can sit between the groups of a number written as 1234 5678, 1234-5678 or 12.34.56.
 const joinerMarks = "\\-.\\u2010-\\u2015\\u2212";
 const isJoinerMark = new RegExp(`^[${joinerMarks}]$`);
-const isJoiner = (c: string) => isSpace(c) || isJoinerMark.test(c);
+/** Whether `c` is a joiner: white space, line ends included, or one of the marks above. */
+export const isJoiner = (c: string) => isSpace(c) || isJoinerMark.test(c);
 
 /** The joiners as a regular expression's character class: white space and the marks above. */
 export const joinerClass = `[\\s${joinerMarks}]`;

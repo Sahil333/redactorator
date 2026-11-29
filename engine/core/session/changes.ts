@@ -101,7 +101,7 @@ export type SessionChange =
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
     }
-  /** The user changed a finding: `keys` are its own and those of the findings that became one with it. */
+  /** The user made one change to each finding of `keys`: one, or all of them for a tick of every finding. */
   | { readonly type: "findingChanged"; readonly document: DocumentId; readonly keys: readonly string[]; readonly change: FindingChange }
   /** The resolver's findings for the open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly findings: readonly Finding[] }
