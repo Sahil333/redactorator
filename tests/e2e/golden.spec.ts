@@ -93,7 +93,7 @@ test("a project stored before reader tags opens through migration, and is stored
   // Its documents are prepared again for this build first; until then none can be switched to.
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await show(page, "logo-a.pdf");
-  await markText(page, 1, reference, "Other");
+  await markText(page, 1, reference, "Redacted");
   await saved(page);
 
   await matchesGolden(goldenForm(await storedFiles(page)), "expected-old");

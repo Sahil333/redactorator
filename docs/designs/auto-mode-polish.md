@@ -144,6 +144,271 @@ has keyboard focus.
     error. Pages 46 to 300 were not searched.". The yellow is a new colour;
     the app has none today.
 
+## Piece 1: the model of an edge move
+
+The design note that "Moving an edge" asks for, written before any code of
+piece 1. Three of its points had more than one defensible answer; the author
+answered them on 2026-11-29, and they are marked "(author)". The building
+session decided the others, which are mechanical, and says why at each.
+
+Words used here, one for each thing:
+
+*   **Row**: one finding in the Findings panel, one value as found.
+*   **Place**: a page and the range where the run found the value. It never
+    changes.
+*   **Span**: what a place marks now: its place with its edges moved.
+*   **Edge**: the start or the end of a span.
+*   **Move**: one change of one edge at one place.
+
+### What the app does today
+
+Reproduced in the browser with `fixtures/auto-moves.pdf` and Medical chosen.
+Its five lines are "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566
+5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290"
+and "Member No: 44718290". The run offers three rows: the card at three
+places, `MBR-44718290` and `44718290`. The browser test
+`tests/e2e/auto-moves.spec.ts` shows both behaviours and fails on main; it is
+the first test of the build.
+
+*   **The card.** The start of place 1 moved left over "No." widens places 1
+    and 2 to "No. 4000 0566 5566 5556"; place 3 stays as found. The end of
+    place 1 moved right over "active" then gives place 1 "No. 4000 0566 5566
+    5556 active", and places 2 and 3 "4000 0566 5566 5556": place 2 loses its
+    "No.". The row's title becomes "No. 4000 0566 5566 5556 active", and its
+    line says "Wider in 1 of 3 places."
+*   **The member ID.** The start of `MBR-44718290` moved right past "MBR-"
+    makes the two member rows one row, `44718290`, with two places. Moving it
+    back left over the "R", then over "MB", gives place 1 "R-44718290", then
+    "MBR-44718290", but the row stays one row with two places, now titled
+    "MBR-44718290".
+
+The cause: a row stores one edited text (`FindingChange.edge`) and searches
+for it at every place (`edges.ts:edgeSpan`). A place where it is not found
+falls back to its place as found. The resolver's step 5 joins two findings
+whose edited texts have one key, and a change to the joined row is stored
+under both keys (`findingChanged.keys`), so they never split.
+
+### What a move is
+
+A stored move holds which edge it moved, whether it added or removed text,
+and that text, as `normalise` in `engine/model/match.ts` reads it. The text is
+read at the place where the user made the move, between the edge before the
+move and the edge after it.
+
+```text
+Move = { edge: "start" | "end", adds: text }
+     | { edge: "start" | "end", removes: text }
+```
+
+A row keeps its moves in the order they were made. Each place's span is
+worked out from its place as found by applying the moves in that order:
+
+```text
+span of a place:
+  span = the place as found
+  for each move of the row, in order:
+    if the move fits span: move that edge of span over the move's text
+  return span
+
+a move fits a span when
+  it adds:    the text just beyond that edge of the span reads as the move's text
+  it removes: the text just inside that edge of the span reads as the move's text,
+              and what is left still holds a letter or a digit
+```
+
+"Just beyond the start" is the text that ends where the span starts. "Just
+inside the start" is the text the span starts with. The end is the same,
+turned round. A place always fits the move made at it, because the move's
+text was read there.
+
+*   **Every press is a move** (author). One arrow-key press is one move, and
+    so is one drag, once it is let go. The cost the author accepted: the
+    keyboard and the pointer can give different results. A card before
+    "active" at place 1 and before "account" at place 2, widened over
+    "active" by six presses, also widens place 2 to "5556 ac", because the
+    first two presses fit there. The same drag leaves place 2 as found.
+*   **A drag that crosses the value as found is two moves** (decided here).
+    A drag from outside the value to inside it, or back, is stored as the
+    part outside the value and the part inside it, split where the value as
+    found starts or ends. So a drag from "No. 4000" to "000" also takes the
+    "4" off a place that never had "No.", as the presses over the same
+    letters do.
+*   **An edge sits on a letter or a digit** (decided here). Where a move
+    would leave an edge on a joiner (a space, hyphen, dot, dash or minus
+    sign), the edge goes on to the next letter or digit inside the span, as
+    the handles' steps already do.
+
+The options weighed:
+
+| Option | A reload | A stored hit whose page text changed | Two separators ("4471-2290-5531" and "4471 2290 5531") |
+| --- | --- | --- | --- |
+| One text per edge of a row: the text added outside the value, or the count of characters removed | Gives back what the user saw | Searched again, so it marks only what is there | Works, read through `normalise` |
+| A span for each place, stored after each move | Gives back exactly the spans | A span holds positions only, so it would mark whatever now sits there. It needs its own text and the `readsAt` test, and the review is dropped when one fails | Works at the time of the move; the stored span needs no matching later |
+| **The list of moves, applied in order (chosen)** | The same characters and the same moves give the same spans the user saw. Nothing else is stored | Each move is applied only where its text is present. A place ends at its place as found or with moves whose text it holds; nothing the user did not move over is marked, and the review is not dropped | Works: `normalise` drops a joiner between two digits, so removing "-5531" at one place is removing " 5531" at the other |
+
+The first option fails the decision itself. With one text per edge, a place
+that a later move does not fit can only go back to its place as found: "No."
+and then "Card No." would leave an "Acct No." place with nothing. That is
+today's fault again. The second option grows with places: one move on a
+value found at 300 places stores 300 spans. The chosen option grows with
+moves instead, a few bytes for each press, and each pass of the resolver
+applies them again, a short comparison per move and place.
+
+### How a move is matched at another place
+
+*   **Through `normalise`** (decided here). Case is folded, compatibility
+    forms are read as their letters, a run of spaces and line ends is one
+    space, and a joiner between two digits on one line is dropped. So "No."
+    matches "NO." and "No." at the end of a line, but not "No ." nor "No":
+    the dot and the space are part of the text. This is the one definition
+    that keys and spreading already use.
+*   **Present means next to that place's own edge, as it is when the move
+    is applied** (decided here). This is the decision read as it is written.
+    It was weighed against a stricter reading, in which a move fits only the
+    places whose edge sat where the moved place's edge sat before the move.
+    The two differ only where a move's text happens to sit next to a place
+    that was moved differently. Under the reading chosen, if place 1 is
+    widened over "No." and then over "Card", a place written "Card 4000 0566
+    5566 5556", with no "No.", also gains "Card", because "Card" sits just
+    before its edge.
+*   **A removal counts where the span starts or ends with the removed
+    text.** Moving place 1 back from "No. 4000…" to "4000…" removes "No." at
+    every place that starts with it, and leaves a place widened over "Ref" as
+    it is.
+*   **A second move on the same edge builds on the first.** It is applied to
+    the span the first left. "No." is two presses, "o." and then "N"; "Card"
+    is four more. An "Acct No." place fits the first two and not the next
+    four, and keeps "No.".
+
+### "As it was"
+
+A place that a move does not fit keeps its span: the place as found with
+every earlier move that did fit it. Since the spans are worked out from the
+moves each time, this needs nothing stored of its own.
+
+### What the row and the page show
+
+*   **The title** is the value as found at the row's first place, the hit's
+    own text. It never changes.
+*   **The line** counts the places whose span differs from their place as
+    found at either edge: wider, shorter or both. "Edges moved in 2 of 3
+    places". A row with one place says "Edges moved" (author). A row whose
+    places all match their places as found has no line, also after moves
+    that took a place back to where it was found.
+*   **The page**, for the selected row, outlines each place's own span and
+    draws its two handles there, as today. The handles keep their names,
+    "Start of the found value, place 2 of 3".
+
+### What accepting does
+
+*   Each place of each ticked row gets one mark over its span, typed with
+    the row's type. This is today's `findingMarks`, unchanged.
+*   A row's marks can be of several texts. The card in the checker's test
+    below makes marks of three texts. Each text is a mark value of its own,
+    by key, and spreads on its own, as today's lengthened case already makes
+    two.
+*   Two rows that end with the same text make marks of one key: one mark
+    value in the Marks panel, as any two marks of one text are.
+*   The confirm dialog and the undo step count ticked rows.
+*   The rejected values are the keys of the unticked rows: each row's key is
+    its value as found, so there is one key per row. A rejected key that
+    another, ticked row's span reads as is still marked there by that row.
+
+### What is removed from the engine
+
+*   **The join.** The resolver's step 5 no longer groups findings by their
+    changed value (`withChanges` and `findingOf` as they are). `Finding.joined`
+    goes, and so do the keys list of `findingChanged`, which takes one key,
+    the rejection of `[key, ...joined]` at confirm, the search of `joined` for
+    the selected row in `app/useFindings.ts`, and the comment on joins in
+    `app/EdgeHandles.tsx`.
+*   **The edited text.** `FindingChange.edge`, `Finding.edge`, and the search
+    in `edges.ts` (`edgeSpan`, and the text that `movedEdge` returns) go.
+    `edges.ts` keeps reading a page's characters, and does two things: reads
+    the move a range makes at a place, and applies a row's moves to a place.
+*   **The re-sort** (decided here). The resolver still sorts, by a rank fixed
+    when the review opens: its default candidate's evidence level, strongest
+    first, then its first place. The rank, and the default candidate, are
+    worked out from every hit of the row's key that is not rejected, before
+    marks and the user's changes count. So neither a type change, a tick, a
+    move, a mark spread in from another document nor a reload moves a row. A
+    later run makes a new order.
+*   **`Finding.chosen` and `Finding.level`.** The row's type replaces the
+    index, and the level was there only to sort by.
+
+### The type of any row
+
+`findings.choose(document, key, type)` takes a type id in place of a
+candidate's index: one of the row's candidates, or any type of the list that
+the hand-mark picker offers, built-in or the project's own. It is refused with
+`unknown-finding` for a key that is no row or a type that is not in the list,
+as an index that does not exist is refused today (decided here).
+
+The row's reason line is the chosen candidate's evidence, as today. When the
+type is not one of the row's candidates, the line says "Chosen by user"
+(author).
+
+### The shapes
+
+```text
+Finding       { key, text, places, spans, candidates, type, reasons, ticked }
+                text: the value as found at the first place
+                type: the default candidate's identifier until the user picks another
+                reasons: empty when type is not a candidate
+FindingChange { ticked?, type?, moves? }
+```
+
+### The state file
+
+```json
+{ "format": "redactorator-findings-state", "version": 1, "kind": "open", "run": "...",
+  "changes": {
+    "4000056655665556": { "moves": [
+      { "edge": "start", "adds": "o. " }, { "edge": "start", "adds": "n" },
+      { "edge": "end", "adds": " a" }, { "edge": "end", "adds": "c" } ] },
+    "mbr-44718290": { "ticked": false, "type": "other", "moves": [
+      { "edge": "start", "removes": "m" } ] } } }
+```
+
+*   A change holds `ticked`, `type` and `moves`. The hits file does not
+    change.
+*   No version step and no migration, since there are no users yet. A change
+    that holds `edge` or `candidate`, as an older build writes, is refused,
+    so an older build's state file reads as a file this build cannot read: it
+    is ignored and left alone, the review opens with no changes, and the next
+    change or run writes over it.
+
+### What the outside checker judges
+
+Accepting an edited row makes marks of text the detector did not report, so a
+browser test downloads the result and the outside checker in `tests/oracle/`
+judges it, with and without the type printed in each box. On
+`fixtures/auto-moves.pdf`:
+
+*   **One row, three different spans.** The start of place 1 over "No."
+    (places 1 and 2), the end of place 1 over "active" (place 1 only), then
+    the end of place 3 shortened over "5556" (places 2 and 3, whose end is
+    still at the value's end). Place 1 marks "No. 4000 0566 5566 5556
+    active", wider at both edges. Place 2 marks "No. 4000 0566 5566", wider
+    at the start and shorter at the end. Place 3 marks "4000 0566 5566",
+    shorter.
+*   **Two rows, one text.** `MBR-44718290` shortened to `44718290`, both rows
+    ticked: two rows, one mark value.
+*   **The checks.** Each place's span is gone, judged by its own boxes,
+    since "5556" must go at place 1 and stay at places 2 and 3. What lies
+    outside each span stays: "Card", "closed", "held", "Ref", "MBR-" and the
+    labels. And the file's structure.
+
+A reload in the same test shows that the state file gives back every span.
+
+### Decided by the author for this note
+
+| Question | Answer |
+| --- | --- |
+| What counts as one move | Every arrow-key press, and every drag once it is let go. Keyboard and pointer can differ |
+| The reason line of a row whose type the user picked and is not a candidate | "Chosen by user" |
+| The line of a row with one place | "Edges moved", with no count |
+
 ## Piece 2: the top bar and notifications
 
 Points 1, 3, 4, 8, 9, and the project's name.
