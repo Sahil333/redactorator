@@ -43,8 +43,8 @@ export type SessionChange =
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }
-  /** Chosen files are being added to the project. */
-  | { readonly type: "addStarted" }
+  /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
+  | { readonly type: "addStarted"; readonly files: readonly string[] }
   /** Documents joined the project, with its hidden values spread into them. */
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */

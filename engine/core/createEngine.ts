@@ -2,7 +2,7 @@ import type { Engine, IncomingFile, Session } from "../api/facade";
 import type { EngineState, Problem } from "../api/state";
 import { detectionClient } from "./detect-client/client";
 import { createDispatcher } from "./dispatcher";
-import { intake } from "./intake";
+import { intake, type OnPdf } from "./intake";
 import type { LibraryChange } from "./library/changes";
 import { createLibrary, type FirstStore } from "./library/facade";
 import { can } from "./library/gate";
@@ -67,7 +67,7 @@ function publish(root: Root): EngineState {
       place: place.place,
       phase: place.phase,
       settings: settings.settings,
-      creating: settings.creating,
+      ...(settings.creating === undefined ? {} : { creating: settings.creating }),
       can: can(root),
       ...(list.projects === undefined ? {} : { projects: list.projects }),
     },
@@ -87,7 +87,7 @@ export function createEngine(
   const client = pdfClient(start.worker);
   const root: Root = { revision: 0, worker: { status: "starting" }, problems: [], library: firstLibrary, session: undefined };
   const dispatcher = createDispatcher(root, reduce);
-  const take = (files: readonly IncomingFile[]) => intake(files, client);
+  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, onPdf);
   const session: SessionHost = {
     state() {
       const { worker, library, session: open } = dispatcher.getState();

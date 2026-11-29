@@ -4,8 +4,9 @@ import type { LibraryState } from "../../api/state";
 import { projectName, type Settings } from "../../model/project";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
+import { chosenPdfs } from "../intake";
 import { duplicateProject, inTag, readProject, saveProject, type ReadProject } from "../stored/projects";
-import { createFrom } from "./effects/create";
+import { createFrom, newName } from "./effects/create";
 import { importInto } from "./effects/import";
 import { whileLocked } from "./effects/manage";
 import { loadStore } from "./effects/move";
@@ -58,9 +59,12 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
       async create(files) {
         const refusal = refused("create");
         if (refusal !== undefined) return refusal;
-        const { store } = host.state().library.place;
-        if (store === undefined) return noStore;
-        return new Promise((resolve) => host.dispatch({ type: "createStarted" }, () => resolve(createFrom(host, files, store))));
+        const { place, list } = host.state().library;
+        if (place.store === undefined) return noStore;
+        const { store } = place;
+        // The name shown at once; the project takes the name free in the store once its files are read.
+        const name = newName(list.projects ?? []);
+        return new Promise((resolve) => host.dispatch({ type: "createStarted", name, of: chosenPdfs(files).length }, () => resolve(createFrom(host, files, store))));
       },
       async open(projectId) {
         const refusal = refused("open");

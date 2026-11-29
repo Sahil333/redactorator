@@ -9,6 +9,7 @@ import {
   applyAndDownload,
   approve,
   approveButton,
+  firstProject,
   fixturePath,
   inExplorer,
   marks,
@@ -16,6 +17,7 @@ import {
   notifications,
   openApp,
   openPdf,
+  projectFolder,
   printTypes,
   saved,
   show,
@@ -81,9 +83,9 @@ async function confirmFindings(page: Page, title: string): Promise<void> {
 }
 
 /** A stored document's field, from the project file the Session last saved. */
-async function storedField(page: Page, folder: string, field: "rejected" | "shown"): Promise<unknown> {
+async function storedField(page: Page, name: string, field: "rejected" | "shown"): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, projectFile(folder));
+  const project = await storedJson(page, projectFile(await projectFolder(page, name)));
   const documents = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
   const [document] = Array.isArray(documents) ? documents : [];
   return typeof document === "object" && document !== null ? Reflect.get(document, field) : undefined;
@@ -176,7 +178,7 @@ test("confirm marks every place of each ticked value with its identifier, after 
 
   await expect(marks(page)).toHaveText([new RegExp(`${firstCard}.*Payment card`), new RegExp(`${lastCard}.*Payment card`)]);
   for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
-  expect(await storedField(page, "auto-pages", "rejected")).toEqual([middleKey]);
+  expect(await storedField(page, firstProject, "rejected")).toEqual([middleKey]);
   const output = await applyAndDownload(page);
   await judge(pagesPdf, output, [{ check: "absent", values: [firstCard, lastCard] }, { check: "kept", values: [middleCard] }, { check: "structure" }]);
   await page.getByRole("button", { name: "Back to editing" }).click();
@@ -252,14 +254,14 @@ test("a value on the Don't hide here list is offered ticked, and confirming mark
   await approve(page, undefined);
   await page.getByRole("button", { name: `Don't hide ${card} on page 1 here` }).click();
   await expect(marks(page)).toHaveCount(0);
-  expect(await storedField(page, "auto-card", "shown")).toEqual(["4111111111111111"]);
+  expect(await storedField(page, firstProject, "shown")).toEqual(["4111111111111111"]);
 
   await runAuto(page, 1);
   await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
   await confirmFindings(page, "Mark 1 value for removal?");
 
   await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card`)]);
-  expect(await storedField(page, "auto-card", "shown")).toEqual([]);
+  expect(await storedField(page, firstProject, "shown")).toEqual([]);
 });
 
 test("one undo, after a dialog, removes every mark the confirm made; the rejected value stays rejected; redo and undo again ask again", async ({ page }) => {
@@ -281,7 +283,7 @@ test("one undo, after a dialog, removes every mark the confirm made; the rejecte
   await page.keyboard.press("ControlOrMeta+z");
   await asking.getByRole("button", { name: "Remove marks" }).click();
   await expect(marks(page)).toHaveCount(0);
-  expect(await storedField(page, "auto-pages", "rejected")).toEqual([middleKey]);
+  expect(await storedField(page, firstProject, "rejected")).toEqual([middleKey]);
 
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(marks(page)).toHaveCount(2);
@@ -377,7 +379,7 @@ test("Close, after a dialog, ends the findings review and keeps nothing: a later
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
-  expect(await storedField(page, "auto-card", "rejected")).toEqual([]);
+  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
   await runAuto(page, 1);
   await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
 });
@@ -398,7 +400,7 @@ test("a confirm with nothing ticked only rejects: no mark, no undo step, and the
   await expect(marks(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(inExplorer(page, "auto-card.pdf")).toContainText("Not started");
-  expect(await storedField(page, "auto-card", "rejected")).toEqual(["4111111111111111"]);
+  expect(await storedField(page, firstProject, "rejected")).toEqual(["4111111111111111"]);
 });
 
 test("a card number after a character stored as two units and a ligature is removed", async ({ page }) => {

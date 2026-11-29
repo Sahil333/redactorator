@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, saved, storedJson, tabTo } from "./app";
+import { firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -139,9 +139,10 @@ test("the settings panel opens in the middle of the window with Appearance and P
 
 const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 
-async function storedName(page: Page): Promise<unknown> {
+/** The name in the project file of the one stored project named `name`; `projectFile` throws unless exactly one is. */
+async function storedUnder(page: Page, name: string): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, "one-word/.redactorator/pdf-3/project.json");
+  const project = await projectFile(page, name);
   return typeof project === "object" && project !== null ? Reflect.get(project, "name") : undefined;
 }
 
@@ -149,20 +150,20 @@ test("the project's name in the top bar is edited in place: Enter renames it, ke
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  const name = breadcrumb(page).getByRole("button", { name: "Rename one-word" });
-  await expect(name).toHaveText("one-word");
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  await expect(name).toHaveText(firstProject);
 
   await tabTo(page, name);
   await page.keyboard.press("Enter");
   const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("one-word");
+  await expect(field).toHaveValue(firstProject);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("  Client letters  ");
   await page.keyboard.press("Enter");
 
   await expect(breadcrumb(page).getByRole("button", { name: "Rename Client letters" })).toBeFocused();
-  expect(await storedName(page)).toBe("Client letters");
+  expect(await storedUnder(page, "Client letters")).toBe("Client letters");
   await expect(marks(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
 
@@ -173,7 +174,7 @@ test("the project's name in the top bar is edited in place: Enter renames it, ke
 test("Escape, leaving the field, or an empty name keeps the project's name as it was", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  const name = breadcrumb(page).getByRole("button", { name: "Rename one-word" });
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
   const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
 
   await name.click();
@@ -189,6 +190,6 @@ test("Escape, leaving the field, or an empty name keeps the project's name as it
   await field.fill("Elsewhere");
   await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
 
-  await expect(name).toHaveText("one-word");
-  expect(await storedName(page)).toBe("one-word");
+  await expect(name).toHaveText(firstProject);
+  expect(await storedUnder(page, firstProject)).toBe(firstProject);
 });

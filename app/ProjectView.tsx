@@ -313,6 +313,18 @@ function newMarksOf(document: ProjectDocument | undefined, from: readonly string
   return document === undefined || count === 0 ? undefined : { document: document.id, count, from };
 }
 
+/**
+ * "Preparing 2 documents…" for a screen reader. Mounted before any add, and apart from the
+ * documents list, which can be hidden, so each add is announced as it starts.
+ */
+function AddingStatus({ count }: { readonly count: number }) {
+  return (
+    <p aria-live="polite" className="sr-only">
+      {count > 0 && `Preparing ${count === 1 ? "1 document" : `${count} documents`}…`}
+    </p>
+  );
+}
+
 /** Saves every change so far when the page is left. */
 function useFlushOnLeave(session: Session) {
   useEffect(() => {
@@ -328,7 +340,7 @@ function useFlushOnLeave(session: Session) {
 /** An open project: its documents in the explorer and tabs, the open document's pages and marks. */
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
-  const { project, output, save, can } = props.opened;
+  const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
   const tabs = useTabs(project.id, project.documents);
   const { active } = tabs;
@@ -359,12 +371,13 @@ export function ProjectView(props: ProjectViewProps) {
         editing={shown !== undefined && output === undefined ? editing : undefined}
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings }}
       />
+      <AddingStatus count={adding.length} />
       {labels}
       {undo}
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
-        {panels.documents && <Explorer documents={project.documents} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
+        {panels.documents && <Explorer documents={project.documents} adding={adding} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
           <DocumentTabs documents={openDocuments} active={active} canSwitch={can.switchDocument} onSelect={tabs.open} onClose={tabs.close} />

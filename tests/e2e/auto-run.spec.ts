@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, saved, show, storedJson } from "./app";
+import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
 import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, profileChooser, profileEntry, recordNotifications, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -10,7 +10,7 @@ const nearMiss = "4111 1111 1111 1112";
 
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, "auto-card/.redactorator/pdf-3/project.json");
+  const project = await projectFile(page, firstProject);
   return typeof project === "object" && project !== null ? Reflect.get(project, "profile") : undefined;
 }
 
@@ -166,7 +166,7 @@ test("closing the project during a run stops it, and the project opens again wit
   await expect(notifications(page)).toContainText("Searching page 1 of 1");
 
   await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("button", { name: "auto-card", exact: true }).click();
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
 
   await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
   await expect(runButton(page)).toBeEnabled();

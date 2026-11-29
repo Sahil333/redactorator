@@ -318,25 +318,30 @@ async function errorAfter(page: Page, key: string, options: { readonly after: "r
   await workerFake(page, key, { prelude });
 }
 
-/** Holds the PDF worker's replies of `type` from its next start until the returned function releases them. */
-async function holdWorkerReplies(page: Page, key: string, type: PdfReply["type"]): Promise<() => Promise<void>> {
+/**
+ * Holds the PDF worker's replies of `type` from its next start, after the first `after` of them,
+ * until the returned function releases them.
+ */
+async function holdWorkerReplies(page: Page, key: string, type: PdfReply["type"], after = 0): Promise<() => Promise<void>> {
   const prelude = sourceOf(
-    (scope: WorkerScope, acted, key: string, type: string) => {
+    (scope: WorkerScope, acted, key: string, type: string, after: number) => {
       const send = scope.postMessage.bind(scope);
       const held: [Wire<PdfReply>, Transferable[] | undefined][] = [];
       let holding = true;
+      let passed = 0;
       new BroadcastChannel(`release ${key}`).onmessage = () => {
         holding = false;
         for (const [message, transfer] of held.splice(0)) send(message, transfer);
       };
       scope.postMessage = (message, transfer) => {
-        if (!holding || message.type !== type) return send(message, transfer);
+        if (!holding || message.type !== type || passed++ < after) return send(message, transfer);
         held.push([message, transfer]);
         acted(key);
       };
     },
     key,
     type,
+    after,
   );
   return releaser(page, await fakeWorker(page, key, { prelude }), key);
 }
@@ -352,8 +357,8 @@ function releaser(page: Page, fakes: PageFakes, key: string): () => Promise<void
 /** Holds the answer to every search an approval runs, from the PDF worker's next start, until released. */
 export const holdApprovalSearch = (page: Page) => holdWorkerReplies(page, "holdApprovalSearch", "matched");
 
-/** Holds the PDF worker's preparation of each added file, from its next start, until released. */
-export const holdPreparation = (page: Page) => holdWorkerReplies(page, "holdPreparation", "prepared");
+/** Holds the PDF worker's preparation of each added file, from its next start and after the first `after` files, until released. */
+export const holdPreparation = (page: Page, after = 0) => holdWorkerReplies(page, "holdPreparation", "prepared", after);
 
 /**
  * Holds every write to a file named `file` in the browser's storage, or to any file, from now on
