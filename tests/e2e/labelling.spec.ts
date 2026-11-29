@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, type PointBox } from "./app";
+import { crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, selectText, type PointBox } from "./app";
 import { validateTruth } from "./oracle";
 
 const signature: PointBox = [300, 400, 420, 440];
@@ -72,7 +72,7 @@ test("offsets follow reading order: a running header drawn last comes first, and
   await openApp(page, "/?label");
   await openPdf(page, crossPagePdf);
   await markText(page, 2, [72.0, 79.1, 97.3, 95.6], "Person");
-  await markText(page, 2, [320.0, 139.1, 348.0, 155.6], "Other");
+  await markText(page, 2, [320.0, 139.1, 348.0, 155.6], "Redacted");
 
   const { truth } = await exportTruth(page);
 
@@ -84,6 +84,17 @@ test("offsets follow reading order: a running header drawn last comes first, and
       { page: 1, start: 82, end: 87 },
     ],
   });
+});
+
+test("a mark typed Redacted exports with the type id it had as Other", async ({ page }) => {
+  await openApp(page, "/?label");
+  await openPdf(page, oneWordPdf);
+  await selectText(page, 1, janeRoe);
+  await page.getByRole("combobox", { name: "Type for this mark" }).press("Enter");
+
+  const { truth } = await exportTruth(page);
+
+  expect(truth).toMatchObject({ entities: [{ id: "e1", type: "other", value: "Jane Roe" }] });
 });
 
 test("a mark across pages exports as one entity with an occurrence on each page", async ({ page }) => {

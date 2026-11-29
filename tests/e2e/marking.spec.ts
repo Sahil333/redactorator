@@ -24,7 +24,7 @@ test("dragging a new selection while the type picker is open replaces the first 
   await expect(picker(page)).toBeFocused();
 
   await selectText(page, 1, dear);
-  await pickType(page, "Other");
+  await pickType(page, "Redacted");
 
   await expect(marksPanel(page).getByRole("listitem")).toHaveCount(1);
   await expect(marksPanel(page)).toContainText("Dear");
@@ -61,12 +61,12 @@ test("moving through the type list with the arrow keys keeps the chosen type in 
   await selectText(page, 1, janeRoe);
   const list = page.getByRole("listbox", { name: "Types" });
 
-  // From Person down to Other, the last of the general types, below the list's fold.
-  await pressUntilSelected(page, "ArrowDown", list.getByRole("option", { name: "Other", exact: true }));
-  await expect(list.getByRole("option", { name: "Other", exact: true })).toBeInViewport();
+  // From Redacted down to Photo, the last of the general types, below the list's fold.
+  await pressUntilSelected(page, "ArrowDown", list.getByRole("option", { name: "Photo", exact: true }));
+  await expect(list.getByRole("option", { name: "Photo", exact: true })).toBeInViewport();
 
   // Up from the top goes round to the last identifier, at the foot of the list.
-  await pressUntilSelected(page, "ArrowUp", list.getByRole("option", { name: "Person", exact: true }));
+  await pressUntilSelected(page, "ArrowUp", list.getByRole("option", { name: "Redacted", exact: true }));
   await picker(page).press("ArrowUp");
   await expect(list.getByRole("option", { name: "Prescription number", selected: true })).toBeInViewport();
 
@@ -75,8 +75,8 @@ test("moving through the type list with the arrow keys keeps the chosen type in 
   await expect(list.getByRole("group", { name: "India" }).getByText("India", { exact: true })).toBeInViewport();
 });
 
-// The schema's 14 general types, then each pack's new identifiers under the pack's name.
-const generalTypes = ["Person", "Address", "Email", "Phone", "Date of birth", "Government ID", "Financial account", "Payment card", "IP address", "Credential", "URL", "Signature", "Photo", "Other"];
+// The schema's 14 general types, Redacted first, then each pack's new identifiers under the pack's name.
+const generalTypes = ["Redacted", "Person", "Address", "Email", "Phone", "Date of birth", "Government ID", "Financial account", "Payment card", "IP address", "Credential", "URL", "Signature", "Photo"];
 const packGroups: readonly (readonly [string, number, string])[] = [
   ["Used everywhere", 1, "IBAN"],
   ["United States", 11, "SSN"],
@@ -177,6 +177,37 @@ test("a typed name equal to a built-in type's name, in any case, is not added as
   await selectText(page, 1, dear);
   await picker(page).fill("ssn");
   await expect(list.getByRole("option")).toHaveText(["SSN"]);
+
+  // Redacted is a built-in name; Other, its name before, is not.
+  for (const name of ["redacted", "REDACTED", "rEdAcTeD"]) {
+    await picker(page).fill(name);
+    await expect(list.getByRole("option")).toHaveText(["Redacted"]);
+  }
+  await picker(page).fill("Other");
+  await expect(list.getByRole("option")).toHaveText(["Add “Other” as a new type"]);
+  await picker(page).press("Enter");
+  await expect(row(page, "Dear")).toContainText("Other · page 1");
+});
+
+test("a project's first mark is typed Redacted with Enter alone, and later marks start from the last type used", async ({ page }) => {
+  await open(page);
+  const list = page.getByRole("listbox", { name: "Types" });
+
+  await selectText(page, 1, janeRoe);
+  await expect(list.getByRole("option", { name: "Redacted", selected: true })).toBeVisible();
+  await picker(page).press("Enter");
+  await expect(row(page, "Jane Roe")).toContainText("Redacted · page 1");
+  await expect(page.locator("#page-1").getByText("Redacted", { exact: true })).toBeVisible();
+
+  await selectText(page, 1, dear);
+  await expect(list.getByRole("option", { name: "Redacted", selected: true })).toBeVisible();
+  await pickType(page, "Person");
+  await expect(row(page, "Dear")).toContainText("Person · page 1");
+
+  await selectText(page, 1, janeRoe);
+  await expect(list.getByRole("option", { name: "Person", selected: true })).toBeVisible();
+  await picker(page).press("Escape");
+  await expect(picker(page)).toHaveCount(0);
 });
 
 test("a typed name that is part of a built-in type's name is added through its own row, and Enter alone picks the match", async ({ page }) => {
@@ -274,7 +305,7 @@ test("hovering a mark highlights its row, and hovering a row highlights the mark
 test("a mark's link in the marks panel brings the mark itself into view, even at the foot of a long page", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await open(page);
-  await drawBox(page, 1, [72, 740, 200, 770], "Other");
+  await drawBox(page, 1, [72, 740, 200, 770], "Redacted");
   const pane = page.locator("main");
   await pane.evaluate((element) => element.scrollTo(0, 0));
   const mark = page.locator("#mark-1");

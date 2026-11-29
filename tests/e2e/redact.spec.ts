@@ -118,7 +118,7 @@ test("a box over part of a letter removes the whole letter, and the check passes
   await openApp(page);
   await openPdf(page, oneWordPdf);
   // The space before "Jane" and the left third of its "J".
-  await drawBox(page, 1, [98.5, 101, 103.1, 113], "Other");
+  await drawBox(page, 1, [98.5, 101, 103.1, 113], "Redacted");
 
   const output = await applyAndDownload(page);
 
@@ -163,7 +163,7 @@ test("a mark on one line keeps the line below, though their character boxes over
   await openApp(page);
   await openPdf(page, crossPagePdf);
   // "Left" on the first line of page 2's left column; the lines are 15 points apart.
-  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Other");
+  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Redacted");
 
   const output = await applyAndDownload(page);
 
@@ -218,7 +218,7 @@ test("a label outside ASCII prints as typed", async ({ page }) => {
 test("a removed mark is kept in the file, and a mark can change to a new custom type", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await markText(page, 1, janeRoe, "Person");
   const marks = page.getByRole("complementary", { name: "Marks" });
 
@@ -259,7 +259,7 @@ test("an encrypted PDF is refused with a reason", async ({ page }) => {
 test("changing a mark after apply drops the checked output", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(page.getByText("Checked:")).toBeVisible();
@@ -287,7 +287,7 @@ test("changing a mark while apply runs drops the output that arrives after", asy
   await delayApplied(page, 1000);
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Previewing…");
@@ -326,7 +326,7 @@ test("an error about another request while apply runs leaves the apply running, 
   const asked = await failRenderUntilApply(page, 1, "Page 2 could not be drawn. Open the PDF again.");
   await openApp(page);
   await openPdf(page, crossPagePdf);
-  await markText(page, 1, claimNumber, "Other");
+  await markText(page, 1, claimNumber, "Redacted");
   await page.locator("#page-2").scrollIntoViewIfNeeded();
   await asked();
 

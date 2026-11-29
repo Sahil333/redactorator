@@ -86,8 +86,9 @@
       "anyOf": [{ "$ref": "#/$defs/generalType" }, { "$ref": "#/$defs/identifierType" }]
     },
     "generalType": {
-      "description": "DET-1's entity types, plus the three a drawn box needs. Six are also identifiers Auto mode finds. The app shows each title.",
+      "description": "DET-1's entity types, plus the three a drawn box needs. Six are also identifiers Auto mode finds. The app lists each title in this order.",
       "oneOf": [
+        { "const": "other", "title": "Redacted" },
         { "const": "person", "title": "Person" },
         { "const": "address", "title": "Address" },
         { "const": "email", "title": "Email" },
@@ -100,8 +101,7 @@
         { "const": "credential", "title": "Credential" },
         { "const": "url", "title": "URL" },
         { "const": "signature", "title": "Signature" },
-        { "const": "photo", "title": "Photo" },
-        { "const": "other", "title": "Other" }
+        { "const": "photo", "title": "Photo" }
       ]
     },
     "identifierType": {
