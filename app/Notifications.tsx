@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
  * How a message behaves. A success goes by itself; progress lasts as long as its work and cannot be
  * dismissed; the others stay until dismissed.
  */
-export type Tone = "success" | "failure" | "info" | "progress";
+type Tone = "success" | "failure" | "info" | "progress";
 
 export interface Message {
   /** Unique to this occurrence: a newer message of the same kind comes with a new id. */
