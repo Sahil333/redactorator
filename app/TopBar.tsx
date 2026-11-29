@@ -140,7 +140,8 @@ function ProjectName({ name, onRename }: { readonly name: string; readonly onRen
       onBlur={() => {
         if (!refocus.current) setEditing(false);
       }}
-      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink"
+      // Its border and caret show that it is being edited, in place of the focus outline.
+      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink focus-visible:outline-none"
     />
   );
 }

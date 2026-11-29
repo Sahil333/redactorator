@@ -15,6 +15,10 @@ interface SettingsPanelProps {
 const sections = ["Appearance", "Patterns"] as const;
 type Section = (typeof sections)[number];
 
+// Six rounded teeth on a ring, drawn at the top bar's stroke width.
+const gear =
+  "M7.99 4.77L8.34 3.82Q8.19 2.72 8.83 2.59A7.5 7.5 0 0 1 11.17 2.59Q11.81 2.72 11.66 3.82L12.01 4.77A5.6 5.6 0 0 1 13.52 5.65L14.53 5.47Q15.4 4.79 15.83 5.28A7.5 7.5 0 0 1 17 7.31Q17.21 7.93 16.18 8.34L15.53 9.12A5.6 5.6 0 0 1 15.53 10.88L16.18 11.66Q17.21 12.07 17 12.69A7.5 7.5 0 0 1 15.83 14.72Q15.4 15.21 14.53 14.53L13.52 14.35A5.6 5.6 0 0 1 12.01 15.23L11.66 16.18Q11.81 17.28 11.17 17.41A7.5 7.5 0 0 1 8.83 17.41Q8.19 17.28 8.34 16.18L7.99 15.23A5.6 5.6 0 0 1 6.48 14.35L5.47 14.53Q4.6 15.21 4.17 14.72A7.5 7.5 0 0 1 3 12.69Q2.79 12.07 3.82 11.66L4.47 10.88A5.6 5.6 0 0 1 4.47 9.12L3.82 8.34Q2.79 7.93 3 7.31A7.5 7.5 0 0 1 4.17 5.28Q4.6 4.79 5.47 5.47L6.48 5.65A5.6 5.6 0 0 1 7.99 4.77Z";
+
 const sectionSteps: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
 
 /** The settings button, and the panel it opens in the middle of the window. */
@@ -30,10 +34,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
         onClick={() => setOpen(true)}
         className="grid size-8 place-items-center rounded-md border border-rule hover:bg-paper-sunk"
       >
-        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linejoin:round]">
           <circle cx="10" cy="10" r="2.5" />
-          <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
-          <circle cx="10" cy="10" r="5" />
+          <path d={gear} />
         </svg>
       </button>
       {open && <SettingsDialog {...props} onClose={() => setOpen(false)} />}

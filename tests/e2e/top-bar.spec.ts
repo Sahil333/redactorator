@@ -61,6 +61,28 @@ test("the Auto button keeps its size and place during a run, reads Stop, and not
   expect(await placesOf(page)).toEqual(idle);
 });
 
+test("the Auto button keeps little room around its star and its word, while it reads Auto and while it reads Stop", async ({ page }) => {
+  await fakeDetection(page, neverAnswers);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  // The room between the button's edges and its icon on the left, and its word's letters on the right.
+  const room = (button: Locator) =>
+    button.evaluate((element) => {
+      const edges = element.getBoundingClientRect();
+      const icon = element.querySelector("svg")?.getBoundingClientRect();
+      const word = [...element.querySelectorAll("span")].find((span) => getComputedStyle(span).visibility === "visible" && span.children.length === 0);
+      const letters = document.createRange();
+      if (word !== undefined) letters.selectNodeContents(word);
+      return [(icon?.left ?? edges.right) - edges.left, edges.right - letters.getBoundingClientRect().right].map(Math.round);
+    });
+
+  // The padding and the border are 11 pixels; the shorter word may leave a pixel or so more.
+  expect(Math.max(...(await room(runButton(page))))).toBeLessThanOrEqual(13);
+  await runButton(page).click();
+  expect(Math.max(...(await room(stopButton(page))))).toBeLessThanOrEqual(13);
+});
+
 test("every control of the top bar keeps its place on the original and the cleaned pages; Auto and the tools are dimmed there and out of the keyboard's reach", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -290,4 +312,22 @@ test("a cleared name and Enter keep the name as it was and write nothing; a type
   await page.keyboard.press("Enter");
   await expect(breadcrumb(page).getByRole("button", { name: "Rename Kept" })).toBeFocused();
   await expect.poll(writes).toBe(1);
+});
+
+test("the project's name field shows its border and no focus outline while it is edited; the name shows its outline when tabbed to", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
+
+  await name.click();
+
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "none");
+  await expect(field).toHaveCSS("border-top-style", "solid");
+  await expect(field).toHaveCSS("border-top-color", "rgb(133, 122, 105)");
+  await page.keyboard.press("Escape");
+  await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
+  await tabTo(page, name);
+  await expect(name).toHaveCSS("outline-style", "solid");
 });

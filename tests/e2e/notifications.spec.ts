@@ -3,9 +3,10 @@ import { expect, type Page } from "@playwright/test";
 import { dear, downloadButton, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show } from "./app";
 import { chooseProfile, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
-import { failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
+import { delayApplied, failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
+const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
 const nothingNew = "Auto mode found nothing new in this document.";
 const stopped = "Stopped. Pages 1 to 1 were not searched.";
 
@@ -14,6 +15,20 @@ function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
   scope.addEventListener("message", ({ data }) => {
     if (data.type === "load") scope.postMessage({ type: "ready", run: data.run, packs: data.packs.map((id) => ({ id, version: "000000000000" })) });
     else acted();
+  });
+}
+
+/** A detection worker that answers the first page it is asked for a second later, with nothing found, and never answers another. */
+function answersFirstPageLate(scope: DetectionWorkerScope, acted: () => void) {
+  let asked = 0;
+  scope.addEventListener("message", ({ data }) => {
+    if (data.type === "load") {
+      scope.postMessage({ type: "ready", run: data.run, packs: data.packs.map((id) => ({ id, version: "000000000000" })) });
+      return;
+    }
+    acted();
+    asked += 1;
+    if (asked === 1) setTimeout(() => scope.postMessage({ type: "hits", run: data.run, page: data.page, hits: [], errors: 0 }), 1000);
   });
 }
 
@@ -151,4 +166,54 @@ test("at most three messages show, newest at the bottom; older ones fold into a 
   await expect(messages(page).first()).toContainText(stopped);
   await page.getByRole("button", { name: "Show fewer" }).click();
   await expect(messages(page)).toHaveCount(3);
+});
+
+test("a success message has a Dismiss too, which puts it away before it would go by itself", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(message(page, nothingNew)).toBeVisible();
+
+  await message(page, nothingNew).getByRole("button", { name: "Dismiss" }).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(messages(page)).toHaveCount(0);
+});
+
+test("a run's progress can be dismissed for that run: the run goes on with Stop and its line, and the next run shows its progress", async ({ page }) => {
+  await fakeDetection(page, answersFirstPageLate);
+  await openApp(page);
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(messages(page)).toHaveText(["Searching page 1 of 12"]);
+
+  await message(page, "Searching page 1 of 12").getByRole("button", { name: "Dismiss" }).click();
+
+  await expect(messages(page)).toHaveCount(0);
+  // The first page answered, the run searches the second: its line grows, and its message stays put away.
+  const line = stopButton(page).locator("span[aria-hidden='true']");
+  await expect(line).toHaveAttribute("style", /width: 8\.3/);
+  await expect(messages(page)).toHaveCount(0);
+  await stopButton(page).click();
+  await expect(message(page, "Stopped. Pages 2 to 12 were not searched.")).toHaveCount(1);
+
+  await runButton(page).click();
+  await expect(message(page, "Searching page 1 of 12")).toHaveCount(1);
+});
+
+test("the cleaned file's progress can be dismissed while it is made; the cleaned pages still come", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await eyeButton(page).click();
+  const making = message(page, "Making and checking the cleaned file…");
+
+  await making.getByRole("button", { name: "Dismiss" }).click();
+
+  await expect(making).toHaveCount(0);
+  await expect(message(page, "Checked: no text is left under the mark")).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
 });

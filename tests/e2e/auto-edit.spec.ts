@@ -176,6 +176,31 @@ test("a value with one candidate shows its type and a pencil that opens the type
   await expect(marks(page)).toHaveText([new RegExp(`^${account}Redacted · 3 places`)]);
 });
 
+test("a value with one candidate shows its type next to its places; its pencil shows after them, and nothing on the line moves when it does", async ({ page }) => {
+  await reviewOf(page, [[account, "us-bank-account", checked]], 1);
+  const row = rowOf(page, account);
+  const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
+  const type = row.getByText("Bank account number (US)", { exact: true });
+  const places = row.getByText("· 3 places, page 1", { exact: true });
+  const lefts = () => Promise.all([type, places, pencil].map(async (each) => (await each.boundingBox())?.x));
+  const [typeBox, placesBox] = await Promise.all([type.boundingBox(), places.boundingBox()]);
+  if (typeBox === null || placesBox === null) throw new Error("The row's type or places are not on screen");
+  // The line's gap, with no room kept between them for the pencil.
+  expect(placesBox.x - (typeBox.x + typeBox.width)).toBeLessThanOrEqual(4.5);
+  await expect(pencil).toHaveCSS("opacity", "0");
+  const hidden = await lefts();
+  expect(hidden[2]).toBeGreaterThan(placesBox.x + placesBox.width - 1);
+
+  await row.hover();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  expect(await lefts()).toEqual(hidden);
+  await page.mouse.move(0, 0);
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await pencil.focus();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  expect(await lefts()).toEqual(hidden);
+});
+
 test("a lengthened edge marks the wider text where it is present, and the value as found elsewhere: edges moved in 2 of 3 places", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   await lengthenAccount(page);
