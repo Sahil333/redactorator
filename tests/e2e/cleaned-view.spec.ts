@@ -253,6 +253,7 @@ test("Approve stays on in the cleaned view: the pages stay cleaned and locked wh
   await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toBeDisabled();
   await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(page.getByText("Showing the original pages.")).toHaveCount(0);
+  await expect(eyeButton(page)).toBeEnabled();
   await expect(making(page)).toHaveCount(0);
   await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
   await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
@@ -294,4 +295,20 @@ test("opening another document from the cleaned view shows its original pages wi
   await showCleaned(page);
   await banner(page).getByRole("link", { name: "Projects" }).click();
   await expect(eyeButton(page)).toHaveCount(0);
+});
+
+test("the eye turns off at once while the cleaned pages are being made again", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+  await approve(page, undefined);
+  await expect(making(page)).toHaveCount(1);
+
+  await showOriginal(page);
+
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
+  await expect(making(page)).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });

@@ -144,11 +144,12 @@ export function useCleanedView(
     saving,
     saveProblem,
     toggle() {
-      if (making || id === undefined) return;
+      // Off is at once, even while the file is made again; on waits for the file being made.
       if (eye.pages !== undefined) {
         eye.setView(undefined);
         return;
       }
+      if (making || id === undefined) return;
       eye.setView({ document: id, pages: eye.current });
       if (eye.current === undefined) void make();
     },

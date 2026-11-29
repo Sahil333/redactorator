@@ -35,7 +35,7 @@ export interface Editing {
 /** The eye's switch to the cleaned pages, and Download of the cleaned file. */
 interface CleanedView {
   readonly shown: boolean;
-  /** The cleaned file is being made and checked: the eye waits for it, and keeps focus. */
+  /** The cleaned file is being made and checked: the eye, while off, waits for it and keeps focus. */
   readonly making: boolean;
   /** A download is being saved: Download waits for it, and keeps focus. */
   readonly saving: boolean;
@@ -223,7 +223,7 @@ function CleanedViewButtons({ cleaned, busy, approved }: { readonly cleaned: Cle
         label={cleaned.shown ? "Show original pages" : "Show cleaned pages"}
         icon="eye"
         aria-pressed={cleaned.shown}
-        aria-disabled={cleaned.making || undefined}
+        aria-disabled={(cleaned.making && !cleaned.shown) || undefined}
         disabled={!cleaned.shown && waits}
         onClick={cleaned.onToggle}
       />
