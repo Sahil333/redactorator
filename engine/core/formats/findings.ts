@@ -3,7 +3,8 @@
 // and version, and is checked whole when read.
 import { packOrder, runEndings, type RunRecord } from "../../model/detection";
 import { detectionErrorCodes } from "../../model/errors";
-import { droppedReasons, type DroppedReason, type FindingChange, type Hit } from "../../model/findings";
+import { isMarkType } from "../../model/markTypes";
+import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type Hit } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../model/guards";
 import { parseHit } from "../../detect-protocol/parse";
@@ -47,11 +48,22 @@ export function parseHits(text: string): StoredHits | undefined {
 export const stateJson = (state: FindingsState): string =>
   JSON.stringify({ format: STATE_FORMAT, version: STATE_VERSION, ...state, ...(state.kind === "open" && { changes: Object.fromEntries(state.changes) }) });
 
-function parseChange(value: unknown): FindingChange | undefined {
+function parseMove(value: unknown): EdgeMove | undefined {
   if (!isRecord(value)) return undefined;
-  const { ticked, candidate, edge } = value;
-  if ((ticked !== undefined && typeof ticked !== "boolean") || (candidate !== undefined && !isName(candidate)) || (edge !== undefined && !isText(edge))) return undefined;
-  return { ...(ticked !== undefined && { ticked }), ...(candidate !== undefined && { candidate }), ...(edge !== undefined && { edge }) };
+  const edge = oneOf(edges, value.edge);
+  const { adds, removes } = value;
+  if (edge === undefined || (adds === undefined) === (removes === undefined)) return undefined;
+  if (adds !== undefined) return isText(adds) && adds !== "" ? { edge, adds } : undefined;
+  return isText(removes) && removes !== "" ? { edge, removes } : undefined;
+}
+
+// A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.
+function parseChange(value: unknown): FindingChange | undefined {
+  if (!isRecord(value) || value.candidate !== undefined || value.edge !== undefined) return undefined;
+  const { ticked, type } = value;
+  const moves = value.moves === undefined ? undefined : parseAll(value.moves, parseMove);
+  if ((ticked !== undefined && typeof ticked !== "boolean") || (type !== undefined && !(isText(type) && isMarkType(type))) || (value.moves !== undefined && moves === undefined)) return undefined;
+  return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }), ...(moves !== undefined && { moves }) };
 }
 
 function parseChanges(value: unknown): ReadonlyMap<string, FindingChange> | undefined {

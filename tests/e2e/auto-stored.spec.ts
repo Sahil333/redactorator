@@ -110,8 +110,8 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
 test("after a confirm and a reload, a later run offers none of the marked or rejected values; the run record stays and holds no value", async ({ page }) => {
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
-  await findingsPanel(page).getByRole("button", { name: "Mark 2 values for removal" }).click();
-  await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
+  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
+  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
   await expect(marks(page)).toHaveCount(2);
   await saved(page);
   expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeUndefined();
@@ -253,8 +253,8 @@ test("a confirm whose save fails deletes nothing: after a reload the findings re
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
   await failWrites(page);
-  await findingsPanel(page).getByRole("button", { name: "Mark 2 values for removal" }).click();
-  await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
+  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
+  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Your latest changes could not be saved.");
   expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeDefined();

@@ -46,15 +46,10 @@ export const runButton = (page: Page): Locator => page.getByRole("banner").getBy
 
 export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
 
-/** Opens the patterns popover; the caller ticks the choices and presses "Run once with these", which stores nothing. Kept under its old name for the tests that use it. */
-export async function chooseForThisRun(page: Page): Promise<Locator> {
-  return openProfileChooser(page);
-}
-
 /** The findings panel, in the marks panel's place while a findings review is open. */
-export const findingsPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Found values" });
+export const findingsPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Findings" });
 
-/** The rows of the findings panel, one per found value. */
+/** The rows of the findings panel, one per finding. */
 export const findingRows = (page: Page): Locator => findingsPanel(page).getByRole("listitem");
 
 /** What a row of the findings panel gives tests: its value's text, its identifier's id and its number of places. */

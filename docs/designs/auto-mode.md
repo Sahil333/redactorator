@@ -356,9 +356,10 @@ Asked in a pull request, with no answer recorded:
 *   **Then**: on confirm, the unticked value becomes a rejected value: it
     stays in the file and is not offered again in this document. The user
     never has to choose an identifier: each finding has a default, which stays
-    unless the user picks another. A shortened edge applies in every place of
-    the value. A lengthened edge marks the wider text in each place where it is
-    present, and the value as found in the other places.
+    unless the user picks another. Each move of an edge applies at every
+    place where the text it adds or removes lies next to that edge, and
+    leaves every other place as it was (polish, piece 1). The rows keep their
+    titles and their order.
 
 ### CUJ 3: Leave a findings review and come back
 
@@ -789,16 +790,18 @@ of its own is seen through the channel's error event: with the code
 it does not wait for, or hits that lie on another page also end the run with
 `detector-failed`.
 
-**Finding** (made by the resolver, never stored). `key`, `text` (as written
-at the first place), `places`, `spans` (what confirming marks at each place:
-the span the user moved the edges to where it is found there, else the place
-as found), `joined` (the keys of findings that became one with it),
-`candidates`, `chosen` (which candidate), `edge` (section 4), `level` (the
-chosen candidate's), `reasons` (its evidence, for the panel's sentence),
-`ticked`. A candidate is one identifier for the finding's span. `spans` and
-`joined` were added in slice R3: without `spans` neither the panel nor the
-page could show a moved edge before a confirm, and without `joined` an untick
-of a joined row reached only its first key.
+**Finding** (made by the resolver, never stored). `key`, `text` (the value as
+found at the first place: the row's title, which never changes), `places`,
+`spans` (what confirming marks at each place: the place as found with the
+row's moves applied, section 4), `candidates`, `type` (what its marks are
+typed as: the default candidate's identifier, or the type the user picked,
+which need not be a candidate), `reasons` (the evidence for `type`, for the
+panel's sentence; empty for a type no candidate has), `ticked`. A candidate is
+one identifier for the finding's span. `spans` was added in slice R3: without
+it neither the panel nor the page could show a moved edge before a confirm.
+Piece 1 of the polish design ([auto-mode-polish.md](./auto-mode-polish.md))
+replaced `chosen`, `level`, `edge` and `joined` (R3's keys of findings that
+became one) with `type`, since rows no longer join.
 
 **Resolver** (`engine/model`, pure). Input: the hits of one ended run, the
 document's marks without its lost marks, its rejected values, the changes the
@@ -807,14 +810,8 @@ holds a hit. The hits carry their own text, so the pages are read only to find
 a moved edge (section 4); the design first said the resolver needs no page
 text, which slice R3 found wrong. Output: the findings. In order:
 
-1.  Drop a hit where a text mark of the same value already sits: a mark with
-    the hit's key that overlaps the hit's place (decision D11). This is what
-    makes a later run skip values already marked. A hit inside or around a
-    mark of another value is kept, and so gets a mark of its own. A mark that
-    is lost, meaning it could not be placed after a reader change, is not
-    counted: its stored positions point at other characters.
-2.  Drop a hit whose key is one of the document's rejected values.
-3.  Join hits on exactly the same span into one set of candidates, one per
+1.  Drop a hit whose key is one of the document's rejected values.
+2.  Join hits on exactly the same span into one set of candidates, one per
     identifier. The default is the identifier whose label names the value
     nearest (section 3, the label), then the longer label; an identifier
     with no naming label comes after every one with one, even when it is
@@ -823,17 +820,25 @@ text, which slice R3 found wrong. Output: the findings. In order:
     pack (brief S39), which the resolver takes from the order of the hits.
     Hits on different spans stay apart, also when the spans overlap: each
     becomes a finding of its own (decision D11).
-4.  Join places that share a key into one finding (brief S10, S36). A finding
-    has one default identifier, by the order of step 3 over all its places:
+3.  Join places that share a key into one finding (brief S10, S36). A finding
+    has one default identifier, by the order of step 2 over all its places:
     an identifier's nearest naming label at any place, and its strongest
-    evidence at any place.
-5.  Apply the user's stored changes by key, and drop a change whose finding
-    no longer exists. If two findings now have the same key, they become one;
-    the merged finding is ticked if either was, and lists the other's key in
-    `joined`, so a later change applies to every key in it. Then find each
-    place's span (section 4, edge editing), and drop a place where a mark of
-    its span's own value already sits.
-6.  Sort by level, strongest first, then by first place (brief S38).
+    evidence at any place. Its order in the panel is fixed here, from the hits
+    alone: the default's evidence, strongest first, then the first place
+    (brief S38). Neither the user's changes nor a mark moves a row (polish,
+    piece 1).
+4.  Apply the user's stored changes by key, and drop a change whose finding
+    no longer exists: the tick, the type, and the moves, which give each place
+    its span (section 4, edge editing). Drop a place where a text mark of the
+    same value already sits: a mark with the place's key, or with its span's
+    key, that overlaps it (decision D11). This is what makes a later run skip
+    values already marked. A hit inside or around a mark of another value is
+    kept, and so gets a mark of its own. A mark that is lost, meaning it could
+    not be placed after a reader change, is not counted: its stored positions
+    point at other characters. A finding with no place left is dropped. Two
+    findings whose spans come to read alike stay two findings: rows never
+    join (polish, piece 1). Until piece 1 they became one, and never split
+    again.
 
 The same input always gives the same output.
 
@@ -861,8 +866,9 @@ its stored files (section 5).
 | `detection.run` | `document`, optional `profile` | Starts a run. The optional profile replaces the project's for this run only. It reads the stored page texts first, so it returns a promise that resolves once the run has started or been refused, not when the run ends (E1) |
 | `detection.stop` | `document` | Ends the run. Pages already searched keep their hits |
 | `findings.setTicked` | `document`, `key`, `ticked` | Ticks or unticks one finding |
-| `findings.choose` | `document`, `key`, `candidate` (its index) | Picks another candidate: another identifier for the same span |
-| `findings.setEdges` | `document`, `key`, `page`, `start`, `end` | Moves the edges of the finding. The user shows the new span at one place; the engine reads it from the open review's page characters, not from the viewer, and applies it to every place (section 4) |
+| `findings.setAllTicked` | `document`, `ticked` | Ticks or unticks every finding (polish, piece 1) |
+| `findings.choose` | `document`, `key`, `type` | Types the finding's marks as `type`: one of its candidates, or any built-in type or type the user names (polish, piece 1; until then a candidate's index) |
+| `findings.setEdges` | `document`, `key`, `place` (its index), `start`, `end` | Moves the edges of one place of the finding. The engine reads the range from the open review's page characters, not from the viewer, and stores the moves it makes, which apply at every place they fit (section 4) |
 | `findings.confirm` | `document` | Makes the marks and the rejected values, and ends the findings review. The app shows its dialog before calling |
 | `findings.close` | `document` | Ends the findings review and keeps nothing. The app shows its dialog before calling |
 | `findings.dismissNotice` | `document` | Removes a stored notice |
@@ -890,12 +896,13 @@ interface FindingPlace { page: PageIndex; start: number; end: number }
 interface Candidate { identifier: MarkType; level: EvidenceLevel; reasons: Evidence[] }
 interface Finding {
   key: string; text: string; places: FindingPlace[];
-  spans: FindingPlace[]; joined: string[];                                     // R3
-  candidates: Candidate[]; chosen: number; edge?: string;
-  level: EvidenceLevel; reasons: Evidence[]; ticked: boolean;
+  spans: FindingPlace[];                                                       // R3
+  candidates: Candidate[]; type: MarkType; reasons: Evidence[]; ticked: boolean; // polish: type for chosen and level; joined and edge gone
 }
+// polish, piece 1: one change of one edge at one place, as `normalise` reads the text it moved over.
+type EdgeMove = { edge: "start" | "end"; adds: string } | { edge: "start" | "end"; removes: string };
 /** What the user changed in an open findings review, by finding key. */
-interface FindingChange { ticked?: boolean; candidate?: MarkType; edge?: string }
+interface FindingChange { ticked?: boolean; type?: MarkType; moves?: EdgeMove[] }   // polish: type and moves
 
 // engine/model/detection.ts
 type Country = "us" | "uk" | "in" | "ca" | "au";
@@ -928,8 +935,9 @@ readonly detection: {
 };
 readonly findings: {
   setTicked(document: DocumentId, key: string, ticked: boolean): Result<void>;
-  choose(document: DocumentId, key: string, candidate: number): Result<void>;
-  setEdges(document: DocumentId, key: string, page: PageIndex, start: number, end: number): Result<void>;
+  choose(document: DocumentId, key: string, type: MarkType): Result<void>;               // polish: type
+  setAllTicked(document: DocumentId, ticked: boolean): Result<void>;                      // polish
+  setEdges(document: DocumentId, key: string, place: number, start: number, end: number): Result<void>; // polish: place
   confirm(document: DocumentId): Promise<Result<{ values: number; marks: number }>>;
   close(document: DocumentId): Promise<Result<void>>;
   dismissNotice(document: DocumentId): Result<void>;
@@ -957,7 +965,7 @@ interface DocumentDetection {
 // runEnded { document, record: RunRecord }
 // findingsOpened { document, run, hits, pages, ended, notSearched, changes, findings }
 //   (from a run, or from the stored files; pages: R3, ended: W2, findings: E1)
-// findingChanged { document, keys, change }        keys: the finding's and those joined with it (R3)
+// findingChanged { document, keys, change }        keys: one finding's, or every finding's for a tick of all (polish)
 // findingsResolved { document, findings }
 // findingsApplying { document }
 // findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1
@@ -977,9 +985,9 @@ type StepTag = { kind: "edit" } | { kind: "findings"; values: number; marks: num
 A published finding carries positions, not boxes. The app works out the boxes
 from the viewer's page text, as it does for a selection.
 
-A `findings` command with a key that is not a finding, a candidate index that
-does not exist, or a range that is empty or does not overlap the finding at
-that page is refused with `unknown-finding`.
+A `findings` command with a key that is not a finding, a type that is neither
+built in nor named by the user, or a range that changes nothing or does not
+overlap the place's span is refused with `unknown-finding`.
 
 ### 4. The findings review
 
@@ -1022,10 +1030,11 @@ cannot start from `open`: the gate refuses it.
     found value of an open findings review, it ends by itself, and its stored
     files are deleted.
 
-**Confirm** (author, 28 Nov 2026). The confirm button's label states the
-result. Pressing it opens a dialog: "Mark 188 values for removal? 4 unticked
-values stay in the file and will not be offered again in this document." On
-confirm:
+**Confirm** (author, 28 Nov 2026; its words changed by the polish design). The
+button reads "Accept" and never changes. Pressing it opens a dialog: "Accept
+188 findings? 4 unticked findings stay in the file and will not be offered
+again in this document." With nothing ticked it asks "Accept with nothing
+ticked?". On confirm:
 
 1.  The record `findingsApplying` starts an operation named `marking`. From
     here until it ends, the existing rule of one operation at a time refuses a
@@ -1097,28 +1106,28 @@ own.
     (pull request 45): a box prints no type where another box lies over the
     letters its type would print. The writer's check is unchanged.
 
-**Edge editing.** The user moves a start or end handle at one place.
-`findings.setEdges` receives that page and the new character range. The engine
-stores the move as the normalised text of the new span, read with `normalise`
-from `engine/model/match.ts`. It is stored as text because two places of one
-value can be written with different separators, and the normalised text is
-what they share. `normalise` is used and not `keyOf`, because `keyOf` also
-trims punctuation at both ends, and a move over a closing bracket would be
-lost.
+**Edge editing** (as rebuilt by piece 1 of the polish design, whose note
+"Piece 1: the model of an edge move" in [auto-mode-polish.md](./auto-mode-polish.md)
+holds the reasons). The user moves a start or end handle at one place.
+`findings.setEdges` receives that place and the new character range, and
+stores the moves it makes: each is one edge and the text it added or removed,
+as `normalise` from `engine/model/match.ts` reads it. One arrow-key press is
+one move, and so is one drag once it is let go; a drag across the value as
+found is two moves, the part outside the value and the part inside it.
 
-*   At each place, the engine looks for a span that overlaps the hit and
-    whose normalised text equals the stored text (`engine/model/edges.ts`).
-    Where it finds one, the mark covers that span. Where it does not, the
-    mark covers the span as found. The characters it searches are those of
-    the pages that hold hits, which the open findings review keeps for this.
-    When the value holds the stored text twice, the first match that
-    overlaps the place is taken (Open Questions).
-*   A shorter span is found at every place, since every place holds the whole
-    value. A longer span is found only where the neighbouring characters
-    match.
+*   A finding keeps its moves in the order made. Each place's span is its
+    place as found with the moves applied in order, each where its text lies
+    just beyond (adds) or just inside (removes) that edge of the span
+    (`engine/model/edges.ts:spanOf`). A place a move does not fit keeps its
+    span: every earlier move that did fit it. The characters this reads are
+    those of the pages that hold hits, which the open findings review keeps.
+*   Texts are compared through `normalise`, which drops a joiner between two
+    digits, so "4471-2290-5531" and "4471 2290 5531" lose their last digits
+    alike.
 *   So a finding lengthened where the wider text is present in 12 of its 15
     places makes 12 marks of the wider text and 3 of the value as found. The
-    finding's row says: "Wider in 12 of 15 places."
+    finding's row says: "Edges moved in 12 of 15 places", counting a place
+    that is wider, shorter or both; a value at one place says "Edges moved".
 *   A value the user shortened is offered again, whole and ticked, by a later
     run, because no mark of the whole value exists. An SSN shortened to
     `123-45` so that its last four digits stay readable comes back as
@@ -1128,13 +1137,15 @@ lost.
     places where the wider text was marked, because a mark of another value
     does not hide it (D11). Confirming it adds the value's own mark inside
     the wider one, as with a hand mark around a value.
-*   If a shorter span makes a finding's key equal to another finding's key,
-    the two become one (resolver, step 5).
+*   The row's title is the value as found and never changes. Two findings
+    whose spans come to read alike stay two rows; accepting both makes marks
+    of one text, one value in the Marks panel.
 *   On the page, the selected finding has a start and an end handle at each
     place (`app/EdgeHandles.tsx`), moved by the pointer or by the arrow keys
     one letter or digit at a time. A handle cannot stop on a joiner (a space,
     hyphen, dot, dash or minus sign), since a joiner between digits is no part
-    of the normalised text.
+    of the normalised text. The edge with keyboard focus is a thicker bar,
+    with no box around it.
 
 A finding never splits in the panel, and it is accepted or rejected for all
 its places (brief S36).
@@ -1158,8 +1169,9 @@ and keeps the tag. Rejected values are not part of what undo restores
 
 **Preview and Download during a run or a findings review** (author, 27 Nov
 2026). Neither is refused and neither shows a warning. The output is made from
-the document's marks as they are at that moment. The panel's instruction line
-says: "Found values are removed only once you confirm."
+the document's marks as they are at that moment. The panel's instruction line,
+"Found values are removed only once you confirm.", was removed by the polish
+design.
 
 ### 5. What is stored
 
@@ -1483,7 +1495,7 @@ Alternatives Considered; each alternative's heading names its decision.
 | D9 | What a profile is, and its default | Sets of countries and industries, one pack per choice, one pack in every run. No default; an empty profile is valid | 28 Nov 2026 |
 | D10 | Approving while a findings review is open | Separate acts. The approval dialog warns; the findings review stays open | 28 Nov 2026 |
 | D11 | Marks that overlap | Allowed. Each found value is its own finding and gets its own marks. A found value is left out only where that same value is already marked | 28 Nov 2026. The author first chose two marks for one finding, then no overlap, then this, once the writer's fault with overlapping marks got its own fix |
-| D12 | Ending a findings review | Confirm and Close each ask in a dialog | 28 Nov 2026 |
+| D12 | Ending a findings review | Confirm and Close each ask in a dialog. Their words are those of the polish design: "Accept 7 findings?", "Close without accepting?" | 28 Nov 2026; words 29 Nov 2026 |
 | D13 | Does undo restore rejected values | No. Undo covers marks only | 28 Nov 2026 |
 | D14 | A value that lies inside a wider mark, when values are spread | Spreading marks a value wherever no mark of that same value sits, also inside another mark. Approval's own rule is unchanged | 28 Nov 2026. The author first chose to change approval |
 | D15 | A value on the "Don't hide here" list | Offered ticked, like any other finding | 28 Nov 2026 |
@@ -3032,6 +3044,25 @@ area at the bottom-right of the pages:
 | Notification area | The list "Notifications". "Searching page {a} of {b}" while a run lasts; "Nothing new", "Stopped", "Ended early" and the codes' sentences above; the preview's "Checked: …"; "Your latest changes could not be saved…"; each message's "Dismiss"; "{n} more" and "Show fewer" when more than three show |
 | Dropped notice | "The findings of this document were dropped, because …" (the R2 sentences with "findings" for "found values"), with "Run" and "Dismiss" |
 | New marks | Once, when the document is opened: "{n} new marks from {file}. Check each one, then approve this document." Under the Marks heading, the strip "New marks": "New · {n} marks", then "New · {i} of {n}, page {p}", and the arrows "Previous new mark" and "Next new mark" |
+
+**After the polish, piece 1.** The same design's "Words that change" and its
+note "Piece 1: the model of an edge move" replaced the findings review's
+words. "Findings" stands for "found values" wherever the user reads it:
+
+| Where | Text |
+| --- | --- |
+| Panel | The region and title "Findings", the count "{n} findings", and the checkbox "All findings". The instruction line is gone. The splitter "Resize the findings panel" |
+| Warning box | "Stopped. Pages {a} to {b} were not searched." in yellow, "The run ended early because of an error. Pages {a} to {b} were not searched." in red, at the top of the panel |
+| Accept button | "Accept", with no count; it never changes its word or its size |
+| Accept dialog | "Accept {n} findings?" and "{m} unticked findings stay in the file and will not be offered again in this document."; with nothing ticked, "Accept with nothing ticked?" and "All {n} findings stay in the file and will not be offered again in this document." ("The finding stays …" for one). Buttons "Cancel" and "Accept" |
+| Close dialog | "Close without accepting? {n} findings stay in the file. Your unticks and edits will not be kept." |
+| Undo dialog | "Remove the {m} marks Auto mode made for {n} findings?" |
+| Approval dialog, added line | "{n} findings are not marked and stay in the file." |
+| `busy-marking`, `confirm-failed` | "Findings are being marked. Try again once they are marked." and "The findings could not be marked because of an error. Nothing was marked; try again." |
+| Type picker in a row | With several candidates, the select "Type of {value}": the candidates, nearest label first, in no group, then "Another type…", which opens the full type picker. With one candidate, the type and a pencil "Change the type of {value}", shown on hover or keyboard focus, which opens it too |
+| Row reasons | "Chosen by user" for a type no candidate has |
+| Moved edges | "Edges moved in {a} of {b} places"; "Edges moved" for a value at one place. It replaces "Wider in {a} of {b} places." |
+| Edge handles | Sliders "Start of the finding, place {i} of {n}" and "End of the finding, place {i} of {n}" |
 
 #### The tools' build
 

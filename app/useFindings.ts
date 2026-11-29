@@ -4,7 +4,7 @@ import type { DocumentDetection, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
 import type { Profile } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
-import type { PageIndex } from "../engine/model/geometry";
+import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
 
@@ -13,15 +13,17 @@ export interface OpenReview extends NonNullable<DocumentDetection["findings"]> {
   readonly canConfirm: boolean;
   readonly canClose: boolean;
   readonly setTicked: (key: string, ticked: boolean) => void;
+  /** Ticks every finding, or unticks them all. */
+  readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
   /** Counts the selections, so each one puts focus on the selected finding's first handle. */
   readonly selections: number;
   readonly select: (key: string) => void;
-  /** Picks the finding's candidate at index `candidate`. */
-  readonly choose: (key: string, candidate: number) => void;
-  /** Moves the finding's edges to [start, end) of `page`, at one of its places there. */
-  readonly setEdges: (key: string, page: PageIndex, start: number, end: number) => void;
+  /** Types the finding's marks as `type`. */
+  readonly choose: (key: string, type: MarkType) => void;
+  /** Moves the edges of the finding's `place`th place to [start, end) of its page. */
+  readonly setEdges: (key: string, place: number, start: number, end: number) => void;
   /** Marks the ticked values and rejects the others; the panel has asked first. */
   readonly confirm: () => void;
   /** Ends the findings review, keeping nothing; the panel has asked first. */
@@ -97,9 +99,9 @@ export function useFindings(session: Session, detection: SessionState["detection
   }
 
   const open = here?.findings;
-  // A selection belongs to its findings review. A finding that became one with another keeps being found by its own key.
+  // A selection belongs to its findings review.
   const selectedKey = selection?.document === active && selection?.run === open?.run ? selection?.key : undefined;
-  const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key, joined }) => key === selectedKey || joined.includes(selectedKey));
+  const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key }) => key === selectedKey);
   const review: OpenReview | undefined = open && {
     ...open,
     canConfirm: here.can.confirm,
@@ -107,16 +109,19 @@ export function useFindings(session: Session, detection: SessionState["detection
     setTicked: (key, ticked) => {
       if (active !== undefined) session.findings.setTicked(active, key, ticked);
     },
+    setAllTicked: (ticked) => {
+      if (active !== undefined) session.findings.setAllTicked(active, ticked);
+    },
     selected,
     selections: selection?.count ?? 0,
     select: (key) => {
       if (active !== undefined) setSelection((was) => ({ document: active, run: open.run, key, count: (was?.count ?? 0) + 1 }));
     },
-    choose: (key, candidate) => {
-      if (active !== undefined) session.findings.choose(active, key, candidate);
+    choose: (key, type) => {
+      if (active !== undefined) session.findings.choose(active, key, type);
     },
-    setEdges: (key, page, start, end) => {
-      if (active !== undefined) session.findings.setEdges(active, key, page, start, end);
+    setEdges: (key, place, start, end) => {
+      if (active !== undefined) session.findings.setEdges(active, key, place, start, end);
     },
     confirm: () => ending(session.findings.confirm),
     close: () => ending(session.findings.close),

@@ -1,11 +1,6 @@
 import { AskDialog } from "./AskDialog";
 import { plural } from "./marks";
 
-/** "Mark 3 values for removal", or with nothing ticked "Keep all 3 values in the file": the confirm button's label, and its dialog's question. */
-export function confirmLabel(ticked: number, all: number): string {
-  return ticked === 0 ? `Keep all ${plural(all, "value")} in the file` : `Mark ${plural(ticked, "value")} for removal`;
-}
-
 interface ConfirmFindingsDialogProps {
   readonly ticked: number;
   readonly all: number;
@@ -13,16 +8,20 @@ interface ConfirmFindingsDialogProps {
   readonly onCancel: () => void;
 }
 
-/** Asks before a findings review's ticked values are marked and its unticked ones rejected. */
-export function ConfirmFindingsDialog({ ticked, all, onConfirm, onCancel }: ConfirmFindingsDialogProps) {
+/** What stays in the file once the findings review is accepted: the unticked findings, or every one when none is ticked. */
+function staysText(ticked: number, all: number): string | undefined {
+  const rest = "in the file and will not be offered again in this document.";
+  if (ticked === 0) return all === 1 ? `The finding stays ${rest}` : `All ${all} findings stay ${rest}`;
   const unticked = all - ticked;
+  return unticked === 0 ? undefined : `${plural(unticked, "unticked finding")} ${unticked === 1 ? "stays" : "stay"} ${rest}`;
+}
+
+/** Asks before a findings review's ticked findings are marked and its unticked ones rejected. */
+export function ConfirmFindingsDialog({ ticked, all, onConfirm, onCancel }: ConfirmFindingsDialogProps) {
+  const stays = staysText(ticked, all);
   return (
-    <AskDialog title={`${confirmLabel(ticked, all)}?`} action="Confirm" onAgree={onConfirm} onCancel={onCancel}>
-      {unticked > 0 && (
-        <p>
-          {plural(unticked, "unticked value")} {unticked === 1 ? "stays" : "stay"} in the file and will not be offered again in this document.
-        </p>
-      )}
+    <AskDialog title={ticked === 0 ? "Accept with nothing ticked?" : `Accept ${plural(ticked, "finding")}?`} action="Accept" onAgree={onConfirm} onCancel={onCancel}>
+      {stays !== undefined && <p>{stays}</p>}
     </AskDialog>
   );
 }

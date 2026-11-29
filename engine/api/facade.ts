@@ -111,10 +111,15 @@ export interface Session {
   /** A document's open findings review; a finding is named by its key. */
   readonly findings: {
     setTicked(document: DocumentId, key: string, ticked: boolean): Result<void>;
-    /** Picks another candidate, by its index: another identifier for the same span. */
-    choose(document: DocumentId, key: string, candidate: number): Result<void>;
-    /** Moves the finding's edges to the range shown at one place; the engine applies them at every place. */
-    setEdges(document: DocumentId, key: string, page: PageIndex, start: number, end: number): Result<void>;
+    /** Ticks, or unticks, every finding. */
+    setAllTicked(document: DocumentId, ticked: boolean): Result<void>;
+    /** Types the finding's marks as `type`: one of its candidates, or any type. */
+    choose(document: DocumentId, key: string, type: MarkType): Result<void>;
+    /**
+     * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
+     * page. Each moved edge applies at every place where the text it moved over is next to that edge.
+     */
+    setEdges(document: DocumentId, key: string, place: number, start: number, end: number): Result<void>;
     /** Makes the marks and the rejected values, and ends the findings review. The app asks first. */
     confirm(document: DocumentId): Promise<Result<{ readonly values: number; readonly marks: number }>>;
     /** Ends the findings review and keeps nothing. The app asks first. */

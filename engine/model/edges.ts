@@ -1,60 +1,142 @@
-// Moving a found value's edges (docs/designs/auto-mode.md, Technical Plan, section 4, "Edge
-// editing"). A move is kept as the normalised text of the new span, since two places of one value
-// can be written with different separators; each place then marks the span that reads as that text
-// where one overlaps it, and its value as found elsewhere.
-import type { FindingPlace, Hit } from "./findings";
+// Moving a found value's edges (docs/designs/auto-mode-polish.md, "Piece 1: the model of an edge
+// move"). A move is kept as the text it moved an edge over, as `normalise` reads it, since two
+// places of one value can be written with different separators. Each place's span is its place as
+// found with the row's moves applied in order, each where its text lies just beyond (adds) or just
+// inside (removes) that edge of the span; a place a move does not fit keeps its span.
+import type { EdgeMove, FindingPlace, Hit } from "./findings";
 import type { PageIndex } from "./geometry";
-import { keyOf, normalise } from "./match";
-import { charRange, type TextView } from "./textView";
+import { isJoiner, normalise } from "./match";
+import type { TextView } from "./textView";
 
-/** The page's characters, as the detection worker read them, and their normalised view, made once. */
+/** The page's characters, as the detection worker read them, their normalised view, and where each character's part of the view starts. */
 export interface EdgePage {
   readonly chars: readonly string[];
   readonly view: TextView;
+  /** For each character index, and for the end, the first position of the view that comes from it or a later character. */
+  readonly at: readonly number[];
 }
 
-export const edgePage = (chars: readonly string[]): EdgePage => ({ chars, view: normalise(chars) });
-
-/** The normalised text of the characters [start, end): the part of the page's view they make, so a search of that view finds it again. */
-function edgeText({ view }: EdgePage, start: number, end: number): string {
-  const first = view.from.findIndex((index) => index >= start);
-  const after = view.from.findIndex((index) => index >= end);
-  return first === -1 ? "" : view.text.slice(first, after === -1 ? view.text.length : after);
-}
-
-/** The span at `place` whose normalised text is `edge`: the first that overlaps the place, or undefined where there is none. */
-export function edgeSpan({ view }: EdgePage, place: FindingPlace, edge: string): FindingPlace | undefined {
-  if (edge === "") return undefined;
-  for (let at = view.text.indexOf(edge); at !== -1; at = view.text.indexOf(edge, at + 1)) {
-    const range = charRange(view, at, at + edge.length);
-    if (range !== undefined && range.start < place.end && place.start < range.end) return { page: place.page, ...range };
+export function edgePage(chars: readonly string[]): EdgePage {
+  const view = normalise(chars);
+  const at: number[] = [];
+  let position = 0;
+  for (let index = 0; index <= chars.length; index++) {
+    while (position < view.from.length && (view.from[position] ?? 0) < index) position++;
+    at.push(position);
   }
-  return undefined;
+  return { chars, view, at };
 }
 
-/** The characters [start, end) as a mark's text reads: each run of white space, line ends included, as one space. */
-export const spanText = ({ chars }: EdgePage, start: number, end: number): string => chars.slice(start, end).join("").replace(/\s+/g, " ").trim();
+const letterOrDigit = /[\p{L}\p{N}]/u;
 
-/** The characters of each of `pages` that holds a hit, where a moved edge is searched for. */
+/** Where the view starts at character `index`. */
+const viewAt = ({ at, view }: EdgePage, index: number): number => at[index] ?? view.text.length;
+
+/** The character that starts at view position `position`; undefined when the position falls inside a character's units. */
+function charStarting(page: EdgePage, position: number): number | undefined {
+  const index = page.view.from[position];
+  return index !== undefined && viewAt(page, index) === position ? index : undefined;
+}
+
+/** The end of the character that ends at view position `position`; undefined when the position falls inside a character's units. */
+function charEnding(page: EdgePage, position: number): number | undefined {
+  const last = page.view.from[position - 1];
+  return last !== undefined && viewAt(page, last + 1) === position ? last + 1 : undefined;
+}
+
+const blank = ({ chars }: EdgePage, index: number): boolean => isJoiner(chars[index] ?? "");
+
+/** Whether the view from `start` to `end` holds a letter or a digit, so the span still has a key. */
+const keeps = ({ view }: EdgePage, start: number, end: number): boolean => letterOrDigit.test(view.text.slice(start, end));
+
+/** The span with its start moved out over `text`, where `text` ends just where the span starts. */
+function addedAtStart(page: EdgePage, span: FindingPlace, text: string): FindingPlace | undefined {
+  const from = viewAt(page, span.start);
+  const position = from - text.length;
+  const start = position >= 0 && page.view.text.slice(position, from) === text ? charStarting(page, position) : undefined;
+  return start === undefined ? undefined : { ...span, start };
+}
+
+/** The span with its end moved out over `text`, where `text` starts just where the span ends. */
+function addedAtEnd(page: EdgePage, span: FindingPlace, text: string): FindingPlace | undefined {
+  const to = viewAt(page, span.end);
+  const position = to + text.length;
+  const end = page.view.text.slice(to, position) === text ? charEnding(page, position) : undefined;
+  return end === undefined ? undefined : { ...span, end };
+}
+
+/** The span without `text` at its start, its start then on a letter or digit; undefined where it does not start with `text` or nothing would be left. */
+function removedAtStart(page: EdgePage, span: FindingPlace, text: string): FindingPlace | undefined {
+  const from = viewAt(page, span.start);
+  const to = viewAt(page, span.end);
+  const position = from + text.length;
+  let start = position < to && page.view.text.slice(from, position) === text ? charStarting(page, position) : undefined;
+  if (start === undefined) return undefined;
+  while (start < span.end && blank(page, start)) start++;
+  return keeps(page, viewAt(page, start), to) ? { ...span, start } : undefined;
+}
+
+/** The span without `text` at its end, its end then after a letter or digit; undefined where it does not end with `text` or nothing would be left. */
+function removedAtEnd(page: EdgePage, span: FindingPlace, text: string): FindingPlace | undefined {
+  const from = viewAt(page, span.start);
+  const to = viewAt(page, span.end);
+  const position = to - text.length;
+  let end = position > from && page.view.text.slice(position, to) === text ? charEnding(page, position) : undefined;
+  if (end === undefined) return undefined;
+  while (end > span.start && blank(page, end - 1)) end--;
+  return keeps(page, from, viewAt(page, end)) ? { ...span, end } : undefined;
+}
+
+/** `span` with `move` applied, or undefined where its text is not next to that edge of the span. */
+function applied(page: EdgePage, span: FindingPlace, move: EdgeMove): FindingPlace | undefined {
+  if ("adds" in move) return move.edge === "start" ? addedAtStart(page, span, move.adds) : addedAtEnd(page, span, move.adds);
+  return move.edge === "start" ? removedAtStart(page, span, move.removes) : removedAtEnd(page, span, move.removes);
+}
+
+/** What a place marks: the place as found with `moves` applied in order, each where it fits. */
+export const spanOf = (page: EdgePage, place: FindingPlace, moves: readonly EdgeMove[]): FindingPlace =>
+  moves.reduce((span, move) => applied(page, span, move) ?? span, place);
+
+/** The characters of each of `pages` that holds a hit, where moved edges are worked out. */
 export function pagesHolding(hits: readonly Hit[], pages: readonly { readonly index: PageIndex; readonly chars: readonly string[] }[]): ReadonlyMap<PageIndex, readonly string[]> {
   const holding = new Set(hits.map(({ page }) => page));
   return new Map(pages.flatMap(({ index, chars }) => (holding.has(index) ? [[index, chars] as const] : [])));
 }
 
 /**
- * The edge to store when the user shows the range [start, end) of `chars`, the characters of
- * page `page`: its normalised text, without the white space at either end. Undefined when the
- * range is out of the page, is empty, overlaps none of `places` there, or holds no letter or digit,
- * which would make a value with no key.
+ * The moves of one edge from `from` to `to`, two when it crosses `pivot`, the edge of the value
+ * as found: the part outside the value and the part inside it fit places apart. `outward` says
+ * which way widens: -1 for the start, 1 for the end.
  */
-export function movedEdge(chars: readonly string[], places: readonly FindingPlace[], page: PageIndex, start: number, end: number): string | undefined {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > chars.length) return undefined;
-  const blank = (at: number) => (chars[at] ?? "").trim() === "";
+function edgeMoves(page: EdgePage, edge: EdgeMove["edge"], from: number, to: number, pivot: number, outward: -1 | 1): EdgeMove[] {
+  if (from === to) return [];
+  const textOf = (a: number, b: number) => page.view.text.slice(viewAt(page, Math.min(a, b)), viewAt(page, Math.max(a, b)));
+  const crosses = (from - pivot) * (to - pivot) < 0;
+  const stops = crosses ? [from, pivot, to] : [from, to];
+  const moves: EdgeMove[] = [];
+  for (let at = 1; at < stops.length; at++) {
+    const [a = from, b = to] = [stops[at - 1], stops[at]];
+    const text = textOf(a, b);
+    if (text === "") continue;
+    moves.push((b - a) * outward > 0 ? { edge, adds: text } : { edge, removes: text });
+  }
+  return moves;
+}
+
+/**
+ * The moves that take `span`, the place `found` as it marks now, to the range [start, end) of the
+ * page, without the joiners at either end. Undefined when the range is out of the page, changes
+ * nothing, shares no character with the span, holds no letter or digit, or the moves would not
+ * give it back.
+ */
+export function movesAt(page: EdgePage, found: FindingPlace, span: FindingPlace, start: number, end: number): EdgeMove[] | undefined {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > page.chars.length) return undefined;
   let from = start;
   let to = end;
-  while (from < to && blank(from)) from++;
-  while (to > from && blank(to - 1)) to--;
-  if (!places.some((place) => place.page === page && place.start < to && from < place.end)) return undefined;
-  const edge = edgeText(edgePage(chars), from, to);
-  return keyOf(edge) === "" ? undefined : edge;
+  while (from < to && blank(page, from)) from++;
+  while (to > from && blank(page, to - 1)) to--;
+  if (from >= to || from >= span.end || span.start >= to || !keeps(page, viewAt(page, from), viewAt(page, to))) return undefined;
+  const moves = [...edgeMoves(page, "start", span.start, from, found.start, -1), ...edgeMoves(page, "end", span.end, to, found.end, 1)];
+  const reached = spanOf(page, span, moves);
+  return moves.length > 0 && reached.start === from && reached.end === to ? moves : undefined;
 }

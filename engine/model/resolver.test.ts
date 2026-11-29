@@ -63,7 +63,7 @@ describe("resolve", () => {
     const [finding, ...rest] = resolved({ hits });
     expect(rest).toEqual([]);
     expect(finding?.candidates.map(({ identifier }) => identifier)).toEqual(["in-aadhaar", "in-uan"]);
-    expect(finding).toMatchObject({ chosen: 0, level: "checked", reasons: [checksum], ticked: true });
+    expect(finding).toMatchObject({ type: "in-aadhaar", reasons: [checksum], ticked: true });
   });
 
   test("the nearest naming label picks the default before stronger evidence, its nearest place counting for a value at two places", () => {
@@ -116,7 +116,7 @@ describe("resolve", () => {
         { page: first, start: 50, end: 61 },
         { page: second, start: 0, end: 11 },
       ],
-      level: "checked",
+      type: "us-itin",
     });
     expect(finding?.candidates.map(({ identifier }) => identifier)).toEqual(["us-itin", "us-ssn"]);
   });
@@ -129,37 +129,29 @@ describe("resolve", () => {
   test("applies the user's changes by key, and ignores a change whose finding is gone", () => {
     const hits = [hit("123456789012", 0, { identifier: "in-uan", evidence: [label] }), hit("123456789012", 0, { identifier: "in-aadhaar", evidence: [checksum] })];
     const changes = new Map<string, FindingChange>([
-      ["123456789012", { ticked: false, candidate: "in-uan" }],
+      ["123456789012", { ticked: false, type: "in-uan" }],
       ["gone", { ticked: false }],
     ]);
-    expect(resolved({ hits, changes })).toMatchObject([{ ticked: false, chosen: 1, level: "labelled", reasons: [label] }]);
+    expect(resolved({ hits, changes })).toMatchObject([{ ticked: false, type: "in-uan", reasons: [label] }]);
+    // A type that is no candidate has no evidence.
+    expect(resolved({ hits, changes: new Map([["123456789012", { type: "other" }]]) })).toMatchObject([{ type: "other", reasons: [] }]);
   });
 
-  test("findings whose values became one are joined, ticked if either was, and a place where the value as changed is marked is left out", () => {
+  test("rows whose spans come to read alike stay apart, and a place where its span's value is marked is left out", () => {
     const hits = [hit("123-45-6789", 0), hit("123-45", 20), hit("123-45-6789", 40)];
     const pages = new Map([[first, [..."123-45-6789".padEnd(20), ..."123-45".padEnd(20), ..."123-45-6789"]]]);
-    // The edge is kept as normalised text, where the joiners between digits are gone.
-    const changes = new Map<string, FindingChange>([
-      ["123456789", { ticked: false, edge: "12345" }],
-      ["12345", { ticked: true }],
+    // The joiner between the digits is gone from the normalised text.
+    const changes = new Map<string, FindingChange>([["123456789", { moves: [{ edge: "end", removes: "6789" }] }]]);
+    expect(resolved({ hits, changes, pages, marks: [textMark(1, "123-45", 40)] })).toMatchObject([
+      { key: "123456789", text: "123-45-6789", places: [{ page: first, start: 0, end: 11 }], spans: [{ page: first, start: 0, end: 6 }] },
+      { key: "12345", text: "123-45", places: [{ page: first, start: 20, end: 26 }] },
     ]);
-    const [finding, ...rest] = resolved({ hits, changes, pages, marks: [textMark(1, "123-45", 40)] });
-    expect(rest).toEqual([]);
-    expect(finding).toMatchObject({
-      key: "123456789",
-      text: "123-45",
-      edge: "12345",
-      ticked: true,
-      joined: ["12345"],
-      places: [
-        { page: first, start: 0, end: 11 },
-        { page: first, start: 20, end: 26 },
-      ],
-      spans: [
-        { page: first, start: 0, end: 6 },
-        { page: first, start: 20, end: 26 },
-      ],
-    });
+  });
+
+  test("a type change, a tick or a move moves no row", () => {
+    const hits = [hit("111-11-1111", 0, { evidence: [checksum] }), hit("222-22-2222", 20, { evidence: [label] })];
+    const changes = new Map<string, FindingChange>([["111111111", { ticked: false, type: "other" }]]);
+    expect(resolved({ hits, changes }).map(({ text }) => text)).toEqual(["111-11-1111", "222-22-2222"]);
   });
 
   test("the same input gives the same output", () => {

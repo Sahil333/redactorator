@@ -27,3 +27,6 @@ export const customTypeName = (type: MarkType): string | undefined => (type.star
 export function markTypeLabel(type: MarkType): string {
   return customTypeName(type) ?? builtInMarkTypes.find((option) => option.id === type)?.label ?? type;
 }
+
+/** A type of the built-in list, or one the user named. */
+export const isMarkType = (type: string): boolean => builtInMarkTypes.some(({ id }) => id === type) || (customTypeName(type)?.trim() ?? "") !== "";

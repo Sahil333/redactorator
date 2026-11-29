@@ -159,7 +159,7 @@ export function openSession(
   const approval = approvalOf({ source, view, allowed, dispatch, change });
   const adder = adderOf({ ...source, intake: host.intake, allowed, dispatch, change });
   const viewer = viewerOf({ source, view, allowed, dispatch });
-  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush });
+  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
   const detection = detectionOf({ source, allowed, dispatch, client: host.detection, findings });
   const profile = profileOf({ allowed, change });
 
@@ -235,6 +235,7 @@ export function openSession(
     detection: { run: detection.run, stop: detection.stop },
     findings: {
       setTicked: findings.setTicked,
+      setAllTicked: findings.setAllTicked,
       choose: findings.choose,
       setEdges: findings.setEdges,
       confirm: findings.confirm,
