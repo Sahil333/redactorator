@@ -1,0 +1,397 @@
+# Auto mode polish: changes from the manual review of Phase 4
+
+*   **Author:** Sahil Chaddha
+*   **Status:** Decided, not built. Every decision below is the author's, made
+    on 2026-11-29 in answer to the points the author raised while testing
+    Phase 4 by hand.
+*   **Date:** 2026-11-29
+
+This document lists what changes after the author tested Auto mode by hand,
+and groups the changes into five pieces of work. It adds to
+[auto-mode.md](./auto-mode.md), the design of Phase 4. Where the two differ,
+this document takes precedence, and the piece that builds a change also
+brings auto-mode.md in line with it.
+
+A "point" is one of the 23 points of the author's review. "The author" is the
+one person who owns this product, as in auto-mode.md.
+
+## Overview
+
+The author ran every scenario of Phase 4 in the browser and wrote 23 points.
+Most are about how the app reads and looks: the words on buttons, where
+messages show, what the top bar holds. Three change how a findings review
+behaves: how an edge move applies to a value's other places, whether rows
+join, and whether the list re-sorts. One changes a rule of the legal pack.
+
+Nothing here changes what a run finds, except that rule. Nothing changes how
+a cleaned file is written.
+
+## Words that change
+
+One word for one thing. The left column is what the app says today.
+
+| Today | After | Where |
+| --- | --- | --- |
+| "Found values" | "Findings" | The panel's title, its count ("8 findings"), every dialog and notice |
+| "Found values are removed only once you confirm." | Removed | The Findings panel |
+| "Mark 7 values for removal" and "Keep all 7 values in the file" | "Accept" | The panel's main button. No count. The word never changes |
+| "Mark 7 values for removal?" | "Accept 7 findings?" | The confirm dialog's title |
+| "1 unticked value stays in the file and will not be offered again in this document." | "1 unticked finding stays in the file and will not be offered again in this document." | The confirm dialog |
+| (a confirm with nothing ticked) | "Accept with nothing ticked?" and "All 7 findings stay in the file and will not be offered again in this document." | The confirm dialog |
+| "Close without marking?" | "Close without accepting?" | The close dialog |
+| "Run Auto mode" | "Auto", with a four-point star | The top bar |
+| "What to look for" | "Patterns" | The settings panel, the chip and its popover |
+| "Select text", "Draw box" | Two icons, with those words as hover text and as the name a screen reader reads | The top bar |
+| "Other" (the general type) | "Redacted" | The type list. The stored id stays `other` |
+| "Wider in 2 of 3 places." | "Edges moved in 2 of 3 places" | A finding's row |
+| "Projects are kept in the folder “X” on this computer." | Removed; the heading reads "Projects / X" | The Projects page |
+
+"Approve" keeps its one meaning: approving a document. The author first asked
+for "Approve" on the findings button and then chose "Accept", because two
+buttons named Approve on one screen would do different things.
+
+"Removal" goes from the review's words because the same review will later
+feed pseudonymisation, where nothing is removed.
+
+## Piece 1: the findings review
+
+Points 5, 6, 7, 10, 11, 14, 15, 16, 17, 18, 19 and 21.
+
+![The Findings panel](./auto-mode-polish/findings-panel.svg)
+
+### What a row is
+
+*   **A row is one value as found, for the whole review.** Its title is the
+    value as the run found it and never changes, whatever edges are moved.
+*   **Rows never join and never split.** Today two rows whose texts become
+    equal after an edge move turn into one row, and that row never splits
+    again. That goes. Two rows that end a review with the same text become
+    one mark value when the review is accepted, as any two marks of one text
+    do.
+*   **The order of rows is fixed when the review opens.** It is the order
+    today's list starts in: strongest evidence first. Changing a row's type,
+    ticking it or moving its edges never moves it. A later run makes a new
+    order.
+
+### Moving an edge
+
+Today a finding stores one edited text and searches for it at every place. A
+second move that fits only one place therefore resets the others to the value
+as found. That goes.
+
+*   **A move applies to every place where the text it adds or removes is
+    present, and leaves every other place as it was.** Moving the start of
+    place 1 left over "No." widens every place that has "No." before it.
+    Moving the end of place 1 right over "active" then widens only the places
+    that have "active" after them; a place without it keeps its "No.".
+*   **One line under the row says where places differ from the value as
+    found:** "Edges moved in 2 of 3 places". It counts a place that is wider,
+    shorter, or both. It replaces "Wider in…", which said nothing for a
+    shortened place.
+*   **A later run still offers a shortened value again, whole and ticked.**
+    Unchanged.
+
+This changes the engine's model of a finding: what is stored for an edge
+move, how the resolver applies it, and what the state file holds. The piece
+starts with a short design note for the author before any code. The note
+covers:
+
+*   what a stored move is (the added or removed text and its side, or a span
+    for each place) and why;
+*   how a move made at one place is matched at another when the two places
+    write the value with different separators;
+*   the state file's shape, with no version step and no migration, since
+    there are no users yet;
+*   what the outside checker must judge: places of one finding that end with
+    different spans.
+
+### A finding's type
+
+![A selected finding on the page](./auto-mode-polish/edge-handle.svg)
+
+*   **The type list is flat.** The picker lists a finding's candidates in the
+    order the app already computes, nearest label first. The group "Other
+    possible types (n)" goes.
+*   **A picker only where Auto mode had a choice.** A row with several
+    candidates shows the picker. A row with one candidate shows its type as
+    plain text. This keeps the picker as the sign that a row has more than
+    one candidate.
+*   **Any row's type can be changed to any type.** On a row with one
+    candidate, a pencil shows beside the type when the row is hovered or has
+    keyboard focus. It opens the same type picker a hand mark uses, with
+    every type.
+
+### Focus
+
+The project keeps WCAG 2.2 AA, which asks for a visible indicator on whatever
+has keyboard focus.
+
+*   **Outlines show for keyboard focus only.** After a type is picked with
+    the mouse, the picker shows no outline.
+*   **The edge handle has no box around it.** The edge that has keyboard
+    focus is drawn as a thicker bar, so it covers no letter beside it.
+
+### The panel
+
+*   **Select all.** One checkbox in the panel's heading. It is ticked when
+    every finding is ticked, empty when none is, and shows a dash when some
+    are. Clicking it ticks all, or unticks all when all are ticked.
+*   **Accept and Close keep their places.** The two buttons never change
+    width and never stack.
+*   **A run that stopped or failed shows a warning box** at the top of the
+    panel for as long as the review is open: yellow for "Stopped. Pages 46 to
+    300 were not searched.", red for "The run ended early because of an
+    error. Pages 46 to 300 were not searched.". The yellow is a new colour;
+    the app has none today.
+
+## Piece 2: the top bar and notifications
+
+Points 1, 3, 4, 8, 9, and the project's name.
+
+![The top bar while idle and during a run](./auto-mode-polish/top-bar.svg)
+
+### The Auto button
+
+*   A star and the word "Auto" on the app's pale green, with dark green text
+    so that it stays readable.
+*   **During a run the button keeps its size and its place.** The star and
+    "Auto" become a stop square and "Stop", and a thin line along the
+    button's bottom edge grows with the pages searched. Nothing beside the
+    button moves. "Searching page 46 of 300" shows in the notification area
+    for as long as the run lasts.
+
+The star is widely read as "AI". This phase's Auto mode is rules. The author
+accepted the icon: the models of a later phase will run from the same button.
+
+### Patterns
+
+![The patterns popover](./auto-mode-polish/patterns-popover.svg)
+
+*   **A chip beside the Auto button names the choice**, because it decides
+    what a run can miss. It shows up to two names and then a count: "US, UK
+    +3". With nothing chosen it reads "Universal only". It never grows wider
+    than that.
+*   **Clicking the chip opens a popover** with the countries and industries
+    and two buttons. **Save** stores the choice for the project. **Run once
+    with these** starts a run with the choice and stores nothing. This
+    replaces the "⋯" menu beside the Run button and its "For this run only".
+*   The same choice is in Settings, under Patterns.
+
+### Settings
+
+![The settings panel](./auto-mode-polish/settings-panel.svg)
+
+The settings button opens a panel in the middle of the window, about half its
+size, in place of today's small popover. A menu on the left lists the
+sections; the chosen section shows on the right. Two sections for now:
+
+*   **Appearance**: today's two settings, the box colour and "Print the type
+    in each box".
+*   **Patterns**: the countries and industries, each with what it adds.
+
+### Tools
+
+Two icon buttons in one group: a text cursor for selecting text and a dashed
+square for drawing a box. Each shows its name on hover. The chosen tool has a
+filled background.
+
+### The notification area
+
+![The notification area and the new-marks strip](./auto-mode-polish/notifications.svg)
+
+Messages no longer show in the top bar, where they push its controls
+sideways. They show in one area at the bottom-right of the pages:
+
+*   "Searching page 46 of 300", while a run lasts;
+*   "Auto mode found nothing new in this document.";
+*   "Auto mode could not start. Try again." and the other run failures;
+*   "Stopped. Pages 46 to 300 were not searched.", only when the run opens no
+    Findings panel, which happens when the pages it did search held nothing
+    new;
+*   refusals from Preview, such as "A box on page 1 covers part of a
+    drawing…";
+*   the preview's "Checked: no text is left under the 9 marks…";
+*   "Your latest changes could not be saved…";
+*   the notice that a document's findings were dropped, with its **Run** and
+    **Dismiss**;
+*   "3 new marks from 08-client-a.pdf. Check each one, then approve this
+    document.", once, when the document is opened.
+
+Rules:
+
+*   A message that reports success goes by itself after about six seconds.
+*   Any other message stays until it is dismissed, until a newer message of
+    the same kind takes its place, or until the user opens another document.
+*   At most three show at once, newest at the bottom; older ones fold into
+    "2 more".
+*   Each is announced to a screen reader when it appears.
+
+### New marks
+
+The Previous and Next buttons for new marks leave the banner over the pages.
+They become a strip under the Marks panel's heading: "New · 1 of 3, page 1",
+with two arrows. The strip is there while the document has new marks and goes
+when the document is approved. It cannot be dismissed, and needs no dismiss,
+since it takes no room on the pages.
+
+### The project's name
+
+The project's name in the top bar can be clicked and edited in place.
+
+## Piece 3: the Projects page
+
+Points 12 and 13, and two points the author added.
+
+![The Projects page in three states](./auto-mode-polish/projects-page.svg)
+
+*   **The first tile is a dashed "New project" tile**: "Drop PDFs or choose
+    files". Clicking it opens the file chooser. It is how the page shows that
+    PDFs can be dropped on it. The separate "New project" button goes.
+*   **A project made by dropping PDFs is named "Unnamed (1)"**, then "Unnamed
+    (2)", taking the lowest number not in use. Today it takes its first
+    file's name. The project's folder on disk takes the same name, and is
+    renamed when the project is.
+*   **The heading names where projects are kept**: "Projects / Redactorator
+    Projects" when a folder is in use, "Projects / Browser" when they are
+    kept inside the browser.
+*   **The folder cards stay as they are.** "Keep your projects in a folder on
+    this computer", "Reopen your projects folder" and "Your projects folder
+    can't be found" show only when they ask something of the user. "Import a
+    project" stays a button.
+*   **Adding shows progress.** The new project's tile appears at once with a
+    spinner and "Adding 2 of 5 documents…". In the workbench each document's
+    row appears at once with its own spinner and "Preparing…".
+
+## Piece 4: the Redacted type
+
+Point 2.
+
+The author marks free-form text, such as phrases in a contract, and does not
+want to pick a type each time. Today's flow already allows that: the picker
+opens with the last type used, and Enter makes the mark. Three things change:
+
+*   the general type is named **Redacted** in place of "Other"; its stored id
+    stays `other`, so no project and no ground-truth file changes;
+*   it is first in the type list;
+*   it is the default for a project's first mark, so Enter works from the
+    first mark on.
+
+## Piece 5: bare domains in the legal pack
+
+Point 22.
+
+The rule for a bare domain accepts any name that ends in a real top-level
+domain. `.md`, `.py`, `.zip`, `.sh`, `.rs` and others are real top-level
+domains and also common file endings, so `notes.md` and `main.py` are offered
+as URLs.
+
+A bare name counts as a URL only when one of these holds:
+
+*   it has a path, as in `example.io/contact`;
+*   it has at least two dots, as in `portal.example.io`;
+*   its ending is not a common file ending.
+
+`notes.md` and `main.py` are no longer offered. `example.md` alone is no
+longer offered either; the author accepted that loss. The piece records the
+list of file endings and its source in the rule, plants `notes.md` and
+`main.py` as near-misses, and adds a row to "Rules left out" in auto-mode.md.
+
+## Decisions
+
+All by the author on 2026-11-29.
+
+| Point | Decision |
+| --- | --- |
+| 1 | The Auto button with a star, on pale green. During a run it keeps its size and place and reads "Stop" |
+| 2 | The general type is "Redacted", first in the list, the default for a project's first mark |
+| 3 | One notification area at the bottom-right of the pages, with the rules above |
+| 4 | Patterns move into a new settings panel; a chip beside the Auto button names the choice |
+| 5 | The line "Found values are removed only once you confirm." is removed |
+| 6, 11 | "Accept", with no count; the word and the layout never change |
+| 7 | "Findings" everywhere |
+| 8 | The chip's popover with **Save** and **Run once with these** |
+| 9 | Icons for the two tools, with hover text |
+| 10 | One select-all checkbox |
+| 12 | A dashed "New project" tile |
+| 13 | "Adding 2 of 5 documents…" and a spinner on each document's row |
+| 14 | A warning box in the Findings panel; the notification area only when no panel opens |
+| 15, 18 | Outlines for keyboard focus only; the edge handle's box becomes a thicker bar |
+| 16 | A flat type list; the order of rows is fixed during a review |
+| 17, 19 | A move applies where its text matches and never resets a place; rows never join; the title stays the value as found |
+| 20 | **No change.** A found value that lies inside a mark of another value is still offered. The author's decision of 2026-11-28 stands: a found value is left out only where that same value is already marked |
+| 21 | A picker where there is a choice; a pencil on the other rows |
+| 22 | The bare-domain rule above |
+| 23 | Filtering in the Marks panel is [issue 69](https://github.com/Sahil333/redactorator/issues/69), not part of this work |
+| Added | "Unnamed (N)" names; the project's name editable in the top bar; "Projects / X" or "Projects / Browser"; settings as a centred panel |
+
+Also decided: **no change to the Provider tax ID rule.** With Medical chosen,
+any nine digits with a valid EIN prefix are a "checked" Provider tax ID with
+no label near them, which is why that type appears in many pickers.
+
+## The sketches
+
+The seven pictures are sketches of layout and wording, not of final colour
+or spacing. They use the app's own colours, and one new yellow for warnings.
+
+| Sketch | Shown to the author | The author's answer |
+| --- | --- | --- |
+| The top bar | Yes | "The button visual overall looks good"; the Stop state accepted |
+| The patterns popover | Yes | "Accepted the proposal in visual" |
+| The tool icons | Yes | "Icons in the visual looks good" |
+| The settings panel | Yes | The author asked for this layout; no change asked after seeing it |
+| The edge handle | Yes | Asked for by the author; no change asked after seeing it |
+| The Findings rows | Yes | The picker-and-pencil rule accepted |
+| The notification area and the new-marks strip | Yes | Accepted |
+| The Projects page | Yes | Accepted, with "Browser" in place of "kept inside Chrome" |
+
+## Details the author has not yet been asked
+
+Each piece asks the author before it builds one of these differently.
+
+*   **The first run on a project.** A project has no patterns until the user
+    chooses, and there is no default. Proposed: clicking Auto then opens the
+    patterns popover, and **Save** there stores the choice and starts the
+    run.
+*   **The short names in the chip.** Proposed: "US", "UK", "India", "Canada",
+    "Australia", "Finance", "Legal", "Medical", in the chooser's order.
+*   **A picker's last entry.** Proposed: a row with several candidates ends
+    its picker with "Another type…", which opens the full type picker, so
+    that such a row can also take any type.
+*   **Which messages count as success.** Proposed: "Auto mode found nothing
+    new in this document." and the preview's "Checked…" line.
+*   **The undo dialog.** "Remove the 9 marks Auto mode made for 7 values?"
+    Proposed: "…for 7 findings?".
+
+## Order of work
+
+| Piece | Runs |
+| --- | --- |
+| 1. The findings review | Its design note first. Its code after piece 2 is merged, because both change the run notices and the dropped-findings notice |
+| 2. The top bar and notifications | At once |
+| 3. The Projects page | At once |
+| 4. The Redacted type | At once |
+| 5. Bare domains | At once |
+
+Pieces 2 to 5 edit different files and can run together. Each piece is built
+by its own session in its own worktree, with browser tests first, and opens
+one pull request.
+
+## What auto-mode.md says that this replaces
+
+The piece that builds each change edits these parts of auto-mode.md.
+
+| Part of auto-mode.md | Replaced by |
+| --- | --- |
+| Technical Plan, section 4, "Edge editing": one edited text per finding, searched for at every place; the span as found elsewhere | Piece 1, "Moving an edge" |
+| Section 3, the resolver's joining step, and `Finding.joined` | Piece 1, "Rows never join" |
+| Section 4, the identifier picker: "candidates at least as strong as the default, then Other possible types" | Piece 1, the flat list and the pencil |
+| The "Wording" tables, planned and as built | "Words that change", above |
+| Section 6 and CUJ 9, where the chooser is opened and "For this run only" | Piece 2, Patterns |
+| Section 4, where a run's lines show beside the Run control | Piece 2, the notification area |
+| Decision D12, the dialogs' words | "Words that change" |
+
+## Not in this work
+
+*   Filtering in the Marks panel (issue 69).
+*   The whole-engine command-line tool, which is its own piece after Phase 4.
+*   Any change to how a cleaned file is written.
