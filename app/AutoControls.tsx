@@ -25,7 +25,8 @@ export function AutoControls({ profile, onSetProfile, findings }: Auto) {
   const text = chipText(profile);
 
   useEffect(() => {
-    if (asking) popoverRef.current?.showPopover();
+    // With the chip as its source, the chip reads as expanded while the popover is open.
+    if (asking && chipRef.current !== null) popoverRef.current?.showPopover({ source: chipRef.current });
   }, [asking]);
 
   return (
@@ -78,6 +79,8 @@ function AutoButton({ findings }: { readonly findings: Findings }) {
   const ref = useRef<HTMLButtonElement>(null);
   const idle = running === undefined;
 
+  const disabled = idle && here?.can.run !== true;
+
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);
   useEffect(() => {
@@ -85,13 +88,17 @@ function AutoButton({ findings }: { readonly findings: Findings }) {
     wasIdle.current = idle;
     if (document.activeElement === document.body) ref.current?.focus();
   }, [idle]);
+  // A run that opens a findings review disables the button under focus: focus is let go, so the panel's heading takes it.
+  useEffect(() => {
+    if (disabled && document.activeElement === ref.current) ref.current?.blur();
+  }, [disabled]);
 
   const searched = running === undefined ? 0 : (running.page - 1) / running.pages;
   return (
     <button
       ref={ref}
       type="button"
-      disabled={idle && here?.can.run !== true}
+      disabled={disabled}
       onClick={idle ? () => findings.run() : findings.stop}
       className="relative flex w-[5.5rem] items-center justify-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-3 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
     >

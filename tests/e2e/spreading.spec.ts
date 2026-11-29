@@ -408,6 +408,10 @@ test("the review steps through new marks; a spread marks a download as changed; 
   await newMarks(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(newMarks(page)).toHaveCount(0);
   await expect(strip).toBeVisible();
+  // The sentence shows again each time the document is opened.
+  await show(page, "letter-a.pdf");
+  await show(page, "letter-b.pdf");
+  await expect(newMarks(page)).toHaveCount(1);
 
   await approve(page, undefined);
   await expect(newMarksStrip(page)).toHaveCount(0);

@@ -118,7 +118,7 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
 
   function dismiss(message: Message, item: HTMLElement) {
     // The message's button had focus and goes with it: the next message's first button takes it, or the caller's place.
-    const next = [...(listRef.current?.querySelectorAll("button") ?? [])].find((button) => !item.contains(button));
+    const next = [...(listRef.current?.querySelectorAll("button") ?? [])].find((button) => !item.contains(button) && !button.disabled);
     hide([message.id]);
     message.onDismiss?.();
     if (next === undefined) onEmpty();

@@ -83,6 +83,18 @@ test("a run counts its pages, then lists the card number in the marks panel's pl
   await expect(runButton(page)).toBeDisabled();
 });
 
+test("a run started from the keyboard that opens the findings panel gives the panel's heading focus", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(findingRows(page)).toHaveCount(1);
+  await expect(findingsPanel(page).getByRole("heading").first()).toBeFocused();
+  await expect(runButton(page)).toBeDisabled();
+});
+
 test("the finding is drawn on its page, hand marking is off while it is reviewed, and other documents stay markable", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf, oneWordPdf);

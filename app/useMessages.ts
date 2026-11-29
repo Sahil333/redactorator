@@ -59,6 +59,8 @@ function errorMessage(error: Sources["error"]): Message | undefined {
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
 export function useMessages({ findings, error, checked, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
   const saveFailures = useOccurrence(saveFailed);
+  // The new marks' sentence shows each time their document is opened.
+  const openings = useOccurrence(newMarks?.document);
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
@@ -69,7 +71,7 @@ export function useMessages({ findings, error, checked, saveFailed, problem, ren
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
     problem === undefined || problem === "" ? undefined : { id: `problem-${problems}`, tone: "failure", text: problem, ofDocument: false },
     renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
-    newMarks && { id: `new-marks-${newMarks.document}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
+    newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
   ];
   return messages.filter((message) => message !== undefined);
 }
