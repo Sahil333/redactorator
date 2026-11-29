@@ -563,6 +563,69 @@ longer offered either; the author accepted that loss. The piece records the
 list of file endings and its source in the rule, plants `notes.md` and
 `main.py` as near-misses, and adds a row to "Rules left out" in auto-mode.md.
 
+## Piece 6: the cleaned view, Download, and two small fixes
+
+Decided on 2026-11-29, after pieces 2 to 5 were merged. It answers three
+questions those pieces left with the author.
+
+![The eye button and the download icon](./auto-mode-polish/preview-switch.svg)
+
+### Switching between the original and the cleaned pages
+
+The author's words: "The preview and original shall be seamlessly switchable
+between two. Like an eye icon can help to switch between preview and
+original." Three ways were sketched: an eye button, a two-part switch named
+"Original | Cleaned", and the two side by side. The author chose the eye
+button.
+
+*   **An eye button in the top bar takes the place of "Preview".** It is a
+    button that is on or off. Off, the pages are the original with its
+    marks. On, the pages are the cleaned file. Its hover text and the name a
+    screen reader reads are "Show cleaned pages" when off and "Show original
+    pages" when on.
+*   **Every control keeps its place in both views.** While the cleaned pages
+    show, the Auto button and the two tools are dimmed and cannot be used.
+    Nothing is hidden and nothing moves.
+*   **Turning the eye on makes and checks the cleaned file**, as Preview does
+    today. While that takes time, the notification area says so. Turning it
+    off is at once.
+*   **The cleaned file is made again only when something changed** since it
+    was last made: a mark, a type, or a setting under Appearance.
+*   **A refusal leaves the pages on the original**, with the eye off, and its
+    sentence shows in the notification area, as today.
+*   **The bar over the preview goes**, with its "Back to editing" and its
+    Download. The eye and the download icon take their place.
+
+Side by side was set aside, not refused: it needs a wide window and makes the
+cleaned file again after every change. It can be added later on top of the
+eye button.
+
+### Download
+
+*   **One download button in the top bar, an icon with no word**, in the same
+    place in both views.
+*   **Its hover text says which file it saves**: "Download preview" while the
+    document is not approved, "Download cleaned" once it is. The two file
+    names stay as they are: `<name>-preview.pdf` and `<name>-redacted.pdf`.
+*   **From the original view it makes and checks the cleaned file first**,
+    then saves it. If the file is refused, nothing is saved and the refusal
+    shows in the notification area.
+
+The author also saw a second place for Download, a button on each document's
+row in the Documents list, and did not choose it.
+
+### The Settings button
+
+It shows whenever a project is open: with no document open, and while the
+cleaned pages show. Today it shows only while a document is being edited,
+which was a matter of how the code is wired and not a rule. It does not show
+on the Projects page, where no project is open.
+
+### An empty name
+
+Clearing the project's name in the top bar and pressing Enter leaves the name
+as it was before editing, and sends nothing to the engine.
+
 ## Decisions
 
 All by the author on 2026-11-29.
@@ -592,13 +655,17 @@ All by the author on 2026-11-29.
 | Added | "Unnamed (N)" names; the project's name editable in the top bar; "Projects / X" or "Projects / Browser"; settings as a centred panel |
 | Added, 29 Nov 2026 | A project's folder is named by its id. The author accepted the cost: in Finder, and when "Import a project" asks for a project's folder, folders show ids, not names |
 
+| After pieces 2 to 5 | An eye button switches between the original and the cleaned pages; Download is one icon in the top bar; the Settings button shows whenever a project is open; an empty name reverts (piece 6) |
+| After pieces 2 to 5 | Kept as built: the last type used is forgotten when a project is reopened; a query or a fragment counts as a path for a bare domain; `.pl` and `.ai` are not treated as file endings; a failure's announcement to screen readers |
+| After pieces 2 to 5 | No work for now on the year offered as a court case number in `Case No: 23-10051 2024` |
+
 Also decided: **no change to the Provider tax ID rule.** With Medical chosen,
 any nine digits with a valid EIN prefix are a "checked" Provider tax ID with
 no label near them, which is why that type appears in many pickers.
 
 ## The sketches
 
-The seven pictures are sketches of layout and wording, not of final colour
+The eight pictures are sketches of layout and wording, not of final colour
 or spacing. They use the app's own colours, and one new yellow for warnings.
 
 | Sketch | Shown to the author | The author's answer |
@@ -611,6 +678,7 @@ or spacing. They use the app's own colours, and one new yellow for warnings.
 | The Findings rows | Yes | The picker-and-pencil rule accepted |
 | The notification area and the new-marks strip | Yes | Accepted |
 | The Projects page | Yes | Accepted, with "Browser" in place of "kept inside Chrome" |
+| The eye button and the download icon | As one of three options | "I also lean to A with D1", with the tweak that Download is an icon only, with hover text |
 
 ## Details the author has not yet been asked
 
@@ -630,6 +698,16 @@ Each piece asks the author before it builds one of these differently.
 *   **The undo dialog.** "Remove the 9 marks Auto mode made for 7 values?"
     Proposed: "…for 7 findings?".
 
+*   **Piece 6, the cleaned view's message.** Today the bar over the preview
+    says "This document isn't approved yet, so this is a preview." With the
+    bar gone, proposed: that sentence joins the "Checked…" message in the
+    notification area.
+*   **Piece 6, what the panels allow in the cleaned view.** Proposed: as in
+    today's preview; the piece says what that is and changes nothing.
+*   **Piece 6, a document with no marks.** Proposed: the eye and Download
+    work as for any document, since a document with no marks is still
+    prepared before it is saved.
+
 ## Order of work
 
 | Piece | Runs |
@@ -639,6 +717,7 @@ Each piece asks the author before it builds one of these differently.
 | 3. The Projects page | At once |
 | 4. The Redacted type | At once |
 | 5. Bare domains | At once |
+| 6. The cleaned view, Download, and two small fixes | After pieces 2 to 5, which it builds on. It can run beside piece 1, which edits other files |
 
 Pieces 2 to 5 edit different files and can run together. Each piece is built
 by its own session in its own worktree, with browser tests first, and opens
@@ -657,6 +736,7 @@ The piece that builds each change edits these parts of auto-mode.md.
 | Section 6 and CUJ 9, where the chooser is opened and "For this run only" | Piece 2, Patterns |
 | Section 4, where a run's lines show beside the Run control | Piece 2, the notification area |
 | Decision D12, the dialogs' words | "Words that change" |
+| Wherever "Preview", "Back to editing" and "Download preview" are named as controls | Piece 6 |
 
 ## Not in this work
 
