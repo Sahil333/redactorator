@@ -193,7 +193,7 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
       <fieldset
         disabled={onAppearance === undefined}
         aria-describedby={onAppearance === undefined ? noteId : undefined}
-        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 disabled:opacity-40"
+        className="mr-4 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 disabled:opacity-40"
       >
         <span>Colour</span>
         <ColourChoice colour={appearance.colour} onColour={(colour) => set({ colour })} />

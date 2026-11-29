@@ -333,6 +333,8 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
   expect(colour?.left).toBe(printLabel?.left);
   expect(swatch?.right).toBe(printSwitch?.right);
   expect(printSwitch?.right).toBe((await edges(appearance.locator("fieldset"))).right);
+  // They keep 36 pixels from the panel's right edge: its padding and a margin of their own.
+  expect((await edges(appearance)).right - (printSwitch?.right ?? 0)).toBe(36);
   expect(printSwitch?.left).toBeGreaterThan(printLabel?.right ?? Infinity);
 });
 
