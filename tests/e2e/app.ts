@@ -426,11 +426,6 @@ export async function storedJson(page: Page, path: string): Promise<unknown> {
   return JSON.parse(text);
 }
 
-/**
- * The folder, in the browser's private storage under `within` (its root by default), of the
- * project named `name`, found by reading each project file there: this build's, an older
- * reader's, or one kept in `.redactorator/` itself.
- */
 /** The project file in a project's records folder, wherever the build that wrote it kept it. */
 async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
   for (const place of ["pdf-3/", "pdf-2/", ""]) {
@@ -440,6 +435,11 @@ async function storedProjectText(page: Page, records: string): Promise<string | 
   return undefined;
 }
 
+/**
+ * The folder, in the browser's private storage under `within` (its root by default), of the
+ * project named `name`, found by reading each project file there: this build's, an older
+ * reader's, or one kept in `.redactorator/` itself.
+ */
 export async function projectFolder(page: Page, name: string, within = ""): Promise<string> {
   const folders = (within === "" ? await storedNames(page) : await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
   const named: string[] = [];

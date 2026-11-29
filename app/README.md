@@ -349,7 +349,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
   `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`, `documents.markDownloaded`,
-  `output.apply` and `discard`, `approval.plan`, `confirm` and `cancel`,
+  `output.apply` and `bytes`, `approval.plan`, `confirm` and `cancel`,
   `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,

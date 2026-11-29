@@ -98,7 +98,7 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
 
 /** An open document: page list, pages, and marks, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
-  const { session, handle, output, marks, review, widths, onWidths } = props;
+  const { session, handle, output, marks, widths, onWidths } = props;
   const { pages } = output ?? handle;
   const viewer = usePageImages(session, handle, output, props.onFailure);
   const source = output === undefined ? "original" : "output";

@@ -51,7 +51,8 @@ export function useCleanedView(
   const [saveRuns, setSaveRuns] = useState(false);
   // Another document opens on its original pages.
   if (wanted !== undefined && wanted !== id) setWanted(undefined);
-  const shown = wanted !== undefined && wanted === id && output?.document === id;
+  const wantedHere = wanted !== undefined && wanted === id;
+  const shown = wantedHere && output?.document === id;
 
   function make(): Promise<Result<void>> {
     if (inFlight.current !== undefined) return inFlight.current;
@@ -73,7 +74,7 @@ export function useCleanedView(
   }
 
   // A change while the cleaned pages show leaves their file out of date: it is made again.
-  const outOfDate = wanted !== undefined && wanted === id && output === undefined && !making && can.apply;
+  const outOfDate = wantedHere && output === undefined && !making && can.apply;
   const remake = useEffectEvent(() => void make());
   useEffect(() => {
     if (outOfDate) remake();
