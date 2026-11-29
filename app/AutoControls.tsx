@@ -81,7 +81,6 @@ function AutoButton({ findings, off }: { readonly findings: Findings; readonly o
   const ref = useRef<HTMLButtonElement>(null);
   const idle = running === undefined;
 
-  // While the cleaned pages show, no run starts; one under way can still be stopped.
   const disabled = idle && (off || here?.can.run !== true);
 
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
