@@ -1667,6 +1667,16 @@ def auto_edges() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_EDGES_LINES))])
 
 
+# auto-moves.pdf: a card number at three places with different words around it, and a member ID
+# written with and without its prefix, for moving one place's edges and seeing the others.
+AUTO_MOVES_LINES = ["Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held",
+                    "Member ID: MBR-44718290", "Member No: 44718290"]
+
+
+def auto_moves() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_MOVES_LINES))])
+
+
 if __name__ == "__main__":
     for name, build in [("one-word", one_word), ("image", image), ("rotated-cropped", rotated_cropped),
                         ("encrypted", encrypted), ("cross-page", cross_page), ("masked-image", masked_image),
@@ -1691,7 +1701,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()]]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")
