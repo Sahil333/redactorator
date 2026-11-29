@@ -215,7 +215,7 @@ function ViewAnnouncement({ shown }: { readonly shown: boolean }) {
 
 /** The eye, which switches between the original and the cleaned pages, and Download of the cleaned file. */
 function CleanedViewButtons({ cleaned, busy, approved }: { readonly cleaned: CleanedView; readonly busy: boolean; readonly approved: boolean }) {
-  // While the file is made the eye stays enabled, so that it keeps focus, and ignores presses.
+  // While the file is made, the eye stays enabled so that it keeps focus; while it is off, it ignores presses.
   const waits = busy && !cleaned.making;
   return (
     <>
