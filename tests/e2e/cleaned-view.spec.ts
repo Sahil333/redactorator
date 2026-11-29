@@ -218,7 +218,8 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
   await expect(settings).toContainText("The appearance can be changed on the original pages.");
   await expect(settings.getByRole("switch", { name: "Print type in the redaction box" })).toBeDisabled();
   await expect(settings.getByRole("radio", { name: "White" })).toBeDisabled();
-  await expect(settings.getByLabel("Custom colour")).toBeDisabled();
+  await expect(settings.getByRole("radio", { name: "Custom" })).toBeDisabled();
+  await expect(settings.getByLabel(/^Colour in use: /)).toBeDisabled();
 
   await settings.getByRole("tab", { name: "Patterns" }).click();
   const legal = settings.getByRole("checkbox", { name: /^Legal/ });

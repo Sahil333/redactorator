@@ -72,7 +72,7 @@ test("settings changed while one is being saved are stored in the order they wer
   await openSettings(page, "Appearance");
 
   await page.getByText("White", { exact: true }).click();
-  await page.getByLabel("Custom colour").fill("#336699");
+  await page.getByLabel(/^Colour in use: /).fill("#336699");
   await release();
 
   await expect.poll(async () => JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}")).toHaveProperty(["appearance", "colour"], "#336699");

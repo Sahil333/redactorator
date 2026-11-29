@@ -321,9 +321,8 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
 
   await expect(appearance.getByRole("heading", { name: "Redaction boxes" })).toBeVisible();
   const colours = appearance.getByRole("radiogroup", { name: "Redaction box colour" });
-  await expect(colours.getByRole("radio")).toHaveCount(2);
-  await expect(colours).toContainText("BlackWhiteCustom");
-  await expect(colours.getByLabel("Custom colour")).toBeVisible();
+  await expect(colours.getByRole("radio")).toHaveCount(3);
+  for (const [at, name] of ["Black", "White", "Custom"].entries()) await expect(colours.getByRole("radio").nth(at)).toHaveAccessibleName(name);
   const print = appearance.getByRole("switch", { name: "Print type in the redaction box" });
   await expect(print).toHaveAttribute("aria-checked", "false");
   const lefts = await Promise.all(
@@ -332,6 +331,52 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
   expect(lefts[0]).toBe(lefts[1]);
   expect(lefts[2]).toBe(lefts[3]);
   expect(lefts[2]).toBeGreaterThan(lefts[0] ?? Infinity);
+});
+
+test("the box colour is one switch of words and one swatch: Black and White set their colour, Custom opens the picker, the swatch is the colour field, and arrows move between the words", async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.set(globalThis, "pickersShown", 0);
+    HTMLInputElement.prototype.showPicker = function () {
+      Reflect.set(globalThis, "pickersShown", Number(Reflect.get(globalThis, "pickersShown")) + 1);
+    };
+  });
+  const pickersShown = () => page.evaluate(() => Reflect.get(globalThis, "pickersShown"));
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Appearance");
+  const colours = settings.getByRole("radiogroup", { name: "Redaction box colour" });
+  const swatch = settings.getByLabel(/^Colour in use: /);
+  await expect(swatch).toHaveCount(1);
+  await expect(colours.getByLabel(/^Colour in use: /)).toHaveCount(0);
+  await expect(colours.locator("label span")).toHaveCount(0);
+  await expect(swatch).toHaveAccessibleName("Colour in use: Black. Opens the colour picker");
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeChecked();
+
+  await colours.getByText("White", { exact: true }).click();
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  await expect(swatch).toHaveValue("#ffffff");
+  await expect(swatch).toHaveAccessibleName("Colour in use: White. Opens the colour picker");
+  // A white swatch keeps its edge against the panel.
+  await expect(swatch).toHaveCSS("border-top-color", "rgb(133, 122, 105)");
+
+  await colours.getByText("Custom", { exact: true }).click();
+  expect(await pickersShown()).toBe(1);
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  // The swatch is the browser's own colour field, whose click opens the picker; a test can only fill it.
+  await expect(swatch).toHaveAttribute("type", "color");
+  await swatch.fill("#336699");
+  await expect(colours.getByRole("radio", { name: "Custom" })).toBeChecked();
+  await expect(swatch).toHaveAccessibleName("Colour in use: #336699. Opens the colour picker");
+  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"colour":"#336699"');
+
+  await colours.getByRole("radio", { name: "Custom" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeChecked();
+  await expect(colours.getByRole("radio", { name: "Black" })).toBeFocused();
+  await expect(colours.locator("label").first()).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("ArrowRight");
+  await expect(colours.getByRole("radio", { name: "White" })).toBeChecked();
+  await expect(swatch).toHaveValue("#ffffff");
 });
 
 test("the Print type switch works from the keyboard, shows the outline under keyboard focus, and its setting is stored", async ({ page }) => {

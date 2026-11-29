@@ -134,9 +134,51 @@ const presets = [
   { label: "White", colour: "#ffffff" },
 ] as const;
 
+/**
+ * Black, White or Custom, as one switch of words, then a swatch of the colour in use. Custom and the
+ * swatch open the colour picker.
+ */
+function ColourChoice({ colour, onColour }: { readonly colour: string; readonly onColour: (colour: string) => void }) {
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const preset = presets.find((each) => each.colour === colour);
+  const choices = [...presets, { label: "Custom", colour: undefined }];
+  return (
+    <div className="flex items-center gap-2">
+      <div role="radiogroup" aria-label="Redaction box colour" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
+        {choices.map((choice) => (
+          <label
+            key={choice.label}
+            className="cursor-pointer rounded px-2.5 py-0.5 has-checked:bg-paper-sunk has-checked:shadow-[inset_0_0_0_1px_var(--color-field)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed"
+          >
+            <input
+              type="radio"
+              name="box-colour"
+              checked={choice.colour === undefined ? preset === undefined : choice.colour === colour}
+              // A click, Space or an arrow key choosing Custom opens the picker; the colour changes only when one is picked.
+              onClick={choice.colour === undefined ? () => pickerRef.current?.showPicker() : undefined}
+              onChange={() => {
+                if (choice.colour !== undefined) onColour(choice.colour);
+              }}
+              className="sr-only"
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      <input
+        ref={pickerRef}
+        type="color"
+        aria-label={`Colour in use: ${preset?.label ?? colour}. Opens the colour picker`}
+        value={colour}
+        onChange={(event) => onColour(event.target.value)}
+        className="h-6 w-8 cursor-pointer rounded border border-field bg-transparent p-0 disabled:cursor-not-allowed [&::-webkit-color-swatch]:rounded-[3px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+      />
+    </div>
+  );
+}
+
 /** How the redaction boxes in the output look; read-only while the cleaned pages show. */
 function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps, "appearance" | "onAppearance">) {
-  const custom = !presets.some((preset) => preset.colour === appearance.colour);
   const noteId = useId();
   const printId = useId();
   const set = (changed: Partial<Appearance>) => onAppearance?.({ ...appearance, ...changed });
@@ -154,34 +196,7 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
         className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 disabled:opacity-40"
       >
         <span>Colour</span>
-        <div role="radiogroup" aria-label="Redaction box colour" className="flex flex-wrap items-center gap-2">
-          {presets.map((preset) => (
-            <label
-              key={preset.colour}
-              className="flex cursor-pointer items-center gap-1.5 rounded border border-rule px-2 py-1 has-checked:border-accent has-checked:bg-accent-wash has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed"
-            >
-              <input
-                type="radio"
-                name="box-colour"
-                checked={appearance.colour === preset.colour}
-                onChange={() => set({ colour: preset.colour })}
-                className="sr-only"
-              />
-              <span className="size-3.5 rounded-sm border border-ink-muted" style={{ background: preset.colour }} />
-              {preset.label}
-            </label>
-          ))}
-          <label className={`flex items-center gap-1.5 rounded border px-2 py-1 ${custom ? "border-accent bg-accent-wash" : "border-rule"}`}>
-            <input
-              type="color"
-              aria-label="Custom colour"
-              value={appearance.colour}
-              onChange={(event) => set({ colour: event.target.value })}
-              className="size-4 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed"
-            />
-            Custom
-          </label>
-        </div>
+        <ColourChoice colour={appearance.colour} onColour={(colour) => set({ colour })} />
         <label htmlFor={printId}>Print type in the redaction box</label>
         <button
           id={printId}
