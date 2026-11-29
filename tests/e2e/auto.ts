@@ -18,12 +18,13 @@ export function plantedKeys(name: string): Set<string> {
   return new Set(values.map(keyOf));
 }
 
-/** The entry in the top bar that opens the chooser for the project. */
-export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "What to look for" });
+/** The chip beside the Auto button that names the project's patterns and opens their popover. */
+export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Patterns: / });
 
-export const profileChooser = (page: Page): Locator => page.getByRole("dialog", { name: "What should Auto mode look for?" });
+/** The patterns popover the chip opens. */
+export const profileChooser = (page: Page): Locator => page.getByRole("dialog", { name: "Patterns" });
 
-/** Opens the chooser for the project from the top bar. */
+/** Opens the patterns popover from the chip. */
 export async function openProfileChooser(page: Page): Promise<Locator> {
   await profileEntry(page).click();
   const chooser = profileChooser(page);
@@ -40,17 +41,14 @@ export async function chooseProfile(page: Page, choices: readonly string[]): Pro
   await expect(chooser).toHaveCount(0);
 }
 
-export const runButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Run Auto mode", exact: true });
+/** The Auto button, which reads "Stop" during a run. */
+export const runButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Auto", exact: true });
 
 export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
 
-/** Opens the Run control's menu and picks "For this run only", which opens the chooser for one run. */
+/** Opens the patterns popover; the caller ticks the choices and presses "Run once with these", which stores nothing. Kept under its old name for the tests that use it. */
 export async function chooseForThisRun(page: Page): Promise<Locator> {
-  await page.getByRole("banner").getByRole("button", { name: "Run options" }).click();
-  await page.getByRole("menuitem", { name: "For this run only" }).click();
-  const chooser = profileChooser(page);
-  await expect(chooser).toBeVisible();
-  return chooser;
+  return openProfileChooser(page);
 }
 
 /** The findings panel, in the marks panel's place while a findings review is open. */
@@ -65,18 +63,21 @@ export async function findingOf(row: Locator): Promise<{ readonly text: string |
 }
 
 /**
- * Records every text the top bar shows from now on, even one that shows only for a moment; the
- * returned function reads them.
+ * Records every text the notification area shows from now on, even one that shows only for a
+ * moment; the returned function reads them.
  */
-export async function recordTopBar(page: Page): Promise<() => Promise<string[]>> {
+export async function recordNotifications(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
-    const banner = document.querySelector("header");
     const seen: string[] = [];
-    Reflect.set(globalThis, "topBarTexts", seen);
-    if (banner !== null) new MutationObserver(() => seen.push(banner.textContent ?? "")).observe(banner, { subtree: true, childList: true, characterData: true });
+    Reflect.set(globalThis, "notificationTexts", seen);
+    new MutationObserver(() => seen.push(document.querySelector('[aria-label="Notifications"]')?.textContent ?? "")).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
   });
   return async () => {
-    const seen: unknown = await page.evaluate(() => Reflect.get(globalThis, "topBarTexts"));
+    const seen: unknown = await page.evaluate(() => Reflect.get(globalThis, "notificationTexts"));
     return Array.isArray(seen) ? seen.filter((text) => typeof text === "string") : [];
   };
 }

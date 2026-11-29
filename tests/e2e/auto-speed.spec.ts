@@ -6,7 +6,7 @@ import { expect } from "@playwright/test";
 import { packOrder } from "../../engine/model/detection";
 import { keyOf } from "../../engine/model/match";
 import { fixturePath, openApp, openPdf } from "./app";
-import { choiceOf, chooseProfile, findingRows, findingsPanel, plantedKeys, recordTopBar, runButton } from "./auto";
+import { choiceOf, chooseProfile, findingRows, findingsPanel, plantedKeys, recordNotifications, runButton } from "./auto";
 import { test } from "./coverage";
 
 const limit = 30_000;
@@ -19,7 +19,7 @@ test("a run with every pack loaded searches the 100 pages and offers their findi
   await openPdf(page, speedPdf);
   await chooseProfile(page, packOrder.flatMap(choiceOf));
   await expect(runButton(page)).toBeEnabled({ timeout: 60_000 });
-  const topBar = await recordTopBar(page);
+  const shown = await recordNotifications(page);
 
   const started = Date.now();
   await runButton(page).click();
@@ -27,7 +27,7 @@ test("a run with every pack loaded searches the 100 pages and offers their findi
   const took = Date.now() - started;
   test.info().annotations.push({ type: "run took", description: `${took} ms` });
 
-  expect(await topBar()).toContainEqual(expect.stringMatching(/Searching page \d+ of 100/));
+  expect(await shown()).toContainEqual(expect.stringMatching(/Searching page \d+ of 100/));
   await expect(findingsPanel(page)).not.toContainText("not searched");
   const texts = await findingRows(page).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-text") ?? ""));
   test.info().annotations.push({ type: "found values", description: String(texts.length) });

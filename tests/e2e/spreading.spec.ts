@@ -13,6 +13,7 @@ import {
   drawBox,
   dropFiles,
   encryptedPdf,
+  firstProject,
   inExplorer,
   janeRoe,
   letterA,
@@ -22,9 +23,11 @@ import {
   markText,
   marks,
   mostOfLogo,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
+  projectFolder,
   reference,
   saved,
   saveFile,
@@ -56,15 +59,20 @@ const otherImage = [420, 300, 564, 396] as const;
 // "Jane Roe" and the line-feed glyph after it in line-feed-glyph.pdf.
 const janeRoeAndLineFeed: PointBox = [101.3, 79.1, 156.0, 95.6];
 
-const newMarks = (page: Page) => page.getByRole("region", { name: "New marks" });
+/** The sentence about the open document's new marks, in the notification area. */
+const newMarks = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: /new marks? from/ });
+
+/** The strip under the Marks panel's heading that steps through the new marks. */
+const newMarksStrip = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: "New marks" });
 
 /**
- * Rewrites the stored project as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
+ * Rewrites the stored project named `project` as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
  * no review fields or piece letters, and no stored text, images or working copies; and deletes
  * `gone` from its folder.
  */
-async function storeAsVersion1(page: Page, folder: string, gone: readonly string[] = []): Promise<void> {
+async function storeAsVersion1(page: Page, project: string, gone: readonly string[] = []): Promise<void> {
   await saved(page);
+  const folder = await projectFolder(page, project);
   await page.evaluate(
     async ({ folder, gone }) => {
       const root = await navigator.storage.getDirectory();
@@ -91,9 +99,10 @@ async function storeAsVersion1(page: Page, folder: string, gone: readonly string
   await page.reload();
 }
 
-/** Deletes the stored text this build keeps of document `file` in `folder`'s project, as a disk might lose it. */
-async function loseReading(page: Page, folder: string, file: string): Promise<void> {
+/** Deletes the stored text this build keeps of document `file` in the project named `project`, as a disk might lose it. */
+async function loseReading(page: Page, project: string, file: string): Promise<void> {
   await saved(page);
+  const folder = await projectFolder(page, project);
   await page.evaluate(
     async ({ folder, file }) => {
       const records = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)).getDirectoryHandle(".redactorator");
@@ -151,7 +160,7 @@ test("a value inside a wider mark gets a mark of its own there, so approving tha
   await markText(page, 1, aAccount, "Financial account");
   await show(page, "letter-b.pdf");
   // Both places of the account in letter-b.pdf lie inside this mark.
-  await markText(page, 1, bAccountLine, "Other");
+  await markText(page, 1, bAccountLine, "Redacted");
 
   await show(page, "letter-a.pdf");
   await approve(page, /hides 2 places in letter-b\.pdf/);
@@ -178,7 +187,7 @@ test("a value marked but not approved stays in the other documents", async ({ pa
 
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   const output = await applyAndDownload(page);
   await judge(letterB, output, [{ check: "present", text: "JANE ROE" }, { check: "present", text: "Jane Roe in person" }]);
 });
@@ -247,12 +256,13 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
   await page.getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" }).click();
   await expect(marks(page)).toHaveCount(0);
   await expect(newMarks(page)).toHaveCount(0);
+  await expect(newMarksStrip(page)).toHaveCount(0);
   // The value is still hidden across the project.
   await page.getByRole("button", { name: "Whole project" }).click();
   await expect(page.getByRole("list", { name: "Hidden in this project" })).toHaveText([/Jane Roe.*1 place in 1 document/]);
   await page.getByRole("button", { name: "This document" }).click();
 
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   const output = await applyAndDownload(page);
   await judge(letterB, output, [{ check: "present", text: "JANE ROE" }, { check: "present", text: "Jane Roe in person" }]);
 });
@@ -260,7 +270,7 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
 test("a box over most of a logo hides the same part of every copy of it in another document, however it is drawn there", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, /hides 3 places in logo-b\.pdf/);
 
   // Reload: the parts of images spread are kept.
@@ -283,7 +293,7 @@ test("a box over most of a logo hides the same part of every copy of it in anoth
 test("a document added later gets the hidden parts of images", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, undefined);
 
   await addDocuments(page, logoB);
@@ -295,7 +305,7 @@ test("a document added later gets the hidden parts of images", async ({ page }) 
 test("Don't hide here keeps the copies of a logo in one document", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB);
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, /hides 3 places in logo-b\.pdf/);
 
   await show(page, "logo-b.pdf");
@@ -306,8 +316,8 @@ test("Don't hide here keeps the copies of a logo in one document", async ({ page
 test("a box not mostly on an image, or on an image too big, small or plain to tell apart, stays in its document", async ({ page }) => {
   await openApp(page);
   await openPdf(page, logoA, logoB, unmatchableImages);
-  await drawBox(page, 1, reference, "Other");
-  await drawBox(page, 1, offLogo, "Other");
+  await drawBox(page, 1, reference, "Redacted");
+  await drawBox(page, 1, offLogo, "Redacted");
   await expect(marks(page)).toHaveText([/Stays in this document/, /Stays in this document/]);
   // Nothing spreads, so there is no heads-up.
   await approve(page, undefined);
@@ -315,9 +325,9 @@ test("a box not mostly on an image, or on an image too big, small or plain to te
 
   // Page 2 draws the same three images; a scan's page is one image, and two scans of one form would look alike.
   await show(page, "unmatchable-images.pdf");
-  await drawBox(page, 1, [150, 250, 350, 350], "Other");
-  await drawBox(page, 1, [100, 96, 196, 192], "Other");
-  await drawBox(page, 1, [300, 64, 428, 192], "Other");
+  await drawBox(page, 1, [150, 250, 350, 350], "Redacted");
+  await drawBox(page, 1, [100, 96, 196, 192], "Redacted");
+  await drawBox(page, 1, [300, 64, 428, 192], "Redacted");
   await approve(page, undefined);
   await expect(marks(page)).toHaveText([/page 1.*Stays/, /page 1.*Stays/, /page 1.*Stays/]);
 });
@@ -326,8 +336,8 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
   await openApp(page);
   await openPdf(page, signatures);
   // The left 90% of each on page 1, spilling past their other edges.
-  await drawBox(page, 1, [90, 154, 272.8, 302], "Other");
-  await drawBox(page, 1, [90, 454, 272.8, 602], "Other");
+  await drawBox(page, 1, [90, 154, 272.8, 302], "Redacted");
+  await drawBox(page, 1, [90, 454, 272.8, 602], "Redacted");
   await approve(page, /It also hides 2 places more in this document/);
 
   const output = await applyAndDownload(page);
@@ -362,18 +372,18 @@ test("a type change spreads on approval", async ({ page }) => {
 
   await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   const picker = page.getByRole("combobox", { name: "Type for this mark" });
-  await picker.fill("Other");
+  await picker.fill("Redacted");
   await picker.press("Enter");
   await approve(page, /changes the type of 2 places in letter-b\.pdf/);
 
   await show(page, "letter-b.pdf");
-  await expect(marks(page)).toHaveText([/Other · 2 places/]);
+  await expect(marks(page)).toHaveText([/Redacted · 2 places/]);
 });
 
 test("the review steps through new marks; a spread marks a download as changed; approval names the file and ends undo", async ({ page }) => {
   await openLetters(page);
   await show(page, "letter-b.pdf");
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   await applyAndDownload(page);
   await page.getByRole("button", { name: "Back to editing" }).click();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");
@@ -386,19 +396,29 @@ test("the review steps through new marks; a spread marks a download as changed; 
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Changed since download");
 
   await show(page, "letter-b.pdf");
-  const banner = newMarks(page);
-  await expect(banner).toContainText("2 new marks from letter-a.pdf");
-  await banner.getByRole("button", { name: "Next" }).click();
-  await expect(banner).toContainText("1 of 2, page 1");
+  await expect(newMarks(page)).toHaveText(/^2 new marks from letter-a\.pdf\. Check each one, then approve this document\./);
+  const strip = newMarksStrip(page);
+  await expect(strip).toHaveText(/^New · 2 marks/);
+  await strip.getByRole("button", { name: "Next new mark" }).click();
+  await expect(strip).toHaveText(/^New · 1 of 2, page 1/);
   // Stepping to a new mark shows its type on the page.
   await expect(page.locator("#page-1").getByText("Person", { exact: true })).toBeVisible();
-  await banner.getByRole("button", { name: "Next" }).click();
-  await expect(banner).toContainText("2 of 2, page 1");
-  await banner.getByRole("button", { name: "Previous" }).click();
-  await expect(banner).toContainText("1 of 2, page 1");
+  await strip.getByRole("button", { name: "Next new mark" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(strip).toHaveText(/^New · 2 of 2, page 1/);
+  await strip.getByRole("button", { name: "Previous new mark" }).click();
+  await expect(strip).toHaveText(/^New · 1 of 2, page 1/);
+  await expect(strip.getByRole("button", { name: "Previous new mark" })).toHaveAttribute("title", "Previous new mark");
+  await newMarks(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(newMarks(page)).toHaveCount(0);
+  await expect(strip).toBeVisible();
+  // The sentence shows again each time the document is opened.
+  await show(page, "letter-a.pdf");
+  await show(page, "letter-b.pdf");
+  await expect(newMarks(page)).toHaveCount(1);
 
   await approve(page, undefined);
-  await expect(newMarks(page)).toHaveCount(0);
+  await expect(newMarksStrip(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(downloadButton(page)).toHaveText("Download cleaned PDF");
   const output = await saveFile(page, () => downloadButton(page).click());
@@ -479,20 +499,20 @@ test("a project saved before review states opens with its marks, in review, and 
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await storeAsVersion1(page, "one-word");
+  await storeAsVersion1(page, firstProject);
 
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
   await approve(page, undefined);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Approved");
   // Opening it prepared the document again for this build, keeping the text the old project never kept.
-  const texts = await page.evaluate(async () => {
+  const texts = await page.evaluate(async (folder) => {
     const root = await navigator.storage.getDirectory();
-    const records = await (await root.getDirectoryHandle("one-word")).getDirectoryHandle(".redactorator");
+    const records = await (await root.getDirectoryHandle(folder)).getDirectoryHandle(".redactorator");
     let count = 0;
     for await (const _ of (await (await records.getDirectoryHandle("pdf-3")).getDirectoryHandle("text")).keys()) count++;
     return count;
-  });
+  }, await projectFolder(page, firstProject));
   expect(texts).toBe(1);
 });
 
@@ -501,7 +521,7 @@ test("in a project saved before review states, a document whose original is gone
   await openPdf(page, oneWordPdf, letterB);
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
-  await storeAsVersion1(page, "letter-b", ["letter-b.pdf"]);
+  await storeAsVersion1(page, firstProject, ["letter-b.pdf"]);
 
   await show(page, "one-word.pdf");
   await approve(page, undefined);
@@ -514,7 +534,7 @@ test("an approval that can't read the documents approves nothing and says so, un
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   // Approving needs the text, which it never reads from the original: it is prepared again.
-  await loseReading(page, "one-word", "one-word.pdf");
+  await loseReading(page, firstProject, "one-word.pdf");
 
   await approveButton(page).click();
   const failed = page.getByRole("alert").filter({ hasText: "The documents' text could not be read, so nothing was approved. Reload the page and approve again." });
@@ -530,7 +550,7 @@ test("an approval that can't read the documents says so only in its project", as
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await loseReading(page, "one-word", "one-word.pdf");
+  await loseReading(page, firstProject, "one-word.pdf");
   await approveButton(page).click();
   await expect(page.getByRole("alert")).toHaveText("The documents' text could not be read, so nothing was approved. Reload the page and approve again.");
 

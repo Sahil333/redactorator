@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { fixturePath, inkedPixels, noPagesPdf, openApp, openPdf, removedKinds, saved, twoPagePdf, workingCopy } from "./app";
+import { firstProject, fixturePath, inkedPixels, noPagesPdf, openApp, openPdf, removedKinds, saved, twoPagePdf, workingCopy } from "./app";
 import { judge } from "./oracle";
 
 test("opening a PDF renders page 1, at its printed size when there is room", async ({ page }) => {
@@ -45,7 +45,7 @@ test("a PDF that holds explicit nulls where PDF allows them, as a filter with no
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await saved(page);
 
-  await judge(fixture, await workingCopy(page, "null-elements", "null-elements.pdf"), [{ check: "present", text: "Null elements" }, { check: "structure" }, { check: "rendered" }]);
+  await judge(fixture, await workingCopy(page, firstProject, "null-elements.pdf"), [{ check: "present", text: "Null elements" }, { check: "structure" }, { check: "rendered" }]);
   // A key holding only null held nothing, so deleting it reports nothing removed.
-  expect(await removedKinds(page, "null-elements", "null-elements.pdf")).toEqual([]);
+  expect(await removedKinds(page, firstProject, "null-elements.pdf")).toEqual([]);
 });

@@ -197,23 +197,51 @@ rules:
     identifier: url
     # A lower-case domain with no scheme and no www, such as example.co.uk/contact. Many words
     # joined by a dot look like one, so its top-level domain (group 2) must be on IANA's list. The
-    # lookarounds keep the domain of an email address, and a URL's own parts, out.
-    pattern: '(?<![/@A-Za-z0-9._-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})(?![@A-Za-z0-9_-])(?::\d{1,5})?(?:[/?#](?:[^\s<>\x22]*[^\s<>\x22\x27.,;:!?)\]])?)?)'
+    # lookarounds keep the domain of an email address, and a URL's own parts, out. Some top-level
+    # domains are also common file endings, so a name with one dot and such an ending, as notes.md
+    # or main.py, is taken only with a path, a query or a fragment; a port is not a path (the
+    # owner's decision of 29 Nov 2026, "Rules left out").
+    pattern: '(?<![/@A-Za-z0-9._-])(?![a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:cc|dot|java|md|mov|ps|py|rs|sh|so|zip)(?![A-Za-z0-9_-]|\.[a-z0-9]|(?::\d{1,5})?(?:/|[?#][^\s<>\x22\x27.,;:!?)\]])))((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})(?![@A-Za-z0-9_-])(?::\d{1,5})?(?:[/?#](?:[^\s<>\x22]*[^\s<>\x22\x27.,;:!?)\]])?)?)'
     value: 1
     needs: checked
     notNextTo: letter-or-digit
     list: { name: top-level-domains, group: 2 }
-    source: "Presidio's URL recognizer: a non-schema URL, a host and a top-level domain from its list; here the list is IANA's (the list top-level-domains). https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py"
-    licence: "Presidio is MIT-licensed"
-    verified: { date: "2026-11-28", at: "https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py" }
+    source: "Presidio's URL recognizer: a non-schema URL, a host and a top-level domain from its list; here the list is IANA's (the list top-level-domains). https://github.com/data-privacy-stack/presidio/blob/ab2dd2af2efca2b49a5025e4e04d741840ff7d57/presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/url_recognizer.py, read 28 Nov 2026. The file endings, read 29 Nov 2026: of the 147 endings that are both on IANA's list and a file extension in GitHub Linguist's languages.yml or jshttp/mime-db's db.json, those of source code, libraries, archives, documents and media in common use (Linguist: Python py, Shell sh, Rust rs, C++ cc, Java java, Markdown md, PostScript ps; mime-db: application/zip zip, application/x-sh sh, text/markdown md, video/quicktime mov, application/msword dot, application/octet-stream so), leaving out an ending that is a domain in wide use for sites, or a rare file ending. https://github.com/github-linguist/linguist/blob/60cad80ad84d8b0b7b70c49682983efb707b23e5/lib/linguist/languages.yml https://github.com/jshttp/mime-db/blob/ba120a7f71bc8ab7d5299e88c0049063239029a7/db.json"
+    licence: "Presidio, GitHub Linguist and mime-db are MIT-licensed"
+    verified: { date: "2026-11-29", at: "https://github.com/github-linguist/linguist/blob/60cad80ad84d8b0b7b70c49682983efb707b23e5/lib/linguist/languages.yml" }
     examples:
       - { value: "example.co.uk/contact", asWritten: true }
       - { value: "client-portal.example.io", line: "Log in at {value}.", asWritten: true }
+      - { value: "example.com", line: "Visit {value} today", asWritten: true }
+      # A file ending with a path, or with two dots, is still a domain.
+      - { value: "example.md/contact", line: "Write to us at {value}.", asWritten: true }
+      - { value: "example.zip?ref=7", asWritten: true }
+      - { value: "docs.example.py", line: "Read {value} first", asWritten: true }
+      # A top-level domain that starts with a file ending.
+      - { value: "example.shop", asWritten: true }
     nearMisses:
       # The domain of an email address.
       - { value: "example.net", line: "Mail jane@{value}", asWritten: true }
       # A file name: pdf is not a top-level domain.
       - { value: "report.pdf", line: "Attached {value}", asWritten: true }
+      # File names whose ending is also a top-level domain.
+      - { value: "notes.md", line: "Attached {value} and the draft", asWritten: true }
+      - { value: "main.py", line: "Run {value} first", asWritten: true }
+      - { value: "archive.zip", line: "Unzip {value}.", asWritten: true }
+      # A question mark after it ends the sentence; it is not a path.
+      - { value: "build.sh", line: "Did you run {value}?", asWritten: true }
+      # A domain with such an ending and no path is lost too, by the owner's decision.
+      - { value: "example.md", line: "Visit {value} today", asWritten: true }
+      # A port is not a path: a file name and a line number.
+      - { value: "main.rs:42", line: "The error is at {value} in the log", asWritten: true }
+      # The other endings.
+      - { value: "lib.rs", asWritten: true }
+      - { value: "main.cc", asWritten: true }
+      - { value: "letter.dot", asWritten: true }
+      - { value: "app.java", asWritten: true }
+      - { value: "clip.mov", asWritten: true }
+      - { value: "page.ps", asWritten: true }
+      - { value: "libssl.so", asWritten: true }
 
   - id: mac-address
     identifier: mac-address

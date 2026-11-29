@@ -14,7 +14,7 @@ export function gate({ library, session }: LibraryView, command: LibraryCommand,
   if (phase === "loading" && (command === "create" || command === "import")) return "busy-moving";
   if (session !== undefined && (command === "open" || command === "create" || command === "switchTo")) return "session-open";
   // A project being made is written into the store in use, which a folder chosen now would leave behind.
-  if (library.settings.creating && (command === "open" || command === "create" || command === "switchTo")) return "busy-creating";
+  if (library.settings.creating !== undefined && (command === "open" || command === "create" || command === "switchTo")) return "busy-creating";
   // This engine's own Session holds the lock, which would otherwise read as another tab's.
   if (command === "manage" && session !== undefined && session.session.projectId === projectId) return "open-here";
   return undefined;
@@ -28,7 +28,7 @@ export function gate({ library, session }: LibraryView, command: LibraryCommand,
 export function can(view: LibraryView): LibraryState["can"] {
   const listed = view.library.list.projects !== undefined;
   const allows = (command: LibraryCommand) => listed && gate(view, command) === undefined;
-  const free = view.worker.status === "ready" && !view.library.settings.creating;
+  const free = view.worker.status === "ready" && view.library.settings.creating === undefined;
   return {
     create: free && allows("create"),
     open: allows("open"),

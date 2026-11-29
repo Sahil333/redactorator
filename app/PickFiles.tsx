@@ -2,11 +2,13 @@ import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
 
 /**
  * A file input styled as a button, named `label`. It shows `children`, such as an icon, or else
- * the label. `folder` picks a whole folder instead of files.
+ * the label. `folder` picks a whole folder instead of files. `describedBy`: the id of the text
+ * among `children` that says more than the name.
  */
-export function PickFiles({ label, children, folder = false, disabled, className, onFiles }: {
+export function PickFiles({ label, children, describedBy, folder = false, disabled, className, onFiles }: {
   readonly label: string;
   readonly children?: ReactNode;
+  readonly describedBy?: string;
   readonly folder?: boolean;
   readonly disabled: boolean;
   readonly className: string;
@@ -30,6 +32,7 @@ export function PickFiles({ label, children, folder = false, disabled, className
         ref={inputRef}
         type="file"
         aria-label={label}
+        aria-describedby={describedBy}
         accept={folder ? undefined : "application/pdf"}
         multiple
         disabled={disabled}

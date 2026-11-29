@@ -4,10 +4,13 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   documentId,
+  firstProject,
   fixturePath,
   marks,
+  notifications,
   openApp,
   openPdf,
+  projectFolder,
   saved,
   show,
   storedJson,
@@ -27,15 +30,16 @@ const pageCards = ["4666 6666 6666 6669", "4777 7777 7777 7778", "4888 8888 8888
 const [, middleCard] = pageCards;
 
 const readerChanged =
-  "The found values of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
-const textChanged = "The found values of this document were dropped, because its text changed. Run Auto mode to find them again.";
+  "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
+const textChanged = "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.";
 
 type FindingsFile = "hits" | "state" | "run";
 
-/** A document's findings file in its project's reader folder. */
-const findingsFile = (folder: string, document: string, file: FindingsFile) => `${folder}/.redactorator/pdf-3/findings/${document}.${file}.json`;
+/** A document's findings file in its project's reader folder: the project named `project`. */
+const findingsFile = async (page: Page, project: string, document: string, file: FindingsFile) =>
+  `${await projectFolder(page, project)}/.redactorator/pdf-3/findings/${document}.${file}.json`;
 
-const droppedNotice = (page: Page): Locator => page.getByRole("region", { name: "Found values dropped" });
+const droppedNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: "of this document were dropped" });
 
 const marksPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Marks" });
 
@@ -44,8 +48,8 @@ const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ 
 const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
 
 /** The id of the run that a document's stored run record holds. */
-async function storedRun(page: Page, folder: string, document: string): Promise<unknown> {
-  return field(await storedJson(page, findingsFile(folder, document, "run")), "run");
+async function storedRun(page: Page, project: string, document: string): Promise<unknown> {
+  return field(await storedJson(page, await findingsFile(page, project, document, "run")), "run");
 }
 
 /** Runs Auto mode on the open document and waits for `rows` found values. */
@@ -88,8 +92,8 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
   await chooseProfile(page, []);
   await runAuto(page, 3);
   await saved(page);
-  const document = await documentId(page, "auto-pages", "auto-pages.pdf");
-  const run = await storedRun(page, "auto-pages", document);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+  const run = await storedRun(page, firstProject, document);
 
   const release = await holdWrites(page, `${document}.state.json`);
   await rowOf(page, middleCard).getByRole("checkbox").uncheck();
@@ -100,20 +104,20 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
   await page.reload();
   await sameReviewWithOneUntick(page);
   await expect(marks(page)).toHaveCount(0);
-  expect(await storedRun(page, "auto-pages", document)).toEqual(run);
+  expect(await storedRun(page, firstProject, document)).toEqual(run);
 });
 
 test("after a confirm and a reload, a later run offers none of the marked or rejected values; the run record stays and holds no value", async ({ page }) => {
   await reviewWithOneUntick(page);
-  const document = await documentId(page, "auto-pages", "auto-pages.pdf");
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
   await findingsPanel(page).getByRole("button", { name: "Mark 2 values for removal" }).click();
   await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
   await expect(marks(page)).toHaveCount(2);
   await saved(page);
-  expect(await storedText(page, findingsFile("auto-pages", document, "hits"))).toBeUndefined();
-  expect(await storedText(page, findingsFile("auto-pages", document, "state"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "state"))).toBeUndefined();
 
-  const record = await storedText(page, findingsFile("auto-pages", document, "run"));
+  const record = await storedText(page, await findingsFile(page, firstProject, document, "run"));
   expect(JSON.parse(record ?? "null")).toMatchObject({ format: "redactorator-run", version: 1, ended: "finished", pages: 12, notSearched: [], errors: 0 });
   for (const card of pageCards) {
     expect(record).not.toContain(card);
@@ -124,7 +128,7 @@ test("after a confirm and a reload, a later run offers none of the marked or rej
   await page.reload();
   await expect(marks(page)).toHaveCount(2);
   await runButton(page).click();
-  await expect(page.getByRole("banner")).toContainText("Auto mode found nothing new in this document.");
+  await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 
@@ -137,23 +141,22 @@ test("a reader change drops each findings review with a notice: its Run starts a
   await show(page, "auto-card.pdf");
   await runAuto(page, 1);
   await saved(page);
-  // Named after the first of its files by name.
-  const pages = await documentId(page, "auto-card", "auto-pages.pdf");
+  const pages = await documentId(page, firstProject, "auto-pages.pdf");
   await goHome(page);
-  await storeUnderOlderReader(page, "auto-card");
+  await storeUnderOlderReader(page, firstProject);
 
-  await openProject(page, "auto-card");
+  await openProject(page, firstProject);
   await show(page, "auto-pages.pdf");
   await expect(droppedNotice(page)).toHaveText(new RegExp(readerChanged.replaceAll(".", "\\.")));
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marksPanel(page)).toBeVisible();
-  expect(await storedText(page, findingsFile("auto-card", pages, "hits"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, pages, "hits"))).toBeUndefined();
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(droppedNotice(page)).toHaveCount(0);
 
   await show(page, "auto-card.pdf");
   await expect(droppedNotice(page)).toContainText(readerChanged);
-  await droppedNotice(page).getByRole("button", { name: "Run Auto mode" }).click();
+  await droppedNotice(page).getByRole("button", { name: "Run", exact: true }).click();
   await expect(findingRows(page)).toHaveCount(1);
   await expect(droppedNotice(page)).toHaveCount(0);
   await saved(page);
@@ -173,32 +176,32 @@ test("a project renamed after a reader change still shows the notice when its do
   await chooseProfile(page, []);
   await runAuto(page, 1);
   await saved(page);
-  const document = await documentId(page, "auto-card", "auto-card.pdf");
+  const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
-  await storeUnderOlderReader(page, "auto-card");
+  await storeUnderOlderReader(page, firstProject);
 
-  await rowAction(page, "auto-card", "Rename");
+  await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Statements");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   await openProject(page, "Statements");
 
   await expect(droppedNotice(page)).toContainText(readerChanged);
   await expect(findingsPanel(page)).toHaveCount(0);
-  expect(await storedText(page, findingsFile("auto-card", document, "run"))).toBeUndefined();
-  expect(field(await storedJson(page, findingsFile("auto-card", document, "state")), "kind")).toBe("dropped");
+  expect(await storedText(page, await findingsFile(page, "Statements", document, "run"))).toBeUndefined();
+  expect(field(await storedJson(page, await findingsFile(page, "Statements", document, "state")), "kind")).toBe("dropped");
 
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(droppedNotice(page)).toHaveCount(0);
   await expect(marksPanel(page).getByRole("heading", { name: "Marks" })).toBeFocused();
   await saved(page);
-  expect(await storedText(page, findingsFile("auto-card", document, "state"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, "Statements", document, "state"))).toBeUndefined();
 });
 
 test("a duplicate of a project with an open findings review shows the same findings and unticks", async ({ page }) => {
   await reviewWithOneUntick(page);
   await goHome(page);
-  await rowAction(page, "auto-pages", "Duplicate");
-  await openProject(page, "auto-pages (copy)");
+  await rowAction(page, firstProject, "Duplicate");
+  await openProject(page, `${firstProject} (copy)`);
 
   await sameReviewWithOneUntick(page);
 });
@@ -209,21 +212,21 @@ test("a stored hit whose text no longer reads at its place drops the findings re
   await chooseProfile(page, []);
   await runAuto(page, 1);
   await saved(page);
-  const document = await documentId(page, "auto-card", "auto-card.pdf");
+  const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
-  const hitsFile = findingsFile("auto-card", document, "hits");
+  const hitsFile = await findingsFile(page, firstProject, document, "hits");
   const stored = (await storedText(page, hitsFile)) ?? "";
   expect(stored).toContain('"text":"4111 1111 1111 1111"');
   await writeStored(page, hitsFile, stored.replace('"text":"4111 1111 1111 1111"', '"text":"4111 1111 1111 1119"'));
 
-  await openProject(page, "auto-card");
+  await openProject(page, firstProject);
   await expect(droppedNotice(page)).toContainText(textChanged);
   await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
   expect(await storedText(page, hitsFile)).toBeUndefined();
-  expect(await storedJson(page, findingsFile("auto-card", document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
+  expect(await storedJson(page, await findingsFile(page, firstProject, document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
 
-  await droppedNotice(page).getByRole("button", { name: "Run Auto mode" }).click();
+  await droppedNotice(page).getByRole("button", { name: "Run", exact: true }).click();
   await expect(findingRows(page)).toHaveCount(1);
 });
 
@@ -233,12 +236,12 @@ test("a stored hits file that is not JSON is left alone, and the document has no
   await chooseProfile(page, []);
   await runAuto(page, 1);
   await saved(page);
-  const document = await documentId(page, "auto-card", "auto-card.pdf");
+  const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
-  const hitsFile = findingsFile("auto-card", document, "hits");
+  const hitsFile = await findingsFile(page, firstProject, document, "hits");
   await writeStored(page, hitsFile, "not JSON");
 
-  await openProject(page, "auto-card");
+  await openProject(page, firstProject);
   await expect(marksPanel(page)).toBeVisible();
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(droppedNotice(page)).toHaveCount(0);
@@ -248,13 +251,13 @@ test("a stored hits file that is not JSON is left alone, and the document has no
 
 test("a confirm whose save fails deletes nothing: after a reload the findings review is back with its unticks", async ({ page }) => {
   await reviewWithOneUntick(page);
-  const document = await documentId(page, "auto-pages", "auto-pages.pdf");
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
   await failWrites(page);
   await findingsPanel(page).getByRole("button", { name: "Mark 2 values for removal" }).click();
   await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Your latest changes could not be saved.");
-  expect(await storedText(page, findingsFile("auto-pages", document, "hits"))).toBeDefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeDefined();
 
   await page.reload();
   await sameReviewWithOneUntick(page);

@@ -103,7 +103,12 @@ function safeName(name: string, fallback: string): string {
   return cleaned === "" ? fallback : cleaned;
 }
 
-export const nameFromFile = (file: string): string => file.replace(/\.pdf$/i, "");
+/** "Unnamed (1)", "Unnamed (2)" and so on: the lowest that is not in `taken`, ignoring case, as `unique` does. */
+export function unnamed(taken: readonly string[]): string {
+  let n = 1;
+  while (taken.some((each) => sameName(each, `Unnamed (${n})`))) n++;
+  return `Unnamed (${n})`;
+}
 
 /** A reader tag's format and number: `pdf` and 3 for `pdf-3`. */
 function tagParts(tag: ReaderTag): { readonly format: string; readonly number: number } {
@@ -246,7 +251,7 @@ export async function readImages(store: Store, folder: string, tag: ReaderTag, d
 export const readWorking = (store: Store, folder: string, tag: ReaderTag, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> =>
   store.read(workingFile(folder, tag, document.id));
 
-/** Runs `fill` on a new folder, and removes the folder again if it fails part way. */
+/** Runs `fill` on a new folder named `name`, made unique, and removes the folder again if it fails part way. */
 async function intoNewFolder<T>(store: Store, name: string, fill: (folder: string) => Promise<T>): Promise<T> {
   const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS]);
   try {
@@ -257,9 +262,11 @@ async function intoNewFolder<T>(store: Store, name: string, fill: (folder: strin
   }
 }
 
+/** Makes a project in a new folder named by its id, which no rename changes. */
 export function createProject(store: Store, name: string, added: readonly NewDocument[], tag: ReaderTag): Promise<StoredProject> {
-  return intoNewFolder(store, name, async (folder) => {
-    const project: Project = { id: crypto.randomUUID(), name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
+  const id = crypto.randomUUID();
+  return intoNewFolder(store, id, async (folder) => {
+    const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
     const documents = await writeOriginals(store, { folder, project }, added, tag);
     const stored = { folder, project: { ...project, documents } };
     await saveProject(store, stored, tag);
@@ -269,16 +276,18 @@ export function createProject(store: Store, name: string, added: readonly NewDoc
 
 /**
  * Copies a project's originals and its whole `.redactorator/` folder, older tag folders
- * included, then gives the copy its own id and name in this build's tag folder only.
+ * included, into a folder named by the copy's own id, then gives the copy that id and its name in
+ * this build's tag folder only.
  */
 export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag): Promise<StoredProject> {
   const { folder, project } = read;
   const name = `${project.name} (copy)`;
-  return intoNewFolder(store, name, async (target) => {
+  const id = crypto.randomUUID();
+  return intoNewFolder(store, id, async (target) => {
     for (const document of project.documents) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
     await copyFolder(store, `${folder}/${RECORDS}`, store, `${target}/${RECORDS}`);
     const copied = await inTag(store, { ...read, folder: target }, tag);
-    const copy = { folder: target, project: { ...copied, id: crypto.randomUUID(), name, created: new Date().toISOString() } };
+    const copy = { folder: target, project: { ...copied, id, name, created: new Date().toISOString() } };
     await saveProject(store, copy, tag);
     return copy;
   });
@@ -306,20 +315,25 @@ async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: 
 }
 
 /**
- * Copies the project folder at `folder` in `from` into `into`, in a new folder named after the
- * project as it is called now (`name`, for one whose project file can't be read). A project whose
- * id is already there becomes a separate copy, with its own id and a name like "Name (2)", so
- * nothing there is ever written over.
+ * Copies the project folder at `folder` in `from` into a new folder in `into`. A project whose id
+ * is already there becomes a separate copy, with a new id that names its folder and a name like
+ * "Name (2)", so nothing there is ever written over. Any other keeps its folder's `name` when one
+ * is given, as a move does, or else is named by its id.
  */
-async function copyProjectInto(from: Store, folder: string, into: Store, name: string, tag: ReaderTag): Promise<void> {
+async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string): Promise<void> {
   const there = (await listProjects(into, tag)).flatMap((entry) => ("project" in entry ? [entry.project] : []));
-  await intoNewFolder(into, name, async (target) => {
+  const found = await readProject(from, folder, tag);
+  const own = found !== undefined && "project" in found ? found.project.id : undefined;
+  const twin = own !== undefined && there.some(({ id }) => id === own);
+  const newId = crypto.randomUUID();
+  await intoNewFolder(into, twin ? newId : (name ?? own ?? folder), async (target) => {
     await copyFolder(from, folder, into, target);
+    if (!twin) return;
     const copied = await readProject(into, target, tag);
-    if (copied === undefined || !("project" in copied) || !there.some(({ id }) => id === copied.project.id)) return;
+    if (copied === undefined || !("project" in copied)) return;
     // Given its own id in this build's tag folder only; the older builds' files stay as copied.
     const current = await inTag(into, copied, tag);
-    const project = { ...current, id: crypto.randomUUID(), name: copyName(current.name, there.map((each) => each.name)) };
+    const project = { ...current, id: newId, name: copyName(current.name, there.map((each) => each.name)) };
     await saveProject(into, { folder: target, project }, tag);
   });
 }
@@ -343,9 +357,9 @@ async function alreadyThere(from: Store, entry: StoredProject, into: Store, tag:
   return twin !== undefined && (await sameFolder(from, entry.folder, into, twin.folder));
 }
 
-/** Moves a project folder: copies it in under `name`, checked, then removes the old copy. */
-async function moveFolder(from: Store, folder: string, into: Store, name: string, tag: ReaderTag): Promise<void> {
-  await copyProjectInto(from, folder, into, name, tag);
+/** Moves a project folder: copies it in under its own name, checked, then removes the old copy. */
+async function moveFolder(from: Store, folder: string, into: Store, tag: ReaderTag): Promise<void> {
+  await copyProjectInto(from, folder, into, tag, folder);
   await from.remove(folder);
 }
 
@@ -357,7 +371,7 @@ async function moveProject(from: Store, entry: StoredProject, into: Store, locks
     // Another tab, starting at the same time, may have moved it while this one waited.
     if ((await readProject(from, entry.folder, tag)) === undefined) return true;
     if (await alreadyThere(from, entry, into, tag)) await from.remove(entry.folder);
-    else await moveFolder(from, entry.folder, into, entry.project.name, tag);
+    else await moveFolder(from, entry.folder, into, tag);
     return true;
   } finally {
     hold.release();
@@ -389,7 +403,7 @@ async function moveSettings(from: Store, into: Store): Promise<void> {
 export async function moveProjects(from: Store, into: Store, locks: LockPort, tag: ReaderTag): Promise<string[]> {
   const left: string[] = [];
   for (const entry of await listProjects(from, tag)) {
-    if ("problem" in entry) await moveFolder(from, entry.folder, into, entry.folder, tag);
+    if ("problem" in entry) await moveFolder(from, entry.folder, into, tag);
     else if (!(await moveProject(from, entry, into, locks, tag))) left.push(entry.project.name);
   }
   await moveSettings(from, into);
@@ -405,7 +419,7 @@ export async function importProject(from: Store, into: Store, tag: ReaderTag): P
   const found = await readProject(from, "", tag);
   if (found === undefined) return (await listProjects(from, tag)).length > 0 ? "projects" : "missing";
   if ("problem" in found) return found.problem;
-  await copyProjectInto(from, "", into, found.project.name, tag);
+  await copyProjectInto(from, "", into, tag);
   return undefined;
 }
 

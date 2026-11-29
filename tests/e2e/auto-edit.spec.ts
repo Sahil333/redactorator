@@ -3,7 +3,7 @@
 // become equal are one. Every change is stored (docs/designs/auto-mode.md, slice R3). The downloads
 // are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, documentId, fixturePath, marks, openApp, openPdf, printTypes, saved, storedJson, toScreen } from "./app";
+import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, storedJson, toScreen } from "./app";
 import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -189,8 +189,8 @@ test("a chosen candidate and a moved edge are stored: a reload shows both, and r
   await picker(rowOf(page, account)).selectOption({ label: "Phone" });
   await lengthenAccount(page);
   await saved(page);
-  const document = await documentId(page, "auto-edges", "auto-edges.pdf");
-  const findings = `auto-edges/.redactorator/pdf-3/findings/${document}`;
+  const document = await documentId(page, firstProject, "auto-edges.pdf");
+  const findings = `${await projectFolder(page, firstProject)}/.redactorator/pdf-3/findings/${document}`;
   const run = field(await storedJson(page, `${findings}.run.json`), "run");
   expect(field(await storedJson(page, `${findings}.state.json`), "changes")).toEqual({ "77882211": { candidate: "phone", edge: "no. 77882211" } });
 

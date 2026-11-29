@@ -11,21 +11,31 @@ export interface Intake {
   readonly refused: readonly Refusal[];
 }
 
+/** Told the number of each chosen PDF, counting from 1, as intake starts on it. */
+export type OnPdf = (at: number) => void;
+
 const isPdf = (file: IncomingFile) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 
 // A folder's own files, such as .DS_Store, are not documents the user chose.
 const isHidden = (file: IncomingFile) => file.name.startsWith(".");
 
+/** The chosen files intake takes, in the order a folder lists them. */
+const chosen = (files: readonly IncomingFile[]) => files.filter((file) => !isHidden(file)).toSorted((a, b) => a.path.localeCompare(b.path));
+
+/** The names of the chosen PDFs, in the order intake prepares them. */
+export const chosenPdfs = (files: readonly IncomingFile[]): string[] => chosen(files).filter(isPdf).map(({ name }) => name);
+
 /** Reads each chosen file and has the PDF worker prepare it, in the order a folder lists them. It stores nothing. */
-export async function intake(files: readonly IncomingFile[], client: PdfClient): Promise<Intake> {
+export async function intake(files: readonly IncomingFile[], client: PdfClient, onPdf?: OnPdf): Promise<Intake> {
   const added: NewDocument[] = [];
   const refused: Refusal[] = [];
-  const chosen = files.filter((file) => !isHidden(file)).toSorted((a, b) => a.path.localeCompare(b.path));
-  for (const file of chosen) {
+  let pdfs = 0;
+  for (const file of chosen(files)) {
     if (!isPdf(file)) {
       refused.push({ file: file.name, error: { code: "not-pdf" } });
       continue;
     }
+    onPdf?.(++pdfs);
     let bytes: Uint8Array<ArrayBuffer>;
     try {
       bytes = await file.read();

@@ -1,25 +1,24 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approvalLands, approve, approveButton, janeRoe, markText, oneWordPdf, openApp, openPdf, saved, storedJson } from "./app";
+import { approvalLands, approve, approveButton, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved } from "./app";
 import { chooseProfile, openProfileChooser, profileChooser, profileEntry } from "./auto";
 import { holdApprovalSearch } from "./fakes";
 
-const projectFile = "one-word/.redactorator/pdf-3/project.json";
-
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, projectFile);
+  const project = await projectFile(page, firstProject);
   return typeof project === "object" && project !== null ? Reflect.get(project, "profile") : undefined;
 }
 
 const choices = ["United States", "United Kingdom", "India", "Canada", "Australia", "Finance", "Legal", "Medical"];
 
-test("a new project has no profile; the chooser starts with nothing selected and lists what each choice adds", async ({ page }) => {
+test("a new project has no profile; the settings' Patterns section starts with nothing selected and lists what each choice adds", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   expect(await storedProfile(page)).toBeUndefined();
+  await expect(profileEntry(page)).toHaveText("Universal only");
 
-  const chooser = await openProfileChooser(page);
+  const chooser = await openSettings(page, "Patterns");
 
   await expect(chooser.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
   await expect(chooser.getByRole("group", { name: "Industries" }).getByRole("checkbox")).toHaveCount(3);
@@ -38,7 +37,7 @@ test("a new project has no profile; the chooser starts with nothing selected and
   await expect(chooser).toContainText("Every run looks for Payment card, IBAN, Email, Phone and Date of birth, whatever you choose.");
 });
 
-test("the chooser takes focus and gives it back, and Escape leaves the profile as it was", async ({ page }) => {
+test("the patterns popover takes focus and gives it back, and Escape leaves the profile as it was", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await saved(page);
@@ -47,12 +46,59 @@ test("the chooser takes focus and gives it back, and Escape leaves the profile a
 
   const chooser = profileChooser(page);
   await expect(chooser.getByRole("checkbox", { name: "United States" })).toBeFocused();
+  await expect(chooser).toContainText("Always: Payment card, IBAN, Email, Phone, Date of birth");
   await page.keyboard.press("Space");
   await page.keyboard.press("Escape");
 
   await expect(chooser).toHaveCount(0);
   await expect(profileEntry(page)).toBeFocused();
   expect(await storedProfile(page)).toBeUndefined();
+});
+
+test("the patterns popover works from the keyboard: Space ticks, Save stores the choice and gives focus back to the chip", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await profileEntry(page).focus();
+  await page.keyboard.press("Enter");
+  const chooser = profileChooser(page);
+  await expect(chooser.getByRole("checkbox", { name: "United States" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await chooser.getByRole("button", { name: "Save" }).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(chooser).toHaveCount(0);
+  await expect(profileEntry(page)).toBeFocused();
+  expect(await storedProfile(page)).toEqual({ countries: ["us"], industries: [] });
+});
+
+test("the chip names up to two choices in the chooser's order, then a count", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await expect(profileEntry(page)).toHaveText("Universal only");
+  await expect(profileEntry(page)).toHaveAccessibleName("Patterns: Universal only");
+
+  await chooseProfile(page, []);
+  await expect(profileEntry(page)).toHaveText("Universal only");
+  await chooseProfile(page, ["Medical", "India"]);
+  await expect(profileEntry(page)).toHaveText("India, Medical");
+  await chooseProfile(page, ["Legal", "United Kingdom", "Australia", "United States", "Finance"]);
+  await expect(profileEntry(page)).toHaveText("US, UK +3");
+  await expect(profileEntry(page)).toHaveAccessibleName("Patterns: US, UK +3");
+});
+
+test("a choice ticked in the settings' Patterns section is stored at once and named by the chip", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const settings = await openSettings(page, "Patterns");
+  await settings.getByRole("checkbox", { name: "Canada" }).check();
+  await settings.getByRole("checkbox", { name: "Legal" }).check();
+
+  expect(await storedProfile(page)).toEqual({ countries: ["ca"], industries: ["legal"] });
+  await page.keyboard.press("Escape");
+  await expect(profileEntry(page)).toHaveText("Canada, Legal");
+  const chooser = await openProfileChooser(page);
+  await expect(chooser.getByRole("checkbox", { name: "Canada" })).toBeChecked();
+  await expect(chooser.getByRole("checkbox", { name: "Legal" })).toBeChecked();
 });
 
 test("the chooser can be saved with nothing selected, and the stored answer survives a reload", async ({ page }) => {
@@ -90,7 +136,7 @@ test("setting the profile puts no document back in review and makes no undo step
   await expect(undo).toBeDisabled();
 });
 
-test("a profile set while an approval is worked out is refused, and the chooser says why", async ({ page }) => {
+test("a profile set while an approval is worked out is refused, and the popover says why", async ({ page }) => {
   const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -104,7 +150,8 @@ test("a profile set while an approval is worked out is refused, and the chooser 
 
   await expect(chooser.getByRole("alert")).toHaveText("A document is being approved. Try again once the approval is done.");
   await expect(chooser).toBeVisible();
-  await chooser.getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.press("Escape");
+  await expect(chooser).toHaveCount(0);
   await release();
   await approvalLands(page, undefined);
   expect(await storedProfile(page)).toBeUndefined();

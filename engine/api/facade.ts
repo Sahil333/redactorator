@@ -22,7 +22,7 @@ export interface Engine {
 export interface Library {
   readonly projects: {
     refresh(): Promise<Result<void>>;
-    /** Makes a project of the files that can be added, named after the first, and opens it; no Session when none could be. */
+    /** Makes a project "Unnamed (n)" of the files that can be added, and opens it; no Session when none could be. */
     create(files: readonly IncomingFile[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
     /** Locks the project and reads it again, since another tab may have changed it since it was listed. */
     open(projectId: string): Promise<Result<Session>>;
@@ -124,6 +124,11 @@ export interface Session {
   };
   /** What Auto mode looks for in the project. Not undone; no document goes back to review. */
   readonly profile: { set(profile: Profile): Result<void> };
+  /**
+   * Renames the open project, saved with its next save. The Library's `rename` refuses an open
+   * project, whose Session would write over it. Not undone; no document goes back to review.
+   */
+  readonly project: { rename(name: string): Result<void> };
   readonly labelling: {
     /** Not undoable. */
     link(document: DocumentId, markId: number, linkId: string): Result<void>;

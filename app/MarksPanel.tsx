@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import { anchorOf } from "../engine/model/images";
 import { firstPage, itemKey, markKey, markName, markPages, type Mark } from "../engine/model/marks";
@@ -38,6 +38,8 @@ interface MarksPanelProps {
   readonly onLink?: (mark: Mark, linkId: string) => void;
   /** Marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
+  /** Shown under the heading, such as the strip that steps through the new marks. */
+  readonly children?: ReactNode;
 }
 
 type View = "document" | "project" | "new";
@@ -252,7 +254,7 @@ function keepHereFor(mark: Mark, hiddenKeys: ReadonlySet<string>, keep: () => vo
   return key !== undefined && hiddenKeys.has(key) ? keep : undefined;
 }
 
-export function MarksPanel({ id, width, marks, hidden, reach, images, highlighted, lost, onRemove, onKeepHere, ...row }: MarksPanelProps) {
+export function MarksPanel({ id, width, marks, hidden, reach, images, highlighted, lost, onRemove, onKeepHere, children, ...row }: MarksPanelProps) {
   const [view, setView] = useState<View>("document");
   const { listRef, headingRef, removing } = useFocusAfterRemove(marks);
   const hiddenKeys = new Set(hidden.map((value) => value.key));
@@ -268,6 +270,7 @@ export function MarksPanel({ id, width, marks, hidden, reach, images, highlighte
         </h2>
         <span className="text-xs text-ink-muted">{plural(marks.length, "mark")}</span>
       </div>
+      {children}
       <ViewPicker view={view} onView={setView} newCount={newMarks.length} />
       {view === "project" ? (
         <ProjectList hidden={hidden} reach={reach} />

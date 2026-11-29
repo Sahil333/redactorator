@@ -19,7 +19,7 @@ import { detectionOf } from "./effects/detect";
 import { findingsOf } from "./effects/findings";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
-import { profileOf } from "./effects/profile";
+import { profileOf, projectOf } from "./effects/profile";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { readFindings, type StoredFindings } from "../stored/findings";
@@ -242,6 +242,7 @@ export function openSession(
       dismissNotice: findings.dismissNotice,
     },
     profile,
+    project: projectOf({ allowed, change }),
     output: {
       apply() {
         const at = allowed("apply");

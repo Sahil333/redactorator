@@ -7,7 +7,7 @@ import { packOrder, type PackId } from "../../engine/model/detection";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../engine/model/guards";
 import { identifierPacks } from "../../engine/model/identifiers";
 import { keyOf } from "../../engine/model/match";
-import { fixturePath, openApp, openPdf, saved, storedJson } from "./app";
+import { firstProject, fixturePath, openApp, openPdf, projectFile, saved } from "./app";
 import { chooseForThisRun, chooseProfile, choiceOf, findingOf, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 
@@ -68,7 +68,7 @@ for (const truth of truths) {
 
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, "in/.redactorator/pdf-3/project.json");
+  const project = await projectFile(page, firstProject);
   return isRecord(project) ? project.profile : undefined;
 }
 
@@ -92,7 +92,7 @@ test("a run for this run only with India finds the IFSC, and the project's profi
   const chooser = await chooseForThisRun(page);
   await chooser.getByRole("checkbox", { name: "United States" }).uncheck();
   await chooser.getByRole("checkbox", { name: "India" }).check();
-  await chooser.getByRole("button", { name: "Run Auto mode" }).click();
+  await chooser.getByRole("button", { name: "Run once with these" }).click();
   await runEnded(page);
 
   expect(await rows(page)).toContainEqual({ text: ifsc, identifier: "in-ifsc", places: 2 });

@@ -43,8 +43,8 @@ export type SessionChange =
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }
-  /** Chosen files are being added to the project. */
-  | { readonly type: "addStarted" }
+  /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
+  | { readonly type: "addStarted"; readonly files: readonly string[] }
   /** Documents joined the project, with its hidden values spread into them. */
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
@@ -127,4 +127,6 @@ export type SessionChange =
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly notice: NonNullable<DocumentDetection["notice"]> }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId }
   /** The project's profile. Not an edit: not undone, and no document goes back to review. */
-  | { readonly type: "profileSet"; readonly profile: Profile };
+  | { readonly type: "profileSet"; readonly profile: Profile }
+  /** The project's name. Not an edit, as `profileSet`. */
+  | { readonly type: "projectRenamed"; readonly name: string };

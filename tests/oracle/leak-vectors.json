@@ -1885,7 +1885,7 @@
     "fixture": "fixtures/drawings.pdf",
     "value": "4400 8201",
     "mark": { "page": 1, "box": [160, 78, 292, 154] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8201"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [160, 638, 292, 714] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [158, 636, 294, 716] }] }]
   },
@@ -1898,7 +1898,7 @@
     "fixture": "fixtures/drawings.pdf",
     "value": "4400 8202",
     "mark": { "page": 1, "box": [60, 307, 258, 422] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8202"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [60, 370, 258, 485] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [58, 368, 260, 487] }] }]
   },
@@ -1911,7 +1911,7 @@
     "fixture": "fixtures/drawings.pdf",
     "value": "4400 8203",
     "mark": { "page": 1, "box": [90, 482, 230, 567] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8203"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [90, 225, 230, 310] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [88, 223, 232, 312] }] }]
   },
@@ -2015,7 +2015,7 @@
     "fixture": "fixtures/actual-text-only.pdf",
     "value": null,
     "mark": { "page": 1, "box": [70, 180, 162, 196] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "glyphs-absent", "regions": [{ "page": 1, "box": [70, 596, 162, 612] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [68, 594, 164, 614] }] }]
   },
@@ -2535,7 +2535,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [60, 452, 120, 502] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   },
@@ -2548,7 +2548,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [310, 442, 370, 502] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   },
@@ -2561,7 +2561,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [450, 442, 510, 502] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   },
@@ -2574,7 +2574,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [60, 542, 100, 622] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   },
@@ -2587,7 +2587,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [380, 542, 430, 592] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   },
@@ -2600,7 +2600,7 @@
     "fixture": "fixtures/section-boxes.pdf",
     "value": null,
     "mark": { "page": 1, "box": [380, 642, 430, 692] },
-    "markType": "Other",
+    "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
   }

@@ -16,6 +16,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  openSettings,
   pickType,
   saved,
   show,
@@ -29,7 +30,7 @@ export async function goldenSession(page: Page): Promise<void> {
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
   await show(page, "logo-a.pdf");
-  await drawBox(page, 1, mostOfLogo, "Other");
+  await drawBox(page, 1, mostOfLogo, "Redacted");
   await show(page, "cross-page.pdf");
   await page.getByRole("button", { name: "Select text" }).click();
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
@@ -39,7 +40,7 @@ export async function goldenSession(page: Page): Promise<void> {
 
   await show(page, "one-word.pdf");
   await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
-  await pickType(page, "Other");
+  await pickType(page, "Redacted");
   await page.getByRole("textbox", { name: "Link id for Jane Roe on page 1" }).fill("p1");
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("button", { name: "Redo" }).click();
@@ -51,8 +52,7 @@ export async function goldenSession(page: Page): Promise<void> {
 
   await show(page, "one-word (2).pdf");
   await markText(page, 1, dear, "Client");
-  await page.getByRole("button", { name: "Appearance" }).click();
-  await page.getByText("White", { exact: true }).click();
+  await (await openSettings(page, "Appearance")).getByText("White", { exact: true }).click();
   await page.keyboard.press("Escape");
 
   await show(page, "logo-b.pdf");
@@ -62,7 +62,7 @@ export async function goldenSession(page: Page): Promise<void> {
   await saved(page);
   await page.reload();
   await show(page, "one-word.pdf");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await saved(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
 }

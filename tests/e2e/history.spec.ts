@@ -10,6 +10,7 @@ import {
   bStatement,
   dear,
   drawBox,
+  firstProject,
   inExplorer,
   janeRoe,
   letterA,
@@ -19,9 +20,9 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectFile,
   saved,
   show,
-  storedJson,
   twoPagePdf,
   workingCopyName,
 } from "./app";
@@ -37,7 +38,7 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await undoButton(page).click();
   await expect(redoButton(page)).toBeEnabled();
 
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
 
   await expect(redoButton(page)).toBeDisabled();
   await expect(marks(page)).toHaveText([/Dear/]);
@@ -47,7 +48,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Other");
+  await markText(page, 1, dear, "Redacted");
   await undoButton(page).click();
   await applyAndDownload(page);
   await page.getByRole("button", { name: "Back to editing" }).click();
@@ -67,7 +68,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
 
 test("undoing Don't hide here brings the value back, and marking the value again stops keeping it visible", async ({ page }) => {
   const keepHere = page.getByRole("button", { name: "Don't hide Jane Roe on page 1 here" });
-  const storedProject = () => storedJson(page, "one-word/.redactorator/pdf-3/project.json");
+  const storedProject = () => projectFile(page, firstProject);
   const shown = ["documents", "0", "shown"];
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -93,9 +94,9 @@ test("approval ends undo only in the documents it changed", async ({ page }) => 
   await openApp(page);
   await openPdf(page, letterA, letterB, twoPagePdf);
   await show(page, "letter-b.pdf");
-  await markText(page, 1, bStatement, "Other");
+  await markText(page, 1, bStatement, "Redacted");
   await show(page, "two-pages.pdf");
-  await drawBox(page, 1, [72, 300, 200, 340], "Other");
+  await drawBox(page, 1, [72, 300, 200, 340], "Redacted");
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
 
@@ -115,7 +116,7 @@ test("undo works on a document's marks before its pages have opened", async ({ p
   await show(page, "letter-b.pdf");
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // What opening reads is the document's working copy.
-  const release = await holdRead(page, await workingCopyName(page, "letter-a", "letter-a.pdf"), 1);
+  const release = await holdRead(page, await workingCopyName(page, firstProject, "letter-a.pdf"), 1);
 
   await show(page, "letter-a.pdf");
   await expect(undoButton(page)).toBeEnabled();

@@ -45,8 +45,9 @@ and effects read through `LibraryView` ([`../host.ts`](../host.ts)).
   unchanged but make them writable, so a later save can write over the damaged
   file. `settingsChanged` replaces the settings in use
   (`settings.ts:settings`).
-- `creating` is true between `createStarted` and `createEnded`
-  (`settings.ts:settings`).
+- `creating` is set between `createStarted` and `createEnded`: the new
+  project's name, the chosen PDF intake is on (`at`, from 1, moved on by
+  `createProgress`) and how many there are (`of`) (`settings.ts:settings`).
 
 ## Side Effects
 

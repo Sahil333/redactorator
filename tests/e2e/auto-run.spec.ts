@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, saved, show, storedJson } from "./app";
-import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, profileChooser, recordTopBar, runButton, stopButton } from "./auto";
+import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
+import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, profileChooser, profileEntry, recordNotifications, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -10,7 +10,7 @@ const nearMiss = "4111 1111 1111 1112";
 
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, "auto-card/.redactorator/pdf-3/project.json");
+  const project = await projectFile(page, firstProject);
   return typeof project === "object" && project !== null ? Reflect.get(project, "profile") : undefined;
 }
 
@@ -22,7 +22,7 @@ function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
   });
 }
 
-test("the first run on a new project asks what to look for, stores the answer, and runs", async ({ page }) => {
+test("the first run on a new project opens the patterns popover; Save stores the answer and runs", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
 
@@ -31,23 +31,43 @@ test("the first run on a new project asks what to look for, stores the answer, a
   await expect(chooser).toBeVisible();
   for (const box of await chooser.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
   await chooser.getByRole("checkbox", { name: "India" }).check();
-  await chooser.getByRole("button", { name: "Run Auto mode" }).click();
+  await chooser.getByRole("button", { name: "Save" }).click();
 
   await expect(findingRows(page)).toHaveCount(1);
   expect(await storedProfile(page)).toEqual({ countries: ["in"], industries: [] });
+  await expect(profileEntry(page)).toHaveText("India");
+});
+
+test("on the first run, Run once with these runs with the choice and stores nothing, so the next run asks again", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+
+  await runButton(page).click();
+  const chooser = profileChooser(page);
+  await chooser.getByRole("checkbox", { name: "Finance" }).check();
+  await chooser.getByRole("button", { name: "Run once with these" }).click();
+
+  await expect(findingRows(page)).toHaveCount(1);
+  expect(await storedProfile(page)).toBeUndefined();
+  await expect(profileEntry(page)).toHaveText("Universal only");
+  await findingsPanel(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await runButton(page).click();
+  await expect(profileChooser(page)).toBeVisible();
+  for (const box of await profileChooser(page).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
 });
 
 test("a run counts its pages, then lists the card number in the marks panel's place, ticked, and not the near-miss", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
-  const topBar = await recordTopBar(page);
+  const shown = await recordNotifications(page);
 
   await runButton(page).click();
 
   const panel = findingsPanel(page);
   await expect(findingRows(page)).toHaveCount(1);
-  expect(await topBar()).toContainEqual(expect.stringContaining("Searching page 1 of 1"));
+  expect(await shown()).toContainEqual(expect.stringContaining("Searching page 1 of 1"));
   await expect(page.getByRole("complementary", { name: "Marks" })).toHaveCount(0);
   await expect(panel).toContainText("Found values are removed only once you confirm.");
   const row = findingRows(page).first();
@@ -60,6 +80,18 @@ test("a run counts its pages, then lists the card number in the marks panel's pl
   await expect(panel).not.toContainText(nearMiss);
   await expect(panel.getByRole("button", { name: "Mark 1 value for removal" })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Close" })).toBeEnabled();
+  await expect(runButton(page)).toBeDisabled();
+});
+
+test("a run started from the keyboard that opens the findings panel gives the panel's heading focus", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(findingRows(page)).toHaveCount(1);
+  await expect(findingsPanel(page).getByRole("heading").first()).toBeFocused();
   await expect(runButton(page)).toBeDisabled();
 });
 
@@ -95,13 +127,13 @@ test("Stop ends a run whose page never answers, says which pages were not search
   await runButton(page).focus();
   await page.keyboard.press("Enter");
 
-  const banner = page.getByRole("banner");
-  await expect(banner).toContainText("Searching page 1 of 1");
+  await expect(notifications(page)).toContainText("Searching page 1 of 1");
   await expect(stopButton(page)).toBeFocused();
   await expect(approveButton(page)).toBeDisabled();
   await page.keyboard.press("Enter");
 
-  await expect(banner).toContainText("Stopped. Pages 1 to 1 were not searched.");
+  await expect(notifications(page)).toContainText("Stopped. Pages 1 to 1 were not searched.");
+  await expect(notifications(page)).not.toContainText("Searching page");
   await expect(runButton(page)).toBeFocused();
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
@@ -118,10 +150,11 @@ test("a run for this run only uses its own choices and leaves the project's prof
   await chooser.getByRole("checkbox", { name: "United States" }).uncheck();
   await chooser.getByRole("checkbox", { name: "India" }).check();
   await chooser.getByRole("checkbox", { name: "Finance" }).check();
-  await chooser.getByRole("button", { name: "Run Auto mode" }).click();
+  await chooser.getByRole("button", { name: "Run once with these" }).click();
 
   await expect(findingRows(page)).toHaveCount(1);
   expect(await storedProfile(page)).toEqual({ countries: ["us"], industries: [] });
+  await expect(profileEntry(page)).toHaveText("US");
 });
 
 test("closing the project during a run stops it, and the project opens again with no run and no findings", async ({ page }) => {
@@ -130,13 +163,13 @@ test("closing the project during a run stops it, and the project opens again wit
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(page.getByRole("banner")).toContainText("Searching page 1 of 1");
+  await expect(notifications(page)).toContainText("Searching page 1 of 1");
 
   await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("button", { name: "auto-card", exact: true }).click();
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
 
   await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
   await expect(runButton(page)).toBeEnabled();
-  await expect(page.getByRole("banner")).not.toContainText("Searching page");
+  await expect(notifications(page)).not.toContainText("Searching page");
   await expect(findingsPanel(page)).toHaveCount(0);
 });

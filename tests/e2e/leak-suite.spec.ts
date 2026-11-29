@@ -11,7 +11,7 @@ import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { applyAndDownload, downloadButton, drawBox, fixturePath, markText, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
+import { applyAndDownload, downloadButton, drawBox, firstProject, fixturePath, markText, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { judgeListed } from "./oracle";
 
@@ -91,9 +91,8 @@ for (const [fixture, entries] of unmarked) {
     await openPdf(page, path);
     await saved(page);
     const file = basename(path);
-    const folder = file.replace(/\.pdf$/, "");
-    const working = await workingCopy(page, folder, file);
-    const kinds = await removedKinds(page, folder, file);
+    const working = await workingCopy(page, firstProject, file);
+    const kinds = await removedKinds(page, firstProject, file);
     for (const entry of entries) {
       await test.step(entry.id, async () => {
         await judgeListed(path, working, entry.checks);

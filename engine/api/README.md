@@ -44,6 +44,11 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `findings`: `setTicked`, `choose`, `setEdges`, `confirm`, `close` and
     `dismissNotice`, per document and finding key: its findings review
   - `profile`: `set`, the countries and industries Auto mode looks for
+  - `project`: `rename`, the open project's name, saved with the next save.
+    The Library's `rename` refuses the open project (`open-here`), since the
+    Session would write over it; both take `model/project.ts:projectName`, so
+    a name loses its spaces at either end and an empty one is refused
+    (`empty-name`)
   - `output`: `apply`, `bytes`, `discard`
   - `labelling`: `link`, `exportGroundTruth`
 
@@ -60,12 +65,13 @@ limit this folder to importing [engine/model](../model/README.md) and
   optional `session`.
 - `LibraryState` holds `place` (`none`, `browser`, or `folder` with a name),
   `phase` (`none | loading | ready | moving | opening`), `projects` (undefined
-  until the first list lands), `settings`, `creating`, and the `can` gate for
-  the Library's commands.
+  until the first list lands), `settings`, `creating` (while files are made
+  into a project: its name, and the chosen PDF being added, `at` of `of`), and
+  the `can` gate for the Library's commands.
 - `Problem` and `ProjectSummary` (readable or `unreadable: "damaged" | "newer"`).
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
-  build), `approval`, the `open` and `output` handles, `can`, `reach`,
+  build), `adding` (the names of the PDFs being added), `approval`, the `open` and `output` handles, `can`, `reach`,
   `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per document, its `DocumentDetection`. The operation

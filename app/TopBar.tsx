@@ -1,15 +1,16 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Appearance } from "../engine/model/document";
-import { AppearanceSettings } from "./AppearanceSettings";
 import { AutoControls, type Auto } from "./AutoControls";
 import { PickFiles } from "./PickFiles";
+import { SettingsPanel } from "./SettingsPanel";
 import type { Tool } from "./marks";
-import type { ReviewState } from "../engine/model/project";
+import { projectName, type ReviewState } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
 
-const tools: readonly { readonly id: Tool; readonly label: string }[] = [
-  { id: "text", label: "Select text" },
-  { id: "box", label: "Draw box" },
+// A text cursor and a dashed square.
+const tools: readonly { readonly id: Tool; readonly label: string; readonly icon: string; readonly dashed: boolean }[] = [
+  { id: "text", label: "Select text", icon: "M10 4v12 M7 3.5h6 M7 16.5h6", dashed: false },
+  { id: "box", label: "Draw box", icon: "M4 5h12v10H4z", dashed: true },
 ];
 
 /** The controls for marking the open document, shown while it is not in the preview. */
@@ -43,6 +44,8 @@ export interface History {
 interface TopBarProps {
   readonly labelling: boolean;
   readonly projectName: string;
+  /** Renames the open project to the name typed, without spaces at either end. */
+  readonly onRename: (name: string) => void;
   readonly onProjects: () => void;
   readonly saveState: SessionState["save"];
   readonly status: string;
@@ -58,20 +61,75 @@ const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving:
 
 function ToolPicker({ tool, onTool, markingOff }: Pick<Editing, "tool" | "onTool" | "markingOff">) {
   return (
-    <div role="group" aria-label="Tool" className="flex rounded-md border border-rule bg-paper p-0.5">
+    <div role="group" aria-label="Tool" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
       {tools.map((option) => (
         <button
           key={option.id}
           type="button"
+          aria-label={option.label}
+          title={option.label}
           aria-pressed={tool === option.id}
           disabled={markingOff}
           onClick={() => onTool(option.id)}
-          className="rounded px-3 py-1 text-ink-muted disabled:opacity-40 aria-pressed:bg-paper-raised aria-pressed:text-ink aria-pressed:shadow-[0_0_0_1px_var(--color-rule)]"
+          className="grid h-7 w-8 place-items-center rounded text-ink enabled:hover:bg-paper-sunk disabled:opacity-40 aria-pressed:bg-paper-sunk aria-pressed:shadow-[inset_0_0_0_1px_var(--color-field)]"
         >
-          {option.label}
+          <svg aria-hidden="true" viewBox="0 0 20 20" className={`size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] ${option.dashed ? "[stroke-dasharray:2.5_2]" : ""}`}>
+            <path d={option.icon} />
+          </svg>
         </button>
       ))}
     </div>
+  );
+}
+
+/** The project's name, which a click or Enter turns into a field: Enter renames, Escape or leaving the field keeps the name. */
+function ProjectName({ name, onRename }: { readonly name: string; readonly onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Enter and Escape give focus back to the name; leaving the field leaves it where it went.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    buttonRef.current?.focus();
+  }, [editing]);
+
+  if (!editing) {
+    return (
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`Rename ${name}`}
+        title="Rename"
+        aria-current="page"
+        onClick={() => setEditing(true)}
+        className="min-w-0 truncate rounded px-1 text-ink hover:bg-paper-sunk"
+      >
+        {name}
+      </button>
+    );
+  }
+  return (
+    <input
+      aria-label="Project name"
+      autoFocus
+      defaultValue={name}
+      size={Math.max(12, name.length + 2)}
+      onFocus={(event) => event.currentTarget.select()}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        // Focus goes back to the name at once; Enter's keypress would then click it open again.
+        event.preventDefault();
+        const typed = event.key === "Enter" ? projectName(event.currentTarget.value) : undefined;
+        refocus.current = true;
+        setEditing(false);
+        if (typed !== undefined && typed !== name) onRename(typed);
+      }}
+      onBlur={() => {
+        if (!refocus.current) setEditing(false);
+      }}
+      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink"
+    />
   );
 }
 
@@ -107,7 +165,7 @@ function HistoryButtons({ history }: { readonly history: History }) {
   );
 }
 
-function EditingActions({ editing, labelling }: { readonly editing: Editing; readonly labelling: boolean }) {
+function EditingActions({ editing, labelling, auto }: { readonly editing: Editing; readonly labelling: boolean; readonly auto: Auto }) {
   return (
     <>
       {labelling && (
@@ -120,7 +178,7 @@ function EditingActions({ editing, labelling }: { readonly editing: Editing; rea
           Export labels
         </button>
       )}
-      <AppearanceSettings appearance={editing.appearance} onAppearance={editing.onAppearance} />
+      <SettingsPanel appearance={editing.appearance} onAppearance={editing.onAppearance} profile={auto.profile} onSetProfile={auto.onSetProfile} />
       {editing.review === "approved" ? (
         <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>
       ) : (
@@ -147,7 +205,7 @@ function EditingActions({ editing, labelling }: { readonly editing: Editing; rea
 }
 
 export function TopBar(props: TopBarProps) {
-  const { labelling, projectName, saveState, history, editing } = props;
+  const { labelling, saveState, history, editing } = props;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <h1 className="font-display font-semibold text-xl tracking-tight">Redactorator</h1>
@@ -166,9 +224,7 @@ export function TopBar(props: TopBarProps) {
           Projects
         </a>
         <span aria-hidden="true">/</span>
-        <span aria-current="page" className="truncate text-ink">
-          {projectName}
-        </span>
+        <ProjectName name={props.projectName} onRename={props.onRename} />
       </nav>
       <span className={`flex items-center gap-1.5 ${saveState === "failed" ? "text-mark" : "text-ink-muted"}`}>
         <span aria-hidden="true" className={`size-1.5 rounded-full ${saveState === "saved" ? "bg-pass" : saveState === "saving" ? "bg-field" : "bg-mark"}`} />
@@ -191,7 +247,7 @@ export function TopBar(props: TopBarProps) {
           <path d="M5 2.75h6.5l3.5 3.5v11H5z M11.5 2.75v3.5H15 M10 9v6 M7 12h6" />
         </svg>
       </PickFiles>
-      {editing && <EditingActions editing={editing} labelling={labelling} />}
+      {editing && <EditingActions editing={editing} labelling={labelling} auto={props.auto} />}
     </header>
   );
 }
