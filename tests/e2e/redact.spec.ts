@@ -8,6 +8,7 @@ import {
   editLockedPdf,
   encryptedPdf,
   crossPagePdf,
+  firstProject,
   imagePdf,
   janeRoe,
   maskedImagePdf,
@@ -138,7 +139,7 @@ test("a box over a masked image blanks the image and its mask under the box", as
   // A shape can live in the soft mask alone, so the mask is judged as well as the image. Preparing
   // the file blanked the image's pixels its mask hides, so the pixels outside the box are judged
   // against the working copy they were written from, and the page against the original.
-  await judge(await workingCopy(page, "masked-image", "masked-image.pdf"), output, [
+  await judge(await workingCopy(page, firstProject, "masked-image.pdf"), output, [
     { check: "pixels", region: [100, 400, 228, 592] },
     { check: "pixels", region: [100, 400, 228, 592], mask: true },
   ]);

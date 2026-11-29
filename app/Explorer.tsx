@@ -1,4 +1,5 @@
 import type { DocumentId, DownloadState, ProjectDocument, ReviewState } from "../engine/model/project";
+import { Spinner } from "./Spinner";
 
 const reviewLabel: Record<ReviewState, string> = { "not-started": "Not started", "in-review": "In review", approved: "Approved" };
 
@@ -12,14 +13,16 @@ const downloadLabel: Record<DownloadState, string> = { none: "Not downloaded", d
 
 interface ExplorerProps {
   readonly documents: readonly ProjectDocument[];
+  /** The PDFs being added, by name, each shown until it joins the project or is refused. */
+  readonly adding: readonly string[];
   readonly active: DocumentId | undefined;
   /** False while switching documents would lose work under way, such as an apply. */
   readonly canOpen: boolean;
   readonly onOpen: (id: DocumentId) => void;
 }
 
-/** Every document in the project. Opening one shows it in a tab. */
-export function Explorer({ documents, active, canOpen, onOpen }: ExplorerProps) {
+/** Every document in the project, and those being added. Opening one shows it in a tab. */
+export function Explorer({ documents, adding, active, canOpen, onOpen }: ExplorerProps) {
   return (
     <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
@@ -47,6 +50,15 @@ export function Explorer({ documents, active, canOpen, onOpen }: ExplorerProps) 
                 </span>
               </span>
             </button>
+          </li>
+        ))}
+        {adding.map((file, index) => (
+          <li key={index} className="flex flex-col gap-0.5 border-t border-rule px-3 py-2">
+            <span className="w-full truncate">{file}</span>
+            <span className="flex items-center gap-1.5 text-xs text-ink-muted">
+              <Spinner />
+              Preparing…
+            </span>
           </li>
         ))}
       </ul>

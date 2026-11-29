@@ -28,7 +28,10 @@ export type LibraryChange =
   | { readonly type: "listed"; readonly projects: readonly ProjectSummary[] }
   | { readonly type: "opened"; readonly session: OpenSession }
   | { readonly type: "closed" }
-  | { readonly type: "createStarted" }
+  /** Chosen files start to be made into the project `name`, `of` of them PDFs. */
+  | { readonly type: "createStarted"; readonly name: string; readonly of: number }
+  /** Intake starts on the chosen PDF `at`. */
+  | { readonly type: "createProgress"; readonly at: number }
   | { readonly type: "createEnded" }
   /** A listed project is locked and read again, as it is stored now, to be changed. */
   | { readonly type: "changeStarted" }

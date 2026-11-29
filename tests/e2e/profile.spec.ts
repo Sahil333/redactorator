@@ -1,10 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approvalLands, approve, approveButton, janeRoe, markText, oneWordPdf, openApp, openPdf, saved, storedJson } from "./app";
+import { approvalLands, approve, approveButton, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, saved, storedJson } from "./app";
 import { chooseProfile, openProfileChooser, profileChooser, profileEntry } from "./auto";
 import { holdApprovalSearch } from "./fakes";
 
-const projectFile = "one-word/.redactorator/pdf-3/project.json";
+const projectFile = `${firstProject}/.redactorator/pdf-3/project.json`;
 
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);

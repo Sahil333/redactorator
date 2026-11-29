@@ -48,6 +48,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       folder's project file; else the newest older tag folder's, the highest
       number below this build's; else the root one.
     - `listProjects(store, tag)`
+    - `readListed(store, listed, tag)`: the project with the listed id, in its
+      listed folder or, when it has moved since, wherever the store now
+      holds it; undefined when it is gone.
   - `recordsIn(folder, source)`: the folder of a project's records from a tag
     folder or the root, which the findings paths are built from.
   - Migrating: `migrateToTag(store, read, tag)` copies a project read from an
@@ -62,6 +65,10 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     - `saveProject(store, stored, tag)`
     - `createProject(store, name, added, tag)`
     - `duplicateProject(store, read, tag)`
+    - `renameProject(store, read, name, tag)`: saves the new name and moves
+      the folder to match, by a checked copy saved under the new name before
+      the old folder is removed. A folder whose name differs from the new one
+      only in case stays.
     - `writeOriginals(store, stored, added, tag)`: returns the new
       `ProjectDocument`s, each with no marks and nothing `rejected`.
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
@@ -75,7 +82,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     folder), and `findOriginal`.
   - Settings: `loadSettings(store)` (returns `defaultSettings` when the file is
     absent) and `saveSettings(store, settings)`.
-  - `nameFromFile(file)`: strips a trailing `.pdf`.
+  - `unnamed(taken)`: "Unnamed (1)", "Unnamed (2)" and so on, the lowest not
+    in `taken`, compared without regard to case.
 
 - `findings.ts`
   - `findingsFiles(readerFolder, document)`: the paths of a document's three

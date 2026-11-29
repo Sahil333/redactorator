@@ -39,10 +39,13 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   knows the first store. Renders `ProjectView` while a session is open,
   otherwise `Home`. Reads `?label` from `location.search` to turn on labelling
   mode.
-- `Home` (Home.tsx): the projects screen. It shows the folder card
-  (choose, reopen or missing), the project list with rename, duplicate,
-  archive and delete, the drop and pick area, import, and the delete
-  confirmation dialog.
+- `Home` (Home.tsx): the projects screen. Its heading names where projects
+  are kept ("Projects / <folder>" or "Projects / Browser"). It shows the
+  folder card (choose, reopen or missing), the projects as tiles with rename,
+  duplicate, archive and delete, after a dashed "New project" tile that
+  chooses PDFs, and the tile of a project being made, with its count; the
+  first screen's drop and pick area, import, and the delete confirmation
+  dialog.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
   `ApproveDialog`, `Explorer`, `DocumentTabs` and `Workspace`, and wires adding
   files, applying, approving, undo and redo, label export, and setting the
@@ -57,6 +60,8 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `IncomingFile`. The bytes are read lazily, in `read()`.
 - `PickFiles`, `DropZone`, `NotAdded`: pick PDFs or folders, take dropped files
   and folders, and list the files that were refused.
+- `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
+  the text that says what is under way; still when less motion is asked for.
 
 ### Workspace and review
 
@@ -127,7 +132,8 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   colour, and a checkbox that sets `appearance.label` to print the type in each
   box).
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`: the
-  document tabs and the document list. Open tabs are remembered per project.
+  document tabs and the document list, where each PDF being added shows at
+  once with "Preparing…". Open tabs are remembered per project.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
   retype, remove, keep-here and link controls. A view picker switches between
   "This document", "Whole project" and "New". "Whole project"

@@ -3,7 +3,7 @@ import type { Session } from "../../../api/facade";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { openSession } from "../../session/facade";
-import { migrateToTag, readProject } from "../../stored/projects";
+import { migrateToTag, readListed } from "../../stored/projects";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
 
@@ -13,17 +13,17 @@ export function raised(host: LibraryHost, error: EngineError): Result<never> {
 }
 
 /**
- * Locks a listed project and reads it again, since another tab may have changed or deleted it
- * since; the Session holds the lock until it closes. A project last saved by an older build is
+ * Locks a listed project and reads it again, since another tab may have changed, moved or deleted
+ * it since; the Session holds the lock until it closes. A project last saved by an older build is
  * first copied into this build's tag folder, with its marks' letters, and its Session then
  * prepares every document again.
  */
 export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store): Promise<Result<Session>> {
   const hold = await host.lock.acquire(listed.id);
   if (hold === undefined) return raised(host, { code: "open-elsewhere", data: { name: listed.name, doing: "open it" } });
-  let current: Awaited<ReturnType<typeof readProject>>;
+  let current: Awaited<ReturnType<typeof readListed>>;
   try {
-    current = await readProject(store, listed.folder, READER_TAG);
+    current = await readListed(store, listed, READER_TAG);
   } catch {
     hold.release();
     return raised(host, readFailed);
@@ -35,7 +35,7 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     hold.release();
     return { ok: false, error: { code: library.place.store === store ? "session-open" : "busy-moving" } };
   }
-  if (current !== undefined && "project" in current && current.project.id === listed.id) {
+  if (current !== undefined) {
     let migrated: Awaited<ReturnType<typeof migrateToTag>> | undefined;
     try {
       migrated = current.source === READER_TAG ? undefined : await migrateToTag(store, current, READER_TAG);
@@ -44,7 +44,7 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
       return raised(host, { code: "change-failed" });
     }
     const project = migrated?.project ?? current.project;
-    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated: migrated !== undefined }, hold, () => {
+    const opened = openSession(host.session, { store, folder: current.folder, project, migrated: migrated !== undefined }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });

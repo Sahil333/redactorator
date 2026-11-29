@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Refusal } from "../engine/api/errors";
-import type { LibraryState, ProjectSummary } from "../engine/api/state";
+import type { Creating, LibraryState, ProjectSummary } from "../engine/api/state";
 import { DropZone } from "./DropZone";
 import { Menu, MenuItem } from "./Menu";
 import { NotAdded } from "./NotAdded";
 import { PickFiles } from "./PickFiles";
+import { Spinner } from "./Spinner";
 import type { Waiting } from "./useProjectsFolder";
 
 /** A project on the list that can be read. */
@@ -201,54 +202,106 @@ function RenameField({ name, onDone }: { readonly name: string; readonly onDone:
         if (event.key === "Escape") onDone(undefined);
       }}
       onBlur={() => onDone(undefined)}
-      className="h-8 w-full rounded border border-field bg-white px-2 font-display font-semibold text-base"
+      className="h-8 min-w-0 flex-1 rounded border border-field bg-white px-2 font-display font-semibold text-base"
     />
   );
 }
 
+const tile = "min-h-24 rounded-lg border p-3";
+const projectTile = `${tile} flex flex-col gap-1 border-rule bg-paper-raised`;
+
 /** A project on Home. While projects move into a folder, it can't be opened or changed. */
-function ProjectRow({ listed, actions, can }: { readonly listed: Listed; readonly actions: ProjectActions; readonly can: LibraryState["can"] }) {
+function ProjectTile({ listed, actions, can }: { readonly listed: Listed; readonly actions: ProjectActions; readonly can: LibraryState["can"] }) {
   const [renaming, setRenaming] = useState(false);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] items-center gap-4 border-t border-rule px-4 py-2.5 first:border-t-0">
-      {renaming ? (
-        <RenameField
-          name={listed.name}
-          onDone={(name) => {
-            setRenaming(false);
-            if (name !== undefined && name !== listed.name) actions.onRename(listed, name);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={!can.open}
-          onClick={() => actions.onOpen(listed)}
-          className="min-h-6 truncate text-left font-display font-semibold text-base enabled:hover:underline disabled:text-ink-muted"
-        >
-          {listed.name}
-        </button>
-      )}
-      <span className="text-ink-muted">{plural(listed.documents, "document")}</span>
-      <span className="text-ink-muted">{plural(listed.marks, "mark")}</span>
+    <li className={projectTile}>
+      <div className="flex items-start gap-2">
+        {renaming ? (
+          <RenameField
+            name={listed.name}
+            onDone={(name) => {
+              setRenaming(false);
+              if (name !== undefined && name !== listed.name) actions.onRename(listed, name);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            disabled={!can.open}
+            onClick={() => actions.onOpen(listed)}
+            className="min-h-6 min-w-0 flex-1 truncate text-left font-display font-semibold text-base enabled:hover:underline disabled:text-ink-muted"
+          >
+            {listed.name}
+          </button>
+        )}
+        <Menu label={`Actions for ${listed.name}`} disabled={!can.manage}>
+          <MenuItem label="Rename" onSelect={() => setRenaming(true)} />
+          <MenuItem label="Duplicate" onSelect={() => actions.onDuplicate(listed)} />
+          <MenuItem label={listed.archived ? "Unarchive" : "Archive"} onSelect={() => actions.onArchive(listed, !listed.archived)} />
+          <MenuItem label="Delete" onSelect={() => actions.onDelete(listed)} />
+        </Menu>
+      </div>
+      <span className="text-ink-muted">
+        {plural(listed.documents, "document")} · {plural(listed.marks, "mark")}
+      </span>
       <span className="text-ink-muted">
         {listed.approved} of {listed.documents} approved
       </span>
-      <Menu label={`Actions for ${listed.name}`} disabled={!can.manage}>
-        <MenuItem label="Rename" onSelect={() => setRenaming(true)} />
-        <MenuItem label="Duplicate" onSelect={() => actions.onDuplicate(listed)} />
-        <MenuItem label={listed.archived ? "Unarchive" : "Archive"} onSelect={() => actions.onArchive(listed, !listed.archived)} />
-        <MenuItem label="Delete" onSelect={() => actions.onDelete(listed)} />
-      </Menu>
     </li>
   );
 }
 
-function UnreadableRow({ entry }: { readonly entry: Unreadable }) {
+function UnreadableTile({ entry }: { readonly entry: Unreadable }) {
   return (
-    <li className="flex flex-col border-t border-rule px-4 py-2.5 first:border-t-0">
-      <span className="font-display font-semibold text-base">{entry.folder}</span>
+    <li className={projectTile}>
+      <span className="truncate font-display font-semibold text-base">{entry.folder}</span>
       <span className="text-mark">{problemText[entry.unreadable]}</span>
+    </li>
+  );
+}
+
+const newDocumentIcon = (
+  <svg aria-hidden="true" viewBox="0 0 20 24" className="h-6 w-5 shrink-0 fill-none stroke-ink-muted stroke-[1.5] [stroke-linecap:round]">
+    <rect x="1" y="1" width="18" height="22" rx="2" />
+    <path d="M6 12h8M10 8v8" />
+  </svg>
+);
+
+/** The first tile, which shows that PDFs can be dropped on the page; clicking it chooses them. */
+function NewProjectTile({ disabled, onFiles }: { readonly disabled: boolean; readonly onFiles: HomeProps["onFiles"] }) {
+  const hintId = useId();
+  return (
+    <li className="flex">
+      <PickFiles
+        label="New project"
+        describedBy={hintId}
+        disabled={disabled}
+        onFiles={onFiles}
+        className={`${tile} flex flex-1 cursor-pointer items-center gap-3 border-dashed border-ink-muted bg-paper hover:bg-paper-raised has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`}
+      >
+        {newDocumentIcon}
+        <span className="flex flex-col">
+          <span className="font-display font-semibold text-base">New project</span>
+          <span id={hintId} className="text-ink-muted">
+            Drop PDFs or choose files
+          </span>
+        </span>
+      </PickFiles>
+    </li>
+  );
+}
+
+const addingText = ({ at, of }: Creating) => `Adding ${at} of ${plural(of, "document")}…`;
+
+/** The project being made of the files chosen, until it opens. */
+function CreatingTile({ creating }: { readonly creating: Creating }) {
+  return (
+    <li className={projectTile}>
+      <span className="flex items-center gap-2 font-display font-semibold text-base">
+        <Spinner />
+        <span className="truncate">{creating.name}</span>
+      </span>
+      <span className="text-ink-muted">{addingText(creating)}</span>
     </li>
   );
 }
@@ -267,27 +320,33 @@ function sortEntries(projects: readonly ProjectSummary[]) {
   return { current: current.toSorted(byName), archived: archived.toSorted(byName), unreadable };
 }
 
-function ProjectList({ projects, actions, can }: { readonly projects: readonly ProjectSummary[]; readonly actions: ProjectActions; readonly can: LibraryState["can"] }) {
+const tiles = "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3";
+
+/** The projects as tiles, after `children`: the tiles that come first. The archived ones fold away. */
+function ProjectTiles({ projects, actions, can, children }: {
+  readonly projects: readonly ProjectSummary[];
+  readonly actions: ProjectActions;
+  readonly can: LibraryState["can"];
+  readonly children: ReactNode;
+}) {
   const { current, archived, unreadable } = sortEntries(projects);
-  const list = "overflow-hidden rounded-lg border border-rule bg-paper-raised";
   return (
     <>
-      {(current.length > 0 || unreadable.length > 0) && (
-        <ul className={list}>
-          {current.map((listed) => (
-            <ProjectRow key={listed.folder} listed={listed} actions={actions} can={can} />
-          ))}
-          {unreadable.map((entry) => (
-            <UnreadableRow key={entry.folder} entry={entry} />
-          ))}
-        </ul>
-      )}
+      <ul className={tiles}>
+        {children}
+        {current.map((listed) => (
+          <ProjectTile key={listed.folder} listed={listed} actions={actions} can={can} />
+        ))}
+        {unreadable.map((entry) => (
+          <UnreadableTile key={entry.folder} entry={entry} />
+        ))}
+      </ul>
       {archived.length > 0 && (
         <details className="flex flex-col gap-2">
           <summary className="cursor-pointer text-ink-muted">Archived ({archived.length})</summary>
-          <ul className={`${list} mt-2`}>
+          <ul className={`${tiles} mt-2`}>
             {archived.map((listed) => (
-              <ProjectRow key={listed.folder} listed={listed} actions={actions} can={can} />
+              <ProjectTile key={listed.folder} listed={listed} actions={actions} can={can} />
             ))}
           </ul>
         </details>
@@ -339,14 +398,56 @@ function DeleteDialog({ listed, onDelete, onClose }: {
   );
 }
 
+/** Where the projects are kept, as the heading names it. */
+function placeName(where: Whereabouts | undefined): string | undefined {
+  if (where === undefined) return undefined;
+  return where.kind === "browser" ? "Browser" : where.name;
+}
+
+/** The projects, under a heading that names where they are kept, with the folder card when it asks something of the user. */
+function ProjectsPage({ library, where, later, folder, actions, onFiles, making }: {
+  readonly library: LibraryState | undefined;
+  readonly where: Whereabouts | undefined;
+  readonly actions: ProjectActions;
+  /** The project being made of the files chosen, if any. */
+  readonly making: Creating | undefined;
+} & Pick<HomeProps, "later" | "folder" | "onFiles">) {
+  const place = placeName(where);
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="flex-1 font-display font-semibold text-2xl">
+          Projects{place !== undefined && <span className="font-normal text-ink-muted"> / {place}</span>}
+        </h2>
+        {library?.projects !== undefined && (
+          <button type="button" disabled={!library.can.import} onClick={folder.onImport} className={`${button} disabled:opacity-50`}>
+            Import a project
+          </button>
+        )}
+      </div>
+      <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />
+      {library?.projects !== undefined && (
+        <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
+          <NewProjectTile disabled={!library.can.create} onFiles={onFiles} />
+          {making !== undefined && <CreatingTile creating={making} />}
+        </ProjectTiles>
+      )}
+      {/* Once its card is put off, the one warning left that the browser can delete them. */}
+      {where?.kind === "browser" && later && (
+        <p className="text-ink-muted">Projects are kept in this browser on this device. Clearing this site's data in the browser deletes them.</p>
+      )}
+    </div>
+  );
+}
+
 export function Home(props: HomeProps) {
   const { library, status, error, refused, onDismissRefused, onFiles, folder } = props;
   const projects = library?.projects;
   const where = whereabouts(library, props.waiting);
-  const canAdd = library?.can.create ?? false;
-  const canImport = library?.can.import ?? false;
-  const canChoose = library?.can.switchTo ?? false;
-  const empty = projects !== undefined && projects.length === 0;
+  const making = library?.creating !== undefined && library.creating.of > 0 ? library.creating : undefined;
+  // The project being made of the files chosen on the empty screen shows as a tile among the projects.
+  const empty = projects !== undefined && projects.length === 0 && making === undefined;
+  const asking = where?.kind === "reopen" || where?.kind === "missing";
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
   return (
@@ -356,35 +457,16 @@ export function Home(props: HomeProps) {
         <p role="status" className="text-ink-muted">
           {status}
         </p>
-        <div className="flex-1" />
-        {projects !== undefined && !empty && (
-          <>
-            <button type="button" disabled={!canImport} onClick={folder.onImport} className={`${button} disabled:opacity-50`}>
-              Import a project
-            </button>
-            <PickFiles label="New project" disabled={!canAdd} className={`${darkButton} px-3.5 py-1.5`} onFiles={onFiles} />
-          </>
-        )}
+        {/* Mounted before any progress, so a screen reader announces the first count too. */}
+        <p aria-live="polite" className="sr-only">
+          {making !== undefined && addingText(making)}
+        </p>
       </header>
       <DropZone error={error} onFiles={onFiles}>
         <NotAdded refused={refused} onDismiss={onDismissRefused} />
-        {(where?.kind === "reopen" || where?.kind === "missing") && (
-          <div className="mx-auto w-full max-w-3xl p-8">
-            <FolderCard where={where} later={props.later} folder={folder} canChoose={canChoose} />
-          </div>
-        )}
-        {empty && <EmptyHome canAdd={canAdd} canImport={canImport} onFiles={onFiles} folder={folder} where={where} />}
-        {library?.projects !== undefined && !empty && (
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
-            <FolderCard where={where} later={props.later} folder={folder} canChoose={canChoose} />
-            <h2 className="font-display font-semibold text-2xl">Projects</h2>
-            <ProjectList projects={library.projects} actions={actions} can={library.can} />
-            <p className="text-ink-muted">
-              {where?.kind === "folder"
-                ? `Projects are kept in the folder “${where.name}” on this computer.`
-                : "Projects are kept in this browser on this device. Clearing this site's data in the browser deletes them."}
-            </p>
-          </div>
+        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} />}
+        {!empty && (projects !== undefined || asking) && (
+          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} />
         )}
       </DropZone>
       {deleting && <DeleteDialog listed={deleting} onDelete={() => props.onDelete(deleting)} onClose={() => setDeleting(undefined)} />}

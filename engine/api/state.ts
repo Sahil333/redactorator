@@ -35,10 +35,16 @@ export interface LibraryState {
   /** Undefined until the first list lands. */
   readonly projects?: readonly ProjectSummary[];
   readonly settings: Settings;
-  /** Whether files chosen on Home are being made into a project. */
-  readonly creating: boolean;
+  /** While files chosen on Home are made into a project: its name, and the chosen PDF being prepared, `at` of `of`. */
+  readonly creating?: Creating;
   /** What the Library's gate allows now, for the controls that send each command. */
   readonly can: { readonly create: boolean; readonly open: boolean; readonly manage: boolean; readonly import: boolean; readonly switchTo: boolean };
+}
+
+export interface Creating {
+  readonly name: string;
+  readonly at: number;
+  readonly of: number;
 }
 
 export type ProjectSummary =
@@ -61,6 +67,8 @@ export interface SessionState {
   readonly save: "saved" | "saving" | "failed";
   /** Adding, approving, applying, marking confirmed findings and updating documents for a new build run one at a time. */
   readonly operation: "idle" | "adding" | "planning" | "confirming" | "applying" | "marking" | "updating";
+  /** While chosen files are being added: the PDFs among them, by name, as chosen. */
+  readonly adding: readonly string[];
   /** The approval waiting for the user to read its heads-up, while confirming. */
   readonly approval?: ApprovalPlan;
   /** The document open in the PDF worker. */

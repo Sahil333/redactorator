@@ -302,7 +302,7 @@ function useFlushOnLeave(session: Session) {
 /** An open project: its documents in the explorer and tabs, the open document's pages and marks. */
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
-  const { project, output, save, can } = props.opened;
+  const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
   const tabs = useTabs(project.id, project.documents);
   const { active } = tabs;
@@ -331,12 +331,16 @@ export function ProjectView(props: ProjectViewProps) {
         editing={shown !== undefined && output === undefined ? editing : undefined}
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings }}
       />
+      {/* Mounted before any add, and apart from the documents list, which can be hidden, so a screen reader announces each add as it starts. */}
+      <p aria-live="polite" className="sr-only">
+        {adding.length > 0 && `Preparing ${adding.length === 1 ? "1 document" : `${adding.length} documents`}…`}
+      </p>
       {labels}
       {undo}
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
-        {panels.documents && <Explorer documents={project.documents} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
+        {panels.documents && <Explorer documents={project.documents} adding={adding} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <Alerts saveFailed={save === "failed"} problems={[props.problem]} />
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />

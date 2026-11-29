@@ -10,6 +10,7 @@ import {
   bStatement,
   dear,
   drawBox,
+  firstProject,
   inExplorer,
   janeRoe,
   letterA,
@@ -67,7 +68,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
 
 test("undoing Don't hide here brings the value back, and marking the value again stops keeping it visible", async ({ page }) => {
   const keepHere = page.getByRole("button", { name: "Don't hide Jane Roe on page 1 here" });
-  const storedProject = () => storedJson(page, "one-word/.redactorator/pdf-3/project.json");
+  const storedProject = () => storedJson(page, `${firstProject}/.redactorator/pdf-3/project.json`);
   const shown = ["documents", "0", "shown"];
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -115,7 +116,7 @@ test("undo works on a document's marks before its pages have opened", async ({ p
   await show(page, "letter-b.pdf");
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // What opening reads is the document's working copy.
-  const release = await holdRead(page, await workingCopyName(page, "letter-a", "letter-a.pdf"), 1);
+  const release = await holdRead(page, await workingCopyName(page, firstProject, "letter-a.pdf"), 1);
 
   await show(page, "letter-a.pdf");
   await expect(undoButton(page)).toBeEnabled();

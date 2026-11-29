@@ -6,9 +6,10 @@ export interface OperationPart {
   readonly save: SessionState["save"];
   /** While the Session closes, it takes no more commands. */
   readonly closing: boolean;
+  readonly adding: SessionState["adding"];
 }
 
-export const firstOperation: OperationPart = { operation: "idle", save: "saved", closing: false };
+export const firstOperation: OperationPart = { operation: "idle", save: "saved", closing: false, adding: [] };
 
 /** The records that change the project record: each is saved as it is made. */
 const changesRecord = new Set<SessionChange["type"]>([
@@ -58,12 +59,19 @@ function closingAfter(closing: boolean, change: SessionChange): boolean {
   return change.type === "closeFailed" ? false : closing;
 }
 
-/** What the Session is doing, whether the project is saved, and whether the Session is closing. */
+function addingAfter(adding: OperationPart["adding"], change: SessionChange): OperationPart["adding"] {
+  if (change.type === "addStarted") return change.files;
+  const ended = change.type === "documentsAdded" || change.type === "addFailed";
+  return ended && adding.length > 0 ? [] : adding;
+}
+
+/** What the Session is doing, whether the project is saved, whether the Session is closing, and the files being added. */
 export function operation(part: OperationPart, change: SessionChange): OperationPart {
   const next: OperationPart = {
     operation: operationAfter[change.type] ?? part.operation,
     save: saveAfter(part.save, change),
     closing: closingAfter(part.closing, change),
+    adding: addingAfter(part.adding, change),
   };
-  return next.operation === part.operation && next.save === part.save && next.closing === part.closing ? part : next;
+  return next.operation === part.operation && next.save === part.save && next.closing === part.closing && next.adding === part.adding ? part : next;
 }

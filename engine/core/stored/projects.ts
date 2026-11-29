@@ -103,7 +103,12 @@ function safeName(name: string, fallback: string): string {
   return cleaned === "" ? fallback : cleaned;
 }
 
-export const nameFromFile = (file: string): string => file.replace(/\.pdf$/i, "");
+/** "Unnamed (1)", "Unnamed (2)" and so on: the lowest that is not in `taken`, ignoring case, as `unique` does. */
+export function unnamed(taken: readonly string[]): string {
+  let n = 1;
+  while (taken.some((each) => sameName(each, `Unnamed (${n})`))) n++;
+  return `Unnamed (${n})`;
+}
 
 /** A reader tag's format and number: `pdf` and 3 for `pdf-3`. */
 function tagParts(tag: ReaderTag): { readonly format: string; readonly number: number } {
@@ -144,6 +149,13 @@ export async function listProjects(store: Store, tag: ReaderTag): Promise<Projec
   const folders = (await store.folders("")).filter((folder) => folder !== RECORDS);
   const entries = await Promise.all(folders.map((folder) => readProject(store, folder, tag)));
   return entries.filter((entry) => entry !== undefined);
+}
+
+/** The project `id` as it is stored now: in `folder`, where it was listed, or wherever it has moved since, as a rename in another tab moves it. */
+export async function readListed(store: Store, { folder, id }: { readonly folder: string; readonly id: string }, tag: ReaderTag): Promise<ReadProject | undefined> {
+  const isIt = (entry: ReadProject | UnreadableProject | undefined): entry is ReadProject => entry !== undefined && "project" in entry && entry.project.id === id;
+  const there = (await store.folders("")).includes(folder) ? await readProject(store, folder, tag) : undefined;
+  return isIt(there) ? there : (await listProjects(store, tag)).find(isIt);
 }
 
 /** Writes the project into this build's tag folder; no older build's file is written again. */
@@ -265,6 +277,24 @@ export function createProject(store: Store, name: string, added: readonly NewDoc
     await saveProject(store, stored, tag);
     return stored;
   });
+}
+
+/**
+ * Renames the project, and its folder to match, made unique among the store's other folders. The
+ * folder moves by a checked copy, saved there under its new name before the old folder goes, so a
+ * failure part way leaves the project as it was. A folder whose name differs from the new one
+ * only in case stays, since a disk that ignores case holds the two as one folder.
+ */
+export async function renameProject(store: Store, read: ReadProject, name: string, tag: ReaderTag): Promise<void> {
+  const { folder } = read;
+  const project = { ...(await inTag(store, read, tag)), name };
+  const others = (await store.folders("")).filter((each) => each !== folder);
+  if (sameName(unique(safeName(name, "Project"), [...others, RECORDS]), folder)) return saveProject(store, { folder, project }, tag);
+  await intoNewFolder(store, name, async (target) => {
+    await copyFolder(store, folder, store, target);
+    await saveProject(store, { folder: target, project }, tag);
+  });
+  await store.remove(folder);
 }
 
 /**

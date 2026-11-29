@@ -37,7 +37,13 @@ export const reference: PointBox = [96, 328, 200, 346];
 export const mostOfLogo: PointBox = [90, 90, 359.2, 302];
 
 /** `text` as a regular expression that matches it as written. */
-const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The name, and the folder, of the `n`th project a test makes from the PDFs it chooses or drops. */
+export const unnamed = (n: number) => `Unnamed (${n})`;
+
+/** The project a test makes first: the one `openPdf` makes on the empty home screen. */
+export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 

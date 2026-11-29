@@ -17,8 +17,10 @@ a worker channel through `ports.ts`.
   `engine/api/facade.ts`).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
-- `intake.ts:intake(files, client): Promise<Intake>` returns
-  `{ added: NewDocument[]; refused: Refusal[] }`.
+- `intake.ts:intake(files, client, onPdf?): Promise<Intake>` returns
+  `{ added: NewDocument[]; refused: Refusal[] }`; `onPdf` is told the number
+  of each chosen PDF, from 1, as intake starts on it. `chosenPdfs(files)`: the
+  chosen PDFs' names, in the order intake takes them.
 - `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`) and
   `WorkerChannel` (`post`, `onMessage`, `onMessageError`, `onError`,
   `terminate`).

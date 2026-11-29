@@ -11,12 +11,14 @@ import {
   crossPagePdf,
   dropFiles,
   dear,
+  firstProject,
   encryptedPdf,
   explorer,
   imagePdf,
   inExplorer,
   inkedPixels,
   janeRoe,
+  literally,
   letterA,
   letterB,
   longPdf,
@@ -34,11 +36,15 @@ import {
   storedNames,
   storedText,
   tablePdf,
+  tabTo,
   twoPagePdf,
+  unnamed,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const projectRow = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
+/** The projects' tiles on Home, leaving out the New project tile and the tile of a project being made. */
+const projectTiles = (page: Page) => page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Actions for / }) });
 
 async function goHome(page: Page): Promise<void> {
   await projectName(page).getByRole("link", { name: "Projects" }).click();
@@ -50,14 +56,124 @@ async function rowAction(page: Page, project: string, action: string): Promise<v
   await page.getByRole("menuitem", { name: action }).click();
 }
 
-test("PDFs dropped on home become one project, named after the first", async ({ page }) => {
+test("PDFs dropped on home become one project, named “Unnamed (1)”", async ({ page }) => {
   await openApp(page);
   await dropFiles(page, page.getByRole("main"), [oneWordPdf, twoPagePdf]);
 
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/one-word\.pdf/);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+});
+
+async function renameTo(page: Page, from: string, to: string): Promise<void> {
+  await rowAction(page, from, "Rename");
+  await page.getByRole("textbox", { name: "Project name" }).fill(to);
+  await page.getByRole("textbox", { name: "Project name" }).press("Enter");
+  await expect(projectRow(page, to)).toBeVisible();
+}
+
+/** The project folders in the browser's private storage, leaving out the app's own records. */
+const projectFolders = async (page: Page) => (await storedNames(page)).filter((name) => name !== ".redactorator");
+
+test("a new project takes the lowest “Unnamed (n)” no project has, archived and renamed ones included, and its folder follows its name", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await goHome(page);
+  await page.getByLabel("New project").setInputFiles([twoPagePdf]);
+  await expect(projectName(page)).toContainText(unnamed(2));
+  await goHome(page);
+  await rowAction(page, firstProject, "Archive");
+  await expect(page.getByText("Archived (1)")).toBeVisible();
+  await renameTo(page, unnamed(2), unnamed(3));
+  await expect.poll(() => projectFolders(page)).toEqual([firstProject, unnamed(3)]);
+
+  await dropFiles(page, page.getByRole("main"), [crossPagePdf]);
+  await expect(projectName(page)).toContainText(unnamed(2));
+  await goHome(page);
+  await page.getByLabel("New project").setInputFiles([letterA]);
+  await expect(projectName(page)).toContainText(unnamed(4));
+  await goHome(page);
+
+  await renameTo(page, unnamed(4), "Letters");
+  await expect.poll(() => projectFolders(page)).toEqual(["Letters", firstProject, unnamed(2), unnamed(3)]);
+  expect(await filesInFolder(page, "Letters")).toEqual(["letter-a.pdf"]);
+  // A name that differs only in case keeps the folder, which a disk that ignores case holds as one.
+  await renameTo(page, "Letters", "letters");
+  expect(await projectFolders(page)).toEqual(["Letters", firstProject, unnamed(2), unnamed(3)]);
+  await page.getByRole("button", { name: "letters", exact: true }).click();
+  await expect(inExplorer(page, "letter-a.pdf")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+});
+
+test("the projects page names where projects are kept, and its first tile chooses PDFs for a new project, from the keyboard too", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await goHome(page);
+
+  await expect(page.getByRole("heading", { name: "Projects / Browser" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs or choose files");
+  const tile = page.getByLabel("New project");
+  await expect(tile).toHaveAccessibleDescription("Drop PDFs or choose files");
+  await tabTo(page, tile);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Space")]);
+  await chooser.setFiles([twoPagePdf]);
+
+  await expect(projectName(page)).toContainText(unnamed(2));
+});
+
+test("PDFs chosen on the empty screen show their project's tile, with its count, while it is made", async ({ page }) => {
+  const release = await holdPreparation(page);
+  await openApp(page);
+
+  await openPdf(page, oneWordPdf);
+
+  await expect(page.getByRole("heading", { name: "Projects / Browser" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: firstProject })).toContainText("Adding 1 of 1 document…");
+  await release();
+  await expect(projectName(page)).toContainText(firstProject);
+});
+
+test("PDFs dropped on the projects page show the new project's tile at once, counting the documents as they are added, and say so to a screen reader", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  // Of the next two files, the first is prepared and the second held.
+  const release = await holdPreparation(page, 1);
+  await page.reload();
+
+  await dropFiles(page, page.getByRole("main"), [crossPagePdf, twoPagePdf]);
+
+  await expect(page.getByRole("listitem").filter({ hasText: unnamed(2) })).toContainText("Adding 2 of 2 documents…");
+  await expect(page.locator("[aria-live=polite]")).toHaveText("Adding 2 of 2 documents…");
+  await expect(page.getByLabel("New project")).toBeDisabled();
+  await release();
+  await expect(projectName(page)).toContainText(unnamed(2));
+  await expect(explorer(page).getByRole("button")).toHaveText([/^cross-page\.pdf/, /^two-pages\.pdf/]);
+});
+
+test("documents being added show in the documents list at once, each preparing, until they join the project, and a screen reader hears it with the list hidden too", async ({ page }) => {
+  // The project's own file is prepared; the two added to it are held.
+  const release = await holdPreparation(page, 1);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+
+  await addDocuments(page, twoPagePdf, crossPagePdf);
+
+  await expect(explorer(page).getByRole("listitem")).toHaveText([/^one-word\.pdf/, /^cross-page\.pdfPreparing…$/, /^two-pages\.pdfPreparing…$/]);
+  const announced = page.locator("[aria-live=polite]", { hasText: "Preparing 2 documents…" });
+  await expect(announced).toHaveCount(1);
+  const documentsPanel = page.getByRole("button", { name: "Documents", exact: true });
+  await documentsPanel.click();
+  await expect(explorer(page)).toHaveCount(0);
+  await expect(announced).toHaveCount(1);
+  await documentsPanel.click();
+  await release();
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/, /^two-pages\.pdf/]);
+  await expect(explorer(page).getByText("Preparing…")).toHaveCount(0);
+  await expect(announced).toHaveCount(0);
 });
 
 test("a chosen folder becomes a project, and files that cannot be added are listed with the reason", async ({ page }) => {
@@ -113,7 +229,7 @@ test("marks, custom types and appearance survive a reload", async ({ page }) => 
 
   await page.reload();
   await goHome(page);
-  await page.getByRole("button", { name: "one-word", exact: true }).click();
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
 
   await expect(marks(page)).toHaveText([/Jane Roe.*Client · page 1/]);
   await page.getByRole("button", { name: "Appearance" }).click();
@@ -206,7 +322,7 @@ test("projects can be renamed, duplicated, archived and deleted, and delete leav
   await saved(page);
   await goHome(page);
 
-  await rowAction(page, "one-word", "Rename");
+  await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Harper v. Lindqvist");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   await rowAction(page, "Harper v. Lindqvist", "Duplicate");
@@ -245,7 +361,7 @@ test("a project open in another tab can't be renamed, duplicated, archived or de
   await saved(page);
   const other = await context.newPage();
   await other.goto("/");
-  const refused = "“one-word” is open in another tab. Close it there to change it here.";
+  const refused = `“${firstProject}” is open in another tab. Close it there to change it here.`;
   const changes: Record<string, () => Promise<void>> = {
     Rename: async () => {
       await other.getByRole("textbox", { name: "Project name" }).fill("Renamed");
@@ -254,21 +370,21 @@ test("a project open in another tab can't be renamed, duplicated, archived or de
     Duplicate: async () => undefined,
     Archive: async () => undefined,
     Delete: async () => {
-      await other.getByRole("dialog", { name: "Delete “one-word”?" }).getByRole("button", { name: "Delete project" }).click();
+      await other.getByRole("dialog", { name: `Delete “${firstProject}”?` }).getByRole("button", { name: "Delete project" }).click();
     },
   };
 
   for (const [action, finish] of Object.entries(changes)) {
     // A fresh list each time, so each refusal is this action's own.
     await other.reload();
-    await rowAction(other, "one-word", action);
+    await rowAction(other, firstProject, action);
     await finish();
     await expect(other.getByRole("alert")).toHaveText(refused);
   }
 
   await other.reload();
-  await expect(other.getByRole("listitem")).toHaveText([/^one-word/]);
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual(["one-word"]);
+  await expect(projectTiles(other)).toHaveText([new RegExp(`^${literally(firstProject)}`)]);
+  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual([firstProject]);
 });
 
 test("while chosen files are made into a project, no project can be opened and no folder chosen", async ({ page }) => {
@@ -285,10 +401,10 @@ test("while chosen files are made into a project, no project can be opened and n
 
   await page.getByLabel("New project").setInputFiles([twoPagePdf]);
 
-  await expect(page.getByRole("button", { name: "one-word", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeDisabled();
   await expect(chooseFolder).toBeDisabled();
   await release();
-  await expect(projectName(page)).toContainText("two-pages");
+  await expect(projectName(page)).toContainText(unnamed(2));
 });
 
 test("files dropped while the projects are still being read are not made into a project", async ({ page }) => {
@@ -301,13 +417,13 @@ test("files dropped while the projects are still being read are not made into a 
   await page.reload();
   await dropFiles(page, page.getByRole("main"), [twoPagePdf]);
   await release();
-  await expect(page.getByRole("button", { name: "one-word", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeVisible();
 
   // Files dropped now make a project, which a project still being made from the first drop would refuse.
   await dropFiles(page, page.getByRole("main"), [crossPagePdf]);
 
-  await expect(projectName(page)).toContainText("cross-page");
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator").sort()).toEqual(["cross-page", "one-word"]);
+  await expect(projectName(page)).toContainText(unnamed(2));
+  expect((await storedNames(page)).filter((name) => name !== ".redactorator").sort()).toEqual([firstProject, unnamed(2)]);
 });
 
 test("a change to a project that goes through clears the reason an earlier action failed", async ({ page }) => {
@@ -318,7 +434,7 @@ test("a change to a project that goes through clears the reason an earlier actio
   await page.getByRole("button", { name: "Import a project" }).click();
   await expect(page.getByRole("alert")).toContainText("That folder holds no Redactorator project.");
 
-  await rowAction(page, "one-word", "Rename");
+  await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Renamed");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
 
@@ -329,13 +445,13 @@ test("a change to a project that goes through clears the reason an earlier actio
 test("a project open in another tab is not opened twice", async ({ page, context }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
 
   const other = await context.newPage();
   await other.goto("/");
-  await other.getByRole("button", { name: "one-word", exact: true }).click();
+  await other.getByRole("button", { name: firstProject, exact: true }).click();
 
-  await expect(other.getByRole("alert")).toHaveText("“one-word” is open in another tab. Close it there to open it here.");
+  await expect(other.getByRole("alert")).toHaveText(`“${firstProject}” is open in another tab. Close it there to open it here.`);
   await expect(other.getByRole("heading", { name: "Projects" })).toBeVisible();
 });
 
@@ -370,11 +486,11 @@ test("a document whose original and working copy are gone from the project says 
   await openPdf(page, oneWordPdf, twoPagePdf);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // The working copy is what is shown; with it gone it would be made again from the original.
-  await page.evaluate(async () => {
-    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("one-word");
+  await page.evaluate(async (folder) => {
+    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
     await project.removeEntry("two-pages.pdf");
     await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle("pdf-3")).removeEntry("working", { recursive: true });
-  });
+  }, firstProject);
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
@@ -390,26 +506,26 @@ test("Back and Forward move between the projects and an open project, and a relo
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(projectRow(page, "one-word")).toContainText("1 mark");
+  await expect(projectRow(page, firstProject)).toContainText("1 mark");
 
   await page.goForward();
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 
   await page.reload();
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await goHome(page);
   await page.goBack();
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
 });
 
 test("a long project name wraps in the delete dialog instead of spilling out", async ({ page }) => {
-  // One unbroken word, as a project named after a file often is.
+  // One unbroken word, as a file name often is.
   const name = "Harper_Holdings_International_Limited_v_Lindqvist_and_Partners_Aktiebolag_appeal_2026-0042_final_v3";
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await goHome(page);
-  await rowAction(page, "one-word", "Rename");
+  await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill(name);
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
 
@@ -427,7 +543,7 @@ test("links to pages, in the marks panel and the page list, scroll the pages and
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("complementary", { name: "Marks" }).getByRole("link", { name: "Jane Roe" }).click();
 
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeInViewport();
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
@@ -435,7 +551,7 @@ test("links to pages, in the marks panel and the page list, scroll the pages and
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Page 2" }).click();
 
   await expect(page.getByRole("status")).toHaveText("Page 2 of 2");
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 });
@@ -462,7 +578,7 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
 
   await page.reload();
 
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await expect(explorer(page).getByRole("button")).toHaveCount(2);
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByText("Open a document from the list, or drop PDFs here to add them.")).toBeVisible();
@@ -484,19 +600,22 @@ test("of two lists of the projects read at once, the one started last stays, tho
   await goHome(page);
   // Listed afresh, so no read of the list made on leaving is still under way when the hold starts counting.
   await page.reload();
-  await expect(projectRow(page, "one-word")).toBeVisible();
+  await expect(projectRow(page, firstProject)).toBeVisible();
   const rename = async (from: string, to: string) => {
     await rowAction(page, from, "Rename");
     await page.getByRole("textbox", { name: "Project name" }).fill(to);
     await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   };
 
-  // A rename reads the project again, saves it, then lists the projects: that list's read is held.
-  const release = await holdRead(page, "project.json", 2);
-  await rename("one-word", "First");
-  // Saved, and so let go, before the second rename asks for the project's lock.
-  await expect.poll(() => storedText(page, "one-word/.redactorator/pdf-3/project.json")).toContain('"name":"First"');
-  await rename("one-word", "Second");
+  // A rename reads the project again, copies its folder to one of its new name, reading each file
+  // and its copy, saves it there, then lists the projects: that list's read, the fourth, is held.
+  const release = await holdRead(page, "project.json", 4);
+  await rename(firstProject, "First");
+  // Moved, and so let go, before the second rename asks for the project's lock.
+  await expect.poll(() => storedNames(page)).not.toContain(firstProject);
+  expect(await storedText(page, "First/.redactorator/pdf-3/project.json")).toContain('"name":"First"');
+  // From the list shown before the move, which still names the project as it was, in its old folder.
+  await rename(firstProject, "Second");
   await expect(projectRow(page, "Second")).toBeVisible();
   await release();
   // The held list, read while the project was called "First", lands within a few ticks.
@@ -509,18 +628,18 @@ test("a project changed in another tab since the list was shown is opened and ch
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await goHome(page);
-  await expect(projectRow(page, "one-word")).toContainText("0 marks");
+  await expect(projectRow(page, firstProject)).toContainText("0 marks");
 
   const other = await context.newPage();
   await other.goto("/");
-  await other.getByRole("button", { name: "one-word", exact: true }).click();
+  await other.getByRole("button", { name: firstProject, exact: true }).click();
   await markText(other, 1, janeRoe, "Person");
   await saved(other);
   await projectName(other).getByRole("link", { name: "Projects" }).click();
   await expect(other.getByRole("heading", { name: "Projects" })).toBeVisible();
 
   // This tab's list is from before the mark. Renaming must keep the mark, and opening must show it.
-  await rowAction(page, "one-word", "Rename");
+  await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Renamed");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   await expect(projectRow(page, "Renamed")).toContainText("1 mark");
@@ -534,7 +653,7 @@ test("a file added twice keeps both copies under different names", async ({ page
   await addDocuments(page, oneWordPdf);
 
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^one-word \(2\)\.pdf/]);
-  expect(await filesInFolder(page, "one-word")).toEqual(["one-word (2).pdf", "one-word.pdf"]);
+  expect(await filesInFolder(page, firstProject)).toEqual(["one-word (2).pdf", "one-word.pdf"]);
 });
 
 test("a change that cannot be saved says so, and the project stays open until it is saved", async ({ page }) => {
@@ -551,11 +670,11 @@ test("a change that cannot be saved says so, and the project stays open until it
   // Leaving tries to save once more; once that has failed too, the project is still open.
   await expect.poll(async () => Number(await writeAttempts(page))).toBeGreaterThan(attempts);
   await expect(page.getByRole("banner").getByText("Not saved")).toBeVisible();
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
 
   await restoreWrites(page);
   await projectName(page).getByRole("link", { name: "Projects" }).click();
-  await expect(projectRow(page, "one-word")).toContainText("1 mark");
+  await expect(projectRow(page, firstProject)).toContainText("1 mark");
 });
 
 test("documents that cannot be saved into a project leave no files behind", async ({ page }) => {
@@ -569,7 +688,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
 
   await expect(page.getByRole("region", { name: "2 files not added" })).toContainText("could not be saved in the project");
   await expect(explorer(page).getByRole("button")).toHaveCount(1);
-  expect(await filesInFolder(page, "one-word")).toEqual(["one-word.pdf"]);
+  expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf"]);
 });
 
 test("settings saved by a newer version are left alone, and the app says why its defaults are in use", async ({ page }) => {
@@ -626,8 +745,8 @@ test("leaving a project while documents are being added waits for them, so they 
   await projectName(page).getByRole("link", { name: "Projects" }).click();
   await release();
 
-  await expect(projectRow(page, "one-word")).toContainText("2 documents");
-  expect(await filesInFolder(page, "one-word")).toEqual(["one-word.pdf", "two-pages.pdf"]);
+  await expect(projectRow(page, firstProject)).toContainText("2 documents");
+  expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf", "two-pages.pdf"]);
 });
 
 test("leaving a project while an approval is worked out waits for it, so it lands", async ({ page }) => {
@@ -642,7 +761,7 @@ test("leaving a project while an approval is worked out waits for it, so it land
   await projectName(page).getByRole("link", { name: "Projects" }).click();
   await release();
 
-  await expect(projectRow(page, "letter-a")).toContainText("1 of 1 approved");
+  await expect(projectRow(page, firstProject)).toContainText("1 of 1 approved");
 });
 
 test("leaving a project with the approval heads-up open approves nothing", async ({ page }) => {
@@ -654,8 +773,8 @@ test("leaving a project with the approval heads-up open approves nothing", async
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(projectRow(page, "letter-a")).toContainText("0 of 2 approved");
-  await page.getByRole("button", { name: "letter-a", exact: true }).click();
+  await expect(projectRow(page, firstProject)).toContainText("0 of 2 approved");
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
 });
