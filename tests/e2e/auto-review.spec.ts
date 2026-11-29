@@ -189,8 +189,8 @@ test("a value a hand mark covers in part is offered, and confirming adds its own
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
-  await markText(page, 1, cardStart, "Other");
-  await expect(marks(page)).toHaveText([/4111 1111.*Other/]);
+  await markText(page, 1, cardStart, "Redacted");
+  await expect(marks(page)).toHaveText([/4111 1111.*Redacted/]);
 
   await runAuto(page, 1);
   expect(await findingOf(findingRows(page).first())).toEqual({ text: card, identifier: "payment-card", places: 1 });
@@ -298,7 +298,7 @@ test("while the undo dialog asks, the undo and redo keys do nothing behind it", 
   await chooseProfile(page, []);
   await runAuto(page, 3);
   await confirmFindings(page, "Mark 3 values for removal?");
-  await markText(page, 1, statement, "Other");
+  await markText(page, 1, statement, "Redacted");
   await expect(marks(page)).toHaveCount(4);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveCount(3);
