@@ -324,10 +324,10 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
   await expect(colours.getByRole("radio")).toHaveCount(2);
   await expect(colours).toContainText("BlackWhiteCustom");
   await expect(colours.getByLabel("Custom colour")).toBeVisible();
-  const print = appearance.getByRole("switch", { name: "Print type, like [PERSON]" });
+  const print = appearance.getByRole("switch", { name: "Print type in the box, like [PERSON]" });
   await expect(print).toHaveAttribute("aria-checked", "false");
   const lefts = await Promise.all(
-    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type, like [PERSON]", { exact: true }), colours, print].map(async (each) => (await each.boundingBox())?.x),
+    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type in the box, like [PERSON]", { exact: true }), colours, print].map(async (each) => (await each.boundingBox())?.x),
   );
   expect(lefts[0]).toBe(lefts[1]);
   expect(lefts[2]).toBe(lefts[3]);
@@ -338,7 +338,7 @@ test("the Print type switch works from the keyboard, shows the outline under key
   await openApp(page);
   await openPdf(page, oneWordPdf);
   const settings = await openSettings(page, "Appearance");
-  const print = settings.getByRole("switch", { name: "Print type, like [PERSON]" });
+  const print = settings.getByRole("switch", { name: "Print type in the box, like [PERSON]" });
   await tabTo(page, print);
   await expect(print).toHaveCSS("outline-style", "solid");
 
