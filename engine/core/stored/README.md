@@ -60,22 +60,29 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     is the project as kept in the tag folder, migrated first when need be.
   - Making and saving projects (all into the tag folder only):
     - `saveProject(store, stored, tag)`
-    - `createProject(store, name, added, tag)`
-    - `duplicateProject(store, read, tag)`
+    - `createProject(store, name, added, tag)`: in a new folder named by the
+      project's id.
+    - `duplicateProject(store, read, tag)`: in a new folder named by the
+      copy's id.
     - `writeOriginals(store, stored, added, tag)`: returns the new
       `ProjectDocument`s, each with no marks and nothing `rejected`.
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
       copy, text and images.
   - Moving and importing:
-    - `moveProjects(from, into, locks, tag)`: returns the names of projects
-      left behind.
-    - `importProject(from, into, tag)`: returns undefined, `"projects"`,
-      `"missing"` or a `StoredFileProblem`.
+    - `moveProjects(from, into, locks, tag)`: each folder keeps its name,
+      unless its project's id is already in `into` with other content: then it
+      becomes a copy with a new id, which names its folder.
+      Returns the names of projects left behind.
+    - `importProject(from, into, tag)`: into a folder named by the project's
+      id there, its own or, when that id is already in use, the new id of the
+      copy. Returns undefined, `"projects"`, `"missing"` or a
+      `StoredFileProblem`.
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
     folder), and `findOriginal`.
   - Settings: `loadSettings(store)` (returns `defaultSettings` when the file is
     absent) and `saveSettings(store, settings)`.
-  - `nameFromFile(file)`: strips a trailing `.pdf`.
+  - `unnamed(taken)`: "Unnamed (1)", "Unnamed (2)" and so on, the lowest not
+    in `taken`, compared without regard to case.
 
 - `findings.ts`
   - `findingsFiles(readerFolder, document)`: the paths of a document's three
@@ -93,6 +100,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   (`safeName`). A name already taken gets ` (2)`, ` (3)` and so on, compared
   without regard to case (`unique`). The records folder name is always treated
   as taken.
+- A folder the app makes for a project, new, duplicated or imported, is named
+  by the project's id. No rename moves a folder, and no code reads a project
+  from its folder's name; folders made by earlier builds keep their names.
 - No code writes the root files, or another tag's folder.
 - `writeOriginals` removes every file it started to write if any write fails,
   the original, working copy, text and images, so the folder never holds a

@@ -3,7 +3,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { holdReadFromStart } from "./fakes";
-import { addDocuments, approveButton, dear, documentId, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, saved, show, storedJson } from "./app";
+import { addDocuments, approveButton, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson } from "./app";
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: /^Approve/ });
 const removedList = (page: Page) => dialog(page).getByRole("region", { name: "Removed from this file" }).getByRole("listitem");
@@ -99,7 +99,7 @@ test("cancelling lists the kinds again next time; once approved, a later approva
   // preparation had then found the earlier revision.
   await markText(page, 1, dear, "Person");
   await saved(page);
-  await changeStoredJson(page, "one-word/.redactorator/pdf-3/project.json", (project) => withRemovedSeen(project, ["metadata"]));
+  await changeStoredJson(page, `${await projectFolder(page, firstProject)}/.redactorator/pdf-3/project.json`, (project) => withRemovedSeen(project, ["metadata"]));
   await page.reload();
   await approveButton(page).click();
   await expect(removedList(page)).toHaveText(["Earlier versions of the file: removed"]);
@@ -109,7 +109,7 @@ test("a document can't be approved until its prepared files are read, so the dia
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await saved(page);
-  const release = await holdReadFromStart(page, `${await documentId(page, "one-word", "one-word.pdf")}.json`, 1);
+  const release = await holdReadFromStart(page, `${await documentId(page, firstProject, "one-word.pdf")}.json`, 1);
   await page.reload();
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await expect(approveButton(page)).toBeDisabled();

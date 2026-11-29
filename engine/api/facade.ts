@@ -22,7 +22,7 @@ export interface Engine {
 export interface Library {
   readonly projects: {
     refresh(): Promise<Result<void>>;
-    /** Makes a project of the files that can be added, named after the first, and opens it; no Session when none could be. */
+    /** Makes a project "Unnamed (n)" of the files that can be added, and opens it; no Session when none could be. */
     create(files: readonly IncomingFile[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
     /** Locks the project and reads it again, since another tab may have changed it since it was listed. */
     open(projectId: string): Promise<Result<Session>>;

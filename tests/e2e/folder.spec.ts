@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, janeRoe, markText, oneWordPdf, openApp, openPdf, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
+import { addType, firstProject, janeRoe, literally, markText, oneWordPdf, openApp, openPdf, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -68,17 +68,20 @@ test("choosing a folder moves the projects into it, where they open with their m
   await standInForFolderPicker(page, "Picked");
   await openApp(page);
   await markedProject(page);
+  const folder = await projectFolder(page, firstProject);
 
   await chooseFolder(page);
-  await expect(page.getByText("Projects are kept in the folder “Picked” on this computer.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
+  await expect(page.getByText(/^Projects are kept/)).toHaveCount(0);
   // Nothing is left in the browser's own storage but the picked folder, which stands in for one on disk.
   expect(await storedNames(page)).toEqual(["Picked"]);
-  expect(await storedNamesIn(page, "Picked")).toEqual(["one-word"]);
-  expect(await storedNamesIn(page, "Picked/one-word")).toEqual([".redactorator", "one-word.pdf"]);
+  // The project's folder keeps its name as it moves.
+  expect(await storedNamesIn(page, "Picked")).toEqual([folder]);
+  expect(await storedNamesIn(page, `Picked/${folder}`)).toEqual([".redactorator", "one-word.pdf"]);
 
   // Reload: the folder is remembered, and the project opens from it as it was.
   await page.reload();
-  await openProject(page, "one-word");
+  await openProject(page, firstProject);
   await expect(explorer(page)).toContainText("In review");
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 });
@@ -103,8 +106,8 @@ test("while the projects move into a folder, no project opens until the move end
 
   await keepInFolder(page).getByRole("button", { name: "Choose a folder for projects" }).click();
   await expect(page.getByText(/^Moving your projects/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "one-word", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Actions for one-word" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: `Actions for ${firstProject}` })).toBeDisabled();
   // The address names the project while it is being moved, as Back or a link would.
   await page.evaluate((hash) => {
     location.hash = hash;
@@ -112,25 +115,27 @@ test("while the projects move into a folder, no project opens until the move end
   await page.evaluate(() => Reflect.get(window, "releaseWrites")());
 
   // It opens once the move has ended, from the folder, with no "open in another tab" problem.
-  await expect(projectName(page)).toContainText("one-word");
+  await expect(projectName(page)).toContainText(firstProject);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await storedNames(page)).toEqual(["Picked"]);
-  expect(await storedNamesIn(page, "Picked/one-word/.redactorator/pdf-3")).toContain("project.json");
+  expect(await storedNamesIn(page, `Picked/${await projectFolder(page, firstProject, "Picked")}/.redactorator/pdf-3`)).toContain("project.json");
 });
 
-test("a project renamed before it moves gets a folder of its new name", async ({ page }) => {
+test("a project renamed before it moves keeps its folder's name", async ({ page }) => {
   await standInForFolderPicker(page, "Picked");
   await openApp(page);
   await markedProject(page);
-  await page.getByRole("button", { name: "Actions for one-word" }).click();
+  const folder = await projectFolder(page, firstProject);
+  await page.getByRole("button", { name: `Actions for ${firstProject}` }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
   await page.getByRole("textbox", { name: "Project name" }).fill("Letters");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   await expect(page.getByRole("button", { name: "Letters", exact: true })).toBeVisible();
 
   await chooseFolder(page);
-  expect(await storedNamesIn(page, "Picked")).toEqual(["Letters"]);
+  expect(await storedNamesIn(page, "Picked")).toEqual([folder]);
+  await expect(page.getByRole("button", { name: "Letters", exact: true })).toBeVisible();
 });
 
 test("after the browser's site data is cleared, opening the projects folder again brings every project back", async ({ page }) => {
@@ -141,7 +146,7 @@ test("after the browser's site data is cleared, opening the projects folder agai
 
   await clearSiteData(page);
   await openProjectsFolder(page);
-  await openProject(page, "one-word");
+  await openProject(page, firstProject);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 });
 
@@ -153,14 +158,15 @@ test("a project imported again after site data was cleared isn't doubled when it
   await clearSiteData(page);
 
   // The project's own folder, imported back into the browser, and then the projects folder chosen.
-  await standInForFolderPicker(page, "Picked/one-word");
+  const folder = await projectFolder(page, firstProject, "Picked");
+  await standInForFolderPicker(page, `Picked/${folder}`);
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(page.getByRole("button", { name: "one-word", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeVisible();
   await standInForFolderPicker(page, "Picked");
   await chooseFolder(page);
 
-  await expect(page.getByRole("list").getByRole("button", { name: /^one-word/ })).toHaveCount(1);
-  expect(await storedNamesIn(page, "Picked")).toEqual(["one-word"]);
+  await expect(page.getByRole("list").getByRole("button", { name: new RegExp(`^${literally(firstProject)}`) })).toHaveCount(1);
+  expect(await storedNamesIn(page, "Picked")).toEqual([folder]);
 });
 
 test("custom mark types made inside Chrome join the projects folder's own when it is opened again", async ({ page }) => {
@@ -193,14 +199,19 @@ test("Later hides the folder card until the next visit", async ({ page }) => {
   await openApp(page);
   await markedProject(page);
 
+  // The card says the browser can delete them; once it is put off, a line under the projects says so.
+  const deletes = page.getByText("Clearing this site's data in the browser deletes them.");
+  await expect(deletes).toHaveCount(0);
   await keepInFolder(page).getByRole("button", { name: "Later" }).click();
   await expect(keepInFolder(page)).toHaveCount(0);
-  await openProject(page, "one-word");
+  await expect(deletes).toBeVisible();
+  await openProject(page, firstProject);
   await goHome(page);
   await expect(keepInFolder(page)).toHaveCount(0);
 
   await page.reload();
   await expect(keepInFolder(page)).toBeVisible();
+  await expect(deletes).toHaveCount(0);
 });
 
 test("when Chrome asks again on a later visit, one button reopens the projects folder", async ({ page }) => {
@@ -212,10 +223,11 @@ test("when Chrome asks again on a later visit, one button reopens the projects f
   await permissionAsksAgain(page);
   await page.reload();
   const reopen = card(page, "Reopen your projects folder");
+  await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
   await expect(reopen).toContainText("Your projects are in “Picked”.");
   await reopen.getByRole("button", { name: "Reopen your projects folder" }).click();
   await expect(reopen).toHaveCount(0);
-  await openProject(page, "one-word");
+  await openProject(page, firstProject);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 });
 
@@ -236,11 +248,12 @@ test("when Chrome is not allowed to use the projects folder, Reopen says so", as
 test("one project's own folder is refused as the projects folder", async ({ page }) => {
   await openApp(page);
   await markedProject(page);
-  await standInForFolderPicker(page, "one-word");
+  const folder = await projectFolder(page, firstProject);
+  await standInForFolderPicker(page, folder);
 
   await keepInFolder(page).getByRole("button", { name: "Choose a folder for projects" }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "“one-word” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.",
+    `“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`,
   );
   await expect(keepInFolder(page)).toBeVisible();
 });
@@ -258,6 +271,7 @@ test("a projects folder that has gone says so, and can be chosen again", async (
 
   await page.reload();
   const missing = card(page, "Your projects folder can't be found");
+  await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
   await expect(missing).toContainText("“Picked” may have been moved, renamed or deleted.");
   await missing.getByRole("button", { name: "Choose a folder for projects" }).click();
   // The folder chosen again is empty, so home is the empty first screen.
@@ -271,16 +285,16 @@ test("a project open in another tab stays in the browser, and moves into the fol
   await markedProject(page);
   const other = await context.newPage();
   await other.goto("/");
-  await openProject(other, "one-word");
-  await expect(projectName(other)).toContainText("one-word");
+  await openProject(other, firstProject);
+  await expect(projectName(other)).toContainText(firstProject);
 
   await chooseFolder(page);
   await expect(page.getByRole("alert")).toHaveText(
-    "“one-word” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.",
+    `“${firstProject}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
   );
   await other.close();
   await page.reload();
-  await openProject(page, "one-word");
+  await openProject(page, firstProject);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   expect(await storedNames(page)).toEqual(["Picked"]);
 });
@@ -289,7 +303,7 @@ test("Import a project copies in a project folder, which opens with the same mar
   await openApp(page);
   await markedProject(page);
   // A copy of the project's folder, as if brought from another computer.
-  await page.evaluate(async () => {
+  await page.evaluate(async (folder) => {
     const root = await navigator.storage.getDirectory();
     const copy = async (from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) => {
       for await (const [name, entry] of from.entries()) {
@@ -300,15 +314,16 @@ test("Import a project copies in a project folder, which opens with the same mar
         } else if (entry instanceof FileSystemDirectoryHandle) await copy(entry, await into.getDirectoryHandle(name, { create: true }));
       }
     };
-    await copy(await root.getDirectoryHandle("one-word"), await (await root.getDirectoryHandle("Brought", { create: true })).getDirectoryHandle("From laptop", { create: true }));
-  });
+    await copy(await root.getDirectoryHandle(folder), await (await root.getDirectoryHandle("Brought", { create: true })).getDirectoryHandle("From laptop", { create: true }));
+  }, await projectFolder(page, firstProject));
   await standInForFolderPicker(page, "Brought/From laptop");
 
   await page.getByRole("button", { name: "Import a project" }).click();
-  // Its folder is named after the project, whatever the picked folder was called.
-  await expect(page.getByRole("button", { name: "one-word (2)", exact: true })).toBeVisible();
-  expect(await storedNames(page)).toContain("one-word (2)");
-  await openProject(page, "one-word (2)");
+  // A copy, with an id of its own, which its folder is named by, whatever the picked folder was called.
+  await expect(page.getByRole("button", { name: `${firstProject} (2)`, exact: true })).toBeVisible();
+  const copy = await projectFile(page, `${firstProject} (2)`);
+  expect(await projectFolder(page, `${firstProject} (2)`)).toBe(typeof copy === "object" && copy !== null ? Reflect.get(copy, "id") : undefined);
+  await openProject(page, `${firstProject} (2)`);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await goHome(page);
 

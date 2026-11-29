@@ -88,6 +88,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     folder,
     save: view.parts.operation.save,
     operation: view.parts.operation.operation,
+    adding: view.parts.operation.adding,
     ...(approval === undefined ? {} : { approval: approval.plan }),
     ...(handle === undefined ? {} : { open: handle }),
     ...(output === undefined ? {} : { output }),

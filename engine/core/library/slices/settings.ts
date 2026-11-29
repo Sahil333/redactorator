@@ -1,3 +1,4 @@
+import type { Creating } from "../../../api/state";
 import { defaultSettings, type Settings } from "../../../model/project";
 import type { LibraryChange } from "../changes";
 
@@ -5,11 +6,11 @@ export interface SettingsPart {
   readonly settings: Settings;
   /** False once a newer version's settings were found: they are never written over with this version's. */
   readonly writable: boolean;
-  /** Whether files chosen on Home are being made into a project. */
-  readonly creating: boolean;
+  /** Set while files chosen on Home are being made into a project. */
+  readonly creating: Creating | undefined;
 }
 
-export const firstSettings: SettingsPart = { settings: defaultSettings, writable: true, creating: false };
+export const firstSettings: SettingsPart = { settings: defaultSettings, writable: true, creating: undefined };
 
 export function settings(part: SettingsPart, change: LibraryChange): SettingsPart {
   switch (change.type) {
@@ -22,8 +23,11 @@ export function settings(part: SettingsPart, change: LibraryChange): SettingsPar
     case "settingsChanged":
       return { ...part, settings: change.settings };
     case "createStarted":
+      return { ...part, creating: { name: change.name, at: 1, of: change.of } };
+    case "createProgress":
+      return part.creating === undefined ? part : { ...part, creating: { ...part.creating, at: change.at } };
     case "createEnded":
-      return { ...part, creating: change.type === "createStarted" };
+      return { ...part, creating: undefined };
     default:
       return part;
   }

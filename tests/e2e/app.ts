@@ -37,7 +37,13 @@ export const reference: PointBox = [96, 328, 200, 346];
 export const mostOfLogo: PointBox = [90, 90, 359.2, 302];
 
 /** `text` as a regular expression that matches it as written. */
-const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The name of the `n`th project a test makes from the PDFs it chooses or drops. */
+export const unnamed = (n: number) => `Unnamed (${n})`;
+
+/** The project a test makes first: the one `openPdf` makes on the empty home screen. */
+export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
@@ -382,34 +388,58 @@ export async function storedJson(page: Page, path: string): Promise<unknown> {
   return JSON.parse(text);
 }
 
-/** The id of document `file` in the project kept in `folder`. */
-export async function documentId(page: Page, folder: string, file: string): Promise<string> {
-  const project = await storedJson(page, `${folder}/.redactorator/pdf-3/project.json`);
-  const documents: unknown = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
+/**
+ * The folder, in the browser's private storage under `within` (its root by default), of the
+ * project named `name`, found by reading each project file there: this build's, an older
+ * reader's, or one kept in `.redactorator/` itself.
+ */
+export async function projectFolder(page: Page, name: string, within = ""): Promise<string> {
+  const folders = (within === "" ? await storedNames(page) : await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
+  const named: string[] = [];
+  for (const folder of folders) {
+    const records = `${within === "" ? "" : `${within}/`}${folder}/.redactorator`;
+    const text =
+      (await storedText(page, `${records}/pdf-3/project.json`)) ?? (await storedText(page, `${records}/pdf-2/project.json`)) ?? (await storedText(page, `${records}/project.json`));
+    if (text !== undefined && Reflect.get(Object(JSON.parse(text)), "name") === name) named.push(folder);
+  }
+  const [only, ...more] = named;
+  if (only === undefined || more.length > 0) throw new Error(`${named.length} projects are named “${name}”, not one`);
+  return only;
+}
+
+/** The project file this build stored for the project named `project`. */
+export async function projectFile(page: Page, project: string): Promise<unknown> {
+  return storedJson(page, `${await projectFolder(page, project)}/.redactorator/pdf-3/project.json`);
+}
+
+/** The id of document `file` in the project named `project`. */
+export async function documentId(page: Page, project: string, file: string): Promise<string> {
+  const stored = await projectFile(page, project);
+  const documents: unknown = typeof stored === "object" && stored !== null ? Reflect.get(stored, "documents") : undefined;
   const document: unknown = Array.isArray(documents) ? documents.find((each: unknown) => typeof each === "object" && each !== null && Reflect.get(each, "file") === file) : undefined;
   const id: unknown = typeof document === "object" && document !== null ? Reflect.get(document, "id") : undefined;
-  if (typeof id !== "string") throw new Error(`${file} is not in ${folder}'s project`);
+  if (typeof id !== "string") throw new Error(`${file} is not in ${project}`);
   return id;
 }
 
-/** The stored name of the working copy preparation made of document `file` in the project kept in `folder`. */
-export async function workingCopyName(page: Page, folder: string, file: string): Promise<string> {
-  return `${await documentId(page, folder, file)}.not-redacted.pdf`;
+/** The stored name of the working copy preparation made of document `file` in the project named `project`. */
+export async function workingCopyName(page: Page, project: string, file: string): Promise<string> {
+  return `${await documentId(page, project, file)}.not-redacted.pdf`;
 }
 
 /** The removal kinds preparing document `file` recorded, as its stored reading lists them. */
-export async function removedKinds(page: Page, folder: string, file: string): Promise<unknown[]> {
-  const reading = await storedJson(page, `${folder}/.redactorator/pdf-3/text/${await documentId(page, folder, file)}.json`);
+export async function removedKinds(page: Page, project: string, file: string): Promise<unknown[]> {
+  const reading = await storedJson(page, `${await projectFolder(page, project)}/.redactorator/pdf-3/text/${await documentId(page, project, file)}.json`);
   const removed: unknown = typeof reading === "object" && reading !== null ? Reflect.get(reading, "removed") : undefined;
   return Array.isArray(removed) ? removed : [];
 }
 
 /**
- * The working copy of document `file` in the project kept in `folder`, saved to a temporary file
+ * The working copy of document `file` in the project named `project`, saved to a temporary file
  * whose path is returned: what the app shows, marks and writes from.
  */
-export async function workingCopy(page: Page, folder: string, file: string): Promise<string> {
-  const stored = `${folder}/.redactorator/pdf-3/working/${await workingCopyName(page, folder, file)}`;
+export async function workingCopy(page: Page, project: string, file: string): Promise<string> {
+  const stored = `${await projectFolder(page, project)}/.redactorator/pdf-3/working/${await workingCopyName(page, project, file)}`;
   const bytes = await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -439,10 +469,10 @@ export async function writeStored(page: Page, path: string, text: string): Promi
 }
 
 /**
- * Makes the project kept in `folder` look as if an older build, with the reader tag `pdf-2`, had
+ * Makes the project named `project` look as if an older build, with the reader tag `pdf-2`, had
  * stored it: every file under its `pdf-3/` folder moves to `pdf-2/`. Read document ids first.
  */
-export async function storeUnderOlderReader(page: Page, folder: string): Promise<void> {
+export async function storeUnderOlderReader(page: Page, project: string): Promise<void> {
   await page.evaluate(async (folder) => {
     let records = await navigator.storage.getDirectory();
     for (const name of [folder, ".redactorator"]) records = await records.getDirectoryHandle(name);
@@ -458,7 +488,7 @@ export async function storeUnderOlderReader(page: Page, folder: string): Promise
     }
     await copy(await records.getDirectoryHandle("pdf-3"), await records.getDirectoryHandle("pdf-2", { create: true }));
     await records.removeEntry("pdf-3", { recursive: true });
-  }, folder);
+  }, await projectFolder(page, project));
 }
 
 /** Every file in the browser's private storage, by path. */

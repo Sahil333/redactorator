@@ -4,7 +4,7 @@ import type { Project, ProjectDocument } from "../../../model/project";
 import { hiddenTextKeys, spreadToAdded, type TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
-import type { Intake } from "../../intake";
+import { chosenPdfs, type Intake } from "../../intake";
 import type { PdfClient } from "../../pdf-client/client";
 import { writeOriginals } from "../../stored/projects";
 import type { SessionChange } from "../changes";
@@ -69,7 +69,7 @@ export function adderOf({ store, folder, client, intake, allowed, dispatch, chan
       if (!at.ok) return Promise.resolve(at);
       const from = at.value.parts.record.present.project;
       const added = new Promise<Added>((resolve) =>
-        dispatch({ type: "addStarted" }, () => resolve(run(files, from).catch(() => failed(refusals(files.map(({ name }) => name), "add-save-failed"))))),
+        dispatch({ type: "addStarted", files: chosenPdfs(files) }, () => resolve(run(files, from).catch(() => failed(refusals(files.map(({ name }) => name), "add-save-failed"))))),
       );
       underWay = added;
       return added;
