@@ -354,7 +354,7 @@ export async function addType(page: Page, name: string): Promise<void> {
 /** Turns on the setting that prints each mark's type in its box. */
 export async function printTypes(page: Page): Promise<void> {
   const settings = await openSettings(page, "Appearance");
-  const print = settings.getByRole("switch", { name: "Print type in the box, like [PERSON]" });
+  const print = settings.getByRole("switch", { name: "Print type in the redaction box" });
   await print.click();
   await expect(print).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");

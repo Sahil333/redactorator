@@ -182,7 +182,7 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
             Custom
           </label>
         </div>
-        <label htmlFor={printId}>Print type in the box, like [PERSON]</label>
+        <label htmlFor={printId}>Print type in the redaction box</label>
         <button
           id={printId}
           type="button"
