@@ -28,6 +28,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectFolder,
   printTypes,
   rotatedCroppedPdf,
   saved,
@@ -76,17 +77,22 @@ async function renameTo(page: Page, from: string, to: string): Promise<void> {
 /** The project folders in the browser's private storage, leaving out the app's own records. */
 const projectFolders = async (page: Page) => (await storedNames(page)).filter((name) => name !== ".redactorator");
 
-test("a new project takes the lowest “Unnamed (n)” no project has, archived and renamed ones included, and its folder follows its name", async ({ page }) => {
+test("a new project takes the lowest “Unnamed (n)” no project has, archived and renamed ones included, in a folder named by its id that no rename changes", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await expect(projectName(page)).toContainText(firstProject);
+  // The id the page's address names the project by.
+  const id = decodeURIComponent(new URL(page.url()).hash.slice("#project=".length));
+  expect(await projectFolder(page, firstProject)).toBe(id);
   await goHome(page);
   await page.getByLabel("New project").setInputFiles([twoPagePdf]);
   await expect(projectName(page)).toContainText(unnamed(2));
   await goHome(page);
   await rowAction(page, firstProject, "Archive");
   await expect(page.getByText("Archived (1)")).toBeVisible();
+  const folders = await projectFolders(page);
   await renameTo(page, unnamed(2), unnamed(3));
-  await expect.poll(() => projectFolders(page)).toEqual([firstProject, unnamed(3)]);
+  expect(await projectFolders(page)).toEqual(folders);
 
   await dropFiles(page, page.getByRole("main"), [crossPagePdf]);
   await expect(projectName(page)).toContainText(unnamed(2));
@@ -96,12 +102,7 @@ test("a new project takes the lowest “Unnamed (n)” no project has, archived 
   await goHome(page);
 
   await renameTo(page, unnamed(4), "Letters");
-  await expect.poll(() => projectFolders(page)).toEqual(["Letters", firstProject, unnamed(2), unnamed(3)]);
-  expect(await filesInFolder(page, "Letters")).toEqual(["letter-a.pdf"]);
-  // A name that differs only in case keeps the folder, which a disk that ignores case holds as one.
-  await renameTo(page, "Letters", "letters");
-  expect(await projectFolders(page)).toEqual(["Letters", firstProject, unnamed(2), unnamed(3)]);
-  await page.getByRole("button", { name: "letters", exact: true }).click();
+  await page.getByRole("button", { name: "Letters", exact: true }).click();
   await expect(inExplorer(page, "letter-a.pdf")).toBeVisible();
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
 });
@@ -384,7 +385,7 @@ test("a project open in another tab can't be renamed, duplicated, archived or de
 
   await other.reload();
   await expect(projectTiles(other)).toHaveText([new RegExp(`^${literally(firstProject)}`)]);
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual([firstProject]);
+  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual([await projectFolder(page, firstProject)]);
 });
 
 test("while chosen files are made into a project, no project can be opened and no folder chosen", async ({ page }) => {
@@ -423,7 +424,7 @@ test("files dropped while the projects are still being read are not made into a 
   await dropFiles(page, page.getByRole("main"), [crossPagePdf]);
 
   await expect(projectName(page)).toContainText(unnamed(2));
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator").sort()).toEqual([firstProject, unnamed(2)]);
+  expect((await storedNames(page)).filter((name) => name !== ".redactorator").sort()).toEqual([await projectFolder(page, firstProject), await projectFolder(page, unnamed(2))].sort());
 });
 
 test("a change to a project that goes through clears the reason an earlier action failed", async ({ page }) => {
@@ -471,7 +472,9 @@ test("a project whose file is damaged or from a newer version is listed with the
   });
   await page.reload();
 
-  await expect(page.getByRole("listitem").filter({ hasText: "Broken" })).toContainText("Its project file is damaged, so it can't be opened.");
+  const broken = page.getByRole("listitem").filter({ hasText: "Folder “Broken”" });
+  await expect(broken).toContainText("A project that can't be read");
+  await expect(broken).toContainText("Its project file is damaged, so it can't be opened.");
   await expect(page.getByRole("listitem").filter({ hasText: "Future" })).toContainText("saved by a newer version of Redactorator");
   const kept = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -490,7 +493,7 @@ test("a document whose original and working copy are gone from the project says 
     const project = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
     await project.removeEntry("two-pages.pdf");
     await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle("pdf-3")).removeEntry("working", { recursive: true });
-  }, firstProject);
+  }, await projectFolder(page, firstProject));
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
@@ -585,14 +588,14 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
 });
 
 /** The names of the files in a project's folder, leaving out its records. */
-const filesInFolder = (page: Page, folder: string) =>
+const filesInFolder = async (page: Page, project: string) =>
   page.evaluate(async (name) => {
     const names: string[] = [];
     for await (const [entry, handle] of (await (await navigator.storage.getDirectory()).getDirectoryHandle(name)).entries()) {
       if (handle.kind === "file") names.push(entry);
     }
     return names.sort();
-  }, folder);
+  }, await projectFolder(page, project));
 
 test("of two lists of the projects read at once, the one started last stays, though the other finishes after it", async ({ page }) => {
   await openApp(page);
@@ -607,14 +610,12 @@ test("of two lists of the projects read at once, the one started last stays, tho
     await page.getByRole("textbox", { name: "Project name" }).press("Enter");
   };
 
-  // A rename reads the project again, copies its folder to one of its new name, reading each file
-  // and its copy, saves it there, then lists the projects: that list's read, the fourth, is held.
-  const release = await holdRead(page, "project.json", 4);
+  const folder = await projectFolder(page, firstProject);
+  // A rename reads the project again, saves it, then lists the projects: that list's read is held.
+  const release = await holdRead(page, "project.json", 2);
   await rename(firstProject, "First");
-  // Moved, and so let go, before the second rename asks for the project's lock.
-  await expect.poll(() => storedNames(page)).not.toContain(firstProject);
-  expect(await storedText(page, "First/.redactorator/pdf-3/project.json")).toContain('"name":"First"');
-  // From the list shown before the move, which still names the project as it was, in its old folder.
+  // Saved, and so let go, before the second rename asks for the project's lock.
+  await expect.poll(() => storedText(page, `${folder}/.redactorator/pdf-3/project.json`)).toContain('"name":"First"');
   await rename(firstProject, "Second");
   await expect(projectRow(page, "Second")).toBeVisible();
   await release();

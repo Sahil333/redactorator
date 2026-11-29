@@ -514,8 +514,10 @@ Points 12 and 13, and two points the author added.
     PDFs can be dropped on it. The separate "New project" button goes.
 *   **A project made by dropping PDFs is named "Unnamed (1)"**, then "Unnamed
     (2)", taking the lowest number not in use. Today it takes its first
-    file's name. The project's folder on disk takes the same name, and is
-    renamed when the project is.
+    file's name. The project's folder on disk is named by the project's id,
+    the id already in its project file and in the page's link. A rename
+    changes only the name in the project file and never moves a folder.
+    Folders made by earlier builds keep their names.
 *   **The heading names where projects are kept**: "Projects / Redactorator
     Projects" when a folder is in use, "Projects / Browser" when they are
     kept inside the browser.
@@ -588,6 +590,7 @@ All by the author on 2026-11-29.
 | 22 | The bare-domain rule above |
 | 23 | Filtering in the Marks panel is [issue 69](https://github.com/Sahil333/redactorator/issues/69), not part of this work |
 | Added | "Unnamed (N)" names; the project's name editable in the top bar; "Projects / X" or "Projects / Browser"; settings as a centred panel |
+| Added, 29 Nov 2026 | A project's folder is named by its id. The author accepted the cost: in Finder, and when "Import a project" asks for a project's folder, folders show ids, not names |
 
 Also decided: **no change to the Provider tax ID rule.** With Medical chosen,
 any nine digits with a valid EIN prefix are a "checked" Provider tax ID with

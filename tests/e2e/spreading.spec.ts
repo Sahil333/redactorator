@@ -26,6 +26,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectFolder,
   reference,
   saved,
   saveFile,
@@ -60,12 +61,13 @@ const janeRoeAndLineFeed: PointBox = [101.3, 79.1, 156.0, 95.6];
 const newMarks = (page: Page) => page.getByRole("region", { name: "New marks" });
 
 /**
- * Rewrites the stored project as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
+ * Rewrites the stored project named `project` as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
  * no review fields or piece letters, and no stored text, images or working copies; and deletes
  * `gone` from its folder.
  */
-async function storeAsVersion1(page: Page, folder: string, gone: readonly string[] = []): Promise<void> {
+async function storeAsVersion1(page: Page, project: string, gone: readonly string[] = []): Promise<void> {
   await saved(page);
+  const folder = await projectFolder(page, project);
   await page.evaluate(
     async ({ folder, gone }) => {
       const root = await navigator.storage.getDirectory();
@@ -92,9 +94,10 @@ async function storeAsVersion1(page: Page, folder: string, gone: readonly string
   await page.reload();
 }
 
-/** Deletes the stored text this build keeps of document `file` in `folder`'s project, as a disk might lose it. */
-async function loseReading(page: Page, folder: string, file: string): Promise<void> {
+/** Deletes the stored text this build keeps of document `file` in the project named `project`, as a disk might lose it. */
+async function loseReading(page: Page, project: string, file: string): Promise<void> {
   await saved(page);
+  const folder = await projectFolder(page, project);
   await page.evaluate(
     async ({ folder, file }) => {
       const records = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)).getDirectoryHandle(".redactorator");
@@ -493,7 +496,7 @@ test("a project saved before review states opens with its marks, in review, and 
     let count = 0;
     for await (const _ of (await (await records.getDirectoryHandle("pdf-3")).getDirectoryHandle("text")).keys()) count++;
     return count;
-  }, firstProject);
+  }, await projectFolder(page, firstProject));
   expect(texts).toBe(1);
 });
 

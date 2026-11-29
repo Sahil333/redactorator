@@ -9,6 +9,7 @@ import {
   marks,
   openApp,
   openPdf,
+  projectFolder,
   saved,
   show,
   storedJson,
@@ -33,8 +34,9 @@ const textChanged = "The found values of this document were dropped, because its
 
 type FindingsFile = "hits" | "state" | "run";
 
-/** A document's findings file in its project's reader folder. */
-const findingsFile = (folder: string, document: string, file: FindingsFile) => `${folder}/.redactorator/pdf-3/findings/${document}.${file}.json`;
+/** A document's findings file in its project's reader folder: the project named `project`. */
+const findingsFile = async (page: Page, project: string, document: string, file: FindingsFile) =>
+  `${await projectFolder(page, project)}/.redactorator/pdf-3/findings/${document}.${file}.json`;
 
 const droppedNotice = (page: Page): Locator => page.getByRole("region", { name: "Found values dropped" });
 
@@ -45,8 +47,8 @@ const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ 
 const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
 
 /** The id of the run that a document's stored run record holds. */
-async function storedRun(page: Page, folder: string, document: string): Promise<unknown> {
-  return field(await storedJson(page, findingsFile(folder, document, "run")), "run");
+async function storedRun(page: Page, project: string, document: string): Promise<unknown> {
+  return field(await storedJson(page, await findingsFile(page, project, document, "run")), "run");
 }
 
 /** Runs Auto mode on the open document and waits for `rows` found values. */
@@ -111,10 +113,10 @@ test("after a confirm and a reload, a later run offers none of the marked or rej
   await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
   await expect(marks(page)).toHaveCount(2);
   await saved(page);
-  expect(await storedText(page, findingsFile(firstProject, document, "hits"))).toBeUndefined();
-  expect(await storedText(page, findingsFile(firstProject, document, "state"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "state"))).toBeUndefined();
 
-  const record = await storedText(page, findingsFile(firstProject, document, "run"));
+  const record = await storedText(page, await findingsFile(page, firstProject, document, "run"));
   expect(JSON.parse(record ?? "null")).toMatchObject({ format: "redactorator-run", version: 1, ended: "finished", pages: 12, notSearched: [], errors: 0 });
   for (const card of pageCards) {
     expect(record).not.toContain(card);
@@ -147,7 +149,7 @@ test("a reader change drops each findings review with a notice: its Run starts a
   await expect(droppedNotice(page)).toHaveText(new RegExp(readerChanged.replaceAll(".", "\\.")));
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marksPanel(page)).toBeVisible();
-  expect(await storedText(page, findingsFile(firstProject, pages, "hits"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, pages, "hits"))).toBeUndefined();
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(droppedNotice(page)).toHaveCount(0);
 
@@ -184,14 +186,14 @@ test("a project renamed after a reader change still shows the notice when its do
 
   await expect(droppedNotice(page)).toContainText(readerChanged);
   await expect(findingsPanel(page)).toHaveCount(0);
-  expect(await storedText(page, findingsFile("Statements", document, "run"))).toBeUndefined();
-  expect(field(await storedJson(page, findingsFile("Statements", document, "state")), "kind")).toBe("dropped");
+  expect(await storedText(page, await findingsFile(page, "Statements", document, "run"))).toBeUndefined();
+  expect(field(await storedJson(page, await findingsFile(page, "Statements", document, "state")), "kind")).toBe("dropped");
 
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(droppedNotice(page)).toHaveCount(0);
   await expect(marksPanel(page).getByRole("heading", { name: "Marks" })).toBeFocused();
   await saved(page);
-  expect(await storedText(page, findingsFile("Statements", document, "state"))).toBeUndefined();
+  expect(await storedText(page, await findingsFile(page, "Statements", document, "state"))).toBeUndefined();
 });
 
 test("a duplicate of a project with an open findings review shows the same findings and unticks", async ({ page }) => {
@@ -211,7 +213,7 @@ test("a stored hit whose text no longer reads at its place drops the findings re
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
-  const hitsFile = findingsFile(firstProject, document, "hits");
+  const hitsFile = await findingsFile(page, firstProject, document, "hits");
   const stored = (await storedText(page, hitsFile)) ?? "";
   expect(stored).toContain('"text":"4111 1111 1111 1111"');
   await writeStored(page, hitsFile, stored.replace('"text":"4111 1111 1111 1111"', '"text":"4111 1111 1111 1119"'));
@@ -221,7 +223,7 @@ test("a stored hit whose text no longer reads at its place drops the findings re
   await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
   expect(await storedText(page, hitsFile)).toBeUndefined();
-  expect(await storedJson(page, findingsFile(firstProject, document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
+  expect(await storedJson(page, await findingsFile(page, firstProject, document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
 
   await droppedNotice(page).getByRole("button", { name: "Run Auto mode" }).click();
   await expect(findingRows(page)).toHaveCount(1);
@@ -235,7 +237,7 @@ test("a stored hits file that is not JSON is left alone, and the document has no
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
-  const hitsFile = findingsFile(firstProject, document, "hits");
+  const hitsFile = await findingsFile(page, firstProject, document, "hits");
   await writeStored(page, hitsFile, "not JSON");
 
   await openProject(page, firstProject);
@@ -254,7 +256,7 @@ test("a confirm whose save fails deletes nothing: after a reload the findings re
   await page.getByRole("dialog", { name: "Mark 2 values for removal?" }).getByRole("button", { name: "Confirm" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Your latest changes could not be saved.");
-  expect(await storedText(page, findingsFile(firstProject, document, "hits"))).toBeDefined();
+  expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeDefined();
 
   await page.reload();
   await sameReviewWithOneUntick(page);

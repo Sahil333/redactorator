@@ -5,7 +5,7 @@ import type { Settings } from "../../model/project";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { chosenPdfs } from "../intake";
-import { duplicateProject, inTag, readProject, renameProject, saveProject, type ReadProject } from "../stored/projects";
+import { duplicateProject, inTag, readProject, saveProject, type ReadProject } from "../stored/projects";
 import { createFrom, newName } from "./effects/create";
 import { importInto } from "./effects/import";
 import { whileLocked } from "./effects/manage";
@@ -75,7 +75,7 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
       },
       // A project last saved by an older build is copied into this build's tag folder first, so its
       // marks keep their letters.
-      rename: (projectId, name) => manage(projectId, (store, current) => renameProject(store, current, name, READER_TAG)),
+      rename: (projectId, name) => manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inTag(store, current, READER_TAG)), name } }, READER_TAG)),
       duplicate: (projectId) => manage(projectId, (store, current) => duplicateProject(store, current, READER_TAG)),
       archive: (projectId, archived) =>
         manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inTag(store, current, READER_TAG)), archived } }, READER_TAG)),

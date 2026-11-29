@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, saved, show, storedJson } from "./app";
+import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
 import { chooseForThisRun, chooseProfile, findingOf, findingRows, findingsPanel, profileChooser, recordTopBar, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -10,7 +10,7 @@ const nearMiss = "4111 1111 1111 1112";
 
 async function storedProfile(page: Page): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, `${firstProject}/.redactorator/pdf-3/project.json`);
+  const project = await projectFile(page, firstProject);
   return typeof project === "object" && project !== null ? Reflect.get(project, "profile") : undefined;
 }
 

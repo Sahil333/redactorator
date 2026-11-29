@@ -16,6 +16,7 @@ import {
   markText,
   openApp,
   openPdf,
+  projectFolder,
   printTypes,
   saved,
   show,
@@ -81,9 +82,9 @@ async function confirmFindings(page: Page, title: string): Promise<void> {
 }
 
 /** A stored document's field, from the project file the Session last saved. */
-async function storedField(page: Page, folder: string, field: "rejected" | "shown"): Promise<unknown> {
+async function storedField(page: Page, name: string, field: "rejected" | "shown"): Promise<unknown> {
   await saved(page);
-  const project = await storedJson(page, projectFile(folder));
+  const project = await storedJson(page, projectFile(await projectFolder(page, name)));
   const documents = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
   const [document] = Array.isArray(documents) ? documents : [];
   return typeof document === "object" && document !== null ? Reflect.get(document, field) : undefined;

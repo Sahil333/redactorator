@@ -33,10 +33,9 @@ calls these effects after its gate allows a command.
   project of those that were added, named by `newName` from the store as it is
   then, refreshes the list, and opens it. It returns the optional `session` and the `refused` files. `newName(projects)`:
   "Unnamed (n)", the lowest n no listed project, archived ones included, has
-  as its name or folder.
+  as its name.
 - `manage.ts`: `whileLocked(host, listed, store, change)`: runs `change` on
-  the project as it is stored now, found by its id if it has moved since it
-  was listed, only while this tab holds its lock. After
+  the project as it is stored now, only while this tab holds its lock. After
   the re-read it dispatches `changeStarted`. Once `change` ends, it refreshes
   the list.
 - `import.ts`: `importInto(host, from, into)`: copies a picked project folder

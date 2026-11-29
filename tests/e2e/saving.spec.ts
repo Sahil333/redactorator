@@ -1,10 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saved, selectText, storedJson, storedText, twoPagePdf } from "./app";
+import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, projectFile, saved, selectText, storedText, twoPagePdf } from "./app";
 import { countWrites, failWrites, holdWrites, stopWorkerAfter } from "./fakes";
 
 /** The project made from one-word.pdf, as stored. */
-const storedProject = (page: Page) => storedJson(page, `${firstProject}/.redactorator/pdf-3/project.json`);
+const storedProject = (page: Page) => projectFile(page, firstProject);
 const markCount = ["documents", "0", "marks", "length"];
 
 async function openOneWord(page: Page): Promise<void> {

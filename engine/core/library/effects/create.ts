@@ -8,9 +8,8 @@ import type { LibraryHost } from "../host";
 import { openProject } from "./open";
 import { refresh, summaries } from "./refresh";
 
-/** A new project's name, "Unnamed (n)": the lowest n that no listed project, archived ones included, has as its name or folder. */
-export const newName = (projects: readonly ProjectSummary[]): string =>
-  unnamed(projects.flatMap((entry) => ("name" in entry ? [entry.name, entry.folder] : [entry.folder])));
+/** A new project's name, "Unnamed (n)": the lowest n that no listed project, archived ones included, has as its name. */
+export const newName = (projects: readonly ProjectSummary[]): string => unnamed(projects.flatMap((entry) => ("name" in entry ? [entry.name] : [])));
 
 /**
  * Makes a project in `store` of the chosen files that can be added, and opens it. Its name is

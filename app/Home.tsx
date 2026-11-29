@@ -254,8 +254,10 @@ function ProjectTile({ listed, actions, can }: { readonly listed: Listed; readon
 function UnreadableTile({ entry }: { readonly entry: Unreadable }) {
   return (
     <li className={projectTile}>
-      <span className="truncate font-display font-semibold text-base">{entry.folder}</span>
+      <span className="font-display font-semibold text-base">A project that can't be read</span>
       <span className="text-mark">{problemText[entry.unreadable]}</span>
+      {/* Its name is in the file that can't be read; the folder is how to find it on disk. */}
+      <span className="truncate text-ink-muted">Folder “{entry.folder}”</span>
     </li>
   );
 }

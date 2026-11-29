@@ -20,9 +20,9 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectFile,
   saved,
   show,
-  storedJson,
   twoPagePdf,
   workingCopyName,
 } from "./app";
@@ -68,7 +68,7 @@ test("undo and redo mark a downloaded document as changed since its download, an
 
 test("undoing Don't hide here brings the value back, and marking the value again stops keeping it visible", async ({ page }) => {
   const keepHere = page.getByRole("button", { name: "Don't hide Jane Roe on page 1 here" });
-  const storedProject = () => storedJson(page, `${firstProject}/.redactorator/pdf-3/project.json`);
+  const storedProject = () => projectFile(page, firstProject);
   const shown = ["documents", "0", "shown"];
   await openApp(page);
   await openPdf(page, oneWordPdf);
