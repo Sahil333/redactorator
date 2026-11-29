@@ -1,0 +1,286 @@
+// The cleaned pages and the top bar's download icon (docs/designs/auto-mode-polish.md, piece 6):
+// what can and can't be done while the eye is on, and Download from either view. Every saved file
+// is judged by the outside checker.
+import { readFile } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+import {
+  aJaneRoe,
+  approve,
+  dear,
+  downloadButton,
+  eyeButton,
+  fixturePath,
+  inExplorer,
+  janeRoe,
+  letterA,
+  letterB,
+  marks,
+  markText,
+  notifications,
+  oneWordPdf,
+  openApp,
+  openPdf,
+  openSettings,
+  saveFile,
+  show,
+  showCleaned,
+  showOriginal,
+  standInForSaveDialog,
+  type PointBox,
+} from "./app";
+import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
+import { test } from "./coverage";
+import { delayApplied } from "./fakes";
+import { judge } from "./oracle";
+
+const tallLetterBoxes = fixturePath("fixtures/tall-letter-boxes.pdf");
+// tall-letter-boxes.pdf: "Jane" on the second line, whose font's letter boxes reach the line above (tests/oracle/README.md).
+const tallJane: PointBox = [101.3, 106, 127.4, 110];
+// letter-a.pdf: "Roe" starting its second line; approving hides its other place in this document too.
+const aRoe: PointBox = [72, 119.1, 94.0, 135.6];
+
+const cardPdf = fixturePath("fixtures/auto-card.pdf");
+const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const banner = (page: Page) => page.getByRole("banner");
+const making = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "Making and checking the cleaned file…" });
+const dialogsAsked = (page: Page) => page.evaluate(() => Number(Reflect.get(window, "dialogs") ?? 0));
+
+test("Download from the original pages saves exactly the checked file the cleaned pages then show", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+
+  const fromOriginal = await saveFile(page, () => downloadButton(page).click());
+
+  expect(fromOriginal).toMatch(/one-word-preview\.pdf$/);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
+  await judge(oneWordPdf, fromOriginal, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }, { check: "metadata" }]);
+
+  // Nothing changed, so the eye shows that same file at once, without making it again.
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(making(page)).toHaveCount(0);
+  const fromCleaned = await saveFile(page, () => downloadButton(page).click());
+  expect(await readFile(fromCleaned)).toEqual(await readFile(fromOriginal));
+});
+
+test("a refused file saves nothing from the original pages, and the refusal shows with its letters highlighted", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, tallLetterBoxes);
+  await markText(page, 1, tallJane, "Person");
+  await standInForSaveDialog(page, "save");
+
+  await downloadButton(page).click();
+
+  await expect(page.getByRole("alert")).toHaveText("Cleaning would also remove unmarked text next to a mark on page 1. The extra letters are highlighted.");
+  await expect(page.locator("#page-1 [data-refused]")).not.toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await dialogsAsked(page)).toBe(0);
+  expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
+  await expect(inExplorer(page, "tall-letter-boxes.pdf")).toContainText("Not downloaded");
+});
+
+test("a download right after a mark changes is made from the marks as they are then, never from the file made before", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+  await showOriginal(page);
+
+  await markText(page, 1, dear, "Redacted");
+  const afterAMark = await saveFile(page, () => downloadButton(page).click());
+  await judge(oneWordPdf, afterAMark, [{ check: "absent", values: ["Jane Roe", "Dear"] }]);
+
+  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  const afterARemoval = await saveFile(page, () => downloadButton(page).click());
+  await judge(oneWordPdf, afterARemoval, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
+});
+
+test("a mark removed while a download's file is being made is not removed from the file saved", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await markText(page, 1, dear, "Redacted");
+
+  const saved = saveFile(page, async () => {
+    await downloadButton(page).click();
+    await expect(making(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  });
+
+  // The file being made when the mark was removed is out of date: the one saved is made again.
+  await judge(oneWordPdf, await saved, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
+});
+
+test("when Chrome no longer opens its save dialog after a long check, nothing is saved and a second press saves the checked file", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await standInForSaveDialog(page, "no-gesture");
+
+  await downloadButton(page).click();
+
+  await expect(notifications(page)).toContainText("The cleaned file is checked. Press Download again to save it.");
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
+  expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
+
+  await downloadButton(page).click();
+  await page.waitForFunction(() => Reflect.get(window, "savedFile") instanceof File);
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
+  await expect(making(page)).toHaveCount(0);
+});
+
+test("while the cleaned pages show the marks can't change: the Marks panel's controls, Undo, Redo and their keys are off; its links and the zoom still work", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, dear, "Redacted");
+  await markText(page, 1, janeRoe, "Person");
+  await banner(page).getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveCount(1);
+  await showCleaned(page);
+
+  await expect(marksPanel(page)).toContainText("Marks can be changed on the original pages.");
+  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Dear on page 1" })).toBeDisabled();
+  await expect(marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" })).toBeDisabled();
+  await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(banner(page).getByRole("button", { name: "Redo" })).toBeDisabled();
+  await marksPanel(page).getByRole("link", { name: "Dear" }).focus();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(marks(page)).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+
+  await marksPanel(page).getByRole("link", { name: "Dear" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(page.getByRole("button", { name: "Fit to width" })).toHaveAttribute("aria-pressed", "false");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(making(page)).toHaveCount(0);
+
+  await showOriginal(page);
+  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Dear on page 1" })).toBeEnabled();
+  await expect(marksPanel(page)).not.toContainText("Marks can be changed on the original pages.");
+  await banner(page).getByRole("button", { name: "Redo" }).click();
+  await expect(marks(page)).toHaveCount(2);
+});
+
+test("while the cleaned pages show, Don't hide here and a link id are off too", async ({ page }) => {
+  await openApp(page, "/?label");
+  await openPdf(page, letterA, letterB);
+  await markText(page, 1, aJaneRoe, "Person");
+  await approve(page, /hides 2 places/);
+  await show(page, "letter-b.pdf");
+  await showCleaned(page);
+
+  await expect(marksPanel(page).getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" })).toBeDisabled();
+  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for JANE ROE on 2 places, page 1" })).toBeDisabled();
+
+  await showOriginal(page);
+  await expect(marksPanel(page).getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" })).toBeEnabled();
+  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for JANE ROE on 2 places, page 1" })).toBeEnabled();
+});
+
+test("while the cleaned pages show, an open findings review can't be changed: no tick, type, Accept or Close", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(findingRows(page)).not.toHaveCount(0);
+  await showCleaned(page);
+
+  const panel = findingsPanel(page);
+  await expect(panel).toContainText("Findings can be changed on the original pages.");
+  await expect(panel.getByRole("checkbox", { name: "All findings" })).toBeDisabled();
+  for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).toBeDisabled();
+  for (const type of await findingRows(page).getByRole("button", { name: /^Change the type of / }).all()) await expect(type).toBeDisabled();
+  for (const type of await findingRows(page).getByRole("combobox").all()) await expect(type).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Accept" })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Close" })).toBeDisabled();
+
+  await showOriginal(page);
+  await expect(panel.getByRole("checkbox", { name: "All findings" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Accept" })).toBeEnabled();
+  await expect(panel).not.toContainText("Findings can be changed on the original pages.");
+});
+
+test("while the cleaned pages show, Settings opens: Appearance is off and says where to change it, and Patterns can still be changed", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+
+  const settings = await openSettings(page, "Appearance");
+  await expect(settings).toContainText("The appearance can be changed on the original pages.");
+  await expect(settings.getByLabel("Print the type in each box")).toBeDisabled();
+  await expect(settings.getByRole("radio", { name: "White" })).toBeDisabled();
+  await expect(settings.getByLabel("Custom colour")).toBeDisabled();
+
+  await settings.getByRole("tab", { name: "Patterns" }).click();
+  const legal = settings.getByRole("checkbox", { name: /^Legal/ });
+  await legal.check();
+  await expect(legal).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(making(page)).toHaveCount(0);
+
+  await showOriginal(page);
+  const again = await openSettings(page, "Appearance");
+  await expect(again.getByLabel("Print the type in each box")).toBeEnabled();
+  await expect(again).not.toContainText("The appearance can be changed on the original pages.");
+});
+
+test("Approve stays on in the cleaned view: the pages stay cleaned, and Download's name and file become the approved ones", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
+  await expect(downloadButton(page)).toHaveAttribute("title", "Download preview");
+
+  await approve(page, undefined);
+
+  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
+  await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
+  await expect(notifications(page)).toContainText("This is the cleaned file.");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  const cleaned = await saveFile(page, () => downloadButton(page).click());
+  expect(cleaned).toMatch(/one-word-redacted\.pdf$/);
+  await judge(oneWordPdf, cleaned, [{ check: "absent", values: ["Jane Roe"] }]);
+});
+
+test("an approval from the cleaned view that adds marks to this document has the cleaned pages made again with them", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA, letterB);
+  await markText(page, 1, aRoe, "Person");
+  await showCleaned(page);
+
+  await approve(page, /It also hides 1 place more in this document/);
+
+  await expect(marks(page)).toHaveCount(1);
+  await expect(marksPanel(page)).toContainText("2 places");
+  await expect(notifications(page)).toContainText("Checked: no text is left under the 2 marks, and the file's metadata is gone. This is the cleaned file.");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  const cleaned = await saveFile(page, () => downloadButton(page).click());
+  expect(cleaned).toMatch(/letter-a-redacted\.pdf$/);
+  await judge(letterA, cleaned, [{ check: "absent", values: ["Roe"] }]);
+});
+
+test("opening another document from the cleaned view shows its original pages with the eye off, and Projects can be reached", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA, letterB);
+  await showCleaned(page);
+
+  await show(page, "letter-b.pdf");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
+  await show(page, "letter-a.pdf");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+
+  await showCleaned(page);
+  await banner(page).getByRole("link", { name: "Projects" }).click();
+  await expect(eyeButton(page)).toHaveCount(0);
+});

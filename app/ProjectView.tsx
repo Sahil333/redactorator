@@ -18,7 +18,7 @@ import { TopBar, type Editing, type History } from "./TopBar";
 import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
-import { useHandOffFocus } from "./useHandOffFocus";
+import { useCleanedView, type SaveProblem } from "./useCleanedView";
 import { useImages } from "./useImages";
 import { incomingFiles } from "./incomingFiles";
 import { useMarks } from "./useMarks";
@@ -54,7 +54,7 @@ interface Panels {
 }
 
 function statusText(worker: EngineState["worker"], operation: SessionState["operation"], shown: DocumentHandle | undefined, currentPage: PageIndex | undefined): string {
-  if (worker.status !== "ready") return engineStatus(worker) ?? "";
+  if (worker.status !== "ready" && worker.status !== "applying") return engineStatus(worker) ?? "";
   if (operation === "updating") return "Updating documents…";
   if (shown === undefined) return "";
   return `Page ${(currentPage ?? 0) + 1} of ${shown.pages.length}`;
@@ -96,16 +96,11 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
 /** The open document's place in the project's review, for the workspace. */
 function reviewOf(session: Session, { project, reach, documentStatus }: SessionState, document: ProjectDocument | undefined): Review {
   return {
-    file: document?.file ?? "",
     hidden: project.hidden,
     reach,
-    approved: document?.review === "approved",
     lost: new Set(document && documentStatus.get(document.id)?.lost),
     onKeepHere: (mark) => {
       if (document !== undefined) session.marks.keepHere(document.id, mark.id);
-    },
-    onDownloaded: () => {
-      if (document !== undefined) session.documents.markDownloaded(document.id);
     },
   };
 }
@@ -116,20 +111,20 @@ const documentOf = (project: Project, id: DocumentId | undefined) => project.doc
 type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
 
 /**
- * Undo and redo on the tab's record, which need no document open. `waiting`: a mark waits for its
- * type. An undo of a confirmed findings review asks first, through `onAsk`.
+ * Undo and redo on the tab's record, which need no document open. `held`: a mark waits for its
+ * type, or the cleaned pages show. An undo of a confirmed findings review asks first, through `onAsk`.
  */
 function historyOf(
   session: Session,
   { can, detection }: Pick<SessionState, "can" | "detection">,
   active: DocumentId,
-  waiting: boolean,
+  held: boolean,
   onAsk: (undo: FindingsUndo) => void,
 ): History {
   const next = detection.get(active)?.nextUndo;
   return {
-    canUndo: !waiting && can.undo.has(active),
-    canRedo: !waiting && can.redo.has(active),
+    canUndo: !held && can.undo.has(active),
+    canRedo: !held && can.redo.has(active),
     onUndo: () => (next?.kind === "findings" ? onAsk({ ...next, document: active }) : session.history.undo(active)),
     onRedo: () => session.history.redo(active),
   };
@@ -152,9 +147,18 @@ function useFindingsUndo(session: Session) {
   return { asking: undoing !== undefined, ask: setUndoing, dialog };
 }
 
-/** Marking the open document: its marks, undo and redo, approving, and the controls the top bar shows. */
+/** Undo and redo of the open document, from the top bar and the keys, and the dialog an undo of a confirmed findings review asks with. */
+function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean) {
+  const findingsUndo = useFindingsUndo(session);
+  const history = active && historyOf(session, state, active, held, findingsUndo.ask);
+  // While the undo dialog asks, the keys would act on the record behind it.
+  useUndoKeys(findingsUndo.asking ? undefined : history);
+  return { history, dialog: findingsUndo.dialog };
+}
+
+/** Marking the open document: its marks, undo and redo, its cleaned pages, approving, and the controls the top bar shows. */
 function useEditing(
-  { session, opened: { project, can, output, detection }, onAppearance }: Pick<ProjectViewProps, "session" | "opened" | "onAppearance">,
+  { session, opened: { project, can, output, detection } }: Pick<ProjectViewProps, "session" | "opened">,
   { active, shown }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
@@ -162,31 +166,21 @@ function useEditing(
   const [tool, setTool] = useState<Tool>("text");
   const [exporting, setExporting] = useState(false);
   const [lastFacts, setLastFacts] = useState<DocumentFacts | undefined>(undefined);
-  const focus = useHandOffFocus(output !== undefined);
   const activeDocument = documentOf(project, active);
+  const cleaned = useCleanedView(session, { output, can }, activeDocument, onFailure);
   const images = useImages(session, active);
   const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes);
   const waiting = marking.pending !== undefined;
   const busy = waiting || !can.apply;
-  const findingsUndo = useFindingsUndo(session);
-  const history = active && historyOf(session, { can, detection }, active, waiting, findingsUndo.ask);
-  // While the undo dialog asks, the keys would act on the record behind it.
-  useUndoKeys(findingsUndo.asking ? undefined : history);
+  // Nothing changes under the cleaned pages but an approval.
+  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown);
 
   const editing: Editing = {
     tool,
     onTool: setTool,
-    markingOff: active !== undefined && detection.get(active)?.findings !== undefined,
-    appearance: settings.appearance,
-    onAppearance,
-    applyRef: focus.applyRef,
+    markingOff: cleaned.shown || (active !== undefined && detection.get(active)?.findings !== undefined),
     busy,
-    onApply: () => {
-      onFailure.clear();
-      void session.output.apply().then((applied) => {
-        if (!applied.ok) onFailure.failed(applied.error);
-      });
-    },
+    cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
     review: activeDocument?.review ?? "not-started",
     canApprove: can.approve,
     onApprove: () => {
@@ -206,7 +200,7 @@ function useEditing(
       onClose={() => setExporting(false)}
     />
   );
-  return { marking, history, editing, tool, focus, labels, undo: findingsUndo.dialog, images };
+  return { marking, history, editing, tool, cleaned, labels, undo, images };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
@@ -286,14 +280,22 @@ function openInTabs(tabs: ReturnType<typeof useTabs>, documents: readonly Docume
  */
 function useProjectMessages(
   { session, opened, failure, problem }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem">,
-  { shown, activeDocument, markCount, findings }: { readonly shown: DocumentHandle | undefined; readonly activeDocument: ProjectDocument | undefined; readonly markCount: number; readonly findings: Findings },
+  { shown, activeDocument, markCount, findings, saveProblem }: {
+    readonly shown: DocumentHandle | undefined;
+    readonly activeDocument: ProjectDocument | undefined;
+    readonly markCount: number;
+    readonly findings: Findings;
+    readonly saveProblem: SaveProblem | undefined;
+  },
 ) {
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { output } = opened;
   const messages = useMessages({
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
+    making: opened.operation === "applying",
     checked: output && { output, markCount, approved: activeDocument?.review === "approved" },
+    saveProblem,
     saveFailed: opened.save === "failed",
     problem,
     renameRefusal,
@@ -347,12 +349,12 @@ export function ProjectView(props: ProjectViewProps) {
   const activeDocument = documentOf(project, active);
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { marking, history, editing, tool, focus, labels, undo, images } = useEditing(props, { active, shown }, settings, failure);
+  const { marking, history, editing, tool, cleaned, labels, undo, images } = useEditing(props, { active, shown }, settings, failure);
   const findings = useFindings(session, props.opened.detection, active);
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, markCount: marking.marks.length, findings });
+  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, markCount: marking.marks.length, findings, saveProblem: cleaned.saveProblem });
   const byId = new Map(project.documents.map((document) => [document.id, document]));
   const openDocuments = tabs.tabs.flatMap((id) => byId.get(id) ?? []);
 
@@ -368,8 +370,10 @@ export function ProjectView(props: ProjectViewProps) {
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
-        editing={shown !== undefined && output === undefined ? editing : undefined}
-        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings }}
+        editing={shown === undefined ? undefined : editing}
+        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, cleanedShown: cleaned.shown }}
+        appearance={settings.appearance}
+        {...(!cleaned.shown && { onAppearance: props.onAppearance })}
       />
       <AddingStatus count={adding.length} />
       {labels}
@@ -388,7 +392,7 @@ export function ProjectView(props: ProjectViewProps) {
             pageInView={pageInView}
             onPageInView={setPageInView}
             session={session}
-            output={output}
+            output={cleaned.shown ? output : undefined}
             ready={worker.status === "ready"}
             canMark={can.mark}
             error={failure.error}
@@ -403,11 +407,6 @@ export function ProjectView(props: ProjectViewProps) {
             showPages={panels.pages}
             widths={widths}
             onWidths={setWidths}
-            downloadRef={focus.downloadRef}
-            onBack={() => {
-              focus.backToEditing();
-              session.output.discard();
-            }}
           >
             <Notifications messages={messages} opening={active} right={shown === undefined ? 0 : widths.marks + 1} onEmpty={focusMarksPanel} />
           </DocumentPanel>

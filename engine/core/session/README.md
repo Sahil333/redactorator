@@ -22,11 +22,10 @@ parts into the published `SessionState`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
     (mark commands, `undo`/`redo`/`restored`, approval, adding, `downloaded`,
-    opening, applying, `outputDiscarded`, saving and closing records, and Auto
+    opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`), and
     `projectRenamed`.
-    `downloaded` is sent by `documents.markDownloaded` and `outputDiscarded`
-    by `output.discard` (`facade.ts:openSession`).
+    `downloaded` is sent by `documents.markDownloaded` (`facade.ts:openSession`).
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`).

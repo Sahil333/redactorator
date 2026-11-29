@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import {
   addDocuments,
@@ -24,11 +24,17 @@ import {
   type PointBox,
   downloadButton,
   dropFiles,
+  eyeButton,
   inExplorer,
+  notifications,
+  saveFile,
+  showOriginal,
   workingCopy,
 } from "./app";
 import { delayApplied, failRenderUntilApply, tamperApply } from "./fakes";
 import { judge } from "./oracle";
+
+const making = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "Making and checking the cleaned file…" });
 
 // Geometry from tests/oracle/README.md, in the app's box convention.
 const okonkwo: PointBox = [459.8, 210.3, 479.0, 268.6];
@@ -84,11 +90,13 @@ test("a word in the middle of a TJ string is removed, and the rest of its line s
   ]);
 });
 
-test("the preview shows the cleaned output before download", async ({ page }) => {
+test("the eye shows the cleaned pages before download, and the original with its marks again", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(eyeButton(page)).toHaveAccessibleName("Show cleaned pages");
+  await expect(eyeButton(page)).toHaveAttribute("title", "Show cleaned pages");
+  await eyeButton(page).click();
 
   await expect(page.getByText("Checked:")).toBeVisible();
   // The page image is drawn at its printed size (96/72 CSS pixels a point) at the screen's pixel ratio.
@@ -98,9 +106,18 @@ test("the preview shows the cleaned output before download", async ({ page }) =>
     return [...(canvas.getContext("2d")?.getImageData(x * scale, y * scale, 1, 1).data ?? [])];
   }, { x: (janeRoe[0] + janeRoe[2]) / 2, y: (janeRoe[1] + janeRoe[3]) / 2 });
   expect(centre.slice(0, 3)).toEqual([0, 0, 0]);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
+  await expect(eyeButton(page)).toHaveAttribute("title", "Show original pages");
+  await expect(page.getByText("Showing the cleaned pages.")).toBeAttached();
+  await expect(eyeButton(page)).toBeFocused();
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Back to editing" }).click();
-  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeFocused();
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(eyeButton(page)).toBeFocused();
+  await expect(page.getByText("Showing the original pages.")).toBeAttached();
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe");
 });
 
@@ -231,7 +248,7 @@ test("a removed mark is kept in the file, and a mark can change to a new custom 
   await expect(marks).not.toContainText("Dear");
   await judge(oneWordPdf, output, [
     { check: "absent", values: ["Jane Roe"] },
-    { check: "present", text: "Dear" },
+    { check: "kept", values: ["Dear"] },
     { check: "present", text: "[CLIENT]" },
   ]);
 });
@@ -256,47 +273,35 @@ test("an encrypted PDF is refused with a reason", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
 });
 
-test("changing a mark after apply drops the checked output", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, oneWordPdf);
-  await markText(page, 1, dear, "Redacted");
-  await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByText("Checked:")).toBeVisible();
-
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
-
-  await expect(page.getByText("Checked:")).toHaveCount(0);
-  await expect(downloadButton(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeEnabled();
-});
-
 test("a text mark that runs past the page's text is refused as lost, and nothing is exported", async ({ page }) => {
   await tamperApply(page);
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
 
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await eyeButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("A mark on page 1 no longer matches the page. Mark it again.");
-  await expect(downloadButton(page)).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("changing a mark while apply runs drops the output that arrives after", async ({ page }) => {
+test("changing a mark while apply runs drops the output that arrives after, and the cleaned pages are made from the marks as they are", async ({ page }) => {
   await delayApplied(page, 1000);
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, dear, "Redacted");
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Previewing…");
+  await eyeButton(page).click();
+  await expect(making(page)).toHaveCount(1);
+  await expect(page.getByRole("status")).toHaveText("Page 1 of 1");
 
   await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
 
-  await expect(page.getByRole("status")).toHaveText("Page 1 of 1");
-  await expect(page.getByText("Checked:")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeEnabled();
+  await expect(page.getByText("Checked: no text is left under the mark,")).toBeVisible();
+  await expect(page.getByText("under the 2 marks")).toHaveCount(0);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  const output = await saveFile(page, () => downloadButton(page).click());
+  await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
 });
 
 test("while apply runs, no document can be added, a dropped one says why, and once it is done one can", async ({ page }) => {
@@ -304,8 +309,8 @@ test("while apply runs, no document can be added, a dropped one says why, and on
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Previewing…");
+  await eyeButton(page).click();
+  await expect(making(page)).toHaveCount(1);
 
   await expect(page.getByLabel("Add documents")).toBeDisabled();
   await dropFiles(page, page.locator("#page-1"), [twoPagePdf]);
@@ -330,16 +335,19 @@ test("an error about another request while apply runs leaves the apply running, 
   await page.locator("#page-2").scrollIntoViewIfNeeded();
   await asked();
 
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await eyeButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("Page 2 could not be drawn. Open the PDF again.");
   // Until the apply answers, no mark can be added and no second apply started, so its output
-  // cannot land as a later one's.
-  await expect(page.getByRole("status")).toHaveText("Previewing…");
-  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeDisabled();
+  // cannot land as a later one's. The eye keeps focus, and ignores a second press.
+  await expect(making(page)).toHaveCount(1);
+  await expect(eyeButton(page)).toBeDisabled();
+  await expect(eyeButton(page)).toBeFocused();
+  await eyeButton(page).click({ force: true });
   await expect(page.getByText("Checked:")).toBeVisible();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await markText(page, 1, jane, "Person");
   const output = await applyAndDownload(page);
   await judge(crossPagePdf, output, [{ check: "absent", values: ["7731", "Jane"] }]);

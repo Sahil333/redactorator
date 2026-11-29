@@ -164,7 +164,7 @@ function ItemRow({ item, highlighted, stays, lost, canMark, typeOptions, onHighl
           aria-label={`Change type of ${where}`}
           disabled={!canMark}
           onClick={() => setRetyping(true)}
-          className="min-h-6 rounded text-left text-xs text-ink-muted enabled:hover:text-ink enabled:hover:underline"
+          className="min-h-6 rounded text-left text-xs text-ink-muted enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
         >
           {markTypeLabel(mark.type)} · {placesLabel(item)}
         </button>
@@ -187,7 +187,7 @@ function ItemRow({ item, highlighted, stays, lost, canMark, typeOptions, onHighl
             disabled={!canMark}
             value={mark.linkId}
             onChange={(event) => onLink(mark, event.target.value)}
-            className="mt-1 block h-7 w-full rounded border border-field bg-white px-2 text-xs placeholder:text-ink-muted"
+            className="mt-1 block h-7 w-full rounded border border-field bg-white px-2 text-xs placeholder:text-ink-muted disabled:opacity-40"
           />
         )}
       </div>

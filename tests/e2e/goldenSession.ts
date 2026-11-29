@@ -20,6 +20,7 @@ import {
   pickType,
   saved,
   show,
+  showOriginal,
 } from "./app";
 
 export async function goldenSession(page: Page): Promise<void> {
@@ -57,7 +58,7 @@ export async function goldenSession(page: Page): Promise<void> {
 
   await show(page, "logo-b.pdf");
   await applyAndDownload(page);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
 
   await saved(page);
   await page.reload();

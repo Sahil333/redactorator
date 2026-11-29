@@ -21,6 +21,7 @@ import {
   printTypes,
   saved,
   show,
+  showOriginal,
   storedJson,
   type PointBox,
 } from "./app";
@@ -94,7 +95,7 @@ async function storedField(page: Page, name: string, field: "rejected" | "shown"
 /** Downloads the cleaned file twice, without and then with each mark's type printed in its box, and has the outside checker judge both. */
 async function judgedWithAndWithoutTypes(page: Page, input: string, checks: Parameters<typeof judge>[2]): Promise<void> {
   await judge(input, await applyAndDownload(page), checks);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   await printTypes(page);
   await judge(input, await applyAndDownload(page), checks);
 }
@@ -181,7 +182,7 @@ test("confirm marks every place of each ticked value with its identifier, after 
   expect(await storedField(page, firstProject, "rejected")).toEqual([middleKey]);
   const output = await applyAndDownload(page);
   await judge(pagesPdf, output, [{ check: "absent", values: [firstCard, lastCard] }, { check: "kept", values: [middleCard] }, { check: "structure" }]);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
 
   await runButton(page).click();
   await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");

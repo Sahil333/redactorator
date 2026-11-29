@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { downloadButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen } from "./app";
+import { downloadButton, eyeButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen } from "./app";
 import { judge } from "./oracle";
 
 test("a word is marked, applied and downloaded with the keyboard alone", async ({ page }) => {
@@ -27,9 +27,12 @@ test("a word is marked, applied and downloaded with the keyboard alone", async (
   await expect(surface).toBeFocused();
   await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe,");
 
-  await tabTo(page, page.getByRole("button", { name: "Preview", exact: true }));
+  await tabTo(page, eyeButton(page));
   await page.keyboard.press("Enter");
   await expect(page.getByText("Checked:")).toBeVisible();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(eyeButton(page)).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(downloadButton(page)).toBeFocused();
   const output = await saveFile(page, () => page.keyboard.press("Enter"));
 

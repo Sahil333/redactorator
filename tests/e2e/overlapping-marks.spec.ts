@@ -2,7 +2,7 @@
 // lies over the place its type would go; everything under every box is deleted as ever
 // (docs/designs/nested-marks-note.md).
 import { expect, type Page } from "@playwright/test";
-import { applyAndDownload, crossPagePdf, dear, drawBox, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, printTypes, type PointBox } from "./app";
+import { applyAndDownload, crossPagePdf, dear, drawBox, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, printTypes, showOriginal, type PointBox } from "./app";
 import { test } from "./coverage";
 import { judge } from "./oracle";
 
@@ -26,7 +26,7 @@ const neighboursKept = [{ check: "positions", words: ["Jane Roe"] }, { check: "s
 async function cleanedWithoutLabels(page: Page): Promise<void> {
   const output = await applyAndDownload(page);
   await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe"] }, ...neighboursKept]);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
 }
 
 test("a text mark inside a wider one of another type: both are removed, and with labels on neither box prints a type", async ({ page }) => {

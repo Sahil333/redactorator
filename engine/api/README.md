@@ -49,7 +49,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     Session would write over it; both take `model/project.ts:projectName`, so
     a name loses its spaces at either end and an empty one is refused
     (`empty-name`)
-  - `output`: `apply`, `bytes`, `discard`
+  - `output`: `apply`, `bytes`
   - `labelling`: `link`, `exportGroundTruth`
 
   It also has `flush()`, `close()` and `projectId`. `flush()` resolves to a

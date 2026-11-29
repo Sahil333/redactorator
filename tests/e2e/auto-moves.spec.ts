@@ -3,7 +3,7 @@
 // (docs/designs/auto-mode-polish.md, piece 1). Run with the real medical pack; the download of
 // one finding whose places end with different spans is judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, fixturePath, marks, openApp, openPdf, printTypes, saved } from "./app";
+import { applyAndDownload, fixturePath, marks, openApp, openPdf, printTypes, saved, showOriginal } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 import { judge } from "./oracle";
@@ -123,7 +123,7 @@ test("one finding whose places end wider, wider and shorter, and shorter is remo
     { check: "structure" },
   ] as const;
   await judge(movesPdf, await applyAndDownload(page), [{ check: "glyphs-absent", regions: removed }, ...kept]);
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await showOriginal(page);
   // Each box now prints its type, so the spans are judged by their text: "5556" is gone from place 1 only.
   await printTypes(page);
   await judge(movesPdf, await applyAndDownload(page), [{ check: "absent", values: ["No.", "active", "4000 0566 5566", memberNumber] }, ...kept]);

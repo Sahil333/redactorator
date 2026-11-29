@@ -1,9 +1,9 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, tabTo } from "./app";
+import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, type DetectionWorkerScope } from "./fakes";
+import { countWrites, fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
@@ -59,6 +59,61 @@ test("the Auto button keeps its size and place during a run, reads Stop, and not
   await stopButton(page).click();
   await expect(runButton(page)).toBeVisible();
   expect(await placesOf(page)).toEqual(idle);
+});
+
+test("every control of the top bar keeps its place on the original and the cleaned pages; Auto and the tools are dimmed there and out of the keyboard's reach", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await saved(page);
+  const original = await placesOf(page);
+  const dimmed = [runButton(page), page.getByRole("button", { name: "Select text" }), page.getByRole("button", { name: "Draw box" })];
+
+  await showCleaned(page);
+
+  expect(await placesOf(page)).toEqual(original);
+  for (const control of dimmed) {
+    await expect(control).toBeDisabled();
+    expect(await control.evaluate((element) => getComputedStyle(element).opacity)).toBe("0.4");
+  }
+  await expect(profileEntry(page)).toBeEnabled();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
+  await expect(downloadButton(page)).toHaveAttribute("title", "Download preview");
+  await expect(downloadButton(page)).toHaveText("");
+  // From the eye, Shift+Tab passes over the dimmed tools.
+  await eyeButton(page).focus();
+  for (let presses = 0; presses < 6; presses++) {
+    await page.keyboard.press("Shift+Tab");
+    for (const control of dimmed) await expect(control).not.toBeFocused();
+  }
+
+  await showOriginal(page);
+  expect(await placesOf(page)).toEqual(original);
+  for (const control of dimmed) await expect(control).toBeEnabled();
+});
+
+test("the eye and the download icon show the app's outline under keyboard focus", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  for (const control of [eyeButton(page), downloadButton(page)]) {
+    await tabTo(page, control);
+    expect(await control.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+  }
+});
+
+test("Settings shows while a project is open with no document open, and not on the Projects page", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await page.getByRole("button", { name: "Close one-word.pdf" }).click();
+  await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
+
+  const settings = await openSettings(page, "Appearance");
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+
+  await page.getByRole("banner").getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
 });
 
 test("the Auto button's green text and the chip's muted text reach 4.5:1 against their backgrounds", async ({ page }) => {
@@ -185,6 +240,8 @@ test("Escape, leaving the field, or an empty name keeps the project's name as it
   await name.click();
   await field.fill("   ");
   await page.keyboard.press("Enter");
+  await expect(name).toBeFocused();
+
 
   await name.click();
   await field.fill("Elsewhere");
@@ -192,4 +249,28 @@ test("Escape, leaving the field, or an empty name keeps the project's name as it
 
   await expect(name).toHaveText(firstProject);
   expect(await storedUnder(page, firstProject)).toBe(firstProject);
+});
+
+test("a cleared name and Enter keep the name as it was and write nothing; a typed name is written", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  const writes = await countWrites(page, "project.json");
+  const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
+  const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
+
+  await name.click();
+  await field.fill("");
+  await page.keyboard.press("Enter");
+
+  await expect(name).toBeFocused();
+  await expect(name).toHaveText(firstProject);
+  await expect(page.getByRole("banner").getByText("Saved")).toBeVisible();
+  expect(await writes()).toBe(0);
+
+  await name.click();
+  await field.fill("Kept");
+  await page.keyboard.press("Enter");
+  await expect(breadcrumb(page).getByRole("button", { name: "Rename Kept" })).toBeFocused();
+  await expect.poll(writes).toBe(1);
 });

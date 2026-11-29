@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, dear, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox } from "./app";
+import { addType, dear, downloadButton, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox } from "./app";
 
 const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
@@ -41,8 +41,9 @@ test("clicking outside the type picker, or tabbing out of it, makes no mark", as
   await expect(picker(page)).toHaveCount(0);
 
   await expect(marksPanel(page)).toContainText("Select text or draw a box");
-  // With no marks, Preview still checks the file, which then downloads as preparation left it.
-  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeEnabled();
+  // With no marks, the eye still checks the file, which then downloads as preparation left it.
+  await expect(eyeButton(page)).toBeEnabled();
+  await expect(downloadButton(page)).toBeEnabled();
 });
 
 test("a click inside the type picker keeps it open and its keys working", async ({ page }) => {

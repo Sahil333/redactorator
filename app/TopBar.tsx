@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Appearance } from "../engine/model/document";
 import { AutoControls, type Auto } from "./AutoControls";
 import { PickFiles } from "./PickFiles";
@@ -6,6 +6,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import type { Tool } from "./marks";
 import { projectName, type ReviewState } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
+import { checkedFile } from "./useCleanedView";
 
 // A text cursor and a dashed square.
 const tools: readonly { readonly id: Tool; readonly label: string; readonly icon: string; readonly dashed: boolean }[] = [
@@ -13,18 +14,15 @@ const tools: readonly { readonly id: Tool; readonly label: string; readonly icon
   { id: "box", label: "Draw box", icon: "M4 5h12v10H4z", dashed: true },
 ];
 
-/** The controls for marking the open document, shown while it is not in the preview. */
+/** The open document's controls, in the same places on its original and its cleaned pages. */
 export interface Editing {
   readonly tool: Tool;
   readonly onTool: (tool: Tool) => void;
-  /** While the document's findings review is open, hand marking is off. */
+  /** While the document's findings review is open, or its cleaned pages show, hand marking is off. */
   readonly markingOff: boolean;
-  readonly appearance: Appearance;
-  readonly onAppearance: (appearance: Appearance) => void;
-  readonly applyRef: RefObject<HTMLButtonElement | null>;
   /** A new mark waits for its type, or the engine is at work: nothing can be applied or exported. */
   readonly busy: boolean;
-  readonly onApply: () => void;
+  readonly cleaned: CleanedView;
   readonly review: ReviewState;
   /** Whether the Session takes an approval of the document now: not, for one, during its run of Auto mode. */
   readonly canApprove: boolean;
@@ -32,6 +30,17 @@ export interface Editing {
   readonly onApprove: () => void;
   /** Labelling mode only. */
   readonly onExportLabels: () => void;
+}
+
+/** The eye's switch to the cleaned pages, and Download of the cleaned file. */
+interface CleanedView {
+  readonly shown: boolean;
+  /** The cleaned file is being made and checked: the eye waits for it, and keeps focus. */
+  readonly making: boolean;
+  /** A download is being saved: Download waits for it, and keeps focus. */
+  readonly saving: boolean;
+  readonly onToggle: () => void;
+  readonly onDownload: () => void;
 }
 
 export interface History {
@@ -55,6 +64,9 @@ interface TopBarProps {
   readonly history: History | undefined;
   readonly editing: Editing | undefined;
   readonly auto: Auto;
+  readonly appearance: Appearance;
+  /** Absent while the cleaned pages show, where the appearance can't be changed. */
+  readonly onAppearance?: (appearance: Appearance) => void;
 }
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
@@ -165,7 +177,70 @@ function HistoryButtons({ history }: { readonly history: History }) {
   );
 }
 
-function EditingActions({ editing, labelling, auto }: { readonly editing: Editing; readonly labelling: boolean; readonly auto: Auto }) {
+const viewIcons = {
+  eye: "M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5Z M10 12.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z",
+  download: "M10 3.5v9 M6.25 9 10 12.75 13.75 9 M4 16.5h12",
+} as const;
+
+function IconButton({ label, icon, ...button }: { readonly label: string; readonly icon: keyof typeof viewIcons } & Omit<ComponentProps<"button">, "type" | "aria-label" | "title" | "className">) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...button}
+      className="grid size-8 place-items-center rounded-md border border-rule text-ink enabled:hover:bg-paper-sunk disabled:opacity-40 aria-disabled:cursor-progress aria-pressed:border-accent aria-pressed:bg-accent-wash aria-pressed:text-accent"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+        <path d={viewIcons[icon]} />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * Says which pages show once the eye has switched them, by a press, a refusal or a change: a
+ * screen reader hears it however focus sits.
+ */
+function ViewAnnouncement({ shown }: { readonly shown: boolean }) {
+  const [first] = useState(shown);
+  const [switched, setSwitched] = useState(false);
+  if (!switched && shown !== first) setSwitched(true);
+  return (
+    <p aria-live="polite" className="sr-only">
+      {switched && (shown ? "Showing the cleaned pages." : "Showing the original pages.")}
+    </p>
+  );
+}
+
+/** The eye, which switches between the original and the cleaned pages, and Download of the cleaned file. */
+function CleanedViewButtons({ cleaned, busy, approved }: { readonly cleaned: CleanedView; readonly busy: boolean; readonly approved: boolean }) {
+  // While the file is made the eye stays enabled, so that it keeps focus, and ignores presses.
+  const waits = busy && !cleaned.making;
+  return (
+    <>
+      <IconButton
+        label={cleaned.shown ? "Show original pages" : "Show cleaned pages"}
+        icon="eye"
+        aria-pressed={cleaned.shown}
+        aria-disabled={cleaned.making || undefined}
+        disabled={!cleaned.shown && waits}
+        onClick={cleaned.onToggle}
+      />
+      <IconButton
+        label={checkedFile(approved).download}
+        icon="download"
+        aria-disabled={cleaned.making || cleaned.saving || undefined}
+        disabled={waits}
+        onClick={cleaned.onDownload}
+      />
+      <ViewAnnouncement shown={cleaned.shown} />
+    </>
+  );
+}
+
+function EditingActions({ editing, labelling }: { readonly editing: Editing; readonly labelling: boolean }) {
+  const approved = editing.review === "approved";
   return (
     <>
       {labelling && (
@@ -178,8 +253,8 @@ function EditingActions({ editing, labelling, auto }: { readonly editing: Editin
           Export labels
         </button>
       )}
-      <SettingsPanel appearance={editing.appearance} onAppearance={editing.onAppearance} profile={auto.profile} onSetProfile={auto.onSetProfile} />
-      {editing.review === "approved" ? (
+      <CleanedViewButtons cleaned={editing.cleaned} busy={editing.busy} approved={approved} />
+      {approved ? (
         <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>
       ) : (
         <button
@@ -191,15 +266,6 @@ function EditingActions({ editing, labelling, auto }: { readonly editing: Editin
           Approve
         </button>
       )}
-      <button
-        ref={editing.applyRef}
-        type="button"
-        disabled={editing.busy}
-        onClick={editing.onApply}
-        className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85 disabled:opacity-40"
-      >
-        Preview
-      </button>
     </>
   );
 }
@@ -247,7 +313,13 @@ export function TopBar(props: TopBarProps) {
           <path d="M5 2.75h6.5l3.5 3.5v11H5z M11.5 2.75v3.5H15 M10 9v6 M7 12h6" />
         </svg>
       </PickFiles>
-      {editing && <EditingActions editing={editing} labelling={labelling} auto={props.auto} />}
+      <SettingsPanel
+        appearance={props.appearance}
+        {...(props.onAppearance && { onAppearance: props.onAppearance })}
+        profile={props.auto.profile}
+        onSetProfile={props.auto.onSetProfile}
+      />
+      {editing && <EditingActions editing={editing} labelling={labelling} />}
     </header>
   );
 }

@@ -137,7 +137,7 @@ and the facade do that.
   (`marks.ts:marks`, `operation.ts:changesRecord`).
   `closeStarted` sets `closing`; `closeFailed` clears it
   (`operation.ts:closingAfter`).
-- The output is dropped on `opening`, `applyStarted` and `outputDiscarded`
+- The output is dropped on `opening`, `applyStarted` and `updateStarted`
   (`output.ts:output`). The waiting approval ends on `approved`,
   `approvalFailed` and `approvalCancelled` (`approval.ts:approval`).
 - A page text is kept only when its `handle` is the one open

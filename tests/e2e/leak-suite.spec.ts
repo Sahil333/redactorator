@@ -11,7 +11,7 @@ import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { applyAndDownload, downloadButton, drawBox, firstProject, fixturePath, markText, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
+import { applyAndDownload, drawBox, eyeButton, firstProject, fixturePath, markText, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { judgeListed } from "./oracle";
 
@@ -61,9 +61,9 @@ for (const vector of vectors) {
         return;
       }
       await makeMark(page, vector);
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await eyeButton(page).click();
       await expect(page.getByRole("alert")).toHaveText(sentence);
-      await expect(downloadButton(page)).toHaveCount(0);
+      await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
     });
     continue;
   }

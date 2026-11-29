@@ -1,8 +1,6 @@
-import { useEffect, useRef, type ComponentProps, type RefObject } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { CheckedBanner, checkedFiles } from "./CheckedBanner";
-import { baseName, savePdf } from "./download";
 import { DropZone } from "./DropZone";
 import { firstPage, markPages, type Mark } from "../engine/model/marks";
 import type { Tool } from "./marks";
@@ -40,15 +38,11 @@ export const initialWidths: PanelWidths = { pages: thumbnailsWidth.initial, mark
 
 /** The open document's place in the project's review. */
 export interface Review {
-  /** The document's file name, which its downloads are named after. */
-  readonly file: string;
   readonly hidden: readonly HiddenValue[];
   readonly reach: ReadonlyMap<string, Reach>;
-  readonly approved: boolean;
   /** Its marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
   readonly onKeepHere: (mark: Mark) => void;
-  readonly onDownloaded: () => void;
 }
 
 const newInOrder = (marks: readonly Mark[]) =>
@@ -60,13 +54,13 @@ interface WorkspaceProps {
   readonly session: Session;
   /** The open document. */
   readonly handle: DocumentHandle;
-  /** Its cleaned file, shown in place of it while there is one. */
+  /** Its cleaned file, while the eye shows it in place of the original. */
   readonly output: DocumentHandle | undefined;
   /** Whether the PDF worker is ready, so the pages take marks. */
   readonly ready: boolean;
   /** Whether the Session takes changes to the marks: not while approval works out what spreads, or waits for its heads-up. */
   readonly canMark: boolean;
-  /** What went wrong with the PDF worker; a refused Preview's boxes are highlighted on their page. The notification area says it. */
+  /** What went wrong with the PDF worker; a refused cleaned file's boxes are highlighted on their page. The notification area says it. */
   readonly error: EngineError | undefined;
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
@@ -85,11 +79,9 @@ interface WorkspaceProps {
   readonly showPages: boolean;
   readonly widths: PanelWidths;
   readonly onWidths: (widths: PanelWidths) => void;
-  readonly downloadRef: RefObject<HTMLButtonElement | null>;
-  readonly onBack: () => void;
 }
 
-/** Where a refused Preview points, as its error's data gives it: boxes on one page. */
+/** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
 function refusedBoxes(error: EngineError | undefined): ComponentProps<typeof PageList>["refused"] {
   const page = error?.data?.page;
   const boxes = error?.data?.boxes;
@@ -104,7 +96,7 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
   return pages.find((page) => bottom(page) >= middle)?.index;
 }
 
-/** An open document: page list, pages, and marks, or the checked output in preview. */
+/** An open document: page list, pages, and marks, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
   const { session, handle, output, marks, review, widths, onWidths } = props;
   const { pages } = output ?? handle;
@@ -113,7 +105,6 @@ export function Workspace(props: WorkspaceProps) {
   const editing = output === undefined && props.ready && props.canMark;
   const shownMarks = output === undefined ? marks.marks : [];
   const zoom = useZoom(pages);
-  const checked = checkedFiles[review.approved ? "cleaned" : "preview"];
   const refused = output === undefined ? refusedBoxes(props.error) : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -144,19 +135,6 @@ export function Workspace(props: WorkspaceProps) {
           onFiles={props.onFiles}
           onScroll={(event) => props.onCurrentPage(pageInMiddle(event.currentTarget, pages))}
         >
-          {output !== undefined && (
-            <CheckedBanner
-              download={checked.download}
-              downloadRef={props.downloadRef}
-              onBack={props.onBack}
-              onDownload={async () => {
-                const bytes = session.output.bytes();
-                // The banner says the file could not be saved.
-                if (!bytes.ok) throw new Error("The output is out of date");
-                if (await savePdf(new Blob([bytes.value], { type: "application/pdf" }), `${baseName(review.file)}-${checked.ending}.pdf`)) review.onDownloaded();
-              }}
-            />
-          )}
           <PageScale value={zoom.scale}>
             <PageList
               key={source}
@@ -199,9 +177,13 @@ function useFocusAfterFindings(open: boolean) {
   }, [open]);
 }
 
-/** The marks panel at the right, or the findings panel in its place while a findings review is open, and the splitter that resizes it. */
-function SidePanel({ marks, review, findings, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
+/**
+ * The marks panel at the right, or the findings panel in its place while a findings review is open,
+ * and the splitter that resizes it. Neither changes anything while the cleaned pages show.
+ */
+function SidePanel({ output, marks, review, findings, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
   useFocusAfterFindings(findings !== undefined);
+  const cleaned = output !== undefined;
   const label = findings === undefined ? "Resize the marks panel" : "Resize the findings panel";
   return (
     <>
@@ -211,7 +193,7 @@ function SidePanel({ marks, review, findings, widths, onWidths, canMark, images,
           id={MARKS_PANEL_ID}
           width={widths.marks}
           marks={marks.marks}
-          canMark={canMark}
+          canMark={canMark && !cleaned}
           hidden={review.hidden}
           reach={review.reach}
           images={images}
@@ -224,6 +206,7 @@ function SidePanel({ marks, review, findings, widths, onWidths, canMark, images,
           lost={review.lost}
           {...(labelling && { onLink: marks.link })}
         >
+          {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">Marks can be changed on the original pages.</p>}
           <NewMarksStrip
             marks={newInOrder(marks.marks)}
             onShow={(mark) => {
@@ -233,7 +216,13 @@ function SidePanel({ marks, review, findings, widths, onWidths, canMark, images,
           />
         </MarksPanel>
       ) : (
-        <FindingsPanel id={MARKS_PANEL_ID} width={widths.marks} review={findings} typeOptions={marks.typeOptions} />
+        <FindingsPanel
+          id={MARKS_PANEL_ID}
+          width={widths.marks}
+          review={findings}
+          typeOptions={marks.typeOptions}
+          {...(cleaned && { locked: "Findings can be changed on the original pages." })}
+        />
       )}
     </>
   );
