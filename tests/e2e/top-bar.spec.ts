@@ -93,6 +93,23 @@ test("every control of the top bar keeps its place on the original and the clean
   for (const control of dimmed) await expect(control).toBeEnabled();
 });
 
+test("a run under way can still be stopped while the cleaned pages show, and no new one starts", async ({ page }) => {
+  await fakeDetection(page, neverAnswers);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(stopButton(page)).toBeVisible();
+  await showCleaned(page);
+
+  await expect(stopButton(page)).toBeEnabled();
+  await stopButton(page).click();
+
+  await expect(runButton(page)).toBeDisabled();
+  await showOriginal(page);
+  await expect(runButton(page)).toBeEnabled();
+});
+
 test("the eye and the download icon show the app's outline under keyboard focus", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);

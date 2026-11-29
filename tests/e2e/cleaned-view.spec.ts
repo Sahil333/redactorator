@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import {
   aJaneRoe,
+  approveButton,
   approve,
   dear,
   downloadButton,
@@ -233,16 +234,26 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
   await expect(again).not.toContainText("The appearance can be changed on the original pages.");
 });
 
-test("Approve stays on in the cleaned view: the pages stay cleaned, and Download's name and file become the approved ones", async ({ page }) => {
+test("Approve stays on in the cleaned view: the pages stay cleaned and locked while their file is made again, and Download's name and file become the approved ones", async ({ page }) => {
+  await delayApplied(page, 1500);
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
   await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
   await expect(downloadButton(page)).toHaveAttribute("title", "Download preview");
+  await expect(approveButton(page)).toBeEnabled();
 
   await approve(page, undefined);
 
+  await expect(making(page)).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toBeDisabled();
+  await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(page.getByText("Showing the original pages.")).toHaveCount(0);
+  await expect(making(page)).toHaveCount(0);
   await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
   await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
   await expect(notifications(page)).toContainText("This is the cleaned file.");

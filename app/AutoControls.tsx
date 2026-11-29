@@ -10,7 +10,7 @@ export interface Auto {
   readonly profile: Profile | undefined;
   readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly findings: Findings;
-  /** While the cleaned pages show, no run starts from here. */
+  /** While the cleaned pages show, no run starts from here; Stop still ends one under way. */
   readonly cleanedShown: boolean;
 }
 
@@ -81,7 +81,8 @@ function AutoButton({ findings, off }: { readonly findings: Findings; readonly o
   const ref = useRef<HTMLButtonElement>(null);
   const idle = running === undefined;
 
-  const disabled = off || (idle && here?.can.run !== true);
+  // While the cleaned pages show, no run starts; one under way can still be stopped.
+  const disabled = idle && (off || here?.can.run !== true);
 
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);
