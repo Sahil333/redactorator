@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { Result } from "../engine/api/errors";
 import type { Profile } from "../engine/model/detection";
-import { Menu, MenuItem } from "./Menu";
-import { ProfileChooser } from "./ProfileChooser";
-import { runLine } from "./RunNotices";
+import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
 
 /** What the Auto mode controls need: the project's profile, how to set it, and the runs. */
@@ -14,95 +12,94 @@ export interface Auto {
   readonly findings: Findings;
 }
 
-const done: Result<void> = { ok: true, value: undefined };
-
-/** Which chooser is open: the project's from its entry, or one run's from the Run control. */
-type Choosing = "project" | "this-run" | undefined;
-
 /**
- * Auto mode's controls in the top bar: the entry that opens the chooser for the project, and the
- * Run control. While a run is under way the control counts its pages and offers Stop.
+ * Auto mode's controls in the top bar: the Auto button, and the chip that names the patterns and
+ * opens their popover. The first run on a project with no profile opens the popover, whose Save
+ * then stores the choice and starts the run.
  */
 export function AutoControls({ profile, onSetProfile, findings }: Auto) {
-  const [choosing, setChoosing] = useState<Choosing>(undefined);
+  const popoverId = useId();
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const { asking } = findings;
+  const text = chipText(profile);
+
+  useEffect(() => {
+    if (asking) popoverRef.current?.showPopover();
+  }, [asking]);
+
   return (
-    <>
-      <button type="button" aria-haspopup="dialog" onClick={() => setChoosing("project")} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
-        What to look for
+    <div className="flex items-center gap-2">
+      <AutoButton findings={findings} />
+      <button
+        ref={chipRef}
+        type="button"
+        popoverTarget={popoverId}
+        aria-haspopup="dialog"
+        aria-label={`Patterns: ${text}`}
+        className="patterns-anchor flex items-center gap-1.5 rounded-md border border-rule bg-paper-raised py-1 pr-2 pl-2.5 text-xs text-ink-muted hover:bg-paper-sunk hover:text-ink"
+      >
+        {text}
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
+          <path d="m6 8 4 4 4-4" />
+        </svg>
       </button>
-      <RunControl findings={findings} onThisRun={() => setChoosing("this-run")} />
-      {choosing === "project" && <ProfileChooser purpose="project" profile={profile} onChoose={onSetProfile} onClose={() => setChoosing(undefined)} />}
-      {choosing === "this-run" && (
-        <ProfileChooser
-          purpose="run"
-          profile={profile}
-          onChoose={(chosen) => {
-            findings.run(chosen);
-            return done;
-          }}
-          onClose={() => setChoosing(undefined)}
-        />
-      )}
-      {findings.asking && (
-        <ProfileChooser
-          purpose="run"
-          profile={undefined}
-          onChoose={(chosen) => {
-            const set = onSetProfile(chosen);
-            if (set.ok) findings.run();
-            return set;
-          }}
-          onClose={findings.onAsked}
-        />
-      )}
-    </>
+      <PatternsPopover
+        id={popoverId}
+        popoverRef={popoverRef}
+        chipRef={chipRef}
+        profile={profile}
+        onSave={(chosen) => {
+          const set = onSetProfile(chosen);
+          if (set.ok && asking) findings.run();
+          return set;
+        }}
+        canRun={findings.here?.can.run === true}
+        onRunOnce={findings.run}
+        onClosed={() => {
+          if (asking) findings.onAsked();
+        }}
+      />
+    </div>
   );
 }
 
-interface RunControlProps {
-  readonly findings: Findings;
-  readonly onThisRun: () => void;
-}
+const icons = {
+  auto: "M8 4.5 9.6 9.4 14.5 11 9.6 12.6 8 17.5 6.4 12.6 1.5 11 6.4 9.4Z M15 1.5 15.8 3.7 18 4.5 15.8 5.3 15 7.5 14.2 5.3 12 4.5 14.2 3.7Z",
+  stop: "M6.5 5h7A1.5 1.5 0 0 1 15 6.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 13.5v-7A1.5 1.5 0 0 1 6.5 5Z",
+} as const;
 
 /**
- * Run and its menu, or, during a run, the page counter and Stop. Focus left with nowhere to go,
- * as the button pressed is replaced, moves to the one that takes its place.
+ * Auto, or during a run Stop, in one button of one size, so nothing beside it moves. A line along
+ * its bottom edge grows with the pages searched; the notification area says which page.
  */
-function RunControl({ findings, onThisRun }: RunControlProps) {
+function AutoButton({ findings }: { readonly findings: Findings }) {
   const { here, running } = findings;
-  const canRun = here?.can.run === true;
-  const runRef = useRef<HTMLButtonElement>(null);
-  const stopRef = useRef<HTMLButtonElement>(null);
-  const line = running === undefined ? (findings.refusal ?? (here && runLine(here))) : `Searching page ${running.page} of ${running.pages}`;
-
+  const ref = useRef<HTMLButtonElement>(null);
   const idle = running === undefined;
+
+  // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);
   useEffect(() => {
     if (wasIdle.current === idle) return;
     wasIdle.current = idle;
-    if (document.activeElement === document.body) (idle ? runRef : stopRef).current?.focus();
+    if (document.activeElement === document.body) ref.current?.focus();
   }, [idle]);
 
+  const searched = running === undefined ? 0 : (running.page - 1) / running.pages;
   return (
-    <div className="flex items-center gap-2">
-      {idle ? (
-        <div role="group" aria-label="Auto mode" className="flex items-center rounded-md border border-rule">
-          <button ref={runRef} type="button" disabled={!canRun} onClick={() => findings.run()} className="rounded-l-md px-3 py-1.5 enabled:hover:bg-paper-sunk disabled:opacity-40">
-            Run Auto mode
-          </button>
-          <Menu label="Run options" disabled={!canRun}>
-            <MenuItem label="For this run only" onSelect={onThisRun} />
-          </Menu>
-        </div>
-      ) : (
-        <button ref={stopRef} type="button" onClick={findings.stop} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
-          Stop
-        </button>
-      )}
-      {/* Not a status: the top bar's page status is the view's only one. */}
-      <span aria-live="polite" className="text-ink-muted">
-        {line}
-      </span>
-    </div>
+    <button
+      ref={ref}
+      type="button"
+      disabled={idle && here?.can.run !== true}
+      onClick={idle ? () => findings.run() : findings.stop}
+      className="relative flex w-[5.5rem] items-center justify-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-3 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
+        <path d={icons[idle ? "auto" : "stop"]} />
+      </svg>
+      {idle ? "Auto" : "Stop"}
+      {!idle && <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${searched * 100}%` }} />}
+    </button>
   );
 }

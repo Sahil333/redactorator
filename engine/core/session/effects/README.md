@@ -107,6 +107,10 @@ records that the [slices](../slices/README.md) reduce.
 - `profile.ts`
   - `profileOf(host)`: builds `Session["profile"]`. `set` dispatches
     `profileSet` through `change`, so the project is saved.
+  - `projectOf(host)`: builds `Session["project"]`. `rename` takes the name
+    through `projectName`, refuses an empty one with `empty-name`, and
+    dispatches `projectRenamed` through `change`. It passes the gate as
+    `profile` does.
 
 ## Invariants
 
@@ -217,7 +221,7 @@ records that the [slices](../slices/README.md) reduce.
   `applyFailed`, `planning`, `planned`, `approved`, `approvalFailed`,
   `approvalCancelled`, `addStarted`, `documentsAdded`, `addFailed`, `saved`,
   `saveFailed`, `updateStarted`, `updateFinished`, `documentPrepared`,
-  `preparationFailed`, `reanchored`, `profileSet`, and Auto mode's records,
+  `preparationFailed`, `reanchored`, `profileSet`, `projectRenamed`, and Auto mode's records,
   among them `findingsOpened`, `findingChanged`, `findingsApplying`,
   `findingsApplied`, `findingsNotApplied`, `findingsClosed`, `noticeSet`,
   `noticeDismissed` and `filing`.

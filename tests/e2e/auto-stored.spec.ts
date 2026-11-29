@@ -6,6 +6,7 @@ import {
   documentId,
   fixturePath,
   marks,
+  notifications,
   openApp,
   openPdf,
   saved,
@@ -27,15 +28,15 @@ const pageCards = ["4666 6666 6666 6669", "4777 7777 7777 7778", "4888 8888 8888
 const [, middleCard] = pageCards;
 
 const readerChanged =
-  "The found values of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
-const textChanged = "The found values of this document were dropped, because its text changed. Run Auto mode to find them again.";
+  "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
+const textChanged = "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.";
 
 type FindingsFile = "hits" | "state" | "run";
 
 /** A document's findings file in its project's reader folder. */
 const findingsFile = (folder: string, document: string, file: FindingsFile) => `${folder}/.redactorator/pdf-3/findings/${document}.${file}.json`;
 
-const droppedNotice = (page: Page): Locator => page.getByRole("region", { name: "Found values dropped" });
+const droppedNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: "of this document were dropped" });
 
 const marksPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Marks" });
 
@@ -124,7 +125,7 @@ test("after a confirm and a reload, a later run offers none of the marked or rej
   await page.reload();
   await expect(marks(page)).toHaveCount(2);
   await runButton(page).click();
-  await expect(page.getByRole("banner")).toContainText("Auto mode found nothing new in this document.");
+  await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 
@@ -153,7 +154,7 @@ test("a reader change drops each findings review with a notice: its Run starts a
 
   await show(page, "auto-card.pdf");
   await expect(droppedNotice(page)).toContainText(readerChanged);
-  await droppedNotice(page).getByRole("button", { name: "Run Auto mode" }).click();
+  await droppedNotice(page).getByRole("button", { name: "Run", exact: true }).click();
   await expect(findingRows(page)).toHaveCount(1);
   await expect(droppedNotice(page)).toHaveCount(0);
   await saved(page);
@@ -223,7 +224,7 @@ test("a stored hit whose text no longer reads at its place drops the findings re
   expect(await storedText(page, hitsFile)).toBeUndefined();
   expect(await storedJson(page, findingsFile("auto-card", document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
 
-  await droppedNotice(page).getByRole("button", { name: "Run Auto mode" }).click();
+  await droppedNotice(page).getByRole("button", { name: "Run", exact: true }).click();
   await expect(findingRows(page)).toHaveCount(1);
 });
 

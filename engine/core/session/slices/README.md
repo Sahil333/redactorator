@@ -130,9 +130,10 @@ and the facade do that.
   (for example `planned` to `"confirming"`, `applyStarted` to `"applying"`,
   `findingsApplying` to `"marking"`, `findingsApplied` and
   `findingsNotApplied` back to `"idle"`).
-- `profileSet` sets the project's profile. It is not an edit: it is not
-  undone, raises no edit counter and leaves every review state alone. It and
-  `findingsApplied` change the project record, so they are saved
+- `profileSet` sets the project's profile, and `projectRenamed` its name.
+  Neither is an edit: neither is undone, raises an edit counter or changes a
+  review state. They and `findingsApplied` change the project record, so they
+  are saved
   (`marks.ts:marks`, `operation.ts:changesRecord`).
   `closeStarted` sets `closing`; `closeFailed` clears it
   (`operation.ts:closingAfter`).

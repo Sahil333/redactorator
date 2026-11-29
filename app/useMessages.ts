@@ -1,0 +1,75 @@
+import type { EngineError } from "../engine/api/errors";
+import type { DocumentHandle } from "../engine/api/state";
+import type { DocumentId } from "../engine/model/project";
+import { checkedText } from "./CheckedBanner";
+import { errorText } from "./errors";
+import { newMarksText } from "./NewMarks";
+import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
+import { runLine } from "./RunNotices";
+import type { DroppedNotice, Findings } from "./useFindings";
+
+const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
+  "reader-changed":
+    "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.",
+  "text-changed": "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.",
+};
+
+/** What the workbench has to say, each from where it is kept. */
+interface Sources {
+  readonly findings: Findings;
+  /** The PDF worker's error while a document's pages show, such as a refused Preview; dismissing it puts away the refusal's highlight too. */
+  readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
+  /** The checked output, while it shows. */
+  readonly checked: { readonly output: DocumentHandle; readonly markCount: number; readonly approved: boolean } | undefined;
+  readonly saveFailed: boolean;
+  /** Why something outside the project failed, such as saving the settings. */
+  readonly problem: string | undefined;
+  /** Why the last rename from the top bar was refused; a new object for each refusal. */
+  readonly renameRefusal: { readonly text: string } | undefined;
+  /** The open document's new marks, and the documents whose approval brought them. */
+  readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
+}
+
+/** The run in progress, or the open document's last refusal of a run, confirm or close, or its line about the last run. */
+function runMessage({ running, refusal, here }: Findings): Message | undefined {
+  if (running !== undefined) return { id: "running", tone: "progress", text: `Searching page ${running.page} of ${running.pages}`, ofDocument: false };
+  if (refusal !== undefined) return { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true };
+  const line = here && runLine(here);
+  return line && here?.notice && { id: occurrenceOf(here.notice), ...line, ofDocument: true };
+}
+
+/** The notice that the open document's findings were dropped, with Run, whose Dismiss removes the stored notice. */
+function droppedMessage({ dropped, here }: Findings): Message | undefined {
+  if (dropped === undefined || here?.notice === undefined) return undefined;
+  return {
+    id: occurrenceOf(here.notice),
+    tone: "info",
+    text: droppedSentences[dropped.reason],
+    ofDocument: true,
+    actions: [{ label: "Run", disabled: !dropped.canRun, onClick: dropped.onRun }],
+    onDismiss: dropped.onDismiss,
+  };
+}
+
+function errorMessage(error: Sources["error"]): Message | undefined {
+  const text = errorText(error?.error);
+  return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, ofDocument: false, onDismiss: error.onDismiss } : undefined;
+}
+
+/** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
+export function useMessages({ findings, error, checked, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
+  const saveFailures = useOccurrence(saveFailed);
+  const problems = useOccurrence(problem);
+  const saveText = errorText({ code: "save-failed" });
+  const messages: (Message | undefined)[] = [
+    runMessage(findings),
+    droppedMessage(findings),
+    errorMessage(error),
+    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.markCount, checked.approved), ofDocument: false },
+    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
+    problem === undefined || problem === "" ? undefined : { id: `problem-${problems}`, tone: "failure", text: problem, ofDocument: false },
+    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
+    newMarks && { id: `new-marks-${newMarks.document}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
+  ];
+  return messages.filter((message) => message !== undefined);
+}

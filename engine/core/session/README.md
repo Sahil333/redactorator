@@ -23,7 +23,8 @@ parts into the published `SessionState`.
   - `SessionChange`: the union of every change to the Session's state
     (mark commands, `undo`/`redo`/`restored`, approval, adding, `downloaded`,
     opening, applying, `outputDiscarded`, saving and closing records, and Auto
-    mode's: a run, a findings review, notices and `profileSet`).
+    mode's: a run, a findings review, notices and `profileSet`), and
+    `projectRenamed`.
     `downloaded` is sent by `documents.markDownloaded` and `outputDiscarded`
     by `output.discard` (`facade.ts:openSession`).
   - `Edits`: a document's `marks` and kept-visible `shown` list.
@@ -61,8 +62,8 @@ parts into the published `SessionState`.
   always lands on the record it was made from (`gate.ts:waitsForApproval`,
   `gate.ts:approving`). Opening another document is allowed behind the
   heads-up but not while planning.
-- `history`, `open`, `apply`, `approve`, `findings.confirm` and `profile.set`
-  are refused while an apply runs, documents are added or findings are
+- `history`, `open`, `apply`, `approve`, `findings.confirm`, `profile.set`
+  and `project.rename` are refused while an apply runs, documents are added or findings are
   confirmed (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
   (`gate.ts:addRefused`). `findings.close` is refused only while findings are
   confirmed (`gate.ts:running`).

@@ -25,6 +25,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "reanchored",
   "findingsApplied",
   "profileSet",
+  "projectRenamed",
 ]);
 
 /** What the Session does after each record that starts or ends an operation. */

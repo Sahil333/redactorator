@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, showPageList, twoPagePdf } from "./app";
+import { crossPagePdf, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, openSettings, showPageList, twoPagePdf } from "./app";
 
 const thumbnail = (page: Page, pageNumber: number) =>
   page.getByRole("link", { name: `Page ${pageNumber}` }).locator("canvas");
@@ -103,8 +103,7 @@ test("nothing spills out sideways with both panels at their narrowest", async ({
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("separator", { name: "Resize the page list" }).press("Home");
   await page.getByRole("separator", { name: "Resize the marks panel" }).press("Home");
-  await page.getByRole("button", { name: "Appearance" }).click();
-  const settings = page.getByRole("dialog", { name: "Appearance" });
+  const settings = await openSettings(page, "Patterns");
   await expect(settings).toBeVisible();
 
   const spills = await page.evaluate(() => {
@@ -114,7 +113,7 @@ test("nothing spills out sideways with both panels at their narrowest", async ({
     return {
       page: root.scrollWidth - root.clientWidth,
       panel: [...document.querySelectorAll("aside *")].filter((each) => right(each) > (panel?.right ?? 0) + 0.5).length,
-      window: [...document.querySelectorAll("header *, [popover] *")].filter((each) => right(each) > window.innerWidth).length,
+      window: [...document.querySelectorAll("header *, dialog *")].filter((each) => right(each) > window.innerWidth).length,
     };
   });
   expect(spills).toEqual({ page: 0, panel: 0, window: 0 });

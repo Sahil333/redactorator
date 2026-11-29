@@ -124,6 +124,11 @@ export interface Session {
   };
   /** What Auto mode looks for in the project. Not undone; no document goes back to review. */
   readonly profile: { set(profile: Profile): Result<void> };
+  /**
+   * Renames the open project, saved with its next save. The Library's `rename` refuses an open
+   * project, whose Session would write over it. Not undone; no document goes back to review.
+   */
+  readonly project: { rename(name: string): Result<void> };
   readonly labelling: {
     /** Not undoable. */
     link(document: DocumentId, markId: number, linkId: string): Result<void>;

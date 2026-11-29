@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, dear, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saved, selectText, storedJson, storedText, twoPagePdf } from "./app";
+import { addDocuments, dear, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, openSettings, pickType, saved, selectText, storedJson, storedText, twoPagePdf } from "./app";
 import { countWrites, failWrites, holdWrites, stopWorkerAfter } from "./fakes";
 
 /** The project made from one-word.pdf, as stored. */
@@ -69,7 +69,7 @@ test("a mark being typed when the PDF engine stops is still added and saved", as
 test("settings changed while one is being saved are stored in the order they were made", async ({ page }) => {
   await openOneWord(page);
   const release = await holdWrites(page, "settings.json");
-  await page.getByRole("button", { name: "Appearance" }).click();
+  await openSettings(page, "Appearance");
 
   await page.getByText("White", { exact: true }).click();
   await page.getByLabel("Custom colour").fill("#336699");

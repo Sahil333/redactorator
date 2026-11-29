@@ -16,6 +16,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  openSettings,
   pickType,
   saved,
   show,
@@ -51,8 +52,7 @@ export async function goldenSession(page: Page): Promise<void> {
 
   await show(page, "one-word (2).pdf");
   await markText(page, 1, dear, "Client");
-  await page.getByRole("button", { name: "Appearance" }).click();
-  await page.getByText("White", { exact: true }).click();
+  await (await openSettings(page, "Appearance")).getByText("White", { exact: true }).click();
   await page.keyboard.press("Escape");
 
   await show(page, "logo-b.pdf");

@@ -127,4 +127,6 @@ export type SessionChange =
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly notice: NonNullable<DocumentDetection["notice"]> }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId }
   /** The project's profile. Not an edit: not undone, and no document goes back to review. */
-  | { readonly type: "profileSet"; readonly profile: Profile };
+  | { readonly type: "profileSet"; readonly profile: Profile }
+  /** The project's name. Not an edit, as `profileSet`. */
+  | { readonly type: "projectRenamed"; readonly name: string };

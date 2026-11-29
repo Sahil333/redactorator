@@ -92,7 +92,7 @@ test("a run for this run only with India finds the IFSC, and the project's profi
   const chooser = await chooseForThisRun(page);
   await chooser.getByRole("checkbox", { name: "United States" }).uncheck();
   await chooser.getByRole("checkbox", { name: "India" }).check();
-  await chooser.getByRole("button", { name: "Run Auto mode" }).click();
+  await chooser.getByRole("button", { name: "Run once with these" }).click();
   await runEnded(page);
 
   expect(await rows(page)).toContainEqual({ text: ifsc, identifier: "in-ifsc", places: 2 });

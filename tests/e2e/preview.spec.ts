@@ -2,7 +2,7 @@
 // document with no marks downloading as its working copy (docs/designs/pdf-leak-suite.md, part 6).
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
-import { applyAndDownload, downloadButton, drawBox, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, saved, show, workingCopy, type PointBox } from "./app";
+import { applyAndDownload, downloadButton, drawBox, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, saved, saveFile, show, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { refuseApply } from "./fakes";
 import { judge } from "./oracle";
@@ -18,8 +18,9 @@ test("a document with no marks downloads as its working copy, with what preparat
   await openPdf(page, hiddenContent);
   await saved(page);
 
-  const output = await applyAndDownload(page);
-  await expect(page.locator("#checked-message")).toHaveText(/^Checked: nothing is marked, and the file's metadata is gone\./);
+  await preview(page).click();
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^Checked: nothing is marked, and the file's metadata is gone\./);
+  const output = await saveFile(page, () => downloadButton(page).click());
   const working = await workingCopy(page, "hidden-content", "hidden-content.pdf");
   expect(await readFile(output)).toEqual(await readFile(working));
   await judge(hiddenContent, output, [{ check: "absent", values: ["4400 9401", "4400 9402", "4400 9403", "4400 9404"] }, { check: "structure" }, { check: "rendered" }]);
