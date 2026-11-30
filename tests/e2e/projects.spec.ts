@@ -434,7 +434,7 @@ test("a change to a project that goes through clears the reason an earlier actio
   await goHome(page);
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(page.getByRole("alert")).toContainText("That folder holds no Redactorator project.");
+  await expect(page.getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
 
   await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Renamed");
@@ -476,7 +476,7 @@ test("a project whose file is damaged or from a newer version is listed with the
   const broken = page.getByRole("listitem").filter({ hasText: "Folder “Broken”" });
   await expect(broken).toContainText("A project that can't be read");
   await expect(broken).toContainText("Its project file is damaged, so it can't be opened.");
-  await expect(page.getByRole("listitem").filter({ hasText: "Future" })).toContainText("saved by a newer version of Redactorator");
+  await expect(page.getByRole("listitem").filter({ hasText: "Future" })).toContainText("saved by a newer version of LocalGuard AI");
   const kept = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const records = await (await root.getDirectoryHandle("Broken")).getDirectoryHandle(".redactorator");
@@ -703,7 +703,7 @@ test("settings saved by a newer version are left alone, and the app says why its
     await writable.close();
   }, newer);
   await page.reload();
-  await expect(page.getByRole("alert")).toHaveText(/saved by a newer version of Redactorator/);
+  await expect(page.getByRole("alert")).toHaveText(/saved by a newer version of LocalGuard AI/);
 
   await openPdf(page, oneWordPdf);
   await printTypes(page);

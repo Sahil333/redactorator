@@ -21,6 +21,9 @@
   /* A run that stopped before its last page: a warning, neither a failure nor a pass. */
   --color-warn: #7a5a0a;
   --color-warn-wash: #f6ebc4;
+  /* The logo's navy and green, the green darkened from the artwork's to reach 4.5:1 on paper. */
+  --color-brand-ink: #131b2e;
+  --color-brand: #0b7a55;
 
   /* Atkinson Hyperlegible Next, bundled with the app: look-alike letters and digits
      (I l 1, O 0) stay easy to tell apart when checking names and numbers. */

@@ -6,6 +6,7 @@ import { Menu, MenuItem } from "./Menu";
 import { NotAdded } from "./NotAdded";
 import { PickFiles } from "./PickFiles";
 import { Spinner } from "./Spinner";
+import { Logo } from "./Logo";
 import type { Waiting } from "./useProjectsFolder";
 
 /** A project on the list that can be read. */
@@ -63,7 +64,7 @@ const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "
 
 const problemText: Record<Unreadable["unreadable"], string> = {
   damaged: "Its project file is damaged, so it can't be opened. Start a new project with its documents.",
-  newer: "It was saved by a newer version of Redactorator. Reload the page to open it.",
+  newer: "It was saved by a newer version of LocalGuard AI. Reload the page to open it.",
 };
 
 const button = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
@@ -455,7 +456,7 @@ export function Home(props: HomeProps) {
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
-        <h1 className="font-display font-semibold text-xl tracking-tight">Redactorator</h1>
+        <Logo />
         <p role="status" className="text-ink-muted">
           {status}
         </p>
