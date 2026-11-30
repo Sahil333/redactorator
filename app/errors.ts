@@ -22,7 +22,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
     `“${data("name")}” has changed or gone since this list was shown, perhaps in another tab. The list is up to date now; try again.`,
   "settings-damaged": () => "Your settings could not be read, so the defaults are in use. Changing a setting saves new ones.",
   "settings-newer": () =>
-    "Your settings were saved by a newer version of Redactorator, so the defaults are in use and changes are not saved. Reload the page to get the newer version.",
+    "Your settings were saved by a newer version of LocalGuard AI, so the defaults are in use and changes are not saved. Reload the page to get the newer version.",
   "left-behind": (data) =>
     `“${data("name")}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
   "not-moved": (data) => `Some projects could not be moved into “${data("name")}”, so they stay inside Chrome for now. Reload the page to try again.`,
@@ -34,9 +34,9 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "change-failed": () => "That change could not be saved. Check that the disk has space, then try again.",
   "import-projects": () =>
     "That folder holds projects rather than being one. To keep your projects there, choose it as your projects folder instead. To import one project, pick that project's own folder.",
-  "import-missing": () => "That folder holds no Redactorator project. Choose the folder that holds a project's documents and its .redactorator folder.",
+  "import-missing": () => "That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .redactorator folder.",
   "import-damaged": () => "That project's file is damaged, so it can't be imported.",
-  "import-newer": () => "That project was saved by a newer version of Redactorator. Reload the page to get it, then import the project again.",
+  "import-newer": () => "That project was saved by a newer version of LocalGuard AI. Reload the page to get it, then import the project again.",
   "import-failed": () => "That project could not be copied in. Check that the disk has space, then import it again.",
   "not-pdf": () => "This is not a PDF.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
@@ -55,7 +55,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "busy-approving": () => "A document is being approved. Try again once the approval is done.",
   "busy-applying": () => "A preview is being made. Try again once it is shown.",
   "busy-marking": () => "Findings are being marked. Try again once they are marked.",
-  "busy-updating": () => "Documents are being updated for this version of Redactorator. Try again once they are updated.",
+  "busy-updating": () => "Documents are being updated for this version of LocalGuard AI. Try again once they are updated.",
   "detector-not-started": () => "Auto mode could not start. Try again.",
   "recognizer-failed": () => "Auto mode could not load its rules. Try again.",
   "detector-failed": () => "Auto mode stopped because of an error.",

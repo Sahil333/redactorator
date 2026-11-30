@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Appearance } from "../engine/model/document";
 import { AutoControls, type Auto } from "./AutoControls";
 import { PickFiles } from "./PickFiles";
+import { Logo } from "./Logo";
 import { SettingsPanel } from "./SettingsPanel";
 import type { Tool } from "./marks";
 import { projectName, type ReviewState } from "../engine/model/project";
@@ -275,7 +276,7 @@ export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing } = props;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
-      <h1 className="font-display font-semibold text-xl tracking-tight">Redactorator</h1>
+      <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
       )}
