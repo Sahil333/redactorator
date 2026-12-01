@@ -119,9 +119,9 @@ and the facade do that.
   `"updating"`; `updateStarted` also drops the output, whose working copy may
   be made again (`operation.ts`, `output.ts`).
 - An `edit` sets the document's `review` to `"in-review"`; a mark on a value
-  drops that value from the document's kept-visible `shown` list (`marks.ts:withEdits`). A `restored`
-  change, so an undo or redo, is applied as an `edit` and does the same
-  (`marks.ts:restored`).
+  drops that value from the document's kept-visible `shown` list
+  (`marks.ts:withEdits`). A `restored` change, so an undo or redo, is applied
+  as an `edit` and does the same (`marks.ts:restored`).
 - `markRetyped` and `markRemoved` act on every mark of the same item, matched
   by `itemKey`; `keptHere` removes every mark whose `itemKey` is the key and
   adds the key to `shown` (`marks.ts:edited`).
