@@ -47,7 +47,7 @@ export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
-/** A document's entry in the explorer, with its review and download state. */
+/** A document's entry in the explorer, with its review state. */
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
 
 /** The open document's marks, in the marks panel. */
