@@ -32,7 +32,7 @@ function withEdits(project: Project, id: DocumentId, { edits: { marks, shown }, 
     if (document.id !== id) return document;
     const changed = { ...document, marks, shown: keep, rejected: [...document.rejected, ...rejected.filter((key) => !document.rejected.includes(key))] };
     if (kind === "note") return changed;
-    return { ...changed, review: "in-review", download: document.download === "none" ? "none" : "changed" };
+    return { ...changed, review: "in-review" };
   });
   return { ...project, documents };
 }
@@ -94,7 +94,7 @@ function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly 
 }
 
 /**
- * A document's marks placed again, which is not an edit: its edit count and download state stay.
+ * A document's marks placed again, which is not an edit: its edit count stays.
  * An approved document whose marks or working copy changed goes back to review.
  */
 function reanchored(project: Project, { document: id, marks, workingChanged }: Extract<SessionChange, { readonly type: "reanchored" }>): Project {
@@ -134,10 +134,6 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       return { ...part, project: { ...part.project, profile: change.profile } };
     case "projectRenamed":
       return { ...part, project: { ...part.project, name: change.name } };
-    case "downloaded": {
-      const documents = part.project.documents.map((document): ProjectDocument => (document.id === change.document ? { ...document, download: "downloaded" } : document));
-      return { ...part, project: { ...part.project, documents } };
-    }
     default:
       return part;
   }

@@ -1,4 +1,4 @@
-import type { DocumentId, DownloadState, ProjectDocument, ReviewState } from "../engine/model/project";
+import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
 
 const reviewLabel: Record<ReviewState, string> = { "not-started": "Not started", "in-review": "In review", approved: "Approved" };
@@ -8,8 +8,6 @@ const reviewChip: Record<ReviewState, string> = {
   "in-review": "border-accent/40 bg-accent-wash text-accent",
   approved: "border-pass/40 bg-pass-wash text-pass",
 };
-
-const downloadLabel: Record<DownloadState, string> = { none: "Not downloaded", downloaded: "Downloaded", changed: "Changed since download" };
 
 interface ExplorerProps {
   readonly documents: readonly ProjectDocument[];
@@ -43,12 +41,7 @@ export function Explorer({ documents, adding, active, canOpen, onOpen }: Explore
                 {document.pages === 1 ? "1 page" : `${document.pages} pages`}
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
               </span>
-              <span className="flex flex-wrap gap-1 text-[11px] leading-4">
-                <span className={`rounded border px-1 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
-                <span className={`rounded border px-1 ${document.download === "changed" ? "border-mark/40 text-mark" : "border-rule text-ink-muted"}`}>
-                  {downloadLabel[document.download]}
-                </span>
-              </span>
+              <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
             </button>
           </li>
         ))}

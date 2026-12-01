@@ -382,20 +382,18 @@ test("a type change spreads on approval", async ({ page }) => {
   await expect(marks(page)).toHaveText([/Redacted · 2 places/]);
 });
 
-test("the review steps through new marks; a spread marks a download as changed; approval names the file and ends undo", async ({ page }) => {
+test("the review steps through new marks; approval names the file and ends undo", async ({ page }) => {
   await openLetters(page);
   await show(page, "letter-b.pdf");
   await markText(page, 1, bStatement, "Redacted");
   await applyAndDownload(page);
   await showOriginal(page);
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");
 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
   await approve(page, /hides 2 places in letter-b\.pdf/);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Changed since download");
 
   await show(page, "letter-b.pdf");
   await expect(newMarks(page)).toHaveText(/^2 new marks from letter-a\.pdf\. Check each one, then approve this document\./);
@@ -426,7 +424,6 @@ test("the review steps through new marks; a spread marks a download as changed; 
   await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
   const output = await saveFile(page, () => downloadButton(page).click());
   expect(output).toMatch(/letter-b-redacted\.pdf$/);
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Downloaded");
 });
 
 test("a PDF that draws a line break as a glyph is added, and its text is marked, spread and removed", async ({ page }) => {
@@ -469,7 +466,7 @@ test("a form field's value, made part of the page, is marked, spread and removed
   await judge(oneWordPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "positions", words: ["Jane Roe"] }]);
 });
 
-test("a document counts as downloaded only once its file is saved: a cancelled or failed save changes nothing", async ({ page }) => {
+test("a cancelled save says nothing, a failed one says so, and a double click saves once", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -479,23 +476,15 @@ test("a document counts as downloaded only once its file is saved: a cancelled o
   await downloadButton(page).click();
   await expect(downloadButton(page)).toBeFocused();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
 
   await standInForSaveDialog(page, "fail");
   await downloadButton(page).click();
   await expect(page.getByRole("alert")).toHaveText(/could not be saved.*Try again/);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
 
-  // The project keeps the state: after a reload it is still not downloaded.
-  await saved(page);
-  await page.reload();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
-  await showCleaned(page);
   // A double click saves once: a second dialog while the first opens would be refused.
   await saveFile(page, () => downloadButton(page).dblclick());
   expect(await page.evaluate(() => Reflect.get(window, "refusedDialogs") ?? 0)).toBe(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
 });
 
 test("a project saved before review states opens with its marks, in review, and can be approved", async ({ page }) => {

@@ -255,15 +255,14 @@ export function approve(
     const document = isApproving ? approving : each;
     const texts = readings.get(document.id)?.texts ?? [];
     const spread = spreadInto(document, texts, places.filter((place) => place.document === document.id), hidden, stopped, !isApproving);
-    const download = changed(spread.change) && document.download === "downloaded" ? "changed" : document.download;
     if (isApproving) {
       here = spread.change;
       const marks = spread.document.marks.map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
-      return { ...spread.document, marks, review: "approved", download, removedSeen: removed };
+      return { ...spread.document, marks, review: "approved", removedSeen: removed };
     }
     if (!changed(spread.change)) return each;
     changes.push(spread.change);
-    return { ...spread.document, review: "in-review", download };
+    return { ...spread.document, review: "in-review" };
   });
   const seen = new Set(found.removedSeen);
   const unseen = removed.filter((kind) => !seen.has(kind));

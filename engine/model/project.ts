@@ -22,8 +22,8 @@ export type ReviewState = (typeof reviewStates)[number];
 
 export const downloadStates = ["none", "downloaded", "changed"] as const;
 /**
- * Whether a cleaned file has been downloaded from this project, and whether its marks have
- * changed since. A browser can't tell where the download went, or whether it is still there.
+ * Whether a cleaned file was downloaded, and whether the marks changed since, as earlier builds
+ * recorded it. Nothing sets it any more: a project keeps the value it was read with.
  */
 export type DownloadState = (typeof downloadStates)[number];
 

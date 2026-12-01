@@ -142,7 +142,6 @@ describe("approval", () => {
     expect(session.marks.remove(document.id, jane.id)).toEqual(busy);
     expect(session.labelling.link(document.id, jane.id, "L1")).toEqual(busy);
     expect(session.history.undo(document.id)).toEqual(busy);
-    expect(session.documents.markDownloaded(document.id)).toEqual(busy);
     expect(await session.approval.confirm(2)).toEqual({ ok: false, error: { code: "no-plan" } });
     expect(session.approval.cancel(1)).toEqual({ ok: true, value: undefined });
     expect(parts().operation.operation).toBe("idle");

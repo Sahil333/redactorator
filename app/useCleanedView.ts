@@ -85,7 +85,7 @@ function useMaking(session: Session, failure: ReturnType<typeof useEngineError>,
 }
 
 /** Saves the checked file where the user picks, one save at a time, and says why when nothing was saved. */
-function useSaving(session: Session, document: ProjectDocument | undefined, madeBytes: () => Promise<Result<Uint8Array<ArrayBuffer>>>) {
+function useSaving(document: ProjectDocument | undefined, madeBytes: () => Promise<Result<Uint8Array<ArrayBuffer>>>) {
   // The ref stops a second click before React renders again; the state shows that a save runs.
   const running = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -100,7 +100,7 @@ function useSaving(session: Session, document: ProjectDocument | undefined, made
     const name = `${baseName(document.file)}-${checkedFile(document.review === "approved").ending}.pdf`;
     try {
       const bytes = await madeBytes();
-      if (bytes.ok && (await savePdf(new Blob([bytes.value], { type: "application/pdf" }), name))) session.documents.markDownloaded(document.id);
+      if (bytes.ok) await savePdf(new Blob([bytes.value], { type: "application/pdf" }), name);
     } catch (error) {
       setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? { ...dialogNotAllowed } : { ...notSaved });
     } finally {
@@ -127,7 +127,7 @@ export function useCleanedView(
   const id = document?.id;
   const eye = useEyeView(id, output);
   const { making, make, madeBytes } = useMaking(session, failure, () => eye.setView(undefined));
-  const { saving, saveProblem, download } = useSaving(session, document, madeBytes);
+  const { saving, saveProblem, download } = useSaving(document, madeBytes);
 
   // An approval while the cleaned pages show leaves their file out of date: it is made again.
   const outOfDate = eye.on && eye.current === undefined && !making && can.apply;

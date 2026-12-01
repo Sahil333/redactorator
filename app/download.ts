@@ -23,18 +23,14 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/**
- * Saves a PDF where the user picks in Chrome's save dialog, and says whether it was saved:
- * false when they cancel. Unlike a download, this knows the file landed. Nothing is uploaded.
- */
-export async function savePdf(pdf: Blob, name: string): Promise<boolean> {
+/** Saves a PDF where the user picks in Chrome's save dialog; a cancelled dialog saves nothing. Nothing is uploaded. */
+export async function savePdf(pdf: Blob, name: string): Promise<void> {
   let file: FileSystemFileHandle;
   try {
     file = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return false;
+    if (error instanceof DOMException && error.name === "AbortError") return;
     throw error;
   }
   await writeWhole(file, pdf);
-  return true;
 }
