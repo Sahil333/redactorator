@@ -9,6 +9,7 @@ browser or folder across app versions:
 - each document's text;
 - each document's images;
 - each document's findings review and the record of its last run;
+- a project's table of stand-ins, `stand-ins.json`;
 - the app's `settings.json`.
 
 Each file carries a `format` name and a `version`, and is checked as a whole
@@ -46,6 +47,11 @@ write project folders.
     version 1, a `RunRecord`. It holds no value from the document.
   - Each parser returns undefined for a file it can't use, damaged or newer:
     such a file is left alone.
+- `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
+  section 3)
+  - `parseStandIns(text)` and `standInsJson(table)`: format
+    `redactorator-stand-ins`, version 1, `{ given, links }` (`StandInTable`
+    in `engine/model/standIns.ts`). It holds the marked values' text.
 
 ## Invariants
 
@@ -81,6 +87,16 @@ write project folders.
   (`parseTexts`, `parseStoredPage`, `parseImages`).
 - Text boxes are stored rounded to a hundredth of a point (`textsJson`,
   `hundredths`).
+- `parseStandIns` refuses a file as `"damaged"` when a stand-in, or a key and
+  type, is listed twice in `given`; a stand-in is not of the form `CODE_n`;
+  two records of one type have different codes; a key and type is listed
+  twice in `links`; a link's stand-in has no record or is of another type; a
+  link's key and type has no record; or a link points at a stand-in whose own
+  value is linked, so links never chain (`standIns.ts:givenRefused`,
+  `standIns.ts:linksRefused`).
+- `standInsJson` writes each record's and link's fields in a fixed order, with
+  no indentation, as `projectJson` does, so the same table is always the same
+  bytes (`standIns.ts:standInsJson`).
 - Settings need a valid `appearance` (`parseAppearance`), and custom mark
   types must be non-blank strings. Otherwise the file is `"damaged"`
   (`parseSettings`).

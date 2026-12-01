@@ -8,6 +8,7 @@ declare global {
   };
 
   class TextDecoder {
+    constructor(label?: "utf-8", options?: { readonly fatal?: boolean });
     decode(input?: Uint8Array): string;
   }
 }

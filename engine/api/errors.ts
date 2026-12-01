@@ -40,6 +40,9 @@ export type ErrorCode =
   | "original-missing"
   // The project's latest changes could not be saved: `close`'s result while the Session stays open.
   | "save-failed"
+  // The project's table of stand-ins can't be used: a notice that names its file, raised once the
+  // project opens; and the refusal of what would give, link or restore a stand-in.
+  | "stand-ins-unreadable"
   // The documents' readings could not be had or searched, so nothing was approved.
   | "approval-failed"
   // A fault while found values were made into marks: nothing was marked.

@@ -14,7 +14,8 @@ parts into the published `SessionState`.
 
 - `facade.ts`
   - `openSession(host, opening, hold, onClosed): OpenSession`: the Session over
-    `opening.project`, holding the `LockHold` until it closes.
+    `opening.project`, holding the `LockHold` until it closes, and holding
+    `opening.standIns`, the project's table of stand-ins or `"unreadable"`.
   - `OpenSession`: `session`, `store`, `folder`, `parts`.
   - `SessionHost`: what the engine root gives a Session: `state()`,
     `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `detection`
@@ -23,8 +24,10 @@ parts into the published `SessionState`.
   - `SessionChange`: the union of every change to the Session's state
     (mark commands, `undo`/`redo`/`restored`, approval, adding, `downloaded`,
     opening, applying, saving and closing records, and Auto
-    mode's: a run, a findings review, notices and `profileSet`), and
-    `projectRenamed`.
+    mode's: a run, a findings review, notices and `profileSet`),
+    `projectRenamed`, and `standInsGiven`: the table with its new records and
+    the stretches found in each document they were given to, which no command
+    dispatches yet.
     `downloaded` is sent by `documents.markDownloaded` (`facade.ts:openSession`).
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
@@ -135,7 +138,8 @@ parts into the published `SessionState`.
 
 - Project storage through `Store`: the project record is saved on every
   record change, and originals, texts and images are read and written by the
-  effects (see [effects](./effects/README.md)).
+  effects (see [effects](./effects/README.md)). The saver writes the findings
+  files, and will write the table of stand-ins, with `file()`.
 - PDF worker calls through `SessionHost.client` (`PdfClient`), made by the
   effects. `SessionHost.detection` makes none yet: until the detection worker
   exists, `createEngine` gives the Session the stand-in `notStarted`.

@@ -23,9 +23,10 @@ calls these effects after its gate allows a command.
   - `readFailed`: the `projects-read-failed` error.
 - `open.ts`
   - `openProject(host, listed, store): Promise<Result<Session>>`: locks a
-    listed project, reads it again, opens a Session that holds the lock and
-    dispatches `opened`. The close callback it gives the Session dispatches
-    `closed` and refreshes the list.
+    listed project, reads it again with its table of stand-ins, opens a
+    Session that holds the lock and the table, and dispatches `opened`. The
+    close callback it gives the Session dispatches `closed` and refreshes the
+    list.
   - `raised(host, error)`: dispatches `problemRaised` and returns the error as
     a failed `Result`.
 - `create.ts`: `createFrom(host, files, store)`: runs intake on the chosen
@@ -68,6 +69,13 @@ calls these effects after its gate allows a command.
   `session-open` if, while the project was read, the store changed or another
   Session opened. Otherwise the opened Session keeps the lock until it closes
   (`open.ts:openProject`).
+- The table of stand-ins is read together with the project record
+  (`../../stored/standIns.ts:readStandIns`). A project with no table opens
+  with an empty one. One whose table is refused, comes from a later build or
+  can't be read opens all the same, with the table `"unreadable"`; after
+  `opened`, which clears every problem, `stand-ins-unreadable` is raised with
+  the file's path as `file`. It stays until the project closes
+  (`open.ts:openProject`, `../../problems.ts:problems`).
 - Only the newest list lands. A list result is dispatched only when
   `library.list.started` is unchanged since that list began
   (`refresh.ts:listAgain`).
@@ -85,7 +93,8 @@ calls these effects after its gate allows a command.
 
 - Reads, writes and removes files in a `Store` through `stored/projects`
   (`createProject`, `readProject`, `listProjects`, `importProject`,
-  `moveProjects`, `loadSettings`, `saveSettings`).
+  `moveProjects`, `loadSettings`, `saveSettings`), and reads a project's
+  table of stand-ins through `stored/standIns` (`readStandIns`).
 - Acquires and releases project locks through `host.lock` (`LockPort`).
 - Sends chosen files to intake over the PDF worker through `host.intake`
   (`create.ts:createFrom`).
@@ -96,3 +105,6 @@ calls these effects after its gate allows a command.
 ## Verification
 
 - Run: `pnpm test`
+- `open.test.ts` opens a project with no table, a readable table, a damaged
+  one, a later build's, one that can't be read and one that is not UTF-8, and
+  checks the Session's table and the notice.

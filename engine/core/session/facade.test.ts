@@ -9,6 +9,7 @@ import { findAll, keyOf } from "../../model/match";
 import { rangeText } from "../../model/pageText";
 import { textTarget } from "../../model/selection";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
+import { emptyTable } from "../../model/standIns";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { notStarted, type DetectionClient } from "../detect-client/client";
@@ -59,11 +60,11 @@ function sessionOver(
     intake: () => Promise.resolve({ added: [], refused: [] }),
     addCustomType: () => undefined,
   };
-  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false }, { release: () => undefined }, () => undefined);
+  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns: emptyTable }, { release: () => undefined }, () => undefined);
   const { session } = open;
   // Each document's prepared files read, with nothing removed, as `begin` finds them.
   for (const { id } of project.documents) host.dispatch(session, { type: "documentPrepared", document: id, removed: [], lost: [] });
-  const parts = () => open?.parts ?? firstParts(project);
+  const parts = () => open?.parts ?? firstParts(project, emptyTable);
   return { session, land: (change: SessionChange) => host.dispatch(session, change), parts };
 }
 

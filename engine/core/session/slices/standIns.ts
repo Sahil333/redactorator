@@ -1,0 +1,30 @@
+import type { StandInTable } from "../../../model/standIns";
+import type { Stretch } from "../../../model/stretches";
+import type { DocumentId } from "../../../model/project";
+import type { SessionChange } from "../changes";
+
+export interface StandInsPart {
+  /** The project's table of stand-ins; "unreadable" when its file can't be used, and then nothing gives a stand-in. */
+  readonly table: StandInTable | "unreadable";
+  /** Goes up by one with each new record. Not stored. */
+  readonly revision: number;
+  /**
+   * Each document's stretches as they were found the last time stand-ins were given to it. The
+   * Stand-ins tab reads a value made of partly overlapping marks from here, since it reads no page.
+   */
+  readonly found: ReadonlyMap<DocumentId, readonly Stretch[]>;
+}
+
+export const firstStandIns = (table: StandInTable | "unreadable"): StandInsPart => ({ table, revision: 0, found: new Map() });
+
+export function standIns(part: StandInsPart, change: SessionChange): StandInsPart {
+  switch (change.type) {
+    case "standInsGiven": {
+      if (part.table === "unreadable") return part;
+      const added = change.table.given.length - part.table.given.length;
+      return { table: change.table, revision: part.revision + added, found: new Map([...part.found, ...change.found]) };
+    }
+    default:
+      return part;
+  }
+}

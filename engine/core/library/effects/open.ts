@@ -1,9 +1,11 @@
 import type { EngineError, Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { READER_TAG } from "../../../pdf-protocol/messages";
+import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
 import { openSession } from "../../session/facade";
 import { migrateToTag, readProject } from "../../stored/projects";
+import { readStandIns, standInsFile } from "../../stored/standIns";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
 
@@ -12,18 +14,25 @@ export function raised(host: LibraryHost, error: EngineError): Result<never> {
   return { ok: false, error };
 }
 
+/** Opening clears every problem, so the notice that the table of stand-ins can't be read is raised after it. */
+function noticeUnreadable(host: LibraryHost, folder: string, standIns: StandInTable | "unreadable") {
+  if (standIns === "unreadable") host.dispatch({ type: "problemRaised", error: { code: "stand-ins-unreadable", data: { file: standInsFile(folder) } } });
+}
+
 /**
  * Locks a listed project and reads it again, since another tab may have changed or deleted it
- * since; the Session holds the lock until it closes. A project last saved by an older build is
- * first copied into this build's tag folder, with its marks' letters, and its Session then
- * prepares every document again.
+ * since, with its table of stand-ins; the Session holds the lock until it closes. A project last
+ * saved by an older build is first copied into this build's tag folder, with its marks' letters,
+ * and its Session then prepares every document again. A table that can't be read leaves the
+ * project open, with a notice that names its file once the project has opened.
  */
 export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store): Promise<Result<Session>> {
   const hold = await host.lock.acquire(listed.id);
   if (hold === undefined) return raised(host, { code: "open-elsewhere", data: { name: listed.name, doing: "open it" } });
   let current: Awaited<ReturnType<typeof readProject>>;
+  let standIns: Awaited<ReturnType<typeof readStandIns>>;
   try {
-    current = await readProject(store, listed.folder, READER_TAG);
+    [current, standIns] = await Promise.all([readProject(store, listed.folder, READER_TAG), readStandIns(store, listed.folder)]);
   } catch {
     hold.release();
     return raised(host, readFailed);
@@ -44,11 +53,12 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
       return raised(host, { code: "change-failed" });
     }
     const project = migrated?.project ?? current.project;
-    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated: migrated !== undefined }, hold, () => {
+    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated: migrated !== undefined, standIns }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });
     host.dispatch({ type: "opened", session: opened });
+    noticeUnreadable(host, listed.folder, standIns);
     opened.begin();
     return { ok: true, value: opened.session };
   }

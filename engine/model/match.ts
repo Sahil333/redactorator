@@ -57,12 +57,16 @@ export const normalise = (chars: readonly string[]): TextView =>
     }
   });
 
+const lettersAndDigits = "\\p{L}\\p{N}";
+/** A letter or a digit, of any script: what a key keeps at its two ends. */
+export const letterOrDigit = new RegExp(`[${lettersAndDigits}]`, "u");
+const outerOthers = new RegExp(`^[^${lettersAndDigits}]+|[^${lettersAndDigits}]+$`, "gu");
+
 /**
  * The form of a value that every spelling of it shares, without punctuation at either end, so
  * "Jane Roe," finds "Jane Roe". Empty when the value has no letters or digits.
  */
-export const keyOf = (value: string): string =>
-  normalise([...value]).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+export const keyOf = (value: string): string => normalise([...value]).text.replace(outerOthers, "");
 
 /** Where a key was found on a page: [start, end) of the page's characters. */
 export interface Found {

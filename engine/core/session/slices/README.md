@@ -16,8 +16,10 @@ and the facade do that.
   - `SessionParts`: `record: HistoryPart<MarksPart>`, `operation: OperationPart`,
     `viewer: ViewerPart`, `output: OutputPart | undefined`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
-    `detection: DetectionPart`, `findings: FindingsPart`.
-  - `firstParts(project)`: the parts of a freshly opened Session.
+    `detection: DetectionPart`, `findings: FindingsPart`,
+    `standIns: StandInsPart`.
+  - `firstParts(project, table)`: the parts of a freshly opened Session, with
+    the project's table of stand-ins as read, or `"unreadable"`.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
     every slice returns its part unchanged.
 - `history.ts`
@@ -69,6 +71,15 @@ and the facade do that.
     findings review, `findingChanged` merges the user's change into the
     changes of each of its keys, `findingsResolved` replaces its findings, and `findingsApplied`
     and `findingsClosed` end it.
+- `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
+  section 3)
+  - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its
+    `revision`; and per document, the stretches `found` the last time stand-ins
+    were given to it.
+  - `firstStandIns(table)`, `standIns(part, change)`: `standInsGiven` takes
+    the new table, raises the revision by the number of new records, and sets
+    the stretches found in each document it names. No command dispatches it
+    yet; slice S3 does.
 
 ## Invariants
 
@@ -142,6 +153,10 @@ and the facade do that.
   `approvalFailed` and `approvalCancelled` (`approval.ts:approval`).
 - A page text is kept only when its `handle` is the one open
   (`viewer.ts:viewer`, `pageTextLoaded`).
+- An unreadable table of stand-ins stays unreadable until the project closes:
+  `standInsGiven` changes nothing then, so no stand-in is ever given over a
+  table that could not be read (`standIns.ts:standIns`). The revision is not
+  stored and starts at 0 when a project opens.
 
 ## Side Effects
 

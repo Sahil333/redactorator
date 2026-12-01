@@ -39,6 +39,8 @@ available are the ones declared in `engine/globals.ts`.
 - `Reading` (each page's text plus the images, as stored for a project).
 - `Edit` (a text range with the letters it was made on, or a box, with a label).
 - `Source` (`"original"`, the document's working copy, or `"output"`).
+- `Mode` (`"redact"` or `"pseudonymise"`): what a file made from the marks
+  does with a marked value. Only the type so far; nothing holds a mode yet.
 - `ReaderTag` (a format's name and a number, like `pdf-3`), `isReaderTag` and
   `readerTag`.
 - `RemovalKind` and `removalKinds`: what preparing a document removed, by
@@ -141,18 +143,47 @@ resolver.
 
 - `markTypes.ts`: `MarkType`, `MarkTypeOption`, `builtInMarkTypes` (read from
   the schema's `$defs.generalType.oneOf`, then `$defs.identifierType.oneOf`),
-  `generalTypeIds`, `customMarkType`, `customTypeName`, `markTypeLabel`.
+  `generalTypeIds`, `customMarkType`, `customTypeName`, `markTypeLabel`, and
+  `typeOrder(a, b)`: the order that breaks a tie between types (D4 of
+  docs/designs/pseudonyms-and-restore.md), the built-in types in the schema's
+  order, then custom types by name, compared code point by code point.
 - `marks.ts`: `TextPiece` (with `text`, its letters), `MarkTarget`, `TextTarget`, `Mark`, `nextId`,
   `markKey`, `itemKey`, `markPages`, `boxesOn`, `firstPage`, `markName`,
   `toEdits`, and `markedAgain(lost, target)`: the lost marks a new text mark
   takes the place of, those with the same letters on a page it shares (CUJ 7),
   for a hand mark and for a confirmed findings review alike.
 
+### Stand-ins (`standIns.ts`, `stretches.ts`)
+
+docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5. No
+command uses them yet; slice S3 does.
+
+- `standIns.ts`
+  - `StandIn`, `parseStandIn(text)` and `isStandIn`: the form `CODE_n`, a code
+    of two to sixteen letters A to Z and a number with no leading zero.
+  - `builtInCodes`: the code of each of the 72 built-in types but Redacted
+    (`other`).
+  - `Identity` (`type`, `key`), `StandInRecord`, `StandInLink`,
+    `StandInTable` (`given`, `links`) and `emptyTable`.
+  - What a table works out: `writtenWith(table, value)`, `spellings(table,
+    standIn)`, `typeCode(table, type)` and `nextNumber(table, code)`.
+  - `give(table, values)`: the table with a record for each value that has
+    none, in the order given.
+- `stretches.ts`
+  - `PageRange`, `Stretch` (`ranges`, `type`, `key`, `text`) and
+    `DocumentStretches` (`removals`, `stretches`).
+  - `needsPageText(marks)`: whether a document has a stretch, which always
+    needs its page text.
+  - `stretchesOf(marks, texts)`: the removals and stretches, by rules 1 to 5,
+    or `"page-text-missing"` or `"mark-lost"`.
+
 ### Value matching (`match.ts`)
 
 - `keyOf(value)` gives a value's normalised key. Case is folded, NFKC is
   applied, spacing is collapsed, joiners between the digit groups of a number
-  are dropped, and punctuation is trimmed from both ends.
+  are dropped, and punctuation is trimmed from both ends: every character
+  that is not `letterOrDigit`, a letter or a digit of any script, the one test
+  `edges.ts` and `stretches.ts` use too.
 - `normalise(chars)` gives the text a key is searched in, as a `TextView`.
 - `joinerClass`: the joiners as a regular expression's character class (white
   space, a hyphen, a dot, the dashes U+2010 to U+2015 and the minus sign).
@@ -214,6 +245,20 @@ resolver.
   (`marks.ts:markKey`, `marks.ts:itemKey`).
 - Text keys are lower-cased, so they never collide with image keys, which start
   with `"Image "` (`images.ts:imageKey`).
+- `give` never changes or removes a record: `given` only grows, one record
+  per key and type, and a code's next number is one above the highest it has
+  given, so no stand-in is given twice. A type's code is that of its records;
+  a type with none takes its built-in code, or a custom code that no built-in
+  type and no record has (`standIns.ts:typeCode`, `standIns.ts:give`).
+- A stretch's ends are trimmed on the page's characters, never counted from
+  a mark's text: `rangeText` reads a run of white space or a line end as one
+  space and drops white space at a range's two ends, so the two do not agree
+  one for one (D3 of docs/designs/pseudonyms-and-restore.md). Its text is
+  `rangeText` over its trimmed ranges, which for one mark that reads at its
+  offsets is that mark's text without its end characters
+  (`stretches.ts:needsPageText`, `stretches.ts:trimmed`).
+- `stretchesOf` fails the whole document when a stretch's mark does not read
+  at its offsets, so no stretch is made of other text.
 - `findAll` reports a match only on word boundaries, so "Roe" never matches
   inside "Monroe". Each page is searched separately, so a match never crosses
   pages. A line end keeps the digits on either side apart

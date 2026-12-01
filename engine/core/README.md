@@ -29,7 +29,7 @@ a worker channel through `ports.ts`.
 - Subdirectories:
   - [session](./session/README.md): the open Session, with its facade, gate, slices and effects.
   - [library](./library/README.md): the project list, settings and store, with its facade, gate, slices and effects.
-  - [stored](./stored/README.md): projects and settings as kept in a Store.
+  - [stored](./stored/README.md): projects, their tables of stand-ins and settings as kept in a Store.
   - [formats](./formats/README.md): versioned JSON encoders and parsers for the stored files.
   - [pdf-client](./pdf-client/README.md): the engine-side client for the PDF worker.
   - [detect-client](./detect-client/README.md): the engine-side client for Auto mode's detection worker.
@@ -52,6 +52,10 @@ a worker channel through `ports.ts`.
   - `opened`, `changeStarted` and `imported` clear them.
   - `approval-failed` is added when an approval fails, and lasts until the next
     approval starts (`planning`) or its project closes (`closed`).
+  - `stand-ins-unreadable` is raised just after `opened` when the project's
+    table of stand-ins can't be read, and lasts until its project closes:
+    `storeLoaded`, `storeLoadFailed`, `changeStarted` and `imported` keep it,
+    and `closed` removes it (`problems.ts:untilClosed`).
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
   reads the rest sorted by path. A file counts as a PDF by its type
   `application/pdf` or a `.pdf` name (`intake.ts:isPdf`). A file that is not a

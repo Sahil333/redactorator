@@ -29,6 +29,14 @@ an older build still finds the project as it last saw it
 Everything in a tag folder but `project.json` is derived from the original, so
 any of it that is missing or damaged is made again by preparing that document.
 
+`<folder>/.redactorator/stand-ins.json` is the project's table of stand-ins
+(docs/designs/pseudonyms-and-restore.md, Technical Plan, section 3). It sits
+beside the tag folders, not in one: a stand-in rests on a value's text and
+type, not on how a build reads a PDF, so every build reads the one file, and an
+older build never touches it. It holds the marked values' text. Duplicating,
+moving and importing a project copy its whole `.redactorator/` folder, so the
+file goes with it.
+
 The app's settings live in `.redactorator/settings.json` at the store's root.
 The files are encoded and decoded by [`../formats`](../formats/README.md).
 
@@ -84,6 +92,13 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   - `unnamed(taken)`: "Unnamed (1)", "Unnamed (2)" and so on, the lowest not
     in `taken`, compared without regard to case.
 
+- `standIns.ts`
+  - `standInsFile(folder)`: the table's path.
+  - `readStandIns(store, folder)`: the project's `StandInTable`; the empty
+    table when there is no file; `"unreadable"` when the file is refused, is
+    not UTF-8, or reading it fails. Writes go through the Session's save queue
+    (`../session/effects/save.ts`); none is made yet.
+
 - `findings.ts`
   - `findingsFiles(readerFolder, document)`: the paths of a document's three
     findings files.
@@ -103,7 +118,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
 - A folder the app makes for a project, new, duplicated or imported, is named
   by the project's id. No rename moves a folder, and no code reads a project
   from its folder's name; folders made by earlier builds keep their names.
-- No code writes the root files, or another tag's folder.
+- No code writes the root files, or another tag's folder. The table of
+  stand-ins is the one file at the root that this build will write; nothing
+  writes it yet.
+- An unreadable table of stand-ins is never read as an empty one, which would
+  give its stand-ins to other values (`standIns.ts:readStandIns`).
 - `writeOriginals` removes every file it started to write if any write fails,
   the original, working copy, text and images, so the folder never holds a
   file that the project does not list.
