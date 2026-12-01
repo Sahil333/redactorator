@@ -49,7 +49,6 @@ function addedFont(document: mupdf.PDFDocument, font: mupdf.Font, name: string, 
   return document.addCJKFont(font, name);
 }
 
-/** The text as a hex string for `Tj`: glyph numbers for `embedded`, UTF-16 for `cjk`. */
 function shown(font: mupdf.Font, method: Method, text: string): string {
   const codes = [...text].map((c) => c.codePointAt(0) ?? 0);
   if (method === "cjk") {

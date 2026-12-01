@@ -203,11 +203,6 @@ describe("3. A redaction applied for image pixels only", () => {
 describe("4. A redaction applied to text only, at a character's edge", () => {
   const SIZE = 100;
   const letter = (c: string) => onePage(`BT /F ${SIZE} Tf 100 100 Td (${c}) Tj ET`, helvetica);
-  const boxOf = (c: string) => {
-    const [read] = readChars(letter(c).loadPage(0));
-    if (read === undefined) throw new Error("No character");
-    return read.box;
-  };
   /** How many pixels of ink the letter draws in `area`, drawn at four pixels a point. */
   function inkIn(c: string, [x0, y0, x1, y1]: mupdf.Rect): number {
     const pixmap = letter(c).loadPage(0).toPixmap([4, 0, 0, 4, 0, 0], mupdf.ColorSpace.DeviceGray, false);
@@ -223,7 +218,9 @@ describe("4. A redaction applied to text only, at a character's edge", () => {
   }
   /** An area inside the character's box, given as fractions of its width and height. */
   const part = (c: string, [fx0, fy0, fx1, fy1]: readonly [number, number, number, number]): mupdf.Rect => {
-    const [x0, y0, x1, y1] = boxOf(c);
+    const [read] = readChars(letter(c).loadPage(0));
+    if (read === undefined) throw new Error("No character");
+    const [x0, y0, x1, y1] = read.box;
     const [w, h] = [x1 - x0, y1 - y0];
     return [x0 + fx0 * w, y0 + fy0 * h, x0 + fx1 * w, y0 + fy1 * h];
   };
