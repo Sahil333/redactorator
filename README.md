@@ -140,3 +140,18 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 - Report: `pnpm report:review-cost` counts the cost of a findings review on
   each pack's generated PDF, on the production build, and writes
   `test-results/review-cost.json` (`tests/e2e/review-cost.spec.ts`).
+
+## Licence
+
+Copyright (C) 2026 Redactorator contributors
+
+Redactorator is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. The full text is in [LICENSE](./LICENSE).
+
+Third-party code in `vendor/` keeps its own licence: MuPDF
+(`vendor/mupdf/package/LICENSE`, AGPL) and the Arlington PDF Model
+(`vendor/arlington/LICENSE`, Apache 2.0).
