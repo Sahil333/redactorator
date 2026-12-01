@@ -94,7 +94,7 @@ function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly 
 }
 
 /**
- * A document's marks placed again, which is not an edit: its edit count and download state stay.
+ * A document's marks placed again, which is not an edit: its edit count stays.
  * An approved document whose marks or working copy changed goes back to review.
  */
 function reanchored(project: Project, { document: id, marks, workingChanged }: Extract<SessionChange, { readonly type: "reanchored" }>): Project {
