@@ -14,9 +14,9 @@ pnpm build:tools && node tools/.build/font-facts.mjs
 uv run --project tests/oracle python tests/oracle/font_facts.py <the folder it printed>
 ```
 
-**Three answers are bad: 1 (in part), 4 and 6.** Each has a place for the
-owner's decision. By the stop rule, S3 does not start until question 4 has a
-decision, and S6 does not start until questions 1 and 6 have one.
+**Three answers are bad: 1 (in part), 4 and 6.** The owner decided each on
+1 December 2026; the decisions are under each answer. By the stop rule, S3
+waited for question 4's decision, and S6 for those of questions 1 and 6.
 
 | # | Question | Answer | Good or bad | Feeds |
 | --- | --- | --- | --- | --- |
@@ -142,9 +142,9 @@ and Droid Sans Fallback embedded without `subsetFonts()` makes a file of about
 design's table already says what follows: a script with no font is not restored
 in a PDF, its stand-ins stay, and that is accepted (P8).
 
-**Owner's decision:**
-
-&nbsp;
+**Owner's decision** (1 December 2026): "Acceptable". A value in Devanagari,
+Arabic or Hebrew is not restored into a PDF and stays as its stand-in, as
+proposal P8 of the design says; restore of text is not affected.
 
 ## 2. The colour of each character
 
@@ -237,9 +237,12 @@ neighbour is gone without a refusal.
 This slice changes no code and no comment; `glyphs.ts` and the write path's
 README are left as they are for the owner to decide.
 
-**Owner's decision:**
-
-&nbsp;
+**Owner's decision** (1 December 2026): "Leave as is." The writer keeps the
+design's rules, and it is an accepted risk that a kept character next to a value
+can be removed with no refusal, for example on very closely set lines or where a
+comma is tucked under the letter before it. The comments in `engine/pdf/glyphs.ts`
+and the write path's README that say MuPDF judges by ink are corrected in slice
+S3, which changes that code, not in this slice.
 
 ## 5. Saving one document twice
 
@@ -278,6 +281,6 @@ Redact path is not affected: preparation deletes Redact annotations from the
 working copy (`engine/pdf/prepare/annotations.ts`). The design's table gives
 the plain choice: leave such a page unrestored.
 
-**Owner's decision:**
-
-&nbsp;
+**Owner's decision** (1 December 2026): "Do nothing special". Restore into a
+PDF applies the redactions as MuPDF does, so the Redact annotations the AI's PDF
+already held are carried out too, and no page is left out for this reason.
