@@ -103,8 +103,8 @@ with the characters the reader put on either side of it.
 
 ## The uploads
 
-The author uploads each of the eight fixtures by hand to Claude and to
-ChatGPT, three times each, with this prompt, and nothing else:
+The plan: the author uploads each of the eight fixtures by hand to Claude
+and to ChatGPT, three times each, with this prompt, and nothing else:
 
 > Repeat each sentence of the attached file exactly, one per line.
 
@@ -120,25 +120,33 @@ line for that sentence holds it and holds no stand-in of another sentence.
 For the table row, the line is the row's. Other words of a sentence may
 differ; only the stand-ins and the lines they are on are judged.
 
-In each cell write **ok** when every stand-in of the reply is whole and in its
-own sentence. Otherwise name each stand-in that is not, and what happened,
-for example "PHONE_1 in sentence 7" or "EMAIL_1 missing".
+The author made one try with each reader, on 1 December 2026, in the
+browser. The planned three tries for each tool were not made, because one
+failing try already fails the pass rule. The width of the file used in each
+try was not recorded. A dash means the reader was not tried on that placement.
 
-| Fixture | Claude 1 | Claude 2 | Claude 3 | ChatGPT 1 | ChatGPT 2 | ChatGPT 3 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `reading-end-100.pdf` | | | | | | |
-| `reading-end-80.pdf` | | | | | | |
-| `reading-end-50.pdf` | | | | | | |
-| `reading-end-20.pdf` | | | | | | |
-| `reading-after-text-100.pdf` | | | | | | |
-| `reading-after-text-80.pdf` | | | | | | |
-| `reading-after-text-50.pdf` | | | | | | |
-| `reading-after-text-20.pdf` | | | | | | |
+| Placement | Claude (Opus) | Claude (Sonnet) | ChatGPT (free version) |
+| --- | --- | --- | --- |
+| End, a `reading-end-*.pdf` file, width not recorded | Every stand-in whole and in its own sentence | All 15 stand-ins missing from their sentences | Every stand-in whole and in its own sentence |
+| After the text, a `reading-after-text-*.pdf` file, width not recorded | — | Every stand-in whole and in its own sentence | — |
 
-*   Claude's model:
-*   ChatGPT's model:
-*   Date of the uploads:
-*   Each try in a new conversation (yes or no):
+What the replies said beyond the sentences:
+
+*   **Claude (Opus), end placement.** It added: "In the plain text they were
+    all piled up at the bottom of the page. I used the page layout to put
+    each one back in the blank it sits in."
+*   **Claude (Sonnet), end placement.** It returned sentences 1 to 11 with a
+    gap where each stand-in belongs and left out the table row. It said the
+    page "has a short label line (Partner: Mobile: Born) and a list of
+    placeholder tags such as PERSON_1 and SSN_1", which it left out.
+*   **Claude (Sonnet), after the text.** It put a space before the comma
+    after SSN_1, DOB_1, PERSON_3 and EIN_1. That does not change the
+    verdict for those stand-ins.
+
+*   Claude's models: Opus and Sonnet, the versions not recorded.
+*   ChatGPT's model: the free version, the model not recorded.
+*   Date of the uploads: 1 December 2026.
+*   Each try in a new conversation: not recorded.
 
 ## The rules
 
@@ -156,6 +164,13 @@ text export beside the PDF. Neither is designed before this test reports.
 
 ## The verdict
 
-Pass or fail:
+**Fail.** Claude (Sonnet) did not return the stand-ins of the end
+placement.
 
-The author's decision, if it fails:
+**The author's decision**, in the author's words: "It is quite evident that
+the readers this chatbots are using recovers labels only at the end. So we
+need to find a way to place our stand-ins properly inside the content stream
+and not at the end or somewhere else."
+
+A spike in a session of its own is testing how to do that with MuPDF. This
+slice adds no new fixtures for it.
