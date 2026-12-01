@@ -41,9 +41,7 @@ export function Explorer({ documents, adding, active, canOpen, onOpen }: Explore
                 {document.pages === 1 ? "1 page" : `${document.pages} pages`}
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
               </span>
-              <span className="flex flex-wrap gap-1 text-[11px] leading-4">
-                <span className={`rounded border px-1 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
-              </span>
+              <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
             </button>
           </li>
         ))}
