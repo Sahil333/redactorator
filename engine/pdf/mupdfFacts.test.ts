@@ -47,7 +47,7 @@ function reopened(bytes: Uint8Array): mupdf.PDFDocument {
 
 const textOf = (page: mupdf.Page) => readChars(page).map((read) => read.c).join("");
 
-/** Applies one Redact annotation over `area`, in MuPDF's page space (y down). */
+// `area` is in MuPDF's page space, y down.
 function redactArea(page: mupdf.PDFPage, area: mupdf.Rect, image: number, lineArt: number, text: number): void {
   page.createAnnotation("Redact").setRect(area);
   page.applyRedactions(false, image, lineArt, text);
@@ -203,14 +203,12 @@ describe("3. A redaction applied for image pixels only", () => {
 describe("4. A redaction applied to text only, at a character's edge", () => {
   const SIZE = 100;
   const letter = (c: string) => onePage(`BT /F ${SIZE} Tf 100 100 Td (${c}) Tj ET`, helvetica);
-  // The letter is drawn at this many pixels a point to look for its ink.
-  const SCALE = 4;
-  /** How many pixels of ink the letter draws in `area`. */
+  const INK_PIXELS_A_POINT = 4;
   function inkIn(c: string, [x0, y0, x1, y1]: mupdf.Rect): number {
-    const pixmap = letter(c).loadPage(0).toPixmap([SCALE, 0, 0, SCALE, 0, 0], mupdf.ColorSpace.DeviceGray, false);
+    const pixmap = letter(c).loadPage(0).toPixmap([INK_PIXELS_A_POINT, 0, 0, INK_PIXELS_A_POINT, 0, 0], mupdf.ColorSpace.DeviceGray, false);
     const [width, pixels] = [pixmap.getWidth(), pixmap.getPixels()];
     let ink = 0;
-    for (let y = Math.ceil(y0 * SCALE); y < Math.floor(y1 * SCALE); y++) for (let x = Math.ceil(x0 * SCALE); x < Math.floor(x1 * SCALE); x++) if ((pixels[y * width + x] ?? 255) < 128) ink++;
+    for (let y = Math.ceil(y0 * INK_PIXELS_A_POINT); y < Math.floor(y1 * INK_PIXELS_A_POINT); y++) for (let x = Math.ceil(x0 * INK_PIXELS_A_POINT); x < Math.floor(x1 * INK_PIXELS_A_POINT); x++) if ((pixels[y * width + x] ?? 255) < 128) ink++;
     return ink;
   }
   function removedBy(c: string, area: mupdf.Rect): boolean {
@@ -218,7 +216,6 @@ describe("4. A redaction applied to text only, at a character's edge", () => {
     redactArea(page, area, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     return textOf(page) === "";
   }
-  /** An area inside the character's box, given as fractions of its width and height. */
   const part = (c: string, [fx0, fy0, fx1, fy1]: readonly [number, number, number, number]): mupdf.Rect => {
     const [read] = readChars(letter(c).loadPage(0));
     if (read === undefined) throw new Error("No character");
