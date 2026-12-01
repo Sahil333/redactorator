@@ -70,7 +70,8 @@ function placesOf(plainPage: mupdf.PDFPage): Place[] {
 function deleteValues(plain: Uint8Array, places: readonly Place[]): Uint8Array {
   const document = new mupdf.PDFDocument(plain);
   const pdfPage = document.loadPage(0);
-  const expected = places.reduce((text, { value }) => text.replace(compact(value), ""), textOf(pdfPage));
+  const plainText = charsOf(pdfPage).map(({ c }) => c).join("");
+  const expected = compact(places.reduce((text, { value }) => text.replace(value, ""), plainText));
   for (const { box: [x0, y0, x1, y1] } of places) pdfPage.createAnnotation("Redact").setRect([x0 + INSET, y0, x1 - INSET, y1]);
   pdfPage.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
   pdfPage.getObject().delete("Annots");

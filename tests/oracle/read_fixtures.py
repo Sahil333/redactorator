@@ -3,9 +3,10 @@
 docs/designs/pseudonyms-and-restore/reading-test.md and decide nothing.
 
 A stand-in is "in place" when the reader puts it between the same characters as the page draws
-around it on its line, spaces aside; "moved" when it is read whole somewhere else; "joined" when
-a letter or digit touches it; "split" when only a space falls inside it; "missing" otherwise. On
-the plain page the values themselves are judged, which shows how each reader orders the page.
+around it on its line, up to the next value and spaces aside; "moved" when it is read whole
+somewhere else; "joined" when a letter or digit touches it; "split" when only a space falls
+inside it; "missing" otherwise. On the plain page the values themselves are judged, which shows
+how each reader orders the page.
 
 The name does not start with test_, so pytest does not collect it.
 
@@ -50,16 +51,13 @@ if shutil.which("pdftotext"):
 
 
 def expected(plain: bool) -> list[tuple[str, str, str]]:
-    """Each token the page draws, a value or its stand-in, with the characters around it on its line."""
+    """Each token the page draws, a value or its stand-in, with the text around it up to the next token on its line."""
     found = []
     for line in READING_PAGE["lines"]:
-        drawn = READING_VALUE.sub(r"\1" if plain else r"\2", line["text"])
-        at = 0
-        for value, stand_in in READING_VALUE.findall(line["text"]):
-            token = value if plain else stand_in
-            at = drawn.index(token, at)
-            found.append((token, compact(drawn[:at])[-CONTEXT:], compact(drawn[at + len(token):])[:CONTEXT]))
-            at += len(token)
+        pieces = READING_VALUE.split(line["text"])
+        texts, values, stand_ins = pieces[::3], pieces[1::3], pieces[2::3]
+        for at, token in enumerate(values if plain else stand_ins):
+            found.append((token, compact(texts[at])[-CONTEXT:], compact(texts[at + 1])[:CONTEXT]))
     return found
 
 

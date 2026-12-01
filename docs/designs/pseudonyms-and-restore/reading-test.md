@@ -57,7 +57,8 @@ installed on the machine that ran it, so it was not run. These results decide
 nothing.
 
 A stand-in is **in place** when the reader puts it between the same
-characters as the page draws around it on its line, spaces aside. It is
+characters as the page draws around it on its line, up to the next value,
+spaces aside. It is
 **moved** when it is read whole somewhere else, and **joined** when it is read
 with a letter or a digit touching it. On the plain page the values themselves
 are judged.
@@ -65,14 +66,14 @@ are judged.
 | Fixture | pdfminer | PDFium | pypdf |
 | --- | --- | --- | --- |
 | `reading-plain.pdf` | 15 in place | 15 in place | 15 in place |
-| `reading-end-100.pdf` | 11 moved, 4 in place | 15 moved | 15 moved |
-| `reading-end-80.pdf` | 11 moved, 4 in place | 15 moved | 15 moved |
-| `reading-end-50.pdf` | 11 moved, 4 in place | 15 moved | 15 moved |
-| `reading-end-20.pdf` | 11 moved, 4 in place | 15 moved | 15 moved |
-| `reading-after-text-100.pdf` | 6 in place, 9 moved | 15 in place | 5 in place, 5 joined, 5 moved |
-| `reading-after-text-80.pdf` | 6 in place, 9 moved | 15 in place | 5 in place, 5 joined, 5 moved |
-| `reading-after-text-50.pdf` | 6 in place, 9 moved | 15 in place | 5 in place, 5 joined, 5 moved |
-| `reading-after-text-20.pdf` | 6 in place, 9 moved | 15 in place | 5 in place, 5 joined, 5 moved |
+| `reading-end-100.pdf` | 10 moved, 5 in place | 15 moved | 15 moved |
+| `reading-end-80.pdf` | 10 moved, 5 in place | 15 moved | 15 moved |
+| `reading-end-50.pdf` | 10 moved, 5 in place | 15 moved | 15 moved |
+| `reading-end-20.pdf` | 10 moved, 5 in place | 15 moved | 15 moved |
+| `reading-after-text-100.pdf` | 7 in place, 8 moved | 15 in place | 5 in place, 5 joined, 5 moved |
+| `reading-after-text-80.pdf` | 7 in place, 8 moved | 15 in place | 5 in place, 5 joined, 5 moved |
+| `reading-after-text-50.pdf` | 7 in place, 8 moved | 15 in place | 5 in place, 5 joined, 5 moved |
+| `reading-after-text-20.pdf` | 7 in place, 8 moved | 15 in place | 5 in place, 5 joined, 5 moved |
 
 What the readers did:
 
@@ -88,8 +89,8 @@ What the readers did:
     is narrower than its value, so a gap is left after it, and pdfminer cut
     lines there and read the pieces as separate blocks. At the end
     placement it put most stand-ins together in groups, such as "The number
-    on the letter, ADDRESS_1 EMAIL_1 SSN_1 PERSON_1". The four in place
-    were the right column's EIN_1 and the table row's three.
+    on the letter, ADDRESS_1 EMAIL_1 SSN_1 PERSON_1". The five in place
+    were PHONE_1, the right column's EIN_1 and the table row's three.
 
 To read the fixtures again:
 
