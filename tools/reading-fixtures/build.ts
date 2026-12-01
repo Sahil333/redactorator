@@ -9,12 +9,13 @@ import page from "../../fixtures/reading-page.json" with { type: "json" };
 
 const VALUE = /\[([^|\]]+)\|([^\]]+)\]/g;
 const SQUEEZES = [1, 0.8, 0.5, 0.2];
+const PLACEMENTS = ["end", "after-text"] as const;
 // The writer's own save: one revision, unused objects dropped, streams compressed.
 const SAVE = "garbage=4,compress,encrypt=none";
 // Keeps the redaction off the characters on either side of a value.
 const INSET = 1;
 
-type Placement = "end" | "after-text";
+type Placement = (typeof PLACEMENTS)[number];
 
 interface Place {
   value: string;
@@ -37,7 +38,6 @@ const helvetica = new mupdf.Font("Helvetica");
 const ems = (text: string) => [...text].reduce((sum, c) => sum + helvetica.advanceGlyph(helvetica.encodeCharacter(c)), 0);
 const hex = (text: string) => `<${[...text].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("")}>`;
 const compact = (text: string) => text.replace(/\s/g, "");
-const open = (bytes: Uint8Array) => new mupdf.PDFDocument(bytes);
 const save = (document: mupdf.PDFDocument) => document.saveToBuffer(SAVE).asUint8Array().slice();
 
 function charsOf(pdfPage: mupdf.PDFPage): Char[] {
@@ -50,7 +50,6 @@ function charsOf(pdfPage: mupdf.PDFPage): Char[] {
 
 const textOf = (pdfPage: mupdf.PDFPage) => compact(charsOf(pdfPage).map(({ c }) => c).join(""));
 
-/** Each value of the page, where the plain page draws it. */
 function placesOf(plainPage: mupdf.PDFPage): Place[] {
   const chars = charsOf(plainPage);
   const text = chars.map(({ c }) => c).join("");
@@ -69,7 +68,7 @@ function placesOf(plainPage: mupdf.PDFPage): Place[] {
 
 /** The plain page with every value's characters deleted, and nothing else changed. */
 function deleteValues(plain: Uint8Array, places: readonly Place[]): Uint8Array {
-  const document = open(plain);
+  const document = new mupdf.PDFDocument(plain);
   const pdfPage = document.loadPage(0);
   const expected = places.reduce((text, { value }) => text.replace(compact(value), ""), textOf(pdfPage));
   for (const { box: [x0, y0, x1, y1] } of places) pdfPage.createAnnotation("Redact").setRect([x0 + INSET, y0, x1 - INSET, y1]);
@@ -116,7 +115,7 @@ function afterText(pdfPage: mupdf.PDFPage, places: readonly Place[], squeeze: nu
 }
 
 function fixture(redacted: Uint8Array, places: readonly Place[], placement: Placement, squeeze: number): Uint8Array {
-  const document = open(redacted);
+  const document = new mupdf.PDFDocument(redacted);
   const pdfPage = document.loadPage(0);
   const before = textOf(pdfPage);
   addHelvetica(document, pdfPage);
@@ -128,9 +127,9 @@ function fixture(redacted: Uint8Array, places: readonly Place[], placement: Plac
 }
 
 const plain = readFileSync("fixtures/reading-plain.pdf");
-const places = placesOf(open(plain).loadPage(0));
+const places = placesOf(new mupdf.PDFDocument(plain).loadPage(0));
 const redacted = deleteValues(plain, places);
-for (const placement of ["end", "after-text"] as const) {
+for (const placement of PLACEMENTS) {
   for (const squeeze of SQUEEZES) {
     const name = `fixtures/reading-${placement}-${squeeze * 100}.pdf`;
     writeFileSync(name, fixture(redacted, places, placement, squeeze));

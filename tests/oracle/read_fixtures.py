@@ -15,6 +15,7 @@ Run: uv run --project tests/oracle python tests/oracle/read_fixtures.py
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pypdfium2
@@ -42,7 +43,7 @@ def pdftotext(path: Path) -> str:
     return subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, check=True).stdout
 
 
-READERS = {"pdfminer": lambda path: extract_text(path), "PDFium": pdfium,
+READERS = {"pdfminer": extract_text, "PDFium": pdfium,
            "pypdf": lambda path: PdfReader(path).pages[0].extract_text()}
 if shutil.which("pdftotext"):
     READERS["pdftotext"] = pdftotext
@@ -100,7 +101,7 @@ def main() -> None:
                 cells.append(f"failed: {type(error).__name__}")
                 continue
             verdicts = [(token, judged(text, token, before, after)) for token, before, after in tokens]
-            counts = {verdict: sum(1 for _, v in verdicts if v == verdict) for _, verdict in verdicts}
+            counts = Counter(verdict for _, verdict in verdicts)
             cells.append(", ".join(f"{count} {verdict}" for verdict, count in counts.items()))
             details += [f"{path.name}, {reader}: {token} {verdict} {around(text, token)}"
                         for token, verdict in verdicts if verdict != "in place"]
