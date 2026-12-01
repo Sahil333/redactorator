@@ -20,15 +20,17 @@ const SAMPLES = {
 type Script = keyof typeof SAMPLES;
 
 /**
- * How the text is written. `embedded`: the font embedded with `addFont` (Identity-H, with a
+ * What to write, and how. `embedded`: the font embedded with `addFont` (Identity-H, with a
  * ToUnicode map), its glyph numbers as the string, and the font subset before saving. `cjk`: the
  * font named with `addCJKFont` for the script's own language and not embedded, the string in
  * UTF-16.
  */
-type Method = "embedded" | "cjk";
+type Write =
+  | { readonly method: "embedded"; readonly font: string; readonly scripts: readonly Script[] }
+  | { readonly method: "cjk"; readonly font: mupdf.FontCJKLanguage; readonly scripts: readonly Script[] };
 
 const NIMBUS: readonly Script[] = ["latin", "greek", "cyrillic"];
-const WRITES: readonly { readonly font: string; readonly method: Method; readonly scripts: readonly Script[] }[] = [
+const WRITES: readonly Write[] = [
   { font: "Helvetica", method: "embedded", scripts: NIMBUS },
   { font: "Times-Roman", method: "embedded", scripts: NIMBUS },
   { font: "Courier", method: "embedded", scripts: NIMBUS },
@@ -41,41 +43,33 @@ const WRITES: readonly { readonly font: string; readonly method: Method; readonl
 ];
 
 const hex4 = (n: number) => n.toString(16).padStart(4, "0");
-const isCJKLanguage = (name: string): name is mupdf.FontCJKLanguage => name in mupdf.Font.CJK_ORDERING_BY_LANG;
 
-function addedFont(document: mupdf.PDFDocument, font: mupdf.Font, name: string, method: Method): mupdf.PDFObject {
-  if (method === "embedded") return document.addFont(font);
-  if (!isCJKLanguage(name)) throw new Error(`${name} is not a CJK language`);
-  return document.addCJKFont(font, name);
-}
-
-function shown(font: mupdf.Font, method: Method, text: string): string {
+function shown(font: mupdf.Font, method: Write["method"], text: string): string {
+  if (method === "cjk") return Array.from({ length: text.length }, (_, index) => hex4(text.charCodeAt(index))).join("");
   const codes = [...text].map((c) => c.codePointAt(0) ?? 0);
-  if (method === "cjk") {
-    if (codes.some((code) => code > 0xffff)) throw new Error(`${text} needs UTF-16 surrogates, which this tool does not write`);
-    return codes.map(hex4).join("");
-  }
   const glyphs = codes.map((code) => font.encodeCharacter(code));
   if (glyphs.some((glyph, index) => glyph === 0 && codes[index] !== 32)) throw new Error(`${font.getName()} cannot write ${text}`);
   return glyphs.map(hex4).join("");
 }
 
-function write(name: string, method: Method, text: string): Uint8Array {
-  const font = new mupdf.Font(name);
+function write(what: Write, text: string): Uint8Array {
+  const font = new mupdf.Font(what.font);
   const document = new mupdf.PDFDocument();
-  const resources = document.addObject({ Font: { F: addedFont(document, font, name, method) } });
-  document.insertPage(-1, document.addPage([0, 0, 595, 200], 0, resources, `BT /F 24 Tf 36 100 Td <${shown(font, method, text)}> Tj ET`));
-  if (method === "embedded") document.subsetFonts();
+  const added = what.method === "embedded" ? document.addFont(font) : document.addCJKFont(font, what.font);
+  const resources = document.addObject({ Font: { F: added } });
+  document.insertPage(-1, document.addPage([0, 0, 595, 200], 0, resources, `BT /F 24 Tf 36 100 Td <${shown(font, what.method, text)}> Tj ET`));
+  if (what.method === "embedded") document.subsetFonts();
   const bytes = document.saveToBuffer("garbage=4,compress").asUint8Array().slice();
   document.destroy();
   return bytes;
 }
 
 const folder = mkdtempSync(join(tmpdir(), "font-facts-"));
-const manifest = WRITES.flatMap(({ font, method, scripts }) =>
-  scripts.map((script) => {
+const manifest = WRITES.flatMap((what) =>
+  what.scripts.map((script) => {
+    const { font, method } = what;
     const file = `${font}-${script}-${method}.pdf`;
-    const bytes = write(font, method, SAMPLES[script]);
+    const bytes = write(what, SAMPLES[script]);
     writeFileSync(join(folder, file), bytes);
     return { file, font, loads: new mupdf.Font(font).getName(), script, method, text: SAMPLES[script], bytes: bytes.length };
   }),
