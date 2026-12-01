@@ -1,4 +1,5 @@
 import type { DocumentId, Project } from "../../../model/project";
+import type { StandInTable } from "../../../model/standIns";
 import type { SessionChange } from "../changes";
 import { approval, type ApprovalPart } from "./approval";
 import { detection, firstDetection, type DetectionPart } from "./detection";
@@ -8,6 +9,7 @@ import { history, withNoHistory, type HistoryPart, type StepTag } from "./histor
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { output, type OutputPart } from "./output";
+import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
 
 export interface SessionParts {
@@ -20,9 +22,10 @@ export interface SessionParts {
   readonly documents: DocumentsPart;
   readonly detection: DetectionPart;
   readonly findings: FindingsPart;
+  readonly standIns: StandInsPart;
 }
 
-export const firstParts = (project: Project): SessionParts => ({
+export const firstParts = (project: Project, table: StandInTable | "unreadable"): SessionParts => ({
   record: withNoHistory(firstMarks(project)),
   operation: firstOperation,
   viewer: firstViewer,
@@ -31,6 +34,7 @@ export const firstParts = (project: Project): SessionParts => ({
   documents: firstDocuments,
   detection: firstDetection,
   findings: firstFindings,
+  standIns: firstStandIns(table),
 });
 
 /** The document an undoable record changes, and what its step undoes. A label change, and a confirm that only rejects, are not undone. */
@@ -60,6 +64,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     documents: documents(parts.documents, change),
     detection: detection(parts.detection, change),
     findings: findings(parts.findings, change),
+    standIns: standIns(parts.standIns, change),
   };
   const same =
     next.record === parts.record &&
@@ -69,6 +74,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.approval === parts.approval &&
     next.documents === parts.documents &&
     next.detection === parts.detection &&
-    next.findings === parts.findings;
+    next.findings === parts.findings &&
+    next.standIns === parts.standIns;
   return same ? parts : next;
 }

@@ -5,7 +5,7 @@
 // inside (removes) that edge of the span; a place a move does not fit keeps its span.
 import type { EdgeMove, FindingPlace, Hit } from "./findings";
 import type { PageIndex } from "./geometry";
-import { isJoiner, normalise } from "./match";
+import { isJoiner, letterOrDigit, normalise } from "./match";
 import type { TextView } from "./textView";
 
 /** The page's characters, as the detection worker read them, their normalised view, and where each character's part of the view starts. */
@@ -26,8 +26,6 @@ export function edgePage(chars: readonly string[]): EdgePage {
   }
   return { chars, view, at };
 }
-
-const letterOrDigit = /[\p{L}\p{N}]/u;
 
 /** Where the view starts at character `index`. */
 const viewAt = ({ at, view }: EdgePage, index: number): number => at[index] ?? view.text.length;

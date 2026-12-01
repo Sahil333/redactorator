@@ -30,3 +30,24 @@ export function markTypeLabel(type: MarkType): string {
 
 /** A type of the built-in list, or one the user named. */
 export const isMarkType = (type: string): boolean => builtInMarkTypes.some(({ id }) => id === type) || (customTypeName(type)?.trim() ?? "") !== "";
+
+/** Negative when `a` comes before `b`, compared code point by code point; a name before the longer names it starts. */
+function byCodePoint(a: string, b: string): number {
+  const [left, right] = [[...a], [...b]];
+  const at = left.findIndex((point, index) => point !== right[index]);
+  if (at === -1) return left.length - right.length;
+  return (left[at]?.codePointAt(0) ?? 0) - (right[at]?.codePointAt(0) ?? -1);
+}
+
+/** A built-in type's place in the schema's order; every other type comes after them all. */
+const rank = (type: MarkType) => {
+  const at = builtInMarkTypes.findIndex(({ id }) => id === type);
+  return at === -1 ? builtInMarkTypes.length : at;
+};
+
+/**
+ * The order of types that breaks a tie between them (docs/designs/pseudonyms-and-restore.md, D4):
+ * the built-in types in the schema's order, then custom types by name, compared code point by
+ * code point. Negative when `a` comes first.
+ */
+export const typeOrder = (a: MarkType, b: MarkType): number => rank(a) - rank(b) || byCodePoint(customTypeName(a) ?? a, customTypeName(b) ?? b);

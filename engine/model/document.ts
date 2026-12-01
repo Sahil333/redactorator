@@ -61,6 +61,12 @@ export type Edit =
   | { readonly kind: "text"; readonly page: PageIndex; readonly start: number; readonly end: number; readonly text: string; readonly label: string }
   | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box; readonly label: string };
 
+/**
+ * What a file made from the marks does with a marked value: deletes it, or writes its stand-in in
+ * its place (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 2).
+ */
+export type Mode = "redact" | "pseudonymise";
+
 /** Which document a render reads: the document's working copy, or the cleaned output. */
 export type Source = "original" | "output";
 

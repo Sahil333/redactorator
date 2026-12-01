@@ -102,6 +102,10 @@ limit this folder to importing [engine/model](../model/README.md) and
     control, as when setting the profile or for a dropped file;
   - `DetectionErrorCode` from [engine/model](../model/README.md): why a run of
     Auto mode ended as failed;
+  - `stand-ins-unreadable`: the project's table of stand-ins can't be used.
+    It is raised as a notice, with the file's path as `file`, once the project
+    has opened, and will refuse what would give, link or restore a stand-in;
+    it never crosses a worker;
   - the refusal codes that the app never shows.
 - `PdfClientErrorCode`: `worker-stopped`, `worker-not-running`,
   `unexpected-reply`, `unreadable-reply`, `unknown-request`, `stale-handle`.

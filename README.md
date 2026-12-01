@@ -88,7 +88,11 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   can't clean is refused with a reason.
 - Stored files are only ever added: each reader tag has a folder of its own in
   a project's `.redactorator/`, so an older build still opens the project as it
-  last saw it (`engine/core/stored/projects.ts`).
+  last saw it (`engine/core/stored/projects.ts`). A project's table of
+  stand-ins, `.redactorator/stand-ins.json`, lives outside the reader folders,
+  as it rests on values, not on how a build reads a PDF; it only ever gains
+  records, and one that can't be read is never replaced
+  (`engine/core/stored/standIns.ts`).
 - Redaction deletes text and blanks image pixels before it covers.
   `engine/pdf/write/redact.ts:redact` removes the glyphs under each mark
   (judged on each text mark's ink band, or on a drawn box) and sets image

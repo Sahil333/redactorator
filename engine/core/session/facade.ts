@@ -6,6 +6,7 @@ import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { DocumentId, Project, Settings } from "../../model/project";
+import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
 import type { DetectionClient } from "../detect-client/client";
@@ -77,11 +78,12 @@ function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput): Mar
 /**
  * A Session over `opening.project`, holding `hold` on it until it closes. Closing saves, lets the
  * lock go, then runs `closed`, the Library's part. `migrated`: the project was just copied into
- * this build's tag folder, so every document is prepared again.
+ * this build's tag folder, so every document is prepared again. `standIns`: the project's table of
+ * stand-ins as read with it, or "unreadable".
  */
 export function openSession(
   host: SessionHost,
-  opening: { readonly store: Store; readonly folder: string; readonly project: Project; readonly migrated: boolean },
+  opening: { readonly store: Store; readonly folder: string; readonly project: Project; readonly migrated: boolean; readonly standIns: StandInTable | "unreadable" },
   hold: LockHold,
   onClosed: () => void,
 ): OpenSession {
@@ -291,7 +293,7 @@ export function openSession(
     session,
     store,
     folder,
-    parts: firstParts(opening.project),
+    parts: firstParts(opening.project, opening.standIns),
     begin: () => void begin(),
   };
 }

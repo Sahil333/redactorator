@@ -13,9 +13,10 @@ interface Saving {
 }
 
 /**
- * Saving one Session's project record and its findings files. Every change is saved as it is
- * made; changes made while a save is under way are saved together next. A failed save is tried
- * again by the next change or flush. The project is "saved" only once both are written.
+ * Saving one Session's project record and its other files: its findings files and its table of
+ * stand-ins. Every change is saved as it is made; changes made while a save is under way are
+ * saved together next. A failed save is tried again by the next change or flush. The project is
+ * "saved" only once the record and every file are written.
  */
 export function saver({ store, folder, latest, dispatch }: Saving) {
   let unsaved = false;
@@ -23,7 +24,7 @@ export function saver({ store, folder, latest, dispatch }: Saving) {
   let queued = false;
   let writing = Promise.resolve(true);
   /**
-   * The findings files still to write, by path, with their content, or undefined to remove one;
+   * The files still to write, by path, with their content, or undefined to remove one;
    * in the order each was last asked for, so a crash leaves the files as they were at some step.
    */
   const files = new Map<string, string | undefined>();
@@ -43,7 +44,7 @@ export function saver({ store, folder, latest, dispatch }: Saving) {
     }
   }
 
-  /** Writes and removes the findings files waiting, one after another; false at the first that failed, which waits with those after it. */
+  /** Writes and removes the files waiting, one after another; false at the first that failed, which waits with those after it. */
   async function saveFiles(): Promise<boolean> {
     for (const [path, content] of [...files]) {
       try {
@@ -80,7 +81,7 @@ export function saver({ store, folder, latest, dispatch }: Saving) {
       unsaved = true;
       void flush();
     },
-    /** Writes `content` to the findings file at `path`, or removes it when undefined, after every write asked for so far. */
+    /** Writes `content` to the file at `path`, or removes it when undefined, after every write asked for so far. */
     file(path: string, content: string | undefined) {
       files.delete(path);
       files.set(path, content);

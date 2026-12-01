@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DocumentHandle } from "../../api/state";
 import { isPageIndex, isPoints } from "../../model/geometry";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
+import { emptyTable } from "../../model/standIns";
 import type { SessionChange } from "./changes";
 import { sessionState } from "./selectors";
 import { firstParts, session } from "./slices";
@@ -10,7 +11,7 @@ const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file
 
 /** The Session's published state after `changes`, with the PDF worker ready. */
 function after(project: Project, changes: readonly SessionChange[]) {
-  const parts = changes.reduce(session, firstParts(project));
+  const parts = changes.reduce(session, firstParts(project, emptyTable));
   return sessionState({ worker: { status: "ready" }, settings: defaultSettings, parts }, "folder");
 }
 

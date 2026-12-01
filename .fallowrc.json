@@ -8,7 +8,24 @@
   // `pnpm test:tools`, and the coverage file this audit reads counts browser tests only, so their
   // CRAP scores rest on fallow's estimate for untested code. Their cyclomatic and cognitive limits
   // still hold.
-  "overrides": [{ "files": ["tools/**"], "rules": { "complexity-crap": "warn" } }],
+  "overrides": [
+    { "files": ["tools/**"], "rules": { "complexity-crap": "warn" } },
+    // D16 of docs/designs/pseudonyms-and-restore.md: the five files slice S2 adds outside tests hold
+    // code that nothing uses until slice S3, which removes this entry.
+    {
+      "files": [
+        "engine/model/standIns.ts",
+        "engine/model/stretches.ts",
+        "engine/core/formats/standIns.ts",
+        "engine/core/stored/standIns.ts",
+        "engine/core/session/slices/standIns.ts"
+      ],
+      "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
+    }
+  ],
+  // D16 of docs/designs/pseudonyms-and-restore.md: exports slice S2 adds to existing files that
+  // nothing uses until slice S3, which removes these entries.
+  "ignoreExports": [{ "file": "engine/model/document.ts", "exports": ["Mode"] }],
   "boundaries": {
     "coverage": { "requireAllFiles": true, "allowUnmatched": ["*.config.ts", "engine/globals.ts"] },
     "zones": [
