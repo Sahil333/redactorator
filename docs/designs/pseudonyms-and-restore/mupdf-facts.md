@@ -226,7 +226,7 @@ MuPDF's rule differs from that in both directions:
 
 What follows from the rule, reasoned and not tested here: a deleted area that
 reaches more than a tenth into a kept neighbour's box removes the neighbour.
-That can happen on lines set closer than about 0.88 of the font size (an ink
+That can happen on lines set closer than about 0.88 of the font size in Helvetica (an ink
 band reaching up into the box of the line above) and where letters overlap
 through negative spacing. Where the app's test says the neighbour was not
 touched, the check refuses the file; where it says it was touched, the
