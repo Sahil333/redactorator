@@ -203,12 +203,14 @@ describe("3. A redaction applied for image pixels only", () => {
 describe("4. A redaction applied to text only, at a character's edge", () => {
   const SIZE = 100;
   const letter = (c: string) => onePage(`BT /F ${SIZE} Tf 100 100 Td (${c}) Tj ET`, helvetica);
-  /** How many pixels of ink the letter draws in `area`, drawn at four pixels a point. */
+  // The letter is drawn at this many pixels a point to look for its ink.
+  const SCALE = 4;
+  /** How many pixels of ink the letter draws in `area`. */
   function inkIn(c: string, [x0, y0, x1, y1]: mupdf.Rect): number {
-    const pixmap = letter(c).loadPage(0).toPixmap([4, 0, 0, 4, 0, 0], mupdf.ColorSpace.DeviceGray, false);
+    const pixmap = letter(c).loadPage(0).toPixmap([SCALE, 0, 0, SCALE, 0, 0], mupdf.ColorSpace.DeviceGray, false);
     const [width, pixels] = [pixmap.getWidth(), pixmap.getPixels()];
     let ink = 0;
-    for (let y = Math.ceil(y0 * 4); y < Math.floor(y1 * 4); y++) for (let x = Math.ceil(x0 * 4); x < Math.floor(x1 * 4); x++) if ((pixels[y * width + x] ?? 255) < 128) ink++;
+    for (let y = Math.ceil(y0 * SCALE); y < Math.floor(y1 * SCALE); y++) for (let x = Math.ceil(x0 * SCALE); x < Math.floor(x1 * SCALE); x++) if ((pixels[y * width + x] ?? 255) < 128) ink++;
     return ink;
   }
   function removedBy(c: string, area: mupdf.Rect): boolean {
