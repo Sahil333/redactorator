@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalGuard AI — Local Redaction &amp; Bring Your Own AI</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Swiss Vault — Monitor-Safe Three-Tier Neutral Carbon Design System -->
+  <style>
+    :root {
+      --lg-bg: #050507;            /* Tier 0: Deep True Black-Carbon Canvas */
+      --lg-band: #0C0C10;          /* Tier 1: Section Band Surface */
+      --lg-well: #0F0F13;          /* Tier 1: Recessed Inner Well Surface */
+      --lg-surface: #1F1F26;       /* Tier 2: Crisp Neutral Graphite Card Base */
+      --lg-border: #3F3F4A;        /* Crisp Visible Card Border */
+      --lg-border-hover: #585868;  /* Elevated Hover Border */
+      --lg-well-border: #32323C;   /* Crisp Inner Well Border */
+      --lg-divider: #27272E;       /* Section Horizontal & Column Divider */
+      --lg-text: #FAFAFA;          /* Primary Crisp White */
+      --lg-body: #D4D4D8;          /* High-Legibility Body Copy */
+      --lg-caption: #A1A1AA;       /* Readable Captions & Metadata */
+      --lg-emerald: #10B981;       /* Verified Emerald Accent */
+      --lg-emerald-text: #34D399;  /* High-Contrast Emerald Text */
+    }
+
+    body {
+      background-color: var(--lg-bg);
+      color: var(--lg-text);
+    }
+
+    /* Subtle ambient radial light above the hero */
+    .hero-ambient {
+      background: radial-gradient(65% 45% at 50% 0%, rgba(16, 185, 129, 0.08) 0%, rgba(5, 5, 7, 0) 100%);
+    }
+
+    /* Tier 2: Razor-sharp elevated neutral graphite card surface for 1080p HD monitors */
+    .vault-card {
+      background-color: #1F1F26;
+      background-image: linear-gradient(180deg, #24242B 0%, #1C1C22 100%);
+      border: 1px solid #3F3F4A;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.5);
+      transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .vault-card-interactive:hover {
+      background-image: linear-gradient(180deg, #292932 0%, #202028 100%);
+      border-color: #585868;
+    }
+
+    .vault-card-featured {
+      border-color: #3F3F4A;
+    }
+
+    .vault-card-featured:hover {
+      background-image: linear-gradient(180deg, #292932 0%, #202028 100%);
+      border-color: rgba(16, 185, 129, 0.6);
+    }
+
+    /* Highlighted Human Review Gate card */
+    .vault-card-gate {
+      background-color: #1F1F26;
+      background-image: linear-gradient(180deg, #25272E 0%, #1C1D23 100%);
+      border: 1px solid rgba(16, 185, 129, 0.7);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 24px rgba(16, 185, 129, 0.12);
+    }
+
+    /* Remove default disclosure triangle on FAQ details */
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    @keyframes statusPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .dot-pulse {
+      animation: statusPulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* Smooth swap transition for example scenario diffs */
+    .diff-fade {
+      transition: opacity 140ms ease, transform 140ms ease;
+    }
+    .diff-fade.is-swapping {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  </style>
+</head>
+<body class="bg-[#050507] text-[#FAFAFA] font-sans antialiased selection:bg-[#10B981]/25 selection:text-[#FAFAFA] min-h-screen flex flex-col">
+
+  <!-- ==================== 1. STICKY MINIMAL NAVBAR ==================== -->
+  <header class="sticky top-0 z-40 bg-[#050507]/90 backdrop-blur-md border-b border-[#272730]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+
+      <!-- Left: Inline SVG Shield-Document Logo + "LocalGuard" Wordmark -->
+      <a href="#top" class="flex items-center gap-2.5 focus:outline-none shrink-0 group">
+        <svg class="w-7 h-7 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision" aria-hidden="true">
+          <path d="M6.5 4.5H21.5L29.5 12.5V19.5C29.5 26.4 24.6 31.1 18 33.4C11.4 31.1 6.5 26.4 6.5 19.5V4.5Z" fill="#10B981" fill-opacity="0.14" stroke="#34D399" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M21.5 4.5V12.5H29.5L21.5 4.5Z" fill="#34D399"/>
+          <path d="M11 9H16.5V28.2C13.2 26.4 11 23.3 11 19.2V9Z" fill="#10B981"/>
+        </svg>
+        <span class="font-semibold tracking-tight text-base leading-none text-[#FAFAFA]">
+          LocalGuard
+        </span>
+      </a>
+
+      <!-- Center Navigation Links -->
+      <nav class="hidden md:flex items-center gap-6" aria-label="Primary Navigation">
+        <a href="#security" class="text-sm font-medium text-[#D4D4D8] hover:text-[#FAFAFA] transition-colors">
+          Principles
+        </a>
+        <a href="#workflow" class="text-sm font-medium text-[#D4D4D8] hover:text-[#FAFAFA] transition-colors">
+          How It Works
+        </a>
+        <a href="#examples" class="text-sm font-medium text-[#D4D4D8] hover:text-[#FAFAFA] transition-colors">
+          Examples
+        </a>
+        <a href="#pricing" class="text-sm font-medium text-[#D4D4D8] hover:text-[#FAFAFA] transition-colors">
+          Pricing
+        </a>
+        <a href="#faq" class="text-sm font-medium text-[#D4D4D8] hover:text-[#FAFAFA] transition-colors">
+          FAQ
+        </a>
+      </nav>
+
+      <!-- Right Primary Emerald CTA -->
+      <button type="button" data-open-access="beta" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#050507] text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0">
+        <span>Early Access</span>
+        <span aria-hidden="true">→</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top" class="flex-1 hero-ambient">
+
+    <!-- ==================== 2. HERO SECTION ==================== -->
+    <section class="max-w-4xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-24 text-center">
+
+      <!-- Eyebrow Pill -->
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1C1C22] border border-[#3F3F4A] mb-7 shadow-sm">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#10B981] dot-pulse shrink-0"></span>
+        <span class="font-mono text-xs font-semibold tracking-wider text-[#34D399] uppercase">
+          PRIVATE BETA • BRING YOUR OWN AI
+        </span>
+      </div>
+
+      <!-- H1 Headline -->
+      <h1 class="text-4xl sm:text-5xl lg:text-[52px] font-semibold tracking-tight text-[#FAFAFA] leading-[1.08] max-w-3xl mx-auto mb-6">
+        Use Claude, ChatGPT, or Copilot on client files—with identifiers stripped locally.
+      </h1>
+
+      <!-- Subheadline -->
+      <p class="text-base sm:text-lg text-[#D4D4D8] leading-relaxed max-w-2xl mx-auto mb-10">
+        LocalGuard removes client names, tax IDs, and account numbers inside your browser before you prompt external AI—then restores the real names once you have your draft.
+      </p>
+
+      <!-- Primary CTA + Secondary 60s Demo Button -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-7">
+        <button type="button" data-open-access="beta" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-[#10B981] hover:bg-[#059669] active:scale-[0.99] text-[#050507] font-semibold text-sm shadow-[0_4px_16px_rgba(16,185,129,0.22)] transition-all cursor-pointer">
+          <span>Request Early Access</span>
+          <span aria-hidden="true">→</span>
+        </button>
+
+        <button id="hero-demo-btn" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#10B981] hover:bg-[#059669] active:scale-[0.99] text-[#050507] font-semibold text-sm shadow-[0_4px_16px_rgba(16,185,129,0.22)] transition-all cursor-pointer">
+          <svg class="w-[18px] h-[18px] text-[#050507] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" fill="#050507" fill-opacity="0.1"/>
+            <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="#050507" stroke="none"/>
+          </svg>
+          <span>Watch 60s Demo</span>
+        </button>
+      </div>
+
+      <!-- Conversion Micro-Copy -->
+      <p class="font-mono text-[13px] sm:text-sm font-medium text-[#C4C4CC] tracking-tight">
+        <span class="text-[#FAFAFA] font-semibold">Private Beta</span> &nbsp;•&nbsp; Works in your browser &nbsp;•&nbsp; No client files uploaded
+      </p>
+    </section>
+
+    <!-- ==================== 3. CORE PRINCIPLES SECTION (#security) ==================== -->
+    <section id="security" class="border-t border-[#27272E] scroll-mt-16">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+
+        <!-- Centered Section Header -->
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            CORE PRINCIPLES
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
+            Built on three core principles.
+          </h2>
+        </div>
+
+        <!-- 3-Column Elevated Vault Card Grid (Aligned Dividers & Equal Heights) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+
+          <!-- Pillar 1: Stays on Your Device -->
+          <div class="vault-card vault-card-featured rounded-xl p-6 sm:p-7 flex flex-col h-full">
+            <div class="flex-1 space-y-4">
+              <!-- Smooth 1:1 24x24 Duotone Shield Icon -->
+              <div class="w-11 h-11 rounded-xl bg-[#0F0F13] border border-[#32323C] shadow-[inset_0_2px_6px_rgba(0,0,0,0.5)] flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <path d="M12 2.75L4.75 5.75V11.5C4.75 16.35 7.85 20.45 12 21.75C16.15 20.45 19.25 16.35 19.25 11.5V5.75L12 2.75Z" fill="#10B981" fill-opacity="0.15"/>
+                  <path d="M9 12.25L11 14.25L15.25 10"/>
+                </svg>
+              </div>
+
+              <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Stays on Your Device</h3>
+              <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                Redaction runs directly in your browser. Client files are never uploaded to external servers.
+              </p>
+            </div>
+
+            <!-- Uniform Aligned Footer Section -->
+            <div class="w-full border-t border-[#32323C] pt-4 mt-6 md:min-h-[104px] flex flex-col justify-center gap-2.5">
+              <div class="rounded-lg bg-[#0F0F13] border border-[#32323C] px-3 py-2 flex items-center justify-between gap-2 flex-wrap select-none">
+                <span class="text-xs font-medium text-[#E4E4E7]">Works locally in browser</span>
+                <span class="text-xs font-mono font-semibold tracking-wider text-[#34D399]">NO UPLOADS</span>
+              </div>
+              <p class="font-mono text-xs font-medium text-[#A1A1AA]">
+                Files never leave your device.
+              </p>
+            </div>
+          </div>
+
+          <!-- Pillar 2: Structure & Fidelity -->
+          <div class="vault-card vault-card-featured rounded-xl p-6 sm:p-7 flex flex-col h-full">
+            <div class="flex-1 space-y-4">
+              <!-- Smooth 1:1 24x24 Duotone Document Grid Icon -->
+              <div class="w-11 h-11 rounded-xl bg-[#0F0F13] border border-[#32323C] shadow-[inset_0_2px_6px_rgba(0,0,0,0.5)] flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="#10B981" fill-opacity="0.15"/>
+                  <path d="M3.5 9.5H20.5"/>
+                  <path d="M9.5 9.5V20.5"/>
+                </svg>
+              </div>
+
+              <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Structure &amp; Fidelity</h3>
+              <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                Strips sensitive identifiers while preserving dollar/rupee/pound amounts, dates, form codes, and financial context so AI reasoning stays accurate.
+              </p>
+            </div>
+
+            <!-- Uniform Aligned Footer Section -->
+            <div class="w-full border-t border-[#32323C] pt-4 mt-6 md:min-h-[104px] flex flex-col justify-center gap-2.5">
+              <div class="font-mono text-xs font-semibold flex items-center gap-1.5 flex-wrap select-none">
+                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Digital PDF</span>
+                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Scanned OCR</span>
+                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Pasted Text</span>
+              </div>
+              <p class="font-mono text-xs font-medium text-[#A1A1AA]">
+                Native XLSX &amp; DOCX on roadmap.
+              </p>
+            </div>
+          </div>
+
+          <!-- Pillar 3: Readable, Reversible Tokens -->
+          <div class="vault-card vault-card-featured rounded-xl p-6 sm:p-7 flex flex-col h-full">
+            <div class="flex-1 space-y-4">
+              <!-- Smooth 1:1 24x24 Duotone Reversible Swap Icon -->
+              <div class="w-11 h-11 rounded-xl bg-[#0F0F13] border border-[#32323C] shadow-[inset_0_2px_6px_rgba(0,0,0,0.5)] flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7.5" fill="#10B981" fill-opacity="0.15" stroke="none"/>
+                  <path d="M19.5 12A7.5 7.5 0 0 0 6.8 6.6L4.5 9"/>
+                  <path d="M4.5 5.25V9H8.25"/>
+                  <path d="M4.5 12A7.5 7.5 0 0 0 17.2 17.4L19.5 15"/>
+                  <path d="M19.5 18.75V15H15.75"/>
+                </svg>
+              </div>
+
+              <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Readable, Reversible Tokens</h3>
+              <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                Replaces identifiers with clean, consistent tokens that you can restore back to real client names once your AI draft is ready.
+              </p>
+            </div>
+
+            <!-- Uniform Aligned Footer Section: 3 Monospace Token Rows -->
+            <div class="w-full border-t border-[#32323C] pt-4 mt-6 md:min-h-[104px] flex flex-col justify-center gap-1.5 font-mono text-xs font-medium">
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
+                <span class="text-[#D4D4D8] truncate">Client / Entity Name</span>
+                <span class="text-[#34D399] font-semibold shrink-0">[CLIENT_1]</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
+                <span class="text-[#D4D4D8] truncate">Tax ID (SSN / PAN / UTR)</span>
+                <span class="text-[#34D399] font-semibold shrink-0">[TAX_ID_1]</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
+                <span class="text-[#D4D4D8] truncate">Bank Account / IBAN</span>
+                <span class="text-[#34D399] font-semibold shrink-0">[ACCT_1]</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. HOW IT WORKS — 4-NODE VISUAL FLOW DIAGRAM (#workflow) ==================== -->
+    <section id="workflow" class="bg-[#0C0C10] border-y border-[#27272E] py-16 md:py-20 scroll-mt-16">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+        <!-- Section Header -->
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            HOW IT WORKS
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
+            Human-in-the-loop before anything crosses the boundary.
+          </h2>
+        </div>
+
+        <!-- Two-Zone Visual Architecture Diagram -->
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,320px)] items-stretch gap-4 lg:gap-0">
+
+          <!-- ZONE A: ON YOUR DEVICE (BROWSER ONLY) -->
+          <div class="border-2 border-dashed border-[#10B981]/40 bg-[#09090D]/80 rounded-2xl p-5 md:p-6 flex flex-col gap-5">
+
+            <!-- Zone A Header Badge -->
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#10B981]/10 border border-[#10B981]/35">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <rect x="5" y="11" width="14" height="10" rx="2"/>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                </svg>
+                <span class="font-mono text-xs font-semibold tracking-wider text-[#34D399] uppercase">
+                  ON YOUR DEVICE • BROWSER ONLY
+                </span>
+              </div>
+              <span class="font-mono text-xs font-medium text-[#A1A1AA]">
+                Local redaction &amp; restore loop
+              </span>
+            </div>
+
+            <!-- Top Row inside Zone A: Node 01 -> Node 02 (Human Review Gate) -->
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1.15fr] gap-4 items-stretch">
+
+              <!-- Node 01: Auto-Detect Locally -->
+              <div class="vault-card rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div class="space-y-2.5">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0F0F13] border border-[#32323C] font-mono text-xs font-semibold text-[#34D399]">
+                    01
+                  </span>
+                  <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">
+                    Auto-Detect Locally
+                  </h3>
+                  <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                    Scans PDFs, scans, or pasted text in-browser and flags identifiers while keeping figures and dates intact.
+                  </p>
+                </div>
+                <div class="font-mono text-xs font-medium text-[#A1A1AA] pt-3 border-t border-[#32323C]">
+                  PDF • Scanned OCR • Email / Text
+                </div>
+              </div>
+
+              <!-- Connector Arrow between Node 01 and Node 02 -->
+              <div class="flex items-center justify-center text-[#34D399]" aria-hidden="true">
+                <svg class="hidden md:block w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                  <path d="M5 12h14"/>
+                  <path d="m13 6 6 6-6 6"/>
+                </svg>
+                <svg class="block md:hidden w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                  <path d="M12 5v14"/>
+                  <path d="m6 13 6 6 6-6"/>
+                </svg>
+              </div>
+
+              <!-- Node 02: Highlighted Human Review Gate -->
+              <div class="vault-card-gate rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div class="space-y-2.5">
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#10B981]/15 border border-[#10B981]/45 font-mono text-xs font-semibold text-[#34D399]">
+                    <span>02 • HUMAN REVIEW GATE</span>
+                  </div>
+                  <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">
+                    Review &amp; Approve Highlights
+                  </h3>
+                  <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                    Inspect every flag side-by-side before anything leaves. Catch OCR edge cases or adjust terms in one click.
+                  </p>
+                </div>
+
+                <!-- Tactile Diagram Preview Bar + Gate Note -->
+                <div class="space-y-2.5 pt-2 select-none">
+                  <div class="rounded-lg bg-[#0F0F13] border border-[#32323C] p-2 flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-md bg-[#1C1C22] border border-[#3F3F4A] font-mono text-xs font-medium text-[#D4D4D8]">
+                      Unmark
+                    </span>
+                    <span class="px-2.5 py-1 rounded-md bg-[#1C1C22] border border-[#3F3F4A] font-mono text-xs font-medium text-[#D4D4D8]">
+                      + Add term
+                    </span>
+                    <span class="px-2.5 py-1 rounded-md bg-[#10B981]/20 border border-[#10B981]/50 font-mono text-xs font-semibold text-[#6EE7B7]">
+                      Approve &amp; Copy
+                    </span>
+                  </div>
+                  <p class="font-mono text-xs font-medium text-[#34D399]">
+                    Nothing leaves until you approve.
+                  </p>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Bottom Row inside Zone A: Node 04 (Return Loop Restore) -->
+            <div class="vault-card rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="space-y-2 flex-1">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0F0F13] border border-[#32323C] font-mono text-xs font-semibold text-[#34D399]">
+                    04
+                  </span>
+                  <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">
+                    Restore Real Names
+                  </h3>
+                  <span class="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#A1A1AA]">
+                    <svg class="w-3.5 h-3.5 text-[#34D399]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                      <path d="M9 14 4 9l5-5"/>
+                      <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+                    </svg>
+                    <span>Return loop</span>
+                  </span>
+                </div>
+                <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                  Paste the AI draft back in; your local session map swaps tokens (<span class="font-mono text-xs font-semibold text-[#6EE7B7]">[CLIENT_1]</span>, <span class="font-mono text-xs font-semibold text-[#6EE7B7]">[TAX_ID_1]</span>) back to original client details.
+                </p>
+              </div>
+              <div class="shrink-0 rounded-lg bg-[#0F0F13] border border-[#32323C] px-3 py-2 font-mono text-xs font-medium text-[#D4D4D8] flex items-center gap-2 self-start sm:self-center">
+                <span class="text-[#6EE7B7] font-semibold">[CLIENT_1]</span>
+                <span class="text-[#A1A1AA]">→</span>
+                <span class="text-[#FAFAFA] font-semibold">Client Name</span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- TRUST BOUNDARY CONNECTOR (Desktop Horizontal Arrows / Mobile Vertical Pills) -->
+          <div class="hidden lg:flex flex-col justify-between py-14 px-3 shrink-0" aria-hidden="true">
+            <!-- Top Outbound Arrow: Tokens only -> -->
+            <div class="flex flex-col items-center gap-2 mt-10">
+              <span class="px-3 py-1 rounded-full bg-[#10B981]/15 border border-[#10B981]/45 font-mono text-xs font-semibold text-[#6EE7B7] whitespace-nowrap">
+                Tokens only →
+              </span>
+              <svg class="w-24 h-4 text-[#34D399]" viewBox="0 0 96 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                <path d="M2 8h88"/>
+                <path d="m84 3 6 5-6 5"/>
+              </svg>
+            </div>
+
+            <!-- Bottom Inbound Arrow: <- AI draft -->
+            <div class="flex flex-col items-center gap-2 mb-4">
+              <svg class="w-24 h-4 text-[#D4D4D8]" viewBox="0 0 96 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                <path d="M94 8H6"/>
+                <path d="m12 3-6 5 6 5"/>
+              </svg>
+              <span class="px-3 py-1 rounded-full bg-[#1C1C22] border border-[#3F3F4A] font-mono text-xs font-semibold text-[#E4E4E7] whitespace-nowrap">
+                ← AI draft
+              </span>
+            </div>
+          </div>
+
+          <!-- Mobile / Tablet Connector -->
+          <div class="flex lg:hidden items-center justify-center gap-3 py-1" aria-hidden="true">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#10B981]/15 border border-[#10B981]/45 font-mono text-xs font-semibold text-[#6EE7B7]">
+              <span>Tokens only</span>
+              <span>↓</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1C1C22] border border-[#3F3F4A] font-mono text-xs font-semibold text-[#E4E4E7]">
+              <span>↑</span>
+              <span>AI draft</span>
+            </span>
+          </div>
+
+          <!-- ZONE B: EXTERNAL AI (OUTSIDE LOCAL TRUST BOUNDARY) -->
+          <div class="border border-[#3F3F4A] bg-[#141419] rounded-2xl p-5 md:p-6 flex flex-col justify-between gap-5">
+
+            <!-- Zone B Header Badge -->
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1F1F26] border border-[#3F3F4A] self-start">
+              <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+              <span class="font-mono text-xs font-semibold tracking-wider text-[#E4E4E7] uppercase">
+                EXTERNAL AI • TOKENS ONLY
+              </span>
+            </div>
+
+            <!-- Node 03: Prompt Any AI -->
+            <div class="vault-card rounded-xl p-5 flex flex-col justify-between gap-5 flex-1">
+              <div class="space-y-3">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0F0F13] border border-[#32323C] font-mono text-xs font-semibold text-[#D4D4D8]">
+                  03
+                </span>
+                <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">
+                  Prompt Any AI
+                </h3>
+                <p class="text-sm text-[#D4D4D8] leading-relaxed">
+                  Paste tokenized text into Claude, ChatGPT, or Copilot.
+                </p>
+
+                <!-- Recessed AI Model Pills -->
+                <div class="pt-1 flex flex-wrap items-center gap-2 font-mono text-xs font-semibold select-none">
+                  <span class="px-3 py-1.5 rounded-lg bg-[#0F0F13] border border-[#32323C] text-[#FAFAFA]">Claude</span>
+                  <span class="px-3 py-1.5 rounded-lg bg-[#0F0F13] border border-[#32323C] text-[#FAFAFA]">ChatGPT</span>
+                  <span class="px-3 py-1.5 rounded-lg bg-[#0F0F13] border border-[#32323C] text-[#FAFAFA]">Copilot</span>
+                </div>
+              </div>
+
+              <p class="font-mono text-xs font-medium text-[#A1A1AA] leading-relaxed pt-4 border-t border-[#32323C]">
+                Sees only placeholders, form codes, and financial figures—never client identities.
+              </p>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. INTERACTIVE EXAMPLE SCENARIOS (#examples) ==================== -->
+    <section id="examples" class="border-t border-[#272730] scroll-mt-16">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+
+        <!-- Centered Section Header -->
+        <div class="text-center max-w-2xl mx-auto mb-10">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            EXAMPLE SCENARIOS
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA] mb-3">
+            See what gets stripped—and what stays intact.
+          </h2>
+          <p class="text-sm sm:text-base text-[#D4D4D8] leading-relaxed">
+            Synthetic illustrations across US, India, and UK/EU formats showing how identifiers are tokenized while financial context stays readable.
+          </p>
+        </div>
+
+        <!-- Single Prominent Vault Diff Panel -->
+        <div class="vault-card rounded-xl overflow-hidden">
+
+          <!-- Top Bar: Unified Segmented Control Switcher -->
+          <div class="px-4 sm:px-6 py-4 border-b border-[#32323C] flex flex-wrap items-center justify-between gap-3">
+            <div class="bg-[#0B0B0F] p-1 rounded-xl border border-[#2C2C35] inline-flex flex-wrap gap-1" role="tablist" aria-label="Example scenarios">
+              <button type="button" id="tab-tax" role="tab" aria-selected="true" aria-controls="example-tabpanel" tabindex="0" data-example="tax" class="example-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold bg-[#282832] text-[#FAFAFA] shadow-sm border-b-2 border-[#34D399] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]">
+                <svg class="w-4 h-4 shrink-0 text-[#34D399]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="8" y1="13" x2="16" y2="13"/>
+                  <line x1="8" y1="17" x2="13" y2="17"/>
+                </svg>
+                <span>Tax Notice</span>
+                <span class="font-mono text-xs text-[#A1A1AA]">US</span>
+              </button>
+              <button type="button" id="tab-bank" role="tab" aria-selected="false" aria-controls="example-tabpanel" tabindex="-1" data-example="bank" class="example-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium bg-transparent text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.05] border-b-2 border-transparent transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <path d="M3 10h18"/>
+                  <path d="M5 10v8"/>
+                  <path d="M9 10v8"/>
+                  <path d="M15 10v8"/>
+                  <path d="M19 10v8"/>
+                  <path d="M2 18h20"/>
+                  <path d="M12 3 2 10h20L12 3z"/>
+                </svg>
+                <span>Bank Statement</span>
+                <span class="font-mono text-xs opacity-75">IN</span>
+              </button>
+              <button type="button" id="tab-email" role="tab" aria-selected="false" aria-controls="example-tabpanel" tabindex="-1" data-example="email" class="example-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium bg-transparent text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.05] border-b-2 border-transparent transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2"/>
+                  <path d="m3 7 9 6 9-6"/>
+                </svg>
+                <span>Client Email</span>
+                <span class="font-mono text-xs opacity-75">UK</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Tabpanel -->
+          <div id="example-tabpanel" role="tabpanel" aria-labelledby="tab-tax">
+            <div id="example-diff-grid" class="diff-fade p-4 sm:p-6 space-y-4">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+
+                <!-- Left Recessed Pane: Original Document -->
+                <div class="bg-[#0F0F13] border border-[#32323C] rounded-lg p-4 sm:p-5 flex flex-col gap-3">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#FDA4AF]">
+                      Original Document
+                    </span>
+                    <span id="example-mode-tag" class="font-mono text-xs font-medium text-[#D4D4D8] px-2 py-0.5 rounded bg-[#1C1C22] border border-[#32323C]">
+                      Digital PDF • US
+                    </span>
+                  </div>
+                  <div id="example-original-pane" class="font-mono text-[13px] text-[#E4E4E7] leading-relaxed break-words">
+                    <!-- Populated by JS -->
+                  </div>
+                </div>
+
+                <!-- Right Recessed Pane: AI-Ready Output -->
+                <div class="bg-[#0F0F13] border border-[#32323C] rounded-lg p-4 sm:p-5 flex flex-col gap-3">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#34D399]">
+                      AI-Ready Output
+                    </span>
+                    <span class="font-mono text-xs font-semibold text-[#34D399] px-2 py-0.5 rounded bg-[#10B981]/15 border border-[#10B981]/35">
+                      Claude / ChatGPT / Copilot
+                    </span>
+                  </div>
+                  <div id="example-sanitized-pane" class="font-mono text-[13px] text-[#E4E4E7] leading-relaxed break-words">
+                    <!-- Populated by JS -->
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Dynamic "Left intact for AI" Tag Bar -->
+              <div class="rounded-lg bg-[#0F0F13] border border-[#32323C] px-4 py-3 flex flex-wrap items-center gap-2">
+                <span class="font-mono text-xs font-semibold text-[#A1A1AA] mr-1">
+                  Left intact for AI:
+                </span>
+                <div id="example-intact-tags" class="flex flex-wrap items-center gap-2 font-mono text-xs font-medium">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Single-Line Coverage Footer -->
+          <div class="px-4 sm:px-6 py-4 border-t border-[#32323C] bg-[#0F0F13] font-mono text-xs font-medium text-[#A1A1AA] text-center sm:text-left">
+            US (SSN, EIN) • India (PAN, GSTIN, IFSC) • UK/EU (UTR, VAT, IBAN) • Custom client &amp; entity names
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== 6. TRANSPARENT LICENSING SECTION (#pricing) ==================== -->
+    <section id="pricing" class="border-t border-[#272730] scroll-mt-16">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+
+        <!-- Section Header -->
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            TRANSPARENT LICENSING
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA] mb-3">
+            Simple licensing for solo practitioners and firms.
+          </h2>
+          <p class="text-sm sm:text-base text-[#D4D4D8] leading-relaxed">
+            Currently onboarding early design partners and beta practitioners at no cost.
+          </p>
+        </div>
+
+        <!-- 2-Column Elevated Vault Pricing Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+          <!-- Card 1: Solo Practitioner -->
+          <div class="vault-card vault-card-featured rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-8">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+                <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Solo Practitioner</h3>
+                <span class="font-mono text-xs font-semibold tracking-wide uppercase px-2.5 py-1 rounded-full bg-[#10B981]/15 border border-[#10B981]/40 text-[#34D399]">
+                  FREE DURING BETA
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-2 mb-3 flex-wrap">
+                <span class="text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA]">$39</span>
+                <span class="font-mono text-xs font-medium text-[#A1A1AA]">/ mo target</span>
+              </div>
+
+              <p class="text-sm text-[#D4D4D8] leading-relaxed pb-6 border-b border-[#32323C]">
+                For independent CPAs, CAs, and financial advisors.
+              </p>
+
+              <ul class="mt-6 space-y-3 text-sm text-[#D4D4D8]">
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Digital PDF, scanned PDF &amp; pasted text</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Unlimited local redaction &amp; token restore</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Human Review Gate &amp; custom redaction editor</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>100% browser-local—zero cloud document storage</span>
+                </li>
+              </ul>
+            </div>
+
+            <button type="button" data-open-access="solo" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#050507] font-semibold text-sm transition-colors cursor-pointer">
+              <span>Join Solo Beta</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <!-- Card 2: Firm & Team License -->
+          <div class="vault-card vault-card-featured rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-8">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+                <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Firm &amp; Team License</h3>
+                <span class="font-mono text-xs font-semibold tracking-wide uppercase px-2.5 py-1 rounded-full bg-[#10B981]/15 border border-[#10B981]/40 text-[#34D399]">
+                  DESIGN PARTNERS • OPEN
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-1.5 mb-3">
+                <span class="text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA]">Custom</span>
+              </div>
+
+              <p class="text-sm text-[#D4D4D8] leading-relaxed pb-6 border-b border-[#32323C]">
+                For multi-partner practices and advisory teams.
+              </p>
+
+              <ul class="mt-6 space-y-3 text-sm text-[#D4D4D8]">
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Multi-seat rollout &amp; consolidated billing</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Custom firm entity &amp; identifier pattern rules</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Offline &amp; zero-egress deployment review</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Dedicated onboarding &amp; XLSX/DOCX early access</span>
+                </li>
+              </ul>
+            </div>
+
+            <button type="button" data-open-access="firm" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#050507] font-semibold text-sm transition-colors cursor-pointer">
+              <span>Request Firm Access</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. QUESTIONS & VERIFICATION FAQ (#faq) ==================== -->
+    <section id="faq" class="border-t border-[#272730] bg-[#0C0C10] scroll-mt-16">
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+
+        <!-- Section Header -->
+        <div class="text-center max-w-2xl mx-auto mb-10">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            QUESTIONS &amp; VERIFICATION
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
+            Straight answers before you trust it with client files.
+          </h2>
+        </div>
+
+        <!-- 5 Accessible Collapsible Accordion Items -->
+        <div class="space-y-3">
+
+          <!-- FAQ 1 -->
+          <details class="group vault-card rounded-xl overflow-hidden" open>
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                How can I verify that no client files are uploaded?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Open your browser's DevTools <span class="font-mono text-xs font-semibold text-[#FAFAFA]">Network</span> tab while redacting a sample document and watch for outbound requests—none are made during parsing, redaction, or restoration. You can also disconnect from Wi-Fi once the workspace is loaded and continue redacting locally.
+            </div>
+          </details>
+
+          <!-- FAQ 2 -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                What happens if automatic detection misses a name or identifier?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Every document passes through the <strong class="text-[#FAFAFA] font-semibold">Human Review Gate</strong> before anything is copied or exported. You can unmark false positives in one click, highlight any missed name or OCR edge case to add a custom redaction, and only approve once you are satisfied.
+            </div>
+          </details>
+
+          <!-- FAQ 3 -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                How does detection work today, and what is on the roadmap?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Today, deterministic pattern matching for structured high-risk identifiers—such as SSN, EIN, PAN, GSTIN, UTR, VAT, and IBAN—runs instantly inside your browser with zero hallucination. Local in-browser NER for unstructured names/entities and native <span class="font-mono text-xs font-semibold text-[#FAFAFA]">.xlsx</span> / <span class="font-mono text-xs font-semibold text-[#FAFAFA]">.docx</span> support are in active development.
+            </div>
+          </details>
+
+          <!-- FAQ 4 -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                Where is the token-to-name mapping stored?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              The token-to-name map lives strictly in your local browser session memory so you can restore real names during your workflow without any cloud storage or server-side logging.
+            </div>
+          </details>
+
+          <!-- FAQ 5 -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                Does LocalGuard replace my firm's confidentiality obligations?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              No. LocalGuard is a technical safeguard designed to reduce exposure of sensitive identifiers before prompting external AI. Practitioners remain responsible for final review and adherence to applicable firm policies and regulations, including IRS Section 7216, ICAI guidelines, and UK/EU GDPR.
+            </div>
+          </details>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 8. FOOTER WITH LEGAL & CONTACT LINKS ==================== -->
+  <footer class="border-t border-[#27272E] bg-[#050507]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision" aria-hidden="true">
+            <path d="M6.5 4.5H21.5L29.5 12.5V19.5C29.5 26.4 24.6 31.1 18 33.4C11.4 31.1 6.5 26.4 6.5 19.5V4.5Z" fill="#10B981" fill-opacity="0.14" stroke="#34D399" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M21.5 4.5V12.5H29.5L21.5 4.5Z" fill="#34D399"/>
+            <path d="M11 9H16.5V28.2C13.2 26.4 11 23.3 11 19.2V9Z" fill="#10B981"/>
+          </svg>
+          <span class="text-sm font-semibold tracking-tight text-[#FAFAFA]">
+            LocalGuard
+          </span>
+        </div>
+        <span class="text-[#3F3F4A]" aria-hidden="true">•</span>
+        <span class="font-mono text-xs font-medium text-[#A1A1AA]">
+          Runs locally in your browser • No files uploaded
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs font-medium text-[#A1A1AA]">
+        <button id="open-privacy-modal-btn" type="button" class="hover:text-[#FAFAFA] transition-colors cursor-pointer">
+          Privacy Policy
+        </button>
+        <button id="open-terms-modal-btn" type="button" class="hover:text-[#FAFAFA] transition-colors cursor-pointer">
+          Terms
+        </button>
+        <a href="mailto:hello@localguardai.com" class="hover:text-[#FAFAFA] transition-colors">
+          Contact
+        </a>
+        <span class="hidden sm:inline text-[#3F3F4A]" aria-hidden="true">|</span>
+        <span>&copy; 2026 LocalGuard</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== 9. UNIFIED EARLY ACCESS / FIRM ACCESS MODAL ==================== -->
+  <div id="access-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="access-modal-title">
+    <div class="vault-card w-full max-w-lg rounded-xl p-6 max-h-[90vh] overflow-y-auto">
+
+      <!-- Modal Header -->
+      <div class="flex items-start justify-between gap-4 mb-5">
+        <div>
+          <div id="access-modal-eyebrow" class="font-mono text-xs font-semibold uppercase tracking-wider text-[#34D399] mb-1">
+            PRIVATE BETA ACCESS
+          </div>
+          <h3 id="access-modal-title" class="text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            Request Early Access
+          </h3>
+        </div>
+        <button type="button" data-close-modal="access-modal" aria-label="Close modal" class="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Form State -->
+      <form id="access-request-form" class="space-y-4">
+        <input type="hidden" id="inquiry-type" name="inquiry_type" value="Private Beta Access (Solo / Team)" />
+
+        <p id="access-modal-desc" class="text-sm text-[#D4D4D8] leading-relaxed">
+          Open to both solo practitioners and advisory teams. Self-serve plans are coming soon—we onboard private beta users directly to make sure your document formats work cleanly.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="req-name" class="block font-mono text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] mb-1.5">
+              Full Name
+            </label>
+            <input id="req-name" name="full_name" type="text" required placeholder="Alex Rivera" class="w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA] placeholder-[#A1A1AA]" />
+          </div>
+
+          <div>
+            <label for="req-email" class="block font-mono text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] mb-1.5">
+              Work Email
+            </label>
+            <input id="req-email" name="work_email" type="email" required placeholder="alex@firm.com" class="w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA] placeholder-[#A1A1AA]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="req-role" class="block font-mono text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] mb-1.5">
+              Role / Practice Type
+            </label>
+            <select id="req-role" name="role" required class="w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA]">
+              <option value="CPA / Tax Firm">CPA / Tax Firm</option>
+              <option value="Chartered Accountant (CA)">Chartered Accountant (CA)</option>
+              <option value="Tax / Financial Advisor">Tax / Financial Advisor</option>
+              <option value="Legal / Compliance">Legal / Compliance</option>
+              <option value="Other">Other (Specify)</option>
+            </select>
+            <input id="req-role-custom" name="role_custom" type="text" placeholder="Type your role or practice..." aria-label="Specify your role or practice type" class="hidden mt-2 w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA] placeholder-[#A1A1AA]" />
+          </div>
+
+          <div>
+            <label for="req-doc" class="block font-mono text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] mb-1.5">
+              Primary Document Type
+            </label>
+            <select id="req-doc" name="primary_document_type" required class="w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA]">
+              <option value="Tax Notices & PDFs">Tax Notices &amp; PDFs</option>
+              <option value="Bank Statements / Scans">Bank Statements / Scans</option>
+              <option value="Client Emails & Memos">Client Emails &amp; Memos</option>
+              <option value="Spreadsheets / Excel (Waitlist)">Spreadsheets / Excel (Waitlist)</option>
+              <option value="Other">Other (Specify)</option>
+            </select>
+            <input id="req-doc-custom" name="doc_custom" type="text" placeholder="Type your document type..." aria-label="Specify your primary document type" class="hidden mt-2 w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA] placeholder-[#A1A1AA]" />
+          </div>
+        </div>
+
+        <div>
+          <label for="req-notes" class="block font-mono text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] mb-1.5">
+            Optional Notes
+          </label>
+          <textarea id="req-notes" name="notes" rows="2" placeholder="Team size, AI tools you use (Claude, ChatGPT, Copilot), or specific formats..." class="w-full px-3.5 py-2.5 rounded-lg bg-[#0F0F13] border border-[#32323C] focus:border-[#10B981] focus:outline-none text-sm text-[#FAFAFA] placeholder-[#A1A1AA] resize-none"></textarea>
+        </div>
+
+        <!-- Inline Error Box (shown only if fetch fails) -->
+        <div id="access-form-error" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/35 px-3.5 py-2.5 text-xs font-medium text-[#FDA4AF]">
+          Could not reach the submission endpoint. Please try again or email <a href="mailto:hello@localguardai.com" class="underline text-[#FAFAFA]">hello@localguardai.com</a>.
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2.5">
+          <button type="button" data-close-modal="access-modal" class="px-4 py-2.5 rounded-lg text-xs font-semibold text-[#C4C4CC] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
+            Cancel
+          </button>
+          <button id="access-submit-btn" type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#050507] text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+            <svg id="access-submit-spinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+              <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+            </svg>
+            <span id="access-submit-label">Submit Request</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Confirmation State (Endpoint Success OR Transparent Mailto Fallback) -->
+      <div id="access-request-success" class="hidden space-y-4">
+        <div class="rounded-lg bg-[#0F0F13] border border-[#32323C] p-4 flex items-start gap-3">
+          <span class="w-2 h-2 rounded-full bg-[#10B981] mt-1.5 shrink-0"></span>
+          <div class="space-y-1.5">
+            <div id="access-success-title" class="text-sm font-semibold text-[#FAFAFA]">Request Received</div>
+            <p id="access-success-copy" class="text-xs font-medium text-[#D4D4D8] leading-relaxed">
+              Thank you—we will follow up shortly with your private beta access details.
+            </p>
+          </div>
+        </div>
+
+        <!-- Pre-filled Mailto Button (shown when FORM_ENDPOINT is blank) -->
+        <div id="access-mailto-wrap" class="hidden flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+          <a id="access-mailto-link" href="mailto:hello@localguardai.com" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#050507] text-xs sm:text-sm font-bold transition-colors">
+            <span>Send via Email (hello@localguardai.com)</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <button type="button" data-close-modal="access-modal" class="px-4 py-2.5 rounded-lg bg-[#0F0F13] hover:bg-[#292932] text-[#FAFAFA] border border-[#3F3F4A] text-xs font-semibold transition-colors cursor-pointer">
+            Close
+          </button>
+        </div>
+
+        <!-- Standard Close Row (shown when FORM_ENDPOINT succeeded) -->
+        <div id="access-standard-close" class="flex justify-end">
+          <button type="button" data-close-modal="access-modal" class="px-4 py-2 rounded-lg bg-[#0F0F13] hover:bg-[#292932] text-[#FAFAFA] border border-[#3F3F4A] text-xs font-semibold transition-colors cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== 10. 60-SECOND PRODUCT DEMO MODAL ==================== -->
+  <div id="demo-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="demo-modal-title">
+    <div class="vault-card w-full max-w-lg rounded-xl p-6 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <div class="font-mono text-xs font-semibold uppercase tracking-wider text-[#34D399] mb-1">
+            V0.1 WALKTHROUGH
+          </div>
+          <h3 id="demo-modal-title" class="text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            60-Second Product Demo
+          </h3>
+        </div>
+        <button type="button" data-close-modal="demo-modal" aria-label="Close demo modal" class="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Crisp Preview Frame -->
+      <div class="rounded-xl bg-[#0F0F13] border border-[#32323C] p-5 mb-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-[#27272E] pb-3">
+          <span class="font-mono text-xs font-semibold text-[#34D399]">LIVE BROWSER WORKSPACE • V0.1</span>
+          <span class="font-mono text-xs font-medium text-[#A1A1AA]">~60 sec</span>
+        </div>
+        <p class="text-sm text-[#D4D4D8] leading-relaxed">
+          See how LocalGuard v0.1 sanitizes a PDF or pasted client text locally using deterministic pattern matching, copies clean tokens into Claude or ChatGPT, and restores the real client names in one click—with zero server uploads.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono text-xs">
+          <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
+            <span class="text-[#34D399] font-semibold block mb-0.5">1. Sanitize</span>
+            Local PDF/Text regex redaction
+          </div>
+          <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
+            <span class="text-[#34D399] font-semibold block mb-0.5">2. Prompt AI</span>
+            Paste clean tokens only
+          </div>
+          <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
+            <span class="text-[#34D399] font-semibold block mb-0.5">3. Restore</span>
+            Swap real names locally
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <button id="demo-to-access-btn" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#050507] text-xs sm:text-sm font-bold transition-colors cursor-pointer">
+          <span>Request Live Access</span>
+          <span aria-hidden="true">→</span>
+        </button>
+        <a href="mailto:hello@localguardai.com?subject=LocalGuard%2060s%20Demo%20Request" class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-[#0F0F13] hover:bg-[#292932] text-[#FAFAFA] border border-[#3F3F4A] text-xs font-semibold transition-colors">
+          Email hello@localguardai.com
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 11. PRIVACY POLICY MODAL ==================== -->
+  <div id="privacy-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-title">
+    <div class="vault-card w-full max-w-lg rounded-xl p-6 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <div class="font-mono text-xs font-semibold uppercase tracking-wider text-[#34D399] mb-1">
+            PRIVACY POLICY
+          </div>
+          <h3 id="privacy-modal-title" class="text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            How LocalGuard Handles Your Data
+          </h3>
+        </div>
+        <button type="button" data-close-modal="privacy-modal" aria-label="Close privacy policy" class="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-sm text-[#D4D4D8] leading-relaxed">
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Client Documents:</strong> All document parsing, redaction, and token restoration run locally inside your browser. LocalGuard does not upload, log, or store your client files or token mappings on external servers.
+        </p>
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Access &amp; Support Inquiries:</strong> When you request Early Access or Firm &amp; Team Access, we collect only the contact details you submit so we can onboard your account and respond to inquiries.
+        </p>
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Contact:</strong> Questions about privacy or security practices can be sent to <a href="mailto:hello@localguardai.com" class="text-[#34D399] hover:underline">hello@localguardai.com</a>.
+        </p>
+      </div>
+      <div class="mt-6 flex justify-end">
+        <button type="button" data-close-modal="privacy-modal" class="px-4 py-2 rounded-lg bg-[#0F0F13] hover:bg-[#292932] text-[#FAFAFA] border border-[#3F3F4A] text-xs font-semibold transition-colors cursor-pointer">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 12. TERMS MODAL ==================== -->
+  <div id="terms-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="terms-modal-title">
+    <div class="vault-card w-full max-w-lg rounded-xl p-6 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <div class="font-mono text-xs font-semibold uppercase tracking-wider text-[#34D399] mb-1">
+            TERMS OF SERVICE
+          </div>
+          <h3 id="terms-modal-title" class="text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            LocalGuard Terms &amp; Professional Responsibility
+          </h3>
+        </div>
+        <button type="button" data-close-modal="terms-modal" aria-label="Close terms" class="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-sm text-[#D4D4D8] leading-relaxed">
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Human Review Requirement:</strong> Automated pattern matching and OCR assist with identifying sensitive text, but cannot guarantee 100% detection across every document layout or handwritten note. You are responsible for reviewing and approving all highlights in the Human Review Gate before sharing output with any third-party AI tool.
+        </p>
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Professional Compliance:</strong> LocalGuard is a local redaction utility and does not provide legal, tax, or regulatory compliance advice (including IRS Section 7216, ICAI guidelines, or UK/EU GDPR obligations).
+        </p>
+        <p>
+          <strong class="text-[#FAFAFA] font-semibold">Private Beta:</strong> Access during Private Beta is provided for evaluation and design-partner feedback. For firm agreements or questions, email <a href="mailto:hello@localguardai.com" class="text-[#34D399] hover:underline">hello@localguardai.com</a>.
+        </p>
+      </div>
+      <div class="mt-6 flex justify-end">
+        <button type="button" data-close-modal="terms-modal" class="px-4 py-2 rounded-lg bg-[#0F0F13] hover:bg-[#292932] text-[#FAFAFA] border border-[#3F3F4A] text-xs font-semibold transition-colors cursor-pointer">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE CLIENT-SIDE LOGIC ==================== -->
+  <script>
+    // ==================== DEPLOYMENT CONFIGURATION ====================
+    const FORM_ENDPOINT = "https://formspree.io/f/xdegrroy"; // Formspree Early Access endpoint
+    const DEMO_VIDEO_URL = "https://youtu.be/L1K4ll-ZCfw"; // Paste your unlisted Loom / YouTube / Google Drive demo URL here
+
+    (function () {
+      // Helper badges for Example Scenarios side-by-side diff panes
+      const rawBadge = (txt) => `<span class="bg-rose-500/15 text-[#FDA4AF] border border-rose-500/30 px-1.5 py-0.5 rounded font-medium">${txt}</span>`;
+      const tokBadge = (txt) => `<span class="bg-[#10B981]/15 text-[#6EE7B7] border border-[#10B981]/35 px-1.5 py-0.5 rounded font-semibold">${txt}</span>`;
+      const keepVal = (txt) => `<span class="text-[#FAFAFA] font-medium">${txt}</span>`;
+
+      // Three Synthetic Examples across US, India (no Aadhaar), and UK/EU
+      const EXAMPLES = {
+        tax: {
+          tabId: 'tab-tax',
+          modeTag: 'Digital PDF • US',
+          originalHtml: `IRS Notice ${keepVal('CP2000')} — Taxpayer: ${rawBadge('Marcus Vance')} (SSN: ${rawBadge('412-88-9041')}) | Tax Year: ${keepVal('2025')} | Proposed Balance Due: ${keepVal('$14,820.00')} | Unreported ${keepVal('1099-NEC')} from ${rawBadge('Northstar Logistics LLC')} (EIN: ${rawBadge('84-2910443')}).`,
+          sanitizedHtml: `IRS Notice ${keepVal('CP2000')} — Taxpayer: ${tokBadge('[CLIENT_1]')} (SSN: ${tokBadge('[TAX_ID_1]')}) | Tax Year: ${keepVal('2025')} | Proposed Balance Due: ${keepVal('$14,820.00')} | Unreported ${keepVal('1099-NEC')} from ${tokBadge('[ORG_1]')} (EIN: ${tokBadge('[TAX_ID_2]')}).`,
+          intact: ['CP2000', '1099-NEC', '$14,820.00', '2025']
+        },
+        bank: {
+          tabId: 'tab-bank',
+          modeTag: 'Scanned PDF • India',
+          originalHtml: `HDFC Bank Statement (Scanned PDF) — Account Holder: ${rawBadge('Aarav Mehta')} | A/C No: ${rawBadge('50100482910432')} | IFSC: ${rawBadge('HDFC0001204')} | ${keepVal('14-Oct-2026')} | ${keepVal('NEFT CR')} — ${rawBadge('Kaveri Precision Parts Pvt Ltd')} (GSTIN: ${rawBadge('29AAACK4821M1Z5')}) | ${keepVal('₹8,45,000.00')}`,
+          sanitizedHtml: `HDFC Bank Statement (Scanned PDF) — Account Holder: ${tokBadge('[CLIENT_1]')} | A/C No: ${tokBadge('[ACCT_1]')} | IFSC: ${tokBadge('[BANK_CODE_1]')} | ${keepVal('14-Oct-2026')} | ${keepVal('NEFT CR')} — ${tokBadge('[ORG_1]')} (GSTIN: ${tokBadge('[TAX_ID_1]')}) | ${keepVal('₹8,45,000.00')}`,
+          intact: ['14-Oct-2026', 'NEFT CR', '₹8,45,000.00']
+        },
+        email: {
+          tabId: 'tab-email',
+          modeTag: 'Pasted Email • UK / EU',
+          originalHtml: `From: ${rawBadge('claire.bennett@aldergate-capital.co.uk')} — Before tomorrow's call, can you review the ${keepVal('Q3 debt covenant')} for ${rawBadge('Aldergate Holdings Ltd')} (UTR: ${rawBadge('84920 11834')})? Director ${rawBadge('David Patel')} guaranteed the ${keepVal('£1.2M')} facility at ${keepVal('6.4% APR')}.`,
+          sanitizedHtml: `From: ${tokBadge('[EMAIL_1]')} — Before tomorrow's call, can you review the ${keepVal('Q3 debt covenant')} for ${tokBadge('[ORG_1]')} (UTR: ${tokBadge('[TAX_ID_1]')})? Director ${tokBadge('[PERSON_1]')} guaranteed the ${keepVal('£1.2M')} facility at ${keepVal('6.4% APR')}.`,
+          intact: ['Q3 debt covenant', '£1.2M', '6.4% APR']
+        }
+      };
+
+      const exampleTabs = Array.from(document.querySelectorAll('.example-tab'));
+      const exampleTabpanel = document.getElementById('example-tabpanel');
+      const exampleDiffGrid = document.getElementById('example-diff-grid');
+      const exampleModeTag = document.getElementById('example-mode-tag');
+      const exampleOriginalPane = document.getElementById('example-original-pane');
+      const exampleSanitizedPane = document.getElementById('example-sanitized-pane');
+      const exampleIntactTags = document.getElementById('example-intact-tags');
+
+      function applyExample(key, animate = true) {
+        const cfg = EXAMPLES[key];
+        if (!cfg) return;
+
+        exampleTabs.forEach((tab) => {
+          const isMatch = tab.getAttribute('data-example') === key;
+          tab.setAttribute('aria-selected', String(isMatch));
+          tab.setAttribute('tabindex', isMatch ? '0' : '-1');
+          tab.className = isMatch
+            ? 'example-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold bg-[#282832] text-[#FAFAFA] shadow-sm border-b-2 border-[#34D399] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]'
+            : 'example-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-medium bg-transparent text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.05] border-b-2 border-transparent transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]';
+          const icon = tab.querySelector('svg');
+          if (icon) {
+            icon.classList.toggle('text-[#34D399]', isMatch);
+          }
+        });
+
+        exampleTabpanel.setAttribute('aria-labelledby', cfg.tabId);
+
+        const render = () => {
+          exampleModeTag.textContent = cfg.modeTag;
+          exampleOriginalPane.innerHTML = cfg.originalHtml;
+          exampleSanitizedPane.innerHTML = cfg.sanitizedHtml;
+          exampleIntactTags.innerHTML = cfg.intact
+            .map((item) => `<span class="px-2.5 py-1 rounded bg-[#1C1C22] border border-[#3F3F4A] text-[#FAFAFA] select-none">${item}</span>`)
+            .join('');
+        };
+
+        if (!animate) {
+          render();
+          return;
+        }
+
+        exampleDiffGrid.classList.add('is-swapping');
+        setTimeout(() => {
+          render();
+          exampleDiffGrid.classList.remove('is-swapping');
+        }, 120);
+      }
+
+      // Click and Left/Right Arrow keyboard navigation for Example Tabs
+      exampleTabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => applyExample(tab.getAttribute('data-example'), true));
+        tab.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          const nextIndex = e.key === 'ArrowRight'
+            ? (index + 1) % exampleTabs.length
+            : (index - 1 + exampleTabs.length) % exampleTabs.length;
+          const nextTab = exampleTabs[nextIndex];
+          nextTab.focus();
+          applyExample(nextTab.getAttribute('data-example'), true);
+        });
+      });
+
+      applyExample('tax', false);
+
+      // Accessible Modal Manager (Focus Trap + Focus Restoration + Escape/Backdrop Close)
+      const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      let activeModal = null;
+      let lastTriggerEl = null;
+
+      function getFocusable(container) {
+        return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+          (el) => !el.closest('.hidden') && el.offsetParent !== null
+        );
+      }
+
+      function openModal(modalId, triggerEl, initialFocusEl) {
+        const modal = document.getElementById(modalId);
+        if (!modal) return;
+        if (activeModal && activeModal !== modal) {
+          activeModal.classList.add('hidden');
+        }
+        activeModal = modal;
+        if (triggerEl !== undefined) {
+          lastTriggerEl = triggerEl;
+        } else if (!lastTriggerEl) {
+          lastTriggerEl = document.activeElement;
+        }
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+
+        setTimeout(() => {
+          if (initialFocusEl) {
+            initialFocusEl.focus();
+          } else {
+            const focusables = getFocusable(modal);
+            if (focusables.length) focusables[0].focus();
+          }
+        }, 30);
+      }
+
+      function closeModal(modalId) {
+        const modal = modalId ? document.getElementById(modalId) : activeModal;
+        if (!modal || modal.classList.contains('hidden')) return;
+        modal.classList.add('hidden');
+        document.body.style.overflow = '';
+        activeModal = null;
+        if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+          lastTriggerEl.focus();
+        }
+        lastTriggerEl = null;
+      }
+
+      // Close buttons & backdrop clicks for all modals
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      ['access-modal', 'demo-modal', 'privacy-modal', 'terms-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('click', (e) => {
+          if (e.target === el) closeModal(id);
+        });
+      });
+
+      // Global Escape & Tab focus trapping inside active modal
+      document.addEventListener('keydown', (e) => {
+        if (!activeModal) return;
+
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal(activeModal.id);
+          return;
+        }
+
+        if (e.key === 'Tab') {
+          const focusables = getFocusable(activeModal);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+
+      // Unified Early Access / Firm Access Modal Wiring
+      const accessEyebrow = document.getElementById('access-modal-eyebrow');
+      const accessTitle = document.getElementById('access-modal-title');
+      const accessDesc = document.getElementById('access-modal-desc');
+      const inquiryTypeInput = document.getElementById('inquiry-type');
+      const accessForm = document.getElementById('access-request-form');
+      const accessFormError = document.getElementById('access-form-error');
+      const accessSubmitBtn = document.getElementById('access-submit-btn');
+      const accessSubmitSpinner = document.getElementById('access-submit-spinner');
+      const accessSubmitLabel = document.getElementById('access-submit-label');
+      const accessSuccess = document.getElementById('access-request-success');
+      const accessSuccessTitle = document.getElementById('access-success-title');
+      const accessSuccessCopy = document.getElementById('access-success-copy');
+      const accessMailtoWrap = document.getElementById('access-mailto-wrap');
+      const accessMailtoLink = document.getElementById('access-mailto-link');
+      const accessStandardClose = document.getElementById('access-standard-close');
+
+      const reqName = document.getElementById('req-name');
+      const reqEmail = document.getElementById('req-email');
+      const reqRole = document.getElementById('req-role');
+      const reqRoleCustom = document.getElementById('req-role-custom');
+      const reqDoc = document.getElementById('req-doc');
+      const reqDocCustom = document.getElementById('req-doc-custom');
+      const reqNotes = document.getElementById('req-notes');
+
+      // Show or hide custom text input when "Other (Specify)" is selected
+      function syncCustomField(selectEl, customInputEl, shouldFocus = false) {
+        const isOther = selectEl.value === 'Other';
+        customInputEl.classList.toggle('hidden', !isOther);
+        customInputEl.required = isOther;
+        if (!isOther) {
+          customInputEl.value = '';
+        } else if (shouldFocus) {
+          customInputEl.focus();
+        }
+      }
+
+      reqRole.addEventListener('change', () => syncCustomField(reqRole, reqRoleCustom, true));
+      reqDoc.addEventListener('change', () => syncCustomField(reqDoc, reqDocCustom, true));
+
+      function openAccessModal(mode, triggerEl) {
+        const modalCopy = {
+          firm: {
+            eyebrow: 'DESIGN PARTNER PROGRAM',
+            title: 'Request Firm & Team Access',
+            desc: 'We work directly with multi-partner accounting, tax, and advisory teams to configure custom firm entity rules and multi-seat onboarding.',
+            inquiryType: 'Firm & Team License'
+          },
+          solo: {
+            eyebrow: 'SOLO PRIVATE BETA',
+            title: 'Join Solo Beta',
+            desc: 'Free during private beta while self-serve billing is in development. Share the document formats you work with and we will send direct workspace access.',
+            inquiryType: 'Solo Practitioner Beta'
+          },
+          beta: {
+            eyebrow: 'PRIVATE BETA ACCESS',
+            title: 'Request Early Access',
+            desc: 'Open to both solo practitioners and advisory teams. Tell us a bit about your practice and we will onboard you directly into the private beta.',
+            inquiryType: 'Private Beta Access (Solo / Team)'
+          }
+        };
+
+        const cfg = modalCopy[mode] || modalCopy.beta;
+        accessEyebrow.textContent = cfg.eyebrow;
+        accessTitle.textContent = cfg.title;
+        accessDesc.textContent = cfg.desc;
+
+        accessForm.reset();
+        syncCustomField(reqRole, reqRoleCustom, false);
+        syncCustomField(reqDoc, reqDocCustom, false);
+        inquiryTypeInput.value = cfg.inquiryType;
+        accessForm.classList.remove('hidden');
+        accessFormError.classList.add('hidden');
+        accessSuccess.classList.add('hidden');
+        accessSubmitBtn.disabled = false;
+        accessSubmitSpinner.classList.add('hidden');
+        accessSubmitLabel.textContent = 'Submit Request';
+
+        openModal('access-modal', triggerEl, reqName);
+      }
+
+      document.querySelectorAll('[data-open-access]').forEach((btn) => {
+        btn.addEventListener('click', () => openAccessModal(btn.getAttribute('data-open-access'), btn));
+      });
+
+      accessForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        accessFormError.classList.add('hidden');
+
+        const resolvedRole = reqRole.value === 'Other' ? reqRoleCustom.value.trim() : reqRole.value;
+        const resolvedDoc = reqDoc.value === 'Other' ? reqDocCustom.value.trim() : reqDoc.value;
+
+        const payload = {
+          inquiry_type: inquiryTypeInput.value,
+          full_name: reqName.value.trim(),
+          work_email: reqEmail.value.trim(),
+          role: resolvedRole,
+          primary_document_type: resolvedDoc,
+          notes: reqNotes.value.trim()
+        };
+
+        // If FORM_ENDPOINT is configured, submit directly via fetch()
+        if (FORM_ENDPOINT && FORM_ENDPOINT.trim().length > 0) {
+          accessSubmitBtn.disabled = true;
+          accessSubmitSpinner.classList.remove('hidden');
+          accessSubmitLabel.textContent = 'Submitting...';
+
+          try {
+            const res = await fetch(FORM_ENDPOINT.trim(), {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) {
+              throw new Error('Submission failed');
+            }
+
+            accessSuccessTitle.textContent = 'Request Received';
+            accessSuccessCopy.textContent = `Thank you, ${payload.full_name}—we recorded your inquiry for ${payload.work_email} and will follow up shortly with your private beta access details.`;
+            accessMailtoWrap.classList.add('hidden');
+            accessStandardClose.classList.remove('hidden');
+            accessForm.classList.add('hidden');
+            accessSuccess.classList.remove('hidden');
+          } catch (err) {
+            accessFormError.classList.remove('hidden');
+          } finally {
+            accessSubmitBtn.disabled = false;
+            accessSubmitSpinner.classList.add('hidden');
+            accessSubmitLabel.textContent = 'Submit Request';
+          }
+          return;
+        }
+
+        // Transparent pre-filled mailto fallback when FORM_ENDPOINT is not yet configured
+        const subject = encodeURIComponent(`LocalGuard ${payload.inquiry_type} — ${payload.full_name}`);
+        const bodyLines = [
+          `Inquiry Type: ${payload.inquiry_type}`,
+          `Full Name: ${payload.full_name}`,
+          `Work Email: ${payload.work_email}`,
+          `Role / Practice: ${payload.role}`,
+          `Primary Document Type: ${payload.primary_document_type}`,
+          payload.notes ? `Notes: ${payload.notes}` : ''
+        ].filter(Boolean).join('\n');
+
+        accessMailtoLink.href = `mailto:hello@localguardai.com?subject=${subject}&body=${encodeURIComponent(bodyLines)}`;
+        accessSuccessTitle.textContent = 'Ready to Send via Email';
+        accessSuccessCopy.textContent = 'Click below to open your email client with your details pre-filled for hello@localguardai.com.';
+        accessStandardClose.classList.add('hidden');
+        accessMailtoWrap.classList.remove('hidden');
+        accessForm.classList.add('hidden');
+        accessSuccess.classList.remove('hidden');
+      });
+
+      // 60-Second Product Demo Modal or Direct Video URL
+      const heroDemoBtn = document.getElementById('hero-demo-btn');
+      const demoToAccessBtn = document.getElementById('demo-to-access-btn');
+
+      if (heroDemoBtn) {
+        heroDemoBtn.addEventListener('click', () => {
+          if (DEMO_VIDEO_URL && DEMO_VIDEO_URL.trim().length > 0) {
+            window.open(DEMO_VIDEO_URL.trim(), '_blank', 'noopener,noreferrer');
+            return;
+          }
+          openModal('demo-modal', heroDemoBtn);
+        });
+      }
+
+      if (demoToAccessBtn) {
+        demoToAccessBtn.addEventListener('click', () => {
+          openAccessModal('beta', heroDemoBtn);
+        });
+      }
+
+      // Privacy & Terms Modal Triggers
+      const openPrivacyBtn = document.getElementById('open-privacy-modal-btn');
+      const openTermsBtn = document.getElementById('open-terms-modal-btn');
+
+      if (openPrivacyBtn) {
+        openPrivacyBtn.addEventListener('click', () => openModal('privacy-modal', openPrivacyBtn));
+      }
+      if (openTermsBtn) {
+        openTermsBtn.addEventListener('click', () => openModal('terms-modal', openTermsBtn));
+      }
+    })();
+  </script>
+</body>
+</html>
