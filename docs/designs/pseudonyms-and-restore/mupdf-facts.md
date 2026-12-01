@@ -247,7 +247,8 @@ README are left as they are for the owner to decide.
 today and saved with `garbage=4,compress,encrypt=none`, gives the same page
 content streams and the same decoded image pixels, for an image under the area
 and one outside it. The two files differ only in the second string of the
-trailer's `/ID`, which MuPDF makes new on each save; the first string is kept.
+trailer's `/ID`, which MuPDF makes new on each save; the first string is the
+same in both (while exploring it was the input's own first string).
 An input with no `/ID` gives no `/ID`, and the two files are then the same byte
 for byte (seen while exploring, not recorded by a test).
 
