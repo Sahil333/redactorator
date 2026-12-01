@@ -128,8 +128,8 @@ describe("1. Fonts inside the build", () => {
     }
   });
 
-  // Written as `tools/font-facts/write.ts` writes them: the font embedded with `addFont`, its
-  // glyph numbers as the string, the font subset, and the file saved and opened again.
+  // The embedded way of mupdf-facts.md, question 1: the font embedded with `addFont`, its glyph
+  // numbers as the string, the font subset, and the file saved and opened again.
   const written = Object.entries(FONTS).flatMap(([name, { writes }]) => writes.map((script) => [name, script] as const));
   test.each(written)("%s writes %s that MuPDF reads back exactly", (name, script) => {
     const font = new mupdf.Font(name);

@@ -20,7 +20,7 @@ decision, and S6 does not start until questions 1 and 6 have one.
 
 | # | Question | Answer | Good or bad | Feeds |
 | --- | --- | --- | --- | --- |
-| 1 | Which fonts can be loaded by name, which scripts can each write, does text written with one read back exactly? | 18 names load: the 14 standard PDF fonts (the Nimbus fonts) and `zh-Hans`, `zh-Hant`, `ja`, `ko` (all four load Droid Sans Fallback). Latin with accents, Greek, Cyrillic, Chinese, Japanese and Korean have a font. **Devanagari, Arabic and Hebrew have none.** Text written with an embedded font reads back exactly in MuPDF, pdfminer and PDFium | **Bad in part:** three scripts have no font | S6, D9 |
+| 1 | Which fonts can be loaded by name, which scripts can each write, does text written with one read back exactly? | 18 names load: the 14 standard PDF fonts (the Nimbus fonts) and `zh-Hans`, `zh-Hant`, `ja`, `ko` (all four load Droid Sans Fallback). Latin with accents, Greek, Cyrillic, Chinese, Japanese and Korean have a font. **Devanagari, Arabic and Hebrew have none.** Text written with an embedded font reads back exactly: in MuPDF with every face, and in pdfminer and PDFium with the regular faces and Droid Sans Fallback, the ones they were given | **Bad in part:** three scripts have no font | S6, D9 |
 | 2 | Does MuPDF.js give the fill colour of each character? | Yes, as RGB from 0 to 1, in steps of 1/255. Grey and CMYK are converted to RGB | Good | S3 |
 | 3 | Does a redaction for image pixels only blank the pixels under its area, leave the rest of the image, and leave every drawing? | Yes. Every pixel the area touches, even in part, turns white; no other pixel changes; every drawing stays | Good | S3, step 7 |
 | 4 | Which characters does a redaction for text only remove at a box's edge? | Covered whole: removed. Centre only: removed. Edge only: removed when the box reaches more than a tenth of the character's width or height into the character's box, kept otherwise. The ink plays no part | **Bad:** it is not the rule the design and the app's check assume | S3, steps 3 and 5, rule 4 |
@@ -88,7 +88,9 @@ Japanese and Korean.
   Type0 font with `Identity-H` encoding and a ToUnicode map; the string is the
   glyph numbers from `font.encodeCharacter`, two bytes each; then
   `document.subsetFonts()`. Every font and script it covers reads back exactly
-  in MuPDF, pdfminer and PDFium. A file holds 8.9 to 12.6 KB.
+  in MuPDF. Helvetica, Times-Roman, Courier and Droid Sans Fallback, the faces
+  pdfminer and PDFium were given, read back exactly in both too; the bold and
+  italic faces were not given to them. A file holds 8.9 to 12.6 KB.
 - **CJK, not embedded:** the font added with `document.addCJKFont(font, lang)`,
   which names a font the reader must supply and a UTF-16 CMap of one CJK
   ordering; the string is UTF-16. Each of Chinese (simplified and traditional),
