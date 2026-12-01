@@ -67,8 +67,9 @@ traditional), Japanese, Korean. **Not covered:** Devanagari, Arabic, Hebrew.
 No font of the build has a glyph for them.
 
 **Font names for D9**, one font of the build for each covered script, with the
-plain sans font for Latin. Helvetica is the only plain sans font that writes
-Greek and Cyrillic, and Droid Sans Fallback the only font that writes Chinese,
+plain sans font for Latin. Helvetica (Nimbus Sans) is the build's plain sans
+font and writes Latin, Greek and Cyrillic, so it is named for all three. Droid
+Sans Fallback writes those three too, and is the only font that writes Chinese,
 Japanese and Korean.
 
 | Script | Name to load | What MuPDF calls it |
