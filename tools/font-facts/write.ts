@@ -49,15 +49,23 @@ function addedFont(document: mupdf.PDFDocument, font: mupdf.Font, name: string, 
   return document.addCJKFont(font, name);
 }
 
+/** The text as a hex string for `Tj`: glyph numbers for `embedded`, UTF-16 for `cjk`. */
+function shown(font: mupdf.Font, method: Method, text: string): string {
+  const codes = [...text].map((c) => c.codePointAt(0) ?? 0);
+  if (method === "cjk") {
+    if (codes.some((code) => code > 0xffff)) throw new Error(`${text} needs UTF-16 surrogates, which this tool does not write`);
+    return codes.map(hex4).join("");
+  }
+  const glyphs = codes.map((code) => font.encodeCharacter(code));
+  if (glyphs.some((glyph, index) => glyph === 0 && codes[index] !== 32)) throw new Error(`${font.getName()} cannot write ${text}`);
+  return glyphs.map(hex4).join("");
+}
+
 function write(name: string, method: Method, text: string): Uint8Array {
   const font = new mupdf.Font(name);
   const document = new mupdf.PDFDocument();
-  const codes = [...text].map((c) => c.codePointAt(0) ?? 0);
-  if (method === "cjk" && codes.some((code) => code > 0xffff)) throw new Error(`${text} needs UTF-16 surrogates, which this tool does not write`);
-  if (method === "embedded" && codes.some((code) => code !== 32 && font.encodeCharacter(code) === 0)) throw new Error(`${name} cannot write ${text}`);
-  const shown = method === "embedded" ? codes.map((code) => hex4(font.encodeCharacter(code))) : codes.map(hex4);
   const resources = document.addObject({ Font: { F: addedFont(document, font, name, method) } });
-  document.insertPage(-1, document.addPage([0, 0, 595, 200], 0, resources, `BT /F 24 Tf 36 100 Td <${shown.join("")}> Tj ET`));
+  document.insertPage(-1, document.addPage([0, 0, 595, 200], 0, resources, `BT /F 24 Tf 36 100 Td <${shown(font, method, text)}> Tj ET`));
   if (method === "embedded") document.subsetFonts();
   const bytes = document.saveToBuffer("garbage=4,compress").asUint8Array().slice();
   document.destroy();
