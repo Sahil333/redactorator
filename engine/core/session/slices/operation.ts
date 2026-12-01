@@ -22,7 +22,6 @@ const changesRecord = new Set<SessionChange["type"]>([
   "redo",
   "approved",
   "documentsAdded",
-  "downloaded",
   "reanchored",
   "findingsApplied",
   "profileSet",

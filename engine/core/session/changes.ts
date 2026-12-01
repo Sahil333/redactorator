@@ -51,7 +51,6 @@ export type SessionChange =
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
   | { readonly type: "addFailed" }
-  | { readonly type: "downloaded"; readonly document: DocumentId }
   /** The PDF worker is asked to open `document`: what was open, and its output, are gone. */
   | { readonly type: "opening"; readonly document: DocumentId }
   | { readonly type: "opened"; readonly handle: DocumentHandle }

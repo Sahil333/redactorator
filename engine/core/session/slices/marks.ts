@@ -32,7 +32,7 @@ function withEdits(project: Project, id: DocumentId, { edits: { marks, shown }, 
     if (document.id !== id) return document;
     const changed = { ...document, marks, shown: keep, rejected: [...document.rejected, ...rejected.filter((key) => !document.rejected.includes(key))] };
     if (kind === "note") return changed;
-    return { ...changed, review: "in-review", download: document.download === "none" ? "none" : "changed" };
+    return { ...changed, review: "in-review" };
   });
   return { ...project, documents };
 }
@@ -134,10 +134,6 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       return { ...part, project: { ...part.project, profile: change.profile } };
     case "projectRenamed":
       return { ...part, project: { ...part.project, name: change.name } };
-    case "downloaded": {
-      const documents = part.project.documents.map((document): ProjectDocument => (document.id === change.document ? { ...document, download: "downloaded" } : document));
-      return { ...part, project: { ...part.project, documents } };
-    }
     default:
       return part;
   }

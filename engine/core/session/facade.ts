@@ -226,12 +226,6 @@ export function openSession(
     approval: { plan: approval.plan, confirm: approval.confirm, cancel: approval.cancel },
     documents: {
       add: adder.add,
-      markDownloaded(document) {
-        const at = allowed("markDownloaded", document);
-        if (!at.ok) return at;
-        change({ type: "downloaded", document });
-        return done;
-      },
     },
     viewer,
     detection: { run: detection.run, stop: detection.stop },

@@ -22,7 +22,6 @@ type SessionCommand =
   | "add"
   | "mark"
   | "history"
-  | "markDownloaded"
   | "open"
   | "apply"
   | "approve"
@@ -48,7 +47,6 @@ const waitsForUpdate = new Set<SessionCommand>([
   "approve",
   "confirm",
   "addDocuments",
-  "markDownloaded",
   "run",
   "findings",
   "confirmFindings",
@@ -77,7 +75,7 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
  * record or the number of found values the heads-up shows, and every other operation
  * (`documents.add` with its own code), so the plan always lands on the record it was made from.
  */
-const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "markDownloaded", "apply", "approve", "run", "confirmFindings", "closeFindings", "profile"]);
+const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "confirmFindings", "closeFindings", "profile"]);
 /** Refused on a document whose findings review is open: hand marking, undo and redo, and a new run. */
 const waitsForFindings = new Set<SessionCommand>(["add", "mark", "history", "run"]);
 /** Refused on a document with no findings review open. */

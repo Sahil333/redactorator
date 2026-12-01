@@ -47,7 +47,7 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await expect(marks(page)).toHaveText([/Dear/]);
 });
 
-test("undo and redo mark a downloaded document as changed since its download, and keep it in review", async ({ page }) => {
+test("undo and redo after a download keep the document in review", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -55,17 +55,13 @@ test("undo and redo mark a downloaded document as changed since its download, an
   await undoButton(page).click();
   await applyAndDownload(page);
   await showOriginal(page);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
 
   await redoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Changed since download");
   await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 
   await applyAndDownload(page);
   await showOriginal(page);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
   await undoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Changed since download");
   await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 });
 

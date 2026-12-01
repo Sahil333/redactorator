@@ -217,6 +217,8 @@ command uses them yet; slice S3 does.
 
 - `DocumentId`, `isDocumentId`, `newDocumentId`.
 - `reviewStates` / `ReviewState` and `downloadStates` / `DownloadState`.
+  Nothing sets a document's `download` any more; a project keeps the value it
+  was read with.
 - `ProjectDocument`, `HiddenValue`, `Project`, `Settings`, `defaultSettings`.
   A project's optional `profile` is what Auto mode looks for; a document's
   `rejected` holds the keys of values Auto mode does not offer again there.
@@ -290,7 +292,6 @@ command uses them yet; slice S3 does.
   has these effects (`spread.ts:approve`):
   - The approved document becomes `review: "approved"`, and its marks are cleared of `isNew`.
   - Every other document that the approval changes goes back to `review: "in-review"`, and its added or retyped marks have `isNew: true`.
-  - A document whose `download` was `"downloaded"` becomes `"changed"` if the approval changes it.
   - Before anything spreads, each box mark of the approved document that is not
     anchored yet is anchored to the image it lies mostly on (`spread.ts:anchored`).
   - A hidden value stops being hidden when the approved document had it but no

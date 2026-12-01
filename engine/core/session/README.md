@@ -22,13 +22,12 @@ parts into the published `SessionState`.
     (`DetectionClient`), `intake` and `addCustomType`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
-    (mark commands, `undo`/`redo`/`restored`, approval, adding, `downloaded`,
+    (mark commands, `undo`/`redo`/`restored`, approval, adding,
     opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`),
     `projectRenamed`, and `standInsGiven`: the table with its new records and
     the values of the stretches found in each document they were given to, which no command
     dispatches yet.
-    `downloaded` is sent by `documents.markDownloaded` (`facade.ts:openSession`).
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`).
@@ -95,7 +94,7 @@ parts into the published `SessionState`.
   rejects (`effects/findings.ts:confirm`). The review's stored files are
   deleted only once the project holding the marks is saved.
 - While documents are prepared again for this build, `add`, `mark`, `history`,
-  `open`, `apply`, `approve`, `confirm`, `addDocuments` and `markDownloaded`
+  `open`, `apply`, `approve`, `confirm` and `addDocuments`
   and Auto mode's commands are refused with `busy-updating`
   (`gate.ts:waitsForUpdate`). `approve`, `detection.run` and the `findings`
   commands are also refused with it for a document whose prepared files are

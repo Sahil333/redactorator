@@ -111,25 +111,20 @@ and the facade do that.
 - `approved` removes the undo and redo history of every document it changed,
   and `reanchored` that of its document, as the snapshots hold offsets this
   build no longer reads (`history.ts:history`).
-- `reanchored` replaces a document's marks without counting an edit or
-  changing its download state; an approved document whose marks or working
-  copy changed goes back to `in-review` (`marks.ts:reanchored`). It changes
-  the project record, so it is saved (`operation.ts:changesRecord`).
+- `reanchored` replaces a document's marks without counting an edit; an
+  approved document whose marks or working copy changed goes back to
+  `in-review` (`marks.ts:reanchored`). It changes the project record, so it is
+  saved (`operation.ts:changesRecord`).
 - `updateStarted` and `updateFinished` set and clear the operation
   `"updating"`; `updateStarted` also drops the output, whose working copy may
   be made again (`operation.ts`, `output.ts`).
-- An `edit` sets the document's `review` to `"in-review"` and its `download` to
-  `"changed"` unless it is `"none"`; a mark on a value drops that value from the
-  document's kept-visible `shown` list (`marks.ts:withEdits`). A `restored`
+- An `edit` sets the document's `review` to `"in-review"`; a mark on a value
+  drops that value from the document's kept-visible `shown` list (`marks.ts:withEdits`). A `restored`
   change, so an undo or redo, is applied as an `edit` and does the same
   (`marks.ts:restored`).
 - `markRetyped` and `markRemoved` act on every mark of the same item, matched
   by `itemKey`; `keptHere` removes every mark whose `itemKey` is the key and
   adds the key to `shown` (`marks.ts:edited`).
-- `downloaded` sets the document's `download` to `"downloaded"`; it is not an
-  edit, is not undoable and does not raise the edit counter (`marks.ts:marks`).
-  It changes the project record, so it is saved
-  (`operation.ts:changesRecord`).
 - Each document's edit counter rises on every edit, `restored`, `approved`
   (for each changed document) and `documentsAdded` (`marks.ts:marks`,
   `marks.ts:counted`). The facade's output validity check compares against it.

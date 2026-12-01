@@ -35,7 +35,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     (`{ landed: true }`) when it changes nothing beyond the document's review
     state. Otherwise it resolves to `{ landed: false, plan }`, and the plan
     waits in the state for `confirm` or `cancel` (`facade.ts:Session.approval`).
-  - `documents`: `add`, `markDownloaded`
+  - `documents`: `add`
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has

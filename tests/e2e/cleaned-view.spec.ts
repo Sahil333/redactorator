@@ -56,7 +56,7 @@ test("Download from the original pages saves exactly the checked file the cleane
   expect(fromOriginal).toMatch(/one-word-preview\.pdf$/);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
+  await expect(inExplorer(page, "one-word.pdf")).not.toContainText(/download/i);
   await judge(oneWordPdf, fromOriginal, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }, { check: "metadata" }]);
 
   // Nothing changed, so the eye shows that same file at once, without making it again.
@@ -80,7 +80,6 @@ test("a refused file saves nothing from the original pages, and the refusal show
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   expect(await dialogsAsked(page)).toBe(0);
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
-  await expect(inExplorer(page, "tall-letter-boxes.pdf")).toContainText("Not downloaded");
 });
 
 test("a download right after a mark changes is made from the marks as they are then, never from the file made before", async ({ page }) => {
@@ -114,7 +113,6 @@ test("a mark removed while a download's file is being made is not removed from t
 
   // The file being made when the mark was removed is out of date: the one saved is made again.
   await judge(oneWordPdf, await saved, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
 });
 
 test("when Chrome no longer opens its save dialog after a long check, nothing is saved and a second press saves the checked file", async ({ page }) => {
@@ -126,12 +124,10 @@ test("when Chrome no longer opens its save dialog after a long check, nothing is
   await downloadButton(page).click();
 
   await expect(notifications(page)).toContainText("The cleaned file is checked. Press Download again to save it.");
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not downloaded");
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 
   await downloadButton(page).click();
   await page.waitForFunction(() => Reflect.get(window, "savedFile") instanceof File);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Downloaded");
   await expect(making(page)).toHaveCount(0);
 });
 

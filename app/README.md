@@ -255,8 +255,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `session.output.bytes()` gives at that moment, which the engine gives only
   for a file that matches the marks and the appearance as they are; while it
   refuses, the marks as they are are applied again, and a refusal of the
-  apply saves nothing. `documents.markDownloaded` runs only when `savePdf`
-  returns true. Chrome opens its save dialog only soon after a click: when it
+  apply saves nothing. Nothing records that a file was saved. Chrome opens its save dialog only soon after a click: when it
   refuses (`SecurityError`), nothing is saved and the notification area asks
   for a second press, which saves the file already checked.
 - `Workspace.tsx:Workspace`: marking is allowed only while the original pages
@@ -348,7 +347,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 
 - Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
   `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
-  (`ProjectView.tsx:saveLabels`), `documents.add`, `documents.markDownloaded`,
+  (`ProjectView.tsx:saveLabels`), `documents.add`,
   `output.apply` and `bytes`, `approval.plan`, `confirm` and `cancel`,
   `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
