@@ -8,6 +8,8 @@ Run: uv run --project tests/oracle python tests/oracle/make_fixtures.py
 """
 
 import base64
+import json
+import re
 import zlib
 from pathlib import Path
 
@@ -1677,6 +1679,21 @@ def auto_moves() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_MOVES_LINES))])
 
 
+# reading-plain.pdf: the plain page of Phase 5's reading test (docs/designs/pseudonyms-and-restore.md,
+# slice S0a): two paragraphs, a block in two columns and a table row, one text object per line.
+# fixtures/reading-page.json holds its lines, with each value written [value|STAND_IN], and the
+# table's cells; tools/reading-fixtures/build.ts turns the values into their stand-ins.
+READING_PAGE = json.loads((FIXTURES / "reading-page.json").read_text())
+READING_VALUE = re.compile(r"\[([^|\]]+)\|([^\]]+)\]")
+
+
+def reading_plain() -> bytes:
+    size = READING_PAGE["size"]
+    text = "".join(line(at["x"], at["y"], size, READING_VALUE.sub(r"\1", at["text"])) for at in READING_PAGE["lines"])
+    cells = "".join(f"{x0} {y0} {x1 - x0} {y1 - y0} re " for x0, y0, x1, y1 in READING_PAGE["cells"])
+    return pages_pdf([f"{text}0.5 w {cells}S\n"])
+
+
 if __name__ == "__main__":
     for name, build in [("one-word", one_word), ("image", image), ("rotated-cropped", rotated_cropped),
                         ("encrypted", encrypted), ("cross-page", cross_page), ("masked-image", masked_image),
@@ -1702,6 +1719,7 @@ if __name__ == "__main__":
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
                         ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves),
+                        ("reading-plain", reading_plain),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()]]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")

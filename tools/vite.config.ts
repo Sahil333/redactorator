@@ -9,7 +9,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: "node24",
     rolldownOptions: {
-      input: { compile: "tools/packs/compile.ts" },
+      input: { compile: "tools/packs/compile.ts", "reading-fixtures": "tools/reading-fixtures/build.ts" },
       output: { entryFileNames: "[name].mjs" },
     },
   },

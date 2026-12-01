@@ -177,6 +177,32 @@ rotation and crop applied):
 | `auto-edges.pdf` | 612 × 792 | Six lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held", "Member 4471-2290-5531 since 2019", "Member card 4471 2290 5531 renewed" and "Card 4471.2290 issued", for moving the edges of a found value |
 | `auto-moves.pdf` | 612 × 792 | Five lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290" and "Member No: 44718290", for moving the edges of one place of a found value |
 
+### The reading fixtures
+
+Phase 5's reading test (docs/designs/pseudonyms-and-restore.md, slice S0a)
+asks in which order a reader takes stand-ins that a pseudonymised file adds to
+a page. `fixtures/reading-page.json` holds its one page: two paragraphs, a
+block in two columns and a table row, each value written `[value|STAND_IN]`.
+`make_fixtures.py` writes `reading-plain.pdf` from it, in 11 pt Helvetica, one
+text object per line. `tools/reading-fixtures/build.ts` deletes the values and
+writes the stand-ins, in two placements and at four widths, into
+`reading-end-<width>.pdf` and `reading-after-text-<width>.pdf`
+([tools/README.md](../../tools/README.md)). `make_fixtures.py` also rewrites
+`encrypted.pdf` and `edit-locked.pdf`; do not commit those rewrites.
+
+`read_fixtures.py` reads each of the nine files with pdfminer, PDFium and pypdf,
+and pdftotext if it is installed, and prints, for each reader, where it read
+each stand-in: in place, moved, joined to a letter or digit, split by a space,
+or missing. On the plain page it judges the values. Its name is not one pytest
+collects, so `pnpm test` does not run it; the results go into
+`docs/designs/pseudonyms-and-restore/reading-test.md` and decide nothing.
+
+```
+uv run --project tests/oracle python tests/oracle/make_fixtures.py
+pnpm reading-fixtures
+uv run --project tests/oracle python tests/oracle/read_fixtures.py
+```
+
 ## Leak vectors
 
 `leak-vectors.json` lists ways a PDF can leak, each with a fixture, the mark a test makes
