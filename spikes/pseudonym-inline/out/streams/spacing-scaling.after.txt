@@ -1,0 +1,1 @@
+q BT 1.2 Tc 4 Tw 80 Tz/F1 11 Tf 72 250 TD (The adviser )Tj/Rpl1 11 Tf 0 Tc 100 Tz (PERSON_1)Tj 1.2 Tc 80 Tz/F1 11 Tf 183.5856 0 TD ( will call.)Tj -183.5856 -15 TD (Her line is )Tj/Rpl1 11 Tf 0 Tc 100 Tz (PHONE_1)Tj 1.2 Tc 80 Tz/F1 11 Tf 140.27596 0 TD ( on weekdays.)Tj ET Q

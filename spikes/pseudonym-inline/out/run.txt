@@ -1,0 +1,31 @@
+reading-inline: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 ADDRESS_1 EMAIL_1 SSN_1 PERSON_2 PHONE_1 DOB_1 ACCOUNT_1 CLAIM_1 PERSON_3 EIN_1 EMAIL_2 PERSON_4 PHONE_2 DOB_2
+relative-moves: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 PHONE_1
+tm-per-run: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+kerned-array: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 ACCOUNT_1
+word-per-show: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+split-two-shows: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+split-two-objects: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+identity-h: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 ACCOUNT_1
+spacing-scaling: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 PHONE_1
+rise: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+matrix-scale-rotate: missing 0, moved 0, value left none, pixels changed 124; PERSON_1 PERSON_2 PERSON_3
+invisible-over-image: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 ADDRESS_1
+invisible-over-image-end-patch: missing 0, moved 0, value left none, pixels changed 0; PERSON_1(invisible) ADDRESS_1(invisible)
+form-once: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+form-twice: missing 0, moved 0, value left none, pixels changed 0; PERSON_1 PERSON_1
+form-twice-one-marked: missing 0, moved 0, value left PERSON_1, pixels changed 0; PERSON_1
+line-wrap: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+leak-text-in-marked-content-with-properties: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-in-marked-content-without-properties: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-after-marked-content-points: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-inside-a-clip: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-on-a-layer-that-is-on: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-in-a-form-xobject: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-text-on-a-layer-rule-any-off: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-flattened-annotation-text: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-flattened-form-value: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+leak-form-inherits-text-state-when-written: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+leak-mark-wrapping-onto-a-tight-line: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+leak-letters-declared-wider: missing 0, moved 0, value left none, pixels changed 0; PERSON_1
+leak-section-box-closed-by-a-line: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1
+leak-section-box-closed-by-a-line-and-a-close: missing 0, moved 0, value left none, pixels changed 0; ACCOUNT_1

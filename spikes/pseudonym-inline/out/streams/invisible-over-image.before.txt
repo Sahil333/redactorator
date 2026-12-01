@@ -1,0 +1,2 @@
+q 612 0 0 300 0 0 cm /Im0 Do Q
+BT 3 Tr /F1 11 Tf 72 250 Td (The claimant Bartholomew Nwosu) Tj 0 -15 Td (lives at 9 Kestrel Row, Bath.) Tj ET

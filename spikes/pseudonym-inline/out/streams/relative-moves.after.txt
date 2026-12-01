@@ -1,0 +1,1 @@
+q BT/F1 11 Tf 72 250 TD (Send the signed letter to )Tj/Rpl1 11 Tf (PERSON_1)Tj/F1 11 Tf 221.94696 0 TD ( before Friday.)Tj -221.94696 -15 TD (His phone is )Tj/Rpl1 11 Tf (PHONE_1)Tj/F1 11 Tf 136.97196 0 TD ( and he answers after noon.)Tj ET Q

@@ -1,0 +1,1564 @@
+[
+ {
+  "name": "reading-inline",
+  "how": "The reading page: 11 pt Helvetica, one text object per line",
+  "input": "fixtures/reading-plain.pdf",
+  "output": "spikes/pseudonym-inline/out/reading-inline.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "nginMarchfor",
+    "after": ""
+   },
+   {
+    "token": "ADDRESS_1",
+    "before": "tsthehouseat",
+    "after": "ashermainhom"
+   },
+   {
+    "token": "EMAIL_1",
+    "before": "efiguresgoto",
+    "after": "beforethedea"
+   },
+   {
+    "token": "SSN_1",
+    "before": "ontheletter,",
+    "after": ",matchestheo"
+   },
+   {
+    "token": "PERSON_2",
+    "before": "Call",
+    "after": ""
+   },
+   {
+    "token": "PHONE_1",
+    "before": "",
+    "after": "beforenoonon"
+   },
+   {
+    "token": "DOB_1",
+    "before": "",
+    "after": ",wascheckeda"
+   },
+   {
+    "token": "ACCOUNT_1",
+    "before": "",
+    "after": "oncetheretur"
+   },
+   {
+    "token": "CLAIM_1",
+    "before": "",
+    "after": "afterthefloo"
+   },
+   {
+    "token": "PERSON_3",
+    "before": "",
+    "after": ",visited"
+   },
+   {
+    "token": "EIN_1",
+    "before": "",
+    "after": ",appearsonev"
+   },
+   {
+    "token": "EMAIL_2",
+    "before": "wentto",
+    "after": ""
+   },
+   {
+    "token": "PERSON_4",
+    "before": "Partner:",
+    "after": ""
+   },
+   {
+    "token": "PHONE_2",
+    "before": "Mobile:",
+    "after": ""
+   },
+   {
+    "token": "DOB_2",
+    "before": "Born",
+    "after": ""
+   }
+  ],
+  "values": [
+   "Marguerite Okafor",
+   "18 Wren Lane, Leeds",
+   "t.lindqvist@example.org",
+   "123-45-6789",
+   "Tomas Lindqvist",
+   "+44 20 7946 0958",
+   "14 March 1979",
+   "40-12-77 31926819",
+   "CLM-2026-004417",
+   "Henrietta Vandermolen",
+   "12-3456789",
+   "pay@northfield.example",
+   "Desmond Achterberg",
+   "+44 161 496 0371",
+   "2 June 1981"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 229.44"
+    },
+    {
+     "standIn": "ADDRESS_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999996263660147,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 65.41 of room 105.17"
+    },
+    {
+     "standIn": "EMAIL_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 45.24 of room 117.53"
+    },
+    {
+     "standIn": "SSN_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 34.85 of room 62.37"
+    },
+    {
+     "standIn": "PERSON_2",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 80.08"
+    },
+    {
+     "standIn": "PHONE_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 51.35 of room 88.99"
+    },
+    {
+     "standIn": "DOB_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998000454116,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 36.07 of room 73.37"
+    },
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999606310139,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 66.62 of room 96.01"
+    },
+    {
+     "standIn": "CLAIM_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998283935364,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 45.85 of room 91.71"
+    },
+    {
+     "standIn": "PERSON_3",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 113.10"
+    },
+    {
+     "standIn": "EIN_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 30.57 of room 58.71"
+    },
+    {
+     "standIn": "EMAIL_2",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 45.24 of room 238.48"
+    },
+    {
+     "standIn": "PERSON_4",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 130.76"
+    },
+    {
+     "standIn": "PHONE_2",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998467746916,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 51.35 of room 116.43"
+    },
+    {
+     "standIn": "DOB_2",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 36.07 of room 162.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "relative-moves",
+  "how": "One text object, one Tj per line, Td moves between lines",
+  "input": "spikes/pseudonym-inline/fixtures/relative-moves.pdf",
+  "output": "spikes/pseudonym-inline/out/relative-moves.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "gnedletterto",
+    "after": "beforeFriday"
+   },
+   {
+    "token": "PHONE_1",
+    "before": "Hisphoneis",
+    "after": "andheanswers"
+   }
+  ],
+  "values": [
+   "Cornelius Abernathy",
+   "0161 496 0123"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 99.65"
+    },
+    {
+     "standIn": "PHONE_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 51.35 of room 73.39"
+    }
+   ]
+  }
+ },
+ {
+  "name": "tm-per-run",
+  "how": "A text matrix (Tm) for each word",
+  "input": "spikes/pseudonym-inline/fixtures/tm-per-run.pdf",
+  "output": "spikes/pseudonym-inline/out/tm-per-run.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "ccountholder",
+    "after": "signedit."
+   }
+  ],
+  "values": [
+   "Philippa Oyelaran-Smith"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 118.60"
+    }
+   ]
+  }
+ },
+ {
+  "name": "kerned-array",
+  "how": "TJ arrays with a kerning number every few letters, the value split across strings",
+  "input": "spikes/pseudonym-inline/fixtures/kerned-array.pdf",
+  "output": "spikes/pseudonym-inline/out/kerned-array.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Paidto",
+    "after": "onMonday."
+   },
+   {
+    "token": "ACCOUNT_1",
+    "before": "Card",
+    "after": "wasused."
+   }
+  ],
+  "values": [
+   "Jacqueline Beaumont-Ray",
+   "4929 1234 5678 9012"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998324143065,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 128.70"
+    },
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998461030547,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 66.62 of room 107.08"
+    }
+   ]
+  }
+ },
+ {
+  "name": "word-per-show",
+  "how": "One Tj for each word, no space characters, words placed by Td",
+  "input": "spikes/pseudonym-inline/fixtures/word-per-show.pdf",
+  "output": "spikes/pseudonym-inline/out/word-per-show.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "hewitnesswas",
+    "after": "ofLeeds."
+   }
+  ],
+  "values": [
+   "Ottoline Fairweather"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 99.04"
+    }
+   ]
+  }
+ },
+ {
+  "name": "split-two-shows",
+  "how": "A value split over two Tj in one text object",
+  "input": "spikes/pseudonym-inline/fixtures/split-two-shows.pdf",
+  "output": "spikes/pseudonym-inline/out/split-two-shows.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Pleasepay",
+    "after": "today."
+   }
+  ],
+  "values": [
+   "Maximilian Hartwell-Jones"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 127.73"
+    }
+   ]
+  }
+ },
+ {
+  "name": "split-two-objects",
+  "how": "A value split over two text objects on one line",
+  "input": "spikes/pseudonym-inline/fixtures/split-two-objects.pdf",
+  "output": "spikes/pseudonym-inline/out/split-two-objects.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Pleasepay",
+    "after": "today."
+   }
+  ],
+  "values": [
+   "Maximilian Hartwell-Jones"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 127.73"
+    }
+   ]
+  }
+ },
+ {
+  "name": "identity-h",
+  "how": "A composite font (Type0, Identity-H), two-byte glyph codes",
+  "input": "spikes/pseudonym-inline/fixtures/identity-h.pdf",
+  "output": "spikes/pseudonym-inline/out/identity-h.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Thepayee",
+    "after": "willbepaidby"
+   },
+   {
+    "token": "ACCOUNT_1",
+    "before": "transferto",
+    "after": "onMonday."
+   }
+  ],
+  "values": [
+   "Ingrid Solberg-Haas",
+   "77-01-42 55519023"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 97.81"
+    },
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999606310139,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 66.62 of room 96.01"
+    }
+   ]
+  }
+ },
+ {
+  "name": "spacing-scaling",
+  "how": "Character spacing 1.2, word spacing 4, horizontal scaling 80",
+  "input": "spikes/pseudonym-inline/fixtures/spacing-scaling.pdf",
+  "output": "spikes/pseudonym-inline/out/spacing-scaling.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Theadviser",
+    "after": "willcall."
+   },
+   {
+    "token": "PHONE_1",
+    "before": "Herlineis",
+    "after": "onweekdays."
+   }
+  ],
+  "values": [
+   "Evangeline Thistlewood",
+   "020 7946 0321"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 121.12"
+    },
+    {
+     "standIn": "PHONE_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 51.35 of room 81.46"
+    }
+   ]
+  }
+ },
+ {
+  "name": "rise",
+  "how": "The value raised by a text rise (Ts 3), the text around it on the baseline",
+  "input": "spikes/pseudonym-inline/fixtures/rise.pdf",
+  "output": "spikes/pseudonym-inline/out/rise.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Signedby",
+    "after": "inthepresenc"
+   }
+  ],
+  "values": [
+   "Augustina Pemberton"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 105.78"
+    }
+   ]
+  }
+ },
+ {
+  "name": "matrix-scale-rotate",
+  "how": "A text matrix that scales (Tf 1 with Tm 11 0 0 11), one turned 90 degrees, one turned 30 degrees",
+  "input": "spikes/pseudonym-inline/fixtures/matrix-scale-rotate.pdf",
+  "output": "spikes/pseudonym-inline/out/matrix-scale-rotate.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "ferthefileto",
+    "after": "today."
+   },
+   {
+    "token": "PERSON_2",
+    "before": "Reviewer:",
+    "after": ""
+   },
+   {
+    "token": "PERSON_3",
+    "before": "Copyto",
+    "after": "please."
+   }
+  ],
+  "values": [
+   "Leopold Kowalczyk",
+   "Marisol Etxeberria",
+   "Dorothea Vanstone"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 124,
+   "changedAt": {
+    "x0": 97.5,
+    "y0": 143.5,
+    "x1": 196,
+    "y1": 203
+   },
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 94.15"
+    },
+    {
+     "standIn": "PERSON_2",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 197.05"
+    },
+    {
+     "standIn": "PERSON_3",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 94.77"
+    }
+   ]
+  }
+ },
+ {
+  "name": "invisible-over-image",
+  "how": "Invisible text (Tr 3) over a scanned image, pixels under the value blanked; image pixels under each line box blanked, no patch",
+  "input": "spikes/pseudonym-inline/fixtures/invisible-over-image.pdf",
+  "output": "spikes/pseudonym-inline/out/invisible-over-image.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Theclaimant",
+    "after": ""
+   },
+   {
+    "token": "ADDRESS_1",
+    "before": "livesat",
+    "after": "."
+   }
+  ],
+  "values": [
+   "Bartholomew Nwosu",
+   "9 Kestrel Row, Bath"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 462.98"
+    },
+    {
+     "standIn": "ADDRESS_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 65.41 of room 97.21"
+    }
+   ]
+  }
+ },
+ {
+  "name": "invisible-over-image-end-patch",
+  "how": "Invisible text (Tr 3) over a scanned image, pixels under the value blanked; then the design's white patch at the end of the content",
+  "input": "spikes/pseudonym-inline/fixtures/invisible-over-image.pdf",
+  "output": "spikes/pseudonym-inline/out/invisible-over-image-end-patch.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Theclaimant",
+    "after": ""
+   },
+   {
+    "token": "ADDRESS_1",
+    "before": "livesat",
+    "after": "."
+   }
+  ],
+  "values": [
+   "Bartholomew Nwosu",
+   "9 Kestrel Row, Bath"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": false,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.69 of room 462.98"
+    },
+    {
+     "standIn": "ADDRESS_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": false,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 65.41 of room 97.21"
+    }
+   ]
+  }
+ },
+ {
+  "name": "form-once",
+  "how": "Text inside a form XObject drawn once",
+  "input": "spikes/pseudonym-inline/fixtures/form-once.pdf",
+  "output": "spikes/pseudonym-inline/out/form-once.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Thetenant",
+    "after": "signedthelea"
+   }
+  ],
+  "values": [
+   "Rosalind Achebe"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 83.15"
+    }
+   ]
+  }
+ },
+ {
+  "name": "form-twice",
+  "how": "Text inside a form XObject drawn twice, both places marked",
+  "input": "spikes/pseudonym-inline/fixtures/form-twice.pdf",
+  "output": "spikes/pseudonym-inline/out/form-twice.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Thetenant",
+    "after": "signedthelea"
+   },
+   {
+    "token": "PERSON_1",
+    "before": "Thetenant",
+    "after": "signedthelea"
+   }
+  ],
+  "values": [
+   "Rosalind Achebe",
+   "Rosalind Achebe"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 83.15"
+    },
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 83.15"
+    }
+   ]
+  }
+ },
+ {
+  "name": "form-twice-one-marked",
+  "how": "Text inside a form XObject drawn twice, only the first place marked",
+  "input": "spikes/pseudonym-inline/fixtures/form-twice-one-marked.pdf",
+  "output": "spikes/pseudonym-inline/out/form-twice-one-marked.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Thetenant",
+    "after": "signedthelea"
+   }
+  ],
+  "values": [
+   "Rosalind Achebe"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [
+    "PERSON_1"
+   ],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999624201779,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 58.68 of room 83.15"
+    }
+   ]
+  }
+ },
+ {
+  "name": "line-wrap",
+  "how": "A value that ends one line and starts the next",
+  "input": "spikes/pseudonym-inline/fixtures/line-wrap.pdf",
+  "output": "spikes/pseudonym-inline/out/line-wrap.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "switnessedby",
+    "after": "attheoffice."
+   }
+  ],
+  "values": [
+   "Wilhelmina Castellanos"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9791940827762639,
+     "note": "start off by 0.000 pt, height 11.00 for 11.00, ends 57.46 of room 57.46"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-in-marked-content-with-properties",
+  "how": "Leak entry text-in-marked-content-with-properties (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-in-marked-content-with-properties.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Tagged",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 1111"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803825392510431,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-in-marked-content-without-properties",
+  "how": "Leak entry text-in-marked-content-without-properties (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-in-marked-content-without-properties.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Header",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 2222"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803827492189686,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-after-marked-content-points",
+  "how": "Leak entry text-after-marked-content-points (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-after-marked-content-points.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Point",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 3333"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803827492189686,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-inside-a-clip",
+  "how": "Leak entry text-inside-a-clip (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-inside-a-clip.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Clipped",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 4444"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803825392510431,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-on-a-layer-that-is-on",
+  "how": "Leak entry text-on-a-layer-that-is-on (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-on-a-layer-that-is-on.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Layer",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 5555"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803827492189686,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-in-a-form-xobject",
+  "how": "Leak entry text-in-a-form-xobject (fixtures/marked-text.pdf), prepared",
+  "input": "fixtures/marked-text.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-in-a-form-xobject.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Form",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 6666"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803827492189686,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-text-on-a-layer-rule-any-off",
+  "how": "Leak entry text-on-a-layer-rule-any-off (fixtures/layer-rules.pdf), prepared",
+  "input": "fixtures/layer-rules.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-text-on-a-layer-rule-any-off.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Statement",
+    "after": "here"
+   }
+  ],
+  "values": [
+   "4400 7777"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.7803825392510431,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 56.71 of room 56.71"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-flattened-annotation-text",
+  "how": "Leak entry flattened-annotation-text (fixtures/annotations.pdf), prepared",
+  "input": "fixtures/annotations.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-flattened-annotation-text.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "Note",
+    "after": ""
+   }
+  ],
+  "values": [
+   "4400 9101"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999606310139,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 72.67 of room 495.32"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-flattened-form-value",
+  "how": "Leak entry flattened-form-value (fixtures/form.pdf), prepared",
+  "input": "fixtures/form.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-flattened-form-value.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "",
+    "after": ""
+   }
+  ],
+  "values": [
+   "Jane Roe"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 1,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 64.02 of room 438.00"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-form-inherits-text-state-when-written",
+  "how": "Leak entry form-inherits-text-state-when-written (fixtures/inherited-text-state.pdf), prepared",
+  "input": "fixtures/inherited-text-state.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-form-inherits-text-state-when-written.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "",
+    "after": "text"
+   }
+  ],
+  "values": [
+   "Secret"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.5417056047370532,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 34.68 of room 34.68"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-mark-wrapping-onto-a-tight-line",
+  "how": "Leak entry mark-wrapping-onto-a-tight-line (fixtures/tight-lines.pdf), prepared",
+  "input": "fixtures/tight-lines.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-mark-wrapping-onto-a-tight-line.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Doneto",
+    "after": ""
+   }
+  ],
+  "values": [
+   "Jane Roe"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999998324143065,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 64.02 of room 527.33"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-letters-declared-wider",
+  "how": "Leak entry letters-declared-wider (fixtures/wide-letter-boxes.pdf), prepared",
+  "input": "fixtures/wide-letter-boxes.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-letters-declared-wider.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "Dear",
+    "after": "Roehere"
+   }
+  ],
+  "values": [
+   "Jane"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "PERSON_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.6356134175079776,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 40.69 of room 40.69"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-section-box-closed-by-a-line",
+  "how": "Leak entry section-box-closed-by-a-line (fixtures/section-boxes.pdf), prepared",
+  "input": "fixtures/section-boxes.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-section-box-closed-by-a-line.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "",
+    "after": ""
+   }
+  ],
+  "values": [
+   "4400 8601"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999606310139,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 72.67 of room 480.00"
+    }
+   ]
+  }
+ },
+ {
+  "name": "leak-section-box-closed-by-a-line-and-a-close",
+  "how": "Leak entry section-box-closed-by-a-line-and-a-close (fixtures/section-boxes.pdf), prepared",
+  "input": "fixtures/section-boxes.pdf",
+  "output": "spikes/pseudonym-inline/out/leak-section-box-closed-by-a-line-and-a-close.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "ACCOUNT_1",
+    "before": "",
+    "after": ""
+   }
+  ],
+  "values": [
+   "4400 8602"
+  ],
+  "verdict": {
+   "missing": 0,
+   "moved": 0,
+   "valueLeft": [],
+   "pixelsChanged": 0,
+   "standIns": [
+    {
+     "standIn": "ACCOUNT_1",
+     "found": true,
+     "atStart": true,
+     "sameSize": true,
+     "inRoom": true,
+     "visible": true,
+     "squeeze": 0.9999999606310139,
+     "note": "start off by 0.000 pt, height 12.00 for 12.00, ends 72.67 of room 480.00"
+    }
+   ]
+  }
+ },
+ {
+  "name": "reading-inline-stretched",
+  "how": "Side test: the reading page's stand-ins stretched to fill their room",
+  "input": "fixtures/reading-plain.pdf",
+  "output": "spikes/pseudonym-inline/out/reading-inline-stretched.pdf",
+  "page": 0,
+  "tokens": [
+   {
+    "token": "PERSON_1",
+    "before": "nginMarchfor",
+    "after": ""
+   },
+   {
+    "token": "ADDRESS_1",
+    "before": "tsthehouseat",
+    "after": "ashermainhom"
+   },
+   {
+    "token": "EMAIL_1",
+    "before": "efiguresgoto",
+    "after": "beforethedea"
+   },
+   {
+    "token": "SSN_1",
+    "before": "ontheletter,",
+    "after": ",matchestheo"
+   },
+   {
+    "token": "PERSON_2",
+    "before": "Call",
+    "after": ""
+   },
+   {
+    "token": "PHONE_1",
+    "before": "",
+    "after": "beforenoonon"
+   },
+   {
+    "token": "DOB_1",
+    "before": "",
+    "after": ",wascheckeda"
+   },
+   {
+    "token": "ACCOUNT_1",
+    "before": "",
+    "after": "oncetheretur"
+   },
+   {
+    "token": "CLAIM_1",
+    "before": "",
+    "after": "afterthefloo"
+   },
+   {
+    "token": "PERSON_3",
+    "before": "",
+    "after": ",visited"
+   },
+   {
+    "token": "EIN_1",
+    "before": "",
+    "after": ",appearsonev"
+   },
+   {
+    "token": "EMAIL_2",
+    "before": "wentto",
+    "after": ""
+   },
+   {
+    "token": "PERSON_4",
+    "before": "Partner:",
+    "after": ""
+   },
+   {
+    "token": "PHONE_2",
+    "before": "Mobile:",
+    "after": ""
+   },
+   {
+    "token": "DOB_2",
+    "before": "Born",
+    "after": ""
+   }
+  ],
+  "values": [
+   "Marguerite Okafor",
+   "18 Wren Lane, Leeds",
+   "t.lindqvist@example.org",
+   "123-45-6789",
+   "Tomas Lindqvist",
+   "+44 20 7946 0958",
+   "14 March 1979",
+   "40-12-77 31926819",
+   "CLM-2026-004417",
+   "Henrietta Vandermolen",
+   "12-3456789",
+   "pay@northfield.example",
+   "Desmond Achterberg",
+   "+44 161 496 0371",
+   "2 June 1981"
+  ]
+ }
+]

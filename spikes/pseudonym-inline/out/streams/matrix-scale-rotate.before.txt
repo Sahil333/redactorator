@@ -1,0 +1,3 @@
+BT /F1 1 Tf 11 0 0 11 72 250 Tm (Refer the file to Leopold Kowalczyk today.) Tj ET
+BT /F1 11 Tf 0 1 -1 0 560 40 Tm (Reviewer: Marisol Etxeberria) Tj ET
+BT /F1 11 Tf 0.866 0.5 -0.5 0.866 72 80 Tm (Copy to Dorothea Vanstone please.) Tj ET
