@@ -26,7 +26,7 @@ parts into the published `SessionState`.
     opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`),
     `projectRenamed`, and `standInsGiven`: the table with its new records and
-    the stretches found in each document they were given to, which no command
+    the values of the stretches found in each document they were given to, which no command
     dispatches yet.
     `downloaded` is sent by `documents.markDownloaded` (`facade.ts:openSession`).
   - `Edits`: a document's `marks` and kept-visible `shown` list.

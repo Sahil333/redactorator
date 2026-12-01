@@ -1,5 +1,5 @@
 import type { StandInTable } from "../../../model/standIns";
-import type { Stretch } from "../../../model/stretches";
+import type { StretchValue } from "../../../model/stretches";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 
@@ -9,10 +9,10 @@ export interface StandInsPart {
   /** Goes up by one with each new record. Not stored. */
   readonly revision: number;
   /**
-   * Each document's stretches as they were found the last time stand-ins were given to it. The
+   * The values of each document's stretches as found the last time stand-ins were given to it. The
    * Stand-ins tab reads a value made of partly overlapping marks from here, since it reads no page.
    */
-  readonly found: ReadonlyMap<DocumentId, readonly Stretch[]>;
+  readonly found: ReadonlyMap<DocumentId, readonly StretchValue[]>;
 }
 
 export const firstStandIns = (table: StandInTable | "unreadable"): StandInsPart => ({ table, revision: 0, found: new Map() });

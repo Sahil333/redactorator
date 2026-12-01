@@ -170,20 +170,28 @@ command uses them yet; slice S3 does.
   - `give(table, values)`: the table with a record for each value that has
     none, in the order given.
 - `stretches.ts`
-  - `PageRange`, `Stretch` (`ranges`, `type`, `key`, `text`) and
-    `DocumentStretches` (`removals`, `stretches`).
-  - `needsPageText(marks)`: whether a document has a stretch, which always
-    needs its page text.
-  - `stretchesOf(marks, texts)`: the removals and stretches, by rules 1 to 5,
-    or `"page-text-missing"` or `"mark-lost"`.
+  - `PageRange`, `Stretch` (`ranges`, `type`, `key`, `text`),
+    `StretchValue` (`type`, `key`, `text`) and `DocumentStretches`
+    (`removals`, `stretches`).
+  - `needsPageText(marks)`: whether working out the values needs the page
+    text, which is only when two marks partly overlap (cases C, D and E).
+  - `stretchValues(marks, texts)`: the values stand-ins are given to, in the
+    order of D1, or `"page-text-missing"` or `"mark-lost"`. A stretch that one
+    mark covers (one mark alone, cases A and B) is worked out from the marks.
+  - `stretchesOf(marks, texts)`: the removals and the stretches with their
+    exact ranges, read on the page, for the document being written.
 
 ### Value matching (`match.ts`)
 
 - `keyOf(value)` gives a value's normalised key. Case is folded, NFKC is
   applied, spacing is collapsed, joiners between the digit groups of a number
   are dropped, and punctuation is trimmed from both ends: every character
-  that is not `letterOrDigit`, a letter or a digit of any script, the one test
-  `edges.ts` and `stretches.ts` use too.
+  that is not `letterOrDigit`, a letter or a digit of any script, the test
+  `edges.ts` uses too. Each character is normalised on its own.
+- `keptSpan(chars)`: the part of a list of characters that a key is made
+  from: without the characters at its two ends whose NFKC form holds no
+  letter or digit. A combining mark right after a kept character belongs to
+  it. `stretches.ts` trims a mark's text and a page's characters with it.
 - `normalise(chars)` gives the text a key is searched in, as a `TextView`.
 - `joinerClass`: the joiners as a regular expression's character class (white
   space, a hyphen, a dot, the dashes U+2010 to U+2015 and the minus sign).
@@ -250,15 +258,22 @@ command uses them yet; slice S3 does.
   given, so no stand-in is given twice. A type's code is that of its records;
   a type with none takes its built-in code, or a custom code that no built-in
   type and no record has (`standIns.ts:typeCode`, `standIns.ts:give`).
-- A stretch's ends are trimmed on the page's characters, never counted from
-  a mark's text: `rangeText` reads a run of white space or a line end as one
-  space and drops white space at a range's two ends, so the two do not agree
-  one for one (D3 of docs/designs/pseudonyms-and-restore.md). Its text is
-  `rangeText` over its trimmed ranges, which for one mark that reads at its
-  offsets is that mark's text without its end characters
-  (`stretches.ts:needsPageText`, `stretches.ts:trimmed`).
-- `stretchesOf` fails the whole document when a stretch's mark does not read
-  at its offsets, so no stretch is made of other text.
+- A stretch's value is worked out from the marks wherever one mark covers
+  the whole stretch: its text is that mark's text without the end
+  characters `keptSpan` drops, and its type the first, in the order of D4, of
+  the marks whose text keeps the same. For marks that read at their offsets
+  this is what the page gives, which a test checks. Its exact ranges are
+  trimmed on the page's characters, never counted from a mark's text:
+  `rangeText` reads a run of white space or a line end as one space and drops
+  white space at a range's two ends, so the two do not agree one for one (D3
+  of docs/designs/pseudonyms-and-restore.md) (`stretches.ts:valueOf`,
+  `stretches.ts:trimmed`).
+- A stretch's key is `keyOf` of its text, which for one mark is `keyOf` of
+  the mark's text: `keptSpan` keeps exactly what `keyOf` keeps at the ends,
+  a combining accent after the last letter included.
+- `stretchesOf`, and `stretchValues` where it reads the page, fail the whole
+  document when a stretch's mark does not read at its offsets, so no stretch
+  is made of other text.
 - `findAll` reports a match only on word boundaries, so "Roe" never matches
   inside "Monroe". Each page is searched separately, so a match never crosses
   pages. A line end keeps the digits on either side apart

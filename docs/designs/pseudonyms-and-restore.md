@@ -1730,18 +1730,21 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
     include the type. A record is found by the pair of key and type.
 
 *   **D3. A stretch's range and a record's text.** The stretch is the joined
-    range of its marks without the characters at its two ends that match
-    `[^\p{L}\p{N}]`, the same test `keyOf` uses. A record's text is the
-    stretch's text when it is first given a stand-in: for one mark, the
-    mark's text without those end characters; for joined marks, the
-    page's stored text over the stretch's range, read as `rangeText`
-    reads it, so a line end is one space. For one mark, the number of
-    characters dropped from each end of its text is the number of page
-    characters its range loses at that end. If S2 finds that a mark's
-    text and the page's characters do not agree one for one at a mark's
-    ends (for example at a line end inside the dropped part), a document
-    with such a mark needs its page text when stand-ins are given, as a
-    document with partly overlapping marks does.
+    range of its marks without the characters at its two ends that hold no
+    letter or digit, by the test `keyOf` uses (`[\p{L}\p{N}]` on each
+    character's NFKC form); a combining mark right after a kept character
+    belongs to it, so a name ending in "e" and U+0301 keeps its accent
+    (`keptSpan` in `engine/model/match.ts`). A record's text, key and type
+    come from the marks alone wherever one mark covers the whole stretch
+    (one mark, and cases A and B): the mark's text without those end
+    characters, and the first type, in the order of D4, among the marks
+    whose text keeps the same; only a document with two marks that partly
+    overlap needs its page text, read as `rangeText` reads it, so a line end
+    is one space. The exact range, which only the document being written
+    needs, is trimmed on the page's characters, because a mark's text drops
+    white space at its ends and reads each run of white space or a line end
+    as one space, so the characters its range loses cannot be counted from
+    its text.
 
 *   **D4. The order of types** for the tie rule: `builtInMarkTypes` in
     `engine/model/markTypes.ts`, then custom types by name, compared code

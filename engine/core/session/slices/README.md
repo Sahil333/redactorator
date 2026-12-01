@@ -74,11 +74,11 @@ and the facade do that.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
   - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its
-    `revision`; and per document, the stretches `found` the last time stand-ins
-    were given to it.
+    `revision`; and per document, the values of the stretches `found` the last
+    time stand-ins were given to it.
   - `firstStandIns(table)`, `standIns(part, change)`: `standInsGiven` takes
     the new table, raises the revision by the number of new records, and sets
-    the stretches found in each document it names. No command dispatches it
+    the values found in each document it names. No command dispatches it
     yet; slice S3 does.
 
 ## Invariants

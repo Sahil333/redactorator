@@ -8,7 +8,7 @@ import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
 import type { DocumentId, Project, ProjectDocument } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
-import type { Stretch } from "../../model/stretches";
+import type { StretchValue } from "../../model/stretches";
 
 /** What the user changes in a document, and undo and redo take back. */
 export type Edits = Pick<ProjectDocument, "marks" | "shown">;
@@ -62,9 +62,9 @@ export type SessionChange =
   | { readonly type: "applyFailed" }
   /**
    * Stand-ins were given for a pseudonymised file: the table with the new records at its end, and
-   * the stretches found in each document they were given to.
+   * the values of the stretches found in each document they were given to.
    */
-  | { readonly type: "standInsGiven"; readonly table: StandInTable; readonly found: ReadonlyMap<DocumentId, readonly Stretch[]> }
+  | { readonly type: "standInsGiven"; readonly table: StandInTable; readonly found: ReadonlyMap<DocumentId, readonly StretchValue[]> }
   /** A findings file, or the table of stand-ins, waits to be written or removed: nothing is saved until it is. */
   | { readonly type: "filing" }
   /** Every change so far is written: the project record, the findings files and the table of stand-ins. */

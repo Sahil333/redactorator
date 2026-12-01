@@ -68,6 +68,23 @@ const outerOthers = new RegExp(`^[^${lettersAndDigits}]+|[^${lettersAndDigits}]+
  */
 export const keyOf = (value: string): string => normalise([...value]).text.replace(outerOthers, "");
 
+// A character a key keeps: one whose NFKC form holds a letter or a digit, as `keyOf` reads it.
+const kept = (c: string) => letterOrDigit.test(c.normalize("NFKC"));
+const isCombining = (c: string) => /^\p{M}$/u.test(c);
+
+/**
+ * The part [start, end) of `chars`, one character each, that a key is made from: without the
+ * characters at its two ends that `keyOf` drops. A combining mark right after a kept character
+ * belongs to it, so a name that ends in "e" and U+0301 keeps its accent. Empty when none is kept.
+ */
+export function keptSpan(chars: readonly string[]): { readonly start: number; readonly end: number } {
+  const start = chars.findIndex(kept);
+  if (start === -1) return { start: 0, end: 0 };
+  const after = chars.slice(chars.findLastIndex(kept) + 1);
+  const marks = after.findIndex((c) => !isCombining(c));
+  return { start, end: chars.length - after.length + (marks === -1 ? after.length : marks) };
+}
+
 /** Where a key was found on a page: [start, end) of the page's characters. */
 export interface Found {
   /** The key's index in the keys searched for. */

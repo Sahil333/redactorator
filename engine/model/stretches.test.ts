@@ -6,7 +6,8 @@ import { customMarkType } from "./markTypes";
 import { rangeBoxes, rangeText } from "./pageText";
 import type { Texts } from "./selection";
 import { emptyTable, give } from "./standIns";
-import { needsPageText, stretchesOf, type DocumentStretches } from "./stretches";
+import { keyOf } from "./match";
+import { needsPageText, stretchesOf, stretchValues, type DocumentStretches } from "./stretches";
 
 function pageIndex(n: number): PageIndex {
   if (!isPageIndex(n)) throw new Error("Not a page index");
@@ -179,14 +180,100 @@ describe("working out stretches", () => {
 
   test("needs the page text of every page a stretch is on", () => {
     const texts = onePage("Jane");
-    const marks = [textMark(1, "person", texts, [first, 0, 4])];
-    expect(needsPageText(marks)).toBe(true);
-    expect(stretchesOf(marks, new Map())).toBe("page-text-missing");
+    expect(stretchesOf([textMark(1, "person", texts, [first, 0, 4])], new Map())).toBe("page-text-missing");
   });
 
   test("fails a document with a mark whose letters are not at its offsets", () => {
     const texts = onePage("Jane");
     const marks = [textMark(1, "person", texts, [first, 0, 4])];
     expect(stretchesOf(marks, onePage("Joan"))).toBe("mark-lost");
+  });
+});
+
+describe("the ends of a stretch and its key", () => {
+  test("keep a combining accent that follows the last letter, with the key the mark's text has", () => {
+    const texts = onePage("Dear Rene\u0301, hi");
+    const mark = textMark(1, "person", texts, [first, 5, 11]);
+    const [stretch] = summary([mark], texts);
+    expect(stretch).toEqual({ text: "Rene\u0301", type: "person", key: keyOf("Rene\u0301"), ranges: [[0, 5, 10]] });
+    expect(stretch?.key).toBe(keyOf(mark.target.kind === "text" ? mark.target.text : ""));
+    // `keyOf` reads each character on its own, so the accent is not part of the key.
+    expect(stretch?.key).toBe("rene");
+  });
+
+  test("keep a sign whose compatibility form holds letters, as the mark's key does", () => {
+    const texts = onePage("Acme\u2122 Ltd");
+    const mark = textMark(1, "person", texts, [first, 0, 5]);
+    expect(summary([mark], texts)).toEqual([{ text: "Acme\u2122", type: "person", key: "acmetm", ranges: [[0, 0, 5]] }]);
+    expect(keyOf("Acme\u2122")).toBe("acmetm");
+  });
+});
+
+describe("the values stand-ins are given to", () => {
+  const texts = onePage("Dear Jane Roe Smith, at 1 High Street");
+  const mark = (id: number, type: string, start: number, end: number) => textMark(id, type, texts, [first, start, end]);
+
+  test("need the page text only where two marks partly overlap", () => {
+    const covered = [[mark(1, "person", 5, 13)], [mark(1, "person", 5, 13), mark(2, "person", 10, 13)], [mark(1, "address", 5, 13), mark(2, "person", 5, 13)]];
+    const overlapping = [
+      [mark(1, "person", 5, 13), mark(2, "person", 10, 19)],
+      [mark(1, "person", 5, 13), mark(2, "address", 10, 37)],
+      [mark(1, "person", 5, 10), mark(2, "person", 8, 15), mark(3, "person", 14, 19)],
+    ];
+    for (const marks of covered) {
+      expect(needsPageText(marks)).toBe(false);
+      expect(stretchValues(marks, new Map())).not.toBe("page-text-missing");
+    }
+    for (const marks of overlapping) {
+      expect(needsPageText(marks)).toBe(true);
+      expect(stretchValues(marks, new Map())).toBe("page-text-missing");
+      expect(stretchValues(marks, texts)).toEqual(stretched(marks, texts).stretches.map(({ type, key, text }) => ({ type, key, text })));
+    }
+  });
+
+  test("are ordered by each first mark's page and start, without page text", () => {
+    const pages: Texts = new Map([
+      [first, pageOf("Ann and Bob")],
+      [second, pageOf("Cy")],
+    ]);
+    const marks = [textMark(1, "person", pages, [second, 0, 2]), textMark(2, "person", pages, [first, 8, 11]), textMark(3, "person", pages, [first, 0, 3])];
+    expect(stretchValues(marks, new Map())).toEqual([
+      { type: "person", key: "ann", text: "Ann" },
+      { type: "person", key: "bob", text: "Bob" },
+      { type: "person", key: "cy", text: "Cy" },
+    ]);
+  });
+
+  test("worked out from the marks alone agree with those read on the page", () => {
+    const punctuated = onePage("To Jane Roe, call (555) 123-4567.");
+    const pages: Texts = new Map([
+      [first, pageOf("Dear Jane")],
+      [second, pageOf("Roe, hello")],
+    ]);
+    const spaced = onePage("Dear  Jane Roe -\n (x");
+    const commas = onePage("Jane Roe, hi");
+    const accent = onePage("Dear Rene\u0301, hi");
+    const sign = onePage("Acme\u2122 Ltd");
+    const split: Texts = new Map([
+      [first, pageOf("Dear Rene")],
+      [second, pageOf("\u0301, hi")],
+    ]);
+    const documents: [Texts, Mark[]][] = [
+      [punctuated, [textMark(1, "person", punctuated, [first, 3, 12]), textMark(2, "phone", punctuated, [first, 18, 33])]],
+      [pages, [textMark(1, "person", pages, [first, 5, 9], [second, 0, 4])]],
+      [spaced, [textMark(1, "person", spaced, [first, 4, 19])]],
+      [spaced, [textMark(1, "person", spaced, [first, 5, 14])]],
+      [commas, [textMark(1, "address", commas, [first, 0, 9]), textMark(2, "person", commas, [first, 0, 8])]],
+      [commas, [textMark(1, "address", commas, [first, 0, 9]), textMark(2, "person", commas, [first, 5, 8])]],
+      [texts, [mark(1, "address", 5, 13), mark(2, "person", 5, 13)]],
+      [accent, [textMark(1, "person", accent, [first, 5, 11])]],
+      [sign, [textMark(1, "person", sign, [first, 0, 5])]],
+      [split, [textMark(1, "person", split, [first, 5, 9], [second, 0, 2])]],
+    ];
+    for (const [pageTexts, marks] of documents) {
+      expect(needsPageText(marks)).toBe(false);
+      const fromPage = stretched(marks, pageTexts).stretches.map(({ type, key, text }) => ({ type, key, text }));
+      expect(stretchValues(marks, new Map())).toEqual(fromPage);
+    }
   });
 });
