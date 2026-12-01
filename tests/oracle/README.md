@@ -235,3 +235,17 @@ Two refusal rules have no entry: no array the walk reaches can hold a PostScript
 is refused at step 5, where MuPDF fails to read it, before step 7's rule. The structural check's
 cases that only check mode reaches, a filter left ahead of image data and an `Encrypt` left in
 the trailer, are unit tests in `engine/pdf/allowlist.test.ts`.
+
+## Font facts
+
+`font_facts.py` reads the PDFs that `tools/font-facts/write.ts` writes (Phase 5
+slice S0b, question 1) with pdfminer and PDFium, and prints a table: for each
+file, its font, script and way of writing, and whether each reader read back
+exactly the text written. Its name is not one pytest collects, so `pnpm test`
+does not run it; its output is pasted into
+`docs/designs/pseudonyms-and-restore/mupdf-facts.md`.
+
+```
+pnpm build:tools && node tools/.build/font-facts.mjs
+uv run --project tests/oracle python tests/oracle/font_facts.py <the folder it printed>
+```

@@ -1,0 +1,321 @@
+// Six facts about the repo's MuPDF.js build that Phase 5 relies on, each asserted as observed
+// (docs/designs/pseudonyms-and-restore/mupdf-facts.md). A new build that changes one fails here.
+import * as mupdf from "mupdf";
+import { describe, expect, test } from "vitest";
+
+const HEIGHT = 400;
+type Resources = (document: mupdf.PDFDocument) => Record<string, unknown>;
+
+/** A one-page document, `HEIGHT` points square, drawing `content`. */
+function onePage(content: string, resources: Resources): mupdf.PDFDocument {
+  const document = new mupdf.PDFDocument();
+  document.insertPage(-1, document.addPage([0, 0, HEIGHT, HEIGHT], 0, document.addObject(resources(document)), content));
+  return document;
+}
+
+const helvetica: Resources = (document) => ({
+  Font: { F: document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }) },
+});
+
+interface Read {
+  readonly c: string;
+  readonly box: mupdf.Rect;
+  readonly color: mupdf.Color;
+}
+
+function readChars(page: mupdf.Page): Read[] {
+  const found: Read[] = [];
+  const text = page.toStructuredText("preserve-whitespace");
+  try {
+    text.walk({
+      onChar(c, _origin, _font, _size, quad, color) {
+        const xs = [quad[0], quad[2], quad[4], quad[6]];
+        const ys = [quad[1], quad[3], quad[5], quad[7]];
+        found.push({ c, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], color });
+      },
+    });
+  } finally {
+    text.destroy();
+  }
+  return found;
+}
+
+function reopened(bytes: Uint8Array): mupdf.PDFDocument {
+  const document = mupdf.Document.openDocument(bytes.slice(), "application/pdf");
+  if (!(document instanceof mupdf.PDFDocument)) throw new Error("Not a PDF");
+  return document;
+}
+
+const textOf = (page: mupdf.Page) => readChars(page).map((read) => read.c).join("");
+
+/** Applies one Redact annotation over `area`, in MuPDF's page space (y down). */
+function redactArea(page: mupdf.PDFPage, area: mupdf.Rect, image: number, lineArt: number, text: number): void {
+  page.createAnnotation("Redact").setRect(area);
+  page.applyRedactions(false, image, lineArt, text);
+}
+
+function contentOf(page: mupdf.PDFPage): string {
+  const contents = page.getObject().get("Contents");
+  if (!contents.isArray()) return contents.readStream().asString();
+  return Array.from({ length: contents.length }, (_, index) => contents.get(index).readStream().asString()).join("\n");
+}
+
+/** Each image the page's resources name, as its decoded pixels. */
+function imagesOf(document: mupdf.PDFDocument, page: mupdf.PDFPage): Map<string, Uint8ClampedArray> {
+  const images = new Map<string, Uint8ClampedArray>();
+  page
+    .getObject()
+    .get("Resources")
+    .get("XObject")
+    .forEach((value, key) => {
+      images.set(String(key), document.loadImage(value).toPixmap().getPixels().slice());
+    });
+  return images;
+}
+
+describe("1. Fonts inside the build", () => {
+  const SAMPLES = {
+    "Latin with accents": "Zoë Müller-Ångström Łódź",
+    Greek: "Αλέξανδρος Παπαδόπουλος",
+    Cyrillic: "Иван Петров Ёлкин",
+    Devanagari: "राम शर्मा",
+    Arabic: "محمد الأحمد",
+    Hebrew: "דוד כהן",
+    "Chinese (simplified)": "张伟 王芳",
+    "Chinese (traditional)": "陳美玲 黃志強",
+    Japanese: "やまだ タロウ 山田太郎",
+    Korean: "김민수 이영희",
+  };
+  type Script = keyof typeof SAMPLES;
+  const NIMBUS: readonly Script[] = ["Latin with accents", "Greek", "Cyrillic"];
+  const DROID: readonly Script[] = [...NIMBUS, "Chinese (simplified)", "Chinese (traditional)", "Japanese", "Korean"];
+  // Every name the build loads, what MuPDF calls the font it loads, and the scripts it writes whole.
+  const FONTS: Record<string, { readonly loads: string; readonly writes: readonly Script[] }> = {
+    Helvetica: { loads: "Helvetica", writes: NIMBUS },
+    "Helvetica-Bold": { loads: "Helvetica-Bold", writes: NIMBUS },
+    "Helvetica-Oblique": { loads: "Helvetica-Oblique", writes: NIMBUS },
+    "Helvetica-BoldOblique": { loads: "Helvetica-BoldOblique", writes: NIMBUS },
+    "Times-Roman": { loads: "Times-Roman", writes: NIMBUS },
+    "Times-Bold": { loads: "Times-Bold", writes: NIMBUS },
+    "Times-Italic": { loads: "Times-Italic", writes: NIMBUS },
+    "Times-BoldItalic": { loads: "Times-BoldItalic", writes: NIMBUS },
+    Courier: { loads: "Courier", writes: NIMBUS },
+    "Courier-Bold": { loads: "Courier-Bold", writes: NIMBUS },
+    "Courier-Oblique": { loads: "Courier-Oblique", writes: NIMBUS },
+    "Courier-BoldOblique": { loads: "Courier-BoldOblique", writes: NIMBUS },
+    Symbol: { loads: "Symbol", writes: [] },
+    ZapfDingbats: { loads: "ZapfDingbats", writes: [] },
+    "zh-Hans": { loads: "Droid Sans Fallback Regular", writes: DROID },
+    "zh-Hant": { loads: "Droid Sans Fallback Regular", writes: DROID },
+    ja: { loads: "Droid Sans Fallback Regular", writes: DROID },
+    ko: { loads: "Droid Sans Fallback Regular", writes: DROID },
+  };
+  const scripts = Object.keys(SAMPLES).filter((script): script is Script => script in SAMPLES);
+  const writesWhole = (font: mupdf.Font, sample: string) => [...sample].every((c) => c === " " || font.encodeCharacter(c.codePointAt(0) ?? 0) !== 0);
+
+  test.each(Object.entries(FONTS))("%s loads by name and writes exactly its scripts", (name, { loads, writes }) => {
+    const font = new mupdf.Font(name);
+    expect(font.getName()).toBe(loads);
+    expect(scripts.filter((script) => writesWhole(font, SAMPLES[script]))).toEqual(writes);
+  });
+
+  test.each(["Noto Sans", "Noto Serif", "Charis SIL", "Droid Sans Fallback", "Nimbus Sans", "Arial"])("%s does not load by name", (name) => {
+    expect(() => new mupdf.Font(name)).toThrow(`cannot find builtin font with name '${name}'`);
+  });
+
+  test("no font of the build writes Devanagari, Arabic or Hebrew", () => {
+    for (const name of Object.keys(FONTS)) {
+      const font = new mupdf.Font(name);
+      for (const script of ["Devanagari", "Arabic", "Hebrew"] as const) expect(writesWhole(font, SAMPLES[script])).toBe(false);
+    }
+  });
+
+  // Written as `tools/font-facts/write.ts` writes them: the font embedded with `addFont`, its
+  // glyph numbers as the string, the font subset, and the file saved and opened again.
+  const written = Object.entries(FONTS).flatMap(([name, { writes }]) => writes.map((script) => [name, script] as const));
+  test.each(written)("%s writes %s that MuPDF reads back exactly", (name, script) => {
+    const font = new mupdf.Font(name);
+    const glyphs = [...SAMPLES[script]].map((c) => font.encodeCharacter(c.codePointAt(0) ?? 0).toString(16).padStart(4, "0")).join("");
+    const document = onePage(`BT /F 24 Tf 20 200 Td <${glyphs}> Tj ET`, (each) => ({ Font: { F: each.addFont(font) } }));
+    document.subsetFonts();
+    expect(textOf(reopened(document.saveToBuffer("garbage=4,compress").asUint8Array()).loadPage(0))).toBe(SAMPLES[script]);
+  });
+});
+
+describe("2. The colour of each character", () => {
+  const eightBit = (color: mupdf.Color) => color.map((channel) => Math.round(channel * 255));
+
+  test("is given as RGB: the fill colour of filled text, converted from grey and CMYK", () => {
+    const content = "BT /F 20 Tf 10 300 Td 1 0 0 rg (R) Tj 0 0.5 0 rg (G) Tj 0.5 g (H) Tj 0 1 1 0 k (C) Tj 2 Tr 1 0 0 RG 0 0 1 rg (B) Tj ET";
+    const page = onePage(content, helvetica).loadPage(0);
+    expect(readChars(page).map((read) => [read.c, eightBit(read.color)])).toEqual([
+      ["R", [255, 0, 0]],
+      ["G", [0, 128, 0]],
+      ["H", [127, 128, 127]],
+      ["C", [237, 28, 36]],
+      ["B", [0, 0, 255]],
+    ]);
+  });
+
+  test("is the stroke colour for text that is only stroked, and black for text that is not drawn", () => {
+    const content = "BT /F 20 Tf 10 300 Td 0 0 1 rg 1 0 0 RG 1 Tr (S) Tj 3 Tr (I) Tj 7 Tr (K) Tj ET";
+    const page = onePage(content, helvetica).loadPage(0);
+    expect(readChars(page).map((read) => [read.c, eightBit(read.color)])).toEqual([
+      ["S", [255, 0, 0]],
+      ["I", [0, 0, 0]],
+      ["K", [0, 0, 0]],
+    ]);
+  });
+});
+
+describe("3. A redaction applied for image pixels only", () => {
+  // A 10 by 10 grey image drawn twice, each 100 points square: at x 100 and at x 250. Under the
+  // first, a red square and a curve.
+  const RECT = "120 160 10 10 re f";
+  const CURVE = "115 175 m 125 195 135 175 v S";
+  const GREY = 100;
+  const document = onePage(`q 100 0 0 100 100 100 cm /Im Do Q q 100 0 0 100 250 100 cm /Im Do Q 1 0 0 rg ${RECT} 0 0 1 RG ${CURVE}`, (each) => ({
+    XObject: {
+      Im: each.addStream(new Uint8Array(100).fill(GREY), { Type: "XObject", Subtype: "Image", Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: "DeviceGray" }),
+    },
+  }));
+  const page = document.loadPage(0);
+  // x 100 to 155 and, in PDF space, y 185 to 300: the first image's top row and part of its
+  // second, its first five columns and part of its sixth. The square and the curve lie wholly inside.
+  redactArea(page, [100, HEIGHT - 300, 155, HEIGHT - 185], mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_NONE);
+  const [first, second] = imagesOf(document, page).values();
+
+  test("blanks to white every pixel the area touches, partly covered ones too, and no other", () => {
+    const blanked = (index: number) => Math.floor(index / 10) <= 1 && index % 10 <= 5;
+    expect(first).toEqual(Uint8ClampedArray.from({ length: 100 }, (_, index) => (blanked(index) ? 255 : GREY)));
+  });
+
+  test("leaves the same image drawn outside the area as it was", () => {
+    expect(second).toEqual(new Uint8ClampedArray(100).fill(GREY));
+  });
+
+  test("leaves every drawing, also those wholly inside the area", () => {
+    const content = contentOf(page);
+    expect(content).toContain(RECT);
+    expect(content).toContain(CURVE);
+  });
+});
+
+describe("4. A redaction applied to text only, at a character's edge", () => {
+  const SIZE = 100;
+  const letter = (c: string) => onePage(`BT /F ${SIZE} Tf 100 100 Td (${c}) Tj ET`, helvetica);
+  const boxOf = (c: string) => {
+    const [read] = readChars(letter(c).loadPage(0));
+    if (read === undefined) throw new Error("No character");
+    return read.box;
+  };
+  /** How many pixels of ink the letter draws in `area`, drawn at four pixels a point. */
+  function inkIn(c: string, [x0, y0, x1, y1]: mupdf.Rect): number {
+    const pixmap = letter(c).loadPage(0).toPixmap([4, 0, 0, 4, 0, 0], mupdf.ColorSpace.DeviceGray, false);
+    const [width, pixels] = [pixmap.getWidth(), pixmap.getPixels()];
+    let ink = 0;
+    for (let y = Math.ceil(y0 * 4); y < Math.floor(y1 * 4); y++) for (let x = Math.ceil(x0 * 4); x < Math.floor(x1 * 4); x++) if ((pixels[y * width + x] ?? 255) < 128) ink++;
+    return ink;
+  }
+  function removedBy(c: string, area: mupdf.Rect): boolean {
+    const page = letter(c).loadPage(0);
+    redactArea(page, area, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+    return textOf(page) === "";
+  }
+  /** An area inside the character's box, given as fractions of its width and height. */
+  const part = (c: string, [fx0, fy0, fx1, fy1]: readonly [number, number, number, number]): mupdf.Rect => {
+    const [x0, y0, x1, y1] = boxOf(c);
+    const [w, h] = [x1 - x0, y1 - y0];
+    return [x0 + fx0 * w, y0 + fy0 * h, x0 + fx1 * w, y0 + fy1 * h];
+  };
+
+  test.each([
+    ["covers it whole", "I", [-0.1, -0.1, 1.1, 1.1], "some", true],
+    ["covers its centre only, on its ink", "I", [0.45, 0.45, 0.55, 0.55], "some", true],
+    ["covers its centre only, off its ink (inside an O)", "O", [0.49, 0.49, 0.51, 0.51], "none", true],
+    ["covers its left edge past a tenth of its width, off its ink", "I", [-0.1, 0.4, 0.2, 0.6], "none", true],
+    ["covers its left edge within a tenth of its width, on its ink (an underscore's end)", "_", [-0.1, 0.5, 0.05, 0.9], "some", false],
+    ["covers its left edge within a tenth of its width, off its ink", "I", [-0.1, 0.4, 0.05, 0.6], "none", false],
+  ] as const)("a box that %s: the character %s, ink under the box %s, removed %s", (_, c, fractions, ink, removed) => {
+    const area = part(c, fractions);
+    expect(inkIn(c, area) > 0).toBe(ink === "some");
+    expect(removedBy(c, area)).toBe(removed);
+  });
+
+  test.each([
+    ["left", [-0.1, 0.4, 0.09, 0.6], [-0.1, 0.4, 0.11, 0.6]],
+    ["right", [0.91, 0.4, 1.1, 0.6], [0.89, 0.4, 1.1, 0.6]],
+    ["top", [0.4, -0.1, 0.6, 0.09], [0.4, -0.1, 0.6, 0.11]],
+    ["bottom", [0.4, 0.91, 0.6, 1.1], [0.4, 0.89, 0.6, 1.1]],
+  ] as const)("removes a character when a box reaches more than a tenth into its box from the %s", (_, short, past) => {
+    for (const c of ["I", "O", "W"]) {
+      expect(removedBy(c, part(c, short))).toBe(false);
+      expect(removedBy(c, part(c, past))).toBe(true);
+    }
+  });
+});
+
+describe("5. Saving one document twice", () => {
+  const source = onePage("q 100 0 0 100 100 100 cm /Im Do Q q 50 0 0 50 300 300 cm /Im Do Q 0 0 1 RG 2 w 110 110 m 190 190 l S BT /F 20 Tf 50 300 Td (Alice Smith wrote this) Tj ET", (each) => ({
+    ...helvetica(each),
+    XObject: {
+      Im: each.addStream(Uint8Array.from({ length: 300 }, (_, index) => (index * 37) % 256), { Type: "XObject", Subtype: "Image", Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: "DeviceRGB" }),
+    },
+  }));
+  const id = source.newArray();
+  id.push(source.newByteString([1, 2, 3, 4, 5, 6, 7, 8]));
+  id.push(source.newByteString([1, 2, 3, 4, 5, 6, 7, 8]));
+  source.getTrailer().put("ID", id);
+  const bytes = source.saveToBuffer("compress").asUint8Array().slice();
+
+  // The writer's steps today (engine/pdf/write/redact.ts): text, then pixels and covered line
+  // art, then a box drawn on top, and a full save.
+  function written(): Uint8Array {
+    const document = reopened(bytes);
+    const page = document.loadPage(0);
+    redactArea(page, [45, HEIGHT - 320, 110, HEIGHT - 295], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+    redactArea(page, [100, HEIGHT - 200, 150, HEIGHT - 150], mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
+    page.getObject().delete("Annots");
+    const contents = document.newArray();
+    contents.push(page.getObject().get("Contents"));
+    contents.push(document.addStream("q 0 g 100 150 50 50 re f Q\n", {}));
+    page.getObject().put("Contents", contents);
+    document.getTrailer().delete("Info");
+    return document.saveToBuffer("garbage=4,compress,encrypt=none").asUint8Array().slice();
+  }
+  const [a, b] = [written(), written()];
+  const opened = (saved: Uint8Array) => {
+    const document = reopened(saved);
+    const page = document.loadPage(0);
+    return { content: contentOf(page), images: imagesOf(document, page), id: document.getTrailer().get("ID") };
+  };
+
+  test("gives the same page content streams and the same image pixels", () => {
+    const [first, second] = [opened(a), opened(b)];
+    expect(first.content).toBe(second.content);
+    expect(first.images.size).toBe(2);
+    expect(first.images).toEqual(second.images);
+  });
+
+  test("gives files that differ only in the second string of the trailer's ID", () => {
+    const [first, second] = [opened(a), opened(b)];
+    expect(first.id.get(0).asByteString()).toEqual(second.id.get(0).asByteString());
+    expect(first.id.get(1).asByteString()).not.toEqual(second.id.get(1).asByteString());
+    const withoutId = (saved: Uint8Array) => Array.from(saved, (byte) => String.fromCharCode(byte)).join("").replace(/\/ID\[<[0-9A-F]*><[0-9A-F]*>\]/, "");
+    expect(withoutId(a)).toBe(withoutId(b));
+  });
+});
+
+describe("6. Applying redactions on a page", () => {
+  test("also applies the Redact annotations the file already held", () => {
+    // The file's own annotation lies over the first line; ours over the second.
+    const original = onePage("BT /F 20 Tf 10 300 Td (AAAA) Tj 0 -100 Td (BBBB) Tj ET", helvetica);
+    original.loadPage(0).createAnnotation("Redact").setRect([5, HEIGHT - 305, 70, HEIGHT - 275]);
+    const document = reopened(original.saveToBuffer("").asUint8Array());
+    const page = document.loadPage(0);
+    expect(textOf(page)).toBe("AAAABBBB");
+    redactArea(page, [5, HEIGHT - 205, 70, HEIGHT - 175], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+    expect(textOf(page)).toBe("");
+    expect(page.getObject().get("Annots").length).toBe(0);
+  });
+});

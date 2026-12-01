@@ -155,3 +155,11 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
 - Run: `pnpm test` (this includes `tsc -p engine/pdf`,
   `tsc -p engine/pdf/tsconfig.worker.json`, the
   `fallow architecture --boundaries` check, and the oracle in `tests/oracle/`).
+
+`mupdfFacts.test.ts` asserts six facts about the MuPDF.js build that Phase 5
+relies on: which fonts load by name and what each writes, each character's
+colour, image-pixel and text-only redaction at a box's edge, saving twice, and
+Redact annotations a file already held. Each test builds its PDF in memory and
+asserts what the build does today, so a new build that changes a fact fails
+here. The answers, and the owner's decision on each bad one, are in
+`docs/designs/pseudonyms-and-restore/mupdf-facts.md`.
