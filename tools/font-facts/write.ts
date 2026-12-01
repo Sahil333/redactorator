@@ -53,6 +53,7 @@ function write(name: string, method: Method, text: string): Uint8Array {
   const font = new mupdf.Font(name);
   const document = new mupdf.PDFDocument();
   const codes = [...text].map((c) => c.codePointAt(0) ?? 0);
+  if (method === "cjk" && codes.some((code) => code > 0xffff)) throw new Error(`${text} needs UTF-16 surrogates, which this tool does not write`);
   if (method === "embedded" && codes.some((code) => code !== 32 && font.encodeCharacter(code) === 0)) throw new Error(`${name} cannot write ${text}`);
   const shown = method === "embedded" ? codes.map((code) => hex4(font.encodeCharacter(code))) : codes.map(hex4);
   const resources = document.addObject({ Font: { F: addedFont(document, font, name, method) } });

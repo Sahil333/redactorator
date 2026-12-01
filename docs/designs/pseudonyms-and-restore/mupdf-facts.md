@@ -88,7 +88,7 @@ Japanese and Korean.
   Type0 font with `Identity-H` encoding and a ToUnicode map; the string is the
   glyph numbers from `font.encodeCharacter`, two bytes each; then
   `document.subsetFonts()`. Every font and script it covers reads back exactly
-  in MuPDF, pdfminer and PDFium. A file holds 9 to 13 KB.
+  in MuPDF, pdfminer and PDFium. A file holds 8.9 to 12.6 KB.
 - **CJK, not embedded:** the font added with `document.addCJKFont(font, lang)`,
   which names a font the reader must supply and a UTF-16 CMap of one CJK
   ordering; the string is UTF-16. Each of Chinese (simplified and traditional),
@@ -176,8 +176,9 @@ REDACT_LINE_ART_NONE, REDACT_TEXT_NONE)`:
 
 **How it was observed.** `mupdfFacts.test.ts`, "3. A redaction applied for
 image pixels only": a 10 × 10 grey image drawn twice, 100 points square, with a
-square and a curve under the first; an area over the first image's top row and
-part of its second, its first five columns and part of its sixth. The test
+square and a curve drawn over the first; an area over the first image's top
+row and part of its second, its first five columns and part of its sixth, with
+the square and the curve wholly inside it. The test
 reads each image's decoded pixels and the page's content after.
 
 ## 4. A redaction applied to text only, at a character's edge

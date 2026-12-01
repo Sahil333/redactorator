@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest";
 const HEIGHT = 400;
 type Resources = (document: mupdf.PDFDocument) => Record<string, unknown>;
 
-/** A one-page document, `HEIGHT` points square, drawing `content`. */
 function onePage(content: string, resources: Resources): mupdf.PDFDocument {
   const document = new mupdf.PDFDocument();
   document.insertPage(-1, document.addPage([0, 0, HEIGHT, HEIGHT], 0, document.addObject(resources(document)), content));
@@ -60,7 +59,6 @@ function contentOf(page: mupdf.PDFPage): string {
   return Array.from({ length: contents.length }, (_, index) => contents.get(index).readStream().asString()).join("\n");
 }
 
-/** Each image the page's resources name, as its decoded pixels. */
 function imagesOf(document: mupdf.PDFDocument, page: mupdf.PDFPage): Map<string, Uint8ClampedArray> {
   const images = new Map<string, Uint8ClampedArray>();
   page
@@ -169,10 +167,10 @@ describe("2. The colour of each character", () => {
 });
 
 describe("3. A redaction applied for image pixels only", () => {
-  // A 10 by 10 grey image drawn twice, each 100 points square: at x 100 and at x 250. Under the
+  // A 10 by 10 grey image drawn twice, each 100 points square: at x 100 and at x 250. Over the
   // first, a red square and a curve.
-  const RECT = "120 160 10 10 re f";
-  const CURVE = "115 175 m 125 195 135 175 v S";
+  const RECT = "120 188 10 10 re f";
+  const CURVE = "110 190 m 120 198 130 190 v S";
   const GREY = 100;
   const document = onePage(`q 100 0 0 100 100 100 cm /Im Do Q q 100 0 0 100 250 100 cm /Im Do Q 1 0 0 rg ${RECT} 0 0 1 RG ${CURVE}`, (each) => ({
     XObject: {
@@ -181,7 +179,8 @@ describe("3. A redaction applied for image pixels only", () => {
   }));
   const page = document.loadPage(0);
   // x 100 to 155 and, in PDF space, y 185 to 300: the first image's top row and part of its
-  // second, its first five columns and part of its sixth. The square and the curve lie wholly inside.
+  // second, its first five columns and part of its sixth. The square (x 120 to 130, y 188 to 198) and
+  // the curve (x 110 to 130, y 190 to 198, with its control point) lie wholly inside.
   redactArea(page, [100, HEIGHT - 300, 155, HEIGHT - 185], mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_NONE);
   const [first, second] = imagesOf(document, page).values();
 
