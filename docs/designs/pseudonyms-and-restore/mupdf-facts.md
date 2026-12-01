@@ -95,8 +95,9 @@ Japanese and Korean.
 - **CJK, not embedded:** the font added with `document.addCJKFont(font, lang)`,
   which names a font the reader must supply and a UTF-16 CMap of one CJK
   ordering; the string is UTF-16. Each of Chinese (simplified and traditional),
-  Japanese and Korean, written with its own language, reads back exactly in all
-  three readers. A file holds about 1 KB. Only the text read back was checked,
+  Japanese and Korean, written with its own language, reads back exactly in
+  pdfminer and PDFium. MuPDF read it back exactly too while exploring; no test
+  records that. A file holds about 1 KB. Only the text read back was checked,
   not how a reader draws a font it must supply.
 
 **How it was observed.** `mupdfFacts.test.ts`, "1. Fonts inside the build":
