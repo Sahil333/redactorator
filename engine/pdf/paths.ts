@@ -2,7 +2,7 @@
 import * as mupdf from "mupdf";
 import { transform, type Point } from "./geometry";
 
-/** One part of a path in page space: its steps, `M`ove, `L`ine, `C`urve and `Z` close, and the points they reach. */
+/** One part of a path in page space: its steps, `M`ove, `L`ine, `C`urve and `Z` close, and the points they reach; or a whole shading, `S`, or tiling-pattern fill, `T`, by its corners. */
 export interface PathPart {
   readonly steps: string;
   readonly points: readonly Point[];

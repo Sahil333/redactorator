@@ -194,8 +194,7 @@ const asColour = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): mupdf.Color 
 type Layer = "all" | "no-stand-in" | "stand-in";
 
 /**
- * `text`'s glyphs split by where they start, drawn through `ctm`: those starting in `box`
- * (device space), which are the stand-in's, as rule 4 lets no other letter be centred there, and the rest.
+ * `text`'s glyphs split by where they start, placed on the page by `ctm`: those starting in `box`, which are the stand-in's, as rule 4 lets no other letter be centred there, and the rest.
  */
 function split(text: mupdf.Text, ctm: mupdf.Matrix, box: Box): { readonly standIn: mupdf.Text; readonly rest: mupdf.Text } {
   const parts = { standIn: new mupdf.Text(), rest: new mupdf.Text() };
@@ -210,8 +209,8 @@ function split(text: mupdf.Text, ctm: mupdf.Matrix, box: Box): { readonly standI
 }
 
 /**
- * `to`, passed the page as `layer` draws it: every call, with the stand-in's glyphs (origin in `box`,
- * device space) left out of each text; or the stand-in's glyphs alone, with no clip, so a clip that
+ * `to`, passed the page as `layer` draws it: every call, with the stand-in's glyphs (those starting
+ * in `box`, page space) left out of each text; or the stand-in's glyphs alone, with no clip, so a clip that
  * cuts a letter counts against it.
  */
 function only(layer: Exclude<Layer, "all">, box: Box, to: mupdf.Device, failed: () => void): mupdf.Device {
@@ -223,7 +222,9 @@ function only(layer: Exclude<Layer, "all">, box: Box, to: mupdf.Device, failed: 
       failed();
     }
   };
-  const pick = (text: mupdf.Text, ctm: mupdf.Matrix) => split(text, ctm, box)[layer === "stand-in" ? "standIn" : "rest"];
+  // The device draws at SHOWS_SCALE; a glyph is placed back in page space, where `box` is.
+  const toPage = mupdf.Matrix.scale(1 / SHOWS_SCALE, 1 / SHOWS_SCALE);
+  const pick = (text: mupdf.Text, ctm: mupdf.Matrix) => split(text, mupdf.Matrix.concat(ctm, toPage), box)[layer === "stand-in" ? "standIn" : "rest"];
   const text = {
     fillText: safely((text: mupdf.Text, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillText(pick(text, ctm), ctm, space, asColour(colour), alpha)),
     strokeText: safely((text: mupdf.Text, stroke: mupdf.StrokeState, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) =>
@@ -272,8 +273,7 @@ function drawn(page: mupdf.Page, box: Box, layer: Layer, background: number): Ui
   try {
     pixmap.clear(background);
     const draw = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
-    const scaled = around([[box.x0 * SHOWS_SCALE, box.y0 * SHOWS_SCALE], [box.x1 * SHOWS_SCALE, box.y1 * SHOWS_SCALE]]);
-    const device = layer === "all" ? draw : only(layer, scaled, draw, () => (failed = true));
+    const device = layer === "all" ? draw : only(layer, box, draw, () => (failed = true));
     try {
       page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
       device.close();
