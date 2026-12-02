@@ -5,6 +5,8 @@ import type { RunRecord } from "../model/detection";
 import type { ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
+import type { MarkType } from "../model/markTypes";
+import type { StandIn } from "../model/standIns";
 import type { EngineError, ErrorCode } from "./errors";
 
 /** The engine's state: one immutable value, the same object until something changes. */
@@ -79,6 +81,11 @@ export interface SessionState {
   readonly output?: DocumentHandle;
   /** The stand-ins `output` holds, with their pages and the boxes they are drawn in; present exactly when `output` is. */
   readonly writtenStandIns?: readonly WrittenStandIn[];
+  /**
+   * The Stand-ins tab's rows, in Pseudonymise; none in Redact. "unreadable" in both modes while the
+   * project's table of stand-ins can't be read.
+   */
+  readonly standIns: readonly StandInRow[] | "unreadable";
   /** What the Session's gate allows now: for the open document, and for undo and redo, the documents each can act on. */
   readonly can: {
     readonly mark: boolean;
@@ -97,6 +104,19 @@ export interface SessionState {
   readonly documentStatus: ReadonlyMap<DocumentId, DocumentStatus>;
   /** Auto mode, per document of the project. */
   readonly detection: ReadonlyMap<DocumentId, DocumentDetection>;
+}
+
+/**
+ * A stand-in in use: some document's marks make a value written with it. Its spellings, its own
+ * first, its record's type, and its places and documents, counted as `reach` counts a value's
+ * marks. A value of marks that partly overlap counts as found the last time a file was made, and
+ * not at all before that since the project opened.
+ */
+export interface StandInRow {
+  readonly standIn: StandIn;
+  readonly spellings: readonly string[];
+  readonly type: MarkType;
+  readonly reach: Reach;
 }
 
 /** A document's run of Auto mode, its findings review, and what the app may do with them now. */

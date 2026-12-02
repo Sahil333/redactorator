@@ -48,6 +48,9 @@ type TextMark = Mark & { readonly target: TextTarget };
 
 const isStretchMark = (mark: Mark): mark is TextMark => mark.target.kind === "text" && mark.type !== REDACTED && keyOf(mark.target.text) !== "";
 
+/** Whether a pseudonymised file deletes and boxes `mark`, as Redact does: a drawn box, a text mark of the type Redacted, or one with no letter and no digit. */
+export const isRemoval = (mark: Mark): boolean => !isStretchMark(mark);
+
 const shareCharacter = (a: TextPiece, b: TextPiece) => a.page === b.page && a.start < b.end && b.start < a.end;
 const touches = (a: TextMark, b: TextMark) => a.target.pieces.some((piece) => b.target.pieces.some((other) => shareCharacter(piece, other)));
 const byPlace = (a: TextPiece, b: TextPiece) => a.page - b.page || a.start - b.start;
@@ -145,6 +148,17 @@ function typeIn(marks: readonly TextMark[], ranges: readonly PageRange[]): MarkT
 }
 
 /**
+ * The value of each stretch the marks make, in the order stand-ins are given in (D1), from the
+ * marks alone: undefined for a stretch of marks that partly overlap, whose value is read on the page.
+ */
+export function markedValues(marks: readonly Mark[]): (StretchValue | undefined)[] {
+  return groups(marks).map((group) => {
+    const cover = coverOf(group);
+    return cover && valueOf(cover, group);
+  });
+}
+
+/**
  * A group's stretch read on the page. A mark whose letters are not at its offsets would make a
  * stretch of other text, so it fails the whole document.
  */
@@ -188,5 +202,5 @@ export function stretchesOf(marks: readonly Mark[], texts: Texts): DocumentStret
     if (typeof stretch === "string") return stretch;
     stretches.push(stretch);
   }
-  return { removals: marks.filter((mark) => !isStretchMark(mark)), stretches };
+  return { removals: marks.filter(isRemoval), stretches };
 }

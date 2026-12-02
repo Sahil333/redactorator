@@ -261,7 +261,7 @@ test("documents added to an open project open in tabs, each with its own marks",
   await markText(page, 1, janeRoe, "Person");
 
   await addDocuments(page, twoPagePdf);
-  const tabs = page.getByRole("tablist", { name: "Open documents" }).getByRole("tab");
+  const tabs = page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab");
   await expect(tabs).toHaveText([/one-word\.pdf/, /two-pages\.pdf/]);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/two-pages\.pdf/);
   await expect(page.getByRole("status")).toHaveText("Page 1 of 2");
@@ -281,7 +281,7 @@ test("tabs that don't fit scroll with no scrollbar, and the open document's tab 
   const files = [oneWordPdf, twoPagePdf, imagePdf, rotatedCroppedPdf, crossPagePdf, tablePdf, maskedImagePdf, longPdf];
   await openPdf(page, ...files);
   for (const file of files) await explorer(page).getByRole("button", { name: new RegExp(`^${basename(file).replace(".", "\\.")}`) }).click();
-  const strip = page.getByRole("tablist", { name: "Open documents" });
+  const strip = page.getByRole("tablist", { name: "Open tabs" });
   await expect(strip.getByRole("tab")).toHaveCount(files.length);
 
   // The last one opened is in view, at the far end. Headless Chrome hides every scrollbar, so
@@ -569,7 +569,7 @@ test("a reload brings back the open tabs and the one shown, with its pages drawn
 
   await page.reload();
 
-  await expect(page.getByRole("tablist", { name: "Open documents" }).getByRole("tab")).toHaveText([/one-word\.pdf/, /two-pages\.pdf/]);
+  await expect(page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab")).toHaveText([/one-word\.pdf/, /two-pages\.pdf/]);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/two-pages\.pdf/);
   await expect(page.getByRole("status")).toHaveText("Page 1 of 2");
   await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(100);

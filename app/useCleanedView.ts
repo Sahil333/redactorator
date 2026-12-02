@@ -2,22 +2,46 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Result } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
+import type { Mode } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { baseName, savePdf } from "./download";
 import type { useEngineError } from "./useEngineError";
 
-/** What the checked file is, its download button's name, and the ending of its file name. */
+const notApproved = "This document isn't approved yet, so this is a preview.";
+
+/** What the checked file is, its download button's name, and the ending of its file name, in each mode. */
 const checkedFiles = {
-  cleaned: { note: "This is the cleaned file.", download: "Download cleaned", ending: "redacted" },
-  preview: { note: "This document isn't approved yet, so this is a preview.", download: "Download preview", ending: "preview" },
+  redact: {
+    approved: { note: "This is the cleaned file.", download: "Download cleaned", ending: "redacted" },
+    preview: { note: notApproved, download: "Download preview", ending: "preview" },
+  },
+  pseudonymise: {
+    approved: { note: "This is the pseudonymised file.", download: "Download pseudonymised", ending: "pseudonymised" },
+    preview: { note: notApproved, download: "Download pseudonymised preview", ending: "pseudonymised-preview" },
+  },
 } as const;
 
-export const checkedFile = (approved: boolean) => checkedFiles[approved ? "cleaned" : "preview"];
+export const checkedFile = (mode: Mode, approved: boolean) => checkedFiles[mode][approved ? "approved" : "preview"];
+
+/** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes. */
+export type Checked = { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
+
+const underBoxes = (count: number, one: string, many: string) => `no text is left under the ${count === 1 ? one : `${count} ${many}`}`;
+
+/** What the check found, without the file's metadata. */
+function checkedParts(checked: Checked): string[] {
+  if (checked.mode === "redact") return [checked.marks === 0 ? "nothing is marked" : underBoxes(checked.marks, "mark", "marks")];
+  const { replaced, boxes } = checked;
+  const parts = [
+    ...(replaced === 0 ? [] : [replaced === 1 ? "1 value is replaced by a stand-in" : `${replaced} values are replaced by stand-ins`]),
+    ...(boxes === 0 ? [] : [underBoxes(boxes, "box", "boxes")]),
+  ];
+  return parts.length === 0 ? ["nothing is marked"] : parts;
+}
 
 /** REV-6's line once every check passed, for the notification area: what was checked, and what the file is. */
-export function checkedText(markCount: number, approved: boolean): string {
-  const marks = markCount === 0 ? "nothing is marked" : `no text is left under the ${markCount === 1 ? "mark" : `${markCount} marks`}`;
-  return `Checked: ${marks}, and the file's metadata is gone. ${checkedFile(approved).note}`;
+export function checkedText(checked: Checked, approved: boolean): string {
+  return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${checkedFile(checked.mode, approved).note}`;
 }
 
 /** Why the last download saved nothing, for the notification area; a new object for each. */
@@ -85,7 +109,7 @@ function useMaking(session: Session, failure: ReturnType<typeof useEngineError>,
 }
 
 /** Saves the checked file where the user picks, one save at a time, and says why when nothing was saved. */
-function useSaving(document: ProjectDocument | undefined, madeBytes: () => Promise<Result<Uint8Array<ArrayBuffer>>>) {
+function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes: () => Promise<Result<Uint8Array<ArrayBuffer>>>) {
   // The ref stops a second click before React renders again; the state shows that a save runs.
   const running = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -97,7 +121,7 @@ function useSaving(document: ProjectDocument | undefined, madeBytes: () => Promi
     running.current = true;
     setSaving(true);
     setSaveProblem(undefined);
-    const name = `${baseName(document.file)}-${checkedFile(document.review === "approved").ending}.pdf`;
+    const name = `${baseName(document.file)}-${checkedFile(mode, document.review === "approved").ending}.pdf`;
     try {
       const bytes = await madeBytes();
       if (bytes.ok) await savePdf(new Blob([bytes.value], { type: "application/pdf" }), name);
@@ -120,14 +144,14 @@ function useSaving(document: ProjectDocument | undefined, madeBytes: () => Promi
  */
 export function useCleanedView(
   session: Session,
-  { output, can }: { readonly output: DocumentHandle | undefined; readonly can: SessionState["can"] },
+  { output, can, mode }: { readonly output: DocumentHandle | undefined } & Pick<SessionState, "can" | "mode">,
   document: ProjectDocument | undefined,
   failure: ReturnType<typeof useEngineError>,
 ) {
   const id = document?.id;
   const eye = useEyeView(id, output);
   const { making, make, madeBytes } = useMaking(session, failure, () => eye.setView(undefined));
-  const { saving, saveProblem, download } = useSaving(document, madeBytes);
+  const { saving, saveProblem, download } = useSaving(document, mode, madeBytes);
 
   // An approval while the cleaned pages show leaves their file out of date: it is made again.
   const outOfDate = eye.on && eye.current === undefined && !making && can.apply;

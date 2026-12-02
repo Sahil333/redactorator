@@ -71,13 +71,20 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `Problem` and `ProjectSummary` (readable or `unreadable: "damaged" | "newer"`).
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
-  build), `adding` (the names of the PDFs being added), `approval`, the `open` and `output` handles, `can`, `reach`,
+  build), `adding` (the names of the PDFs being added), `approval`, the `open` and `output` handles, `mode`,
+  `writtenStandIns`, `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
   `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per document, its `DocumentDetection`. The operation
   `"marking"` runs while confirmed findings become marks. The project's
   `profile` is part of `project`.
 - `DocumentStatus`.
+- `StandInRow`: one row of the Stand-ins tab, for a stand-in in use: the
+  stand-in, its spellings with its own first, its record's type, and `reach`,
+  its places and documents in the shape `reach` has for a value.
+  `SessionState.standIns` holds the rows in Pseudonymise, in the order the
+  stand-ins were given, none in Redact, and `"unreadable"` in both modes while
+  the table can't be read.
 - `DocumentDetection`: a document's `run` (`idle`, or `running` with the page
   being searched of how many), its open findings review's `findings` and the
   pages not searched, a `notice` about its last run or its dropped findings
@@ -141,6 +148,11 @@ These are contracts stated in the type docs. The implementation in
   first and is refused with `stand-ins-unreadable` while the table cannot be
   read, and with `save-failed` unless the table and every pending file are on
   disk.
+- The Stand-ins tab's rows are worked out from the marks and never read a
+  page. A value of marks that partly overlap counts as found the last time
+  stand-ins were given to its document, while it has as many stretches as it
+  had then, and not at all before that since the project opened (P15;
+  `state.ts:StandInRow`).
 - `marks.add` is refused with `stale-handle` once its handle no longer belongs
   to the open document (`facade.ts:Session.marks.add`).
 - Retyping a mark retypes every mark of the same value, because a value has one

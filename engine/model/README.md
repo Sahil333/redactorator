@@ -184,6 +184,11 @@ command uses them yet; slice S3 does.
     mark covers (one mark alone, cases A and B) is worked out from the marks.
   - `stretchesOf(marks, texts)`: the removals and the stretches with their
     exact ranges, read on the page, for the document being written.
+  - `isRemoval(mark)`: whether a pseudonymised file deletes and boxes the
+    mark, as Redact does.
+  - `markedValues(marks)`: each stretch's value in the order of D1, from the
+    marks alone; undefined for a stretch of marks that partly overlap. The
+    Stand-ins tab's rows are worked out from it.
 
 ### Value matching (`match.ts`)
 

@@ -1,6 +1,7 @@
 // The cleaned pages and the top bar's download icon (docs/designs/auto-mode-polish.md, piece 6):
-// what can and can't be done while the eye is on, and Download from either view. Every saved file
-// is judged by the outside checker.
+// what can and can't be done while the eye is on, and Download from either view; in Pseudonymise,
+// CUJ 2, the names and file names, and the line after the check (docs/designs/pseudonyms-and-restore.md,
+// slice S4). Every saved file is judged by the outside checker.
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import {
@@ -9,6 +10,7 @@ import {
   approve,
   dear,
   downloadButton,
+  drawBox,
   eyeButton,
   fixturePath,
   inExplorer,
@@ -17,12 +19,14 @@ import {
   letterB,
   marks,
   markText,
+  modeButton,
   notifications,
   oneWordPdf,
   openApp,
   openPdf,
   openSettings,
   saveFile,
+  setMode,
   show,
   showCleaned,
   showOriginal,
@@ -308,4 +312,123 @@ test("the eye turns off at once while the cleaned pages are being made again", a
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
   await expect(making(page)).toHaveCount(0);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+// pseudonym-two-values.pdf: "Please call Jane Roe 0161 496 0123 before noon today."
+const twoValues = fixturePath("fixtures/pseudonym-two-values.pdf");
+const twoJaneRoe: PointBox = [133.4, 79.1, 184.7, 95.6];
+const twoPhone: PointBox = [188.1, 79.1, 268.1, 95.6];
+/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
+const region = ([x0, y0, x1, y1]: PointBox) => ({ page: 1, box: [x0, 792 - y1, x1, 792 - y0] as const });
+const underline = (page: Page, standIn: string) => page.locator("#page-1").getByRole("button", { name: standIn, exact: true });
+
+test("CUJ 2: in Pseudonymise the eye shows the pseudonymised pages, each stand-in underlined with its spellings, type and places on hover and focus; Redact then shows the redacted pages", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await markText(page, 1, twoPhone, "Phone");
+  await setMode(page, "Pseudonymise");
+
+  await showCleaned(page);
+  await expect(notifications(page)).toContainText("Checked: 2 values are replaced by stand-ins, and the file's metadata is gone.");
+  await expect(page.locator("#page-1").getByRole("button")).toHaveCount(2);
+  const person = underline(page, "PERSON_1");
+  await expect(person).toHaveCSS("border-bottom-style", "dotted");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  await person.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Jane RoePerson · 1 place in 1 document");
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  // From the keyboard: focus shows the details, which a screen reader reads as the underline's description; Escape hides them.
+  await underline(page, "PHONE_1").focus();
+  await expect(page.getByRole("tooltip")).toHaveText("0161 496 0123Phone · 1 place in 1 document");
+  await expect(underline(page, "PHONE_1")).toHaveAccessibleDescription("0161 496 0123 Phone · 1 place in 1 document");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(person).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("Jane RoePerson · 1 place in 1 document");
+
+  // A click, as a tap on a touch screen, shows them too.
+  await page.locator("#page-1").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await person.click();
+  await expect(page.getByRole("tooltip")).toHaveText("Jane RoePerson · 1 place in 1 document");
+
+  await setMode(page, "Redact");
+  await expect(notifications(page)).toContainText("Checked: no text is left under the 2 marks, and the file's metadata is gone.");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#page-1").getByRole("button")).toHaveCount(0);
+});
+
+test("the eye's and Download's names, and the file saved, follow the mode, before and after approval", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await expect(eyeButton(page)).toHaveAccessibleName("Show cleaned pages");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
+
+  await setMode(page, "Pseudonymise");
+  await expect(eyeButton(page)).toHaveAccessibleName("Show pseudonymised pages");
+  await expect(eyeButton(page)).toHaveAttribute("title", "Show pseudonymised pages");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download pseudonymised preview");
+  await expect(downloadButton(page)).toHaveAttribute("title", "Download pseudonymised preview");
+  const preview = await saveFile(page, () => downloadButton(page).click());
+  expect(preview).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
+  await judge(twoValues, preview, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: region(twoJaneRoe), standIn: "PERSON_1" }]);
+
+  await showCleaned(page);
+  await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
+  await expect(page.getByText("Showing the pseudonymised pages.")).toBeAttached();
+  await approve(page, undefined);
+  await expect(downloadButton(page)).toHaveAccessibleName("Download pseudonymised");
+  await expect(notifications(page)).toContainText("This is the pseudonymised file.");
+  const approved = await saveFile(page, () => downloadButton(page).click());
+  expect(approved).toMatch(/pseudonym-two-values-pseudonymised\.pdf$/);
+  await judge(twoValues, approved, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: region(twoJaneRoe), standIn: "PERSON_1" }]);
+
+  await setMode(page, "Redact");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
+  await expect(notifications(page)).toContainText("This is the cleaned file.");
+  const redacted = await saveFile(page, () => downloadButton(page).click());
+  expect(redacted).toMatch(/pseudonym-two-values-redacted\.pdf$/);
+  await judge(twoValues, redacted, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }]);
+});
+
+test("in Pseudonymise the line after the check counts the values replaced and the boxes", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await markText(page, 1, twoPhone, "Phone");
+  await drawBox(page, 1, [72, 200, 200, 260], "Signature");
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await expect(notifications(page)).toContainText(
+    "Checked: 2 values are replaced by stand-ins, no text is left under the box, and the file's metadata is gone. This document isn't approved yet, so this is a preview.",
+  );
+  await showOriginal(page);
+
+  // A mark of the type Redacted is a box too.
+  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await page.getByRole("button", { name: "Remove mark 0161 496 0123 on page 1" }).click();
+  await markText(page, 1, twoJaneRoe, "Redacted");
+  await showCleaned(page);
+  await expect(notifications(page)).toContainText("Checked: no text is left under the 2 boxes, and the file's metadata is gone.");
+});
+
+test("the switch holds still while a download is made and saved, so the file is named for the mode it was made in", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await setMode(page, "Pseudonymise");
+  const saved = saveFile(page, async () => {
+    await downloadButton(page).click();
+    await expect(making(page)).toHaveCount(1);
+    await expect(modeButton(page, "Redact")).toBeDisabled();
+  });
+  expect(await saved).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
+  await expect(modeButton(page, "Redact")).toBeEnabled();
 });

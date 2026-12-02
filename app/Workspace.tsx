@@ -6,7 +6,7 @@ import { firstPage, markPages, type Mark } from "../engine/model/marks";
 import type { Tool } from "./marks";
 import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
-import { PageList } from "./PageList";
+import { PageList, type StandInsShown } from "./PageList";
 import type { HiddenValue } from "../engine/model/project";
 import type { Reach } from "../engine/model/spread";
 import { Splitter } from "./Splitter";
@@ -56,6 +56,8 @@ interface WorkspaceProps {
   readonly handle: DocumentHandle;
   /** Its cleaned file, while the eye shows it in place of the original. */
   readonly output: DocumentHandle | undefined;
+  /** The stand-ins the shown pseudonymised file holds, to underline on its pages. */
+  readonly standIns: StandInsShown | undefined;
   /** Whether the PDF worker is ready, so the pages take marks. */
   readonly ready: boolean;
   /** Whether the Session takes changes to the marks: not while approval works out what spreads, or waits for its heads-up. */
@@ -154,6 +156,7 @@ export function Workspace(props: WorkspaceProps) {
               onCancel={marks.cancel}
               onHighlight={marks.highlight}
               refused={refused}
+              standIns={props.standIns}
             />
           </PageScale>
         </DropZone>

@@ -1310,7 +1310,7 @@ Other new sentences:
 | A restore replaced one | "Restored 1 stand-in. This result is not saved." |
 | A restore found nothing | "No stand-ins of this project were found. This result is not saved." |
 | The table cannot be read | "The stand-ins file of this project cannot be read, so pseudonymising and restoring are off. Redaction still works." |
-| A value lies on a drawing (`drawing-under-value`) | "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing." |
+| A value lies on a drawing (`drawing-under-value`) | "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." |
 | A value cannot take a stand-in (`stand-in-missing`) | "A marked value on page 3 is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted." |
 | A chosen file is not UTF-8 text | "This file is not plain text, so it cannot be restored." |
 | A PDF cannot be restored at all | "This PDF could not be restored. Nothing was changed." |
@@ -1493,11 +1493,11 @@ not: the author decided to rely on the tests alone.
 | P24 | A stand-in is not stretched to fill its value's room, although a reader that goes by position can then split the line | Keeps decision 7 |
 | P25 | The tests of D20, with a test slice of their own (SP) before the writer is built | Decision 44 |
 
-**Proposed on 3 December 2026; not yet approved**
+**Proposed on 3 December 2026; approved by the author on 3 December 2026**
 
 | # | Proposal | Why |
 | --- | --- | --- |
-| P26 | The message for a value on a drawing loses the words "Switch to Redact, or". It reads: "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." | Redact refuses the same mark for the same drawing, so "switch to Redact" does not help. A box over the whole drawing does, in both modes. Slice S4 changes the sentence if this is approved |
+| P26 | The message for a value on a drawing loses the words "Switch to Redact, or". It reads: "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." | Redact refuses the same mark for the same drawing, so "switch to Redact" does not help. A box over the whole drawing does, in both modes. Approved by the author on 3 December 2026; slice S4 changes the sentence |
 
 ## Risks and Mitigations
 

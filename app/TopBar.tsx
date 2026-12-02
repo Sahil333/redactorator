@@ -20,8 +20,10 @@ const tools: readonly { readonly id: Tool; readonly label: string; readonly icon
 export interface Editing {
   readonly tool: Tool;
   readonly onTool: (tool: Tool) => void;
-  /** While the document's findings review is open, or its cleaned pages show, hand marking is off. */
+  /** While the document's findings review is open, its cleaned pages show, or another kind of tab is in front, hand marking is off. */
   readonly markingOff: boolean;
+  /** Another kind of tab is in front of the document: its eye, Download and Approve are dimmed. */
+  readonly away: boolean;
   /** A new mark waits for its type, or the engine is at work: nothing can be applied or exported. */
   readonly busy: boolean;
   readonly cleaned: CleanedView;
@@ -204,48 +206,55 @@ function IconButton({ label, icon, ...button }: { readonly label: string; readon
   );
 }
 
+/** What the eye shows in each mode, in its name and in what a screen reader hears once it switches. */
+const outputPages: Record<Mode, { readonly show: string; readonly showing: string }> = {
+  redact: { show: "Show cleaned pages", showing: "Showing the cleaned pages." },
+  pseudonymise: { show: "Show pseudonymised pages", showing: "Showing the pseudonymised pages." },
+};
+
 /**
  * Says which pages show once the eye has switched them, by a press, a refusal or a change: a
  * screen reader hears it however focus sits.
  */
-function ViewAnnouncement({ shown }: { readonly shown: boolean }) {
+function ViewAnnouncement({ shown, mode }: { readonly shown: boolean; readonly mode: Mode }) {
   const [first] = useState(shown);
   const [switched, setSwitched] = useState(false);
   if (!switched && shown !== first) setSwitched(true);
   return (
     <p aria-live="polite" className="sr-only">
-      {switched && (shown ? "Showing the cleaned pages." : "Showing the original pages.")}
+      {switched && (shown ? outputPages[mode].showing : "Showing the original pages.")}
     </p>
   );
 }
 
-/** The eye, which switches between the original and the cleaned pages, and Download of the cleaned file. */
-function CleanedViewButtons({ cleaned, busy, approved }: { readonly cleaned: CleanedView; readonly busy: boolean; readonly approved: boolean }) {
+/** The eye, which switches between the original and the cleaned pages, and Download of the cleaned file, named for the mode. */
+function CleanedViewButtons({ editing, mode }: { readonly editing: Editing; readonly mode: Mode }) {
+  const { cleaned, busy, away } = editing;
   // While the file is made, the eye stays enabled so that it keeps focus; while it is off, it ignores presses.
   const waits = busy && !cleaned.making;
   return (
     <>
       <IconButton
-        label={cleaned.shown ? "Show original pages" : "Show cleaned pages"}
+        label={cleaned.shown ? "Show original pages" : outputPages[mode].show}
         icon="eye"
         aria-pressed={cleaned.shown}
         aria-disabled={(cleaned.making && !cleaned.shown) || undefined}
-        disabled={!cleaned.shown && waits}
+        disabled={away || (!cleaned.shown && waits)}
         onClick={cleaned.onToggle}
       />
       <IconButton
-        label={checkedFile(approved).download}
+        label={checkedFile(mode, editing.review === "approved").download}
         icon="download"
         aria-disabled={cleaned.making || cleaned.saving || undefined}
-        disabled={waits}
+        disabled={away || waits}
         onClick={cleaned.onDownload}
       />
-      <ViewAnnouncement shown={cleaned.shown} />
+      <ViewAnnouncement shown={cleaned.shown} mode={mode} />
     </>
   );
 }
 
-function EditingActions({ editing, labelling }: { readonly editing: Editing; readonly labelling: boolean }) {
+function EditingActions({ editing, labelling, mode }: { readonly editing: Editing; readonly labelling: boolean; readonly mode: Mode }) {
   const approved = editing.review === "approved";
   return (
     <>
@@ -259,13 +268,13 @@ function EditingActions({ editing, labelling }: { readonly editing: Editing; rea
           Export labels
         </button>
       )}
-      <CleanedViewButtons cleaned={editing.cleaned} busy={editing.busy} approved={approved} />
+      <CleanedViewButtons editing={editing} mode={mode} />
       {approved ? (
         <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>
       ) : (
         <button
           type="button"
-          disabled={editing.busy || !editing.canApprove}
+          disabled={editing.busy || editing.away || !editing.canApprove}
           onClick={editing.onApprove}
           className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
         >
@@ -279,7 +288,7 @@ function EditingActions({ editing, labelling }: { readonly editing: Editing; rea
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing } = props;
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
@@ -325,8 +334,8 @@ export function TopBar(props: TopBarProps) {
         profile={props.auto.profile}
         onSetProfile={props.auto.onSetProfile}
       />
-      <ModeSwitch mode={props.mode} onMode={props.onMode} />
-      {editing && <EditingActions editing={editing} labelling={labelling} />}
+      <ModeSwitch mode={props.mode} onMode={props.onMode} held={editing?.cleaned.saving ?? false} />
+      {editing && <EditingActions editing={editing} labelling={labelling} mode={props.mode} />}
     </header>
   );
 }
