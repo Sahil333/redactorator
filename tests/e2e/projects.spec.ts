@@ -144,6 +144,7 @@ test("PDFs dropped on the projects page show the new project's tile at once, cou
   // Of the next two files, the first is prepared and the second held.
   const release = await holdPreparation(page, 1);
   await page.reload();
+  await expect(page.getByLabel("New project")).toBeEnabled();
 
   await dropFiles(page, page.getByRole("main"), [crossPagePdf, twoPagePdf]);
 
