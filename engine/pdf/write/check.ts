@@ -175,8 +175,51 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
 // How many pixels a point the check draws a stand-in at.
 const SHOWS_SCALE = 4;
 
-/** Whether anything shows in `box`, drawn at four pixels a point: it is not one flat colour. */
-function shows(page: mupdf.Page, box: Box): boolean {
+// A device callback's colour has as many components as its space; the device's methods take four.
+const asColour = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): mupdf.Color => [a, b, c, d];
+
+/** Every call of `to` but its filled and stroked text: the page drawn with no text showing. */
+function withoutText(to: mupdf.Device, failed: () => void): mupdf.Device {
+  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted.
+  const safely = <A extends unknown[]>(call: (...args: A) => void) => (...args: A) => {
+    try {
+      call(...args);
+    } catch {
+      failed();
+    }
+  };
+  return new mupdf.Device({
+    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
+    strokePath: safely((path, stroke, ctm, space, colour, alpha) => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha)),
+    clipPath: safely((...args) => to.clipPath(...args)),
+    clipStrokePath: safely((...args) => to.clipStrokePath(...args)),
+    clipText: safely((...args) => to.clipText(...args)),
+    clipStrokeText: safely((...args) => to.clipStrokeText(...args)),
+    fillShade: safely((...args) => to.fillShade(...args)),
+    fillImage: safely((...args) => to.fillImage(...args)),
+    fillImageMask: safely((image, ctm, space, colour, alpha) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
+    clipImageMask: safely((...args) => to.clipImageMask(...args)),
+    popClip: safely(() => to.popClip()),
+    beginMask: safely((area, luminosity, space, colour) => to.beginMask(area, luminosity, space, asColour(colour))),
+    endMask: safely(() => to.endMask()),
+    beginGroup: safely((...args) => to.beginGroup(...args)),
+    endGroup: safely(() => to.endGroup()),
+    beginTile: (...args) => {
+      try {
+        return to.beginTile(...args);
+      } catch {
+        failed();
+        return 0;
+      }
+    },
+    endTile: safely(() => to.endTile()),
+    beginLayer: safely((...args) => to.beginLayer(...args)),
+    endLayer: safely(() => to.endLayer()),
+  });
+}
+
+/** `box` drawn at `SHOWS_SCALE` pixels a point, with its text or without it; undefined when drawing failed. */
+function drawn(page: mupdf.Page, box: Box, text: boolean): Uint8ClampedArray | undefined {
   const bounds: mupdf.Rect = [
     Math.floor(box.x0 * SHOWS_SCALE),
     Math.floor(box.y0 * SHOWS_SCALE),
@@ -184,20 +227,35 @@ function shows(page: mupdf.Page, box: Box): boolean {
     Math.ceil(box.y1 * SHOWS_SCALE),
   ];
   const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, bounds, false);
+  let failed = false;
   try {
     pixmap.clear(255);
-    const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+    const draw = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+    const device = text ? draw : withoutText(draw, () => (failed = true));
     try {
       page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
       device.close();
+      draw.close();
     } finally {
-      device.destroy();
+      if (device !== draw) device.destroy();
+      draw.destroy();
     }
-    const samples = pixmap.getPixels();
-    return samples.some((value, at) => value !== samples[at % 3]);
+    return failed ? undefined : pixmap.getPixels().slice();
   } finally {
     pixmap.destroy();
   }
+}
+
+/**
+ * Whether a stand-in shows in `box`: drawn at `SHOWS_SCALE` pixels a point, the box looks different
+ * with its text and without it. The only text there is the stand-in (the rest of rule 4), so one
+ * under a picture or a shape drawn after it, or in the colour behind it, does not show, whatever
+ * else is drawn in the box.
+ */
+function shows(page: mupdf.Page, box: Box): boolean {
+  const withText = drawn(page, box, true);
+  const without = drawn(page, box, false);
+  return withText !== undefined && without !== undefined && withText.some((value, at) => value !== without[at]);
 }
 
 /**

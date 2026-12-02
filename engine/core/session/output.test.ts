@@ -53,7 +53,7 @@ describe("the output", () => {
     expect([toPseudonymise.mode, toPseudonymise.output]).toEqual(["pseudonymise", undefined]);
     const toRedact = after(project, [...pseudonymised, { type: "modeSet", mode: "redact" }]);
     expect([toRedact.mode, toRedact.output]).toEqual(["redact", undefined]);
-    expect(after(project, pseudonymised).output).toBe(handle);
+    expect(after(project, pseudonymised)).toMatchObject({ mode: "pseudonymise", output: handle, writtenStandIns: [] });
   });
 
   test("is out of date after a new record only in Pseudonymise", () => {

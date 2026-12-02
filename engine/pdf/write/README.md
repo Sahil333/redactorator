@@ -113,6 +113,8 @@ Used inside the folder:
     horizontal scaling (`../text.ts:CharPlace.size`), as the patch writes the
     stand-in unscaled unless it squeezes it. A stretch with no run gets no
     stand-in.
+  - A stretch whose widest run has no line box to write in refuses the file
+    with `stand-in-missing`; it never leaves without its stand-in.
   - **Refused before writing (D21):** a run whose line is turned off a quarter
     turn by more than half a degree, or whose first letter has no origin, throws
     `WriteRefused("stand-in-missing", { page, boxes: [line box] })`.
@@ -184,7 +186,9 @@ Used inside the folder:
   - `stand-in-missing`, with the page and the stretch's line box (rule 4):
     the letters centred in a stand-in's box do not spell it
     (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
-    drawn at four pixels a point is one flat colour, or a letter other than a
+    drawn at four pixels a point looks the same with its text and without it
+    (`check.ts:shows`, so a stand-in under a picture or shape drawn after it, or
+    in the colour behind it, fails whatever else is in the box), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the
     removals' boxes;
   - `partly-covered-drawing`, with the page and the box: the drawing rule

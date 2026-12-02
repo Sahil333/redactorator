@@ -1,6 +1,6 @@
 import type { Result } from "../../../api/errors";
 import type { Edit } from "../../../model/document";
-import { firstPage, toEdits, type Mark } from "../../../model/marks";
+import { firstPage, toEdits } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
 import type { ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
@@ -21,10 +21,10 @@ const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } 
  * a `standIn` edit with one part for each page it covers, written with the stand-in `table` gives
  * its value. Its exact ranges are read on its stored page text.
  */
-async function pseudonymised(host: ApplyHost, document: ProjectDocument, marks: readonly Mark[], table: StandInTable): Promise<Result<Edit[]>> {
+async function pseudonymised(host: ApplyHost, document: ProjectDocument, table: StandInTable): Promise<Result<Edit[]>> {
   const texts = await textsOf(host.source, document);
   if (!texts.ok) return texts;
-  const found = stretchesOf(marks, texts.value);
+  const found = stretchesOf(document.marks, texts.value);
   if (found === "page-text-missing") return { ok: false, error: { code: "busy-updating" } };
   if (found === "mark-lost") return { ok: false, error: { code: "mark-lost" } };
   const edits: Edit[] = found.removals.flatMap(toEdits);
@@ -59,14 +59,13 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
   const { mode } = view.parts;
   const tagOf = (revision: number): OutputTag => ({ document: document.id, edits: edits.get(document.id) ?? 0, appearance: view.settings.appearance, mode, revision });
 
-  /** The edits to send, and the tag of the file they make. */
   async function prepared(): Promise<Result<{ readonly tag: OutputTag; readonly written: readonly Edit[] }>> {
     if (mode === "redact") return { ok: true, value: { tag: tagOf(0), written: document.marks.flatMap(toEdits) } };
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
     const given = await giveStandIns(view, { ...host, dispatch });
     if (!given.ok) return given;
-    const written = await pseudonymised(host, document, document.marks, given.value.table);
+    const written = await pseudonymised(host, document, given.value.table);
     return written.ok ? { ok: true, value: { tag: tagOf(given.value.revision), written: written.value } } : written;
   }
 

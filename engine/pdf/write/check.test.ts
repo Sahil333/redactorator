@@ -59,6 +59,10 @@ describe("the check's rule 4", () => {
     expect(refused.data).toMatchObject({ page: 0, boxes: [{ y0: expect.any(Number) }] });
   });
 
+  test("refuses a stand-in hidden by a shape over it, also when an underline runs through its box", () => {
+    expect(refusal(pseudonymise(`${LINE} 0 g 72 698 m 400 698 l S 1 g 150 690 120 25 re f`)).code).toBe("stand-in-missing");
+  });
+
   test("refuses a stand-in drawn in the colour of what is behind it", () => {
     expect(refusal(pseudonymise(`1 g ${LINE}`)).code).toBe("stand-in-missing");
   });

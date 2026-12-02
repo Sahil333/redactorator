@@ -11,10 +11,11 @@ function parseStretchPart(value: unknown): StretchPart | undefined {
   return isOffset(start) && isOffset(end) && start < end && isName(text) ? { page, start, end, text } : undefined;
 }
 
-/** A `standIn` edit: a stand-in in its form and at least one part, each a range with text. */
+/** A `standIn` edit: a stand-in in its form and at least one part, each a range with text, one for each page. */
 function parseStandInEdit(value: Record<string, unknown>): Edit | undefined {
   const [first, ...rest] = parseAll(value.parts, parseStretchPart) ?? [];
-  return isStandIn(value.standIn) && first !== undefined ? { kind: "standIn", standIn: value.standIn, parts: [first, ...rest] } : undefined;
+  const pages = new Set([first, ...rest].map((part) => part?.page));
+  return isStandIn(value.standIn) && first !== undefined && pages.size === rest.length + 1 ? { kind: "standIn", standIn: value.standIn, parts: [first, ...rest] } : undefined;
 }
 
 export function parseEdit(value: unknown): Edit | undefined {

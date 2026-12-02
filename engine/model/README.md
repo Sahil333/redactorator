@@ -252,8 +252,8 @@ command uses them yet; slice S3 does.
   enforces both rules.
 - `parseEdit` accepts a text edit only when `start < end`, with both offsets
   non-negative integers, and a `standIn` edit only with a stand-in in the form
-  of `standIns.ts`, at least one part, and each part's `start < end` and `text`
-  not empty (`parse.ts:parseEdit`). `parseWrittenStandIn` reads a stand-in a
+  of `standIns.ts`, at least one part, no two parts on one page, and each part's
+  `start < end` and `text` not empty (`parse.ts:parseEdit`). `parseWrittenStandIn` reads a stand-in a
   written file holds.
 - `parsePlacedImage` requires a fingerprint of exactly 16 lowercase hex digits
   (`parse.ts:isFingerprint`).

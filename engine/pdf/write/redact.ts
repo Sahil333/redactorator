@@ -23,7 +23,7 @@ type PageReading = ReturnType<typeof readText>;
  * the page's at its offsets would remove other text and keep its own, so it is refused as lost (the
  * guard).
  */
-function textAreas({ text, ink }: PageReading, edit: Pick<StretchPart, "page" | "start" | "end" | "text">): { box: Box; textArea: Box }[] {
+function textAreas({ text, ink }: PageReading, edit: StretchPart): { box: Box; textArea: Box }[] {
   const fits = edit.end <= text.chars.length && rangeText(text, edit.start, edit.end) === edit.text;
   const boxes = fits ? rangeBoxes(text, edit.start, edit.end) : [];
   const bands = fits ? rangeBoxes(ink, edit.start, edit.end) : [];
@@ -249,7 +249,8 @@ function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, Pag
     const reading = readings.get(run.page);
     const lineBox = lines?.parts.find((part) => part.unit === unit)?.lines[run.line]?.box;
     const standIn = units[unit];
-    if (lines === undefined || reading === undefined || lineBox === undefined || standIn === undefined) continue;
+    // A stretch with a run always takes its stand-in; with nowhere to write it, the file is refused.
+    if (lines === undefined || reading === undefined || lineBox === undefined || standIn === undefined) throw new WriteRefused("stand-in-missing", { page: run.page });
     const { origin, direction, size } = run.place;
     const [x0, y0, x1, y1] = withPage(original, run.page, (page) => page.getBounds());
     const [, edge] = along(around([[x0, y0], [x1, y1]]), origin, direction);
@@ -418,14 +419,16 @@ function standInFont(document: mupdf.PDFDocument): ReplacementFont {
   return { object, advance: standInAdvance };
 }
 
-/** The boxes on a page that images and image masks are drawn over. */
+/** The boxes on a page that images and image masks are drawn over. An image that cannot be placed stops the write. */
 function imageBoxes(page: mupdf.Page): Box[] {
   const boxes: Box[] = [];
+  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted there.
+  let failed = false;
   const place = (_image: mupdf.Image, ctm: mupdf.Matrix) => {
     try {
       boxes.push(around(([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map((corner) => transform(ctm, corner))));
     } catch {
-      // An image with no finite place shows nothing.
+      failed = true;
     }
   };
   const device = new mupdf.Device({ fillImage: place, fillImageMask: place, clipImageMask: place });
@@ -435,6 +438,7 @@ function imageBoxes(page: mupdf.Page): Box[] {
   } finally {
     device.destroy();
   }
+  if (failed) throw new Error("An image could not be placed");
   return boxes;
 }
 
