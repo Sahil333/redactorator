@@ -47,7 +47,7 @@ const aRoe: PointBox = [72, 119.1, 94.0, 135.6];
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
 const banner = (page: Page) => page.getByRole("banner");
-const making = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "Making and checking the cleaned file…" });
+const making = (page: Page, file = "cleaned") => notifications(page).getByRole("listitem").filter({ hasText: `Making and checking the ${file} file…` });
 const dialogsAsked = (page: Page) => page.evaluate(() => Number(Reflect.get(window, "dialogs") ?? 0));
 
 test("Download from the original pages saves exactly the checked file the cleaned pages then show", async ({ page }) => {
@@ -117,6 +117,21 @@ test("a mark removed while a download's file is being made is not removed from t
 
   // The file being made when the mark was removed is out of date: the one saved is made again.
   await judge(oneWordPdf, await saved, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
+});
+
+test("in Pseudonymise, the lines while the file is made and when Chrome no longer opens its save dialog name the pseudonymised file", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await setMode(page, "Pseudonymise");
+  await standInForSaveDialog(page, "no-gesture");
+
+  await downloadButton(page).click();
+  await expect(making(page, "pseudonymised")).toHaveCount(1);
+  await expect(notifications(page)).toContainText("The pseudonymised file is checked. Press Download again to save it.");
+  await expect(notifications(page)).not.toContainText("cleaned file");
+  expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
 
 test("when Chrome no longer opens its save dialog after a long check, nothing is saved and a second press saves the checked file", async ({ page }) => {
@@ -426,7 +441,8 @@ test("the switch holds still while a download is made and saved, so the file is 
   await setMode(page, "Pseudonymise");
   const saved = saveFile(page, async () => {
     await downloadButton(page).click();
-    await expect(making(page)).toHaveCount(1);
+    await expect(making(page, "pseudonymised")).toHaveCount(1);
+    await expect(making(page)).toHaveCount(0);
     await expect(modeButton(page, "Redact")).toBeDisabled();
   });
   expect(await saved).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);

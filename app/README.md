@@ -135,7 +135,8 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
   the run in progress, the open document's run line or refusal, its dropped
   findings with Run, the PDF worker's error (a refused cleaned file), "Making
-  and checking the cleaned file…" while an apply runs, the checked file's
+  and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
+  while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
   project, and the open document's new marks. A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
@@ -290,8 +291,9 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   refuses, the marks as they are are applied again, and a refusal of the
   apply saves nothing. Nothing records that a file was saved. Chrome opens
   its save dialog only soon after a click: when it refuses (`SecurityError`),
-  nothing is saved and the notification area asks for a second press, which
-  saves the file already checked.
+  nothing is saved and the notification area asks for a second press ("The
+  cleaned file is checked…", in Pseudonymise "The pseudonymised file is
+  checked…"), which saves the file already checked.
 - `Workspace.tsx:Workspace`: marking is allowed only while the original pages
   show and the engine is ready. Marks are not drawn over the cleaned pages.
 - While a document's findings review is open, hand marking is off: the gate

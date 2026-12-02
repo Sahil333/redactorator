@@ -1256,7 +1256,7 @@ restore result.
     long as it is open, that the result is not saved. Closing it discards
     the result. Closing the project closes every restore tab.
 *   With a tab that is not a document in front, the marking tools, Auto,
-    the eye and undo are dimmed. In a restore tab the switch is dimmed
+    the eye, undo and Approve are dimmed. In a restore tab the switch is dimmed
     too, and Download saves the result. In the Stand-ins tab the switch
     works and Download is dimmed; set to Redact, the tab goes and the
     document tab that was in front before it shows, or the project's
@@ -1302,6 +1302,8 @@ opens in a new tab, and a notification gives the count.
 | File name, not approved | `<name>-preview.pdf` | `<name>-pseudonymised-preview.pdf` |
 | File name, approved | `<name>-redacted.pdf` | `<name>-pseudonymised.pdf` |
 | The line after the check | "Checked: no text is left under the 9 marks, and the file's metadata is gone." | "Checked: 7 values are replaced by stand-ins, no text is left under the 2 boxes, and the file's metadata is gone." |
+| While the file is made | "Making and checking the cleaned file…" | "Making and checking the pseudonymised file…" |
+| Chrome opened no save dialog after a long check | "The cleaned file is checked. Press Download again to save it." | "The pseudonymised file is checked. Press Download again to save it." |
 
 Other new sentences:
 
@@ -1999,7 +2001,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 48) and its proposals (P1 to P26). A section number with
+decisions (1 to 49) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.

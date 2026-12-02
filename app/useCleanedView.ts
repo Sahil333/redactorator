@@ -9,14 +9,19 @@ import type { useEngineError } from "./useEngineError";
 
 const notApproved = "This document isn't approved yet, so this is a preview.";
 
+/** What the file made in each mode is called in the sentences about making, checking and saving it. */
+const outputFile: Record<Mode, string> = { redact: "cleaned file", pseudonymise: "pseudonymised file" };
+
+export const makingText = (mode: Mode) => `Making and checking the ${outputFile[mode]}…`;
+
 /** What the checked file is, its download button's name, and the ending of its file name, in each mode. */
 const checkedFiles = {
   redact: {
-    approved: { note: "This is the cleaned file.", download: "Download cleaned", ending: "redacted" },
+    approved: { note: `This is the ${outputFile.redact}.`, download: "Download cleaned", ending: "redacted" },
     preview: { note: notApproved, download: "Download preview", ending: "preview" },
   },
   pseudonymise: {
-    approved: { note: "This is the pseudonymised file.", download: "Download pseudonymised", ending: "pseudonymised" },
+    approved: { note: `This is the ${outputFile.pseudonymise}.`, download: "Download pseudonymised", ending: "pseudonymised" },
     preview: { note: notApproved, download: "Download pseudonymised preview", ending: "pseudonymised-preview" },
   },
 } as const;
@@ -51,7 +56,7 @@ export interface SaveProblem {
 }
 
 /** Chrome opens its save dialog only soon after a click; a long check outlasts that. */
-const dialogNotAllowed: SaveProblem = { tone: "info", text: "The cleaned file is checked. Press Download again to save it." };
+const dialogNotAllowed = (mode: Mode): SaveProblem => ({ tone: "info", text: `The ${outputFile[mode]} is checked. Press Download again to save it.` });
 const notSaved: SaveProblem = { tone: "failure", text: "The file could not be saved, so it may be empty or missing where you picked. Try again." };
 
 type View = { readonly document: DocumentId; readonly pages: DocumentHandle | undefined } | undefined;
@@ -126,7 +131,7 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes:
       const bytes = await madeBytes();
       if (bytes.ok) await savePdf(new Blob([bytes.value], { type: "application/pdf" }), name);
     } catch (error) {
-      setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? { ...dialogNotAllowed } : { ...notSaved });
+      setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? dialogNotAllowed(mode) : { ...notSaved });
     } finally {
       running.current = false;
       setSaving(false);

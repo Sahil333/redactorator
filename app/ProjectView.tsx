@@ -307,6 +307,7 @@ function useProjectMessages(
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
+    mode: opened.mode,
     checked: output && { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" },
     saveProblem,
     saveFailed: opened.save === "failed",
