@@ -88,7 +88,7 @@ Used inside the folder:
   covers no line boxes, or its line boxes and ink bands differ in count,
   `textAreas` throws `WriteRefused("mark-lost", { page })`. Each part of a
   `standIn` edit passes the same guard. If an edit names a page past
-  `countPages()`, `editsByPage` throws a plain `Error`. In both cases the
+  `countPages()`, `editsByPage` throws `WriteRefused("apply-failed")`. In both cases the
   write stops.
 - **Every write starts from the bytes given.** `openPdf` opens
   `bytes.slice(0)`, and `redact` works on its own document, which it destroys
@@ -186,11 +186,11 @@ Used inside the folder:
   - `stand-in-missing`, with the page and the stretch's line box (rule 4):
     the letters centred in a stand-in's box do not spell it
     (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
-    over each of the stand-in's own letters (its box, within the stand-in's), drawn at
-    four pixels a point, changes by less than 32 levels with its text and
-    without it
-    (`check.ts:shows`, so a stand-in under a picture or shape drawn after it, or
-    in the colour behind it, fails whatever else is in the box), or a letter other than a
+    for each of the stand-in's letters, fewer than half the pixels it inks when
+    its text is drawn alone (on white and on black) change by 32 levels between
+    the page drawn with its text and without it, at four pixels a point
+    (`check.ts:shows`: a stand-in under a picture or shape drawn after it, wholly
+    or mostly, or in the colour behind it, fails), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the
     removals' boxes;
   - `partly-covered-drawing`, with the page and the box: the drawing rule
@@ -199,7 +199,8 @@ Used inside the folder:
     other than a single rectangle or straight line touches a stretch's line
     box, by its bounds as rule 6 judges them; our own boxes are left out.
     Clipping paths count as drawings here, as a shading or fill drawn through
-    one takes its shape (`../paths.ts:drawnParts` with `clips`).
+    one takes its shape, and so does a shading, by its bounds
+    (`../paths.ts:drawnParts` with `clips`).
 
   The letter tests of `extra-text-removed` and `text-moved` treat the
   stretches' ink bands as deleted areas too, and the image test judges the

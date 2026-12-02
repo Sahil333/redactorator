@@ -31,17 +31,28 @@ function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): PathPart[] {
 
 /**
  * Hands `use` each part of every path the page fills or strokes, and with `clips` every path it
- * clips with, with `grow`, how far a stroke reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
+ * clips with and every shading it paints, with `grow`, how far a stroke reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
  */
+// Past any page: where a shading with no finite bounds is taken to reach.
+const FAR = 1e6;
+
 export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number) => void, { clips = false }: { readonly clips?: boolean } = {}): void {
   const each = (path: mupdf.Path, ctm: mupdf.Matrix, grow: number) => {
     for (const part of pathParts(path, ctm)) use(part, grow);
   };
-  // A clipping path paints nothing itself, but a shading or image drawn through it takes its shape.
+  // A clipping path paints nothing itself, but a shading or image drawn through it takes its shape. A
+  // shading is one part of its own, `S`, over its bounds, which can draw any shape; one with no
+  // finite bounds reaches as far as the page.
   const clipping = clips
     ? {
         clipPath: (path: mupdf.Path, _evenOdd: boolean, ctm: mupdf.Matrix) => each(path, ctm, 0),
         clipStrokePath: (path: mupdf.Path, stroke: mupdf.StrokeState, ctm: mupdf.Matrix) => each(path, ctm, stroke.getLineWidth() / 2),
+        fillShade: (shade: mupdf.Shade, ctm: mupdf.Matrix) => {
+          const reach = (n: number) => Math.min(Math.max(n, -FAR), FAR);
+          const [x0, y0, x1, y1] = shade.getBounds();
+          const corners: Point[] = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x = 0, y = 0]): Point => [reach(x), reach(y)]);
+          use({ steps: "S", points: corners.map((corner) => transform(ctm, corner)) }, 0);
+        },
       }
     : {};
   const device = new mupdf.Device({

@@ -16,7 +16,9 @@ const LINE = "BT /F1 12 Tf 72 700 Td (Received from Benedict Ashcombe today.) Tj
 function build(content: string): Uint8Array {
   const document = new mupdf.PDFDocument();
   const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
-  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font } }), content));
+  // An axial shading from grey to white across the value, for a name painted as one.
+  const shading = document.addObject({ ShadingType: 2, ColorSpace: "DeviceGray", Coords: [150, 0, 260, 0], Function: document.addObject({ FunctionType: 2, Domain: [0, 1], C0: [0.5], C1: [1], N: 1 }) });
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading } }), content));
   // A new document's catalog holds an Info of MuPDF's own, which no cleaned file may keep.
   document.getTrailer().get("Root").delete("Info");
   return document.saveToBuffer("").asUint8Array().slice();
@@ -79,5 +81,13 @@ describe("the check's rule 4", () => {
   test("refuses a stand-in whose last letters a shape drawn after it covers, and one drawn almost in the colour behind it", () => {
     expect(refusal(pseudonymise(`${LINE} 1 g 190 690 20 20 re f`)).code).toBe("stand-in-missing");
     expect(refusal(pseudonymise(`0.97 g ${LINE}`)).code).toBe("stand-in-missing");
+  });
+
+  test("refuses a stand-in most of whose height a shape drawn after it covers", () => {
+    expect(refusal(pseudonymise(`${LINE} 1 g 140 698 140 9 re f`)).code).toBe("stand-in-missing");
+  });
+
+  test("rule 7 refuses a value on a shading painted under it", () => {
+    expect(refusal(pseudonymise(`q 150 688 110 24 re W n /Sh0 sh Q 0 g ${LINE}`)).code).toBe("drawing-under-value");
   });
 });

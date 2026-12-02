@@ -265,7 +265,7 @@ function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, Pag
 function collected(original: mupdf.Document, edits: readonly Edit[]) {
   const readings = new Map<PageIndex, PageReading>();
   const reading = (page: PageIndex) => {
-    if (page >= original.countPages()) throw new Error("An edit names a page the file does not have");
+    if (page >= original.countPages()) throw new WriteRefused("apply-failed");
     const read = readings.get(page) ?? withPage(original, page, readText);
     readings.set(page, read);
     return read;
@@ -281,7 +281,7 @@ function collected(original: mupdf.Document, edits: readonly Edit[]) {
 
 /** A removal's redactions: one per line of a text edit, read on the page, or a box edit's box; each with its label. */
 function removalOf(original: mupdf.Document, edit: Exclude<Edit, { kind: "standIn" }>, reading: (page: PageIndex) => PageReading): Redaction[] {
-  if (edit.page >= original.countPages()) throw new Error("An edit names a page the file does not have");
+  if (edit.page >= original.countPages()) throw new WriteRefused("apply-failed");
   const areas = edit.kind === "box" ? [{ box: edit.box, textArea: edit.box }] : textAreas(reading(edit.page), edit);
   const printed = `[${[...edit.label.toUpperCase()].map((c) => (inWinAnsi(c) ? c : "?")).join("")}]`;
   return areas.map((area) => ({ ...area, printed }));
@@ -305,7 +305,7 @@ export function editsByPage(original: mupdf.Document, edits: readonly Edit[]): M
     const stretches = parts.map(({ unit, lines }): StretchLines => {
       const place = pageOf.get(unit) === page ? places.get(unit) : undefined;
       const standIn = units[unit];
-      if (standIn === undefined) throw new Error("A part names no stand-in");
+      if (standIn === undefined) throw new WriteRefused("apply-failed");
       return { standIn, lineBoxes: lines.map(({ box }) => box), inkBands: lines.map(({ textArea }) => textArea), ...(place === undefined ? {} : { place }) };
     });
     byPage.set(page, { redactions, stretches });
