@@ -187,8 +187,10 @@ Used inside the folder:
     the letters centred in a stand-in's box do not spell it
     (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
     for each of the stand-in's letters, fewer than half the pixels it inks when
-    its text is drawn alone (on white and on black) change by 32 levels between
-    the page drawn with its text and without it, at four pixels a point
+    the stand-in is drawn alone, unclipped (on white and on black), change by 32
+    levels between the page drawn with the stand-in and without it, at four
+    pixels a point; the stand-in is told from other text by its glyphs starting
+    in its box
     (`check.ts:shows`: a stand-in under a picture or shape drawn after it, wholly
     or mostly, or in the colour behind it, fails), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the
@@ -199,8 +201,8 @@ Used inside the folder:
     other than a single rectangle or straight line touches a stretch's line
     box, by its bounds as rule 6 judges them; our own boxes are left out.
     Clipping paths count as drawings here, as a shading or fill drawn through
-    one takes its shape, and so does a shading, by its bounds
-    (`../paths.ts:drawnParts` with `clips`).
+    one takes its shape, and so do a shading, by its bounds, and an area filled
+    with a tiling pattern (`../paths.ts:drawnParts` with `clips`).
 
   The letter tests of `extra-text-removed` and `text-moved` treat the
   stretches' ink bands as deleted areas too, and the image test judges the

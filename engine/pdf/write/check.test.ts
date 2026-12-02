@@ -18,7 +18,9 @@ function build(content: string): Uint8Array {
   const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
   // An axial shading from grey to white across the value, for a name painted as one.
   const shading = document.addObject({ ShadingType: 2, ColorSpace: "DeviceGray", Coords: [150, 0, 260, 0], Function: document.addObject({ FunctionType: 2, Domain: [0, 1], C0: [0.5], C1: [1], N: 1 }) });
-  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading } }), content));
+  // A tiling pattern whose cell is a small square, for a name painted as one.
+  const pattern = document.addStream("0 0 4 4 re f", { Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 8, 8], XStep: 8, YStep: 8, Resources: {} });
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading }, Pattern: { P0: pattern } }), content));
   // A new document's catalog holds an Info of MuPDF's own, which no cleaned file may keep.
   document.getTrailer().get("Root").delete("Info");
   return document.saveToBuffer("").asUint8Array().slice();
@@ -89,5 +91,9 @@ describe("the check's rule 4", () => {
 
   test("rule 7 refuses a value on a shading painted under it", () => {
     expect(refusal(pseudonymise(`q 150 688 110 24 re W n /Sh0 sh Q 0 g ${LINE}`)).code).toBe("drawing-under-value");
+  });
+
+  test("rule 7 refuses a value on an area filled with a tiling pattern", () => {
+    expect(refusal(pseudonymise(`q /Pattern cs /P0 scn 150 688 110 24 re f Q 0 g ${LINE}`)).code).toBe("drawing-under-value");
   });
 });

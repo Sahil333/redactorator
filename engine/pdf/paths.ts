@@ -29,13 +29,13 @@ function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): PathPart[] {
   return parts;
 }
 
-/**
- * Hands `use` each part of every path the page fills or strokes, and with `clips` every path it
- * clips with and every shading it paints, with `grow`, how far a stroke reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
- */
 // Past any page: where a shading with no finite bounds is taken to reach.
 const FAR = 1e6;
 
+/**
+ * Hands `use` each part of every path the page fills or strokes, and with `clips` every path it
+ * clips with, every shading it paints and every area it fills with a tiling pattern, with `grow`, how far a stroke reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
+ */
 export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number) => void, { clips = false }: { readonly clips?: boolean } = {}): void {
   const each = (path: mupdf.Path, ctm: mupdf.Matrix, grow: number) => {
     for (const part of pathParts(path, ctm)) use(part, grow);
@@ -52,6 +52,13 @@ export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number)
           const [x0, y0, x1, y1] = shade.getBounds();
           const corners: Point[] = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x = 0, y = 0]): Point => [reach(x), reach(y)]);
           use({ steps: "S", points: corners.map((corner) => transform(ctm, corner)) }, 0);
+        },
+        // A tiling pattern's cell can draw anything, and MuPDF runs it once only; the area it fills,
+        // given in the pattern's space, is one part of its own, `T`.
+        beginTile: ([x0, y0, x1, y1]: mupdf.Rect, _view: mupdf.Rect, _xStep: number, _yStep: number, ctm: mupdf.Matrix) => {
+          const corners: Point[] = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+          use({ steps: "T", points: corners.map((corner) => transform(ctm, corner)) }, 0);
+          return 0;
         },
       }
     : {};

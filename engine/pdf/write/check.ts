@@ -190,11 +190,31 @@ const SHOWS_SCALE = 4;
 // A device callback's colour has as many components as its space; the device's methods take four.
 const asColour = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): mupdf.Color => [a, b, c, d];
 
-/** What a drawing of a stand-in's box keeps: everything, all but filled and stroked text, or text alone. */
-type Layer = "all" | "no-text" | "text";
+/** What a drawing of a stand-in's box keeps: everything, everything but the stand-in, or the stand-in alone. */
+type Layer = "all" | "no-stand-in" | "stand-in";
 
-/** `to`, passed only the calls `layer` keeps; clips, groups and masks always pass, so text is clipped as on the page. */
-function only(layer: Exclude<Layer, "all">, to: mupdf.Device, failed: () => void): mupdf.Device {
+/**
+ * `text`'s glyphs split by where they start, drawn through `ctm`: those starting in `box`
+ * (device space), which are the stand-in's, as rule 4 lets no other letter be centred there, and the rest.
+ */
+function split(text: mupdf.Text, ctm: mupdf.Matrix, box: Box): { readonly standIn: mupdf.Text; readonly rest: mupdf.Text } {
+  const parts = { standIn: new mupdf.Text(), rest: new mupdf.Text() };
+  text.walk({
+    showGlyph(font, trm, glyph, unicode, wmode) {
+      // A hundredth of an em along the baseline: the first letter starts on the box's edge.
+      const [x, y] = transform(ctm, [trm[4] + trm[0] * 0.01, trm[5] + trm[1] * 0.01]);
+      (inside(box, [x, y]) ? parts.standIn : parts.rest).showGlyph(font, trm, glyph, unicode, wmode);
+    },
+  });
+  return parts;
+}
+
+/**
+ * `to`, passed the page as `layer` draws it: every call, with the stand-in's glyphs (origin in `box`,
+ * device space) left out of each text; or the stand-in's glyphs alone, with no clip, so a clip that
+ * cuts a letter counts against it.
+ */
+function only(layer: Exclude<Layer, "all">, box: Box, to: mupdf.Device, failed: () => void): mupdf.Device {
   // A throw inside MuPDF's callback could leave it half run, so a failure is only noted.
   const safely = <A extends unknown[]>(call: (...args: A) => void) => (...args: A) => {
     try {
@@ -203,23 +223,21 @@ function only(layer: Exclude<Layer, "all">, to: mupdf.Device, failed: () => void
       failed();
     }
   };
+  const pick = (text: mupdf.Text, ctm: mupdf.Matrix) => split(text, ctm, box)[layer === "stand-in" ? "standIn" : "rest"];
   const text = {
-    fillText: safely((text: mupdf.Text, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillText(text, ctm, space, asColour(colour), alpha)),
+    fillText: safely((text: mupdf.Text, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillText(pick(text, ctm), ctm, space, asColour(colour), alpha)),
     strokeText: safely((text: mupdf.Text, stroke: mupdf.StrokeState, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) =>
-      to.strokeText(text, stroke, ctm, space, asColour(colour), alpha),
+      to.strokeText(pick(text, ctm), stroke, ctm, space, asColour(colour), alpha),
     ),
   };
-  const rest = {
-    fillPath: safely((path: mupdf.Path, evenOdd: boolean, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
-    strokePath: safely((path: mupdf.Path, stroke: mupdf.StrokeState, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) =>
-      to.strokePath(path, stroke, ctm, space, asColour(colour), alpha),
-    ),
-    fillShade: safely((shade: mupdf.Shade, ctm: mupdf.Matrix, alpha: number) => to.fillShade(shade, ctm, alpha)),
-    fillImage: safely((image: mupdf.Image, ctm: mupdf.Matrix, alpha: number) => to.fillImage(image, ctm, alpha)),
-    fillImageMask: safely((image: mupdf.Image, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
-  };
+  if (layer === "stand-in") return new mupdf.Device(text);
   return new mupdf.Device({
-    ...(layer === "text" ? text : rest),
+    ...text,
+    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
+    strokePath: safely((path, stroke, ctm, space, colour, alpha) => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha)),
+    fillShade: safely((...args) => to.fillShade(...args)),
+    fillImage: safely((...args) => to.fillImage(...args)),
+    fillImageMask: safely((image, ctm, space, colour, alpha) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
     clipPath: safely((...args) => to.clipPath(...args)),
     clipStrokePath: safely((...args) => to.clipStrokePath(...args)),
     clipText: safely((...args) => to.clipText(...args)),
@@ -247,18 +265,19 @@ function only(layer: Exclude<Layer, "all">, to: mupdf.Device, failed: () => void
 /** The pixel rectangle `box` covers at `SHOWS_SCALE` pixels a point. */
 const pixelsOf = (box: Box): mupdf.Rect => [Math.floor(box.x0 * SHOWS_SCALE), Math.floor(box.y0 * SHOWS_SCALE), Math.ceil(box.x1 * SHOWS_SCALE), Math.ceil(box.y1 * SHOWS_SCALE)];
 
-/** `bounds` of the page drawn with `layer` on a `background` of 0 or 255, three bytes a pixel; undefined when drawing failed. */
-function drawn(page: mupdf.Page, bounds: mupdf.Rect, layer: Layer, background: number): Uint8ClampedArray | undefined {
-  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, bounds, false);
+/** The stand-in's `box` of the page drawn with `layer` on a `background` of 0 or 255, three bytes a pixel; undefined when drawing failed. */
+function drawn(page: mupdf.Page, box: Box, layer: Layer, background: number): Uint8ClampedArray | undefined {
+  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, pixelsOf(box), false);
   let failed = false;
   try {
     pixmap.clear(background);
     const draw = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
-    const device = layer === "all" ? draw : only(layer, draw, () => (failed = true));
+    const scaled = around([[box.x0 * SHOWS_SCALE, box.y0 * SHOWS_SCALE], [box.x1 * SHOWS_SCALE, box.y1 * SHOWS_SCALE]]);
+    const device = layer === "all" ? draw : only(layer, scaled, draw, () => (failed = true));
     try {
       page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
       device.close();
-      draw.close();
+      if (device !== draw) draw.close();
     } finally {
       if (device !== draw) device.destroy();
       draw.destroy();
@@ -274,13 +293,13 @@ const SHOWS_SHARE = 0.5;
 
 /**
  * Whether each of `letters` shows in the stand-in's `box`: of the pixels the letter inks when its
- * text is drawn alone (on white and on black, so a white letter counts), at least half look
+ * text is drawn alone (on white and on black, so a white letter counts), at least `SHOWS_SHARE` look
  * different on the page with its text and without it. A letter under a picture or a shape drawn
  * after it, in whole or in most part, or in the colour of what is behind it, does not show.
  */
 function shows(page: mupdf.Page, box: Box, letters: readonly Box[]): boolean {
   const bounds = pixelsOf(box);
-  const [all, bare, onWhite, onBlack] = [drawn(page, bounds, "all", 255), drawn(page, bounds, "no-text", 255), drawn(page, bounds, "text", 255), drawn(page, bounds, "text", 0)];
+  const [all, bare, onWhite, onBlack] = [drawn(page, box, "all", 255), drawn(page, box, "no-stand-in", 255), drawn(page, box, "stand-in", 255), drawn(page, box, "stand-in", 0)];
   if (all === undefined || bare === undefined || onWhite === undefined || onBlack === undefined) return false;
   const width = bounds[2] - bounds[0];
   const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray | number, at: number) =>
