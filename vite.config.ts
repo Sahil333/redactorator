@@ -48,7 +48,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), ...(coverage ? [instrument()] : [])],
   build: { outDir: coverage ? "../dist-coverage" : "../dist", emptyOutDir: true, target: "esnext" },
   worker: { format: "es", plugins: () => (coverage ? [instrument()] : []) },
-  optimizeDeps: { exclude: ["mupdf"] },
+  // The dev server tags a file under node_modules with a hash of the lockfile and tells the
+  // browser to keep it for a year. A new vendored MuPDF leaves the lockfile as it was, so a
+  // browser kept the old glue code beside the new .wasm, and every MuPDF call failed. Outside
+  // node_modules, the browser checks the file on every load.
+  resolve: { alias: { mupdf: `${repo}vendor/mupdf/package/dist/mupdf.js` } },
   preview: {
     host: "127.0.0.1",
     port: 4173,
