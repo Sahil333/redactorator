@@ -1,11 +1,11 @@
 # Stand-ins and restore: the design of Phase 5
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Revised on 2 December 2026, after the reading test
-    failed. Stand-ins are now written inside the page's content stream,
-    by a patch to MuPDF (decision 41). The author approved the proposals
-    of this revision. It has not been checked by a fresh reviewer.
-*   **Date:** 2 December 2026
+*   **Status:** Revised on 3 December 2026, after the writer (slice S3)
+    was built. The design is brought in line with the code and with the
+    author's decisions of that day (45 to 48). Slices S4 to S8 are still
+    to build. This revision has not been checked by a fresh reviewer.
+*   **Date:** 3 December 2026
 
 This design was drafted from the Phase 5 brainstorm and then revised after
 two reviews, each by eleven reviewers. The brainstorm's brief, the
@@ -335,12 +335,12 @@ All decided by the author.
     draw?** **Answered.** Latin with accents, Greek, Cyrillic, Chinese,
     Japanese and Korean. No font for Devanagari, Arabic or Hebrew; the
     author accepts that (decision 43). The results are in the appendix.
-*   **Q3. Do Claude and ChatGPT read the new output in order?** Open.
-    PDFium and pypdf read every stand-in in its sentence in the output of
-    the spike (the appendix). The AI tools themselves have not been given
-    it. The author uploads the reading page as the real writer makes it,
-    as soon as slice S3 can make it (CUJ 22). If either tool fails, slices
-    S4 to S8 do not start until the author has decided what to do.
+*   **Q3. Do Claude and ChatGPT read the new output in order?**
+    **Answered: yes.** The author uploaded the reading page as slice S3's
+    writer makes it, and reports no fault of the kind seen before
+    (decision 45). The result is in the appendix.
+
+No question is open.
 
 ## Critical User Journeys (CUJs)
 
@@ -522,9 +522,11 @@ All decided by the author.
     text layer over it, and the name marked as Person.
 *   **When**: the user turns the eye on in Pseudonymise.
 *   **Then**: no file is made. A message names the page and says a marked
-    value lies on a drawing. The page shows where. In Redact the same
-    document can still be made. A value on a form's underline, or inside
-    a table drawn with straight lines, is not refused.
+    value lies on a drawing. The page shows where. A box drawn over the
+    whole drawing gets a file in both modes; in Redact the name's own
+    mark has to be removed first, because it covers only part of the
+    drawing (issue 101). A value on a form's underline, or inside a table
+    drawn with straight lines, is not refused.
 
 ### CUJ 21: A mark with punctuation at its end
 
@@ -979,7 +981,10 @@ cannot write correctly:
 *   vertical text;
 *   text in a font whose letters are drawn as shapes (a Type3 font);
 *   text with a width scaling of zero or less;
-*   text that a clip cuts away;
+*   text that a clip cuts away, when the run's first letter is among
+    what is cut away. If that letter shows, the stand-in is written, and
+    any letters further on that the clip hides stay in the file, as they
+    do in Redact (issue 98);
 *   text MuPDF's redaction does not reach: inside a pattern or a soft
     mask.
 
@@ -994,6 +999,13 @@ that area takes in letters of the words beside the value, and in
 Pseudonymise no box covers the loss. So the worker refuses such a value
 itself, before anything is written, with `stand-in-missing`. Text turned
 by a quarter turn, half a turn or three quarters is written as usual.
+
+One reader misreads two of those cases, and the author accepted both
+(decisions 46 and 47). On a line turned half a turn, and on a page that is
+itself rotated by 90 degrees, PDFium reads the stand-in before the text it
+belongs to, while pypdf reads it in its sentence. A page rotated by 270
+degrees, and a quarter-turned line in the margin of an upright page, are
+read in order by both.
 
 **The check.** One check judges removals and stand-ins. It works on the
 same pages as the writer. It refuses the file, with a refusal code, a page
@@ -1010,10 +1022,10 @@ today, and rules 4 and 7 have nothing to judge.
 4.  For each unit:
     *   the characters centred in the box its stand-in is drawn in spell
         its stand-in, and no other character's ink overlaps that box;
-    *   the stand-in shows: drawn at four pixels a point, its box is not
-        one flat colour. A stand-in under a picture or a filled shape
-        that is drawn after it, or in the colour of what is behind it,
-        fails this;
+    *   the stand-in shows: drawn at four pixels a point, each of its
+        letters shows against what is behind it. A stand-in under a
+        picture or a filled shape that is drawn after it, or in the
+        colour of what is behind it, fails this;
     *   in every line box of its stretch, the stand-in's own line
         included, no other character is centred, and none has ink,
         outside the removals' boxes.
@@ -1025,7 +1037,8 @@ today, and rules 4 and 7 have nothing to judge.
 7.  No drawing other than a plain rectangle or a single straight line
     touches a stretch's line box. "Touches" means that the drawing's
     outer bounds overlap the box, the test rule 6 uses. Our own boxes are
-    left out.
+    left out. A clipping path, a gradient and a pattern count as drawings
+    here.
 
 Rule 5 refuses with `check-failed` and the page. Rule 4 refuses with
 `stand-in-missing`, the page and the stretch's line box. Rule 7 refuses
@@ -1049,7 +1062,14 @@ nothing under a value is deleted except its text and image pixels.
 
 Rule 7 judges a drawing by its outer bounds, as rule 6 does. A value
 inside a frame with rounded corners, or on a logo, is refused too,
-although it shows nothing of the value.
+although it shows nothing of the value. So is a value on a gradient band
+or a patterned band. A name whose letter shapes are used as a clipping
+path is refused as well, which is wanted: the name would show.
+
+Two limits of rule 7 are known. Each piece of a drawing is judged alone,
+so a value written in many separate straight strokes passes, and stays
+visible under its stand-in (issue 99). And text that a clip hides is not
+seen by the app at all (issue 98).
 
 **What differs between the modes.** A value over a drawing.
 
@@ -1429,6 +1449,10 @@ in 2026. Where they can be checked is said at the top of this document.
 | 42 | The reading test (slice S0a) and the facts about MuPDF.js (slice S0b) are spikes and are not merged. Their results are kept in this document's appendix | 2 December |
 | 43 | On the facts about MuPDF.js: no font for Devanagari, Arabic and Hebrew is acceptable; MuPDF's rule for which characters a deletion removes is left as it is, with the risk it brings; restore carries out redaction marks that the AI's PDF already held | 1 December |
 | 44 | **The testing of the in-line writing is strong in this phase** | 2 December |
+| 45 | Q3 is passed: given the reading page as the real writer makes it, the AI tools showed no fault of the kind seen before | 3 December |
+| 46 | Text turned half a turn is written with its stand-in. That PDFium reads the stand-in before the line's first words is accepted | 3 December |
+| 47 | A page rotated by 90 degrees is written as it is, with no further action, although PDFium reads its stand-ins before the rest of the page | 3 December |
+| 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1469,21 +1493,32 @@ not: the author decided to rely on the tests alone.
 | P24 | A stand-in is not stretched to fill its value's room, although a reader that goes by position can then split the line | Keeps decision 7 |
 | P25 | The tests of D20, with a test slice of their own (SP) before the writer is built | Decision 44 |
 
+**Proposed on 3 December 2026; not yet approved**
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| P26 | The message for a value on a drawing loses the words "Switch to Redact, or". It reads: "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." | Redact refuses the same mark for the same drawing, so "switch to Redact" does not help. A box over the whole drawing does, in both modes. Slice S4 changes the sentence if this is approved |
+
 ## Risks and Mitigations
 
 | Risk | What reduces it, or who accepted it |
 | --- | --- |
-| **AI tools read stand-ins out of reading order.** This happened: with stand-ins at the end of the content stream the reading test failed | Stand-ins are written inside the stream (decision 41). PDFium and pypdf read them in order, and the outside checker's `order` check judges every pseudonymised file the tests make. The app does not check the order of each file a user makes (P21, not approved). The AI tools themselves have not yet read the new output: open question Q3 |
+| **AI tools read stand-ins out of reading order.** This happened: with stand-ins at the end of the content stream the reading test failed | Stand-ins are written inside the stream (decision 41). PDFium and pypdf read them in order, and the outside checker's `order` check judges every pseudonymised file the tests make. The app does not check the order of each file a user makes (P21, not approved). The AI tools read the real writer's output without that fault (Q3, decision 45) |
 | **The patch changes what Redact writes.** It runs inside the code Redact uses, and its review found some thirty faults before it came out clean | With no stand-in asked for, the patched MuPDF gave the same bytes as the unpatched one on all 175 leak entries. Goal G3's test keeps that true. The tests of D20 cover each case the review raised |
 | **The patch is lost or broken when MuPDF is updated.** It sits on top of our patch 0002 and uses the inner state of MuPDF's filter | The patch's own tests (slice SP) run on every build of MuPDF. A build on which they fail is not taken |
 | **A pseudonymised file is refused because a value cannot take a stand-in:** text used as a stencil, vertical text, a Type3 font, a turned line | Accepted by the author (P19, P23). The message says why and where. Redact can still be used, and so can the type Redacted for that mark |
-| **A reader that goes by position splits a line** at the gap after a short stand-in. pdfminer read 9 of 15 stand-ins in place on the reading page | Accepted by the author (P24). The AI tools tested follow the content stream. Open question Q3 checks them on the new output |
+| **A reader that goes by position splits a line** at the gap after a short stand-in. pdfminer read 9 of 15 stand-ins in place on the reading page | Accepted by the author (P24). The AI tools tested follow the content stream, and read the new output without fault (Q3) |
 | **A kept letter next to a value is deleted with it,** on very closely set lines or where a comma is tucked under the letter before it. MuPDF removes a character by its box, not its ink, and the check allows a loss that a deleted area touches | Accepted by the author (decision 43) |
 | **Restore rewrites the content of every page it changes** in the AI's PDF, and carries out redaction marks that file already held | The second is accepted by the author (decision 43). What a page shows does not change; restore's check confirms that no other character moved |
 | **Today's Redact keeps a font that only a deleted value used,** when a graphics-state command sits inside the value's text. With a font that holds only the letters the file uses, the shapes of the value's letters stay in the file. The third spike found it; the patch does not cause it | Not part of this phase unless the author says so. A fixture for it is kept with the patch's tests |
 | **Redact changes by accident,** because one writer serves both modes | Goal G3: for every leak entry, the redacted file's page content and image pixels are compared with a record made before the writer changed. The leak suite runs in both modes. A page with no stand-in follows exactly today's steps |
 | **A pseudonymised file is refused because a value lies on a drawing:** a frame with rounded corners, a logo, a name drawn as shapes | Accepted by the author (decision 34). The message says why and where. Redact can still be used, and a box drawn over the whole drawing removes it |
-| **A value drawn as a clipping path stays visible** under its stand-in. The check does not see clipping paths, in either mode | Not built against in this phase (decision 40). The eye shows the page before the file leaves |
+| **A name used as a clipping path** would show under its stand-in | In Pseudonymise the file is refused: check rule 7 counts a clipping path as a drawing. Redact is as before (decision 40) |
+| **PDFium reads a stand-in out of its sentence** on a line turned half a turn and on a page rotated by 90 degrees. pypdf reads both in order | Accepted by the author (decisions 46 and 47). The AI tools have not been tried on such pages |
+| **Text that a clip hides stays in a cleaned file,** in both modes. The app cannot see it, so it cannot be marked | Not part of this phase (decision 48, issue 98). All three readers read the hidden letters from the cleaned test file |
+| **A value written in many separate straight strokes passes the drawing rule** and stays visible under its stand-in | Not part of this phase (decision 48, issue 99) |
+| **Redact refuses a box over a whole drawing when another mark lies inside the box** | Not part of this phase (decision 48, issue 101). Removing the inner mark gets the file made |
+| **Pseudonymise refuses a value on a gradient or a patterned band,** which shows nothing of the value | As built in slice S3: the rule fails closed. The message says why and where |
 | **A text layer narrower than the drawn name** leaves a letter outside the value's box | The same in Redact today (decision 40). The eye shows it; a drawn box removes it |
 | **Punctuation at the ends of a mark stays in a pseudonymised file,** although the user marked it | Accepted by the author (decision 37). In Redact, and for a mark of the type Redacted, every marked character is deleted |
 | **A custom type's name is written into pseudonymised files,** and keeps its first form after the type is renamed | Accepted by the author (P3) |
@@ -1833,7 +1868,7 @@ recorded.
 | --- | --- | --- | --- |
 | At the end of the content stream | Every stand-in in its sentence | All 15 missing from their sentences | Every stand-in in its sentence |
 | After the line's text object | Not tried | Every stand-in in its sentence | Not tried |
-| Inside the stream | Not tried: open question Q3 | Not tried | Not tried |
+| Inside the stream | See "The AI tools on the writer's output" below | | |
 
 Claude (Opus) added: "In the plain text they were all piled up at the
 bottom of the page. I used the page layout to put each one back in the
@@ -1889,10 +1924,54 @@ The full report is `docs/designs/pseudonym-inline-spike.md`.
     every input was synthetic; the patch was not combined with removal
     boxes and overlapping marks on one page.
 
+### The AI tools on the writer's output (Q3), 3 December 2026
+
+The author uploaded the pseudonymised reading page as slice S3's writer
+makes it. The author's report, in the author's words: "there was no issue
+as earlier now." The models, the number of tries, and whether each try
+was a new conversation were not recorded. Q3 is counted as passed.
+
+### The writer on turned text and rotated pages, 3 December 2026
+
+From slice S3 and its follow-up (pull requests 96 and 100). "In order"
+means the reader puts the stand-in in its sentence.
+
+| The text | Written | PDFium | pypdf |
+| --- | --- | --- | --- |
+| A line turned a quarter turn, or three quarters, on an upright page | Yes | In order | In order |
+| A quarter-turned line in the margin, beside ordinary text | Yes | In order | In order |
+| A page rotated by 270 degrees | Yes | In order | In order |
+| A page rotated by 90 degrees | Yes | Before the whole page | In order |
+| A line turned half a turn | Yes | Before the line's first words | In order |
+| A line turned by 30 degrees | Refused, `stand-in-missing` | | |
+
+pdfminer reads text that runs up the page backwards, so the `stand-in`
+check is not used for those entries; `absent`, `order` and `positions`
+judge them.
+
+### A box over a name drawn as shapes, 3 December 2026
+
+On `fixtures/pseudonym-drawn-name.pdf` (pull request 100).
+
+| Marks on the page | Redact | Pseudonymise |
+| --- | --- | --- |
+| The Person mark on the hidden name only | Refused, `partly-covered-drawing` | Refused, `drawing-under-value` |
+| A box over the whole drawing | File is made | File is made |
+| That box and the Person mark | Refused, `partly-covered-drawing` (issue 101) | File is made |
+
+### Text hidden by a clip, 3 December 2026
+
+On `fixtures/pseudonym-refused-clipped-away.pdf` (pull request 100, issue
+98). The clip ends inside the name, and its last two letters, "le", are
+hidden. All three readers read them from the cleaned file.
+
+| Mode | pdfminer | PDFium | pypdf |
+| --- | --- | --- | --- |
+| Redact | `Clipped: [PERSON] le` | `Clipped: [PERSON] le` | `Clipped: le[PERSON]` |
+| Pseudonymise | `Clipped: PERSON_1 le` | `Clipped: PERSON_1 le` | `Clipped: PERSON_1 le` |
+
 ### Results still to come
 
-*   Q3: the author's uploads of the reading page as the real writer makes
-    it, with the models' names and the date.
 *   The round trip by hand at the end of the phase.
 
 ### The patch's tests shown to fail (slice SP), 2 December 2026
@@ -1918,7 +1997,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 44) and its proposals (P1 to P25). A section number with
+decisions (1 to 48) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.
@@ -1932,7 +2011,7 @@ and `pnpm test` passes.
 
 The table is the source. The graph only illustrates it.
 
-**Done before this revision.**
+**Done.**
 
 | What | Outcome |
 | --- | --- |
@@ -1940,38 +2019,31 @@ The table is the source. The graph only illustrates it.
 | S0b. Facts about MuPDF.js | Run as a spike; not merged (pull request 85, closed). Six answers and the author's decisions on them in the appendix |
 | SC. The download chip | Merged (pull request 87) |
 | S2. Stand-ins in the core | Merged (pull request 86) |
-| Patch 0006 | Merged (pull request 90). It is in `vendor/mupdf/` and in the app's MuPDF build. The repo holds no test of it yet |
+| Patch 0006 | Merged (pull request 90) |
+| SP. The patch's tests | Merged (pull request 92): 29 cases where the patch writes, 16 where it must not, 45 comparisons with the build before the patch |
+| S1. The outside checker | Merged (pull request 93) |
+| S3. The writer | Merged (pull requests 96 and 100). `pnpm test` passed with 659 browser tests after the follow-up |
+| Q3, by hand | Passed on 3 December 2026 (the appendix) |
+| Fixes on the way | The landing page's place in the audit (94); a flaky projects test (95); the dev server keeping an old MuPDF file in the browser (97) |
 
 **Still to build.**
 
 | Slice | Delivers | Waits for | Done when |
 | --- | --- | --- | --- |
-| **SP. The patch's tests** | Tests of patch 0006 in the repo: one case for each kind of text it writes into and each kind it declines; a script that prints PASS or FAIL for MuPDF's own review; the six facts about MuPDF.js as tests. No app code | Nothing | `mupdfPatch.test.ts` and `mupdfFacts.test.ts` pass on the vendored build. Each case of D20's first list has a test. For three of the review's faults, the test is shown to fail when the fix is taken out of a local build (D20) |
-| **S1. The outside checker** | The new checks, with a file built to fail each, among them the reading-order check; the optional per-mode field of the leak list; the new fixtures; the record for goal G3 | Nothing | Every new check fails the file built to fail it; the manifest test accepts entries with and without the new field; `redact-content.json` is recorded and `redact-unchanged.spec.ts` passes against it |
-| **S3. The writer** | The `standIn` edit, the keys for the patch, the writer's new steps, the check with rules 4 and 7, giving stand-ins when a file is made, the mode in the Session with its command, the switch, the leak suite in both modes | SP, S1 | G1 to G4, G10 and G12 hold: CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23 pass, the first half of CUJ 17, and the tests' half of CUJ 22; one browser test for each overlap case and one for a stretch with no run; every leak entry passes in both modes; `redact-unchanged.spec.ts` still passes. Then the author runs the other half of CUJ 22 by hand (open question Q3) |
-| **S4. The app in Pseudonymise** | The words and file names, the underline with hover, the three kinds of tab, the Stand-ins tab | S3, and a pass for Q3 | CUJs 2, 11 and 19 pass, and the second half of CUJ 17 (the tab is empty, then lists the stand-ins); a test shows that the marks panel names no stand-in (G8) |
+| **S4. The app in Pseudonymise** | The words and file names, the underline with hover, the three kinds of tab, the Stand-ins tab | Nothing | CUJs 2, 11 and 19 pass, and the second half of CUJ 17 (the tab is empty, then lists the stand-ins); a test shows that the marks panel names no stand-in (G8) |
 | **S5. Restore from text** | The matcher, the dialog for pasted text and text files, the restore tab, the markdown view, the notification | S4 | G5 and G11 hold: CUJs 6, 7, 9, 10, 14, 15 and 16 pass |
 | **S6. Restore into a PDF** | The restore worker and its client, the patch extended for two-byte fonts with its tests, finding, writing and its check, the PDF view, `.pdf` in the dialog | S5 | G6 holds: on each AI-style fixture, every stand-in the fixture expects to be restored reads back as its value, judged by the outside checker, and every stand-in it expects to be left is still there. The leak suite, `redact-unchanged.spec.ts` and SP's tests pass on the rebuilt MuPDF |
 | **S7. Linking** | Link and Split off, in the engine and in the tab | S6 | G9 holds: CUJ 12 passes, old replies included |
 | **S8. The exit** | The round trips of section 5, and this design brought in line with what building changed | All | `pnpm test` passes with the round trips in it, and the round trip by hand of the Verification Plan is recorded in this document's appendix |
 
 ```text
- SP ---+
- S1 ---+--> S3 --> (Q3 by hand) --> S4 --> S5 --> S6 --> S7 --> S8
+ S4 --> S5 --> S6 --> S7 --> S8
 ```
 
-**Why a slice waits.**
+**Why a slice waits.** Each of S5 to S7 changes files the slice before it
+changes: the Session, the tabs and the top bar.
 
-*   S3 waits for SP because the writer is built on the patch, and the
-    patch has no test in the repo until SP.
-*   S3 waits for S1 because S1 makes the record that proves Redact
-    unchanged, from the writer as it is before S3 changes it.
-*   S4 waits for Q3 because everything after it assumes that AI tools
-    read the pseudonymised file as intended.
-*   S7 waits for S6 because both change the same files of the Session
-    and the app.
-
-**What can start now:** SP and S1. They change different files.
+**What can start now:** S4.
 
 **Between slices.**
 
@@ -1980,16 +2052,6 @@ The table is the source. The graph only illustrates it.
     expected and is not a fault.
 *   After S5 and before S6, the Restore dialog takes pasted text, `.txt`
     and `.md` only. S6 adds `.pdf` to the file button.
-
-**Q3's rule, for the author.** Once S3 is merged, the author downloads the
-reading page pseudonymised and uploads it to Claude and to ChatGPT, three
-times each, each try in a new conversation, with the prompt "Repeat each
-sentence of the attached file exactly, one per line." One of the Claude
-tries uses the smallest current Claude model, since that is the reader
-that failed before. The models' names and the date are recorded in the
-appendix. **Q3 passes** if every try returns every stand-in whole and in
-its own sentence, as the appendix defines those words. **If it fails,** S4
-does not start until the author has written a decision into the appendix.
 
 ### 2. Decisions fixed here, so that no slice has to make them
 
@@ -2186,7 +2248,9 @@ does not start until the author has written a decision into the appendix.
     redact(original, byPage, appearance) -> { bytes, written: Written[] }
 
     // engine/pdf/write/check.ts
-    check(original, output, byPage, written, appearance)
+    check(original, output, byPage, appearance)               // as built: it needs no list of the
+                                                              // stand-ins written, since it judges
+                                                              // the same boxes from byPage
     partlyCoveredDrawing(page, ours: Box[], judged: Box[], allowWhole: boolean)
     ```
 
@@ -2312,7 +2376,23 @@ does not start until the author has written a decision into the appendix.
     6.  **Redact unchanged** (S1 and after). `redact-unchanged.spec.ts`,
         on every leak entry, after every slice that changes the writer or
         the patch.
-    7.  **By hand, by the author** (after S3): Q3's rule, in section 1.
+    7.  **By hand, by the author** (after S3): Q3, passed on 3 December
+        2026 (the appendix).
+
+    **As built in slice S3.** Four things differ from the lists above,
+    each for a stated reason.
+    *   The entries for text that runs up the page have no `stand-in`
+        check, because pdfminer reads such text backwards. `absent`,
+        `order` and `positions` judge them.
+    *   Three refusal fixtures (vertical text, text in a pattern, text in
+        a soft mask) are tested in `tests/e2e/pseudonymise.spec.ts` and
+        are not leak entries: Redact refuses them with `check-failed`,
+        which the leak list's rules do not allow for an entry.
+    *   The value on a line turned half a turn is tested there too, by
+        `absent` and `positions` only, with no `order` check (decision
+        46).
+    *   The page rotated by 90 degrees is a fixture with no leak entry
+        (decision 47).
 
     **When MuPDF is updated or the patch is changed:** layers 1, 2, 4 and
     6 run on the new build before it is vendored, and
@@ -2696,7 +2776,7 @@ until two rounds in a row find nothing important. It does not change
 | G11 | `restore-text.spec.ts` (CUJ 16), `network.spec.ts` |
 | G12 | `mupdfPatch.test.ts`; the outside checker's `order` check in `leak-suite.spec.ts` and `pseudonymise.spec.ts` (CUJ 22); by hand, Q3 |
 
-*   **By hand, by the author:** Q3's rule after S3 (section 1). At the
+*   **By hand, by the author:** Q3, done on 3 December 2026. At the
     end, one round trip with Claude: the fixture `pseudonym-line-end.pdf`
     is pseudonymised and uploaded, Claude is asked to summarise it, and
     every stand-in in the reply restores to its value. Both results are
