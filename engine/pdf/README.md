@@ -155,3 +155,19 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
 - Run: `pnpm test` (this includes `tsc -p engine/pdf`,
   `tsc -p engine/pdf/tsconfig.worker.json`, the
   `fallow architecture --boundaries` check, and the oracle in `tests/oracle/`).
+- Two unit tests guard the vendored MuPDF build (`vendor/mupdf`) rather than code here (D20 in
+  `docs/designs/pseudonyms-and-restore.md`); a new build is taken only when they and the other
+  tests `vendor/mupdf/README.md` lists pass:
+  - `mupdfPatch.test.ts`: patch 0006 on its own. Each case builds a page, puts the patch's
+    keys on Redact annotations and redacts text only. Where the patch must write, the
+    replacement reads in its sentence in content-stream order and once; every other glyph
+    keeps its place, font and mode; no four characters of the value are left in any string of
+    the saved file, nor a font only the value used; nothing drawn away from the value changes;
+    and the replacement starts at `/ReplaceAt`, in the value's size and direction, inside
+    `/ReplaceWidth`, and shows. Where it must not write, the content is the same as with no
+    keys. With no keys, every case gives the content snapshotted from the build before patch
+    0006 (`__snapshots__/`); a new case's snapshot is recorded from that build, never from the
+    vendored one.
+  - `mupdfFacts.test.ts`: the six facts about MuPDF.js that the writer rests on (fonts in the
+    build, each character's colour, pixel-only redaction, the edge rule of text redaction, saving
+    twice, the file's own Redact annotations).

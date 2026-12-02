@@ -1893,9 +1893,25 @@ The full report is `docs/designs/pseudonym-inline-spike.md`.
 
 *   Q3: the author's uploads of the reading page as the real writer makes
     it, with the models' names and the date.
-*   Slice SP: the three fixes taken out of a local build, and the tests
-    that then failed.
 *   The round trip by hand at the end of the phase.
+
+### The patch's tests shown to fail (slice SP), 2 December 2026
+
+Three of the review's fixes were taken out of patch 0006, one at a time.
+Each time MuPDF.js was built locally with `vendor/mupdf/build.sh`'s image
+and lock, outside `vendor/` and `node_modules/`, and
+`engine/pdf/mupdfPatch.test.ts`, `engine/pdf/mupdfFacts.test.ts` and
+`vendor/mupdf/upstream/0006-repro.mjs` were run against it. The same local
+build with nothing taken out is byte-identical to `vendor/mupdf/package/dist`.
+The builds are not committed.
+
+| Fix taken out (review round) | What was changed in `source/pdf/pdf-op-filter.c` | Tests that failed | How |
+| --- | --- | --- | --- |
+| The font kept that only the value used (round 4) | The flush before the replacement sends the removed text's own font again: the swap to the font already sent, and its restore, are removed | "a value in a font nothing else uses"; in the script, "that font is gone from the file" | `/Times-Roman`, the font only the value used, is still in the saved file |
+| The colour sent back in the wrong colour space (round 10) | Black is sent for text that is not drawn, and the fill sent back after it, whatever the colour space: `inherited` is always 0 | "hidden text over an image, the fill set in a named colour space"; "hidden text in a form that inherits its colour"; in the script, "the box drawn after keeps its colour" | 4,056 pixels away from the value change in each. The box drawn after the value is red (255, 0, 72) instead of the space's black; in the form, black instead of the blue set outside it |
+| The stand-in written into the copy that a clip cuts away (round 3) | The test that the character lies inside the clip is removed | "a copy of the line that a clip cuts away, drawn first"; "a character outside the clip"; in the script, the same two | The stream reads `Paid to PERSON_1 today.Paid to  today.`: the stand-in is in the copy the clip hides, and the copy that shows has none. On its own, a value outside the clip gets a stand-in |
+
+Every other test passed on each of the three builds.
 
 --------------------------------------------------------------------------------
 
@@ -2258,8 +2274,12 @@ does not start until the author has written a decision into the appendix.
         `/ReplaceAt` that matches no character; a bad `/ReplaceFont`.
 
         One more test asserts the patch's first promise directly: for
-        each of those PDFs, a redaction with no keys gives the same
-        content stream as the same redaction with the keys taken off.
+        every PDF of both lists, a redaction with no keys gives the same
+        content stream as a record made once from MuPDF 1.28.6 with
+        patches 0001 to 0005 only, kept next to the test and recorded
+        again only when the build changes on purpose. And for each PDF
+        where the patch must write nothing, the redaction with the keys
+        gives the same content stream as the same redaction without them.
 
         To show that the tests can fail, SP takes three of the review's
         fixes out of a local build, one at a time, and records that the

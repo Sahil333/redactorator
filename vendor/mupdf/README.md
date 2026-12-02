@@ -44,7 +44,12 @@ it by hand with `node upstream/0003-repro.mjs` (it uses this folder's build unle
 the path to another `mupdf.js`). Patch 0003 has not been rebased onto master. For patch 0004
 it holds a bug report (`0004-bug-report.md`) and `0004-repro.mjs`, which prints PASS or FAIL.
 For patch 0005 it holds a comment for MuPDF bug 709830 (`0005-bug-report.md`) and
-`0005-repro.mjs`, which prints PASS or FAIL. None of these has been submitted yet.
+`0005-repro.mjs`, which prints PASS or FAIL. For patch 0006 it holds `0006-repro.mjs`, which
+prints PASS or FAIL for the patch's forms of a content stream: a replacement in a `Tj`, in a `TJ`
+whose strings split the value, over two `Tj`, in text that is not drawn, in a font no other text
+uses, in a named colour space, and in the copy of a line that a clip does not cut away; and nothing
+written, and nothing else sent, for clipping text, a character outside the clip and a font that is
+not simple. None of these has been submitted yet.
 
 ## Rebuilding
 
@@ -57,9 +62,32 @@ patches give the same files.
 
 After changing a patch, the final check fails, as it should. Regenerate the sums with
 `shasum -a 256 package/dist/* > SHA256SUMS`, check them with `shasum -a 256 -c SHA256SUMS`,
-then run `pnpm install` so that `node_modules` picks up the new build, and the browser tests.
+then run `pnpm install` so that `node_modules` picks up the new build, and the tests below.
 To make a patch, commit the change on top of the earlier patches in a clone of the 1.28.6
 tag, and run `git format-patch -1`.
+
+## Before a new build is vendored
+
+When MuPDF is updated or a patch is changed, these run on the new build before it replaces
+`package/dist`, and a build on which one fails is not taken (D20 in
+`docs/designs/pseudonyms-and-restore.md`):
+
+1. `engine/pdf/mupdfPatch.test.ts`, patch 0006 on its own: one case for each kind of text it
+   writes a replacement into, and one for each kind it must leave alone. Its last group compares
+   the content a redaction with no keys gives with snapshots recorded from the build before patch
+   0006 (`engine/pdf/__snapshots__/`): the `package/dist` committed at `cee0a7a`, MuPDF 1.28.6
+   with patches 0001 to 0005, which a local build of those patches reproduces byte for byte. They
+   are recorded again only when the build changes on purpose. When MuPDF itself is updated, they
+   are recorded from the new MuPDF built with patches 0001 to 0005 only, never from a build with 0006:
+   run `pnpm exec vitest run -u -t "with no keys" engine/pdf/mupdfPatch.test.ts` with `mupdf` resolved to
+   that build (a Vitest config with `resolve.alias`).
+2. `engine/pdf/mupdfFacts.test.ts`, the six facts about MuPDF.js the writer rests on.
+3. The leak suite in Pseudonymise, with every entry judged by the outside checker (slice S3 adds
+   it).
+4. `tests/e2e/redact-unchanged.spec.ts`, Redact's output against its record (slice S1 adds it).
+
+The first two run on a build outside this folder with a Vitest config whose `resolve.alias`
+points `mupdf` at it; nothing is copied into `package/dist` or `node_modules` for that.
 
 ## Removing
 
