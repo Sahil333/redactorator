@@ -1680,6 +1680,11 @@ def auto_moves() -> bytes:
 # The pseudonym-*.pdf files: inputs for Phase 5's writer (docs/designs/pseudonyms-and-restore.md,
 # slice S1). Each holds values to be marked, never a stand-in; tests/oracle/README.md lists them and
 # what each is for. Lines are Helvetica at x 72 unless a builder says otherwise.
+def rotated_page(degrees: int, texts: list[str]) -> bytes:
+    """A letter-size page turned by `/Rotate`, with `texts` set upright on its own unturned page."""
+    return write_pdf(page_objects(f"/MediaBox [0 0 612 792] /Rotate {degrees}", stream("", text_lines(texts).encode())), "/Root 1 0 R")
+
+
 def one_page(content: str, resources: str = "/Font << /F1 4 0 R >>", extra: list[bytes] | None = None) -> bytes:
     """A letter-size page: `page_objects`' five objects, then `extra` from object 6."""
     return write_pdf(page_objects("/MediaBox [0 0 612 792]", stream("", content.encode()), resources) + (extra or []), "/Root 1 0 R")
@@ -1831,6 +1836,10 @@ PSEUDONYM = {
                                 "BT /F1 12 Tf -1 0 0 -1 400 400 Tm (Copied to Dorothea Vanstone) Tj ET\n"
                                 "BT /F1 12 Tf 0 -1 1 0 52 700 Tm (Filed by Leopold Kowalczyk) Tj ET\n"),
     "justified": lambda: one_page("BT /F1 12 Tf 9 Tw 72 700 Td (The estate of Cosima Albrecht passes to her heirs.) Tj ET\n"),
+    "page-rotate-90": lambda: rotated_page(90, ["Statement for the account of", "Theodora Quigley-Marsh, 14 Elm Row,", "dated 3 December 2026."]),
+    "page-rotate-270": lambda: rotated_page(270, ["Statement for the account of", "Barnaby Ellsworth-Pryce, 9 Kiln Lane,", "dated 3 December 2026."]),
+    "margin-turned": lambda: one_page(text_lines(["Abstract. We study how readers follow a page.", "Results hold for every reader we tried."])
+                                      + "BT /F1 10 Tf 0 1 -1 0 40 260 Tm (Preprint 2612.01234, corresponding author Ingrid Halvorsen, 3 Dec 2026) Tj ET\n"),
     "overlap-a": lambda: one_page(text_lines(["Sent to Anneliese Brandt-Okoye at noon."])),
     "overlap-b": lambda: one_page(text_lines(["The account name Juniper Holdings is still open."])),
     "overlap-c": lambda: one_page(text_lines(["Witness Rosalind Achebe-Nwosu signed the deed."])),
