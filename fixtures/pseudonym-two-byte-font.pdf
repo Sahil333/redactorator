@@ -1,0 +1,54 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 443 >>
+stream
+BT /F1 12 Tf 72 720 Td (Paid in a two-byte font:) Tj ET
+BT /F2 12 Tf 72 700 Td <00540068006500200070006100790065006500200049006E006700720069006400200053006F006C0062006500720067002D0048006100610073002000770069006C006C00200062006500200070006100690064002000620079> Tj 0 -20 Td <007400720061006E007300660065007200200074006F002000370037002D00300031002D003400320020003500350035003100390030003200330020006F006E0020004D006F006E006400610079002E> Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /Helvetica /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Helvetica /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 9 0 R /CIDToGIDMap /Identity /DW 556 /W [32 [278] 33 [278] 34 [355] 35 [556] 36 [556] 37 [889] 38 [667] 39 [191] 40 [333] 41 [333] 42 [389] 43 [584] 44 [278] 45 [333] 46 [278] 47 [278] 48 [556] 49 [556] 50 [556] 51 [556] 52 [556] 53 [556] 54 [556] 55 [556] 56 [556] 57 [556] 58 [278] 59 [278] 60 [584] 61 [584] 62 [584] 63 [556] 64 [1015] 65 [667] 66 [667] 67 [722] 68 [722] 69 [667] 70 [611] 71 [778] 72 [722] 73 [278] 74 [500] 75 [667] 76 [556] 77 [833] 78 [722] 79 [778] 80 [667] 81 [778] 82 [722] 83 [667] 84 [611] 85 [722] 86 [667] 87 [944] 88 [667] 89 [667] 90 [611] 91 [278] 92 [278] 93 [278] 94 [469] 95 [556] 96 [333] 97 [556] 98 [556] 99 [500] 100 [556] 101 [556] 102 [278] 103 [556] 104 [556] 105 [222] 106 [222] 107 [500] 108 [222] 109 [833] 110 [556] 111 [556] 112 [556] 113 [556] 114 [333] 115 [500] 116 [278] 117 [556] 118 [500] 119 [722] 120 [500] 121 [500] 122 [500] 123 [334] 124 [260] 125 [334] 126 [584]] >>
+endobj
+8 0 obj
+<<  /Length 246 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /TwoByte def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end
+endstream
+endobj
+9 0 obj
+<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [-166 -225 1000 931] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 /StemV 88 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000849 00000 n 
+0000000983 00000 n 
+0000002075 00000 n 
+0000002373 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+2544
+%%EOF

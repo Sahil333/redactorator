@@ -2,7 +2,8 @@
 
 Judges every file the app exports, with tools that share no code with the app or
 MuPDF: pdfminer.six for text and geometry, Pillow for image pixels, PDFium
-(pypdfium2) to draw pages, and our own raw scan (`oracle/raw.py`). The raw scan
+(pypdfium2) to draw pages and read their text, pypdf to read text in the order of the
+content stream, and our own raw scan (`oracle/raw.py`). The raw scan
 finds streams, their filters and strings with its own code, and decodes them with
 pdfminer's stream decoders: every stream through its chain of lossless filters,
 with each filter's output, its undecoded bytes and the bytes after its zlib data's
@@ -36,14 +37,50 @@ something stayed, so it passes there.
 | `image-metadata` | leak | — | No JPEG holds an APPn segment other than Adobe's APP14, a comment segment, or bytes after its end-of-image marker, and no JPEG 2000 image holds a box other than those that draw it or a comment in its codestream; a JPEG under lossless filters such as a Flate layer is judged with that layer undone. It reads the images' own bytes with its own parser |
 | `drawings` | leak | `boxes` | No drawing part lies wholly under a box, and a part a box covers in part is a single rectangle or straight line, as pdfminer reads them: a rectangle is `re`, or four lines back to the start with or without a close, its sides along the axes in turn. A part is one subpath, as pdfminer splits a path at each move; its bounds are every point of its path, control points included, grown by half its line width when stroked. A filled rectangle the size of a box (within 0.5 pt) is the box itself |
 | `glyphs-absent` | leak | `regions` | No glyph's box has its centre inside a region, so text whose letters have no Unicode map is judged by where it is drawn |
+| `stand-in` | leak | `region`, `standIn` | pdfminer and PDFium each read exactly the stand-in, white space aside, from the characters whose boxes are centred in the region: it is there whole, and nothing else is centred there |
+| `order` | leak | `page`, `standIn`, `places` | PDFium and pypdf, which both read a page in the order of its content stream, each read the stand-in on the page once for each place, in the places' order, each directly between its `before` and its `after` (below) |
+| `reads-as` | leak | `region`, `text` | pdfminer and PDFium each read the text from the characters centred in the region, compared without white space and after NFKC: a restored value is where its stand-in was |
 | `present` | keep | `text` | The text is in the output's text layer (for example a `[PERSON]` label) |
 | `kept` | keep | `values` | Each value is still somewhere the raw scan reads: a value kept by decision ("What preparation promises" in the design) is recorded where it stays |
-| `positions` | keep | `words` | Every glyph of the input outside the given words is in the output at the same place (0.5 pt) |
+| `positions` | keep | `words`, `exceptions`? | Every glyph of the input outside the given words, and not centred in an exception, is in the output at the same place (0.5 pt) |
 | `unchanged` | keep | `at` | Every pixel of the image drawn over `at` is as it was (within 8 levels) |
 | `rendered` | keep | `exceptions`? | Every page, drawn by PDFium as for printing with annotations and form fields at 72 dpi, looks as it did (within 8 levels a channel), outside the exceptions |
 
 `boxes`, `regions` and `exceptions` are lists of `{ "page": n, "box": [x0, y0, x1, y1] }`:
-a 1-based page and points from the drawn page's bottom-left corner.
+a 1-based page and points from the drawn page's bottom-left corner; the `region` of
+`stand-in` and `reads-as` is one such object. PDFium's character boxes are laid out with the
+matrix pdfminer lays the page out with, its rotation and media box, so both readers judge
+one region.
+
+The three leak checks of Phase 5 (`docs/designs/pseudonyms-and-restore.md`) each fail on the
+file before it is written: `stand-in` and `order` on a file that still holds the value, and
+`reads-as` on a pseudonymised file before it is restored. The `pixels` check judges an image
+under a value as it judges one under a box: its region is the value's line box.
+
+### How `order` judges a place
+
+`order` is the main guard for goal G12, a stand-in read in its sentence: the app's own check
+does not judge the reading order. Each reader's text of the page is judged on its own, and a
+stand-in either reader misplaces fails the check, so the two readers disagreeing is a failure.
+
+- `places` lists every place of the stand-in on the page, in the order of the content stream.
+  Each is `{ "before": text, "after": text }`: the text the page reads just before and just
+  after it, other stand-ins included.
+- Text is compared without white space and after NFKC. Nothing but white space may come
+  between `before`, the stand-in and `after`.
+- A `before` or `after` that is empty, or only white space, is the page's start or end: no
+  text may be read before or after the stand-in. A stand-in whose value began the page, written
+  at the end of the stream, fails.
+- A stand-in is read where its characters follow each other with nothing between: a reader
+  that breaks it with a space or a line break does not read it. A code that ends another code,
+  `ACCOUNT_1` in `USACCOUNT_1`, and a number that starts another, `PERSON_1` in `PERSON_10`,
+  are not read as it.
+- Each reader must read the stand-in exactly as many times as `places` lists. A stand-in that
+  occurs twice on a page gets one check with both places; a copy written at the end of the
+  stream as well as in place fails.
+- Where `before` ends or `after` starts with white space, a reader that puts a letter or digit
+  directly against the stand-in has joined it to a word the page sets apart, and fails. Where
+  the page itself sets no space, as with a bracket kept beside the stand-in, nothing is asked.
 
 A pixel's place on the page follows the matrix the image is drawn with, so a
 turned or resized image is judged where its pixels actually land. Images are read
@@ -177,6 +214,89 @@ rotation and crop applied):
 | `auto-edges.pdf` | 612 × 792 | Six lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held", "Member 4471-2290-5531 since 2019", "Member card 4471 2290 5531 renewed" and "Card 4471.2290 issued", for moving the edges of a found value |
 | `auto-moves.pdf` | 612 × 792 | Five lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290" and "Member No: 44718290", for moving the edges of one place of a found value |
 
+### Phase 5's fixtures
+
+Inputs for Phase 5's writer (slice S3) and restore (slice S6), from
+`docs/designs/pseudonyms-and-restore.md`, slice S1. Which files hold what:
+
+- `pseudonym-*.pdf` hold **values to be marked, never a stand-in**: they are what a user adds.
+- `ai-*.pdf` hold **stand-ins**: they stand for a PDF an AI tool wrote, given to Restore.
+- The files `tests/test_checks.py` builds hold stand-ins: they stand for the writer's outputs.
+
+The `pseudonym-*.pdf` files are one 612 × 792 page of Helvetica 12 pt at x 72, lines at
+baselines 700, 680, 660 … (user space) unless the row says otherwise. "Refused" is the outcome
+the design names for Pseudonymise; every other file is expected to be written.
+
+| Fixture | Contents | Values to mark |
+| --- | --- | --- |
+| `pseudonym-short-value.pdf` | "Signed by Al on 3 May at the office." | "Al", far narrower than its stand-in |
+| `pseudonym-line-end.pdf` | A five-line letter: "Letter of engagement", "Priya Raman-Ellis confirms that this firm will act for Theodore Blackwood", "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.", "Theodore Blackwood signs below to agree." | The two people, the address, the email and the phone; "Theodore Blackwood" ends line 2. The round trips' file |
+| `pseudonym-two-values.pdf` | "Please call Jane Roe 0161 496 0123 before noon today." | "Jane Roe" and "0161 496 0123", one space between |
+| `pseudonym-tinted-band.pdf` | "Beneficiary: Odette Marchetti, by deed." on a grey band (`[64 694 364 716]`), the name underlined | "Odette Marchetti" |
+| `pseudonym-form-table.pdf` | A table of straight lines, x 72–540, y 634–690; "Client name" / "Ines Varga" on an underline at y 667, and "Matter" / "Sale of land" | "Ines Varga" |
+| `pseudonym-drawn-name.pdf` | "Signed:", then a name drawn as curves over x 150–296, with "Konstantin Avery" as invisible text over it | "Konstantin Avery". Refused: a drawing under a value |
+| `pseudonym-tight-lines-image.pdf` | Four 11 pt lines 10 pt apart over a grey picture of the page: "Lines set close over a picture:", "Lorcan Whitfield wrote first,", "Mireille Dufresne wrote next,", "and both signed the page." | "Lorcan Whitfield" and "Mireille Dufresne": the line boxes are trimmed so they do not blank the picture under the line above |
+| `pseudonym-punctuation.pdf` | "The lease was signed by Jane Roe, on 3 May." and "Call (555) 123-4567 after noon." | "Jane Roe," with its comma, and "(555) 123-4567" with its bracket (CUJ 21) |
+| `pseudonym-image-visible.pdf` | "Patient: Hamish Calloway-Reid" in black over a grey picture of the page | "Hamish Calloway-Reid" |
+| `pseudonym-image-invisible.pdf` | A scan: dark bars for each word over the page, and "Scanned for Gwendolyn Ashworth-Pike on 3 May." / "Filed by the clerk." as invisible text over them, the fill colour unset; then a box in that fill | "Gwendolyn Ashworth-Pike" (CUJ 13) |
+| `pseudonym-invisible-grey.pdf`, `-invisible-named-space.pdf`, `-invisible-bare-sc.pdf` | The same scan, the fill set before the text by `0.3 g`, by `/CS0 cs` (a CalRGB space, after a red fill), and by a bare `0.5 sc` | "Gwendolyn Ashworth-Pike" |
+| `pseudonym-rotated.pdf` | "Reviewer: Marisol Etxeberria" turned a quarter turn, "Copied to Dorothea Vanstone" half a turn, "Filed by Leopold Kowalczyk" three quarters | Each name |
+| `pseudonym-justified.pdf` | "The estate of Cosima Albrecht passes to her heirs.", word spacing 9 | "Cosima Albrecht" |
+| `pseudonym-overlap-a.pdf` | "Sent to Anneliese Brandt-Okoye at noon." | Case A: "Anneliese Brandt-Okoye", and "Brandt-Okoye" inside it |
+| `pseudonym-overlap-b.pdf` | "The account name Juniper Holdings is still open." | Case B: "Juniper Holdings" with two types |
+| `pseudonym-overlap-c.pdf` | "Witness Rosalind Achebe-Nwosu signed the deed." | Case C: "Rosalind Achebe" and "Achebe-Nwosu", one type |
+| `pseudonym-overlap-d.pdf` | "Deliver to Morwenna Pike, 7 Gull Lane, Truro today." | Case D: "Morwenna Pike" (Person) and "Pike, 7 Gull Lane, Truro" (Address) |
+| `pseudonym-overlap-e.pdf` | "Copy to Delphine Moreau Laurent Vasseur please." | Case E: "Delphine Moreau", "Moreau Laurent" and "Laurent Vasseur", a chain |
+| `pseudonym-overlap-f.pdf` | "Notified Evangeline Thistlewood by post." | Case F: the name, and a box of the type Redacted over part of it |
+| `pseudonym-overlap-g.pdf` | Two pages: "The deed was witnessed by Wilhelmina" / "Castellanos at the office, and is held by Augustin", then page 2 "Beaumont-Ray in trust." | Case G: "Wilhelmina Castellanos" over a line break, "Augustin Beaumont-Ray" over a page break |
+| `pseudonym-overlap-h-1.pdf`, `-overlap-h-2.pdf` | "The trustee Ottilie Fairbanks-Rhodes agreed." and "Ottilie Fairbanks-Rhodes wrote again in May." | Case H: the name in both, with overlapping marks in the first only |
+| `pseudonym-overlap-i.pdf` | "Write to jane.roe@example.com for help." | Case I: the email, and "jane.roe" inside it (CUJ 5) |
+| `pseudonym-under-box.pdf` | "Paid to Cornelius Abernathy in full." | The name, and a mark of the type Redacted over all of it: a stretch with no run |
+| `pseudonym-box-clips.pdf` | "The notary Seraphina Holloway-Grant sealed it." | The name, and a box over its first letter |
+| `pseudonym-reading-page.pdf` | The reading page of the reading test, 11 pt: two paragraphs, a block in two columns and a table row, from `fixtures/reading-page.json`. Each value there is written `[value\|STAND_IN]` with the stand-in it gets when the values are marked in page order | The 15 values (CUJ 22) |
+| `pseudonym-relative-moves.pdf` | One text object, a show for each line, `Td` between: "Send the signed letter to Cornelius Abernathy before Friday." / "His phone is 0161 496 0123 and he answers after noon." | The name and the phone |
+| `pseudonym-matrix-per-word.pdf` | "The account holder Philippa Oyelaran-Smith signed it.", each word placed by its own `Tm`, no space characters | "Philippa Oyelaran-Smith" |
+| `pseudonym-kerned-array.pdf` | `TJ` arrays with a kerning every few letters: "Paid to Jacqueline Beaumont-Ray on Monday." / "Card 4929 1234 5678 9012 was used." | The name and the card, each split across strings |
+| `pseudonym-show-per-word.pdf` | "The witness was Ottoline Fairweather of Leeds.", one show for each word, placed by `Td`, no space characters | "Ottoline Fairweather" |
+| `pseudonym-split-two-shows.pdf`, `-split-two-objects.pdf` | "Please pay Maximilian Hartwell-Jones today.", split after "Ha" into two shows, and into two text objects | "Maximilian Hartwell-Jones" |
+| `pseudonym-two-byte-font.pdf` | A Type0 font with two-byte codes (Identity-H): "The payee Ingrid Solberg-Haas will be paid by" / "transfer to 77-01-42 55519023 on Monday." | The name and the account |
+| `pseudonym-spacing-scaling.pdf` | Character spacing 1.2, word spacing 4, horizontal scaling 80: "The adviser Evangeline Thistlewood will call." / "Her line is 020 7946 0321 on weekdays." | The name and the phone |
+| `pseudonym-rise.pdf` | "Signed by Augustina Pemberton in the presence of a witness.", the name raised by `3 Ts` | "Augustina Pemberton" |
+| `pseudonym-scaling-matrix.pdf` | "Refer the file to Leopold Kowalczyk today.", `1 Tf` scaled by `12 0 0 12 … Tm` | "Leopold Kowalczyk" |
+| `pseudonym-form-once.pdf`, `-form-twice.pdf` | "A form follows, then the same form again.", then a form holding "The tenant Rosalind Achebe signed the lease." drawn once, or twice at y 660 and 620 | "Rosalind Achebe": once; twice, both places or the first only |
+| `pseudonym-form-inherits-colour.pdf` | A form drawn with a blue fill set outside it, holding "Scanned for Leocadia Brightwater today." as invisible text, then "Seen by the clerk." and a box | "Leocadia Brightwater" |
+| `pseudonym-own-font.pdf` | "Witness: Bartholomew Okonkwo-Reyes signed.", the name in Times-Roman, which nothing else uses | The name |
+| `pseudonym-fonts-a-b-a.pdf` | "Ask Primrose Vantongeren first.", "Ignatius Featherstonehaugh" as clipping text (`7 Tr`), "Then Wolfgang Abernethy-Price." | The three names. Refused: the middle one is clipping text |
+| `pseudonym-missing-font.pdf` | "Early line." in a font `/F9` the resources lack, then "Pay Octavia Wainwright-Hale now." | "Octavia Wainwright-Hale" |
+| `pseudonym-clipped-copy.pdf` | "Paid to Evander Quillfeather today." twice at one place, the first copy clipped away | The name, in the copy shown |
+| `pseudonym-refused-clip-modes.pdf` | Four lines in text modes 4 to 7, "Mode 4: Cassius Ambrose" … "Mode 7: Seren Aldwych" | Each name. Refused: clipping text |
+| `pseudonym-refused-vertical.pdf` | "Ysolde Marchbank" in a two-byte font written down the page (Identity-V) | The name. Refused |
+| `pseudonym-refused-type3.pdf` | "Type three: Ezra Quill" in a Type3 font whose letters are filled boxes | "Ezra Quill". Refused |
+| `pseudonym-refused-scaling.pdf` | "Squeezed away: Perpetua Lindgren" at horizontal scaling 0, and "Mirrored: Caspian Thorne" at -100 | Each name. Refused |
+| `pseudonym-refused-clipped-away.pdf` | "Clipped: Aurelio Fontanesi-Vale" in a clip that ends inside the name; MuPDF reads it only up to "Fontanesi-Va" | The name as MuPDF reads it. Refused |
+| `pseudonym-refused-pattern.pdf`, `-refused-soft-mask.pdf` | "Pattern: Isadora Penhallow" inside a tiling pattern, and "Mask: Florian Esterhazy" inside a soft mask. MuPDF reads them; pdfminer, PDFium and pypdf do not | Each name. Refused: MuPDF's redaction does not reach them |
+| `pseudonym-refused-turned-30.pdf` | "Copy to Dorothea Vanstone please." turned 30 degrees | The name. Refused |
+| `pseudonym-refused-picture-over.pdf` | "Received from Benedict Ashcombe today.", and a picture drawn after it over `[140 694 240 718]` | "Benedict Ashcombe". Refused: the stand-in would not show |
+
+There is no fixture for a text mode PDF does not define (`8 Tr`): MuPDF reads no text from it,
+so it can't be marked.
+
+The `ai-*.pdf` files use the stand-ins `pseudonym-line-end.pdf`'s values get when marked in page
+order: `PERSON_1` (Priya Raman-Ellis), `PERSON_2` (Theodore Blackwood), `ADDRESS_1`,
+`EMAIL_1` and `PHONE_1`. `PERSON_9` is given to no value.
+
+| Fixture | Contents | Restored | Left as it is |
+| --- | --- | --- | --- |
+| `ai-relative-moves.pdf` | One text object with `Td` between three lines | Every stand-in | — |
+| `ai-matrix-per-run.pdf` | "The buyer is PERSON_2, who lives at ADDRESS_1.", each run placed by its own `Tm` | Both | — |
+| `ai-kerned-arrays.pdf` | One `TJ` array with kernings inside "PERSON_2" and "EMAIL_1" | Both | — |
+| `ai-word-per-operator.pdf` | "PERSON_1 signed for PERSON_2 on Friday.", one show for each word | Both | — |
+| `ai-table-cell.pdf` | A table of lines, "Seller" / "PERSON_1" and "Phone" / "PHONE_1" | Both | — |
+| `ai-split-lines.pdf` | "The deed was sent by PERSON_" / "2 on Monday, and PERSON_1 replied." | `PERSON_1` | `PERSON_2`, split over two lines |
+| `ai-line-end-digit.pdf` | "For questions, write to EMAIL_1 or call PHONE_1" / "2 copies of the deed are enclosed." | `EMAIL_1` | `PHONE_1`, at a line end before a digit |
+| `ai-invented.pdf` | "PERSON_1 met PERSON_9 at the office." | `PERSON_1` | `PERSON_9`, invented |
+| `ai-form-link.pdf` | "Write to EMAIL_1 about the sale." with a link over `EMAIL_1` to `mailto:EMAIL_1`, and a filled text field whose value and appearance are `PERSON_1` | `EMAIL_1` in the page's text | The link's address and the field: restore changes page text only and keeps links and fields |
+
 ## Leak vectors
 
 `leak-vectors.json` lists ways a PDF can leak, each with a fixture, the mark a test makes
@@ -196,12 +316,23 @@ item 28). Each entry expects one of three outcomes:
   reached through the fake worker (`tests/e2e/preview.spec.ts`), and `mark-lost` through edited
   stored text (`tests/e2e/anchoring.spec.ts`).
 
+An entry whose mark is text of a type other than Redacted, on a value with a letter or a digit,
+also has `pseudonymise: { expect, checks }`: what the file written in Pseudonymise must be. It
+expects `"clean"` or a refusal: `refused-letters-declared-taller` is refused with
+`extra-text-removed` in both modes, since the same pass deletes its text. A clean entry's checks
+are `absent` for the value, `order` for its stand-in and `positions` for the rest; slice S3 adds
+`stand-in` with the region the writer draws it in. Entries with a box, or of the type Redacted,
+have no such field and are judged by `checks` in both modes. The leak suite runs only `checks`
+until slice S3.
+
 `tests/test_manifest.py` is the meta-test. It runs each entry's checks with its uncleaned
 fixture as both input and output, what an export would be if the app removed nothing. Every leak
 check must then fail, as its negative control, except `structure`, which may pass where the
 fixture holds only kept keys, as a guard on what the app writes; and an entry expecting `"clean"`
 needs at least one leak check that fails. A `"kept"` entry's checks all pass there. It also
-fails an entry with a malformed field, a check not in `CHECKS`, or no fixture file.
+fails an entry with a malformed field, a check not in `CHECKS`, or no fixture file. The same
+rules hold for `pseudonymise`'s checks, and the field has a shape check of its own: it is on
+exactly the entries with a typed text mark.
 
 The list covers:
 

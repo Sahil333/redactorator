@@ -7,8 +7,9 @@ are always read the same way, so a check never depends on the app's box conventi
 
 import io
 import re
+import unicodedata
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from pdfminer.high_level import extract_pages, extract_text
 from pdfminer.layout import LTChar, LTComponent, LTCurve, LTFigure, LTImage, LTLayoutContainer, LTLine, LTPage, LTRect
@@ -17,12 +18,14 @@ from pdfminer.pdfparser import PDFParser
 from pdfminer.pdftypes import PDFStream, resolve1
 from pdfminer.psparser import PSLiteral
 import pypdfium2
+from pypdf import PdfReader
 from PIL import Image, ImageChops
 
 from . import raw
 from .structure import FULL_NAMES, structure  # noqa: F401  (structure: a check, run by name from __main__)
 
 Box = tuple[float, float, float, float]
+Matrix = tuple[float, float, float, float, float, float]
 TOLERANCE = 0.5
 
 
@@ -62,6 +65,11 @@ def overlaps(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def centre_in(glyph: Box, box: Box) -> bool:
+    x, y = (glyph[0] + glyph[2]) / 2, (glyph[1] + glyph[3]) / 2
+    return box[0] <= x <= box[2] and box[1] <= y <= box[3]
+
+
 def contains(outer: Box, inner: Box) -> bool:
     return (outer[0] <= inner[0] + TOLERANCE and outer[1] <= inner[1] + TOLERANCE
             and outer[2] >= inner[2] - TOLERANCE and outer[3] >= inner[3] - TOLERANCE)
@@ -97,9 +105,8 @@ def glyphs_absent(output: bytes, regions: list[dict]) -> list[str]:
     reasons = []
     for index, page in enumerate(pages(output)):
         for glyph in (each for each in chars(page) if each.get_text().strip()):
-            x, y = (glyph.x0 + glyph.x1) / 2, (glyph.y0 + glyph.y1) / 2
             for at, box in region_boxes(regions):
-                if at == index and box[0] <= x <= box[2] and box[1] <= y <= box[3]:
+                if at == index and centre_in(glyph.bbox, box):
                     reasons.append(f"a glyph {glyph.get_text()!r} is still drawn at {tuple(round(v, 1) for v in glyph.bbox)} on page {index + 1}")
     return reasons
 
@@ -164,8 +171,11 @@ def covered(source: bytes, output: bytes, word: str) -> list[str]:
     return [f"no filled box in the output covers {word!r} at {tuple(round(v, 1) for v in box)}"]
 
 
-def positions(source: bytes, output: bytes, words: list[str]) -> list[str]:
+def positions(source: bytes, output: bytes, words: list[str], exceptions: list[dict] | None = None) -> list[str]:
+    """Every glyph of the input is in the output at the same place, except those of `words` and
+    those centred in an exception."""
     removed = [find_word(source, word) for word in words]
+    left_out = region_boxes(exceptions or [])
     reasons = []
     for index, (before, after) in enumerate(zip(pages(source), pages(output), strict=True)):
         kept = [(g.get_text(), g.bbox) for g in chars(after)]
@@ -174,10 +184,113 @@ def positions(source: bytes, output: bytes, words: list[str]) -> list[str]:
                 continue
             if any(page == index and overlaps(glyph.bbox, box) for page, box in removed):
                 continue
+            if any(page == index and centre_in(glyph.bbox, box) for page, box in left_out):
+                continue
             if not any(text == glyph.get_text() and all(abs(a - b) <= TOLERANCE for a, b in zip(bbox, glyph.bbox))
                        for text, bbox in kept):
                 reasons.append(f"{glyph.get_text()!r} on page {index + 1} moved or went missing")
     return reasons
+
+
+def flat(text: str) -> str:
+    return squash(unicodedata.normalize("NFKC", text))
+
+
+def pdfminer_ctm(page: pypdfium2.PdfPage) -> Matrix:
+    """The matrix pdfminer lays a page out with (PDFPageInterpreter.process_page), so that PDFium's
+    boxes are read in the same space as pdfminer's."""
+    x0, y0, x1, y1 = page.get_mediabox()
+    return {90: (0, -1, 1, 0, -y0, x1), 180: (-1, 0, 0, -1, x1, y1),
+            270: (0, 1, -1, 0, y1, -x0)}.get(page.get_rotation(), (1, 0, 0, 1, -x0, -y0))
+
+
+def transformed(matrix: Matrix, box: Box) -> Box:
+    a, b, c, d, e, f = matrix
+    xs = [a * x + c * y + e for x in (box[0], box[2]) for y in (box[1], box[3])]
+    ys = [b * x + d * y + f for x in (box[0], box[2]) for y in (box[1], box[3])]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def pdfminer_in(pdf: bytes, index: int, box: Box) -> str:
+    """The characters pdfminer reads centred in the box, in the order of the content stream."""
+    page = next(extract_pages(io.BytesIO(pdf), page_numbers=[index], laparams=None))
+    return "".join(glyph.get_text() for glyph in walk(page) if isinstance(glyph, LTChar) and centre_in(glyph.bbox, box))
+
+
+def pdfium_in(pdf: bytes, index: int, box: Box) -> str:
+    """The characters PDFium reads centred in the box, in its own order."""
+    page = pypdfium2.PdfDocument(pdf)[index]
+    ctm, text = pdfminer_ctm(page), page.get_textpage()
+    found = [text.get_text_range(at, 1) for at in range(text.count_chars())]
+    return "".join(c for at, c in enumerate(found) if c.strip() and centre_in(transformed(ctm, text.get_charbox(at)), box))
+
+
+def read_in(pdf: bytes, region: dict, expected: str, compare: Callable[[str], str]) -> list[str]:
+    """pdfminer and PDFium each read exactly `expected` from the characters centred in the region,
+    white space aside, both sides put through `compare`."""
+    (index, box), = region_boxes([region])
+    reasons = []
+    for reader, read in (("pdfminer", pdfminer_in), ("PDFium", pdfium_in)):
+        found = read(pdf, index, box)
+        if compare(found) != compare(expected):
+            reasons.append(f"{reader} reads {squash(found)!r}, not {expected!r}, in {list(box)} on page {index + 1}")
+    return reasons
+
+
+def stand_in(output: bytes, region: dict, stand_in: str) -> list[str]:
+    """The stand-in, and nothing else, is centred in the region where it is drawn."""
+    return read_in(output, region, stand_in, squash)
+
+
+def reads_as(output: bytes, region: dict, text: str) -> list[str]:
+    """The region reads as the text, compared without white space and after NFKC."""
+    return read_in(output, region, text, flat)
+
+
+def pdfium_text(pdf: bytes, index: int) -> str:
+    return pypdfium2.PdfDocument(pdf)[index].get_textpage().get_text_range()
+
+
+def pypdf_text(pdf: bytes, index: int) -> str:
+    return PdfReader(io.BytesIO(pdf)).pages[index].extract_text()
+
+
+# Two readers that follow the content stream (docs/designs/pseudonyms-and-restore.md, goal G12).
+STREAM_READERS: dict[str, Callable[[bytes, int], str]] = {"PDFium": pdfium_text, "pypdf": pypdf_text}
+
+
+def snippet(text: str, at: int, end: int) -> str:
+    return " ".join(f"{text[max(0, at - 30):at]}[{text[at:end]}]{text[end:end + 30]}".split())
+
+
+def misplaced(text: str, stand_in: str, places: list[dict]) -> list[str]:
+    """What is wrong with where one reader's text of a page puts each place of the stand-in."""
+    # A stand-in is read where its letters follow each other unbroken. A code may end another code
+    # (ACCOUNT in USACCOUNT) and a number may start another (1 in 10), so neither counts.
+    found = list(re.finditer(rf"(?<![A-Z_]){re.escape(stand_in)}(?![0-9])", text))
+    if len(found) != len(places):
+        where = "; ".join(snippet(text, match.start(), match.end()) for match in found) or "nowhere"
+        return [f"reads {stand_in!r} {len(found)} times, not {len(places)}: {where}"]
+    problems = []
+    for match, place in zip(found, places):
+        head, tail = text[: match.start()], text[match.end():]
+        before, after = place["before"], place["after"]
+        where = snippet(text, match.start(), match.end())
+        # Text with nothing but white space stands for the page's start or end.
+        if not (flat(head).endswith(flat(before)) and (flat(before) or not flat(head))):
+            problems.append(f"reads {stand_in!r} after other text than {before!r}: {where}")
+        if not (flat(tail).startswith(flat(after)) and (flat(after) or not flat(tail))):
+            problems.append(f"reads {stand_in!r} before other text than {after!r}: {where}")
+        if (before[-1:].isspace() and head[-1:].isalnum()) or (after[:1].isspace() and tail[:1].isalnum()):
+            problems.append(f"reads {stand_in!r} joined to a word the page sets apart from it: {where}")
+    return problems
+
+
+def order(output: bytes, page: int, stand_in: str, places: list[dict]) -> list[str]:
+    """PDFium and pypdf each read every place of the stand-in on the page between the text given as
+    before it and the text given as after it, white space aside, and read it nowhere else."""
+    return [f"{reader} on page {page} {problem}"
+            for reader, read in STREAM_READERS.items() for problem in misplaced(read(output, page - 1), stand_in, places)]
 
 
 MODES = {1: "L", 3: "RGB", 4: "CMYK"}
@@ -218,9 +331,6 @@ def colour_image(space: object, bits: int, size: tuple[int, int], data: bytes) -
         values = bytes(round(255 * (a + (t / 255) ** n * (b - a))) for t in data for a, b in zip(c0, c1))
         return Image.frombytes(MODES[components(alternate)], size, values)
     return Image.frombytes(MODES[components(space)], size, data)
-
-
-Matrix = tuple[float, float, float, float, float, float]
 
 
 def placed_images(pdf: bytes) -> list[tuple[Matrix, LTImage]]:

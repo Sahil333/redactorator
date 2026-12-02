@@ -8,17 +8,17 @@ Run: uv run --project tests/oracle python tests/oracle/make_fixtures.py
 """
 
 import base64
+import json
+import re
 import zlib
 from pathlib import Path
 
+from pdfminer.fontmetrics import FONT_METRICS
+
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
-# Helvetica advance widths (AFM, 1/1000 em) for the characters the fixtures mark.
-HELVETICA = {" ": 278, ",": 278, "a": 556, "e": 556, "n": 556, "o": 556, "k": 500, "w": 722,
-             "r": 333, "D": 722, "J": 500, "R": 722, "O": 778, "A": 667, "c": 500, "u": 556,
-             "t": 278, "h": 556, "l": 222, "d": 556, ":": 278, "m": 833,
-             "T": 611, "g": 556, "H": 722, "P": 667, "i": 222, "C": 722, "p": 556, "L": 556, "y": 500,
-             "F": 611, "S": 667, "b": 556, **{digit: 556 for digit in "0123456789"}}
+# Helvetica advance widths (AFM, 1/1000 em), by character.
+HELVETICA: dict[str, int] = FONT_METRICS["Helvetica"][1]
 
 
 def width(text: str, size: float) -> float:
@@ -1677,6 +1677,272 @@ def auto_moves() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_MOVES_LINES))])
 
 
+# The pseudonym-*.pdf files: inputs for Phase 5's writer (docs/designs/pseudonyms-and-restore.md,
+# slice S1). Each holds values to be marked, never a stand-in; tests/oracle/README.md lists them and
+# what each is for. Lines are Helvetica at x 72 unless a builder says otherwise.
+def one_page(content: str, resources: str = "/Font << /F1 4 0 R >>", extra: list[bytes] | None = None) -> bytes:
+    """A letter-size page: `page_objects`' five objects, then `extra` from object 6."""
+    return write_pdf(page_objects("/MediaBox [0 0 612 792]", stream("", content.encode()), resources) + (extra or []), "/Root 1 0 R")
+
+
+def text_lines(texts: list[str], size: float = 12, gap: float = 20) -> str:
+    return "".join(line(72, 700 - gap * at, size, text) for at, text in enumerate(texts))
+
+
+def literal(text: str) -> str:
+    return "(" + re.sub(r"([\\()])", r"\\\1", text) + ")"
+
+
+def grey_image(size: tuple[int, int], bars: list[tuple[float, float, float, float]], rect: tuple[float, float, float, float],
+               blank: tuple[float, float, float, float] | None = None) -> bytes:
+    """A grey image drawn over `rect`, light with a soft gradient, and dark where each bar (user space) lies.
+    With `blank`, every pixel that box touches is white, as a correct writer leaves the pixels under a value."""
+    w, h = size
+    x0, y0, x1, y1 = rect
+    sx, sy = (x1 - x0) / w, (y1 - y0) / h
+
+    def level(px: int, py: int) -> int:
+        left, top = x0 + px * sx, y1 - py * sy
+        if blank is not None and left < blank[2] and blank[0] < left + sx and top - sy < blank[3] and blank[1] < top:
+            return 255
+        x, y = left + sx / 2, top - sy / 2
+        return 40 if any(b0 <= x <= b2 and b1 <= y <= b3 for b0, b1, b2, b3 in bars) else 200 + (px + py) % 40
+
+    pixels = bytes(level(px, py) for py in range(h) for px in range(w))
+    return stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /BitsPerComponent 8 /ColorSpace /DeviceGray", pixels, compress=True)
+
+
+def word_bars(x: float, y: float, size: float, text: str) -> list[tuple[float, float, float, float]]:
+    """A bar over each word of a line, from its baseline to 0.7 of the font size, as a scan shows ink."""
+    bars, at = [], x
+    for word in text.split(" "):
+        bars.append((at, y, at + width(word, size), y + 0.7 * size))
+        at += width(word + " ", size)
+    return bars
+
+
+def image_page(content: str, bars: list[tuple[float, float, float, float]] | None = None, resources: str = "",
+               blank: tuple[float, float, float, float] | None = None) -> bytes:
+    """`content` drawn over a grey picture of the whole page, dark under each of `bars`; `blank` as `grey_image`'s."""
+    image = grey_image((153, 198), bars or [], (0, 0, 612, 792), blank)
+    return one_page("q 612 0 0 792 0 0 cm /Im1 Do Q\n" + content, "/Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >>" + resources, [image])
+
+
+SCANNED = ["Scanned for Gwendolyn Ashworth-Pike on 3 May.", "Filed by the clerk."]
+
+
+def invisible_over_image(fill: str, resources: str = "") -> bytes:
+    """A scan whose words are dark bars, with its text as invisible text over them; `fill` comes before the
+    text, and a box filled with the same fill after it."""
+    content = f"{fill}BT 3 Tr /F1 12 Tf 72 700 Td {literal(SCANNED[0])} Tj 0 -20 Td {literal(SCANNED[1])} Tj ET 72 600 60 12 re f\n"
+    return image_page(content, [bar for at, text in enumerate(SCANNED) for bar in word_bars(72, 700 - 20 * at, 12, text)], resources)
+
+
+def words_by_matrix(words: list[str]) -> str:
+    """One line at y 700 with no space characters, each word placed by a text matrix of its own."""
+    at, ops = 72.0, []
+    for word in words:
+        ops.append(f"1 0 0 1 {at:.3f} 700 Tm {literal(word)} Tj")
+        at += width(word + " ", 12)
+    return "BT /F1 12 Tf " + " ".join(ops) + " ET\n"
+
+
+def words_by_moves(words: list[str]) -> str:
+    """One line at y 700 with no space characters, one show for each word, each placed by a move from the last."""
+    moves = ["72 700"] + [f"{width(word + ' ', 12):.3f} 0" for word in words[:-1]]
+    return "BT /F1 12 Tf " + " ".join(f"{move} Td {literal(word)} Tj" for move, word in zip(moves, words)) + " ET\n"
+
+
+def form_drawn(times: int) -> bytes:
+    """A form XObject holding one line, drawn `times` times down the page."""
+    form = stream("/Type /XObject /Subtype /Form /BBox [0 -5 400 15] /Resources << /Font << /F1 4 0 R >> >>",
+                  b"BT /F1 12 Tf 0 0 Td (The tenant Rosalind Achebe signed the lease.) Tj ET")
+    draws = "".join(f"q 1 0 0 1 72 {660 - 40 * at} cm /Fm1 Do Q\n" for at in range(times))
+    return one_page(line(72, 700, 12, "A form follows, then the same form again.") + draws,
+                    "/Font << /F1 4 0 R >> /XObject << /Fm1 6 0 R >>", [form])
+
+
+def two_byte_font(vertical: bool = False) -> list[bytes]:
+    """A Type0 font, object 6, with two-byte codes that are the characters' Unicode values, and its parts."""
+    widths = " ".join(f"{ord(c)} [{w}]" for c, w in HELVETICA.items() if " " <= c <= "~")
+    unicode = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /TwoByte def 1 begincodespacerange <0000> <FFFF> "
+               b"endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end")
+    return [f"<< /Type /Font /Subtype /Type0 /BaseFont /Helvetica /Encoding /Identity-{'V' if vertical else 'H'} /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>".encode(),
+            f"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Helvetica /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            f"/FontDescriptor 9 0 R /CIDToGIDMap /Identity /DW 556 /W [{widths}] >>".encode(),
+            stream("", unicode),
+            b"<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [-166 -225 1000 931] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 /StemV 88 >>"]
+
+
+def two_byte(text: str) -> str:
+    return "<" + "".join(f"{ord(c):04X}" for c in text) + ">"
+
+
+def type3_font() -> list[bytes]:
+    """A Type3 font, object 6, whose every letter is a filled box, and its glyphs from object 7."""
+    letters = sorted(set("Type three: Ezra Quill"))
+    # Standard glyph names, by which readers map a Type3 font's codes to text.
+    names = {c: {" ": "space", ":": "colon"}.get(c, c) for c in letters}
+    procs = " ".join(f"/{names[c]} {7 + at} 0 R" for at, c in enumerate(letters))
+    differences = " ".join(f"{ord(c)} /{names[c]}" for c in letters)
+    widths = " ".join(str(HELVETICA[chr(code)]) if chr(code) in names else "0" for code in range(32, 123))
+    font = (f"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << {procs} >> "
+            f"/Encoding << /Type /Encoding /Differences [{differences}] >> /FirstChar 32 /LastChar 122 /Widths [{widths}] /Resources << >> >>")
+    return [font.encode(), *[stream("", f"{HELVETICA[c]} 0 d0 {'' if c == ' ' else f'40 0 {HELVETICA[c] - 80} 700 re f'}".encode()) for c in letters]]
+
+
+# reading-page.json: the reading page of Phase 5's reading test (slice S0a): two paragraphs, a block in
+# two columns and a table row, one text object per line. Each value is written [value|STAND_IN], with
+# the stand-in a pseudonymised file writes for it when the values are marked in page order.
+READING_PAGE = json.loads((FIXTURES / "reading-page.json").read_text())
+READING_VALUE = re.compile(r"\[([^|\]]+)\|([^\]]+)\]")
+
+
+def reading_page() -> bytes:
+    size = READING_PAGE["size"]
+    text = "".join(line(at["x"], at["y"], size, READING_VALUE.sub(r"\1", at["text"])) for at in READING_PAGE["lines"])
+    cells = "".join(f"{x0} {y0} {x1 - x0} {y1 - y0} re " for x0, y0, x1, y1 in READING_PAGE["cells"])
+    return pages_pdf([f"{text}0.5 w {cells}S\n"])
+
+
+DRAWN_NAME = ("q 0.1 g 1 w 150 696 m 160 716 170 690 180 708 c 190 724 200 692 212 704 c 224 716 232 694 240 706 c"
+              " 250 718 262 690 272 704 c 280 714 288 698 296 700 c S Q\n")
+IMAGE_VISIBLE = ("Patient: ", "Hamish Calloway-Reid")
+GRID = "".join(f"72 {y} m 540 {y} l " for y in (690, 662, 634)) + "".join(f"{x} 634 m {x} 690 l " for x in (72, 220, 540))
+
+PSEUDONYM = {
+    "short-value": lambda: one_page(text_lines(["Signed by Al on 3 May at the office."])),
+    "line-end": lambda: one_page(text_lines([
+        "Letter of engagement", "Priya Raman-Ellis confirms that this firm will act for Theodore Blackwood",
+        "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.",
+        "Theodore Blackwood signs below to agree."])),
+    "two-values": lambda: one_page(text_lines(["Please call Jane Roe 0161 496 0123 before noon today."])),
+    "tinted-band": lambda: one_page("0.85 g 64 694 300 22 re f 0 g\n" + line(72, 700, 12, "Beneficiary: Odette Marchetti, by deed.")
+                                    + "0.5 w 72 697 m 240 697 l S\n"),
+    "form-table": lambda: one_page("0.5 w " + GRID + "S\n" + line(80, 670, 12, "Client name") + line(228, 670, 12, "Ines Varga")
+                                   + "0.5 w 226 667 m 400 667 l S\n" + line(80, 642, 12, "Matter") + line(228, 642, 12, "Sale of land")),
+    "drawn-name": lambda: one_page(line(72, 700, 12, "Signed:") + DRAWN_NAME + "BT 3 Tr /F1 12 Tf 150 700 Td (Konstantin Avery) Tj ET\n"),
+    "tight-lines-image": lambda: image_page(text_lines(["Lines set close over a picture:", "Lorcan Whitfield wrote first,",
+                                                        "Mireille Dufresne wrote next,", "and both signed the page."], size=11, gap=10)),
+    "punctuation": lambda: one_page(text_lines(["The lease was signed by Jane Roe, on 3 May.", "Call \\(555\\) 123-4567 after noon."])),
+    "image-visible": lambda: image_page(line(72, 700, 12, "".join(IMAGE_VISIBLE))),
+    "image-invisible": lambda: invisible_over_image(""),
+    "rotated": lambda: one_page("BT /F1 12 Tf 0 1 -1 0 560 100 Tm (Reviewer: Marisol Etxeberria) Tj ET\n"
+                                "BT /F1 12 Tf -1 0 0 -1 400 400 Tm (Copied to Dorothea Vanstone) Tj ET\n"
+                                "BT /F1 12 Tf 0 -1 1 0 52 700 Tm (Filed by Leopold Kowalczyk) Tj ET\n"),
+    "justified": lambda: one_page("BT /F1 12 Tf 9 Tw 72 700 Td (The estate of Cosima Albrecht passes to her heirs.) Tj ET\n"),
+    "overlap-a": lambda: one_page(text_lines(["Sent to Anneliese Brandt-Okoye at noon."])),
+    "overlap-b": lambda: one_page(text_lines(["The account name Juniper Holdings is still open."])),
+    "overlap-c": lambda: one_page(text_lines(["Witness Rosalind Achebe-Nwosu signed the deed."])),
+    "overlap-d": lambda: one_page(text_lines(["Deliver to Morwenna Pike, 7 Gull Lane, Truro today."])),
+    "overlap-e": lambda: one_page(text_lines(["Copy to Delphine Moreau Laurent Vasseur please."])),
+    "overlap-f": lambda: one_page(text_lines(["Notified Evangeline Thistlewood by post."])),
+    "overlap-g": lambda: pages_pdf([text_lines(["The deed was witnessed by Wilhelmina", "Castellanos at the office, and is held by Augustin"]),
+                                     text_lines(["Beaumont-Ray in trust."])]),
+    "overlap-h-1": lambda: one_page(text_lines(["The trustee Ottilie Fairbanks-Rhodes agreed."])),
+    "overlap-h-2": lambda: one_page(text_lines(["Ottilie Fairbanks-Rhodes wrote again in May."])),
+    "overlap-i": lambda: one_page(text_lines(["Write to jane.roe@example.com for help."])),
+    "under-box": lambda: one_page(text_lines(["Paid to Cornelius Abernathy in full."])),
+    "box-clips": lambda: one_page(text_lines(["The notary Seraphina Holloway-Grant sealed it."])),
+    "reading-page": reading_page,
+    "relative-moves": lambda: one_page(f"BT /F1 12 Tf 72 700 Td {literal('Send the signed letter to Cornelius Abernathy before Friday.')} Tj "
+                                       f"0 -20 Td {literal('His phone is 0161 496 0123 and he answers after noon.')} Tj ET\n"),
+    "matrix-per-word": lambda: one_page(words_by_matrix(["The", "account", "holder", "Philippa", "Oyelaran-Smith", "signed", "it."])),
+    "kerned-array": lambda: one_page("BT /F1 12 Tf 72 700 Td [(Paid t) 20 (o Ja) -15 (cqueline B) 30 (eaumont-Ra) 12 (y on Mon) 25 (day.)] TJ "
+                                     "0 -20 Td [(Card ) 10 (4929 ) -20 (1234 5) 15 (678 9012) 30 ( was used.)] TJ ET\n"),
+    "show-per-word": lambda: one_page(words_by_moves(["The", "witness", "was", "Ottoline", "Fairweather", "of", "Leeds."])),
+    "split-two-shows": lambda: one_page("BT /F1 12 Tf 72 700 Td (Please pay Maximilian Ha) Tj (rtwell-Jones today.) Tj ET\n"),
+    "split-two-objects": lambda: one_page(f"BT /F1 12 Tf 72 700 Td (Please pay Maximilian Ha) Tj ET\n"
+                                          f"BT /F1 12 Tf {72 + width('Please pay Maximilian Ha', 12):.3f} 700 Td (rtwell-Jones today.) Tj ET\n"),
+    "two-byte-font": lambda: one_page(f"BT /F1 12 Tf 72 720 Td (Paid in a two-byte font:) Tj ET\nBT /F2 12 Tf 72 700 Td "
+                                      f"{two_byte('The payee Ingrid Solberg-Haas will be paid by')} Tj 0 -20 Td {two_byte('transfer to 77-01-42 55519023 on Monday.')} Tj ET\n",
+                                      "/Font << /F1 4 0 R /F2 6 0 R >>", two_byte_font()),
+    "spacing-scaling": lambda: one_page("BT /F1 12 Tf 1.2 Tc 4 Tw 80 Tz 72 700 Td (The adviser Evangeline Thistlewood will call.) Tj "
+                                        "0 -20 Td (Her line is 020 7946 0321 on weekdays.) Tj ET\n"),
+    "rise": lambda: one_page("BT /F1 12 Tf 72 700 Td (Signed by ) Tj 3 Ts (Augustina Pemberton) Tj 0 Ts ( in the presence of a witness.) Tj ET\n"),
+    "scaling-matrix": lambda: one_page("BT /F1 1 Tf 12 0 0 12 72 700 Tm (Refer the file to Leopold Kowalczyk today.) Tj ET\n"),
+    "invisible-grey": lambda: invisible_over_image("0.3 g "),
+    "invisible-named-space": lambda: invisible_over_image("1 0 0 rg 72 760 10 10 re f /CS0 cs ",
+                                                          " /ColorSpace << /CS0 [/CalRGB << /WhitePoint [0.9505 1 1.089] >>] >>"),
+    "invisible-bare-sc": lambda: invisible_over_image("0.5 sc "),
+    "form-once": lambda: form_drawn(1),
+    "form-twice": lambda: form_drawn(2),
+    "form-inherits-colour": lambda: one_page(
+        "q 0 0 1 rg /Fm1 Do Q\n", "/Font << /F1 4 0 R >> /XObject << /Fm1 6 0 R >>",
+        [stream("/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >>",
+                b"BT 3 Tr /F1 12 Tf 72 700 Td (Scanned for Leocadia Brightwater today.) Tj 0 Tr 0 -20 Td (Seen by the clerk.) Tj ET 72 600 50 10 re f")]),
+    "own-font": lambda: one_page("BT /F1 12 Tf 72 700 Td (Witness: ) Tj /F2 12 Tf (Bartholomew Okonkwo-Reyes) Tj /F1 12 Tf ( signed.) Tj ET\n",
+                                 "/Font << /F1 4 0 R /F2 6 0 R >>", [b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>"]),
+    "fonts-a-b-a": lambda: one_page("BT /F1 12 Tf 72 700 Td (Ask Primrose Vantongeren first.) Tj ET\n"
+                                    "q BT 7 Tr /F1 12 Tf 72 680 Td (Ignatius Featherstonehaugh) Tj ET Q\n"
+                                    "BT /F1 12 Tf 72 660 Td (Then Wolfgang Abernethy-Price.) Tj ET\n"),
+    "missing-font": lambda: one_page("BT /F9 12 Tf 72 720 Td (Early line.) Tj ET\nBT /F1 12 Tf 72 700 Td (Pay Octavia Wainwright-Hale now.) Tj ET\n"),
+    "clipped-copy": lambda: one_page("q 0 0 50 50 re W n BT /F1 12 Tf 72 700 Td (Paid to Evander Quillfeather today.) Tj ET Q\n"
+                                     "BT /F1 12 Tf 72 700 Td (Paid to Evander Quillfeather today.) Tj ET\n"),
+    "refused-clip-modes": lambda: one_page("".join(f"q BT {mode} Tr /F1 12 Tf 72 {700 - 20 * at} Td {literal(f'Mode {mode}: {name}')} Tj ET Q\n"
+                                                   for at, (mode, name) in enumerate([(4, "Cassius Ambrose"), (5, "Linnea Halvorsen"),
+                                                                                      (6, "Benedikt Orland"), (7, "Seren Aldwych")]))),
+    "refused-vertical": lambda: one_page(f"BT /F1 12 Tf 72 720 Td (Written down the page:) Tj ET\nBT /F2 12 Tf 300 700 Td {two_byte('Ysolde Marchbank')} Tj ET\n",
+                                         "/Font << /F1 4 0 R /F2 6 0 R >>", two_byte_font(vertical=True)),
+    "refused-type3": lambda: one_page("BT /F2 12 Tf 72 700 Td (Type three: Ezra Quill) Tj ET\n", "/Font << /F1 4 0 R /F2 6 0 R >>", type3_font()),
+    "refused-scaling": lambda: one_page("BT /F1 12 Tf 0 Tz 72 700 Td (Squeezed away: Perpetua Lindgren) Tj ET\n"
+                                        "BT /F1 12 Tf -100 Tz 540 680 Td (Mirrored: Caspian Thorne) Tj ET\n"),
+    "refused-clipped-away": lambda: one_page("q 72 690 160 30 re W n BT /F1 12 Tf 72 700 Td (Clipped: Aurelio Fontanesi-Vale) Tj ET Q\n"),
+    "refused-pattern": lambda: one_page("/Pattern cs /P1 scn 72 600 300 100 re f\n", "/Font << /F1 4 0 R >> /Pattern << /P1 6 0 R >>",
+                                        [stream("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 300 100] /XStep 300 /YStep 100 "
+                                                "/Resources << /Font << /F1 4 0 R >> >>", b"BT /F1 12 Tf 10 40 Td (Pattern: Isadora Penhallow) Tj ET")]),
+    "refused-soft-mask": lambda: one_page("q /GS1 gs 0 0 1 rg 72 600 300 100 re f Q\n",
+                                          "/Font << /F1 4 0 R >> /ExtGState << /GS1 << /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 6 0 R >> >> >>",
+                                          [stream("/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency /CS /DeviceGray >> "
+                                                  "/Resources << /Font << /F1 4 0 R >> >>", b"1 g BT /F1 12 Tf 82 640 Td (Mask: Florian Esterhazy) Tj ET")]),
+    "refused-turned-30": lambda: one_page("BT /F1 12 Tf 0.866 0.5 -0.5 0.866 72 600 Tm (Copy to Dorothea Vanstone please.) Tj ET\n"),
+    "refused-picture-over": lambda: one_page(line(72, 700, 12, "Received from Benedict Ashcombe today.")
+                                             + "q 100 0 0 24 140 694 cm /Im1 Do Q\n", "/Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >>",
+                                             [grey_image((25, 6), [], (140, 694, 240, 718))]),
+}
+
+
+# The ai-*.pdf files: PDFs as an AI tool writes them, holding stand-ins, for restore into a PDF (slice
+# S6). They use the stand-ins pseudonym-line-end.pdf's five values get when marked in page order:
+# PERSON_1 (Priya Raman-Ellis), PERSON_2 (Theodore Blackwood), ADDRESS_1, EMAIL_1 and PHONE_1.
+def runs_by_matrix(runs: list[str]) -> str:
+    """One 11 pt line whose runs each have a text matrix of their own."""
+    at, ops = 72.0, []
+    for run in runs:
+        ops.append(f"1 0 0 1 {at:.3f} 720 Tm {literal(run)} Tj")
+        at += width(run, 11)
+    return "BT /F1 11 Tf " + " ".join(ops) + " ET\n"
+
+
+def form_and_link() -> bytes:
+    """A line with a link over its stand-in, and a filled text field whose value is a stand-in."""
+    field = appearance((200, 20), "/Tx BMC BT /F1 12 Tf 2 5 Td (PERSON_1) Tj ET EMC")
+    objects = page_objects("/MediaBox [0 0 612 792] /Annots [6 0 R 7 0 R]",
+                           stream("", (line(72, 700, 12, "Write to EMAIL_1 about the sale.") + line(72, 660, 12, "Buyer:")).encode()))
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 4 0 R >> >> >> >>"
+    objects += [f"<< /Type /Annot /Subtype /Link /Rect [{72 + width('Write to ', 12):.1f} 696 {72 + width('Write to EMAIL_1', 12):.1f} 712] "
+                "/Border [0 0 0] /A << /S /URI /URI (mailto:EMAIL_1) >> >>".encode(),
+                b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (buyer) /V (PERSON_1) /DA (/F1 12 Tf 0 g) /Rect [120 655 320 675] /F 4 /AP << /N 8 0 R >> >>",
+                field]
+    return write_pdf(objects, "/Root 1 0 R")
+
+
+AI = {
+    "relative-moves": lambda: one_page("BT /F1 11 Tf 72 720 Td (Summary of the sale for PERSON_2.) Tj 0 -16 Td "
+                                       "(PERSON_1 will send the deed to ADDRESS_1 in June.) Tj 0 -16 Td (Ask EMAIL_1 or call PHONE_1.) Tj ET\n"),
+    "matrix-per-run": lambda: one_page(runs_by_matrix(["The buyer is ", "PERSON_2", ", who lives at ", "ADDRESS_1", "."])),
+    "kerned-arrays": lambda: one_page("BT /F1 11 Tf 72 720 Td [(The buy) 15 (er PER) -10 (SON_2 wro) 20 (te to EMA) 5 (IL_1 on Monday.)] TJ ET\n"),
+    "word-per-operator": lambda: one_page(words_by_moves(["PERSON_1", "signed", "for", "PERSON_2", "on", "Friday."])),
+    "table-cell": lambda: one_page("0.5 w " + GRID + "S\n" + line(80, 670, 12, "Seller") + line(228, 670, 12, "PERSON_1")
+                                   + line(80, 642, 12, "Phone") + line(228, 642, 12, "PHONE_1")),
+    "split-lines": lambda: one_page(text_lines(["The deed was sent by PERSON_", "2 on Monday, and PERSON_1 replied."])),
+    "line-end-digit": lambda: one_page(text_lines(["For questions, write to EMAIL_1 or call PHONE_1",
+                                                   "2 copies of the deed are enclosed."])),
+    "invented": lambda: one_page(text_lines(["PERSON_1 met PERSON_9 at the office."])),
+    "form-link": form_and_link,
+}
+
+
 if __name__ == "__main__":
     for name, build in [("one-word", one_word), ("image", image), ("rotated-cropped", rotated_cropped),
                         ("encrypted", encrypted), ("cross-page", cross_page), ("masked-image", masked_image),
@@ -1702,6 +1968,8 @@ if __name__ == "__main__":
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
                         ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves),
-                        *[(f"refused-{name}", build) for name, build in REFUSED.items()]]:
+                        *[(f"refused-{name}", build) for name, build in REFUSED.items()],
+                        *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
+                        *[(f"ai-{name}", build) for name, build in AI.items()]]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")
