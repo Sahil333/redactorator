@@ -10,26 +10,10 @@ import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
-import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { applyAndDownload, drawBox, eyeButton, firstProject, fixturePath, markText, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
+import { applyAndDownload, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
+import { makeMark, vectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
-
-function pointBox(values: readonly number[]): PointBox {
-  const [x0, y0, x1, y1, ...rest] = values;
-  if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined || rest.length > 0) {
-    throw new Error(`a mark's box needs four numbers, not [${values.join(", ")}]`);
-  }
-  return [x0, y0, x1, y1];
-}
-
-type Vector = (typeof vectors)[number];
-
-async function makeMark(page: Page, { mark, markType }: Vector): Promise<void> {
-  if (mark === null || markType === null) throw new Error("the entry makes no mark");
-  if ("select" in mark) await markText(page, mark.page, pointBox(mark.select), markType);
-  else await drawBox(page, mark.page, pointBox(mark.box), markType);
-}
 
 // The reader's own sentences, which it sends with these refusals (engine/pdf/read.ts); `open-failed`
 // here is its no-pages sentence, the one refused-no-pages reaches.

@@ -79,7 +79,12 @@
       { "check": "absent", "values": ["4400 1111"] },
       { "check": "covered", "word": "4400 1111" },
       { "check": "positions", "words": ["4400 1111"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 1111"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Tagged ", "after": " here Header 4400" }] },
+      { "check": "positions", "words": ["4400 1111"] }
+    ] }
   },
   {
     "id": "text-in-marked-content-without-properties",
@@ -96,7 +101,12 @@
       { "check": "absent", "values": ["4400 2222"] },
       { "check": "covered", "word": "4400 2222" },
       { "check": "positions", "words": ["4400 2222"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 2222"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "1111 here Header ", "after": " here Point 4400" }] },
+      { "check": "positions", "words": ["4400 2222"] }
+    ] }
   },
   {
     "id": "text-after-marked-content-points",
@@ -113,7 +123,12 @@
       { "check": "absent", "values": ["4400 3333"] },
       { "check": "covered", "word": "4400 3333" },
       { "check": "positions", "words": ["4400 3333"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 3333"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "2222 here Point ", "after": " here Clipped 4400" }] },
+      { "check": "positions", "words": ["4400 3333"] }
+    ] }
   },
   {
     "id": "text-inside-a-clip",
@@ -130,7 +145,12 @@
       { "check": "absent", "values": ["4400 4444"] },
       { "check": "covered", "word": "4400 4444" },
       { "check": "positions", "words": ["4400 4444"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 4444"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "3333 here Clipped ", "after": " here Layer 4400" }] },
+      { "check": "positions", "words": ["4400 4444"] }
+    ] }
   },
   {
     "id": "text-on-a-layer-that-is-on",
@@ -147,7 +167,12 @@
       { "check": "absent", "values": ["4400 5555"] },
       { "check": "covered", "word": "4400 5555" },
       { "check": "positions", "words": ["4400 5555"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 5555"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "4444 here Layer ", "after": " here Form 4400" }] },
+      { "check": "positions", "words": ["4400 5555"] }
+    ] }
   },
   {
     "id": "text-in-a-form-xobject",
@@ -164,7 +189,12 @@
       { "check": "absent", "values": ["4400 6666"] },
       { "check": "covered", "word": "4400 6666" },
       { "check": "positions", "words": ["4400 6666"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 6666"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "5555 here Form ", "after": " here" }] },
+      { "check": "positions", "words": ["4400 6666"] }
+    ] }
   },
   {
     "id": "text-on-a-layer-rule-any-off",
@@ -181,7 +211,12 @@
       { "check": "absent", "values": ["4400 7777"] },
       { "check": "covered", "word": "4400 7777" },
       { "check": "positions", "words": ["4400 7777", "Hidden 4400 8888 here"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 7777"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Statement ", "after": " here" }] },
+      { "check": "positions", "words": ["4400 7777", "Hidden 4400 8888 here"] }
+    ] }
   },
   {
     "id": "content-stream-actual-text",
@@ -443,7 +478,12 @@
     "expect": "clean",
     "checks": [{ "check": "structure" }, 
       { "check": "absent", "values": ["4400 9101"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 9101"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Notes page Note ", "after": "" }] },
+      { "check": "positions", "words": [] }
+    ] }
   },
   {
     "id": "form-field-name-tooltip-and-default",
@@ -509,7 +549,12 @@
     "expect": "clean",
     "checks": [{ "check": "structure" }, 
       { "check": "absent", "values": ["Jane Roe"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Jane Roe"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Client name: ", "after": " Signed 4400 9207" }] },
+      { "check": "positions", "words": [] }
+    ] }
   },
   {
     "id": "bookmark",
@@ -1493,7 +1538,12 @@
       { "check": "absent", "values": ["Secret"] },
       { "check": "covered", "word": "Secret" },
       { "check": "positions", "words": ["Secret"] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Secret"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Spaced ", "after": " text" }] },
+      { "check": "positions", "words": ["Secret"] }
+    ] }
   },
   {
     "id": "mark-wrapping-onto-a-tight-line",
@@ -1510,7 +1560,12 @@
       { "check": "absent", "values": ["Jane", "Roe"] },
       { "check": "positions", "words": ["Jane", "Roe"] },
       { "check": "rendered", "exceptions": [{ "page": 1, "box": [94.6, 697.5, 108.2, 707] }, { "page": 1, "box": [72.4, 685.5, 94.9, 700.4] }] }
-    ]
+    ],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Jane", "Roe"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Done to ", "after": "" }] },
+      { "check": "positions", "words": ["Jane", "Roe"] }
+    ] }
   },
   {
     "id": "kept-soft-masked-image-when-written",
@@ -2472,7 +2527,8 @@
     "mark": { "page": 1, "select": [101.3, 106, 127.4, 110] },
     "markType": "Person",
     "expect": { "refusal": "extra-text-removed", "at": "preview" },
-    "checks": []
+    "checks": [],
+    "pseudonymise": { "expect": { "refusal": "extra-text-removed", "at": "preview" }, "checks": [] }
   },
   {
     "id": "refused-drawing-partly-covered",
@@ -2498,7 +2554,12 @@
     "mark": { "page": 1, "select": [117, 84, 154, 90] },
     "markType": "Person",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Jane"] }, { "check": "positions", "words": ["Jane"] }]
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Jane"] }, { "check": "positions", "words": ["Jane"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Jane"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Dear ", "after": " Roe here" }] },
+      { "check": "positions", "words": ["Jane"] }
+    ] }
   },
   {
     "id": "section-box-closed-by-a-line",
@@ -2511,7 +2572,12 @@
     "mark": { "page": 1, "select": [120, 269.1, 176.7, 285.6] },
     "markType": "Financial account",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8601"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [120, 506.4, 176.7, 522.9] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [116, 503, 181, 527] }] }]
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8601"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [120, 506.4, 176.7, 522.9] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [116, 503, 181, 527] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 8601"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Section boxes Section ", "after": " Section 4400 8602" }] },
+      { "check": "positions", "words": ["4400 8601"] }
+    ] }
   },
   {
     "id": "section-box-closed-by-a-line-and-a-close",
@@ -2524,7 +2590,12 @@
     "mark": { "page": 1, "select": [120, 369.1, 176.7, 385.6] },
     "markType": "Financial account",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8602"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [120, 406.4, 176.7, 422.9] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [116, 403, 181, 427] }] }]
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4400 8602"] }, { "check": "drawings", "boxes": [{ "page": 1, "box": [120, 406.4, 176.7, 422.9] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [116, 403, 181, 427] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4400 8602"] },
+      { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "4400 8601 Section ", "after": "" }] },
+      { "check": "positions", "words": ["4400 8602"] }
+    ] }
   },
   {
     "id": "refused-open-zigzag-partly-covered",

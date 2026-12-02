@@ -1,0 +1,107 @@
+// Goal G3 of docs/designs/pseudonyms-and-restore.md (its D19): the file Redact writes does not change.
+// For every leak entry that is not refused, the redacted file is made as the leak suite makes it: the
+// entry's mark written and downloaded, or for an entry with no mark the working copy, which is what a
+// document with no marks downloads as. The repo's MuPDF build then reads each page: a SHA-256 of the
+// decoded bytes of its content streams, its form XObjects' included, and one of the decoded pixels of
+// each image it draws, in drawing order, with its soft mask's. fixtures/golden/redact-content.json holds
+// them by entry id. REDACT_RECORD=1 records them; it was recorded from the writer as it was before Phase
+// 5's writer, and is not recorded again.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { expect } from "@playwright/test";
+import * as mupdf from "mupdf";
+import { applyAndDownload, firstProject, fixturePath, openApp, openPdf, saved, workingCopy } from "./app";
+import { test } from "./coverage";
+import { makeMark, vectors } from "./leakVectors";
+
+const recordPath = new URL("../../fixtures/golden/redact-content.json", import.meta.url).pathname;
+const recording = process.env.REDACT_RECORD === "1";
+
+type PageContent = { readonly contents: string; readonly images: readonly string[] };
+
+const sha256 = (bytes: Uint8Array | Uint8ClampedArray) => createHash("sha256").update(bytes).digest("hex");
+
+/** The decoded bytes of `contents` (a stream or an array of them) and of every form it can draw, depth first. */
+function contentBytes(contents: mupdf.PDFObject, resources: mupdf.PDFObject, seen: Set<number>): Uint8Array[] {
+  const streams: mupdf.PDFObject[] = [];
+  if (contents.isArray()) contents.forEach((each) => streams.push(each));
+  else if (contents.isStream()) streams.push(contents);
+  const bytes = streams.map((stream) => stream.readStream().asUint8Array());
+  resources.get("XObject").forEach((xobject) => {
+    const number = xobject.isIndirect() ? xobject.asIndirect() : 0;
+    if (xobject.get("Subtype").asName() !== "Form" || seen.has(number)) return;
+    seen.add(number);
+    bytes.push(...contentBytes(xobject, xobject.get("Resources"), seen));
+  });
+  return bytes;
+}
+
+function imagePixels(image: mupdf.Image): string {
+  const mask = image.getMask();
+  return sha256(image.toPixmap().getPixels()) + (mask === null ? "" : `+${sha256(mask.toPixmap().getPixels())}`);
+}
+
+function pageContent(path: string): PageContent[] {
+  const document = new mupdf.PDFDocument(readFileSync(path));
+  return Array.from({ length: document.countPages() }, (_, index) => {
+    const page = document.loadPage(index);
+    const contents = createHash("sha256");
+    for (const bytes of contentBytes(page.getObject().get("Contents"), page.getObject().get("Resources"), new Set())) contents.update(bytes);
+    const images: string[] = [];
+    page.runPageContents(new mupdf.Device({
+      fillImage: (image) => images.push(imagePixels(image)),
+      fillImageMask: (image) => images.push(imagePixels(image)),
+    }), mupdf.Matrix.identity);
+    return { contents: contents.digest("hex"), images };
+  });
+}
+
+function stored(): Record<string, unknown> {
+  if (!existsSync(recordPath)) return {};
+  const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
+  if (typeof record !== "object" || record === null || Array.isArray(record)) throw new Error(`${recordPath} is not a record by entry id`);
+  return Object.fromEntries(Object.entries(record));
+}
+
+/** Records the file's content under each id, or compares it with the record. */
+function judge(ids: readonly string[], path: string): void {
+  const content = pageContent(path);
+  const record = stored();
+  if (!recording) {
+    for (const id of ids) expect(content, id).toEqual(record[id]);
+    return;
+  }
+  for (const id of ids) record[id] = content;
+  const sorted = Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+  writeFileSync(recordPath, `${JSON.stringify(sorted, null, 1)}\n`);
+}
+
+const written = vectors.filter((vector) => typeof vector.expect === "string");
+
+// While it is recorded, the record is still being written.
+if (!recording) {
+  test("the record has every leak entry Redact writes, and no other", () => {
+    expect(Object.keys(stored()).sort()).toEqual(written.map(({ id }) => id).sort());
+  });
+}
+
+for (const vector of written.filter(({ mark }) => mark !== null)) {
+  test(`${vector.id}: Redact writes the same page content and pixels`, async ({ page }) => {
+    await openApp(page);
+    await openPdf(page, fixturePath(vector.fixture));
+    await makeMark(page, vector);
+    judge([vector.id], await applyAndDownload(page));
+  });
+}
+
+const unmarked = Map.groupBy(written.filter(({ mark }) => mark === null), ({ fixture }) => fixture);
+
+for (const [fixture, entries] of unmarked) {
+  test(`${fixture} with no mark is stored with the same page content and pixels`, async ({ page }) => {
+    await openApp(page);
+    await openPdf(page, fixturePath(fixture));
+    await saved(page);
+    judge(entries.map(({ id }) => id), await workingCopy(page, firstProject, basename(fixture)));
+  });
+}

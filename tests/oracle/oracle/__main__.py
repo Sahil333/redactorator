@@ -34,9 +34,15 @@ CHECKS: dict[str, Check] = {
     "image-metadata": Check(lambda source, output, check: checks.image_metadata(output), "leak"),
     "drawings": Check(lambda source, output, check: checks.drawings(output, check["boxes"]), "leak"),
     "glyphs-absent": Check(lambda source, output, check: checks.glyphs_absent(output, check["regions"]), "leak"),
+    # Each fails on the file before it is written: no stand-in is in a file before it is pseudonymised,
+    # and no value in one before it is restored.
+    "stand-in": Check(lambda source, output, check: checks.stand_in(output, check["region"], check["standIn"]), "leak"),
+    "order": Check(lambda source, output, check: checks.order(output, check["page"], check["standIn"], check["places"]), "leak"),
+    "reads-as": Check(lambda source, output, check: checks.reads_as(output, check["region"], check["text"]), "leak"),
     "present": Check(lambda source, output, check: checks.present(output, check["text"]), "keep"),
     "kept": Check(lambda source, output, check: checks.kept(output, check["values"]), "keep"),
-    "positions": Check(lambda source, output, check: checks.positions(source, output, check["words"]), "keep"),
+    "positions": Check(lambda source, output, check: checks.positions(
+        source, output, check["words"], check.get("exceptions", [])), "keep"),
     "unchanged": Check(lambda source, output, check: checks.unchanged(source, output, box(check["at"])), "keep"),
     "rendered": Check(lambda source, output, check: checks.rendered(source, output, check.get("exceptions", [])), "keep"),
 }

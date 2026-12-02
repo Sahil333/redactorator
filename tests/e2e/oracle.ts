@@ -10,6 +10,9 @@ type UserBox = readonly [number, number, number, number];
 /** A box on a 1-based page, in PDF user space. */
 type Region = { readonly page: number; readonly box: UserBox };
 
+/** The text a reader of the content stream reads just before and just after one place of a stand-in; white space alone is the page's start or end. */
+type Place = { readonly before: string; readonly after: string };
+
 type OracleCheck =
   | { readonly check: "absent"; readonly values: readonly string[] }
   | { readonly check: "kept"; readonly values: readonly string[] }
@@ -18,7 +21,10 @@ type OracleCheck =
   | { readonly check: "present"; readonly text: string }
   | { readonly check: "metadata" }
   | { readonly check: "covered"; readonly word: string }
-  | { readonly check: "positions"; readonly words: readonly string[] }
+  | { readonly check: "positions"; readonly words: readonly string[]; readonly exceptions?: readonly Region[] }
+  | { readonly check: "stand-in"; readonly region: Region; readonly standIn: string }
+  | { readonly check: "order"; readonly page: number; readonly standIn: string; readonly places: readonly Place[] }
+  | { readonly check: "reads-as"; readonly region: Region; readonly text: string }
   | { readonly check: "pixels"; readonly region: UserBox; readonly mask?: boolean; readonly at?: UserBox }
   | { readonly check: "unchanged"; readonly at: UserBox }
   | { readonly check: "image-metadata" }

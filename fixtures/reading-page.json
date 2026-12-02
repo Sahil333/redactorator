@@ -1,0 +1,30 @@
+{
+  "size": 11,
+  "lines": [
+    { "x": 72, "y": 720, "text": "This note was prepared after the review meeting in March for [Marguerite Okafor|PERSON_1]" },
+    { "x": 72, "y": 705, "text": "and her adviser. Her return lists the house at [18 Wren Lane, Leeds|ADDRESS_1] as her main home for" },
+    { "x": 72, "y": 690, "text": "the year. Questions about the figures go to [t.lindqvist@example.org|EMAIL_1] before the deadline." },
+    { "x": 72, "y": 675, "text": "The number on the letter, [123-45-6789|SSN_1], matches the one on the earlier return." },
+    { "x": 72, "y": 645, "text": "Call [Tomas Lindqvist|PERSON_2] [+44 20 7946 0958|PHONE_1] before noon on any weekday. Her date of birth," },
+    { "x": 72, "y": 630, "text": "[14 March 1979|DOB_1], was checked against her passport. The refund will be paid into account" },
+    { "x": 72, "y": 615, "text": "[40-12-77 31926819|ACCOUNT_1] once the return is accepted." },
+    { "x": 72, "y": 585, "text": "The insurer opened claim" },
+    { "x": 72, "y": 570, "text": "[CLM-2026-004417|CLAIM_1] after the flood" },
+    { "x": 72, "y": 555, "text": "in the spring. Its assessor," },
+    { "x": 72, "y": 540, "text": "[Henrietta Vandermolen|PERSON_3], visited" },
+    { "x": 72, "y": 525, "text": "the house twice in May." },
+    { "x": 324, "y": 585, "text": "The employer's number," },
+    { "x": 324, "y": 570, "text": "[12-3456789|EIN_1], appears on every" },
+    { "x": 324, "y": 555, "text": "payslip. Copies of the payslips" },
+    { "x": 324, "y": 540, "text": "went to [pay@northfield.example|EMAIL_2]" },
+    { "x": 324, "y": 525, "text": "in June." },
+    { "x": 78, "y": 486, "text": "Partner: [Desmond Achterberg|PERSON_4]" },
+    { "x": 254, "y": 486, "text": "Mobile: [+44 161 496 0371|PHONE_2]" },
+    { "x": 412, "y": 486, "text": "Born [2 June 1981|DOB_2]" }
+  ],
+  "cells": [
+    [72, 478, 248, 500],
+    [248, 478, 406, 500],
+    [406, 478, 540, 500]
+  ]
+}

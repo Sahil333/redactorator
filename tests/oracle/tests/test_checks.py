@@ -250,3 +250,214 @@ def test_absent_reads_names_with_escapes_and_strings_in_utf16_without_a_mark_and
 def test_structure_fails_a_soft_mask_whose_colour_space_is_an_array_and_parameters_with_no_filter():
     assert any("a soft mask keeps only a name" in reason for reason in checks.structure(fx.grey_array_soft_mask()))
     assert any("no filter at their place" in reason for reason in checks.structure(fx.REFUSED["parameters-without-filter"]()))
+
+
+# The checks of Phase 5 (docs/designs/pseudonyms-and-restore.md, slice S1). The files built here stand
+# for the writer's outputs, so they hold stand-ins; the fixtures they are judged against hold values.
+def units(text: str) -> int:
+    """A text's advance in Helvetica, in thousandths of the font size."""
+    return sum(fx.HELVETICA[c] for c in text)
+
+
+def written(placement: str) -> bytes:
+    """The reading page with each value's text deleted and the rest kept in place, and each stand-in
+    written inside its line where the value was ("inline", as patch 0006 writes it), directly after its
+    line's text object ("after-line") or at the end of the content stream ("end")."""
+    size, lines, after_all = fx.READING_PAGE["size"], [], []
+    for at in fx.READING_PAGE["lines"]:
+        pieces = fx.READING_VALUE.split(at["text"])
+        texts, values, stand_ins = pieces[::3], pieces[1::3], pieces[2::3]
+        array = [fx.literal(texts[0])]
+        drawn = []
+        for value, stand_in, text in zip(values, stand_ins, texts[1:], strict=True):
+            start = at["x"] + fx.width("".join(texts[: len(drawn) + 1] + values[: len(drawn)]), size)
+            drawn.append(f"BT /F1 {size} Tf {start:.3f} {at['y']} Td {fx.literal(stand_in)} Tj ET\n")
+            array += ([fx.literal(stand_in), str(units(stand_in) - units(value))] if placement == "inline" else [str(-units(value))]) + [fx.literal(text)]
+        content = f"BT /F1 {size} Tf {at['x']} {at['y']} Td [{' '.join(array)}] TJ ET\n"
+        lines.append(content + ("".join(drawn) if placement == "after-line" else ""))
+        after_all += drawn if placement == "end" else []
+    return fx.pages_pdf(["".join(lines) + "".join(after_all)])
+
+
+def reading_places() -> dict[str, list[dict]]:
+    """Each stand-in of the reading page with the page's text around each of its places, as read in the
+    order of the content stream: 20 characters each side, other stand-ins included."""
+    text = " ".join(fx.READING_VALUE.sub(lambda value: f"\0{value[2]}\0", at["text"]) for at in fx.READING_PAGE["lines"])
+    pieces = text.split("\0")
+    places: dict[str, list[dict]] = {}
+    for at in range(1, len(pieces), 2):
+        places.setdefault(pieces[at], []).append({"before": "".join(pieces[:at])[-20:], "after": "".join(pieces[at + 1:])[:20]})
+    return places
+
+
+def failed_order(pdf: bytes) -> dict[str, list[str]]:
+    return {stand_in: reasons for stand_in, places in reading_places().items() if (reasons := checks.order(pdf, 1, stand_in, places))}
+
+
+def test_order_passes_stand_ins_written_where_their_values_were():
+    assert len(reading_places()) == 15
+    assert failed_order(written("inline")) == {}
+
+
+def test_order_fails_every_stand_in_at_the_end_of_the_content_stream_in_both_readers():
+    failed = failed_order(written("end"))
+    assert sorted(failed) == sorted(reading_places())
+    for reasons in failed.values():
+        assert any(reason.startswith("PDFium ") for reason in reasons) and any(reason.startswith("pypdf ") for reason in reasons)
+
+
+def test_order_fails_a_stand_in_after_its_lines_text_object():
+    # Only a value at its line's end is then read in place: the text after it is on the next line.
+    failed = failed_order(written("after-line"))
+    assert sorted(set(reading_places()) - set(failed)) == ["DOB_2", "EMAIL_2", "PERSON_1", "PERSON_4", "PHONE_2"]
+
+
+def test_order_fails_a_stand_in_one_reader_puts_in_place_and_the_other_does_not():
+    # On its own baseline but after the rest of the line in the stream: PDFium sorts a line's text by
+    # where it is drawn, pypdf follows the stream.
+    late = fx.one_page(fx.line(72 + fx.width("PERSON_1 ", 12), 700, 12, "met the buyer.") + fx.line(72, 700, 12, "PERSON_1"))
+    assert [reason.split()[0] for reason in checks.order(late, 1, "PERSON_1", [{"before": "", "after": " met the buyer."}])] == ["pypdf", "pypdf"]
+
+
+def test_order_fails_the_file_before_it_is_written():
+    source = (fx.FIXTURES / "pseudonym-reading-page.pdf").read_bytes()
+    assert sorted(failed_order(source)) == sorted(reading_places())
+
+
+ONE = [{"before": "The buyer met ", "after": " at noon."}]
+
+
+def test_order_reads_the_page_start_and_end_as_empty_text():
+    first = fx.one_page(fx.line(72, 700, 12, "PERSON_1 met the buyer."))
+    assert checks.order(first, 1, "PERSON_1", [{"before": "", "after": " met the buyer."}]) == []
+    last = fx.one_page(fx.line(72, 700, 12, "The buyer met PERSON_1"))
+    assert checks.order(last, 1, "PERSON_1", [{"before": "The buyer met ", "after": "  "}]) == []
+    # Empty text is the page's edge, not "any text": written at the end of the stream, a stand-in whose
+    # value began the page fails, and written first, one whose value ended it.
+    end = fx.one_page(fx.line(72, 700, 12, "met the buyer.") + fx.line(72, 400, 12, "PERSON_1"))
+    assert readers(checks.order(end, 1, "PERSON_1", [{"before": "", "after": " met the buyer."}])) == {"PDFium", "pypdf"}
+    start = fx.one_page(fx.line(72, 750, 12, "PERSON_1") + fx.line(72, 700, 12, "The buyer met"))
+    assert readers(checks.order(start, 1, "PERSON_1", [{"before": "The buyer met ", "after": ""}])) == {"PDFium", "pypdf"}
+
+
+def readers(reasons: list[str]) -> set[str]:
+    return {reason.split()[0] for reason in reasons}
+
+
+def test_order_needs_every_place_of_a_stand_in_read_twice_and_no_other():
+    twice = fx.one_page(fx.line(72, 700, 12, "PERSON_1 wrote to the bank, and the bank wrote back to PERSON_1 in May."))
+    places = [{"before": "", "after": " wrote to the bank"}, {"before": "wrote back to ", "after": " in May."}]
+    assert checks.order(twice, 1, "PERSON_1", places) == []
+    once = checks.order(twice, 1, "PERSON_1", places[:1])
+    assert readers(once) == {"PDFium", "pypdf"} and all("reads 'PERSON_1' 2 times, not 1" in reason for reason in once)
+    # A third copy, as a writer that also wrote the stand-in at the end of the stream would leave it.
+    third = fx.one_page(fx.line(72, 700, 12, "PERSON_1 wrote to the bank, and the bank wrote back to PERSON_1 in May.") + fx.line(72, 400, 12, "PERSON_1"))
+    reasons = checks.order(third, 1, "PERSON_1", places)
+    assert readers(reasons) == {"PDFium", "pypdf"} and all("3 times, not 2" in reason for reason in reasons)
+    # The places are in the order of the content stream.
+    assert checks.order(twice, 1, "PERSON_1", places[::-1]) != []
+
+
+def test_order_fails_a_stand_in_a_reader_joins_to_a_word_the_page_sets_apart():
+    joined = fx.one_page("BT /F1 12 Tf 72 700 Td (The buyer met) Tj (PERSON_1) Tj ( at noon.) Tj ET\n")
+    assert checks.order(joined, 1, "PERSON_1", ONE) == [
+        f"{reader} on page 1 reads 'PERSON_1' joined to a word the page sets apart from it: The buyer met[PERSON_1] at noon."
+        for reader in ("PDFium", "pypdf")]
+    # Where the page itself sets no space, as before a bracket that stayed, nothing is joined.
+    bracket = fx.one_page(fx.line(72, 700, 12, "Call \\(PHONE_1\\) after noon."))
+    assert checks.order(bracket, 1, "PHONE_1", [{"before": "Call (", "after": ") after noon."}]) == []
+
+
+def test_order_needs_the_stand_in_whole_and_not_inside_a_longer_one():
+    split = fx.one_page(fx.line(72, 700, 12, "The buyer met PERSON_") + fx.line(72, 680, 12, "1 at noon."))
+    reasons = checks.order(split, 1, "PERSON_1", ONE)
+    assert readers(reasons) == {"PDFium", "pypdf"} and all("0 times, not 1" in reason for reason in reasons)
+    longer = fx.one_page(fx.line(72, 700, 12, "USACCOUNT_1 and ACCOUNT_10 and ACCOUNT_1 are open."))
+    assert checks.order(longer, 1, "ACCOUNT_1", [{"before": "ACCOUNT_10 and ", "after": " are open."}]) == []
+
+
+def test_order_fails_a_stand_in_read_between_other_text():
+    swapped = fx.one_page(fx.line(72, 700, 12, "The seller met PERSON_1 at noon."))
+    assert checks.order(swapped, 1, "PERSON_1", ONE) == [
+        f"{reader} on page 1 reads 'PERSON_1' after other text than 'The buyer met ': The seller met [PERSON_1] at noon."
+        for reader in ("PDFium", "pypdf")]
+
+
+# one-word.pdf's line with "Jane Roe" deleted and `written` in its room, squeezed to fit, as the writer
+# writes a stand-in wider than its space; the rest of the line stays where it was.
+JANE_ROE_AT = 72 + fx.width("Dear ", 12)
+JANE_ROE_REGION = {"page": 1, "box": [JANE_ROE_AT, 676, JANE_ROE_AT + fx.width("Jane Roe", 12), 690]}
+
+
+def one_word_with(written: str) -> bytes:
+    squeeze = 100 * units("Jane Roe") / units(written) if written else 100
+    content = "".join(fx.line(*spec) for spec in fx.ONE_WORD_LINES) + (
+        f"BT /F1 12 Tf 72 680 Td (Dear ) Tj {squeeze:.4f} Tz {fx.literal(written)} Tj 100 Tz "
+        f"[{-units('Jane Roe') if not written else 0} (, thank you for writing to us.)] TJ ET\n")
+    return fx.one_page(content)
+
+
+PSEUDONYMISED = one_word_with("PERSON_1")
+
+
+def test_stand_in_reads_exactly_the_stand_in_in_its_region():
+    assert checks.positions(fx.one_word(), PSEUDONYMISED, ["Jane Roe"], []) == []
+    assert checks.stand_in(PSEUDONYMISED, JANE_ROE_REGION, "PERSON_1") == []
+    assert checks.stand_in(PSEUDONYMISED, JANE_ROE_REGION, "PERSON_2") != []
+
+
+def test_stand_in_fails_the_file_before_it_is_written_a_letter_left_beside_it_and_no_stand_in():
+    box = JANE_ROE_REGION["box"]
+    assert checks.stand_in(fx.one_word(), JANE_ROE_REGION, "PERSON_1") == [
+        f"{reader} reads 'JaneRoe', not 'PERSON_1', in {box} on page 1" for reader in ("pdfminer", "PDFium")]
+    assert checks.stand_in(one_word_with("PERSON_1e"), JANE_ROE_REGION, "PERSON_1") == [
+        f"{reader} reads 'PERSON_1e', not 'PERSON_1', in {box} on page 1" for reader in ("pdfminer", "PDFium")]
+    assert checks.stand_in(one_word_with(""), JANE_ROE_REGION, "PERSON_1") == [
+        f"{reader} reads '', not 'PERSON_1', in {box} on page 1" for reader in ("pdfminer", "PDFium")]
+
+
+def test_reads_as_finds_the_value_restored_where_its_stand_in_was():
+    assert checks.reads_as(fx.one_word(), JANE_ROE_REGION, "Jane Roe") == []
+    # The file before it is restored holds the stand-in there.
+    assert checks.reads_as(PSEUDONYMISED, JANE_ROE_REGION, "Jane Roe") == [
+        f"{reader} reads 'PERSON_1', not 'Jane Roe', in {JANE_ROE_REGION['box']} on page 1" for reader in ("pdfminer", "PDFium")]
+
+
+def test_reads_as_compares_after_nfkc_and_stand_in_does_not():
+    # Code 0x83 maps to the ligature U+FB01, which NFKC makes "fi".
+    ligature = fx.pages_pdf([fx.line(72, 700, 12, "Signed Grif\\203th")],
+                            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 4 0 R >>",
+                            [fx.stream("", fx.AUTO_OFFSET_UNICODE)])
+    region = {"page": 1, "box": [72 + fx.width("Signed ", 12), 690, 200, 715]}
+    assert checks.reads_as(ligature, region, "Griffith") == []
+    assert checks.stand_in(ligature, region, "Griffith") != []
+
+
+def test_positions_leaves_out_glyphs_centred_in_an_exception():
+    content = "".join(fx.line(*spec) for spec in fx.ONE_WORD_LINES) + "BT /F1 12 Tf 72 680 Td [(Dear ) -5000 (, thank you for writing to us.)] TJ ET\n"
+    moved = fx.one_page(content)
+    rest = [72 + fx.width("Dear Jane Roe", 12), 676, 450, 692]
+    assert checks.positions(fx.one_word(), moved, ["Jane Roe"], []) != []
+    assert checks.positions(fx.one_word(), moved, ["Jane Roe"], [{"page": 1, "box": rest}]) == []
+    assert checks.positions(fx.one_word(), moved, ["Jane Roe"], [{"page": 2, "box": rest}]) != []
+
+
+def test_pixels_judges_the_image_under_a_value():
+    # pseudonym-image-visible.pdf: a value in visible text over a picture. The writer turns the pixels
+    # under the value's line box white and writes the stand-in over them.
+    source = (fx.FIXTURES / "pseudonym-image-visible.pdf").read_bytes()
+    label, value = fx.IMAGE_VISIBLE
+    line_box = (72 + fx.width(label, 12), 696, 72 + fx.width(label + value, 12), 712)
+    text = f"BT /F1 12 Tf 72 700 Td [({label}) (PERSON_1)] TJ ET\n"
+    assert checks.pixels(source, fx.image_page(text, blank=line_box), line_box) == []
+    assert checks.pixels(source, fx.image_page(text), line_box)[0].startswith("the image under the box still has")
+    assert checks.pixels(source, source, line_box)[0].startswith("the image under the box still has")
+
+
+def test_stand_in_and_reads_as_read_a_turned_page_in_one_region_for_both_readers():
+    # rotated-cropped.pdf has /Rotate 90: PDFium's boxes are laid out as pdfminer lays out the page.
+    page, box = checks.find_word(fx.rotated_cropped(), "Okonkwo")
+    region = {"page": page + 1, "box": list(box)}
+    assert checks.reads_as(fx.rotated_cropped(), region, "Okonkwo") == []
+    assert checks.stand_in(fx.rotated_cropped(), region, "PERSON_1") == [
+        f"{reader} reads 'Okonkwo', not 'PERSON_1', in {list(box)} on page 1" for reader in ("pdfminer", "PDFium")]
