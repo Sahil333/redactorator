@@ -1,0 +1,552 @@
+From cfe9b914150df4a806e32233f1cd024b212be9d3 Mon Sep 17 00:00:00 2001
+From: Redactorator build <build@redactorator.invalid>
+Date: Tue, 1 Dec 2026 14:08:45 +0530
+Subject: [PATCH] Write a replacement text where redaction removes a character
+
+A Redact annotation may carry /ReplaceText, with /ReplaceFont, /ReplaceAt
+and /ReplaceWidth. When the sanitize filter removes the character such an
+annotation covers whose origin is at /ReplaceAt, it writes the text there,
+inside the same text object, in the character's size, text matrix and
+rise, squeezed along the baseline to its room. It then sends the font
+that was in force before it, and the text after it with its own font and
+state, at its own place. Once per annotation.
+
+It decides before sending anything, and writes nothing and leaves the
+annotation unwritten for vertical or Type3 text, a horizontal scaling
+that is not positive, render modes other than 0 to 3, a character outside
+the clip it knows of, or a font or name that cannot be used. For text
+that is not drawn (Tr 3) the replacement is filled black only where the
+fill is a device colour it can send again exactly. The flush before the
+replacement leaves out the removed text's font, so a font only removed
+text used is not kept. The replacement font is named RplN, apart from
+every font name the content uses.
+---
+ include/mupdf/pdf/interpret.h |   9 ++
+ source/pdf/pdf-clean.c        | 104 ++++++++++++
+ source/pdf/pdf-op-filter.c    | 295 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 408 insertions(+)
+
+diff --git a/include/mupdf/pdf/interpret.h b/include/mupdf/pdf/interpret.h
+index 6bacf85..be1a3ab 100644
+--- a/include/mupdf/pdf/interpret.h
++++ b/include/mupdf/pdf/interpret.h
+@@ -395,6 +395,15 @@ typedef struct
+ 	int (*culler)(fz_context *ctx, void *opaque, fz_rect bbox, fz_cull_type type);
+ 	int drop_hidden_oc;
+ 	int drop_mc_properties;
++	/* replace_text: called after text_filter has removed a character
++	 * from horizontal text. It returns a text to write at the removed
++	 * character's origin, with its length, or NULL. *font is a simple
++	 * font's dictionary to write it with, *width its room in points
++	 * (0: no limit); a text wider than its room is squeezed along its
++	 * baseline. replace_done: called once the text it returned has been
++	 * written, so that it is not given again. */
++	const char *(*replace_text)(fz_context *ctx, void *opaque, size_t *len, pdf_obj **font, float *width);
++	void (*replace_done)(fz_context *ctx, void *opaque);
+ }
+ pdf_sanitize_filter_options;
+ 
+diff --git a/source/pdf/pdf-clean.c b/source/pdf/pdf-clean.c
+index 67cc217..b748158 100644
+--- a/source/pdf/pdf-clean.c
++++ b/source/pdf/pdf-clean.c
+@@ -26,6 +26,7 @@
+ 
+ #include <string.h>
+ #include <assert.h>
++#include <math.h>
+ 
+ static void
+ pdf_filter_xobject(fz_context *ctx, pdf_document *doc, pdf_obj *xobj, pdf_obj *page_res, pdf_filter_options *options, pdf_cycle_list *cycle_up);
+@@ -458,6 +459,13 @@ struct redact_filter_state {
+ 	pdf_annot *target; // NULL if all
+ 	int line_art;
+ 	int text;
++	/* The last removed character's box (as tested) and origin; the
++	 * annotation whose replacement text was last given out; and those
++	 * already written. */
++	fz_rect hit_bbox;
++	fz_point hit_origin;
++	pdf_annot *replacing;
++	pdf_obj *replaced;
+ };
+ 
+ 
+@@ -556,6 +564,8 @@ pdf_redact_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, f
+ 	bbox.x1 -= w / 10;
+ 	bbox.y0 += h / 10;
+ 	bbox.y1 -= h / 10;
++	red->hit_bbox = bbox;
++	red->hit_origin = fz_transform_point(fz_make_point(0, 0), trm);
+ 
+ 	for (annot = pdf_first_annot(ctx, page); annot; annot = pdf_next_annot(ctx, annot))
+ 	{
+@@ -591,6 +601,91 @@ pdf_redact_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, f
+ 	return 0;
+ }
+ 
++/* Does a Redact annotation cover a character's box, by the test above? */
++static int
++redact_annot_covers(fz_context *ctx, pdf_annot *annot, fz_rect bbox)
++{
++	pdf_obj *qp = pdf_dict_get(ctx, annot->obj, PDF_NAME(QuadPoints));
++	int i, n = pdf_array_len(ctx, qp);
++
++	if (n > 0)
++	{
++		for (i = 0; i < n; i += 8)
++			if (fz_is_valid_rect(fz_intersect_rect(bbox, fz_rect_from_quad(pdf_to_quad(ctx, qp, i)))))
++				return 1;
++		return 0;
++	}
++	return fz_is_valid_rect(fz_intersect_rect(bbox, pdf_dict_get_rect(ctx, annot->obj, PDF_NAME(Rect))));
++}
++
++/* How far, in points, a removed character's origin may be from /ReplaceAt. */
++#define REPLACE_AT_TOLERANCE 0.5f
++
++/* A Redact annotation may carry /ReplaceText, a string to write in place of
++ * the text it removes, with /ReplaceFont, a simple font's dictionary,
++ * /ReplaceAt [x y], the origin of the character it is written at, in the
++ * page's default user space, and /ReplaceWidth, its room in points. It is
++ * written once: at the first character it covers whose origin is at
++ * /ReplaceAt and that the redaction removes. Every Redact annotation that
++ * covers the removed character is asked, not only the first. */
++static const char *
++pdf_redact_replace_text(fz_context *ctx, void *opaque, size_t *len, pdf_obj **font, float *width)
++{
++	struct redact_filter_state *red = opaque;
++	pdf_annot *annot;
++	pdf_obj *obj, *text, *at, *subtype;
++	int i, n;
++
++	red->replacing = NULL;
++	for (annot = pdf_first_annot(ctx, red->page); annot; annot = pdf_next_annot(ctx, annot))
++	{
++		if (red->target != NULL && red->target != annot)
++			continue;
++		obj = annot->obj;
++		if (pdf_dict_get(ctx, obj, PDF_NAME(Subtype)) != PDF_NAME(Redact))
++			continue;
++		text = pdf_dict_gets(ctx, obj, "ReplaceText");
++		at = pdf_dict_gets(ctx, obj, "ReplaceAt");
++		*font = pdf_dict_gets(ctx, obj, "ReplaceFont");
++		subtype = pdf_dict_get(ctx, *font, PDF_NAME(Subtype));
++		if (!pdf_is_string(ctx, text) || pdf_to_str_len(ctx, text) == 0)
++			continue;
++		if (!pdf_is_array(ctx, at) || pdf_array_len(ctx, at) != 2 ||
++			!pdf_is_number(ctx, pdf_array_get(ctx, at, 0)) || !pdf_is_number(ctx, pdf_array_get(ctx, at, 1)))
++			continue;
++		if (!pdf_is_dict(ctx, *font) || (subtype != PDF_NAME(Type1) && subtype != PDF_NAME(TrueType)))
++			continue;
++		/* Written so that a NaN never matches. */
++		if (!(fabsf(pdf_array_get_real(ctx, at, 0) - red->hit_origin.x) <= REPLACE_AT_TOLERANCE) ||
++			!(fabsf(pdf_array_get_real(ctx, at, 1) - red->hit_origin.y) <= REPLACE_AT_TOLERANCE))
++			continue;
++		n = pdf_array_len(ctx, red->replaced);
++		for (i = 0; i < n; i++)
++			if (pdf_array_get(ctx, red->replaced, i) == obj)
++				break;
++		if (i < n || !redact_annot_covers(ctx, annot, red->hit_bbox))
++			continue;
++		*width = pdf_to_real(ctx, pdf_dict_gets(ctx, obj, "ReplaceWidth"));
++		*len = pdf_to_str_len(ctx, text);
++		red->replacing = annot;
++		return pdf_to_str_buf(ctx, text);
++	}
++	return NULL;
++}
++
++static void
++pdf_redact_replace_done(fz_context *ctx, void *opaque)
++{
++	struct redact_filter_state *red = opaque;
++
++	if (red->replacing == NULL)
++		return;
++	if (red->replaced == NULL)
++		red->replaced = pdf_new_array(ctx, red->page->doc, 4);
++	pdf_array_push(ctx, red->replaced, red->replacing->obj);
++	red->replacing = NULL;
++}
++
+ static int
+ pdf_redact_invisible_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, fz_matrix trm, fz_matrix ctm, fz_rect bbox, int tr, float ca, float CA)
+ {
+@@ -1143,6 +1238,11 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
+ 		red->sanitize_opts.text_filter = pdf_redact_text_filter;
+ 	if (text == PDF_REDACT_TEXT_REMOVE_INVISIBLE)
+ 		red->sanitize_opts.text_filter = pdf_redact_invisible_text_filter;
++	if (text == PDF_REDACT_TEXT_REMOVE)
++	{
++		red->sanitize_opts.replace_text = pdf_redact_replace_text;
++		red->sanitize_opts.replace_done = pdf_redact_replace_done;
++	}
+ 	if (image_method == PDF_REDACT_IMAGE_PIXELS)
+ 		red->sanitize_opts.image_filter = pdf_redact_image_filter_pixels;
+ 	if (image_method == PDF_REDACT_IMAGE_REMOVE)
+@@ -1158,6 +1258,8 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
+ 
+ 	red->page = page;
+ 	red->target = target;
++	red->replacing = NULL;
++	red->replaced = NULL;
+ }
+ 
+ static int
+@@ -1208,6 +1310,8 @@ pdf_apply_redaction_imp(fz_context *ctx, pdf_page *page, pdf_annot *target, pdf_
+ 		doc->redacted = 1;
+ 		pdf_end_operation(ctx, doc);
+ 	}
++	fz_always(ctx)
++		pdf_drop_obj(ctx, red.replaced);
+ 	fz_catch(ctx)
+ 	{
+ 		pdf_abandon_operation(ctx, doc);
+diff --git a/source/pdf/pdf-op-filter.c b/source/pdf/pdf-op-filter.c
+index c45f911..4cc88e4 100644
+--- a/source/pdf/pdf-op-filter.c
++++ b/source/pdf/pdf-op-filter.c
+@@ -144,6 +144,16 @@ typedef struct
+ 	int text_removed;
+ 	pdf_filter_options *global_options;
+ 	fz_path *path;
++	/* A text to write where a removed character was (replace_text). */
++	const char *replace;
++	size_t replace_len;
++	pdf_obj *replace_font;
++	float replace_width;
++	/* The name the replacement font was given in the new resources. */
++	pdf_obj *replace_font_named;
++	char replace_name[40];
++	/* The highest N of a font name RplN that the content has used. */
++	int replace_names_seen;
+ } pdf_sanitize_processor;
+ 
+ /* Are we inside optional content that is off, and asked to drop it? The
+@@ -783,6 +793,10 @@ filter_show_char(fz_context *ctx, pdf_sanitize_processor *p, int cid, int *unico
+ 
+ 		if (p->options->text_filter)
+ 			remove = p->options->text_filter(ctx, p->options->opaque, ucsbuf, ucslen, trm, ctm, bbox, gstate->pending.text.render, gstate->ca, gstate->CA);
++		/* A replacement is written only in horizontal text, and not for a
++		 * Type3 font, whose FontMatrix the text matrix here leaves out. */
++		if (remove && p->options->replace_text && !p->replace && fontdesc->wmode == 0 && fontdesc->font->t3procs == NULL)
++			p->replace = p->options->replace_text(ctx, p->options->opaque, &p->replace_len, &p->replace_font, &p->replace_width);
+ 		if (p->options->culler && !remove)
+ 		{
+ 			ctm = fz_concat(trm, ctm);
+@@ -1004,12 +1018,262 @@ filter_string_to_segment(fz_context *ctx, pdf_sanitize_processor *p, unsigned ch
+ 	*end_tm = p->tos.tm;
+ }
+ 
++/* The font resource name to write the replacement font under: the one it
++ * was given in the new resources, or else a name that neither the new
++ * resources nor the content's own resources use. It goes into 'name'; the
++ * caller adds the font under it only when it writes. */
++static void
++replacement_font_name(fz_context *ctx, pdf_sanitize_processor *p, char *name, size_t size)
++{
++	pdf_obj *fonts = pdf_dict_get(ctx, p->new_rstack->resources, PDF_NAME(Font));
++	int k;
++
++	if (p->replace_font_named != NULL && !pdf_objcmp(ctx, p->replace_font_named, p->replace_font))
++	{
++		fz_strlcpy(name, p->replace_name, size);
++		return;
++	}
++	/* Above every RplN the content has used so far, also for a font it
++	 * does not have (see pdf_filter_Tf for those used later). */
++	/* At most five digits, the names pdf_filter_Tf tracks. */
++	for (k = p->replace_names_seen + 1; k <= p->replace_names_seen + 1000 && k <= 99999; k++)
++	{
++		fz_snprintf(name, size, "Rpl%d", k);
++		if (!pdf_dict_gets(ctx, fonts, name) &&
++			!pdf_lookup_resource(ctx, p->super.rstack, PDF_NAME(Font), name))
++			return;
++	}
++	fz_throw(ctx, FZ_ERROR_LIMIT, "Cannot name the replacement font");
++}
++
++/* Write the replacement text where a removed character was: at the text
++ * matrix 'at', in the character's size, text matrix and rise, with the
++ * replacement font, no character or word spacing, filled where the text
++ * is not drawn, and squeezed along the baseline to its room. Text gathered
++ * for a TJ before the character is sent first, so that the replacement is
++ * read in its place. The text state sent is recorded, so the text after it
++ * is sent with its own font and state, at its own place.
++ *
++ * It writes nothing, and the text is not marked as written, when the font
++ * cannot be used, when the text is clipped away or is itself a clip (render
++ * modes 4 to 7: drawing it unclipped would change what the clip shows).
++ * Everything that can fail on the input is done before anything is sent,
++ * so the filter goes on with the rest of the string as before. */
++static int
++send_replacement(fz_context *ctx, pdf_sanitize_processor *p, fz_matrix at, pdf_obj *arr)
++{
++	filter_gstate *gstate;
++	fz_matrix after = p->tos.tm;
++	pdf_font_desc *font = NULL;
++	const char *text = p->replace;
++	size_t i, n = p->replace_len;
++	float ems = 0, natural, scale = 1, size, char_space, word_space, old_scale;
++	int render, visible, inherited;
++	fz_matrix trm;
++	char name[40];
++	pdf_font_desc *own_font;
++	fz_string *own_fontname;
++	float own_size;
++	int removed;
++	pdf_font_desc *kept_font = NULL;
++	fz_string *kept_fontname = NULL;
++	float kept_size;
++
++	p->replace = NULL;
++
++	/* Decide first whether to write at all, so that when it does not,
++	 * nothing is sent: not where the character is clipped away (clip_rect
++	 * bounds the clip in the space of sent.ctm), not outside a text
++	 * object, not for clipping text or a render mode PDF does not define
++	 * (only 0 to 3 are written), and not where the horizontal scaling
++	 * is not positive (the replacement would run the other way). */
++	gstate = p->gstate;
++	render = gstate->pending.text.render;
++	size = gstate->pending.text.size;
++	trm = fz_concat(fz_make_matrix(size, 0, 0, size, 0, gstate->pending.text.rise), at);
++	if (!fz_is_point_inside_rect(fz_transform_point(fz_make_point(0, 0), fz_concat(trm, fz_concat(gstate->pending.ctm, gstate->sent.ctm))), gstate->clip_rect) ||
++		!(p->in_BT || p->BT_pending) || render < 0 || render > 3 || !(gstate->pending.text.scale > 0))
++		return 0;
++
++	fz_var(font);
++	fz_var(kept_font);
++	fz_var(kept_fontname);
++	fz_try(ctx)
++	{
++		font = pdf_load_font(ctx, p->doc, p->super.rstack, p->replace_font);
++		if (font->wmode != 0)
++			fz_throw(ctx, FZ_ERROR_FORMAT, "replacement font is vertical");
++		for (i = 0; i < n; i++)
++			ems += pdf_lookup_hmtx(ctx, font, (unsigned char)text[i]).w;
++		replacement_font_name(ctx, p, name, sizeof name);
++	}
++	fz_catch(ctx)
++	{
++		pdf_drop_font(ctx, font);
++		if (fz_caught(ctx) != FZ_ERROR_FORMAT && fz_caught(ctx) != FZ_ERROR_SYNTAX && fz_caught(ctx) != FZ_ERROR_LIMIT)
++			fz_rethrow(ctx);
++		fz_report_error(ctx);
++		fz_warn(ctx, "cannot write replacement text");
++		return 0;
++	}
++
++	fz_try(ctx)
++	{
++		if (arr && pdf_array_len(ctx, arr) > 0)
++		{
++			if (p->super.chain->op_TJ)
++				p->super.chain->op_TJ(ctx, p->super.chain, arr);
++			while (pdf_array_len(ctx, arr) > 0)
++				pdf_array_delete(ctx, arr, pdf_array_len(ctx, arr) - 1);
++		}
++
++		/* Bring the state and the position up to the removed character,
++		 * but not its font: the removed text's Tf would keep a font that
++		 * only removed text uses (a subset holding the value's letters)
++		 * in the resources. The replacement's own Tf takes its place. */
++		p->tos.tm = at;
++		gstate = p->gstate;
++		removed = p->text_removed;
++		own_font = gstate->pending.text.font;
++		own_fontname = gstate->pending.text.fontname;
++		own_size = gstate->pending.text.size;
++		gstate->pending.text.font = pdf_keep_font(ctx, gstate->sent.text.font);
++		gstate->pending.text.fontname = fz_keep_string(ctx, gstate->sent.text.fontname);
++		gstate->pending.text.size = gstate->sent.text.size;
++		fz_try(ctx)
++			filter_flush(ctx, p, FLUSH_ALL);
++		fz_always(ctx)
++		{
++			/* The flush may have pushed a new gstate holding copies. */
++			gstate = p->gstate;
++			pdf_drop_font(ctx, gstate->pending.text.font);
++			fz_drop_string(ctx, gstate->pending.text.fontname);
++			gstate->pending.text.font = own_font;
++			gstate->pending.text.fontname = own_fontname;
++			gstate->pending.text.size = own_size;
++		}
++		fz_catch(ctx)
++			fz_rethrow(ctx);
++		/* A BT sent by the flush clears this; the character it is written
++		 * for was removed all the same, which ET's clip rule needs. */
++		p->text_removed |= removed;
++		render = gstate->sent.text.render;
++		/* Can the fill be sent again exactly after a black replacement?
++		 * Only a device space set by name in this content, whose
++		 * components the filter always records (g, rg, k, or a device
++		 * name's initial colour). Any other space, or one not set here
++		 * (the caller's), is left as it is. */
++		inherited = !(gstate->pending.sc.pat == NULL && gstate->pending.sc.shd == NULL &&
++			((gstate->pending.cs.cs == fz_device_gray(ctx) && !strcmp(gstate->pending.cs.name, "DeviceGray")) ||
++			(gstate->pending.cs.cs == fz_device_rgb(ctx) && !strcmp(gstate->pending.cs.name, "DeviceRGB")) ||
++			(gstate->pending.cs.cs == fz_device_cmyk(ctx) && !strcmp(gstate->pending.cs.name, "DeviceCMYK"))) &&
++			gstate->pending.sc.n == fz_colorspace_n(ctx, gstate->pending.cs.cs));
++
++		if (p->replace_font_named == NULL || pdf_objcmp(ctx, p->replace_font_named, p->replace_font))
++		{
++			add_resource(ctx, p, PDF_NAME(Font), name, p->replace_font);
++			fz_strlcpy(p->replace_name, name, sizeof p->replace_name);
++			p->replace_font_named = p->replace_font;
++		}
++
++		trm = fz_concat(trm, fz_concat(gstate->sent.ctm, p->transform));
++		natural = ems / 1000 * sqrtf(trm.a * trm.a + trm.b * trm.b);
++		if (p->replace_width > 0 && natural > p->replace_width)
++			scale = p->replace_width / natural;
++		visible = render == 3 ? 0 : render;
++
++		/* Record the replacement's text state as sent before sending any of
++		 * it. If an error stops it part-way, the next flush sends the
++		 * text's own state again, at worst once more than needed. */
++		char_space = gstate->sent.text.char_space;
++		word_space = gstate->sent.text.word_space;
++		old_scale = gstate->sent.text.scale;
++		/* The font in force before the replacement: it is sent again after
++		 * it, because a form drawn next may use it without a Tf of its own.
++		 * It is never the removed text's font, which the flush above did
++		 * not send. */
++		kept_font = gstate->sent.text.font;
++		kept_fontname = gstate->sent.text.fontname;
++		kept_size = gstate->sent.text.size;
++		gstate->sent.text.font = NULL;
++		gstate->sent.text.fontname = NULL;
++		gstate->sent.text.char_space = 0;
++		gstate->sent.text.word_space = 0;
++		gstate->sent.text.scale = scale;
++		gstate->sent.text.render = visible;
++
++		if (p->super.chain->op_Tf)
++			p->super.chain->op_Tf(ctx, p->super.chain, name, font, size);
++		if (char_space != 0 && p->super.chain->op_Tc)
++			p->super.chain->op_Tc(ctx, p->super.chain, 0);
++		if (word_space != 0 && p->super.chain->op_Tw)
++			p->super.chain->op_Tw(ctx, p->super.chain, 0);
++		if (old_scale != scale && p->super.chain->op_Tz)
++			p->super.chain->op_Tz(ctx, p->super.chain, scale * 100);
++		if (visible != render)
++		{
++			/* Text that is not drawn: fill the replacement in black where
++			 * the text's fill can be sent again exactly (see above).
++			 * Elsewhere the replacement takes the colour already in force:
++			 * black on a page by default; otherwise a colour that may not
++			 * show, which the writer's check must judge. Either way
++			 * nothing after it changes colour. */
++			if (p->super.chain->op_Tr)
++				p->super.chain->op_Tr(ctx, p->super.chain, visible);
++			if (!inherited)
++			{
++				/* Record black as sent, in DeviceGray with no components,
++				 * which the next flush's g, rg and k tests all find
++				 * different, so that the text's own colour is sent again
++				 * with g, rg or k. */
++				fz_drop_colorspace(ctx, gstate->sent.cs.cs);
++				memset(&gstate->sent.cs, 0, sizeof gstate->sent.cs);
++				memset(&gstate->sent.sc, 0, sizeof gstate->sent.sc);
++				gstate->sent.cs.cs = fz_keep_colorspace(ctx, fz_device_gray(ctx));
++				fz_strlcpy(gstate->sent.cs.name, "DeviceGray", sizeof gstate->sent.cs.name);
++				if (p->super.chain->op_g)
++					p->super.chain->op_g(ctx, p->super.chain, 0);
++			}
++		}
++		if (p->super.chain->op_Tj)
++			p->super.chain->op_Tj(ctx, p->super.chain, (char *)text, n);
++		if (kept_font != NULL)
++		{
++			if (p->super.chain->op_Tf)
++				p->super.chain->op_Tf(ctx, p->super.chain, fz_cstring_from_string(kept_fontname), kept_font, kept_size);
++			gstate->sent.text.font = kept_font;
++			gstate->sent.text.fontname = kept_fontname;
++			gstate->sent.text.size = kept_size;
++			kept_font = NULL;
++			kept_fontname = NULL;
++		}
++
++		p->sent_tm = fz_pre_translate(at, ems / 1000 * size * scale, 0);
++		if (p->options->replace_done)
++			p->options->replace_done(ctx, p->options->opaque);
++	}
++	fz_always(ctx)
++	{
++		pdf_drop_font(ctx, font);
++		pdf_drop_font(ctx, kept_font);
++		fz_drop_string(ctx, kept_fontname);
++		p->tos.tm = after;
++	}
++	fz_catch(ctx)
++		fz_rethrow(ctx);
++
++	/* Something was sent, and the position sent is no longer the text's. */
++	return 1;
++}
++
+ static int
+ filter_string_in_segments(fz_context *ctx, pdf_sanitize_processor *p, unsigned char *buf, size_t len,
+ 	void (*send_segment)(fz_context *ctx, pdf_sanitize_processor *p, unsigned char *seg, size_t len, pdf_obj *obj),
+ 	pdf_obj *obj, int first)
+ {
+ 	size_t j = 0;
++	/* A replacement is only ever written for a character of this string. */
++	p->replace = NULL;
+ 	while (j < len)
+ 	{
+ 		int inc;
+@@ -1039,6 +1303,11 @@ filter_string_in_segments(fz_context *ctx, pdf_sanitize_processor *p, unsigned c
+ 			 * moved on by that character's width. */
+ 			p->sent_tm = end_tm;
+ 		}
++		/* When it sent anything, the next segment starts with a flush,
++		 * which sends the text's own font and state and moves to its
++		 * place. */
++		if (inc && p->replace && send_replacement(ctx, p, end_tm, obj))
++			first = 1;
+ 		j += inc;
+ 	}
+ 
+@@ -2134,10 +2403,36 @@ static void
+ pdf_filter_Tf(fz_context *ctx, pdf_processor *proc, const char *name, pdf_font_desc *font, float size)
+ {
+ 	pdf_sanitize_processor *p = (pdf_sanitize_processor*)proc;
++	char other[48];
++	int n = 0;
+ 
+ 	if (fz_is_empty_rect(p->gstate->clip_rect))
+ 		return;
+ 
++	/* Replacement fonts are named RplN. Note the highest N the content
++	 * uses, so that no replacement font is given one of its names. */
++	if (name && name[0] == 'R' && name[1] == 'p' && name[2] == 'l' && name[3] >= '1' && name[3] <= '9' && strspn(name + 3, "0123456789") == strlen(name + 3) && strlen(name + 3) < 6)
++	{
++		n = atoi(name + 3);
++		if (n > p->replace_names_seen)
++			p->replace_names_seen = n;
++	}
++	/* Where the content later names a font it does not have with a name
++	 * this filter gave a replacement font (an RplN that the new resources
++	 * have and the content's lack), send it under another name it does not
++	 * have. */
++	if (n > 0 && p->replace_font_named != NULL && strlen(name) + 2 < sizeof other &&
++		!pdf_lookup_resource(ctx, p->super.rstack, PDF_NAME(Font), name) &&
++		pdf_dict_gets(ctx, pdf_dict_get(ctx, p->new_rstack->resources, PDF_NAME(Font)), name))
++	{
++		fz_snprintf(other, sizeof other, "%s_", name);
++		while (strlen(other) + 1 < sizeof other &&
++			(pdf_lookup_resource(ctx, p->super.rstack, PDF_NAME(Font), other) ||
++			pdf_dict_gets(ctx, pdf_dict_get(ctx, p->new_rstack->resources, PDF_NAME(Font)), other)))
++			fz_strlcat(other, "_", sizeof other);
++		name = other;
++	}
++
+ 	filter_flush(ctx, p, FLUSH_OP);
+ 	fz_drop_string(ctx, p->gstate->pending.text.fontname);
+ 	p->gstate->pending.text.fontname = NULL;
+-- 
+2.55.0
+
