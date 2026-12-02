@@ -18,7 +18,7 @@ import { TopBar, type Editing, type History } from "./TopBar";
 import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
-import { useCleanedView, type SaveProblem } from "./useCleanedView";
+import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView";
 import { useImages } from "./useImages";
 import { incomingFiles } from "./incomingFiles";
 import { useMarks } from "./useMarks";
@@ -26,7 +26,10 @@ import { errorText } from "./errors";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { useMessages } from "./useMessages";
-import { useTabs } from "./useTabs";
+import { useTabs, type Tab } from "./useTabs";
+import { StandInsTab } from "./StandInsTab";
+import { isRemoval } from "../engine/model/stretches";
+import type { StandInsShown } from "./PageList";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
 import { useUndoKeys } from "./useUndoKeys";
 import { focusMarksPanel, initialWidths, Workspace, type Review } from "./Workspace";
@@ -156,10 +159,13 @@ function useHistory(session: Session, state: Pick<SessionState, "can" | "detecti
   return { history, dialog: findingsUndo.dialog };
 }
 
-/** Marking the open document: its marks, undo and redo, its cleaned pages, approving, and the controls the top bar shows. */
+/**
+ * Marking the open document: its marks, undo and redo, its cleaned pages, approving, and the
+ * controls the top bar shows. `away`: another kind of tab is in front of it, and they are dimmed.
+ */
 function useEditing(
-  { session, opened: { project, can, output, detection } }: Pick<ProjectViewProps, "session" | "opened">,
-  { active, shown }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined },
+  { session, opened: { project, can, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
+  { active, shown, away }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined; readonly away: boolean },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
 ) {
@@ -167,18 +173,19 @@ function useEditing(
   const [exporting, setExporting] = useState(false);
   const [lastFacts, setLastFacts] = useState<DocumentFacts | undefined>(undefined);
   const activeDocument = documentOf(project, active);
-  const cleaned = useCleanedView(session, { output, can }, activeDocument, onFailure);
+  const cleaned = useCleanedView(session, { output, can, mode }, activeDocument, onFailure);
   const images = useImages(session, active);
   const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes);
   const waiting = marking.pending !== undefined;
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown);
+  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away);
 
   const editing: Editing = {
     tool,
     onTool: setTool,
-    markingOff: cleaned.shown || (active !== undefined && detection.get(active)?.findings !== undefined),
+    markingOff: away || cleaned.shown || (active !== undefined && detection.get(active)?.findings !== undefined),
+    away,
     busy,
     cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
     review: activeDocument?.review ?? "not-started",
@@ -200,11 +207,13 @@ function useEditing(
       onClose={() => setExporting(false)}
     />
   );
-  return { marking, history, editing, tool, cleaned, labels, undo, images };
+  return { marking, history, editing, tool, cleaned, labels, undo, images, autoOff: cleaned.shown || away };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
+  readonly front: Tab | undefined;
   readonly active: DocumentId | undefined;
+  readonly standInRows: SessionState["standIns"];
   readonly shown: DocumentHandle | undefined;
   readonly missing: string | undefined;
   readonly pageInView: PageInView | undefined;
@@ -221,17 +230,22 @@ interface PageInView {
 const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefined) =>
   pageInView !== undefined && pageInView.document === active ? pageInView.page : undefined;
 
-/** The open tab's content: its pages and marks once the engine has it, or why it can't be shown. */
-function DocumentPanel({ active, shown, missing, pageInView, onPageInView, children, ...workspace }: DocumentPanelProps) {
+/**
+ * The content of the tab in front: the Stand-ins tab; a document's pages and marks once the engine
+ * has it, or why it can't be shown. A restore result shows nothing yet.
+ */
+function DocumentPanel({ front, active, standInRows, shown, missing, pageInView, onPageInView, children, ...workspace }: DocumentPanelProps) {
   return (
     <div
       id={DOCUMENT_PANEL_ID}
       role="tabpanel"
-      aria-labelledby={active === undefined ? undefined : tabId(active)}
+      aria-labelledby={front === undefined ? undefined : tabId(front)}
       className="relative flex min-h-0 min-w-0 flex-1"
     >
       {children}
-      {shown !== undefined && active !== undefined ? (
+      {front?.kind === "stand-ins" ? (
+        <StandInsTab rows={standInRows} />
+      ) : front?.kind === "restore" ? null : shown !== undefined && active !== undefined ? (
         <Workspace
           key={active}
           {...workspace}
@@ -268,7 +282,7 @@ function useAddFiles(session: Session, initialRefused: readonly Refusal[], onAdd
   return { refused, add, dismiss: () => setRefused([]) };
 }
 
-function openInTabs(tabs: ReturnType<typeof useTabs>, documents: readonly DocumentId[]) {
+function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
   for (const document of documents) tabs.open(document);
   const [first] = documents;
   if (first !== undefined) tabs.open(first);
@@ -280,10 +294,9 @@ function openInTabs(tabs: ReturnType<typeof useTabs>, documents: readonly Docume
  */
 function useProjectMessages(
   { session, opened, failure, problem }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem">,
-  { shown, activeDocument, markCount, findings, saveProblem }: {
+  { shown, activeDocument, findings, saveProblem }: {
     readonly shown: DocumentHandle | undefined;
     readonly activeDocument: ProjectDocument | undefined;
-    readonly markCount: number;
     readonly findings: Findings;
     readonly saveProblem: SaveProblem | undefined;
   },
@@ -294,7 +307,8 @@ function useProjectMessages(
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
-    checked: output && { output, markCount, approved: activeDocument?.review === "approved" },
+    mode: opened.mode,
+    checked: output && { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" },
     saveProblem,
     saveFailed: opened.save === "failed",
     problem,
@@ -307,6 +321,18 @@ function useProjectMessages(
     setRenameRefusal(text === undefined ? undefined : { text });
   }
   return { messages, rename };
+}
+
+/** What the open document's checked file was written from, for the line after the check. */
+function checkedFrom({ mode, writtenStandIns = [] }: SessionState, document: ProjectDocument | undefined): Checked {
+  const marks = document?.marks ?? [];
+  return mode === "redact" ? { mode, marks: marks.length } : { mode, replaced: writtenStandIns.length, boxes: marks.filter(isRemoval).length };
+}
+
+/** The stand-ins of the pseudonymised file shown, to underline on its pages, with their rows. */
+function standInsShown({ writtenStandIns, standIns }: SessionState, cleanedShown: boolean): StandInsShown | undefined {
+  if (!cleanedShown || writtenStandIns === undefined || writtenStandIns.length === 0) return undefined;
+  return { written: writtenStandIns, rows: new Map(standIns === "unreadable" ? [] : standIns.map((row) => [row.standIn, row])) };
 }
 
 /** The open document's new marks for the notification area: how many, and the documents whose approval brought them. */
@@ -344,19 +370,18 @@ export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
   const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
-  const tabs = useTabs(project.id, project.documents);
-  const { active } = tabs;
+  const tabs = useTabs(project.id, project.documents, props.opened.mode);
+  const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
+  const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { marking, history, editing, tool, cleaned, labels, undo, images } = useEditing(props, { active, shown }, settings, failure);
+  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away }, settings, failure);
   const findings = useFindings(session, props.opened.detection, active);
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, markCount: marking.marks.length, findings, saveProblem: cleaned.saveProblem });
-  const byId = new Map(project.documents.map((document) => [document.id, document]));
-  const openDocuments = tabs.tabs.flatMap((id) => byId.get(id) ?? []);
+  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, findings, saveProblem: cleaned.saveProblem });
 
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
@@ -366,12 +391,12 @@ export function ProjectView(props: ProjectViewProps) {
         onRename={rename}
         onProjects={onClose}
         saveState={save}
-        status={statusText(worker, props.opened.operation, shown, pageOf(pageInView, active))}
+        status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active))}
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
         editing={shown === undefined ? undefined : editing}
-        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, cleanedShown: cleaned.shown }}
+        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
         mode={props.opened.mode}
@@ -383,12 +408,15 @@ export function ProjectView(props: ProjectViewProps) {
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
-        {panels.documents && <Explorer documents={project.documents} adding={adding} active={active} canOpen={can.switchDocument} onOpen={tabs.open} />}
+        {panels.documents && <Explorer documents={project.documents} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
-          <DocumentTabs documents={openDocuments} active={active} canSwitch={can.switchDocument} onSelect={tabs.open} onClose={tabs.close} />
+          <DocumentTabs tabs={tabs.row} front={front} canSwitch={can.switchDocument} onSelect={tabs.select} onClose={tabs.close} />
           <DocumentPanel
+            front={front}
             active={active}
+            standInRows={props.opened.standIns}
+            standIns={standInsShown(props.opened, cleaned.shown)}
             shown={shown}
             missing={missing}
             pageInView={pageInView}
@@ -410,7 +438,7 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={messages} opening={active} right={shown === undefined ? 0 : widths.marks + 1} onEmpty={focusMarksPanel} />
+            <Notifications messages={messages} opening={active} right={shownInFront === undefined ? 0 : widths.marks + 1} onEmpty={focusMarksPanel} />
           </DocumentPanel>
         </div>
       </div>

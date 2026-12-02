@@ -1,6 +1,8 @@
 import type { DocumentDetection, DocumentStatus, SessionState } from "../../api/state";
-import type { DocumentId } from "../../model/project";
+import type { DocumentId, ProjectDocument } from "../../model/project";
 import { newFrom, reachOf } from "../../model/spread";
+import { spellings, writtenWith, type StandIn } from "../../model/standIns";
+import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
 import type { OutputPart } from "./slices/output";
 import { stepsOf } from "./slices/history";
@@ -70,6 +72,51 @@ function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, Documen
   );
 }
 
+// A document is a new object whenever its marks change, and the state is built again on every
+// change of any part, so each document's values are worked out once.
+const markedByDocument = new WeakMap<ProjectDocument, (StretchValue | undefined)[]>();
+
+function valuesOfMarks(document: ProjectDocument): (StretchValue | undefined)[] {
+  const known = markedByDocument.get(document);
+  if (known !== undefined) return known;
+  const values = markedValues(document.marks);
+  markedByDocument.set(document, values);
+  return values;
+}
+
+/**
+ * The values of `document`'s stretches, leaving out its lost marks: from its marks, and for marks
+ * that partly overlap, the value found the last time stand-ins were given to it, while it has as
+ * many stretches as it had then (P15).
+ */
+function documentValues({ parts }: SessionView, document: ProjectDocument): StretchValue[] {
+  const lost = new Set(parts.documents.get(document.id)?.lost);
+  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)));
+  const found = parts.standIns.found.get(document.id);
+  const last = found?.length === values.length ? found : [];
+  return values.flatMap((value, index) => value ?? last[index] ?? []);
+}
+
+/** The Stand-ins tab's rows: each stand-in some document's value is written with, in the order given, with how far it reaches. */
+function standInRows(view: SessionView): SessionState["standIns"] {
+  const { table } = view.parts.standIns;
+  if (table === "unreadable") return "unreadable";
+  if (view.parts.mode === "redact") return [];
+  const reach = new Map<StandIn, { readonly places: number; readonly documents: ReadonlySet<DocumentId> }>();
+  for (const document of view.parts.record.present.project.documents) {
+    for (const value of documentValues(view, document)) {
+      const standIn = writtenWith(table, value);
+      if (standIn === undefined) continue;
+      const { places = 0, documents = new Set<DocumentId>() } = reach.get(standIn) ?? {};
+      reach.set(standIn, { places: places + 1, documents: new Set([...documents, document.id]) });
+    }
+  }
+  return table.given.flatMap(({ standIn, type }) => {
+    const at = reach.get(standIn);
+    return at === undefined ? [] : [{ standIn, spellings: spellings(table, standIn), type, reach: { places: at.places, documents: at.documents.size } }];
+  });
+}
+
 /** Auto mode on `document`: its run, its findings review, the notice about its last run, and what the gate allows. */
 function documentDetection(view: SessionView, document: DocumentId): DocumentDetection {
   const { run, notice } = view.parts.detection.get(document) ?? { run: { state: "idle" } };
@@ -102,6 +149,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(handle === undefined ? {} : { open: handle }),
     mode: view.parts.mode,
     ...(valid === undefined ? {} : { output: valid.shown, writtenStandIns: valid.written }),
+    standIns: standInRows(view),
     can: can(view),
     reach: reachOf(project),
     newFrom: document === undefined ? [] : newFrom(project, document),

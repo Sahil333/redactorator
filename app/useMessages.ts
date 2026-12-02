@@ -5,7 +5,8 @@ import { errorText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { runLine } from "./RunNotices";
-import { checkedText, type SaveProblem } from "./useCleanedView";
+import type { Mode } from "../engine/model/document";
+import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
 import type { DroppedNotice, Findings } from "./useFindings";
 
 const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
@@ -21,8 +22,10 @@ interface Sources {
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
   /** Whether the open document's cleaned file is being made and checked. */
   readonly making: boolean;
-  /** The open document's checked cleaned file, while it still matches the marks and the appearance. */
-  readonly checked: { readonly output: DocumentHandle; readonly markCount: number; readonly approved: boolean } | undefined;
+  /** The mode the file is made in, which the progress line names. */
+  readonly mode: Mode;
+  /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from. */
+  readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
   /** Why the last download saved nothing. */
   readonly saveProblem: SaveProblem | undefined;
   readonly saveFailed: boolean;
@@ -64,7 +67,7 @@ function errorMessage(error: Sources["error"]): Message | undefined {
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, checked, saveProblem, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
   const runs = useOccurrence(findings.running === undefined);
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
@@ -76,8 +79,8 @@ export function useMessages({ findings, error, making, checked, saveProblem, sav
     runMessage(findings, runs),
     droppedMessage(findings),
     errorMessage(error),
-    making ? { id: `making-${makings}`, tone: "progress", text: "Making and checking the cleaned file…", ofDocument: false } : undefined,
-    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.markCount, checked.approved), ofDocument: false },
+    making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
+    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
     problem === undefined || problem === "" ? undefined : { id: `problem-${problems}`, tone: "failure", text: problem, ofDocument: false },

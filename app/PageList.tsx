@@ -1,11 +1,14 @@
 import type { KeyboardEvent } from "react";
-import type { PageModel, PageText } from "../engine/model/document";
+import type { StandInRow } from "../engine/api/state";
+import type { PageModel, PageText, WrittenStandIn } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
 import { EdgeHandles } from "./EdgeHandles";
 import { PageView } from "./PageView";
+import type { StandIn } from "../engine/model/standIns";
+import { StandInMarks } from "./StandInMarks";
 import { PICKER_WIDTH, TypePicker } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
 import type { OpenReview } from "./useFindings";
@@ -31,6 +34,13 @@ interface PageListProps {
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
   /** Where a refused cleaned file points: boxes on one page. */
   readonly refused: { readonly page: number; readonly boxes: readonly Box[] } | undefined;
+  /** On the pseudonymised pages: the stand-ins written, each underlined with its row's details. */
+  readonly standIns: StandInsShown | undefined;
+}
+
+export interface StandInsShown {
+  readonly written: readonly WrittenStandIn[];
+  readonly rows: ReadonlyMap<StandIn, StandInRow>;
 }
 
 /** The space around the pages, in CSS pixels. Fitting a page to the pane leaves it free. */
@@ -93,6 +103,7 @@ export function PageList(props: PageListProps) {
           refused={props.refused?.page === page.index ? props.refused.boxes : []}
         >
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
+          {props.standIns && <StandInMarks page={page} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (
             <PickerAt
               page={page}

@@ -39,7 +39,8 @@ parts into the published `SessionState`.
     read them.
 - `selectors.ts`
   - `sessionState(view, folder)`: the Session's part of the published state,
-    including `can`, `reach`, `newFrom` and, per document, `detection`.
+    including `can`, `reach`, `newFrom`, the Stand-ins tab's rows
+    (`standInRows`) and, per document, `detection`.
   - `validOutput(view)`: the output while it still matches what it was written
     from.
   - `canStep(view, document, direction)`: whether undo or redo has a snapshot.
@@ -123,6 +124,12 @@ parts into the published `SessionState`.
   match its tag, and the PDF worker has not stopped
   (`selectors.ts:validOutput`). `output.bytes` returns `stale-handle` otherwise
   (`facade.ts`, `output.bytes`).
+- The Stand-ins tab's rows are worked out in Pseudonymise only, from each
+  document's marks without its lost ones (`model/stretches.ts:markedValues`).
+  A stretch of marks that partly overlap takes the value `standIns.found` holds
+  for it, by its place in the document's stretches, only while the document
+  has as many stretches as then; otherwise it is left out
+  (`selectors.ts:documentValues`).
 - `marks.add` refuses a handle that is not the open one (`stale-handle`) and a
   text piece whose offsets fall outside its page's text, or a box that is empty
   or off the document's pages (`facade.ts:fits`, `facade.ts:targetOf`).

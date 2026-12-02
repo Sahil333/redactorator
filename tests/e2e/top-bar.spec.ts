@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
-import { countWrites, fakeDetection, type DetectionWorkerScope } from "./fakes";
+import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
@@ -416,4 +416,48 @@ test("the project's name field shows its border and no focus outline while it is
   await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
   await tabTo(page, name);
   await expect(name).toHaveCSS("outline-style", "solid");
+});
+
+test("the switch is two icon radio buttons named on hover and for a screen reader, before the eye, set from the keyboard, and the bar stays one line at 1280 pixels in both modes and while saving", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  const banner = page.getByRole("banner");
+  const output = banner.getByRole("radiogroup", { name: "Output" });
+  await expect(output.getByRole("radio")).toHaveCount(2);
+  await expect(output.getByRole("radio").first()).toHaveAccessibleName("Redact");
+  await expect(output.getByRole("radio").last()).toHaveAccessibleName("Pseudonymise");
+  await expect(output).toHaveText("");
+  await expect(output.getByTitle("Redact", { exact: true })).toBeVisible();
+  await expect(output.getByTitle("Pseudonymise", { exact: true })).toBeVisible();
+  await expect(output.getByRole("radio", { name: "Redact" })).toBeChecked();
+  const oneLine = () => banner.evaluate((bar) => bar.getBoundingClientRect().height);
+  const height = await oneLine();
+
+  // The eye follows the switch, so Tab from the checked choice reaches it.
+  await output.getByRole("radio", { name: "Redact" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(output.getByRole("radio", { name: "Pseudonymise" })).toBeChecked();
+  await expect(output.getByRole("radio", { name: "Pseudonymise" })).toBeFocused();
+  expect(await oneLine()).toBe(height);
+  await page.keyboard.press("Tab");
+  await expect(eyeButton(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("ArrowLeft");
+  await expect(output.getByRole("radio", { name: "Redact" })).toBeChecked();
+
+  // "Saving…" is wider than "Saved"; the status gives up the room.
+  const release = await holdWrites(page);
+  await markText(page, 1, janeRoe, "Person");
+  await expect(banner.getByText("Saving…", { exact: true })).toBeVisible();
+  expect(await oneLine()).toBe(height);
+  await release();
+  await saved(page);
+
+  // Every control shown sits on one line.
+  const middles = await banner
+    .locator("button, label, a")
+    .evaluateAll((elements) => elements.filter((element) => element.checkVisibility()).map((element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2));
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
 });

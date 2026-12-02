@@ -361,11 +361,12 @@ export async function printTypes(page: Page): Promise<void> {
   await expect(settings).toHaveCount(0);
 }
 
-/** The top bar's eye, which switches between the original and the cleaned pages. */
-export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|original) pages$/ });
+/** The top bar's eye, which switches between the original and the cleaned or pseudonymised pages. */
+export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|pseudonymised|original) pages$/ });
 
-/** The top bar's download icon: a preview until the document is approved. */
-export const downloadButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Download (preview|cleaned)$/ });
+/** The top bar's download icon: a preview until the document is approved, in either mode. */
+export const downloadButton = (page: Page): Locator =>
+  page.getByRole("banner").getByRole("button", { name: /^Download (preview|cleaned|pseudonymised preview|pseudonymised)$/ });
 
 /** Turns the eye on and waits for the cleaned file to be made, checked and shown. */
 export async function showCleaned(page: Page): Promise<void> {
@@ -396,6 +397,23 @@ export async function setMode(page: Page, mode: "Redact" | "Pseudonymise"): Prom
   await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByTitle(mode, { exact: true }).click();
   await expect(modeButton(page, mode)).toBeChecked();
 }
+
+/** The Stand-ins tab, pinned first in the tab row while the switch is on Pseudonymise. */
+export const standInsTab = (page: Page): Locator => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { name: "Stand-ins", exact: true });
+
+/** Brings the Stand-ins tab to the front. */
+export async function openStandIns(page: Page): Promise<void> {
+  await standInsTab(page).click();
+  await expect(standInsTab(page)).toHaveAttribute("aria-selected", "true");
+}
+
+/** The rows the Stand-ins tab shows, each as the words of its cells: stand-in, spellings, type and where. */
+export const standInRows = (page: Page): Promise<string[][]> =>
+  page
+    .getByRole("tabpanel")
+    .getByRole("table")
+    .locator("tbody tr")
+    .evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => (cell.querySelectorAll("li").length > 0 ? [...cell.querySelectorAll("li")].map((li) => li.textContent).join(" | ") : (cell.textContent ?? "")))));
 
 /** Sets the switch to `mode`, then shows the cleaned pages and saves the file they show. */
 export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): Promise<string> {

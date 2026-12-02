@@ -1241,8 +1241,9 @@ Restore is allowed in both modes.
 
 **The top bar.** The switch, then the eye and Download, and a Restore
 button. No button for the Stand-ins tab. The switch is a group of two
-radio buttons, "Redact" and "Pseudonymise", drawn as one toggle. It has
-two named choices, not on and off.
+radio buttons drawn as one toggle. Each shows an icon, not a word;
+"Redact" and "Pseudonymise" are their names on hover and for screen
+readers (decision 49). It has two named choices, not on and off.
 
 **Tabs.** A tab is one of three kinds: a document, the Stand-ins tab, a
 restore result.
@@ -1255,7 +1256,7 @@ restore result.
     long as it is open, that the result is not saved. Closing it discards
     the result. Closing the project closes every restore tab.
 *   With a tab that is not a document in front, the marking tools, Auto,
-    the eye and undo are dimmed. In a restore tab the switch is dimmed
+    the eye, undo and Approve are dimmed. In a restore tab the switch is dimmed
     too, and Download saves the result. In the Stand-ins tab the switch
     works and Download is dimmed; set to Redact, the tab goes and the
     document tab that was in front before it shows, or the project's
@@ -1293,7 +1294,7 @@ opens in a new tab, and a notification gives the count.
 
 | Thing | Redact | Pseudonymise |
 | --- | --- | --- |
-| The switch | "Redact" | "Pseudonymise" |
+| The switch (its icons' names on hover and for screen readers) | "Redact" | "Pseudonymise" |
 | The eye, off | "Show cleaned pages" | "Show pseudonymised pages" |
 | The eye, on | "Show original pages" | "Show original pages" |
 | Download, not approved | "Download preview" | "Download pseudonymised preview" |
@@ -1301,6 +1302,8 @@ opens in a new tab, and a notification gives the count.
 | File name, not approved | `<name>-preview.pdf` | `<name>-pseudonymised-preview.pdf` |
 | File name, approved | `<name>-redacted.pdf` | `<name>-pseudonymised.pdf` |
 | The line after the check | "Checked: no text is left under the 9 marks, and the file's metadata is gone." | "Checked: 7 values are replaced by stand-ins, no text is left under the 2 boxes, and the file's metadata is gone." |
+| While the file is made | "Making and checking the cleaned file…" | "Making and checking the pseudonymised file…" |
+| Chrome opened no save dialog after a long check | "The cleaned file is checked. Press Download again to save it." | "The pseudonymised file is checked. Press Download again to save it." |
 
 Other new sentences:
 
@@ -1310,7 +1313,7 @@ Other new sentences:
 | A restore replaced one | "Restored 1 stand-in. This result is not saved." |
 | A restore found nothing | "No stand-ins of this project were found. This result is not saved." |
 | The table cannot be read | "The stand-ins file of this project cannot be read, so pseudonymising and restoring are off. Redaction still works." |
-| A value lies on a drawing (`drawing-under-value`) | "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing." |
+| A value lies on a drawing (`drawing-under-value`) | "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." |
 | A value cannot take a stand-in (`stand-in-missing`) | "A marked value on page 3 is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted." |
 | A chosen file is not UTF-8 text | "This file is not plain text, so it cannot be restored." |
 | A PDF cannot be restored at all | "This PDF could not be restored. Nothing was changed." |
@@ -1453,6 +1456,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 46 | Text turned half a turn is written with its stand-in. That PDFium reads the stand-in before the line's first words is accepted | 3 December |
 | 47 | A page rotated by 90 degrees is written as it is, with no further action, although PDFium reads its stand-ins before the rest of the page | 3 December |
 | 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
+| 49 | The switch shows two icons, not words; its names are read on hover and by screen readers | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1493,11 +1497,11 @@ not: the author decided to rely on the tests alone.
 | P24 | A stand-in is not stretched to fill its value's room, although a reader that goes by position can then split the line | Keeps decision 7 |
 | P25 | The tests of D20, with a test slice of their own (SP) before the writer is built | Decision 44 |
 
-**Proposed on 3 December 2026; not yet approved**
+**Proposed on 3 December 2026; approved by the author on 3 December 2026**
 
 | # | Proposal | Why |
 | --- | --- | --- |
-| P26 | The message for a value on a drawing loses the words "Switch to Redact, or". It reads: "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." | Redact refuses the same mark for the same drawing, so "switch to Redact" does not help. A box over the whole drawing does, in both modes. Slice S4 changes the sentence if this is approved |
+| P26 | The message for a value on a drawing loses the words "Switch to Redact, or". It reads: "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing." | Redact refuses the same mark for the same drawing, so "switch to Redact" does not help. A box over the whole drawing does, in both modes. Approved by the author on 3 December 2026; slice S4 changes the sentence |
 
 ## Risks and Mitigations
 
@@ -1997,7 +2001,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 48) and its proposals (P1 to P26). A section number with
+decisions (1 to 49) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.

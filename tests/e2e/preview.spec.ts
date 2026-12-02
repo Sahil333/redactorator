@@ -87,7 +87,7 @@ test("each refusal of the cleaned file says why in the app's own words, naming t
     { error: { code: "apply-failed" }, says: "The marks could not be applied. Try again." },
     {
       error: { code: "drawing-under-value", data: { page: 0 } },
-      says: "A marked value on page 1 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing.",
+      says: "A marked value on page 1 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing.",
     },
     {
       error: { code: "stand-in-missing", data: { page: 0 } },

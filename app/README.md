@@ -73,16 +73,21 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   text", "Draw box", each named on hover and for a screen reader), Add
   documents, Settings (whenever a project is open), the output switch
   (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
-  hover and for a screen reader, that call
-  `output.setMode`; the mode shown is the engine's, and the app keeps no copy),
-  Export labels, the eye,
+  hover and for a screen reader, that call `output.setMode` and hold still
+  while a download is saved; the mode shown is the engine's, and the app keeps
+  no copy), Export labels, the eye,
   the download icon and Approve. Every control keeps its place on the
   original and the cleaned pages; on the cleaned pages the Auto button and the
-  tools are disabled. The eye is a toggle button ("Show cleaned pages", and
-  "Show original pages" while pressed); the download icon is named "Download
-  preview" until the document is approved and "Download cleaned" after. A
-  visually hidden live line says "Showing the cleaned pages." or "Showing the
-  original pages." once the view switches. No message shows in the top bar;
+  tools are disabled. With a tab that is not a document in front, the tools,
+  Auto, undo and redo, the eye, Download and Approve are disabled; the switch
+  works. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
+  "Show pseudonymised pages", and "Show original pages" while pressed); the
+  download icon is named "Download preview" ("Download pseudonymised preview")
+  until the document is approved and "Download cleaned" ("Download
+  pseudonymised") after. A visually hidden live line says "Showing the cleaned
+  pages.", "Showing the pseudonymised pages." or "Showing the original pages."
+  once the view switches. The bar is one line at 1280 pixels: the status takes
+  the spare room and is cut short there. No message shows in the top bar;
   messages go to the notification area.
 - `useCleanedView`, `checkedFile`, `checkedText`, `SaveProblem`
   (useCleanedView.ts): the eye's switch and Download. Turning the eye on calls
@@ -98,8 +103,11 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   out of date, and it is made again while the cleaned pages keep showing. Download takes `session.output.bytes()`, making the
   file first while there is none, and again while a change made during the
   apply left it out of date; it saves `<base>-preview.pdf` or
-  `<base>-redacted.pdf`. `checkedText` is the "Checked…" line for the
-  notification area.
+  `<base>-redacted.pdf`, in Pseudonymise `<base>-pseudonymised-preview.pdf` or
+  `<base>-pseudonymised.pdf` (`checkedFile`). `checkedText` is the "Checked…"
+  line for the notification area: in Redact it counts the marks; in
+  Pseudonymise the values replaced by stand-ins (the stand-ins the file
+  holds) and the boxes (the document's marks that are removals).
 - `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
   run reads Stop at the same size, with a line along its bottom edge that grows
   with the pages searched, and the chip that names the patterns ("US, UK +3",
@@ -127,7 +135,8 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
   the run in progress, the open document's run line or refusal, its dropped
   findings with Run, the PDF worker's error (a refused cleaned file), "Making
-  and checking the cleaned file…" while an apply runs, the checked file's
+  and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
+  while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
   project, and the open document's new marks. A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
@@ -175,9 +184,27 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   panel's heading that steps through new marks brought in by another
   document's approval ("New · 1 of 3, page 1"), and their sentence for the
   notification area; and the ground-truth label form.
-- `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`: the
-  document tabs and the document list, where each PDF being added shows at
-  once with "Preparing…". Open tabs are remembered per project.
+- `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`, `Tab`,
+  `tabKey`: the tab row and the document list, where each PDF being added
+  shows at once with "Preparing…". A tab is one of three kinds: a document,
+  the Stand-ins tab, or a restore result. The Stand-ins tab is pinned first
+  while the mode is Pseudonymise and has no close button; set to Redact, it
+  goes and the document tab behind it shows. Only document tabs are
+  remembered per project; nothing opens a restore tab yet (slice S5). Only a
+  document tab opens a document in the engine; while another kind is in
+  front, the document last in front stays open behind it.
+- `StandInsTab`, `reachText` (StandInsTab.tsx): the Stand-ins tab's view: one
+  row per stand-in in use, from the state's `standIns` (stand-in, spellings
+  with its own first, type, places and documents), a search box that filters
+  by stand-in or spelling, ignoring case, the empty line before any stand-in
+  is in use, and the sentence for `stand-ins-unreadable` when the table
+  can't be read. Read only.
+- `StandInMarks` (StandInMarks.tsx): on the pseudonymised pages, a dotted
+  underline at the box the engine reports for each stand-in written
+  (`writtenStandIns`), drawn by the app over the page. Each is a button named
+  by its stand-in; hover, keyboard focus or a click shows its spellings, its
+  type and its places, which are also its description; Escape, leaving or
+  blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
   retype, remove, keep-here and link controls. A view picker switches between
   "This document", "Whole project" and "New". "Whole project"
@@ -235,7 +262,10 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   uses `showSaveFilePicker` with `writeWhole`. Both have a comment saying
   "nothing is uploaded".
 - `useTabs.ts:storageKey`: sessionStorage holds "document ids, never anything
-  from a document".
+  from a document"; no other kind of tab is stored.
+- The Stand-ins tab and the underlines show only what the engine publishes:
+  `standIns` and `writtenStandIns`. Stand-ins are never shown in the marks
+  panel.
 - `projectsFolder.ts`: IndexedDB holds only the picked folder handle.
   `withHandles` closes the database after each use.
 - `useDocumentInEngine` asks again for a document whose open was refused with
@@ -261,8 +291,9 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   refuses, the marks as they are are applied again, and a refusal of the
   apply saves nothing. Nothing records that a file was saved. Chrome opens
   its save dialog only soon after a click: when it refuses (`SecurityError`),
-  nothing is saved and the notification area asks for a second press, which
-  saves the file already checked.
+  nothing is saved and the notification area asks for a second press ("The
+  cleaned file is checked…", in Pseudonymise "The pseudonymised file is
+  checked…"), which saves the file already checked.
 - `Workspace.tsx:Workspace`: marking is allowed only while the original pages
   show and the engine is ready. Marks are not drawn over the cleaned pages.
 - While a document's findings review is open, hand marking is off: the gate

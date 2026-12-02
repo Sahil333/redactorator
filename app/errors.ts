@@ -10,9 +10,10 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "text-moved": (data) => `Other text on page ${shownPage(data)} would move in the cleaned file. This PDF can't be cleaned here yet.`,
   "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.`,
   "drawing-under-value": (data) =>
-    `A marked value on page ${shownPage(data)} lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing.`,
+    `A marked value on page ${shownPage(data)} lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing.`,
   "stand-in-missing": (data) =>
     `A marked value on page ${shownPage(data)} is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted.`,
+  "stand-ins-unreadable": () => "The stand-ins file of this project cannot be read, so pseudonymising and restoring are off. Redaction still works.",
   "check-failed": (data) =>
     data("page") === "" ? "The cleaned file failed a check. This PDF can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This PDF can't be cleaned here yet.`,
   "apply-failed": () => "The marks could not be applied. Try again.",

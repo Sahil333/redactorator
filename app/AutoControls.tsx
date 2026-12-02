@@ -10,8 +10,8 @@ export interface Auto {
   readonly profile: Profile | undefined;
   readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly findings: Findings;
-  /** While the cleaned pages show, no run starts from here; Stop still ends one under way. */
-  readonly cleanedShown: boolean;
+  /** While the cleaned pages show, or another kind of tab is in front of the document, no run starts from here; Stop still ends one under way. */
+  readonly off: boolean;
 }
 
 /**
@@ -19,7 +19,7 @@ export interface Auto {
  * opens their popover. The first run on a project with no profile opens the popover, whose Save
  * then stores the choice and starts the run.
  */
-export function AutoControls({ profile, onSetProfile, findings, cleanedShown }: Auto) {
+export function AutoControls({ profile, onSetProfile, findings, off }: Auto) {
   const popoverId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
@@ -33,7 +33,7 @@ export function AutoControls({ profile, onSetProfile, findings, cleanedShown }: 
 
   return (
     <div className="flex items-center gap-2">
-      <AutoButton findings={findings} off={cleanedShown} />
+      <AutoButton findings={findings} off={off} />
       <button
         ref={chipRef}
         type="button"
@@ -57,7 +57,7 @@ export function AutoControls({ profile, onSetProfile, findings, cleanedShown }: 
           if (set.ok && asking) findings.run();
           return set;
         }}
-        canRun={!cleanedShown && findings.here?.can.run === true}
+        canRun={!off && findings.here?.can.run === true}
         onRunOnce={findings.run}
         onClosed={() => {
           if (asking) findings.onAsked();
