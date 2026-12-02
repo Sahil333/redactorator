@@ -1241,8 +1241,9 @@ Restore is allowed in both modes.
 
 **The top bar.** The switch, then the eye and Download, and a Restore
 button. No button for the Stand-ins tab. The switch is a group of two
-radio buttons, "Redact" and "Pseudonymise", drawn as one toggle. It has
-two named choices, not on and off.
+radio buttons drawn as one toggle. Each shows an icon, not a word;
+"Redact" and "Pseudonymise" are their names on hover and for screen
+readers (decision 49). It has two named choices, not on and off.
 
 **Tabs.** A tab is one of three kinds: a document, the Stand-ins tab, a
 restore result.
@@ -1293,7 +1294,7 @@ opens in a new tab, and a notification gives the count.
 
 | Thing | Redact | Pseudonymise |
 | --- | --- | --- |
-| The switch | "Redact" | "Pseudonymise" |
+| The switch (its icons' names on hover and for screen readers) | "Redact" | "Pseudonymise" |
 | The eye, off | "Show cleaned pages" | "Show pseudonymised pages" |
 | The eye, on | "Show original pages" | "Show original pages" |
 | Download, not approved | "Download preview" | "Download pseudonymised preview" |
@@ -1453,6 +1454,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 46 | Text turned half a turn is written with its stand-in. That PDFium reads the stand-in before the line's first words is accepted | 3 December |
 | 47 | A page rotated by 90 degrees is written as it is, with no further action, although PDFium reads its stand-ins before the rest of the page | 3 December |
 | 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
+| 49 | The switch shows two icons, not words; its names are read on hover and by screen readers | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 

@@ -392,9 +392,9 @@ export async function applyAndDownload(page: Page): Promise<string> {
 export const modeButton = (page: Page, mode: "Redact" | "Pseudonymise"): Locator =>
   page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByRole("radio", { name: mode });
 
-/** Sets the top bar's switch to `mode`, by clicking its word, as a user does. */
+/** Sets the top bar's switch to `mode`, by clicking its icon, as a user does. */
 export async function setMode(page: Page, mode: "Redact" | "Pseudonymise"): Promise<void> {
-  await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByText(mode, { exact: true }).click();
+  await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByTitle(mode, { exact: true }).click();
   await expect(modeButton(page, mode)).toBeChecked();
 }
 

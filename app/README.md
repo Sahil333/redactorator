@@ -72,9 +72,10 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   status, Auto mode's controls, undo and redo, the two tool icons ("Select
   text", "Draw box", each named on hover and for a screen reader), Add
   documents, Settings (whenever a project is open), the output switch
-  (`ModeSwitch`, a group of two radio buttons with the words "Redact" and
-  "Pseudonymise", drawn as one toggle, that call `output.setMode`; the mode
-  shown is the engine's, and the app keeps no copy), Export labels, the eye,
+  (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
+  hover and for a screen reader, that call `output.setMode` and hold still
+  while a download is saved; the mode shown is the engine's, and the app keeps
+  no copy), Export labels, the eye,
   the download icon and Approve. Every control keeps its place on the
   original and the cleaned pages; on the cleaned pages the Auto button and the
   tools are disabled. With a tab that is not a document in front, the tools,

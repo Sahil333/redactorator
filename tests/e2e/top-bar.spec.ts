@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
-import { countWrites, fakeDetection, type DetectionWorkerScope } from "./fakes";
+import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
@@ -418,7 +418,7 @@ test("the project's name field shows its border and no focus outline while it is
   await expect(name).toHaveCSS("outline-style", "solid");
 });
 
-test("the switch is two named radio buttons before the eye, set from the keyboard, and the bar stays one line at 1280 pixels in both modes", async ({ page }) => {
+test("the switch is two icon radio buttons named on hover and for a screen reader, before the eye, set from the keyboard, and the bar stays one line at 1280 pixels in both modes and while saving", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -428,7 +428,9 @@ test("the switch is two named radio buttons before the eye, set from the keyboar
   await expect(output.getByRole("radio")).toHaveCount(2);
   await expect(output.getByRole("radio").first()).toHaveAccessibleName("Redact");
   await expect(output.getByRole("radio").last()).toHaveAccessibleName("Pseudonymise");
-  await expect(output).toHaveText("RedactPseudonymise");
+  await expect(output).toHaveText("");
+  await expect(output.getByTitle("Redact", { exact: true })).toBeVisible();
+  await expect(output.getByTitle("Pseudonymise", { exact: true })).toBeVisible();
   await expect(output.getByRole("radio", { name: "Redact" })).toBeChecked();
   const oneLine = () => banner.evaluate((bar) => bar.getBoundingClientRect().height);
   const height = await oneLine();
@@ -444,6 +446,14 @@ test("the switch is two named radio buttons before the eye, set from the keyboar
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("ArrowLeft");
   await expect(output.getByRole("radio", { name: "Redact" })).toBeChecked();
+
+  // "Saving…" is wider than "Saved"; the status gives up the room.
+  const release = await holdWrites(page);
+  await markText(page, 1, janeRoe, "Person");
+  await expect(banner.getByText("Saving…", { exact: true })).toBeVisible();
+  expect(await oneLine()).toBe(height);
+  await release();
+  await saved(page);
 
   // Every control shown sits on one line.
   const middles = await banner

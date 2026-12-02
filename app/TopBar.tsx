@@ -288,7 +288,7 @@ function EditingActions({ editing, labelling, mode }: { readonly editing: Editin
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing } = props;
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
