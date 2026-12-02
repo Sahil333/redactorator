@@ -1,3 +1,0 @@
-BT /F1 11 Tf 72 250 Td (A form follows, then the same form again.) Tj ET
-q 1 0 0 1 72 220 cm /Fm0 Do Q
-q 1 0 0 1 72 160 cm /Fm0 Do Q

@@ -1,1 +1,0 @@
-q BT/F1 1 Tf 11 0 0 11 72 250 Tm (Refer the file to )Tj/Rpl1 1 Tf (PERSON_1)Tj/F1 1 Tf 15.617996 0 TD ( today.)Tj ET BT/F1 11 Tf 0 1 -1 0 560 40 Tm (Reviewer: )Tj/Rpl1 11 Tf (PERSON_2)Tj ET BT/F1 11 Tf .866 .5 -.5 .866 72 80 Tm (Copy t)Tj 40.964 -.00000762973 TD/Rpl1 11 Tf (PERSON_3)Tj/F1 11 Tf 103.95003 -.00003051892 TD (lease.)Tj ET Q
