@@ -1,5 +1,6 @@
 import type { Brand } from "./brand";
 import type { Box, Matrix, PageIndex, Points } from "./geometry";
+import type { StandIn } from "./standIns";
 
 /** RED-6: the colour of each redaction box, as `#rrggbb`, and whether it carries a `[TYPE]` label. */
 export interface Appearance {
@@ -53,13 +54,31 @@ export interface Reading {
   readonly images: readonly PlacedImage[];
 }
 
+/** One page's part of a stretch: [start, end) of the page's text, and the letters there. */
+export interface StretchPart {
+  readonly page: PageIndex;
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
 /**
- * What the user marked: a range of a page's text, with the letters the mark was made on, or a box
- * with no text behind it.
+ * What the user marked and what replaces it: a range of a page's text, with the letters the mark
+ * was made on, or a box with no text behind it, each deleted and boxed; or, in a pseudonymised
+ * file, a stretch, deleted on each page it covers and written once as its stand-in
+ * (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 6).
  */
 export type Edit =
   | { readonly kind: "text"; readonly page: PageIndex; readonly start: number; readonly end: number; readonly text: string; readonly label: string }
-  | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box; readonly label: string };
+  | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box; readonly label: string }
+  | { readonly kind: "standIn"; readonly standIn: StandIn; readonly parts: readonly [StretchPart, ...StretchPart[]] };
+
+/** A stand-in a pseudonymised file holds: its page, the box it is drawn in, and its text. */
+export interface WrittenStandIn {
+  readonly page: PageIndex;
+  readonly box: Box;
+  readonly standIn: StandIn;
+}
 
 /**
  * What a file made from the marks does with a marked value: deletes it, or writes its stand-in in

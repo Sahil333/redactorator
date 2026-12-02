@@ -21,10 +21,16 @@ records that the [slices](../slices/README.md) reduce.
   - `staleHandle`: the `stale-handle` error result, shared with `apply.ts` and
     the facade.
 - `apply.ts`
-  - `applyOutput(view, client, dispatch)`: writes and checks the open
-    document's cleaned file through `PdfClient.apply`, passing a refusal's
-    code and data through. A document with a lost mark (`documentStatus`) is
-    refused as `mark-lost`, naming its first page, before the worker is asked.
+  - `applyOutput(view, host, dispatch)`: writes and checks the open
+    document's cleaned file in the Session's mode through `PdfClient.apply`,
+    passing a refusal's code and data through. `host` is the PDF client, the
+    project's store and folder, and the saver's `file` and `flush`. A document
+    with a lost mark (`documentStatus`) is refused as `mark-lost`, naming its
+    first page, before the worker is asked.
+- `standIns.ts`
+  - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
+    waits for the save (below); the table and its revision, or `save-failed`.
+  - `textsOf(source, document)`: a document's stored page texts by page.
 - `plan.ts`
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
     `cancel`) plus `settled()`. A plan waits for the heads-up when it changes
@@ -137,10 +143,24 @@ records that the [slices](../slices/README.md) reduce.
 - `render` of `"output"` refuses when there is no valid output, and drops a
   page that arrives after the output went out of date (`open.ts:render`,
   `current`, using `selectors.ts:validOutput`).
-- The cleaned file is tagged with the document, its edit count and the
-  appearance at the time the apply started, so a change made during the write
-  leaves the output out of date (`apply.ts:applyOutput`, `OutputTag`). The
-  edits written are `document.marks.flatMap(toEdits)`.
+- The cleaned file is tagged with the document, its edit count, the
+  appearance and the mode at the time the apply started, so a change made
+  during the write leaves the output out of date (`apply.ts:applyOutput`,
+  `OutputTag`). In Redact the edits written are `document.marks.flatMap(toEdits)`.
+- **Pseudonymise (D13).** Inside the operation `applying`, in this order:
+  `standIns.ts:giveStandIns` works out the stretches of every ready document
+  (its marks placed since the project opened and, if two of its marks partly
+  overlap, its stored page text read with `readings.ts:storedTexts`), leaving
+  out marks that lost their position, and gives each value with no record one
+  (`model/standIns.ts:give`), in the order of the documents, pages and
+  stretches; dispatches `standInsGiven`; queues the table with the saver's
+  `file()` if it gained a record; then always awaits `flush()` and refuses with
+  `save-failed` unless it returns true, also when nothing was added. Only then
+  are the open document's edits made, from the same state: each removal as a
+  text or box edit, each stretch as a `standIn` edit read on its stored page
+  text (`apply.ts:pseudonymised`), and the tag gets the table's new revision.
+  The open document must have its marks placed (`busy-updating`); a lost mark
+  refuses it with `mark-lost`, as in Redact.
 - An approval lands only on the project record it was worked out from: `run`
   and `confirm` dispatch `approvalFailed` when the current record differs
   (`plan.ts:approvalOf`). A plan with no changes elsewhere and nothing changed

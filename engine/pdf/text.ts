@@ -3,16 +3,44 @@ import type { PageChar, PageText } from "../model/document";
 import type { Box, PageIndex } from "../model/geometry";
 import { bounds, readingOrder } from "../model/pageText";
 import type { FileNumber } from "../pdf-protocol/messages";
-import { around, bodyOf, quadCorners } from "./geometry";
+import { around, bodyOf, quadCorners, type Point } from "./geometry";
 import { fail, post } from "./messages";
 import { READING_OPTIONS } from "./readingOptions";
 import { current } from "./state";
 
-/** A letter in reading order: its box, and its ink band (see `PageGlyph.body`). */
+/**
+ * Where a character is drawn: its baseline's start, its font size along its line without the
+ * text's horizontal scaling (the size a text written there with no scaling takes), and the unit
+ * vector its line runs along, all in page space.
+ */
+export interface CharPlace {
+  readonly origin: Point;
+  readonly size: number;
+  readonly direction: Point;
+}
+
+/**
+ * MuPDF gives a character's size as the square root of its text matrix's area, so horizontal
+ * scaling shrinks it. Its box is its advance at the scaled width; with a uniform text matrix, the
+ * size along the line without scaling is then size² × advance / box width.
+ */
+function unscaledSize(c: string, font: mupdf.Font, size: number, quad: mupdf.Quad): number {
+  try {
+    const advance = font.advanceGlyph(font.encodeCharacter(c));
+    const width = Math.hypot(quad[6] - quad[4], quad[7] - quad[5]);
+    const unscaled = (size * size * advance) / width;
+    return advance > 0 && width > 0 && Number.isFinite(unscaled) ? unscaled : size;
+  } catch {
+    return size;
+  }
+}
+
+/** A letter in reading order: its box, its ink band (see `PageGlyph.body`), and where it is drawn. */
 interface Letter {
   readonly c: string;
   readonly box: Box;
   readonly body: Box;
+  readonly place: CharPlace;
 }
 
 interface Run<T> {
@@ -25,29 +53,34 @@ const run = <T extends { readonly box: Box }>([first, ...rest]: readonly [T, ...
   items: [first, ...rest],
 });
 
-const LINE_END: Extract<PageChar, { box: undefined }> = { c: "\n", box: undefined };
+const LINE_END_CHAR: Extract<PageChar, { box: undefined }> = { c: "\n", box: undefined };
+const LINE_END = { ...LINE_END_CHAR, body: undefined, place: undefined } as const;
 
 /**
  * The page's characters, blocks and lines in reading order (see `PageChar` for the offset
- * rule), and the same characters with each letter's ink band as its box.
+ * rule); the same characters with each letter's ink band as its box; and where each is drawn, at
+ * the same offsets, undefined at a line or block end.
  */
-export function readText(page: mupdf.Page): { readonly text: PageText; readonly ink: PageText } {
+export function readText(page: mupdf.Page): { readonly text: PageText; readonly ink: PageText; readonly places: readonly (CharPlace | undefined)[] } {
   const text = page.toStructuredText(READING_OPTIONS);
   const blocks: Run<Run<Letter>>[] = [];
   let lines: Run<Letter>[] = [];
   let glyphs: Letter[] = [];
+  let direction: Point = [1, 0];
   try {
     text.walk({
       beginTextBlock() {
         lines = [];
       },
-      beginLine() {
+      beginLine(_bbox, _wmode, along) {
         glyphs = [];
+        direction = [along[0], along[1]];
       },
-      onChar(c, origin, _font, size, quad) {
+      onChar(c, origin, font, size, quad) {
         // A PDF can draw a line break as a glyph. "\n" marks where a line ends, so the glyph
         // reads as a space; it keeps its box, so a mark over it still removes it.
-        glyphs.push({ c: c === "\n" ? " " : c, box: around(quadCorners(quad)), body: bodyOf(origin, size, quad) });
+        const place = { origin: [origin[0], origin[1]] as const, size: unscaledSize(c, font, size, quad), direction };
+        glyphs.push({ c: c === "\n" ? " " : c, box: around(quadCorners(quad)), body: bodyOf(origin, size, quad), place });
       },
       endLine() {
         const [first, ...rest] = glyphs;
@@ -66,8 +99,9 @@ export function readText(page: mupdf.Page): { readonly text: PageText; readonly 
     LINE_END,
   ]);
   return {
-    text: { chars: ordered.map((char): PageChar => (char.box === undefined ? char : { c: char.c, box: char.box })) },
-    ink: { chars: ordered.map((char): PageChar => (char.box === undefined ? char : { c: char.c, box: char.body })) },
+    text: { chars: ordered.map((char): PageChar => (char.box === undefined ? LINE_END_CHAR : { c: char.c, box: char.box })) },
+    ink: { chars: ordered.map((char): PageChar => (char.box === undefined ? LINE_END_CHAR : { c: char.c, box: char.body })) },
+    places: ordered.map((char) => char.place),
   };
 }
 

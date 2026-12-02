@@ -20,7 +20,8 @@ status (`starting`, `ready`, `applying` or `stopped`).
     - `match(keys, documents)`
     - `open(bytes)`
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
-      appearance)`: these act on the document opened last.
+      appearance)`: these act on the document opened last. `apply` resolves to
+      the file's bytes, its model and the stand-ins it holds (`written`).
   - `WorkerStatus`: `{ state, error? }`.
 - `waiting.ts`
   - `Waiting<N, T>`: numbered requests that each wait for an answer, with

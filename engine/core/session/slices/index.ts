@@ -1,3 +1,4 @@
+import type { Mode } from "../../../model/document";
 import type { DocumentId, Project } from "../../../model/project";
 import type { StandInTable } from "../../../model/standIns";
 import type { SessionChange } from "../changes";
@@ -8,7 +9,7 @@ import { findings, firstFindings, type FindingsPart } from "./findings";
 import { history, withNoHistory, type HistoryPart, type StepTag } from "./history";
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
-import { output, type OutputPart } from "./output";
+import { mode, output, type OutputPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
 
@@ -18,6 +19,7 @@ export interface SessionParts {
   readonly operation: OperationPart;
   readonly viewer: ViewerPart;
   readonly output: OutputPart | undefined;
+  readonly mode: Mode;
   readonly approval: ApprovalPart | undefined;
   readonly documents: DocumentsPart;
   readonly detection: DetectionPart;
@@ -30,6 +32,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   operation: firstOperation,
   viewer: firstViewer,
   output: undefined,
+  mode: "redact",
   approval: undefined,
   documents: firstDocuments,
   detection: firstDetection,
@@ -60,6 +63,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     operation: operation(parts.operation, change),
     viewer: viewer(parts.viewer, change),
     output: output(parts.output, change),
+    mode: mode(parts.mode, change),
     approval: approval(parts.approval, change),
     documents: documents(parts.documents, change),
     detection: detection(parts.detection, change),
@@ -71,6 +75,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.operation === parts.operation &&
     next.viewer === parts.viewer &&
     next.output === parts.output &&
+    next.mode === parts.mode &&
     next.approval === parts.approval &&
     next.documents === parts.documents &&
     next.detection === parts.detection &&

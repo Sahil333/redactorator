@@ -1,0 +1,69 @@
+// The fifth layer of D20 in docs/designs/pseudonyms-and-restore.md: the app's own check refuses a
+// pseudonymised page whose stand-in is missing or does not show (rule 4). Each page is built in
+// memory and written by the real writer.
+import * as mupdf from "mupdf";
+import { describe, expect, test } from "vitest";
+import type { Edit } from "../../model/document";
+import { isPageIndex } from "../../model/geometry";
+import { rangeText } from "../../model/pageText";
+import { isStandIn } from "../../model/standIns";
+import { readText, withPage } from "../text";
+import { writeAndCheck, WriteRefused } from "./index";
+
+const LINE = "BT /F1 12 Tf 72 700 Td (Received from Benedict Ashcombe today.) Tj ET";
+
+/** A one-page PDF in Helvetica drawing `content`. */
+function build(content: string): Uint8Array {
+  const document = new mupdf.PDFDocument();
+  const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font } }), content));
+  // A new document's catalog holds an Info of MuPDF's own, which no cleaned file may keep.
+  document.getTrailer().get("Root").delete("Info");
+  return document.saveToBuffer("").asUint8Array().slice();
+}
+
+/** Writes `content` with "Benedict Ashcombe" marked as one stretch whose stand-in is PERSON_1, and checks it. */
+function pseudonymise(content: string) {
+  const bytes = build(content);
+  const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+  const [page, standIn] = [0, "PERSON_1"];
+  if (original === null || !isPageIndex(page) || !isStandIn(standIn)) throw new Error("Not a PDF");
+  const { text } = withPage(original, page, readText);
+  const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
+  const end = start + "Benedict Ashcombe".length;
+  const edit: Edit = { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
+  return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true });
+}
+
+/** The refusal `write` throws. */
+function refusal(write: () => unknown): WriteRefused {
+  try {
+    write();
+  } catch (error) {
+    if (error instanceof WriteRefused) return error;
+    throw error;
+  }
+  throw new Error("The file was not refused");
+}
+
+describe("the check's rule 4", () => {
+  test("passes a stand-in that is written and shows, and reports where it is drawn", () => {
+    const { written, output } = pseudonymise(LINE)();
+    output.destroy();
+    expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
+  });
+
+  test("refuses a stand-in under a filled shape drawn after it, with the page and the value's line box", () => {
+    const refused = refusal(pseudonymise(`${LINE} 0.5 g 150 690 120 25 re f`));
+    expect(refused.code).toBe("stand-in-missing");
+    expect(refused.data).toMatchObject({ page: 0, boxes: [{ y0: expect.any(Number) }] });
+  });
+
+  test("refuses a stand-in drawn in the colour of what is behind it", () => {
+    expect(refusal(pseudonymise(`1 g ${LINE}`)).code).toBe("stand-in-missing");
+  });
+
+  test("refuses a value in text the patch writes no stand-in for, a stencil", () => {
+    expect(refusal(pseudonymise(`BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET`)).code).toBe("stand-in-missing");
+  });
+});

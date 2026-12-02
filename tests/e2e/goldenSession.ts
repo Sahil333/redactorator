@@ -19,7 +19,9 @@ import {
   openSettings,
   pickType,
   saved,
+  setMode,
   show,
+  showCleaned,
   showOriginal,
 } from "./app";
 
@@ -59,6 +61,11 @@ export async function goldenSession(page: Page): Promise<void> {
   await show(page, "logo-b.pdf");
   await applyAndDownload(page);
   await showOriginal(page);
+  // The eye in Pseudonymise gives every value its stand-in and stores the table; nothing is downloaded.
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await showOriginal(page);
+  await setMode(page, "Redact");
 
   await saved(page);
   await page.reload();

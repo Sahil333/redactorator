@@ -5,9 +5,10 @@ import { around, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, type PageGlyph } from "../glyphs";
 import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
+import { readsBack } from "../replace";
 import { checkStructure } from "../structure";
 import { withPage } from "../text";
-import { WriteRefused, type Redaction } from "./common";
+import { WriteRefused, type PageEdits, type Redaction, type StretchLines } from "./common";
 
 /**
  * Text left on a page under its redaction boxes. Only our own labels may be there: each
@@ -75,18 +76,18 @@ function blankUnder(pixmap: mupdf.Pixmap, ctm: mupdf.Matrix, box: Box): boolean 
 }
 
 /** Whether an image, or its mask, drawn on the page still shows anything under a box. */
-function imagesUnderBoxes(page: mupdf.Page, redactions: readonly Redaction[]): boolean {
+function imagesUnderBoxes(page: mupdf.Page, boxes: readonly Box[]): boolean {
   let shows = false;
   const judge = (image: mupdf.Image, ctm: mupdf.Matrix) => {
     const placed = around([transform(ctm, [0, 0]), transform(ctm, [1, 0]), transform(ctm, [0, 1]), transform(ctm, [1, 1])]);
-    const under = redactions.filter(({ box }) => overlap(box, placed));
+    const under = boxes.filter((box) => overlap(box, placed));
     if (under.length === 0) return;
     const mask = image.getMask();
     try {
       for (const layer of mask === null ? [image] : [image, mask]) {
         const pixmap = layer.toPixmap();
         try {
-          if (under.some(({ box }) => !blankUnder(pixmap, ctm, box))) shows = true;
+          if (under.some((box) => !blankUnder(pixmap, ctm, box))) shows = true;
         } finally {
           pixmap.destroy();
         }
@@ -140,12 +141,14 @@ const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
- * The first box that covers part of a drawing it may not: a part MuPDF kept whole because the box
- * covers only some of it, unless it is a single rectangle or straight line, which hide nothing
- * outside the box. A part still wholly under a box is refused too, as MuPDF should have removed
- * it.
+ * The first of the `judged` boxes under which a drawing may not lie, or "failed". `ours` are our own
+ * boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
+ * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
+ * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
+ * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
+ * touch it.
  */
-function partlyCoveredDrawing(page: mupdf.Page, redactions: readonly Redaction[]): Box | "failed" | undefined {
+function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean): Box | "failed" | undefined {
   let found: Box | "failed" | undefined;
   const judge = (part: PathPart, grow: number) => {
     const reach = around(part.points);
@@ -154,9 +157,9 @@ function partlyCoveredDrawing(page: mupdf.Page, redactions: readonly Redaction[]
       [reach.x1 + grow, reach.y1 + grow],
     ]);
     // Our own boxes are rectangles exactly the size of one.
-    if (isRectangle(part) && redactions.some(({ box }) => sameBox(box, bounds))) return;
+    if (isRectangle(part) && ours.some((box) => sameBox(box, bounds))) return;
     const simple = isRectangle(part) || part.steps === "ML";
-    found ??= redactions.find(({ box }) => overlap(box, bounds) && (within(box, bounds) || !simple))?.box;
+    found ??= judged.find((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
   drawnParts(page, (part, grow) => {
@@ -169,21 +172,88 @@ function partlyCoveredDrawing(page: mupdf.Page, redactions: readonly Redaction[]
   return found;
 }
 
-/** RED-3: re-read the written file and refuse it on anything left behind. */
-export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: Map<PageIndex, Redaction[]>, appearance: Appearance): void {
-  if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
-  for (const [page, redactions] of byPage) {
-    const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
-    const before = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
-    const textAreas = redactions.map(({ textArea }) => textArea);
-    const missing = missingGlyphs(before, cleaned, textAreas);
-    if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
-    if (movedGlyphs(before, cleaned, textAreas).length > 0) throw new WriteRefused("text-moved", { page });
-    if (textUnderBoxes(cleaned, redactions, appearance) || withPage(output, page, (each) => imagesUnderBoxes(each, redactions))) {
-      throw new WriteRefused("check-failed", { page });
+// How many pixels a point the check draws a stand-in at.
+const SHOWS_SCALE = 4;
+
+/** Whether anything shows in `box`, drawn at four pixels a point: it is not one flat colour. */
+function shows(page: mupdf.Page, box: Box): boolean {
+  const bounds: mupdf.Rect = [
+    Math.floor(box.x0 * SHOWS_SCALE),
+    Math.floor(box.y0 * SHOWS_SCALE),
+    Math.ceil(box.x1 * SHOWS_SCALE),
+    Math.ceil(box.y1 * SHOWS_SCALE),
+  ];
+  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, bounds, false);
+  try {
+    pixmap.clear(255);
+    const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+    try {
+      page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
+      device.close();
+    } finally {
+      device.destroy();
     }
-    const drawing = withPage(output, page, (each) => partlyCoveredDrawing(each, redactions));
-    if (drawing === "failed") throw new WriteRefused("check-failed", { page });
-    if (drawing !== undefined) throw new WriteRefused("partly-covered-drawing", { page, boxes: [drawing] });
+    const samples = pixmap.getPixels();
+    return samples.some((value, at) => value !== samples[at % 3]);
+  } finally {
+    pixmap.destroy();
   }
+}
+
+/**
+ * Rule 4, for a page's stretches: the letters centred in the box each stand-in is drawn in spell it,
+ * no other letter's ink reaches that box, and it shows; and in every line box of every stretch, no
+ * other letter is centred or has ink, outside the removals' boxes. The first stretch that fails, by
+ * one of its line boxes.
+ */
+function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits): Box | undefined {
+  const drawn = stretches.flatMap(({ place }) => (place === undefined ? [] : [place.box]));
+  const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
+  const outsideBoxes = visible.filter((glyph) => !redactions.some(({ box }) => inside(box, centre(glyph.box))));
+  const fails = ({ standIn, lineBoxes, place }: StretchLines): Box | undefined => {
+    const lineOf = place === undefined ? undefined : lineBoxes[place.line];
+    if (place !== undefined) {
+      const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)));
+      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || !shows(page, place.box)) return lineOf ?? place.box;
+    }
+    const stray = outsideBoxes.filter((glyph) => !drawn.some((box) => inside(box, centre(glyph.box))));
+    return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || overlap(box, glyph.body)));
+  };
+  for (const stretch of stretches) {
+    const box = fails(stretch);
+    if (box !== undefined) return box;
+  }
+  return undefined;
+}
+
+/** Throws `code` with the page and the box a drawing rule found, or `check-failed` when judging it failed. */
+function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
+  if (found === "failed") throw new WriteRefused("check-failed", { page });
+  if (found !== undefined) throw new WriteRefused(code, { page, boxes: [found] });
+}
+
+/** Every rule but the structure's, on one page. */
+function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance): void {
+  const { redactions, stretches } = edits;
+  const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
+  const before = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
+  const deleted = [...redactions.map(({ textArea }) => textArea), ...stretches.flatMap(({ inkBands }) => inkBands)];
+  const missing = missingGlyphs(before, cleaned, deleted);
+  if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
+  if (movedGlyphs(before, cleaned, deleted).length > 0) throw new WriteRefused("text-moved", { page });
+  const boxes = redactions.map(({ box }) => box);
+  const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);
+  if (textUnderBoxes(cleaned, redactions, appearance) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes]))) {
+    throw new WriteRefused("check-failed", { page });
+  }
+  const missingAt = withPage(output, page, (each) => missingStandIn(each, cleaned, edits));
+  if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
+  refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, boxes, false)), page, "partly-covered-drawing");
+  if (lineBoxes.length > 0) refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true)), page, "drawing-under-value");
+}
+
+/** RED-3, and its rules for stand-ins: re-read the written file and refuse it on anything left behind or missing. */
+export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance): void {
+  if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
+  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance);
 }

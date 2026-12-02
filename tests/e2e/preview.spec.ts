@@ -85,6 +85,14 @@ test("each refusal of the cleaned file says why in the app's own words, naming t
     { error: { code: "check-failed", data: { page: 0 } }, says: "The cleaned file failed a check on page 1. This PDF can't be cleaned here yet." },
     { error: { code: "check-failed" }, says: "The cleaned file failed a check. This PDF can't be cleaned here yet." },
     { error: { code: "apply-failed" }, says: "The marks could not be applied. Try again." },
+    {
+      error: { code: "drawing-under-value", data: { page: 0 } },
+      says: "A marked value on page 1 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing.",
+    },
+    {
+      error: { code: "stand-in-missing", data: { page: 0 } },
+      says: "A marked value on page 1 is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted.",
+    },
   ] as const;
   await refuseApply(page, refusals.map(({ error }) => error));
   await openApp(page);
@@ -95,4 +103,14 @@ test("each refusal of the cleaned file says why in the app's own words, naming t
     await expect(page.getByRole("alert")).toHaveText(says);
     await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   }
+});
+
+test("a refusal by the stand-in rules shows the page and the value's box, as other refusals do", async ({ page }) => {
+  await refuseApply(page, [{ code: "stand-in-missing", data: { page: 0, boxes: [{ x0: 101.3, y0: 99.1, x1: 152.7, y1: 115.6 }] } }]);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await eyeButton(page).click();
+  await expect(page.getByRole("alert")).toContainText("cannot take a stand-in");
+  await expect(refused(page, 1)).toHaveCount(1);
 });

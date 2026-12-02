@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import type { Appearance } from "../engine/model/document";
+import type { Appearance, Mode } from "../engine/model/document";
 import { AutoControls, type Auto } from "./AutoControls";
+import { ModeSwitch } from "./ModeSwitch";
 import { PickFiles } from "./PickFiles";
 import { Logo } from "./Logo";
 import { SettingsPanel } from "./SettingsPanel";
@@ -68,6 +69,9 @@ interface TopBarProps {
   readonly appearance: Appearance;
   /** Absent while the cleaned pages show, where the appearance can't be changed. */
   readonly onAppearance?: (appearance: Appearance) => void;
+  /** The mode files are made in, as the engine holds it. */
+  readonly mode: Mode;
+  readonly onMode: (mode: Mode) => void;
 }
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
@@ -298,10 +302,10 @@ export function TopBar(props: TopBarProps) {
         <span aria-hidden="true" className={`size-1.5 rounded-full ${saveState === "saved" ? "bg-pass" : saveState === "saving" ? "bg-field" : "bg-mark"}`} />
         <span>{saveText[saveState]}</span>
       </span>
-      <p role="status" className="truncate text-ink-muted">
+      {/* The status takes the bar's spare room and is cut short there, so a longer status moves no control. */}
+      <p role="status" className="min-w-0 flex-1 truncate text-ink-muted">
         {props.status}
       </p>
-      <div className="flex-1" />
       <AutoControls {...props.auto} />
       {history && <HistoryButtons history={history} />}
       {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
@@ -321,6 +325,7 @@ export function TopBar(props: TopBarProps) {
         profile={props.auto.profile}
         onSetProfile={props.auto.onSetProfile}
       />
+      <ModeSwitch mode={props.mode} onMode={props.onMode} />
       {editing && <EditingActions editing={editing} labelling={labelling} />}
     </header>
   );

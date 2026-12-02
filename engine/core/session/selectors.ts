@@ -11,16 +11,25 @@ export function canStep({ parts }: SessionView, document: DocumentId, direction:
   return (direction === "undo" ? past : future).length > 0;
 }
 
+/** The table of stand-ins' revision a file made now in the Session's mode depends on: none in Redact. */
+const outputRevision = ({ mode, standIns }: SessionView["parts"]): number => (mode === "pseudonymise" ? standIns.revision : 0);
+
 /**
  * The output while it still matches what it was written from: the open document, its marks and
- * kept-visible list (by its edit count), and the appearance (by identity, so choosing one again
- * drops it). Once the PDF worker stops, no output can be trusted.
+ * kept-visible list (by its edit count), the appearance (by identity, so choosing one again drops
+ * it), the mode, and in Pseudonymise the table's revision. Once the PDF worker stops, no output can
+ * be trusted.
  */
 export function validOutput({ worker, settings, parts }: SessionView): OutputPart | undefined {
   const { output, viewer, record } = parts;
   if (output === undefined || worker.status === "stopped") return undefined;
-  const { document, edits, appearance } = output.tag;
-  const valid = viewer.handle?.document === document && (record.present.edits.get(document) ?? 0) === edits && settings.appearance === appearance;
+  const { document, edits, appearance, mode, revision } = output.tag;
+  const valid =
+    viewer.handle?.document === document &&
+    (record.present.edits.get(document) ?? 0) === edits &&
+    settings.appearance === appearance &&
+    parts.mode === mode &&
+    outputRevision(parts) === revision;
   return valid ? output : undefined;
 }
 
@@ -81,7 +90,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
   const { project } = view.parts.record.present;
   const { handle } = view.parts.viewer;
   const document = handle && project.documents.find(({ id }) => id === handle.document);
-  const output = validOutput(view)?.shown;
+  const valid = validOutput(view);
   const { approval } = view.parts;
   return {
     project,
@@ -91,7 +100,8 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     adding: view.parts.operation.adding,
     ...(approval === undefined ? {} : { approval: approval.plan }),
     ...(handle === undefined ? {} : { open: handle }),
-    ...(output === undefined ? {} : { output }),
+    mode: view.parts.mode,
+    ...(valid === undefined ? {} : { output: valid.shown, writtenStandIns: valid.written }),
     can: can(view),
     reach: reachOf(project),
     newFrom: document === undefined ? [] : newFrom(project, document),

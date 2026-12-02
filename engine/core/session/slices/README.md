@@ -44,9 +44,11 @@ and the facade do that.
     page `texts`.
   - `firstViewer`, `viewer(part, change)`.
 - `output.ts`
-  - `OutputPart`: `tag` (`OutputTag`), the cleaned file's `bytes`, and `shown`
-    (`DocumentHandle`).
+  - `OutputPart`: `tag` (`OutputTag`), the cleaned file's `bytes`, `shown`
+    (`DocumentHandle`), and `written`, the stand-ins it holds.
   - `output(part, change)`.
+  - `mode(part, change)`: the Session's mode, set by `modeSet`; Redact in
+    `firstParts`.
 - `approval.ts`
   - `ApprovalPart`: the `plan` waiting for its heads-up, the record it was
     worked out `from`, and the `project` record it makes.

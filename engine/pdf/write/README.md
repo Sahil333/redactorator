@@ -5,9 +5,14 @@
 The PDF write path. It turns the user's edits into MuPDF redactions on a fresh
 copy of the document's working copy, which preparation made from the user's
 file ([../prepare/README.md](../prepare/README.md)), deletes the text, image pixels and wholly
-covered vector paths under each mark, draws the boxes (and optional labels),
+covered vector paths under each removal, draws the boxes (and optional labels),
 strips metadata, saves the file as a single revision without encryption, then
-re-opens the result and checks it (the gate). When it refuses the file it
+re-opens the result and checks it (the gate). In a pseudonymised file each
+stretch's text is deleted too, and MuPDF writes its stand-in, such as
+`PERSON_1`, inside the content stream where the value was (patch 0006,
+[../../../vendor/mupdf/README.md](../../../vendor/mupdf/README.md)); no box is drawn for it
+(docs/designs/pseudonyms-and-restore.md, Technical Plan, section 6). The writer never
+learns the mode: the edits say what replaces each mark. When it refuses the file it
 throws `WriteRefused`, with a code and where it applies, never document text.
 Other errors propagate as plain errors. Either way no output is returned.
 
@@ -19,10 +24,11 @@ structure and posts it unchanged.
 
 Public entry (`index.ts`):
 
-- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument }`
+- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
   writes the cleaned file and checks it. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its
-  bytes.
+  bytes. `written` lists each stand-in the file holds: its page, the box it is
+  drawn in, and its text.
 - `WriteRefused` (class, extends `Error`, from `common.ts`): `code`, a
   `WriterErrorCode` (`engine/model/errors.ts`), and `data?: { page?: PageIndex; boxes?: readonly Box[] }`
   (`RefusalData`). The app words each code (`app/errors.ts`).
@@ -33,11 +39,17 @@ Public entry (`index.ts`):
 
 Used inside the folder:
 
-- `common.ts`: `Redaction { box, textArea, printed }`.
-- `redact.ts`: `redactionsByPage(original, edits): Map<PageIndex, Redaction[]>`,
-  `redact(bytes, byPage, appearance): Uint8Array<ArrayBuffer>`.
-- `check.ts`: `check(original, output, byPage, appearance): void` (RED-3).
-  It reads glyphs with `../glyphs.ts:glyphsOf` and `READING_OPTIONS`.
+- `common.ts`: `Redaction { box, textArea, printed }`; `StretchLines { standIn,
+  lineBoxes, inkBands, place? }`, one stretch on one page, with `place: StandInPlace
+  { at, line, room, box }` on the page of its widest run only; `PageEdits {
+  redactions, stretches }` (D19).
+- `redact.ts`: `editsByPage(original, edits): Map<PageIndex, PageEdits>`, which
+  lists a page when it has a removal or a part of a `standIn` edit;
+  `redact(bytes, byPage, appearance): { bytes, written }`.
+- `check.ts`: `check(original, output, byPage, appearance): void` (RED-3, and
+  rules 4 and 7 of section 6). It reads glyphs with `../glyphs.ts:glyphsOf` and
+  `READING_OPTIONS`. The stand-in boxes it judges are `place.box`, the same
+  boxes `written` lists.
 
 `Edit` and `Appearance` come from `engine/model/document.ts`. `Box` and
 `PageIndex` come from `engine/model/geometry.ts`.
@@ -57,9 +69,13 @@ Used inside the folder:
   part a box overlaps unless it is a single axis-aligned rectangle (move, three
   lines, close) or a single straight line (move, line), and any part still
   wholly under a box other than our own boxes (`check.ts:partlyCoveredDrawing`).
-- **Text area is the ink, not the font box.** A text edit's `textArea` is the
-  letters' ink band from `readText(...).ink`, so that removal does not reach
-  into closely set neighbouring lines (`common.ts:Redaction.textArea`,
+- **Text area is the ink band, not the font box.** A text edit's `textArea`,
+  and a stretch's ink band, is the letters' band from the baseline to 0.7 × the
+  font size, from `readText(...).ink`. MuPDF removes a letter when an area
+  overlaps its box made smaller by a tenth on each side, its advance by the
+  font's full height; ink plays no part (the design's appendix, answer 4). A
+  band lower than the full height keeps the area from reaching the letters'
+  boxes of closely set neighbouring lines (`common.ts:Redaction.textArea`,
   `redact.ts:textAreas`).
 - **A text mark's box stops at the next line's letters.** Its box starts as the
   letters' full font height, which on lines set closer than that reaches the
@@ -70,13 +86,50 @@ Used inside the folder:
 - **The guard: marks must match the text.** If a text edit runs past the
   page's characters, its letters there (`rangeText`) are not its `text`, it
   covers no line boxes, or its line boxes and ink bands differ in count,
-  `textAreas` throws `WriteRefused("mark-lost", { page })`. If an edit names a
-  page past `countPages()`, `redactionsByPage` throws a plain `Error`. In both
-  cases the write stops.
+  `textAreas` throws `WriteRefused("mark-lost", { page })`. Each part of a
+  `standIn` edit passes the same guard. If an edit names a page past
+  `countPages()`, `editsByPage` throws a plain `Error`. In both cases the
+  write stops.
 - **Every write starts from the bytes given.** `openPdf` opens
   `bytes.slice(0)`, and `redact` works on its own document, which it destroys
   in `finally`. The `original` document is only read
-  (`redactionsByPage`, `check`).
+  (`editsByPage`, `check`).
+- **Stand-ins (steps 2 to 5 and 7 of section 6).** A page with no stretch goes
+  through today's steps only and is written exactly as before
+  (`tests/e2e/redact-unchanged.spec.ts`). For a page with one:
+  - Each part's line boxes are trimmed as a text mark's box is. Its letters
+    count as kept when boxes are trimmed, as its stand-in is written on its line.
+  - **Runs** (`redact.ts:runsOf`): a stretch's letters on one line that no
+    removal's box covers (overlaps their ink band or holds their centre), white
+    space at their ends left out; two runs on one baseline (0.05 pt) with nothing
+    between them are one.
+  - **Where the stand-in goes** (`redact.ts:placesOf`): once, at the start of the
+    widest run of all the stretch's parts, both pages measured first for a stretch
+    over a page break. Its room (`../replace.ts:room`, D5) runs to one word space
+    (0.278 × the font size) before the first thing ahead on its line: a kept
+    letter whose ink band is level with the run's, a removal's box, or the next
+    stand-in's run; with none, to one font size before the page's edge. It is
+    never narrower than the run. The size is the font size along the line without
+    horizontal scaling (`../text.ts:CharPlace.size`), as the patch writes the
+    stand-in unscaled unless it squeezes it. A stretch with no run gets no
+    stand-in.
+  - **Refused before writing (D21):** a run whose line is turned off a quarter
+    turn by more than half a degree, or whose first letter has no origin, throws
+    `WriteRefused("stand-in-missing", { page, boxes: [line box] })`.
+  - **The text pass:** one Redact annotation over each removal's text area and
+    over each ink band of each stretch, in one `REDACT_TEXT_REMOVE` pass. The
+    annotation over the widest run's line carries the patch's four keys
+    (`../replace.ts:putReplacement`): the stand-in, one Helvetica font
+    dictionary for the document, not embedded, with `/Widths` from
+    `HELVETICA_WIDTHS` (D8), the run's first letter's origin, and the room.
+  - The removals' boxes pass runs only when the page has a removal, and boxes
+    are drawn only then: nothing is added at the end of a page for a stand-in.
+  - **Images under a stretch:** each line box over an image is blanked with
+    `REDACT_IMAGE_PIXELS`, `REDACT_LINE_ART_NONE` and `REDACT_TEXT_NONE`, so
+    no drawing or text, the stand-ins included, changes.
+  - The box a stand-in is drawn in starts at the run's start, is as wide as the
+    stand-in is written (its Helvetica width, or the room when squeezed), and as
+    tall as the run's line box.
 - **Labels are sanitised.** `printed` is `[` + the label in upper case + `]`,
   with each character outside WinAnsi (Latin-1 printable) replaced by `?`
   (`redact.ts:inWinAnsi`). The label is written as a PDF hex string
@@ -128,8 +181,23 @@ Used inside the folder:
     is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);
+  - `stand-in-missing`, with the page and the stretch's line box (rule 4):
+    the letters centred in a stand-in's box do not spell it
+    (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
+    drawn at four pixels a point is one flat colour, or a letter other than a
+    stand-in's is centred in, or has ink in, a stretch's line box outside the
+    removals' boxes;
   - `partly-covered-drawing`, with the page and the box: the drawing rule
-    above.
+    above (rule 6);
+  - `drawing-under-value`, with the page and the line box (rule 7): a drawing
+    other than a single rectangle or straight line touches a stretch's line
+    box, by its bounds as rule 6 judges them; our own boxes are left out.
+
+  The letter tests of `extra-text-removed` and `text-moved` treat the
+  stretches' ink bands as deleted areas too, and the image test judges the
+  stretches' line boxes as well as the removals' boxes (rule 5). The check
+  does not judge the reading order: the outside checker's `order` check does,
+  on every pseudonymised file the tests make (D20).
 
   An error raised while judging an image or a path inside MuPDF's device
   counts as a failure (`check-failed`).
@@ -137,8 +205,9 @@ Used inside the folder:
   `Error`: from `withPage`, `glyphsOf` or `page.run`, or "A box is not a
   finite size" from `geometry.ts:around`, and from MuPDF during `redact`.
   `apply.ts` reports these as `apply-failed`. Both stop the write.
-- **Scope of the check.** `check` judges letters, images and drawings only on
-  pages present in `byPage`; the structural check covers the whole file.
+- **Scope of the check.** `check` judges letters, images, drawings and
+  stand-ins only on pages present in `byPage`; the structural check covers the
+  whole file.
 - **The output is destroyed on failure.** `writeAndCheck` destroys `output` if
   `check` throws, then re-throws.
 - **Boundary.** `.fallowrc.json` zone `pdf-write` may import only `model` and
@@ -156,7 +225,9 @@ Used inside the folder:
   `drawBoxes`, `redact` and `check` are never destroyed explicitly.
 - Mutates only the private copy opened in `redact`. It adds Redact
   annotations, the content streams, the `/RedactLabel` font and, if missing,
-  `Resources`/`Font` dictionaries, and deletes the empty `/Annots`.
+  `Resources`/`Font` dictionaries, and deletes the empty `/Annots`. Patch 0006
+  adds the stand-ins' font to the resources of the page or form it writes in,
+  under a name of its own (`Rpl1`, …).
 - No network, storage or DOM access.
 
 ## Verification
@@ -164,3 +235,7 @@ Used inside the folder:
 - Run: `pnpm test` (this includes `tsc -p engine/pdf`, the
   `fallow architecture --boundaries` check, and the Python oracle in
   `tests/oracle/`). The refusals are judged in `tests/e2e/preview.spec.ts`.
+  Pseudonymised files: the leak suite in both modes
+  (`tests/e2e/leak-suite.spec.ts`), `tests/e2e/pseudonymise.spec.ts` and
+  `tests/e2e/overlap-stand-ins.spec.ts`, each file judged by the outside checker
+  with `order`; rule 4 by `check.test.ts`.

@@ -30,7 +30,8 @@ parts into the published `SessionState`.
     dispatches yet.
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
-    `appearance`).
+    `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
+    Pseudonymise, 0 in Redact).
 - `gate.ts`
   - `gate(view, command, document?)`: the `ErrorCode` a command is refused
     with now, or `undefined`.
@@ -117,8 +118,9 @@ parts into the published `SessionState`.
 - `history.undo` and `redo` dispatch only when `canStep` finds a snapshot;
   otherwise they return success and change nothing (`facade.ts:openSession`,
   `step`, `selectors.ts:canStep`).
-- An output is valid only while the open document, its edit count and the
-  appearance (by identity) match its tag, and the PDF worker has not stopped
+- An output is valid only while the open document, its edit count, the
+  appearance (by identity), the mode and, in Pseudonymise, the table's revision
+  match its tag, and the PDF worker has not stopped
   (`selectors.ts:validOutput`). `output.bytes` returns `stale-handle` otherwise
   (`facade.ts`, `output.bytes`).
 - `marks.add` refuses a handle that is not the open one (`stale-handle`) and a

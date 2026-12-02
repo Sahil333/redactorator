@@ -17,6 +17,7 @@ export interface SessionView {
  * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
  * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
  * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
+ * `output.setMode` is a `query`: it changes no file and is taken at any time.
  */
 type SessionCommand =
   | "add"
@@ -140,6 +141,8 @@ export function gate({ worker, parts }: SessionView, command: SessionCommand, do
   if (busyWith !== undefined) return busyWith;
   const detected = detecting(parts, command, document);
   if (detected !== undefined) return detected;
+  // No stand-in is given from a table that could not be read: it would give old stand-ins to new values.
+  if (command === "apply" && parts.mode === "pseudonymise" && parts.standIns.table === "unreadable") return "stand-ins-unreadable";
   if (waitsForWorker(worker, command)) return "worker-not-ready";
   if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";
   return undefined;

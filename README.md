@@ -95,11 +95,16 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   (`engine/core/stored/standIns.ts`).
 - Redaction deletes text and blanks image pixels before it covers.
   `engine/pdf/write/redact.ts:redact` removes the glyphs under each mark
-  (judged on each text mark's ink band, or on a drawn box) and sets image
-  pixels under each box to one value, and only then draws the boxes. `engine/pdf/write/index.ts:writeAndCheck` re-opens the result and
+  (the areas are each text mark's ink band, or a drawn box) and sets image
+  pixels under each box to one value, and only then draws the boxes. In
+  Pseudonymise the same text pass deletes each marked value's text and patch
+  0006 writes its stand-in where the value was, with no box; image pixels under
+  the value are blanked too. `engine/pdf/write/index.ts:writeAndCheck` re-opens the result and
   `engine/pdf/write/check.ts:check` throws `WriteRefused` when text or image
   content is left under a box, when unmarked letters are gone or moved, when
-  a box covers part of a drawing, or when the file fails the structural check
+  a box covers part of a drawing, when a stand-in is missing or does not show,
+  when a drawing other than a plain rectangle or line lies under a
+  pseudonymised value, or when the file fails the structural check
   preparation also runs (one unencrypted revision, no annotations or form, no
   key outside the allowlist). A failed check produces no output
   (`engine/pdf/apply.ts:apply`), and the app says why from its code. The exact limits of

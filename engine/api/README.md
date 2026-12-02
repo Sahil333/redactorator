@@ -133,6 +133,14 @@ These are contracts stated in the type docs. The implementation in
   (`facade.ts:Session.viewer`).
 - The cleaned output's bytes stay inside the engine. `output.bytes()` releases
   them for Download (`state.ts:SessionState.output`, `facade.ts:Session.output`).
+- The mode, Redact or Pseudonymise, is the Session's and never stored; a project
+  opens in Redact. `output.setMode(mode)` sets it and changes nothing else.
+  `apply()` and `bytes()` make and return the file in the Session's mode; the
+  published `output` and `writtenStandIns` are of that mode only
+  (`state.ts:SessionState.mode`). In Pseudonymise `apply()` gives stand-ins
+  first and is refused with `stand-ins-unreadable` while the table cannot be
+  read, and with `save-failed` unless the table and every pending file are on
+  disk.
 - `marks.add` is refused with `stale-handle` once its handle no longer belongs
   to the open document (`facade.ts:Session.marks.add`).
 - Retyping a mark retypes every mark of the same value, because a value has one
