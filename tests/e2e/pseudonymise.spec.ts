@@ -223,13 +223,14 @@ test("a drawn box that holds the whole drawn name, its curve's reach included, m
   await openPdf(page, fixture);
   await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
   // The curve's bounds, with its control points and half its stroke, run over x 149.5-296.5, y 67.5-102.5.
-  await drawBox(page, 1, [135, 55, 311, 115], "Signature");
+  const box: PointBox = [135, 55, 311, 115];
+  await drawBox(page, 1, box, "Signature");
   const output = await downloadIn(page, "Pseudonymise");
   await judge(fixture, output, [
     { check: "structure" },
     { check: "absent", values: ["Konstantin Avery"] },
     { check: "covered", word: "Konstantin Avery" },
-    { check: "drawings", boxes: [region(1, [135, 55, 311, 115])] },
+    { check: "drawings", boxes: [region(1, box)] },
   ]);
 });
 
