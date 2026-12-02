@@ -190,6 +190,28 @@ command uses them yet; slice S3 does.
     marks alone; undefined for a stretch of marks that partly overlap. The
     Stand-ins tab's rows are worked out from it.
 
+### Restore (`restore.ts`)
+
+docs/designs/pseudonyms-and-restore.md, Technical Plan, section 7. The matcher
+for values (`match.ts`) is not reused: it drops the spaces between digits, so
+it would read "PERSON_1 5 years" as `PERSON_15`.
+
+- `restoreText(source, records)`: `source` with each stand-in of `records`
+  replaced by its record's `text`, as a `Restored`: the restored `text`, the
+  `ranges` (`TextRange`, offsets in UTF-16 code units) that hold the restored
+  values in it, and their `count`. Nothing else in `source` changes, its line
+  endings included.
+- What matches: a record's stand-in, with capitals or small letters, a
+  backslash before its underscore, and one line break (a line feed, or a
+  carriage return with a line feed) between two of its characters but not
+  between two digits. Before and after it come the text's edge or a character
+  that is not a letter, a digit or an underscore, but for one or two
+  underscores of markdown emphasis with no letter or digit beyond them. A space
+  or a hyphen for the underscore is no match, nor is text shaped like a
+  stand-in that no record has. A shape is read whole, so the longer stand-in
+  wins: `PERSON_1` is never found in `PERSON_10` or `MY_PERSON_1`.
+- The table of cases is `restore.test.ts`.
+
 ### Value matching (`match.ts`)
 
 - `keyOf(value)` gives a value's normalised key. Case is folded, NFKC is

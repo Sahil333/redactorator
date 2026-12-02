@@ -8,12 +8,27 @@ import { runLine } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
 import type { DroppedNotice, Findings } from "./useFindings";
+import { notSavedLine, type RestoredNotice } from "./useRestore";
 
 const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
   "reader-changed":
     "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.",
   "text-changed": "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.",
 };
+
+/** What a restore's notification says: how many stand-ins it replaced, and that its result is not saved. */
+function restoredText(count: number): string {
+  if (count === 0) return `No stand-ins of this project were found. ${notSavedLine}`;
+  return `Restored ${count === 1 ? "1 stand-in" : `${count} stand-ins`}. ${notSavedLine}`;
+}
+
+/** The last restore's count, and why the last save of a restore result saved nothing. */
+function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message | undefined)[] {
+  return [
+    notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), ofDocument: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
+  ];
+}
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
@@ -31,12 +46,14 @@ interface Sources {
   readonly saveFailed: boolean;
   /** Why something outside the project failed, such as saving the settings. */
   readonly problem: string | undefined;
-  /** Counts the refusals because the stand-ins file can't be read: each shows that notice again. */
-  readonly unreadableRefusals: number;
+  /** Counts the refusals the problem explains, each of which shows it again. */
+  readonly problemAgain: number;
   /** Why the last rename from the top bar was refused; a new object for each refusal. */
   readonly renameRefusal: { readonly text: string } | undefined;
   /** The open document's new marks, and the documents whose approval brought them. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
+  /** The last restore's count, and why the last save of a restore result saved nothing. */
+  readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
 }
 
 /**
@@ -68,8 +85,14 @@ function errorMessage(error: Sources["error"]): Message | undefined {
   return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, ofDocument: false, onDismiss: error.onDismiss } : undefined;
 }
 
+/** Why something outside the project failed; `again`, a new occurrence each time a refusal it explains shows it again, put away or not. */
+function problemMessage(problem: string | undefined, occurrence: number, again: number): Message | undefined {
+  if (problem === undefined || problem === "") return undefined;
+  return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, ofDocument: false };
+}
+
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, unreadableRefusals, renameRefusal, newMarks }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
   const runs = useOccurrence(findings.running === undefined);
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
@@ -77,7 +100,6 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
   const openings = useOccurrence(newMarks?.document);
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
-  const again = problem === errorText({ code: "stand-ins-unreadable" }) ? unreadableRefusals : 0;
   const messages: (Message | undefined)[] = [
     runMessage(findings, runs),
     droppedMessage(findings),
@@ -86,9 +108,10 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
-    problem === undefined || problem === "" ? undefined : { id: `problem-${problems}-${again}`, tone: "failure", text: problem, ofDocument: false },
+    problemMessage(problem, problems, problemAgain),
     renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
+    ...restoreMessages(restore),
   ];
   return messages.filter((message) => message !== undefined);
 }

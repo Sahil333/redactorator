@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { fixturePath, inkedPixels, openApp, openPdf, twoPagePdf } from "./app";
+import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, runButton } from "./auto";
 import { connectionsMade } from "./fakes";
 import { goldenSession } from "./goldenSession";
@@ -94,4 +94,41 @@ test("the app's typeface is bundled with it and loads from its own origin", asyn
     .toBe(true);
   expect(fonts.length).toBeGreaterThan(0);
   expect(fonts.every((url) => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
+});
+
+test("a restore of a reply that holds a remote image and a link sends no request, also when the link's text is clicked", async ({ page, context }) => {
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/pseudonym-two-values.pdf"));
+  await markText(page, 1, [133.4, 79.1, 184.7, 95.6], "Person");
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  const requested: string[] = [];
+  context.on("request", (request) => requested.push(request.url()));
+  const loaded = () => page.evaluate(() => performance.getEntriesByType("resource").length);
+  const before = await loaded();
+  // The preview server's policy stops a load from another site before it is a request, so a load
+  // the page tries shows as a violation of that policy. The app does not count on the policy.
+  const tried = () => page.evaluate(() => Reflect.get(window, "tried"));
+  await page.evaluate(() => {
+    const tried: string[] = [];
+    Reflect.set(window, "tried", tried);
+    document.addEventListener("securitypolicyviolation", (event) => tried.push(event.blockedURI));
+  });
+
+  await restorePasted(
+    page,
+    "![PERSON_1](https://example.com/photo.png?of=PERSON_1) [ask PERSON_1](<https://example.com/?q=PERSON_1>) https://example.com/PERSON_1 <img src=\"https://example.com/raw.png\">",
+  );
+  await expect(restoreResult(page)).toContainText("ask Jane Roe");
+  await restoreResult(page).getByText("ask Jane Roe").click();
+  await restoreResult(page).getByText("https://example.com/Jane").first().click();
+  // The page has had every chance to load what it was going to load.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 500))));
+
+  expect(requested).toEqual([]);
+  expect(await loaded()).toBe(before);
+  expect(await tried()).toEqual([]);
+  // An image of another site, put on the page here, does show as tried.
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement("img"), { src: "https://example.com/control.png" })));
+  await expect.poll(tried).toEqual(["https://example.com/control.png"]);
 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Engine } from "../engine/api/facade";
-import type { EngineState } from "../engine/api/state";
+import type { ErrorCode } from "../engine/api/errors";
+import type { EngineState, Problem } from "../engine/api/state";
 import { errorText } from "./errors";
 
 /**
@@ -15,6 +16,13 @@ interface OwnProblem {
 
 const noOwnProblem: OwnProblem = { text: undefined, at: -1 };
 
+/** The engine's newest problems, when they are newer than the app's own and so are the ones shown. */
+function enginesShown(state: EngineState | undefined, own: OwnProblem): readonly Problem[] | undefined {
+  const problems = state?.problems ?? [];
+  const newest = Math.max(-1, ...problems.map((problem) => problem.raisedAt));
+  return own.at >= newest ? undefined : problems.filter((problem) => problem.raisedAt === newest);
+}
+
 /** The one problem slot the app shows, outside the worker's own error: the app's problem or the engine's. */
 export function useProblem(engine: Engine | undefined) {
   const [own, setOwn] = useState<OwnProblem>(noOwnProblem);
@@ -25,13 +33,10 @@ export function useProblem(engine: Engine | undefined) {
     drop: () => setOwn(noOwnProblem),
     /** The newer of the app's own problem and the engine's newest, which are joined when raised together. */
     shown(state: EngineState | undefined): string | undefined {
-      const problems = state?.problems ?? [];
-      const newest = Math.max(-1, ...problems.map((problem) => problem.raisedAt));
-      if (own.at >= newest) return own.text;
-      return problems
-        .filter((problem) => problem.raisedAt === newest)
-        .flatMap((problem) => errorText(problem.error) ?? [])
-        .join(" ");
+      const engines = enginesShown(state, own);
+      return engines === undefined ? own.text : engines.flatMap((problem) => errorText(problem.error) ?? []).join(" ");
     },
+    /** Whether the problem shown is the engine's, with `code`. */
+    shows: (state: EngineState | undefined, code: ErrorCode) => enginesShown(state, own)?.some(({ error }) => error.code === code) ?? false,
   };
 }

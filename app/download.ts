@@ -23,14 +23,37 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** Saves a PDF where the user picks in Chrome's save dialog; a cancelled dialog saves nothing. Nothing is uploaded. */
-export async function savePdf(pdf: Blob, name: string): Promise<void> {
+/** What a saved file is, for Chrome's save dialog: its kind's name, and the ending it is saved with. */
+interface FileKind {
+  readonly description: string;
+  readonly ending: string;
+}
+
+/** Saves `blob` where the user picks in Chrome's save dialog; a cancelled dialog saves nothing. Nothing is uploaded. */
+async function saveAs(blob: Blob, name: string, { description, ending }: FileKind): Promise<void> {
   let file: FileSystemFileHandle;
   try {
-    file = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
+    // A name with no ending gives the dialog no type to offer.
+    file = await window.showSaveFilePicker({ suggestedName: name, types: ending === "" ? [] : [{ description, accept: { [blob.type]: [ending] } }] });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return;
     throw error;
   }
-  await writeWhole(file, pdf);
+  await writeWhole(file, blob);
+}
+
+/** Saves a PDF where the user picks. */
+export const savePdf = (pdf: Blob, name: string) => saveAs(pdf, name, { description: "PDF", ending: ".pdf" });
+
+/** A restored reply's file: the chosen file's name with "-restored" before its ending, or "Restored reply.md" for a pasted one. */
+export function restoredFile(chosen: string | undefined): { readonly name: string; readonly markdown: boolean; readonly ending: string } {
+  if (chosen === undefined) return { name: "Restored reply.md", markdown: true, ending: ".md" };
+  const [, base = chosen, ending = ""] = /^(.+)(\.[^.]+)$/.exec(chosen) ?? [];
+  return { name: `${base}-restored${ending}`, markdown: /^\.md$/i.test(ending), ending };
+}
+
+/** Saves a restored reply's text, as UTF-8, where the user picks. */
+export function saveRestored(text: string, file: ReturnType<typeof restoredFile>): Promise<void> {
+  const blob = new Blob([text], { type: file.markdown ? "text/markdown" : "text/plain" });
+  return saveAs(blob, file.name, { description: file.markdown ? "Markdown" : "Text", ending: file.ending });
 }

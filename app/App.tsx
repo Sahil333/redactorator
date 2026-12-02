@@ -197,6 +197,7 @@ export function App() {
         onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
         labelling={labelling}
         problem={problem.shown(state)}
+        problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
         onClose={() => void project.leave("push")}
       />
     );

@@ -57,7 +57,7 @@ export interface SaveProblem {
 
 /** Chrome opens its save dialog only soon after a click; a long check outlasts that. */
 const dialogNotAllowed = (mode: Mode): SaveProblem => ({ tone: "info", text: `The ${outputFile[mode]} is checked. Press Download again to save it.` });
-const notSaved: SaveProblem = { tone: "failure", text: "The file could not be saved, so it may be empty or missing where you picked. Try again." };
+export const notSaved: SaveProblem = { tone: "failure", text: "The file could not be saved, so it may be empty or missing where you picked. Try again." };
 
 type View = { readonly document: DocumentId; readonly mode: Mode; readonly pages: DocumentHandle | undefined } | undefined;
 

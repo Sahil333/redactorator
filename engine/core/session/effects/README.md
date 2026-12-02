@@ -31,6 +31,10 @@ records that the [slices](../slices/README.md) reduce.
   - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
     waits for the save (below); the table and its revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
+- `restore.ts`
+  - `restoreOf(allowed)`: builds `Session["restore"]`. `text(source)` restores
+    a reply with every record of the table (`model/restore.ts:restoreText`),
+    in use or not, and keeps, dispatches and saves nothing.
 - `plan.ts`
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
     `cancel`) plus `settled()`. A plan waits for the heads-up when it changes

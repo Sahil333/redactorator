@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
+import { restoreIcon } from "./RestoreTab";
 import { tabKey, type Tab } from "./useTabs";
 
 export const tabId = (tab: Tab) => `tab-${tabKey(tab)}`;
@@ -16,8 +17,9 @@ const nameOf = (tab: Tab) => (tab.kind === "document" ? tab.document.file : tab.
 
 /**
  * The open tabs: the pinned Stand-ins tab first, which has no close button, then documents and
- * restore results. Left and Right move between tabs, Home and End to the ends. Tabs that don't fit
- * scroll sideways with no scrollbar, and the tab in front scrolls into view.
+ * restore results, in italics with Restore's icon. Left and Right move between tabs, Home and End
+ * to the ends. Tabs that don't fit scroll sideways with no scrollbar, and the tab in front scrolls
+ * into view.
  */
 export function DocumentTabs({ tabs, front, canSwitch, onSelect, onClose }: DocumentTabsProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -61,9 +63,14 @@ export function DocumentTabs({ tabs, front, canSwitch, onSelect, onClose }: Docu
               disabled={!canSwitch && !selected}
               onClick={() => onSelect(tab)}
               onKeyDown={(event) => onKeyDown(event, index)}
-              className={`min-w-0 truncate py-1.5 pl-3 ${tab.kind === "stand-ins" ? "pr-3" : ""} ${tab.kind === "restore" ? "italic" : ""} ${selected ? "text-ink" : "text-ink-muted hover:text-ink"}`}
+              className={`flex min-w-0 items-center gap-1.5 py-1.5 pl-3 ${tab.kind === "stand-ins" ? "pr-3" : ""} ${tab.kind === "restore" ? "italic" : ""} ${selected ? "text-ink" : "text-ink-muted hover:text-ink"}`}
             >
-              {name}
+              {tab.kind === "restore" && (
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 shrink-0 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+                  <path d={restoreIcon} />
+                </svg>
+              )}
+              <span className="truncate">{name}</span>
             </button>
             {tab.kind !== "stand-ins" && (
               <button

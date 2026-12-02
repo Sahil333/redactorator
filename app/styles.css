@@ -71,3 +71,69 @@
     margin: 4px 0 0;
   }
 }
+
+/* A restore result: each restored value highlighted, as a pen would. */
+.restored mark {
+  @apply rounded-sm bg-warn-wash px-0.5 text-ink;
+}
+
+/* A restored reply's markdown: the elements react-markdown writes, in the app's type. Links and
+   images arrive as plain text, their addresses muted. */
+.restored-markdown {
+  @apply max-w-3xl leading-relaxed;
+
+  & > * + * {
+    @apply mt-3;
+  }
+  & h1 {
+    @apply text-2xl font-semibold;
+  }
+  & h2 {
+    @apply text-xl font-semibold;
+  }
+  & h3 {
+    @apply text-lg font-semibold;
+  }
+  & h4,
+  & h5,
+  & h6 {
+    @apply font-semibold;
+  }
+  & ul {
+    @apply list-disc pl-6;
+  }
+  & ol {
+    @apply list-decimal pl-6;
+  }
+  & li + li {
+    @apply mt-1;
+  }
+  & blockquote {
+    @apply border-l-2 border-rule pl-3 text-ink-muted;
+  }
+  & code {
+    @apply rounded bg-paper-sunk px-1 font-mono text-[13px];
+  }
+  & pre {
+    @apply overflow-x-auto rounded bg-paper-sunk p-3;
+  }
+  & pre code {
+    @apply bg-transparent p-0;
+  }
+  & table {
+    @apply border-collapse;
+  }
+  & th,
+  & td {
+    @apply border border-rule px-2 py-1 text-left align-top;
+  }
+  & hr {
+    @apply border-rule;
+  }
+  & .restored-link {
+    @apply underline decoration-dotted;
+  }
+  & .restored-address {
+    @apply text-ink-muted;
+  }
+}

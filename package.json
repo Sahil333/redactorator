@@ -20,11 +20,14 @@
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
     "mupdf": "file:vendor/mupdf/package",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
+    "@types/hast": "3.0.5",
     "@types/istanbul-lib-coverage": "2.0.6",
     "@types/istanbul-lib-instrument": "1.7.8",
     "@types/node": "26.6.6",

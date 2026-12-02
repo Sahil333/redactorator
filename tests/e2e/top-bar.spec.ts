@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
+import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
@@ -327,15 +327,16 @@ test("Appearance groups its settings under Redaction boxes: a Colour row and a P
   await expect(print).toHaveAttribute("aria-checked", "false");
   // The labels line up on the left; the controls, the swatch last on its row, line up on the right.
   const edges = (each: Locator) => each.evaluate((element) => element.getBoundingClientRect()).then(({ left, right }) => ({ left: Math.round(left), right: Math.round(right) }));
-  const [colour, printLabel, swatch, printSwitch] = await Promise.all(
-    [appearance.getByText("Colour", { exact: true }), appearance.getByText("Print type in the redaction box", { exact: true }), appearance.getByLabel(/^Colour in use: /), print].map(edges),
-  );
-  expect(colour?.left).toBe(printLabel?.left);
-  expect(swatch?.right).toBe(printSwitch?.right);
-  expect(printSwitch?.right).toBe((await edges(appearance.locator("fieldset"))).right);
+  const colour = await edges(appearance.getByText("Colour", { exact: true }));
+  const printLabel = await edges(appearance.getByText("Print type in the redaction box", { exact: true }));
+  const swatch = await edges(appearance.getByLabel(/^Colour in use: /));
+  const printSwitch = await edges(print);
+  expect(colour.left).toBe(printLabel.left);
+  expect(swatch.right).toBe(printSwitch.right);
+  expect(printSwitch.right).toBe((await edges(appearance.locator("fieldset"))).right);
   // They keep 36 pixels from the panel's right edge: its padding and a margin of their own.
-  expect((await edges(appearance)).right - (printSwitch?.right ?? 0)).toBe(36);
-  expect(printSwitch?.left).toBeGreaterThan(printLabel?.right ?? Infinity);
+  expect((await edges(appearance)).right - printSwitch.right).toBe(36);
+  expect(printSwitch.left).toBeGreaterThan(printLabel.right);
 });
 
 test("the box colour is one switch of words and one swatch: Black and White set their colour, Custom opens the picker, the swatch is the colour field, and arrows move between the words", async ({ page }) => {
@@ -418,7 +419,7 @@ test("the project's name field shows its border and no focus outline while it is
   await expect(name).toHaveCSS("outline-style", "solid");
 });
 
-test("the switch is two icon radio buttons named on hover and for a screen reader, before the eye, set from the keyboard, and the bar stays one line at 1280 pixels in both modes and while saving", async ({ page }) => {
+test("the switch is two icon radio buttons named on hover and for a screen reader, before the eye, set from the keyboard, and the bar, with Restore, stays one line at 1280 pixels in both modes, while saving and with a restore tab in front", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -456,8 +457,19 @@ test("the switch is two icon radio buttons named on hover and for a screen reade
   await saved(page);
 
   // Every control shown sits on one line.
-  const middles = await banner
-    .locator("button, label, a")
-    .evaluateAll((elements) => elements.filter((element) => element.checkVisibility()).map((element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2));
-  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+  const middles = () =>
+    banner
+      .locator("button, label, a")
+      .evaluateAll((elements) => elements.filter((element) => element.checkVisibility()).map((element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2));
+  const spread = async () => {
+    const shown = await middles();
+    return Math.max(...shown) - Math.min(...shown);
+  };
+  await expect(banner.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
+  expect(await spread()).toBeLessThan(2);
+
+  await restorePasted(page, "A reply");
+  await expect(banner.getByRole("button", { name: "Download restored text" })).toBeVisible();
+  expect(await oneLine()).toBe(height);
+  expect(await spread()).toBeLessThan(2);
 });

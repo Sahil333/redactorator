@@ -9,6 +9,7 @@ import type { Tool } from "./marks";
 import { projectName, type ReviewState } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
 import { checkedFile } from "./useCleanedView";
+import { restoreIcon } from "./RestoreTab";
 
 // A text cursor and a dashed square.
 const tools: readonly { readonly id: Tool; readonly label: string; readonly icon: string; readonly dashed: boolean }[] = [
@@ -47,6 +48,15 @@ interface CleanedView {
   readonly onDownload: () => void;
 }
 
+/** Restore's button, and Download of the restore result whose tab is in front. */
+export interface Restoring {
+  /** Whether the engine takes a restore: not while the project's stand-ins file can't be read. */
+  readonly can: boolean;
+  readonly onOpen: () => void;
+  /** Saves the result in front; undefined while no restore tab is in front. */
+  readonly onDownload: (() => void) | undefined;
+}
+
 export interface History {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -74,6 +84,7 @@ interface TopBarProps {
   /** The mode files are made in, as the engine holds it. */
   readonly mode: Mode;
   readonly onMode: (mode: Mode) => void;
+  readonly restoring: Restoring;
 }
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
@@ -188,6 +199,7 @@ function HistoryButtons({ history }: { readonly history: History }) {
 const viewIcons = {
   eye: "M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5Z M10 12.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z",
   download: "M10 3.5v9 M6.25 9 10 12.75 13.75 9 M4 16.5h12",
+  restore: restoreIcon,
 } as const;
 
 function IconButton({ label, icon, ...button }: { readonly label: string; readonly icon: keyof typeof viewIcons } & Omit<ComponentProps<"button">, "type" | "aria-label" | "title" | "className">) {
@@ -227,11 +239,12 @@ function ViewAnnouncement({ shown, mode }: { readonly shown: boolean; readonly m
   );
 }
 
-/** The eye, which switches between the original and the cleaned pages, and Download of the cleaned file, named for the mode. */
-function CleanedViewButtons({ editing, mode }: { readonly editing: Editing; readonly mode: Mode }) {
-  const { cleaned, busy, away } = editing;
-  // While the file is made, the eye stays enabled so that it keeps focus; while it is off, it ignores presses.
-  const waits = busy && !cleaned.making;
+// While the file is made, the eye and Download stay enabled so that they keep focus; the eye, while off, ignores presses.
+const waits = ({ busy, cleaned }: Editing) => busy && !cleaned.making;
+
+/** The eye, which switches between the original and the cleaned pages, named for the mode. */
+function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode: Mode }) {
+  const { cleaned, away } = editing;
   return (
     <>
       <IconButton
@@ -239,54 +252,54 @@ function CleanedViewButtons({ editing, mode }: { readonly editing: Editing; read
         icon="eye"
         aria-pressed={cleaned.shown}
         aria-disabled={(cleaned.making && !cleaned.shown) || undefined}
-        disabled={away || (!cleaned.shown && waits)}
+        disabled={away || (!cleaned.shown && waits(editing))}
         onClick={cleaned.onToggle}
-      />
-      <IconButton
-        label={checkedFile(mode, editing.review === "approved").download}
-        icon="download"
-        aria-disabled={cleaned.making || cleaned.saving || undefined}
-        disabled={away || waits}
-        onClick={cleaned.onDownload}
       />
       <ViewAnnouncement shown={cleaned.shown} mode={mode} />
     </>
   );
 }
 
-function EditingActions({ editing, labelling, mode }: { readonly editing: Editing; readonly labelling: boolean; readonly mode: Mode }) {
-  const approved = editing.review === "approved";
+/** Download: of the restore result in front, else of the open document's cleaned file, named for the mode. */
+function DownloadButton({ editing, mode, onDownloadResult }: { readonly editing: Editing | undefined; readonly mode: Mode; readonly onDownloadResult: (() => void) | undefined }) {
+  if (onDownloadResult !== undefined) return <IconButton label="Download restored text" icon="download" onClick={onDownloadResult} />;
+  if (editing === undefined) return null;
+  const { cleaned } = editing;
   return (
-    <>
-      {labelling && (
-        <button
-          type="button"
-          disabled={editing.busy}
-          onClick={editing.onExportLabels}
-          className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
-        >
-          Export labels
-        </button>
-      )}
-      <CleanedViewButtons editing={editing} mode={mode} />
-      {approved ? (
-        <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>
-      ) : (
-        <button
-          type="button"
-          disabled={editing.busy || editing.away || !editing.canApprove}
-          onClick={editing.onApprove}
-          className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
-        >
-          Approve
-        </button>
-      )}
-    </>
+    <IconButton
+      label={checkedFile(mode, editing.review === "approved").download}
+      icon="download"
+      aria-disabled={cleaned.making || cleaned.saving || undefined}
+      disabled={editing.away || waits(editing)}
+      onClick={cleaned.onDownload}
+    />
+  );
+}
+
+function ExportLabels({ editing }: { readonly editing: Editing }) {
+  return (
+    <button type="button" disabled={editing.busy} onClick={editing.onExportLabels} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40">
+      Export labels
+    </button>
+  );
+}
+
+function Approve({ editing }: { readonly editing: Editing }) {
+  if (editing.review === "approved") return <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>;
+  return (
+    <button
+      type="button"
+      disabled={editing.busy || editing.away || !editing.canApprove}
+      onClick={editing.onApprove}
+      className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
+    >
+      Approve
+    </button>
   );
 }
 
 export function TopBar(props: TopBarProps) {
-  const { labelling, saveState, history, editing } = props;
+  const { labelling, saveState, history, editing, restoring } = props;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
@@ -334,8 +347,13 @@ export function TopBar(props: TopBarProps) {
         profile={props.auto.profile}
         onSetProfile={props.auto.onSetProfile}
       />
-      <ModeSwitch mode={props.mode} onMode={props.onMode} held={editing?.cleaned.saving ?? false} />
-      {editing && <EditingActions editing={editing} labelling={labelling} mode={props.mode} />}
+      {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
+      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.onDownload !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
+      {editing && labelling && <ExportLabels editing={editing} />}
+      {editing && <EyeButton editing={editing} mode={props.mode} />}
+      <DownloadButton editing={editing} mode={props.mode} onDownloadResult={restoring.onDownload} />
+      <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
+      {editing && <Approve editing={editing} />}
     </header>
   );
 }
