@@ -62,7 +62,9 @@ patches give the same files.
 
 After changing a patch, the final check fails, as it should. Regenerate the sums with
 `shasum -a 256 package/dist/* > SHA256SUMS`, check them with `shasum -a 256 -c SHA256SUMS`,
-then run `pnpm install` so that `node_modules` picks up the new build, and the tests below.
+then run `pnpm install` so that `node_modules` picks up the new build, and the tests below. The
+app's build and dev server read `package/dist` itself (`vite.config.ts`); the typecheck and Vitest
+read `node_modules`.
 To make a patch, commit the change on top of the earlier patches in a clone of the 1.28.6
 tag, and run `git format-patch -1`.
 

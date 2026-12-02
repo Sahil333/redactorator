@@ -52,6 +52,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   header that allows scripts, workers, fonts, images, styles and connections
   only from the app's own origin (`'self'`), plus `'wasm-unsafe-eval'`. It is
   sent as a header so the worker gets it too.
+  Both the build and the dev server take `mupdf` from `vendor/mupdf/package/dist`,
+  not `node_modules`: the dev server tells the browser to keep a file under
+  `node_modules` for a year, under a tag that a new vendored build leaves as it
+  was.
 - `playwright.config.ts`: browser tests in `tests/e2e` run in Chrome against a
   build served by `pnpm build && pnpm preview`. Under `pnpm test` they run
   through `test:coverage` (`COVERAGE=1`), so the build is the instrumented
@@ -59,7 +63,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   tagged `@report` measure and have no pass mark; the default run leaves them
   out, and `pnpm report:review-cost` runs them (`REPORT=1`).
 - `vitest.config.ts`: unit tests are the `{app,engine}/**/*.test.{ts,tsx}`
-  files next to the code.
+  files next to the code, and `tests/devServer.test.ts`, which starts the dev
+  server and checks how it serves MuPDF's files.
 
 ## Subdirectories & System Boundaries
 
