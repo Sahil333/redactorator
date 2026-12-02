@@ -1,10 +1,11 @@
 # Stand-ins and restore: the design of Phase 5
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Revised after two reviews, 1 December 2026. The fixes of
-    the second review are applied. A light check against that review's
-    list is the next step.
-*   **Date:** 1 December 2026
+*   **Status:** Revised on 2 December 2026, after the reading test
+    failed. Stand-ins are now written inside the page's content stream,
+    by a patch to MuPDF (decision 41). The author approved the proposals
+    of this revision. It has not been checked by a fresh reviewer.
+*   **Date:** 2 December 2026
 
 This design was drafted from the Phase 5 brainstorm and then revised after
 two reviews, each by eleven reviewers. The brainstorm's brief, the
@@ -15,8 +16,13 @@ product.
 
 The author's decisions are recorded in the descriptions of the pull
 requests that changed this file, in the repository `Sahil333/redactorator`.
-The first is pull request 81. Section 12 of the Technical Plan lists the
-decisions; the pull requests are where a reader can check them.
+They are pull requests 81 and 83, and the one that brought in this
+revision. Section 12 of the Technical Plan lists the decisions; the pull
+requests are where a reader can check them.
+
+Two spikes and two test slices ran before this revision. Their results
+are in the appendix "Results of the tests and spikes", because two of
+them were not merged.
 
 --------------------------------------------------------------------------------
 
@@ -135,8 +141,15 @@ one person. It adds its links to the list of links this phase builds
     project is written with it.
 *   **Image:** a picture inside a PDF. "The page as an image" is a whole
     page drawn as a picture, which some AI tools read.
-*   **Content stream:** the list of drawing instructions of a page. Some
-    tools read a page's text in this order.
+*   **Content stream:** the list of drawing instructions of a page.
+*   **Reading order:** the order in which a tool gets a page's text when
+    it follows the content stream. The AI tools tested read in this
+    order, so text that is added at the end of the stream is read after
+    the rest of the page, wherever it is drawn.
+*   **Patch 0006:** the sixth of our patches to MuPDF
+    (`vendor/mupdf/patches/`). With it, MuPDF's redaction can write a
+    replacement text at the point where it removes a character. In this
+    document "the patch" means this one.
 *   **The OCR case:** a scanned page whose text lies over an image of the
     same words.
 *   **Slice:** one piece of the build, with its own pull request.
@@ -159,9 +172,11 @@ one person. It adds its links to the list of links this phase builds
 *   **Baseline:** the line a row of letters stands on.
 *   **The preview server:** the local server the browser tests run the
     built app on.
-*   **The spikes:** two tests of a technique, each run in a session of its
-    own; their code is not merged. One tested restore into a PDF with
-    reflow. The other tested drawings under a pseudonymised value.
+*   **The spikes:** three tests of a technique, each run in a session of
+    its own. The first tested restore into a PDF with reflow. The second
+    tested drawings under a pseudonymised value. The third tested writing
+    stand-ins inside the content stream, and produced patch 0006. Only
+    the patch and the third spike's report are merged.
 *   **PRD, HLD:** the product's requirements and its high-level design, in
     `docs/`.
 
@@ -178,7 +193,7 @@ client's file, needs three things a redacted file cannot give:
 2.  The real values never reach the AI.
 3.  The answer comes back with the real names in it.
 
-Five things make this hard in this app.
+Six things make this hard in this app.
 
 *   **A PDF has no reflow.** Every run of text sits at fixed coordinates.
     A stand-in is almost never as wide as the value it replaces, and a
@@ -190,6 +205,10 @@ Five things make this hard in this app.
 *   **One person is written in several ways.** "Jane Roe" and "J. Roe" are
     two values. Until models link them in Phase 6, names are marked by
     hand.
+*   **AI tools read a page in the order of its content stream,** not in
+    the order a person sees. Text added to a page afterwards is read
+    after everything else, wherever it is drawn. A stand-in has to be
+    written into the stream at the point where its value was.
 *   **AI tools change what they are given.** A stand-in comes back with
     its capitals changed, in brackets, in bold, with a backslash before
     its underscore, with a possessive, or broken over two lines.
@@ -252,6 +271,12 @@ Each goal is a statement a test can show to be true or false.
 *   **G11. Nothing of a restore is stored or sent.** A reply, and the
     restored result, are held in memory only and are gone on reload. No
     request carries any of it.
+*   **G12. A stand-in is read in its sentence.** In a pseudonymised PDF,
+    PDFium and pypdf, two readers that follow the content stream, each
+    read every stand-in between the text that came before its value and
+    the text that came after it. Claude and ChatGPT, given the file,
+    return every stand-in in its sentence. This is shown by tests and by
+    hand; the app's own check does not judge the reading order.
 
 ## Non-Goals
 
@@ -287,6 +312,12 @@ All decided by the author.
     of the repository.
 *   **A guard against text in a source document that already looks like a
     stand-in.**
+*   **A stand-in stretched to fill the room its value had.** A reader that
+    goes by position on the page, such as pdfminer, can split a line at
+    the gap after a short stand-in. The AI tools tested do not read that
+    way.
+*   **A stand-in for text that the patch cannot write one for.** Such a
+    file is refused in Pseudonymise (section 6).
 *   **A prompt to back up the table after pseudonymising.**
 *   **Keeping a list of stand-ins outside the project folder.**
 *   **How a pseudonymised PDF looks to a person.**
@@ -295,26 +326,21 @@ All decided by the author.
 ## Open Questions
 
 *   **Q1. In which reading order do AI tools read a pseudonymised PDF?**
-    Not tested. The writer adds each stand-in at the end of its page's
-    content stream. The first spike reported that pdfminer and PDFium read
-    text added that way after the rest of the page, not where it is
-    drawn. If Claude and ChatGPT do the same, each stand-in has to be
-    written at the point in the content stream where its value was. Slice
-    S0a settles this, and slice S3, the writer, waits for it. The order of
-    fallbacks, if S0a fails, is in the Risks section. No fallback is
-    designed before S0a reports. This question is about reading order.
-    Goal G6 is about position on the page, which both readers report
-    correctly.
+    **Answered.** They follow the content stream. With stand-ins added at
+    the end of the stream, Claude (Sonnet) returned every sentence
+    without its stand-in. The reading test failed, and the author decided
+    that stand-ins are written inside the stream, where the value was
+    (decision 41). The results are in the appendix.
 *   **Q2. Which fonts are inside the MuPDF build, and what can they
-    draw?** Restore into a PDF draws real values with them, one font for
-    each script. The first spike reported Latin with accents, Greek,
-    Cyrillic, Chinese, Japanese and Korean; the repository has no record
-    of it. Slice S0b settles this, and slice S6 waits for it.
-
-Slice S0b also tests four facts about MuPDF.js that the writer and one
-test rely on. They are not open questions of the design: each has a rule
-for what happens if the answer is bad (section 1 of the Detailed
-Implementation Plan).
+    draw?** **Answered.** Latin with accents, Greek, Cyrillic, Chinese,
+    Japanese and Korean. No font for Devanagari, Arabic or Hebrew; the
+    author accepts that (decision 43). The results are in the appendix.
+*   **Q3. Do Claude and ChatGPT read the new output in order?** Open.
+    PDFium and pypdf read every stand-in in its sentence in the output of
+    the spike (the appendix). The AI tools themselves have not been given
+    it. The author uploads the reading page as the real writer makes it,
+    as soon as slice S3 can make it (CUJ 22). If either tool fails, slices
+    S4 to S8 do not start until the author has decided what to do.
 
 ## Critical User Journeys (CUJs)
 
@@ -434,9 +460,9 @@ Implementation Plan).
 *   **Given**: a scanned PDF whose text lies over an image of the page,
     with a name marked as Person.
 *   **When**: the user downloads it pseudonymised.
-*   **Then**: the image's pixels under the name are blanked, a patch is
-    painted there, and the stand-in is written on the patch. The outside
-    checker finds no ink of the name in the image.
+*   **Then**: the image's pixels under the name are turned white, and
+    the stand-in is written over them, visible, where the hidden text was.
+    The outside checker finds no ink of the name in the image.
 
 ### CUJ 14: A stand-in the project did not give
 
@@ -509,13 +535,35 @@ Implementation Plan).
 *   **Then**: the file reads "signed by `PERSON_1`, on 3 May": the comma
     stays. The reply restores to "Jane Roe's lease", with no comma.
 
+### CUJ 22: The AI reads each stand-in in its sentence
+
+*   **Given**: the reading page, a synthetic page with two paragraphs, a
+    block in two columns and a table row, in which 15 values are marked.
+*   **When**: the page is downloaded pseudonymised. In tests, PDFium and
+    pypdf read its text. By hand, the author uploads it to Claude and to
+    ChatGPT with the prompt "Repeat each sentence of the attached file
+    exactly, one per line."
+*   **Then**: each reader gives every sentence with its stand-in in it:
+    "Her return lists the house at `ADDRESS_1` as her main home for the
+    year." No stand-in comes after the rest of the page.
+
+### CUJ 23: A value that cannot take a stand-in
+
+*   **Given**: a PDF in which a marked name is written as text used as a
+    stencil, one of the kinds of text the patch writes no stand-in for.
+*   **When**: the user turns the eye on in Pseudonymise.
+*   **Then**: no file is made. A message names the page and says the
+    value cannot take a stand-in. The page shows where. In Redact the
+    document can still be made, and so it can in Pseudonymise once the
+    mark's type is changed to Redacted.
+
 ## Technical Plan (Architecture)
 
 Section 12 lists the author's decisions and the proposals of this
 document that the author approved. The body does not repeat who decided.
 A reference such as "section 6" means a section of this Technical Plan.
 The Detailed Implementation Plan has its own sections and its own list of
-decisions, numbered D1 to D19.
+decisions, numbered D1 to D21.
 
 ### 1. The shape
 
@@ -529,8 +577,8 @@ decisions, numbered D1 to D19.
  [table of stand-ins] <--------------- looks up every stand-in ever given
       |   given when a file is made        |
       v                                    +--> text:  restored source
- [one writer]                              |           -> markdown view
-   per edit: a box, or a stand-in          +--> PDF:   restore worker
+ [one writer]  MuPDF writes each stand-in  |           -> markdown view
+   as it deletes the value's text          +--> PDF:   restore worker
       |                                                value written in place
       v                                                -> PDF view
  [one check]
@@ -540,8 +588,9 @@ decisions, numbered D1 to D19.
 ```
 
 Left side: making a file. Right side: Restore. They share two things: the
-table of stand-ins, and the step that writes text into an area on a page.
-Nothing on the right side is stored.
+table of stand-ins, and the way text is written into a page: MuPDF writes
+the new text at the point in the content stream where it deletes the old
+text (patch 0006). Nothing on the right side is stored.
 
 ### 2. The mode
 
@@ -815,11 +864,31 @@ Edit =
     `end` or an empty `text`.
 *   With no edit at all, the working copy is the file, as today.
 
+**How a stand-in gets into the page.** MuPDF deletes text by walking a
+page's content stream and dropping each character that lies under a
+redaction mark. Patch 0006 adds one thing to that walk. A redaction mark
+may carry a replacement text. When MuPDF drops the character the
+replacement belongs to, it writes the replacement there, inside the same
+piece of text, and then goes on with the page's own text. So the stand-in
+is in the content stream exactly where its value was, between the text
+before it and the text after it:
+
+```text
+before:  (… lists the house at 18 Wren Lane, Leeds as her main home for)
+after:   (… lists the house at ) (ADDRESS_1) ( as her main home for)
+```
+
+The writer hands the patch four things, as keys on the redaction mark:
+the stand-in (`/ReplaceText`), its font (`/ReplaceFont`), the point where
+the character it replaces starts (`/ReplaceAt`), and the width of its room
+(`/ReplaceWidth`). With no mark that carries these keys, MuPDF's redaction
+gives exactly what it gave before the patch.
+
 **What the worker does.** It works on every page that has a removal or a
 part of a `standIn` edit. A page with no `standIn` edit goes through steps
 1, 5, 6 and 8 only, and in them only what the worker does today, so it is
-written exactly as today. Steps 2, 3, 4 and 7, and the stand-in parts of
-steps 5 and 8, are new.
+written exactly as today. Steps 2, 3, 4 and 7, and the stand-in part of
+step 5, are new.
 
 1.  **Removals.** Each text and box edit becomes a box to draw, the area
     its text is deleted from, and its label, as today.
@@ -854,36 +923,77 @@ steps 5 and 8, are new.
         into the run, it is dropped.
     *   With nothing after it, it ends one font size before the page's
         edge.
-5.  **Deleting text.** One pass deletes the text under every removal's
-    area and under every ink band of every stretch, with MuPDF's
-    redaction applied to text only. Every character of a stretch is
-    deleted, whether or not it is in a run. As today, the empty list of
-    annotations that this leaves on the page is removed.
+5.  **Deleting text and writing the stand-ins.** One pass, with MuPDF's
+    redaction applied to text only. A redaction mark is placed over every
+    removal's area and over every ink band of every stretch. For each
+    unit, the mark over its widest run carries the four keys: the
+    stand-in, the font, the start of the run's first character, and the
+    width of the space of step 4. MuPDF deletes every character under a
+    mark, and writes each stand-in at the moment it drops the run's first
+    character. Every character of a stretch is deleted, whether or not it
+    is in a run. As today, the empty list of annotations that this leaves
+    on the page is removed.
 6.  **Under the boxes.** One pass over the removals' boxes blanks image
     pixels and removes drawings that a box covers whole, as today.
 7.  **Images under a stretch.** For each line box of a stretch that
     overlaps an image, one pass blanks that image's pixels under the box.
-    No drawing is removed or changed in this pass.
-8.  **Drawing.** One piece of content is added at the end of the page, in
-    this order: a white patch over each line box of step 7; then the
-    removals' boxes and labels, as today; then each stand-in as text.
-    Patches come first, so a patch never covers a removal's box or its
-    label.
+    MuPDF turns them white. No drawing is removed or changed in this
+    pass, and no text: the stand-ins written in step 5 come through it
+    unchanged.
+8.  **Drawing.** One piece of content is added at the end of the page:
+    the removals' boxes and labels, as today. Nothing is added for a
+    stand-in.
 
 Then the file's metadata is removed and the file is saved whole, as today.
 
-**How a stand-in is written.**
+**How a stand-in is written.** MuPDF writes it; the worker only says what
+and where.
 
-*   **Font:** Helvetica, not embedded, the font labels use today, under
-    the same resource name. Stand-ins are plain ASCII, so it can write
-    every one. No font is shipped. The font is added to every page that
-    gets a label or a stand-in.
-*   **Size, baseline and direction:** those of the run's first character.
-*   **Colour:** that of the run's first character; black on a patch.
-    MuPDF.js gives each character's colour when it reads a page.
+*   **Font:** Helvetica, not embedded, as box labels use today. The
+    worker makes one font dictionary with Helvetica's widths and hands it
+    over as `/ReplaceFont`. The patch adds it to the resources of the
+    page, or of the form the text is in, under a name of its own
+    (`Rpl1`, `Rpl2`, …). Stand-ins are plain ASCII, so the font can write
+    every one. No font is shipped.
+*   **Size, baseline and direction:** those of the character it replaces,
+    because it is written inside the same piece of text, with that text's
+    own matrix and rise.
+*   **Colour:** the colour in force for the character it replaces. The
+    worker does not read it.
+*   **Hidden text.** A scanned page carries its text as text that is not
+    drawn. A stand-in there is drawn. It is black where the page's fill
+    colour is a plain grey, RGB or CMYK colour, which the patch can set
+    and set back exactly. In any other colour space the patch leaves the
+    colour alone, and the check must find the stand-in visible (rule 4).
 *   **Width:** if the stand-in at its natural width is wider than its
-    space, it is squeezed along its baseline to fit. Its height never
-    changes. It is never refused for its fit.
+    space, the patch squeezes it along its baseline to fit. Its height
+    never changes. It is never refused for its fit.
+*   **After the stand-in,** the patch sends the text's own font and state
+    again, and the next kept character stays exactly where it was.
+
+**Text the patch writes no stand-in for.** It writes nothing where it
+cannot write correctly:
+
+*   text used as a stencil (a clipping text mode), and text modes PDF does
+    not define;
+*   vertical text;
+*   text in a font whose letters are drawn as shapes (a Type3 font);
+*   text with a width scaling of zero or less;
+*   text that a clip cuts away;
+*   text MuPDF's redaction does not reach: inside a pattern or a soft
+    mask.
+
+The value's text is still deleted. The check then finds no stand-in where
+one must be (rule 4), and the file is refused with `stand-in-missing`. It
+is not written at the end of the stream instead: that would bring back,
+for one value and with no sign, the fault this design removes.
+
+**Turned text.** MuPDF deletes text under an area whose sides run along
+the page's axes. On a line turned by an angle other than a quarter turn,
+that area takes in letters of the words beside the value, and in
+Pseudonymise no box covers the loss. So the worker refuses such a value
+itself, before anything is written, with `stand-in-missing`. Text turned
+by a quarter turn, half a turn or three quarters is written as usual.
 
 **The check.** One check judges removals and stand-ins. It works on the
 same pages as the writer. It refuses the file, with a refusal code, a page
@@ -897,25 +1007,34 @@ today, and rules 4 and 7 have nothing to judge.
     removals' text areas, as today, and the ink bands of every stretch.
 3.  Under each removal's box: no kept character, and the characters
     centred in it spell its label, or nothing.
-4.  For each unit: the characters centred in the box its stand-in is
-    drawn in spell its stand-in, and no other character's ink overlaps
-    that box. In every line box of its stretch, the stand-in's own line
-    included, no other character is centred, and none has ink, outside
-    the removals' boxes. For a stretch with no run the second sentence is
-    the whole rule.
+4.  For each unit:
+    *   the characters centred in the box its stand-in is drawn in spell
+        its stand-in, and no other character's ink overlaps that box;
+    *   the stand-in shows: drawn at four pixels a point, its box is not
+        one flat colour. A stand-in under a picture or a filled shape
+        that is drawn after it, or in the colour of what is behind it,
+        fails this;
+    *   in every line box of its stretch, the stand-in's own line
+        included, no other character is centred, and none has ink,
+        outside the removals' boxes.
+
+    For a stretch with no run the last point is the whole rule.
 5.  No image shows anything under a removal's box or under a stretch's
     line box. This is today's image test, given both lists of boxes.
-6.  No removal's box covers part of a drawing it may not, as today. The
-    patches of step 8 are rectangles of our own and are left out, as our
-    own boxes are today.
+6.  No removal's box covers part of a drawing it may not, as today.
 7.  No drawing other than a plain rectangle or a single straight line
     touches a stretch's line box. "Touches" means that the drawing's
-    outer bounds overlap the box, the test rule 6 uses. Our own boxes and
-    patches are left out.
+    outer bounds overlap the box, the test rule 6 uses. Our own boxes are
+    left out.
 
-Rules 4 and 5 refuse with `check-failed` and the page. Rule 7 refuses with
-a refusal code of its own, `drawing-under-value`, the page and the
-stretch's line box.
+Rule 5 refuses with `check-failed` and the page. Rule 4 refuses with
+`stand-in-missing`, the page and the stretch's line box. Rule 7 refuses
+with `drawing-under-value`, the page and the stretch's line box.
+
+**The reading order is not a rule of the check.** That a stand-in is in
+its sentence is shown by tests: the patch's own tests, and the outside
+checker's `order` check on every pseudonymised file the tests make (D20).
+The app does not check it again for each file a user makes.
 
 **Why rule 7.** A PDF can draw a visible name as shapes and carry a hidden
 text layer over it. The user marks the name through the text layer. The
@@ -945,11 +1064,17 @@ So a file can be refused in one mode and made in the other.
 
 **The reply.** The worker's reply to `apply` gains the list of stand-ins
 it wrote, each with its page, the box it is drawn in and its stand-in. The
-app draws its underlines from this list.
+worker works that box out from the run and the stand-in's width, and rule
+4 confirms it against the written page. The app draws its underlines from
+this list.
 
-**Reading order (Q1).** Stand-ins are added at the end of a page's content
-stream. Slice S0a tests whether AI tools read them in reading order. The
-writer is built after S0a reports.
+**What the patch costs.** It runs inside the code Redact uses. Goal G3's
+test, that Redact's output is the same with no stand-in asked for, guards
+that from now on. It sits on top of our patch 0002 and has to be carried
+forward with it when MuPDF is updated. Its review took 13 rounds and found
+some thirty faults before two rounds in a row found nothing important;
+the tests of section 2 of the Detailed Implementation Plan (D20) exist
+because of that.
 
 ### 7. Restore
 
@@ -1003,13 +1128,14 @@ from the same worker script when the first PDF is restored. It ends when
 the last tab with a restored PDF closes, and when the Session closes. A
 file that stops it leaves the project's worker running.
 
-It uses the same step as the writer for putting text into an area
-(`engine/pdf/replace.ts`): the squeeze, the text written at the end of the
-page's content stream, and the test that the text reads back. The step
-takes its font from its caller: a resource name, the width of each
-character, and how a string is encoded. The writer gives it Helvetica.
-Restore gives it a font of the MuPDF build. So restore never changes the
-step, and never changes code the writer uses.
+It writes text into a page the way the writer does: with patch 0006.
+A redaction mark over the stand-in's characters carries the value as its
+replacement text, and MuPDF writes the value at the point where it deletes
+the stand-in. The part both share in our own code is small
+(`engine/pdf/replace.ts`): working out the room, putting the keys on the
+mark, and the test that the new text reads back. Each caller brings its
+font. The writer brings Helvetica. Restore brings a font of the MuPDF
+build.
 
 What restore does not use is the writer's cleaning and its structure
 check: the AI's file keeps its structure tags, links, form fields, layers,
@@ -1020,10 +1146,22 @@ For each page the restore worker:
 1.  reads the page's text and finds stand-ins with the matcher, one line
     at a time. A stand-in that is not whole on one line is left. So is a
     match that ends a line when the next line starts with a digit;
-2.  deletes each found stand-in's characters, with MuPDF's redaction
-    applied to text only;
-3.  writes the value where the stand-in was, in the size, direction and
-    colour of the stand-in's first character.
+2.  places a redaction mark with the keys over each found stand-in and
+    applies MuPDF's redaction to text only. MuPDF deletes the stand-in's
+    characters and writes the value there, in the size and direction of
+    the stand-in's first character and in the colour in force for it.
+
+Two things follow from using MuPDF's redaction on a file that is not ours.
+It rewrites the content stream of every page it touches, though what the
+page shows stays the same. And it carries out redaction marks that the
+AI's file already held (decision 43).
+
+**Scripts that Helvetica cannot write.** The patch as merged writes one
+byte for each character, which serves a font such as Helvetica. A value
+in Greek, Cyrillic, Chinese, Japanese or Korean needs an embedded font
+and a two-byte encoding. Slice S6 extends the patch to take a string that
+is already encoded for such a font, with the tests of D20 for the new
+case. Until S6 the patch is not changed.
 
 **Where a restored value goes.** An AI's PDF has no marks and no boxes, so
 the rule is stated here in its own words. It gives the same result as the
@@ -1038,12 +1176,16 @@ writer's space rule.
 
 **The rest.**
 
-*   **Font:** one font of the MuPDF build for each script. For Latin it is
-    a plain sans font. The style of the text around the value is not
-    matched; that is issue 82 of the repository. Which scripts the build
-    covers is open question Q2.
+*   **Font:** one font of the MuPDF build for each script: Helvetica for
+    Latin, Greek and Cyrillic, and Droid Sans Fallback for Chinese,
+    Japanese and Korean (the appendix). The style of the text around the
+    value is not matched; that is issue 82 of the repository.
 *   **A value with a character no such font can write** is not restored.
-    Its stand-in stays, and the count leaves it out.
+    Its stand-in stays, and the count leaves it out. That holds for every
+    value in Devanagari, Arabic or Hebrew.
+*   **A stand-in in text the patch cannot write into** (the list in
+    section 6) is not restored either. It fails the check below and is put
+    back.
 *   **The file is saved whole,** so a deleted stand-in is not left in an
     earlier revision of the file. Nothing else is removed from it.
 *   **Refused whole:** a file that needs a password (`encrypted`), or
@@ -1149,11 +1291,13 @@ Other new sentences:
 | A restore found nothing | "No stand-ins of this project were found. This result is not saved." |
 | The table cannot be read | "The stand-ins file of this project cannot be read, so pseudonymising and restoring are off. Redaction still works." |
 | A value lies on a drawing (`drawing-under-value`) | "A marked value on page 3 lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Switch to Redact, or draw a box over the whole drawing." |
+| A value cannot take a stand-in (`stand-in-missing`) | "A marked value on page 3 is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted." |
 | A chosen file is not UTF-8 text | "This file is not plain text, so it cannot be restored." |
 | A PDF cannot be restored at all | "This PDF could not be restored. Nothing was changed." |
 
-A refusal for a value on a drawing shows the page and the value's box, as
-other refusals of the check do.
+A refusal for a value on a drawing, or for a value that cannot take a
+stand-in, shows the page and the value's box, as other refusals of the
+check do.
 
 A restored file is saved as `<name>-restored.<ending>`, and a pasted reply
 as `Restored reply.md`, in both modes.
@@ -1187,8 +1331,7 @@ Each folder of the engine is a zone with a list of zones it may import.
 | Stand-in form, table, stretches, matcher | `model` | Nothing |
 | The table's file format, reading and writing it | `core` | As today |
 | Giving stand-ins, linking, restore of text | `core` | As today |
-| Writing text into an area (`engine/pdf/replace.ts`) | `pdf` | As today |
-| Trimming a line box (`engine/pdf/trim.ts`) | `pdf` | As today |
+| The room for a new text, the keys for patch 0006, the read-back test (`engine/pdf/replace.ts`) | `pdf` | As today |
 | The `standIn` kind in the writer and its check | `pdf-write` | `model`, `pdf` |
 | Restore into a PDF, the entry file (`engine/pdf/restoreFile.ts`) | `pdf-restore-file`, new | `model`, `pdf`, `pdf-protocol`, `pdf-restore` |
 | Restore into a PDF, the rest (`engine/pdf/restore/`) | `pdf-restore`, new | `model`, `pdf` |
@@ -1202,14 +1345,16 @@ that may speak the worker's protocol, and a folder behind it that may not.
 `pdf` may import `pdf-restore-file`, and only that entry file may import
 `pdf-restore`, so no two zones import each other.
 
-The step shared by the writer and restore is in `pdf`, which both may
+The code shared by the writer and restore is in `pdf`, which both may
 import. A change to it is a change to the code that writes files, and
 needs a leak fixture. Restore does not change it: it only hands it a font.
+The shared code works out a width, not a box, so `trimmed` stays in the
+writer, where it is today.
 
-`trimmed` and the function it uses move, with no edit inside them, from
-`engine/pdf/write/redact.ts` to `engine/pdf/trim.ts`, because the shared
-step needs them and may not import the writer's zone. A move with no edit
-needs no new leak fixture.
+**Patch 0006 is write-path code too.** It is in `vendor/mupdf/`, outside
+every zone, but it decides what a written file holds. A change to it
+follows the same rule as a change to the writer: a leak fixture judged by
+the outside checker, and the tests of D20.
 
 ### 11. Failures
 
@@ -1220,6 +1365,7 @@ needs no new leak fixture.
 | A document's marks are not yet placed, or its page text cannot be read, when stand-ins are given | That document is left out. If it is the open document, the file is refused as it is today |
 | A mark has lost its position | It is left out when stand-ins are given. For the open document the file is refused with `mark-lost`, as today |
 | A value lies on a drawing that is not a plain rectangle or straight line | No pseudonymised file; `drawing-under-value`; the refusal shows the page and the box. Redact is not affected |
+| The patch wrote no stand-in for a value, or the stand-in does not show | No pseudonymised file; `stand-in-missing`; the refusal shows the page and the box. Redact is not affected |
 | The check fails | No file; the refusal shows the page, as today |
 | A stand-in does not fit | It is squeezed. Never a failure |
 | A reply holds no stand-in of this project | The result opens unchanged; the notification says none were found |
@@ -1264,7 +1410,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 23 | **One writer for both modes.** The author accepts that it changes the redaction code and that Redact must be proven unchanged | 1 December, after the review; replaces two stages |
 | 24 | **Restore into a PDF stays in the phase and uses the writer's step** for writing text into an area | 1 December, after the review |
 | 25 | **A stand-in is given when a pseudonymised file is made,** for the whole project; the file waits until the table is saved; the switch writes nothing | 1 December, after the review; replaces giving them on the switch |
-| 26 | **Images under a pseudonymised value are blanked and patched;** no drawing is removed; the check confirms the pixels | 1 December, after the review; replaces "letters only" |
+| 26 | **Images under a pseudonymised value are blanked and patched;** no drawing is removed; the check confirms the pixels. The white patch was taken out again by P18 | 1 December, after the review; replaces "letters only" |
 | 27 | An exemption from the commit gate for code that nothing uses yet | 1 December, after the review |
 | 28 | Scripts and actions in the AI's PDF are not removed | 1 December, after the review |
 | 29 | A stand-in that fails the restore check is left; the rest of the file is restored | 1 December, after the review |
@@ -1279,6 +1425,10 @@ in 2026. Where they can be checked is said at the top of this document.
 | 38 | The download chip is removed in a pull request of its own, before slice S4 | 1 December, after the second review |
 | 39 | One font for each script in a restored PDF; matching the style of the surrounding text is issue 82 | 1 December, after the second review |
 | 40 | Two leaks the second spike found in today's Redact (a name used as a clipping path; a text layer narrower than the drawn name) are known and are not part of this phase | 1 December, after the second review |
+| 41 | **Stand-ins are written inside the content stream, where the value was,** "and not at the end or somewhere else". MuPDF does it with patch 0006, which the author merged after a review of 13 rounds and a run of the repo's tests on the patched build | 1 and 2 December, after the reading test failed and the third spike |
+| 42 | The reading test (slice S0a) and the facts about MuPDF.js (slice S0b) are spikes and are not merged. Their results are kept in this document's appendix | 2 December |
+| 43 | On the facts about MuPDF.js: no font for Devanagari, Arabic and Hebrew is acceptable; MuPDF's rule for which characters a deletion removes is left as it is, with the risk it brings; restore carries out redaction marks that the AI's PDF already held | 1 December |
+| 44 | **The testing of the in-line writing is strong in this phase** | 2 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1288,7 +1438,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | P2 | The table's file sits beside the reader folders | As proposed |
 | P3 | A custom type's code: its letters A to Z in capitals, two to sixteen, else `TYPEA` onwards; `TYPE` plus letters is kept for that | As proposed. The type's name is thereby written into files |
 | P4 | Two runs of one stretch on one baseline, with nothing between them, are one run | As proposed |
-| P5 | A patch is white and a stand-in on it is black | As proposed |
+| P5 | A patch is white and a stand-in on it is black | As proposed; replaced by P18, which took the patch out |
 | P6 | A space ends one word space (0.278 of the font size) before the next thing on the line | As proposed. "The next thing" is a kept character whose ink is level with the run; a space is never narrower than its run |
 | P7 | A restored value uses the same space rule as a stand-in | As proposed; section 7 states it in its own words |
 | P8 | A restored value is written in a font inside the MuPDF build; a value such a font cannot write is left as its stand-in | As proposed, with one font for each script (decision 39) |
@@ -1302,11 +1452,35 @@ in 2026. Where they can be checked is said at the top of this document.
 | P16 | In a restored PDF, a match that ends a line is left when the next line starts with a digit | As proposed |
 | P17 | Text already shaped like a stand-in in a source document is an accepted risk, with nothing built against it | As proposed |
 
+**Proposed by the revision of 2 December 2026; approved by the author on
+2 December 2026**
+
+These follow from decision 41. Seven were approved as proposed. P21 was
+not: the author decided to rely on the tests alone.
+
+| # | Proposal | What it replaces or adds |
+| --- | --- | --- |
+| P18 | No white patch is painted over a value that lies on an image. The blanked pixels are already white, and a patch at the end of the content would cover a stand-in written inside the stream | Part of decision 26, and P5 |
+| P19 | A value whose stand-in the patch cannot write, or whose stand-in does not show, refuses the file with a refusal code of its own, `stand-in-missing`, and a message. It is never written at the end of the stream instead | New |
+| P20 | A stand-in under a picture or a filled shape drawn after it is such a case: the file is refused by the "shows" test of check rule 4 | New |
+| P21 | The app's own check confirms the reading order | **Not approved.** The author: no reading-order check in the app itself; rely on the tests alone |
+| P22 | Restore into a PDF uses the patch as well. Slice S6 extends the patch for fonts with a two-byte encoding | Keeps decision 24 true now that the writer's step is in MuPDF |
+| P23 | A value on a line turned by an angle other than a quarter turn is refused in Pseudonymise. MuPDF's deletion takes letters beside such a value with it, and no box covers the loss | Makes the "may be refused" of goal G1 a rule |
+| P24 | A stand-in is not stretched to fill its value's room, although a reader that goes by position can then split the line | Keeps decision 7 |
+| P25 | The tests of D20, with a test slice of their own (SP) before the writer is built | Decision 44 |
+
 ## Risks and Mitigations
 
 | Risk | What reduces it, or who accepted it |
 | --- | --- |
-| **AI tools read stand-ins out of reading order,** because they are added at the end of a page's content stream | Slice S0a tests it before the writer is built. If it fails, the order of fallbacks is: write each stand-in after the text object that held its value, which needs a change to our MuPDF patches; then a pseudonymised text export beside the PDF. Neither is designed here, and the second is outside this phase's non-goals, so it would need the author's decision |
+| **AI tools read stand-ins out of reading order.** This happened: with stand-ins at the end of the content stream the reading test failed | Stand-ins are written inside the stream (decision 41). PDFium and pypdf read them in order, and the outside checker's `order` check judges every pseudonymised file the tests make. The app does not check the order of each file a user makes (P21, not approved). The AI tools themselves have not yet read the new output: open question Q3 |
+| **The patch changes what Redact writes.** It runs inside the code Redact uses, and its review found some thirty faults before it came out clean | With no stand-in asked for, the patched MuPDF gave the same bytes as the unpatched one on all 175 leak entries. Goal G3's test keeps that true. The tests of D20 cover each case the review raised |
+| **The patch is lost or broken when MuPDF is updated.** It sits on top of our patch 0002 and uses the inner state of MuPDF's filter | The patch's own tests (slice SP) run on every build of MuPDF. A build on which they fail is not taken |
+| **A pseudonymised file is refused because a value cannot take a stand-in:** text used as a stencil, vertical text, a Type3 font, a turned line | Accepted by the author (P19, P23). The message says why and where. Redact can still be used, and so can the type Redacted for that mark |
+| **A reader that goes by position splits a line** at the gap after a short stand-in. pdfminer read 9 of 15 stand-ins in place on the reading page | Accepted by the author (P24). The AI tools tested follow the content stream. Open question Q3 checks them on the new output |
+| **A kept letter next to a value is deleted with it,** on very closely set lines or where a comma is tucked under the letter before it. MuPDF removes a character by its box, not its ink, and the check allows a loss that a deleted area touches | Accepted by the author (decision 43) |
+| **Restore rewrites the content of every page it changes** in the AI's PDF, and carries out redaction marks that file already held | The second is accepted by the author (decision 43). What a page shows does not change; restore's check confirms that no other character moved |
+| **Today's Redact keeps a font that only a deleted value used,** when a graphics-state command sits inside the value's text. With a font that holds only the letters the file uses, the shapes of the value's letters stay in the file. The third spike found it; the patch does not cause it | Not part of this phase unless the author says so. A fixture for it is kept with the patch's tests |
 | **Redact changes by accident,** because one writer serves both modes | Goal G3: for every leak entry, the redacted file's page content and image pixels are compared with a record made before the writer changed. The leak suite runs in both modes. A page with no stand-in follows exactly today's steps |
 | **A pseudonymised file is refused because a value lies on a drawing:** a frame with rounded corners, a logo, a name drawn as shapes | Accepted by the author (decision 34). The message says why and where. Redact can still be used, and a box drawn over the whole drawing removes it |
 | **A value drawn as a clipping path stays visible** under its stand-in. The check does not see clipping paths, in either mode | Not built against in this phase (decision 40). The eye shows the page before the file leaves |
@@ -1315,16 +1489,16 @@ in 2026. Where they can be checked is said at the top of this document.
 | **A custom type's name is written into pseudonymised files,** and keeps its first form after the type is renamed | Accepted by the author (P3) |
 | **A stand-in is given twice** after a crash or a failed save | No pseudonymised file leaves before the records it uses are on disk |
 | **The table's file is lost,** for example copied without it. Missing is read as empty, so old stand-ins would be given to new values | Accepted by the author. Duplicating, moving and importing copy the whole folder |
-| **A stand-in is too squeezed** for a tool that reads the page as an image | Accepted by the author: a file is never refused for fit. S0a records what each tool reads at several widths |
-| **A stand-in merges with the next word** when a tool reads the text | Its space ends one word space before the next character. S0a tests two stand-ins side by side |
-| **A patch covers part of an image** behind a value | Accepted by the author: looks are not a goal |
+| **A stand-in is too squeezed** for a tool that reads the page as an image | Accepted by the author: a file is never refused for fit. The reading test found that squeezing changed nothing for the text readers. The AI tools were not tried at each width |
+| **A stand-in merges with the next word** when a tool reads the text | Its space ends one word space before the next character. The reading page has two stand-ins side by side, and PDFium and pypdf read them apart |
+| **White pixels cover part of an image** behind a value | Accepted by the author: looks are not a goal |
 | **A source document already holds text shaped like a stand-in,** such as "CASE_1", or is itself a pseudonymised file. Restore would put a real value where that text is quoted | Accepted by the author (P17); nothing is built against it. Restored values are highlighted in the restore view |
 | **Short or common codes match ordinary text.** `id_1` in a code sample, or "case_1" in prose, is replaced when the project has that stand-in | Accepted by the author with the two-letter minimum. Only stand-ins the project has given can match |
 | **A reply is restored in the wrong project** and gets wrong names | Accepted by the author. The Restore dialog names the project |
 | **A stand-in the AI altered, or one that fails in a PDF, stays in the text** with no sign | Accepted by the author: nothing is reported beyond the count |
 | **A restored PDF keeps the AI file's scripts and actions,** now with real values in the file | Accepted by the author |
 | **A restored value cannot be read** when it is much wider than its stand-in. The first spike reported 0.19 to 0.36 of normal width | Accepted by the author for this phase. Reflow is a later piece |
-| **A value with a character no available font can write** is left as its stand-in | Accepted by the author (P8). Slice S0b records which scripts are covered |
+| **A value with a character no available font can write** is left as its stand-in | Accepted by the author (P8). The appendix lists which scripts are covered |
 | **A restored value does not look like the text around it:** one plain font for each script | Accepted by the author for this phase (decision 39); issue 82 |
 | **A row of the Stand-ins tab is out of date or missing** for a value made of partly overlapping marks | Accepted by the author (P15). Auto mode makes no overlapping marks |
 | **After a link, a reply restores the surviving stand-in's spelling** everywhere, also where the file had the other spelling | Follows from decision 31. A reply to a file made before the link restores each spelling as it was |
@@ -1356,7 +1530,7 @@ of a design review that the author did not take.
 | Text files as documents | The PRD lists it as P0; no fit problem | A text reader, a text writer, a text leak list and a text mode in the outside checker | The author, to reduce scope |
 | Pasted text as a document | Text that lives in no file | A new way into a project | The author: a file covers it |
 | A box for the user's own question | It would stop a name being typed by hand | It can replace only values the project has marked. Any other name the user types still reaches the AI, so it promises more than it does | The author: not at this point |
-| A pseudonymised text export beside the PDF | No fit, order or image problem | Layout is lost; a text leak list | Not chosen; kept as the second fallback for Q1 |
+| A pseudonymised text export beside the PDF | No fit, order or image problem | Layout is lost; a text leak list | Not chosen |
 
 ### Stand-ins and the table
 
@@ -1400,7 +1574,15 @@ of a design review that the author did not take.
 | Refusing only when the value's own letters are invisible | A visible value in a frame with rounded corners is not refused | MuPDF.js does not say directly whether a letter is invisible; the rule would rest on an untested fact | Not chosen |
 | Accepting that a value drawn as shapes stays visible | No file refused for a drawing | A marked value survives in an output and nothing stops it | The author, for refusing (decision 34) |
 | Writing the stand-in in the document's own font, inside its content stream | It would sit in reading order | A PDF's font usually holds only the characters the file uses | The brainstorm, after the author asked |
-| Writing the stand-in after the text object that held the value | Closer to reading order, in our own font | One more patch to MuPDF | Not chosen; kept as the first fallback for Q1 |
+| Adding every stand-in at the end of the page's content stream | No change to MuPDF; the writer only adds content | The reading test: Claude (Sonnet) returned every sentence without its stand-in, and PDFium and pypdf read 0 of 15 in place | The author chose it, then replaced it after the reading test (decision 41) |
+| Writing the stand-in after the text object that held the value | Closer to reading order, in our own font | The reading test: pypdf read 5 of 15 in place and joined others to the end of their line | The author (decision 41): "not at the end or somewhere else" |
+| Editing the content stream ourselves after MuPDF has deleted the text | No change to MuPDF | The gap MuPDF leaves is not marked. Finding it needs a second reader of PDF text in our writer, with every font's widths, which must agree with MuPDF's to a hundredth of a point. The third spike put it at two to three weeks and did not build it | Not chosen |
+| MuPDF's own option to write after a text object | No patch of ours | It is the placement the reading test already failed | Not chosen |
+| Recording the page and drawing it again with the stand-ins in order | Full control of the order | It loses tags, annotations, form fields and layers, by the first spike's report | Not chosen |
+| A white patch over a value on an image | A known background for the stand-in | At the end of the content it covers a stand-in written inside the stream; the blanked pixels are white without it | The author (P18) |
+| Writing a stand-in at the end of the stream when the patch cannot write it | No file refused for it | The fault of decision 41 comes back for one value, with no sign | The author, for a refusal (P19) |
+| Stretching a stand-in to fill its value's room | pdfminer then reads every line whole | A stand-in is never stretched (decision 7); the AI tools tested do not read by position | The author (P24) |
+| A reading-order rule in the app's own check | A guard on every file a user makes, also after a later change to the writer or to MuPDF | One more rule in the check, resting on MuPDF reading a page in stream order | The author: no such check in the app; the tests are relied on (P21) |
 | A wider stand-in running over the next word | No squeezing | A tool that reads by position mixes two words | The brainstorm |
 | Shifting the rest of the line | A stand-in at its natural width | The check and two MuPDF patches exist to stop text moving | The author |
 | Refusing the file when a stand-in fits badly | No stand-in too squeezed to read | Some documents could not be pseudonymised | The author |
@@ -1429,9 +1611,10 @@ of a design review that the author did not take.
 | --- | --- | --- | --- |
 | Leaving restore into a PDF out of the phase | The largest part, and a second MuPDF, gone | A PDF reply cannot be restored | A review advised leaving it out; the author kept it in the phase |
 | Restoring a PDF reply as text | No worker, font or check | The AI's layout is lost | A review advised it; the author kept restore into the PDF |
-| Sharing only the rule for the space, with the writing built twice | Nothing moves out of the writer | It reopens the author's decision that restore uses the writer's step | Advised by a review; not taken. The step takes its font from its caller |
+| Sharing only the rule for the space, with the writing built twice | Nothing moves out of the writer | It reopens the author's decision that restore uses the writer's step | Advised by a review; not taken |
+| Restore writing the value at the end of the stream | No change to the patch for two-byte fonts | Two ways of writing text into a page; copying and screen readers get the value out of order | The author (P22) |
 | The font chosen from the name of the stand-in's font | A restored value looks closer to the text around it | It guesses from a name, and many names say nothing | The author, for one font for each script (decision 39); issue 82 |
-| Shipping a font with the app | More scripts can be written | From half a megabyte to several more to download | Not before slice S0b shows what is missing |
+| Shipping a font with the app | More scripts can be written | From half a megabyte to several more to download | Not in this phase. Missing are Devanagari, Arabic and Hebrew |
 | Restoring a stand-in at a line end before a digit | The likely case comes out right | In the unlikely case the wrong person's name is written, with no sign | The author (P16) |
 | Building the place-writing step twice | The writer's zone stays closed | Two copies that come to differ | The author: one shared step |
 | Reusing the whole writer | Nothing new | Cleaning and the structure check would damage or refuse the AI's file | The brainstorm: only the inner step is shared |
@@ -1496,6 +1679,16 @@ of a design review that the author did not take.
     of a Person name.
 *   Issue 82 of the same repository: matching the style of the text
     around a restored value.
+*   `docs/designs/pseudonym-inline-spike.md`: the third spike's report,
+    on writing stand-ins inside the content stream, with the review of
+    patch 0006 round by round.
+*   `vendor/mupdf/README.md`: our patches to MuPDF, patch 0006 among them.
+*   Pull requests 84 and 85 of the repository, closed without a merge:
+    the reading test and the facts about MuPDF.js. Their fixtures and
+    scripts are on the branches `claude/phase-5-s0a-reading-test-88b495`
+    and `claude/phase-5-s0b-mupdf-facts-bc8ae7`.
+*   The third spike's fixtures and scripts are on the branch
+    `claude/pseudonym-inline-spike-64b60f`.
 *   Not in the repository: the brainstorm's brief and the reviews'
     reports. The first spike, on restore into a PDF, is on the branch
     `claude/pdf-restore-reflow-spike-a7db58`. The second spike, on
@@ -1514,6 +1707,11 @@ of a design review that the author did not take.
 *   **Recovering a value that lies on a drawing,** once MuPDF can cut a
     drawing at a box's edge and the check can see clipping paths.
 *   **A code the user enters for a custom type.**
+*   **A stand-in for text the patch cannot write one for:** stencil text,
+    vertical text, Type3 fonts, turned lines.
+*   **A fix for the font that Redact keeps** when a graphics-state command
+    sits inside a deleted value's text.
+*   **Sending patch 0006 to MuPDF,** in a form it could take.
 *   **Text files as documents,** and pasted text.
 *   **Automatic linking of spellings** in Phase 6.
 *   **Parts of a Person name** (issue 7). When that rule is built, a part
@@ -1531,6 +1729,7 @@ of a design review that the author did not take.
 | "One deletion path with two kinds of replacement" | The same: one writer (decision 23). A first draft had two stages |
 | "Pseudonymise deletes the letters of a value and nothing else … In the OCR case …" | Images under a value are blanked and patched everywhere (decision 26). A value on a drawing refuses the file (decision 34). Punctuation at a mark's ends stays (decision 37) |
 | The mode: "a switch", with no word on where it is held | The Session holds it, unstored (decision 35) |
+| The brief had no word on where in a page's content a stand-in is written | Inside the content stream, where the value was, by a patch to MuPDF (decision 41) |
 | "A Stand-ins tab for the whole project" | Pinned, only in Pseudonymise, empty until the first file (decisions 17, 25) |
 | "The value is drawn in the stand-in's place, squeezed in width" | It first uses the free space up to the next character (P7) |
 | Proposed: "letters borrowed from the document's own font" | One font of the MuPDF build for each script (P8, decision 39) |
@@ -1600,14 +1799,112 @@ design asks the author to make to them.
 *   Phase 2's download chip and download status: removed.
 *   The text adapter moves out of Phase 5.
 
+## Appendix: results of the tests and spikes
+
+Kept here because the reading test and the facts about MuPDF.js were not
+merged (decision 42).
+
+### The reading test (slice S0a), 1 December 2026
+
+One synthetic page: two paragraphs, a block in two columns and a table
+row, with 15 values replaced by stand-ins. Two placements were made: every
+stand-in at the end of the page's content stream, and each stand-in
+directly after the text object of its line.
+
+**The text readers.** A stand-in is "in place" when the reader puts it
+between the characters the page draws around it.
+
+| Placement | pdfminer | PDFium | pypdf |
+| --- | --- | --- | --- |
+| At the end of the content stream | 5 of 15 in place | 0 of 15 | 0 of 15 |
+| After the line's text object | 7 of 15 | 15 of 15 | 5 of 15 |
+| Inside the stream, where the value was (the third spike) | 9 of 15 | 15 of 15 | 15 of 15 |
+
+Squeezing a stand-in to 0.8, 0.5 or 0.2 of its width changed nothing for
+any reader.
+
+**The AI tools.** The author uploaded one file of each placement with the
+prompt "Repeat each sentence of the attached file exactly, one per line."
+One try for each reader, in the browser. The width of the files used, the
+models' versions, and whether each try was a new conversation were not
+recorded.
+
+| Placement | Claude (Opus) | Claude (Sonnet) | ChatGPT (free version) |
+| --- | --- | --- | --- |
+| At the end of the content stream | Every stand-in in its sentence | All 15 missing from their sentences | Every stand-in in its sentence |
+| After the line's text object | Not tried | Every stand-in in its sentence | Not tried |
+| Inside the stream | Not tried: open question Q3 | Not tried | Not tried |
+
+Claude (Opus) added: "In the plain text they were all piled up at the
+bottom of the page. I used the page layout to put each one back in the
+blank it sits in." Claude (Sonnet) returned each sentence with a gap and
+listed the stand-ins apart.
+
+**The words of the rule.** A stand-in is *whole* in a reply when its code,
+an underscore and its number follow each other with nothing between them;
+a backslash before the underscore, or emphasis around it, still counts. It
+is *in its own sentence* when the reply's line for that sentence holds it
+and holds no stand-in of another sentence.
+
+**Verdict: fail.** The author's decision, in the author's words: "It is
+quite evident that the readers this chatbots are using recovers labels
+only at the end. So we need to find a way to place our stand-ins properly
+inside the content stream and not at the end or somewhere else."
+
+### Facts about MuPDF.js (slice S0b), 1 December 2026
+
+Observed on MuPDF.js 1.28.6 with our patches 0001 to 0005, before patch
+0006. Slice SP turns them into tests on the current build.
+
+| # | The question | The answer | The author's decision |
+| --- | --- | --- | --- |
+| 1 | Which fonts are inside the build, and what can they write? | 18 font names load: the 14 standard PDF fonts, and four names that all load Droid Sans Fallback. Latin with accents, Greek, Cyrillic, Chinese, Japanese and Korean are covered; embedded, the text reads back exactly in MuPDF, pdfminer and PDFium. Devanagari, Arabic and Hebrew have no font | "Acceptable" |
+| 2 | Does MuPDF.js give each character's fill colour? | Yes, as RGB | None needed |
+| 3 | Does a redaction for image pixels only touch only the pixels under it? | Yes. Every pixel the area touches turns white, also one it covers in part. Nothing else in the image changes, and every drawing stays | None needed |
+| 4 | Which characters does a text-only redaction remove at a box's edge? | A character is removed when the area overlaps its box made smaller by a tenth on each side. The box has the character's advance width and the font's full height. Ink plays no part | "Leave as is." The risk is in the Risks table |
+| 5 | Does saving one document twice give the same content? | Yes. Content streams and image pixels are the same. The files differ only in the second string of the `/ID`, and only when the input had an `/ID` | None needed |
+| 6 | Does applying redactions also apply redaction marks the file already held? | Yes | "Do nothing special" |
+
+### Writing inside the content stream (the third spike), 1 and 2 December 2026
+
+The full report is `docs/designs/pseudonym-inline-spike.md`.
+
+*   A patch to MuPDF, 0006, writes a replacement text where the redaction
+    removes a character. On 26 fixtures of its own and the 14 leak entries
+    with a typed text mark, PDFium and pypdf read every written stand-in
+    in place, no other character moved, and every value was gone. The one
+    exception was a line turned by 30 degrees, where MuPDF's deletion
+    removes neighbouring letters with or without the patch.
+*   The patch was reviewed in 13 rounds, each by a fresh reviewer who did
+    not know the work. Rounds 1 to 11 each found a fault that was then
+    fixed; one was a leak, a font kept that only the value used. Rounds
+    12 and 13 found nothing important. The patch grew from 178 to 408
+    added lines.
+*   With no stand-in asked for, Redact's output was the same with and
+    without the patch on all 175 leak entries: the same bytes for the 143
+    it writes, the same refusal for the 32 it refuses.
+*   With the app on the patched build, the unit tests (132), the checker
+    and tool tests (214 and 8) and the browser tests (406) all passed.
+*   Not done by the spike: the AI tools were not given its output (Q3);
+    every input was synthetic; the patch was not combined with removal
+    boxes and overlapping marks on one page.
+
+### Results still to come
+
+*   Q3: the author's uploads of the reading page as the real writer makes
+    it, with the models' names and the date.
+*   Slice SP: the three fixes taken out of a local build, and the tests
+    that then failed.
+*   The round trip by hand at the end of the phase.
+
 --------------------------------------------------------------------------------
 
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 40) and its proposals (P1 to P17). A section number with
+decisions (1 to 44) and its proposals (P1 to P25). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
-to D19, in section 2. "The Session's gate" and "the commit gate" are two
+to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.
 
 ### 1. The slices
@@ -1619,41 +1916,46 @@ and `pnpm test` passes.
 
 The table is the source. The graph only illustrates it.
 
+**Done before this revision.**
+
+| What | Outcome |
+| --- | --- |
+| S0a. The reading test | Run as a spike; not merged (pull request 84, closed). Verdict: fail. It led to decision 41. Results in the appendix |
+| S0b. Facts about MuPDF.js | Run as a spike; not merged (pull request 85, closed). Six answers and the author's decisions on them in the appendix |
+| SC. The download chip | Merged (pull request 87) |
+| S2. Stand-ins in the core | Merged (pull request 86) |
+| Patch 0006 | Merged (pull request 90). It is in `vendor/mupdf/` and in the app's MuPDF build. The repo holds no test of it yet |
+
+**Still to build.**
+
 | Slice | Delivers | Waits for | Done when |
 | --- | --- | --- | --- |
-| **S0a. The reading test** | A table of how each reader takes stand-ins, in two placements and at four widths. No app code | Nothing | `reading-test.md` holds the table and ends with the verdict against the stop rule below |
-| **S0b. Facts about MuPDF.js** | Six questions, each answered by a test or a recorded run. No app code | Nothing | `mupdfFacts.test.ts` passes, and `mupdf-facts.md` records the six answers and, for each bad answer, the author's decision |
-| **SC. The download chip** | The chip, its command and their tests removed | Nothing | The documents list shows no download label; the golden project is recorded again; `pnpm test` passes |
-| **S1. The outside checker** | The new checks, a file built to fail each, the optional per-mode field of the leak list, the new fixtures, and the record for goal G3 | S0a, S0b | Every new check fails the file built to fail it; the manifest test accepts entries with and without the new field; `redact-content.json` is recorded from today's writer and `redact-unchanged.spec.ts` passes against it |
-| **S2. Stand-ins in the core** | The form of a stand-in, the code table, the table and its file, stretches, the pure function that gives stand-ins, the mode's type, and reading the table when a project opens. No command uses any of it yet | Nothing | Unit tests show: the order stand-ins are given in; a record kept after its value is no longer asked for; the same stand-in for a value asked for again; each refusal of the parser; each of the nine overlap cases as stretches; a mark with punctuation at its ends. An engine test shows that a project with a damaged table opens with the table unreadable and the notice raised, and that one with no file opens with an empty table |
-| **S3. The writer** | The `standIn` edit, the shared step, the writer's new steps, the check with rules 4 and 7, giving stand-ins when a file is made, the mode in the Session with its command, the switch, the leak suite in both modes | S0a, S0b, S1, S2 | G1 to G4 and G10 hold: CUJs 1, 3, 4, 5, 13, 18, 20 and 21 pass, and the first half of CUJ 17 (stand-ins are given in order and saved before the file is shown); one browser test for each overlap case and one for a stretch with no run; every leak entry passes in both modes; `redact-unchanged.spec.ts` still passes |
-| **S4. The app in Pseudonymise** | The words and file names, the underline with hover, the three kinds of tab, the Stand-ins tab | S3, SC | CUJs 2, 11 and 19 pass, and the second half of CUJ 17 (the tab is empty, then lists the stand-ins); a test shows that the marks panel names no stand-in (G8) |
+| **SP. The patch's tests** | Tests of patch 0006 in the repo: one case for each kind of text it writes into and each kind it declines; a script that prints PASS or FAIL for MuPDF's own review; the six facts about MuPDF.js as tests. No app code | Nothing | `mupdfPatch.test.ts` and `mupdfFacts.test.ts` pass on the vendored build. Each case of D20's first list has a test. For three of the review's faults, the test is shown to fail when the fix is taken out of a local build (D20) |
+| **S1. The outside checker** | The new checks, with a file built to fail each, among them the reading-order check; the optional per-mode field of the leak list; the new fixtures; the record for goal G3 | Nothing | Every new check fails the file built to fail it; the manifest test accepts entries with and without the new field; `redact-content.json` is recorded and `redact-unchanged.spec.ts` passes against it |
+| **S3. The writer** | The `standIn` edit, the keys for the patch, the writer's new steps, the check with rules 4 and 7, giving stand-ins when a file is made, the mode in the Session with its command, the switch, the leak suite in both modes | SP, S1 | G1 to G4, G10 and G12 hold: CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23 pass, the first half of CUJ 17, and the tests' half of CUJ 22; one browser test for each overlap case and one for a stretch with no run; every leak entry passes in both modes; `redact-unchanged.spec.ts` still passes. Then the author runs the other half of CUJ 22 by hand (open question Q3) |
+| **S4. The app in Pseudonymise** | The words and file names, the underline with hover, the three kinds of tab, the Stand-ins tab | S3, and a pass for Q3 | CUJs 2, 11 and 19 pass, and the second half of CUJ 17 (the tab is empty, then lists the stand-ins); a test shows that the marks panel names no stand-in (G8) |
 | **S5. Restore from text** | The matcher, the dialog for pasted text and text files, the restore tab, the markdown view, the notification | S4 | G5 and G11 hold: CUJs 6, 7, 9, 10, 14, 15 and 16 pass |
-| **S6. Restore into a PDF** | The restore worker and its client, its font, finding, writing and its check, the PDF view, `.pdf` in the dialog | S0b, S5 | G6 holds: on each AI-style fixture, every stand-in the fixture expects to be restored reads back as its value, judged by the outside checker, and every stand-in it expects to be left is still there |
+| **S6. Restore into a PDF** | The restore worker and its client, the patch extended for two-byte fonts with its tests, finding, writing and its check, the PDF view, `.pdf` in the dialog | S5 | G6 holds: on each AI-style fixture, every stand-in the fixture expects to be restored reads back as its value, judged by the outside checker, and every stand-in it expects to be left is still there. The leak suite, `redact-unchanged.spec.ts` and SP's tests pass on the rebuilt MuPDF |
 | **S7. Linking** | Link and Split off, in the engine and in the tab | S6 | G9 holds: CUJ 12 passes, old replies included |
-| **S8. The exit** | The round trips of section 5, and this design brought in line with what building changed | All | `pnpm test` passes with the round trips in it, and the round trip by hand of the Verification Plan is recorded in `reading-test.md` |
+| **S8. The exit** | The round trips of section 5, and this design brought in line with what building changed | All | `pnpm test` passes with the round trips in it, and the round trip by hand of the Verification Plan is recorded in this document's appendix |
 
 ```text
- S0a ----+--> S1 ---+
- S0b ----+          |
- S0a ---------------+
- S0b ---------------+--> S3 --+--> S4 --> S5 --> S6 --> S7 --> S8
- S2  ---------------+         |                  ^
- SC  -------------------------+                  |
- S0b --------------------------------------------+
+ SP ---+
+ S1 ---+--> S3 --> (Q3 by hand) --> S4 --> S5 --> S6 --> S7 --> S8
 ```
 
 **Why a slice waits.**
 
-*   S1 waits for S0a because its fixtures and its `stand-in` check assume
-    where a stand-in is written, which S0a's verdict can change. It waits
-    for S0b because the record for G3 rests on S0b's fifth answer.
-*   S4 waits for SC so that S4 changes the documents list only for
-    Pseudonymise.
+*   S3 waits for SP because the writer is built on the patch, and the
+    patch has no test in the repo until SP.
+*   S3 waits for S1 because S1 makes the record that proves Redact
+    unchanged, from the writer as it is before S3 changes it.
+*   S4 waits for Q3 because everything after it assumes that AI tools
+    read the pseudonymised file as intended.
 *   S7 waits for S6 because both change the same files of the Session
     and the app.
 
-**What can start now:** S0a, S0b, SC and S2.
+**What can start now:** SP and S1. They change different files.
 
 **Between slices.**
 
@@ -1663,61 +1965,15 @@ The table is the source. The graph only illustrates it.
 *   After S5 and before S6, the Restore dialog takes pasted text, `.txt`
     and `.md` only. S6 adds `.pdf` to the file button.
 
-**S0a's fixtures and stop rule.**
-
-*   One page holds two paragraphs of several lines, a block in two
-    columns, and a table row. Each sentence holds one stand-in. One
-    sentence holds two stand-ins with one space between them.
-*   The fixtures are built with the repo's own MuPDF build, so that they
-    hold what the writer will leave. A plain page is written first, with
-    each value as ordinary text. Then the value's characters are deleted
-    with MuPDF's redaction applied to text only, and the stand-in is
-    added in one of two placements: at the end of the page's content
-    stream, or directly after the text object that held the value. For
-    the second placement the builder edits the fixture's own content
-    stream, which it wrote itself.
-*   Each placement is made at full width and squeezed to 0.8, 0.5 and 0.2
-    of it.
-*   A script runs pdfminer, PDFium and pypdf on every fixture, and
-    pdftotext if it is installed. Their results are recorded and decide
-    nothing.
-*   The author uploads each fixture by hand to Claude and to ChatGPT,
-    three times each, with the prompt "Repeat each sentence of the
-    attached file exactly, one per line." The models' names and the date
-    are recorded. Only these synthetic fixtures are uploaded. A building
-    session cannot do this step; it prepares the fixtures and the empty
-    table, and the author fills the table in.
-*   A stand-in is **whole** in a reply when its code, an underscore and
-    its number follow each other with nothing between them. A backslash
-    before the underscore, or emphasis around the stand-in, still counts,
-    because the matcher accepts both.
-*   A stand-in is **in its own sentence** when the reply's line for that
-    sentence holds it and holds no stand-in of another sentence. For the
-    table row, the line is the row's. Other words of a sentence may
-    differ; only the stand-ins and the lines they are on are judged.
-*   **The test passes** if Claude and ChatGPT each return every stand-in
-    whole and in its own sentence, in every try, for the placement at the
-    end of the content stream at full width and at 0.8. The widths 0.5
-    and 0.2 are recorded and decide nothing.
-*   **If it fails,** S1 and S3 do not start until the author has written
-    a decision into `reading-test.md`. S2 and SC go on.
-
-**S0b's six questions.**
-
-| # | The question | What it feeds | If the answer is bad |
-| --- | --- | --- | --- |
-| 1 | Which fonts inside the MuPDF build can be loaded by name, which scripts can each write, and does text written with one read back exactly in pdfminer and PDFium? | S6, the font of a restored value (D9) | A script with no font is not restored in a PDF; its stand-ins stay. That is accepted (P8) |
-| 2 | Does MuPDF.js give the fill colour of each character it reads? | S3, the colour of a stand-in | The author decides before S3. The plain choice is black for every stand-in |
-| 3 | Does a redaction applied for image pixels only blank the pixels under its area, leave the rest of the image, and leave every drawing? | S3, step 7 of Technical Plan section 6 | The author decides before S3 |
-| 4 | Which characters does a redaction applied to text only remove at a box's edge: one it covers whole, one it covers by the centre only, one it covers by an edge only? | S3, steps 3 and 5 and rule 4 | The author decides before S3 |
-| 5 | Does saving one document twice give the same page content streams and the same image pixels? | S1, the record for goal G3 (D19) | The author decides the method for G3 before S1 |
-| 6 | Does applying redactions on a page also apply redaction annotations the file already held? | S6, restore into an AI's PDF | The author decides before S6. The plain choice is to leave such a page unrestored |
-
-**S0b's stop rule.** A slice named in the third column does not start
-while its question has a bad answer and no decision of the author in
-`mupdf-facts.md`. Questions 2 to 5 are answered by tests that assert the
-answer. Questions 1 and 6 are answered by a test for what MuPDF itself
-reads, and question 1 also by a recorded run of pdfminer and PDFium.
+**Q3's rule, for the author.** Once S3 is merged, the author downloads the
+reading page pseudonymised and uploads it to Claude and to ChatGPT, three
+times each, each try in a new conversation, with the prompt "Repeat each
+sentence of the attached file exactly, one per line." One of the Claude
+tries uses the smallest current Claude model, since that is the reader
+that failed before. The models' names and the date are recorded in the
+appendix. **Q3 passes** if every try returns every stand-in whole and in
+its own sentence, as the appendix defines those words. **If it fails,** S4
+does not start until the author has written a decision into the appendix.
 
 ### 2. Decisions fixed here, so that no slice has to make them
 
@@ -1757,34 +2013,50 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
     unit's space. It ends 0.278 of the font size before that point, the
     width of a space in Helvetica, but is never narrower than its run.
     With none of these, it ends one font size before the edge that
-    `page.getBounds()` gives. Its height is the run's trimmed line box.
+    `page.getBounds()` gives. Its width is handed to the patch as
+    `/ReplaceWidth`. The box a stand-in is drawn in, for rule 4 and for
+    the reply, starts where the run starts, is as wide as the stand-in is
+    written (its natural width, or the space if it was squeezed), and has
+    the height of the run's trimmed line box.
 
-*   **D6. Squeezing** is a scale along the baseline in the text matrix. The
-    height does not change.
+*   **D6. Squeezing** is done by the patch, as a horizontal scaling of the
+    text (`Tz`) for the stand-in alone. The height does not change. The
+    worker does not scale anything itself.
 
-*   **D7. The shared step takes its font from its caller.** The step
-    (`engine/pdf/replace.ts`) is given a font as three things: a resource
-    name, a function from a character to its width, and a function that
-    encodes a string for the content stream. The writer gives it
-    Helvetica: `HELVETICA_WIDTHS` and `pdfString`, which stay where they
-    are in `engine/pdf/write/redact.ts`, unchanged. Restore gives it a
-    font of the MuPDF build (D9). `pdfString` writes one byte for each
-    character, which is right for Helvetica and a stand-in, and is never
-    used for a restored value.
+*   **D7. The shared code and the keys.** `engine/pdf/replace.ts` holds
+    what the writer and restore share: the room for a new text (D5 for the
+    writer; the rule of Technical Plan section 7 for restore), putting the
+    four keys on a Redact annotation's dictionary through `getObject()`,
+    and the test that the new text reads back where it was written. Its
+    caller gives it a font as two things: a PDF font dictionary, and a
+    function from a character to its width.
+    *   `/ReplaceText` is the text as a PDF string, one byte for each
+        character, until S6 extends the patch.
+    *   `/ReplaceFont` is the caller's font dictionary.
+    *   `/ReplaceAt` is the origin of the character the text is written
+        at, in the page's unrotated user space.
+    *   `/ReplaceWidth` is the room, in points.
+    The patch writes at the first character the annotation removes whose
+    origin is within 0.5 pt of `/ReplaceAt`. `vendor/mupdf/README.md`
+    holds the patch's contract; this decision does not repeat all of it.
 
-*   **D8. The font's resource name** for stand-ins is `RedactLabel`, the one
-    labels use. One function adds the font to a page; it is called for a
-    page that gets a label or a stand-in, also when labels are off. One
-    function wraps a page's existing content; `drawBoxes` and the shared
-    step both call it, so a page's content is wrapped once and gets one
-    piece of new content. No allowlist changes.
+*   **D8. Fonts.** For stand-ins the writer makes one Helvetica font
+    dictionary for a document, not embedded, with `/Widths` taken from
+    `HELVETICA_WIDTHS`, which stays in `engine/pdf/write/redact.ts`. The
+    patch squeezes with those widths and adds the font to the resources
+    it writes, under a name of its own. Box labels keep the resource
+    `RedactLabel` and are added as today, by `drawBoxes`, which does not
+    change. No allowlist changes unless the patch's font name needs an
+    entry; S3 finds that out from the structure check and adds it.
 
 *   **D9. A restored value's font.** One font of the MuPDF build for each
-    script, by the names S0b's first answer gives. For Latin it is the
-    build's plain sans font. The style of the stand-in's font is not
-    read. A value is written in one font: the font of its script. A
-    value with characters of two scripts, or of a script with no font, is
-    not restored.
+    script, as the appendix gives them: Helvetica for Latin, Greek and
+    Cyrillic; Droid Sans Fallback for Chinese, Japanese and Korean. The
+    font is embedded, with a map back to Unicode, so the value reads
+    back. A value is written in one font: the font of its script. A value
+    with characters of two scripts, or of a script with no font, is not
+    restored. Until S6 has extended the patch for two-byte strings, no
+    such value can be written.
 
 *   **D10. The output's cache key** (`OutputTag`) gains the mode and a
     revision. In Pseudonymise the revision is the table's. In Redact it
@@ -1793,9 +2065,9 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
 *   **D11. Error codes.**
     *   `stand-ins-unreadable` joins `ErrorCode` in `engine/api/errors.ts`.
         The Session's gate refuses with it; it never crosses a worker.
-    *   `drawing-under-value` joins `writerErrorCodes` in
-        `engine/model/errors.ts`, beside `partly-covered-drawing`. It
-        carries a page and boxes.
+    *   `drawing-under-value` and `stand-in-missing` join
+        `writerErrorCodes` in `engine/model/errors.ts`, beside
+        `partly-covered-drawing`. Each carries a page and boxes.
     *   `restore-failed` crosses the restore worker. It goes in a new list
         `restoreErrorCodes` in `engine/model/errors.ts`, which joins
         `engineErrorCodes` in `engine/pdf-protocol/messages.ts`.
@@ -1856,7 +2128,7 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
         shows which; the slice's pull request lists them.
     An entry is removed by the slice that first uses the code. S3 removes
     S2's entries. Where S3 itself adds code that S4 or S6 first uses, S3
-    adds an entry of the same kind and that later slice removes it. S0b
+    adds an entry of the same kind and that later slice removes it. SP
     adds test files only and needs no entry. SC needs one only if the
     audit reports `DownloadState` as unused; the type stays, because the
     stored field keeps it.
@@ -1864,10 +2136,12 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
 *   **D17. Unit tests.** Four tables are unit tests because they are tables:
     the form of a stand-in and the code table against the schema; the
     table of stand-ins (giving, the parser's refusals); stretches, with
-    the nine overlap cases and end punctuation; and the matcher. S2 has
+    the nine overlap cases and end punctuation; and the matcher. S2 had
     no browser path, so its behaviour is shown by these and by one engine
     test of opening a project. The overlap cases are also browser tests
-    in S3.
+    in S3. The tests of the patch and of the facts about MuPDF.js (D20)
+    are unit tests too. The repo's rule is "unit tests only where a bug
+    shows they help"; the patch's review showed some thirty.
 
 *   **D18. `download`.** The field `download` of a document
     (`DownloadState` in `engine/model/project.ts`) stays in the record.
@@ -1882,10 +2156,12 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
     ```text
     // engine/pdf/write/common.ts
     Redaction    = { box, textArea, printed }                 // as today
-    StretchLines = { standIn, lineBoxes, inkBands }           // one stretch on one page, from the
-                                                              // guard; lineBoxes are trimmed
+    StretchLines = { standIn, lineBoxes, inkBands, at, room } // one stretch on one page, from the
+                                                              // guard; lineBoxes are trimmed; at and
+                                                              // room are set on the page of the
+                                                              // widest run only
     PageEdits    = { redactions: Redaction[], stretches: StretchLines[] }
-    Written      = { page, box, standIn }                     // a stand-in as drawn
+    Written      = { page, box, standIn }                     // a stand-in as drawn (D5)
 
     // engine/pdf/write/redact.ts
     editsByPage(original, edits) -> Map<PageIndex, PageEdits> // replaces redactionsByPage; a page is in
@@ -1900,27 +2176,31 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
 
     *   `redact` and `check` loop over every page in the map. Today they
         loop over pages with redactions only.
+    *   In the text pass, one Redact annotation is made for each
+        redaction's text area and for each ink band of each stretch. The
+        annotation over the run that `at` lies in gets the keys (D7).
     *   The missing-letter and moved-letter tests of rule 2 are given the
         redactions' text areas and every stretch's ink bands.
-    *   `textUnderBoxes` is given redactions only. A patch never goes to
-        it.
+    *   `textUnderBoxes` is given redactions only.
     *   `imagesUnderBoxes` is given the redactions' boxes and the
         stretches' line boxes.
     *   `partlyCoveredDrawing` today takes one list for two jobs. It gets
         two lists. `ours` holds rectangles to leave out: the redactions'
-        boxes and the patches. `judged` holds the boxes under which a
-        drawing is refused. Rule 6 calls it with the redactions' boxes
-        and `allowWhole` false, which is today's behaviour: a drawing
-        still wholly under a box is refused. Rule 7 calls it with the
-        stretches' line boxes and `allowWhole` true: a plain rectangle or
-        straight line may lie wholly under a value, and any other drawing
-        whose bounds overlap the box is refused.
+        boxes. `judged` holds the boxes under which a drawing is refused.
+        Rule 6 calls it with the redactions' boxes and `allowWhole`
+        false, which is today's behaviour: a drawing still wholly under a
+        box is refused. Rule 7 calls it with the stretches' line boxes
+        and `allowWhole` true: a plain rectangle or straight line may lie
+        wholly under a value, and any other drawing whose bounds overlap
+        the box is refused.
     *   For a stretch on two pages, `redact` measures the runs on both
-        pages before it writes either, and writes the stand-in on the
-        page of the widest run.
-    *   Size, direction and colour of a character come from the walk
-        `readText` already does (`engine/pdf/text.ts`), as a third list
-        beside the two it returns. No second walk over the page is added.
+        pages before it writes either, and puts the keys on the page of
+        the widest run.
+    *   The size and the direction of a run's first character come from
+        the walk `readText` already does (`engine/pdf/text.ts`), as one
+        more list beside the two it returns. The worker needs the size
+        for the space and the direction for the turned-text guard (D21).
+        It does not read a colour. No second walk over the page is added.
     *   A character is found by its offset in the page's stored text, the
         offsets `readText` gives.
     *   **The record for goal G3.** `tests/e2e/redact-unchanged.spec.ts`
@@ -1930,7 +2210,102 @@ reads, and question 1 also by a recorded run of pdfminer and PDFium.
         each image, and takes a SHA-256 of each. The record is
         `fixtures/golden/redact-content.json`, keyed by the entry's `id`.
         `REDACT_RECORD=1` records it; without it the test compares. S1
-        records it from today's writer. S3 must not record it again.
+        records it from the writer as it is before S3. S3 must not record
+        it again. The record is made on the build with patch 0006. That
+        the patch itself changed nothing in Redact's output is the third
+        spike's evidence: the same bytes with and without it on all 175
+        leak entries.
+
+*   **D20. The tests of the in-line writing.** Seven layers. Each catches
+    what the one before cannot.
+
+    1.  **The patch alone** (slice SP, `engine/pdf/mupdfPatch.test.ts`).
+        Each test builds a small PDF in memory, puts the keys on a Redact
+        annotation, applies the redaction with the vendored build, and
+        reads the result with MuPDF. Every case asserts five things: the
+        replacement is in the content stream between the text before it
+        and the text after it; no other character was removed or moved;
+        the removed text is nowhere in the file, a font that only it used
+        included; what is drawn after it looks the same, by a comparison
+        of pixels away from the value; and the replacement is there
+        once. The cases, each from the third spike's inputs or from a
+        fault its review found:
+        *   one text object per line; relative moves; a matrix for each
+            word; a kerned array with the value split across its
+            strings; one show command for each word;
+        *   a value over two show commands, over two text objects, and
+            over two lines;
+        *   a two-byte font; character spacing, word spacing and
+            horizontal scaling set; a rise; a scaling matrix; a quarter
+            turn;
+        *   hidden text over an image, with the fill colour unset, set
+            as a plain grey, set in a named colour space, and set by a
+            colour command with no colour space named;
+        *   text in a form drawn once, drawn twice with both places
+            marked, and drawn twice with one marked; hidden text in a
+            form that inherits its colour;
+        *   a value in a font nothing else uses; three fonts in the
+            order A, B, A with the middle one declined; a font the
+            content names but the resources lack;
+        *   two annotations over one character, the one with the keys
+            listed second; a copy of the line that a clip cuts away,
+            drawn first.
+
+        And the cases where it must write nothing and leave the
+        annotation unwritten: clipping text modes; an undefined text
+        mode; vertical text; a Type3 font; horizontal scaling of zero
+        and of less than zero; a character outside the clip; a
+        `/ReplaceAt` that matches no character; a bad `/ReplaceFont`.
+
+        One more test asserts the patch's first promise directly: for
+        each of those PDFs, a redaction with no keys gives the same
+        content stream as the same redaction with the keys taken off.
+
+        To show that the tests can fail, SP takes three of the review's
+        fixes out of a local build, one at a time, and records that the
+        test for each then fails: the font kept that only the value used;
+        the colour sent back in the wrong colour space; the stand-in
+        written into the copy that a clip cuts away. The local builds are
+        not committed.
+    2.  **The facts the writer rests on** (slice SP,
+        `engine/pdf/mupdfFacts.test.ts`). The six answers of the
+        appendix as tests, taken from the branch of slice S0b. They fail
+        if a later MuPDF behaves differently.
+    3.  **The outside checker** (slice S1). A new check, `order`: pypdf
+        and PDFium each read the page's text, and each stand-in is found
+        between the text given as before it and the text given as after
+        it. Both readers follow the content stream. With `absent`,
+        `stand-in`, `positions` and `pixels`, it judges every
+        pseudonymised file in the tests and shares no code with the app.
+    4.  **The writer in the browser** (slice S3). The leak suite runs in
+        Pseudonymise for every entry with a typed text mark. New entries
+        cover each way of writing text from layer 1, made through the
+        real writer and judged by the outside checker, `order` included.
+        The reading page is one of them (CUJ 22). Refusal entries cover
+        each kind of text with no stand-in, a turned line, and a stand-in
+        under a picture drawn after it.
+    5.  **The app's own check on every file** (slice S3). Rule 4: the
+        stand-in is there, is whole and shows. An engine test hands the
+        check a page with a stand-in under a filled shape, and a page
+        with a stand-in missing, and the check must refuse both. The
+        check does not judge the reading order; layers 1, 3 and 4 do.
+    6.  **Redact unchanged** (S1 and after). `redact-unchanged.spec.ts`,
+        on every leak entry, after every slice that changes the writer or
+        the patch.
+    7.  **By hand, by the author** (after S3): Q3's rule, in section 1.
+
+    **When MuPDF is updated or the patch is changed:** layers 1, 2, 4 and
+    6 run on the new build before it is vendored, and
+    `vendor/mupdf/README.md` says so. A build on which one fails is not
+    taken.
+
+*   **D21. Refusing before writing.** Two cases are refused by the worker
+    before the text pass, with `stand-in-missing`, the page and the
+    stretch's line box: a run whose baseline is turned by an angle that
+    is not a multiple of a quarter turn, by more than half a degree; and
+    a stretch with a run for which the worker cannot give `/ReplaceAt`
+    because the run's first character has no origin. Every other case of
+    a missing stand-in is found after writing, by rule 4.
 
 ### 3. The code table
 
@@ -2023,28 +2398,31 @@ Every file a slice creates or changes, and what changes in it. Each slice
 also updates the `README.md` of every folder it changes; those are listed
 with the slice.
 
-#### S0a. The reading test
+#### S0a and S0b
+
+Both were run as spikes and are not merged (decision 42). Nothing of them
+is on `main`. Slice SP takes the facts test from S0b's branch, and slice
+S1 takes the reading page from S0a's branch.
+
+#### SP. The patch's tests
 
 | File | Change | What |
 | --- | --- | --- |
-| `tests/oracle/make_fixtures.py` | Modify | The builder of the plain page described in section 1, `fixtures/reading-plain.pdf` |
-| `tools/reading-fixtures/build.ts` | Create | From the plain page, with the repo's MuPDF build: deletes each value's text, adds the stand-in in each placement and at each width, and writes the eight fixtures |
-| `fixtures/reading-*.pdf` | Create | The plain page and the fixtures: two placements by four widths |
-| `tests/oracle/read_fixtures.py` | Create | Runs pdfminer, PDFium and pypdf on each fixture, and pdftotext if it is installed, and prints where each stand-in was read. Its name does not match pytest's patterns, so `pnpm test` does not run it |
-| `tests/oracle/pyproject.toml`, `tests/oracle/uv.lock` | Modify | pypdf joins the checker's development dependencies, pinned to one version |
-| `tests/oracle/README.md`, `tools/README.md` | Modify | The reading fixtures and the two scripts. Running `make_fixtures.py` also rewrites the two encrypted fixtures; those rewrites are not committed |
-| `docs/designs/pseudonyms-and-restore/reading-test.md` | Create | The readers' results, an empty table for the uploads, and room for the verdict. The author fills in the uploads, the models, the date and the verdict |
+| `engine/pdf/mupdfPatch.test.ts` | Create | The first layer of D20: one test for each case, each building its PDF in memory, as `engine/pdf/allowlist.test.ts` does. The content streams of the cases come from the third spike's fixtures, on the branch `claude/pseudonym-inline-spike-64b60f` |
+| `engine/pdf/mupdfFacts.test.ts` | Create | The second layer of D20: the six facts, from the branch `claude/phase-5-s0b-mupdf-facts-bc8ae7` |
+| `vendor/mupdf/upstream/0006-repro.mjs` | Create | Prints PASS or FAIL for the patch's forms of a content stream, as the scripts for patches 0003 to 0005 do |
+| `vendor/mupdf/README.md` | Modify | The tests that must pass before a new build is vendored (D20) |
+| `engine/pdf/README.md` | Modify | The two test files and what they guard |
+| `docs/designs/pseudonyms-and-restore.md` | Modify | The appendix gains the record of the three fixes that were taken out and the tests that then failed |
 
-#### S0b. Facts about MuPDF.js
-
-| File | Change | What |
-| --- | --- | --- |
-| `engine/pdf/mupdfFacts.test.ts` | Create | One test for each of the six questions. Each builds its PDF in memory, as `engine/pdf/allowlist.test.ts` does. It does not change `glyphsOf`, which the writer and its check call |
-| `tools/font-facts/write.ts` | Create | For question 1: writes one small PDF for each font and script into a temporary folder |
-| `tests/oracle/font_facts.py` | Create | For question 1: reads those PDFs with pdfminer and PDFium and prints what each read. Its name does not match pytest's patterns |
-| `docs/designs/pseudonyms-and-restore/mupdf-facts.md` | Create | The six answers, the font names for D9, the output of `font_facts.py`, and the author's decision for each bad answer |
+This slice changes no app code and does not change the patch. If a test
+shows a fault in the patch, the slice stops and reports it; the fix is a
+change to write-path code and is the author's to schedule.
 
 #### SC. The download chip
+
+Merged as pull request 87. The table is kept as the record of what it
+changed.
 
 | File | Change | What |
 | --- | --- | --- |
@@ -2062,19 +2440,23 @@ with the slice.
 
 | File | Change | What |
 | --- | --- | --- |
-| `tests/oracle/oracle/checks.py` | Modify | Two new checks. `stand-in`: in a region, pdfminer and PDFium both read exactly the given stand-in, and nothing else is centred there. `reads-as`: in a region, both read the given text, compared without whitespace and after NFKC. The existing `positions` gains an optional list of regions to leave out. The existing `pixels` judges an image under a value |
-| `tests/oracle/oracle/__main__.py` | Modify | Each new check joins `CHECKS` with its sort: `stand-in` and `reads-as` are leak checks, because each fails on the file before it is written |
-| `tests/oracle/tests/test_checks.py` | Modify | For each new check, a file built to fail it |
+| `tests/oracle/oracle/checks.py` | Modify | Three new checks. `stand-in`: in a region, pdfminer and PDFium both read exactly the given stand-in, and nothing else is centred there. `order`: pypdf and PDFium each read the page's text, and the given stand-in is found between the text given as before it and the text given as after it, white space aside. `reads-as`: in a region, pdfminer and PDFium both read the given text, compared without whitespace and after NFKC. The existing `positions` gains an optional list of regions to leave out. The existing `pixels` judges an image under a value |
+| `tests/oracle/oracle/__main__.py` | Modify | Each new check joins `CHECKS` with its sort: `stand-in`, `order` and `reads-as` are leak checks, because each fails on the file before it is written |
+| `tests/oracle/pyproject.toml`, `tests/oracle/uv.lock` | Modify | pypdf joins the checker's dependencies, pinned to one version. The `order` check uses it |
+| `tests/oracle/tests/test_checks.py` | Modify | For each new check, a file built to fail it. For `order`, that file has its stand-ins at the end of the content stream, as the reading test's failed fixtures had |
 | `tests/oracle/tests/test_manifest.py` | Modify | `pseudonymise` is an optional field of an entry, outside `FIELDS`, which lists the required ones. It has a shape check of its own. The rules that hold for `checks` hold for its checks too |
-| `tests/oracle/leak-vectors.json` | Modify | Each entry whose mark is text, whose type is not Redacted, and whose value has a letter or a digit gains `pseudonymise: { expect, checks }`. For an entry that is clean in Redact: `absent` for the value, `positions` for the rest, and `pixels` where the value lies over an image; S3 adds `stand-in` with its region. An entry that Redact refuses because deleting the text takes more than was marked (`tall-letter-boxes`, refused with `extra-text-removed`) is refused the same way in Pseudonymise, since the same pass deletes its text. Entries with a box, or of the type Redacted, have no such field and are judged by `checks` in both modes |
+| `tests/oracle/leak-vectors.json` | Modify | Each entry whose mark is text, whose type is not Redacted, and whose value has a letter or a digit gains `pseudonymise: { expect, checks }`. For an entry that is clean in Redact: `absent` for the value, `order` for its stand-in, `positions` for the rest, and `pixels` where the value lies over an image; S3 adds `stand-in` with its region. An entry that Redact refuses because deleting the text takes more than was marked (`tall-letter-boxes`, refused with `extra-text-removed`) is refused the same way in Pseudonymise, since the same pass deletes its text. Entries with a box, or of the type Redacted, have no such field and are judged by `checks` in both modes |
 | `tests/oracle/make_fixtures.py` | Modify | The fixtures below |
-| `fixtures/pseudonym-*.pdf` | Create | A short value ("Al"); a value at a line end (`pseudonym-line-end.pdf`); two marked values with one space between; a value on a tinted band with an underline; a value on a form's underline inside a table drawn with straight lines; a name drawn as shapes under a hidden text layer, to be refused; closely set lines over an image, for the trimmed boxes; a mark with a comma at its end and a number in brackets; a value over an image, as visible text and as invisible text; a value on rotated text; a justified line with wide gaps; each overlap case A to I; a stretch wholly under a box; a box that clips one character of a marked value |
+| `fixtures/pseudonym-*.pdf` | Create | A short value ("Al"); a value at a line end (`pseudonym-line-end.pdf`); two marked values with one space between; a value on a tinted band with an underline; a value on a form's underline inside a table drawn with straight lines; a name drawn as shapes under a hidden text layer, to be refused; closely set lines over an image, for the trimmed boxes; a mark with a comma at its end and a number in brackets; a value over an image, as visible text and as invisible text; a value on rotated text; a justified line with wide gaps; each overlap case A to I; a stretch wholly under a box; a box that clips one character of a marked value. Also, for the in-line writing: the reading page (`pseudonym-reading-page.pdf`, built from `fixtures/reading-page.json` of the reading test's branch); one fixture for each way of writing text in D20's first layer that the list above does not cover; one for each kind of text with no stand-in, to be refused; a line turned by 30 degrees, to be refused; a stand-in under a picture drawn after the text, to be refused |
 | `fixtures/ai-*.pdf` | Create | AI-style PDFs, each holding known stand-ins and saying which are expected to be restored: one text object with relative moves; a matrix for each run; kerned arrays; one word for each operator; a table cell; a stand-in split over two lines; a stand-in at a line end before a line that starts with a digit; an invented stand-in; a form field and a link |
 | `tests/e2e/redact-unchanged.spec.ts`, `fixtures/golden/redact-content.json` | Create | Goal G3, as D19 says. Recorded here, from today's writer |
 | `tests/e2e/oracle.ts` | Modify | The spec's types for the new checks. Expected values and regions stay in `leak-vectors.json` and in the test files, as today; no truth files are added |
 | `tests/oracle/README.md` | Modify | The new checks and fixtures |
 
 #### S2. Stand-ins in the core
+
+Merged as pull request 86. The table is kept as the record of what it
+changed; D3 says what was built where it differs.
 
 | File | Change | What |
 | --- | --- | --- |
@@ -2109,18 +2491,19 @@ with the slice.
 | --- | --- | --- |
 | `engine/model/document.ts` | Modify | The `standIn` kind of `Edit` |
 | `engine/model/parse.ts` | Modify | `parseEdit` reads the new kind and refuses what Technical Plan section 6 says it refuses |
-| `engine/model/errors.ts` | Modify | `drawing-under-value` joins `writerErrorCodes` |
+| `engine/model/errors.ts` | Modify | `drawing-under-value` and `stand-in-missing` join `writerErrorCodes` |
 | `engine/pdf-protocol/messages.ts`, `engine/pdf-protocol/parse.ts` | Modify | The `applied` reply gains the list of stand-ins written |
-| `engine/pdf/trim.ts` | Create | `trimmed` and the function it uses, moved from `engine/pdf/write/redact.ts` with no edit inside them |
-| `engine/pdf/replace.ts` | Create | The shared step: a space (D5), the squeeze (D6), the text written into the page's content, and the test that text reads back in a box. It takes its font from its caller (D7) and wraps and extends a page's content through the functions of D8 |
-| `engine/pdf/text.ts` | Modify | `readText` also returns each character's size, direction and colour (D19) |
-| `engine/pdf/glyphs.ts` | Modify | `export` is added to `sameBaseline`. Nothing else changes |
+| `engine/pdf/replace.ts` | Create | The shared code of D7: the room (D5), the four keys put on a Redact annotation, and the test that the new text reads back where it was written. It takes its font from its caller |
+| `engine/pdf/text.ts` | Modify | `readText` also returns each character's size and direction (D19) |
+| `engine/pdf/glyphs.ts` | Modify | `export` is added to `sameBaseline`. The comment on `PageGlyph.body` is corrected: MuPDF removes a character by its box made smaller by a tenth on each side, not by its ink (the appendix, answer 4). No code changes |
 | `engine/pdf/write/common.ts` | Modify | The types of D19 |
-| `engine/pdf/write/redact.ts` | Modify | `editsByPage` replaces `redactionsByPage`. Steps 2 to 4 and 7, and the stand-in parts of steps 5 and 8, of Technical Plan section 6. `trimmed` is imported from `engine/pdf/trim.ts`. The font and the wrapping go through the functions of D8. `HELVETICA_WIDTHS` and `pdfString` stay, and are handed to the shared step |
-| `engine/pdf/write/check.ts` | Modify | The forms of D19: rule 2 with the stretches' ink bands, rule 4, rule 5 with both lists of boxes, rule 6 with the patches left out, rule 7 |
+| `engine/pdf/write/redact.ts` | Modify | `editsByPage` replaces `redactionsByPage`. Steps 2 to 4 and 7, and the stand-in part of step 5, of Technical Plan section 6; the guard of D21. The text pass puts the keys on the annotations of D19. `drawBoxes`, `trimmed`, `HELVETICA_WIDTHS` and `pdfString` stay as they are; the widths are handed to the shared code as the font's widths |
+| `engine/pdf/write/check.ts` | Modify | The forms of D19: rule 2 with the stretches' ink bands, rule 4 with its "shows" test, rule 5 with both lists of boxes, and rule 7 |
+| `engine/pdf/write/check.test.ts` | Create or Modify | The engine test of D20's fifth layer: a page with a stand-in under a filled shape, and a page with a stand-in missing, are refused by rule 4 |
 | `engine/pdf/write/index.ts` | Modify | `writeAndCheck` returns the stand-ins written |
 | `engine/pdf/apply.ts` | Modify | The reply carries them |
-| `engine/pdf/write/README.md`, `engine/pdf/README.md`, `engine/pdf-protocol/README.md`, `README.md` | Modify | The new kind, the new steps and the check; the root README's description of the redact steps |
+| `engine/pdf/write/README.md`, `engine/pdf/README.md`, `engine/pdf-protocol/README.md`, `README.md` | Modify | The new kind, the new steps and the check; the root README's description of the redact steps. The write path's README no longer says that MuPDF judges removal by ink |
+| `engine/pdf/allowlist-decisions.json` and the generated role table | Modify | Only if the structure check does not know the font name the patch writes (D8) |
 | `engine/core/pdf-client/client.ts`, `engine/core/pdf-client/README.md` | Modify | The reply's new field |
 | `engine/core/session/effects/standIns.ts` | Create | Giving stand-ins when a file is made: works out the stretches of the ready documents, reads the page texts it needs with `storedTexts`, calls the pure function of S2, queues the table with the saver's `file()` |
 | `engine/core/session/effects/apply.ts` | Modify | `applyOutput` follows D13 in Pseudonymise. In Redact it is unchanged |
@@ -2133,12 +2516,12 @@ with the slice.
 | `engine/core/session/README.md`, `engine/core/session/effects/README.md`, `engine/core/session/slices/README.md`, `engine/api/README.md` | Modify | The same |
 | `app/ModeSwitch.tsx` | Create | The switch: two radio buttons that call `output.setMode` |
 | `app/TopBar.tsx` | Modify | The switch joins the bar. The mode is read from the engine's published state; the app keeps no copy |
-| `app/errors.ts` | Modify | The sentence for `drawing-under-value` |
+| `app/errors.ts` | Modify | The sentences for `drawing-under-value` and `stand-in-missing` |
 | `app/README.md` | Modify | The switch |
 | `.fallowrc.json` | Modify | S2's entries of D16 are removed; this slice's are added |
 | `tests/oracle/leak-vectors.json` | Modify | Each `pseudonymise` field gains its `stand-in` check with the region the writer's rule gives |
 | `tests/e2e/app.ts` | Modify | Helpers: set the switch; download in a mode |
-| `tests/e2e/pseudonymise.spec.ts` | Create | CUJs 1, 3, 4, 5, 13, 18, 20 and 21, and the first half of CUJ 17, each file judged by the outside checker |
+| `tests/e2e/pseudonymise.spec.ts` | Create | CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23, the first half of CUJ 17, and the tests' half of CUJ 22, each file judged by the outside checker |
 | `tests/e2e/overlap-stand-ins.spec.ts` | Create | One test for each overlap case, and one for a stretch with no run |
 | `tests/e2e/leak-suite.spec.ts` | Modify | Every entry runs in Redact. An entry with a `pseudonymise` field also runs in Pseudonymise and is judged by that field. An entry with a box, or of the type Redacted, also runs in Pseudonymise and is judged by `checks`. An entry that is refused when its document is added, or that has no mark, runs once |
 | `tests/e2e/goldenSession.ts`, `tests/e2e/golden.spec.ts`, `fixtures/golden/expected/stand-ins.json` | Modify, Modify, Create | The golden session turns the eye on once in Pseudonymise, so the table's stored bytes are fixed. It does not download, so the project record does not change. The golden form reads the table's file as well |
@@ -2197,7 +2580,9 @@ with the slice.
 | `engine/pdf/restoreFile.ts` | Create | The entry file: takes the worker's `restore` request, calls the folder below, and builds the reply |
 | `engine/pdf/restore/index.ts` | Create | Restore of one PDF: open with `load` from `engine/pdf/read.ts`, per page find and write, save whole, check, and write once more without every stand-in that failed |
 | `engine/pdf/restore/find.ts` | Create | Stand-ins on a page, one line at a time, with the model's matcher and the line-end rule |
-| `engine/pdf/restore/font.ts` | Create | The font handed to the shared step (D7, D9): one font of the MuPDF build for each script, its widths, and how a string is encoded for it |
+| `engine/pdf/restore/font.ts` | Create | The font handed to the shared code (D7, D9): one embedded font of the MuPDF build for each script, with its widths, and the value encoded for it |
+| `vendor/mupdf/patches/0006-…`, `vendor/mupdf/package/dist/`, `vendor/mupdf/SHA256SUMS`, `vendor/mupdf/README.md` | Modify | The patch takes a replacement text that is already encoded for a two-byte font. The build is made again as the README says |
+| `engine/pdf/mupdfPatch.test.ts` | Modify | The cases of D20's first layer for a two-byte replacement: Greek, Cyrillic and Chinese values, each read back exactly; every earlier case still passes |
 | `engine/pdf/restore/check.ts` | Create | Each value reads back where it was written; nothing else removed or moved, with `missingGlyphs` and `movedGlyphs` |
 | `engine/pdf/restore/README.md` | Create | The folder's contract |
 | `engine/model/errors.ts` | Modify | `restoreErrorCodes` |
@@ -2213,15 +2598,18 @@ with the slice.
 | `app/RestoreDialog.tsx` | Modify | The file button also takes `.pdf` |
 | `app/RestoreTab.tsx`, `app/useRestore.ts` | Modify | The view of a restored PDF, drawn page by page |
 | `app/errors.ts`, `app/useEngineError.ts` | Modify | The sentence for `restore-failed`. For `encrypted` and `open-failed` in a restore, the sentences the app already has. `useEngineError` shows `restore-failed` as it shows other refusals |
-| `tests/oracle/make_fixtures.py`, `fixtures/ai-no-font.pdf` | Modify, Create | An AI-style PDF whose stand-in stands for a value no font of the build can write, by S0b's first answer |
+| `tests/oracle/make_fixtures.py`, `fixtures/ai-no-font.pdf` | Modify, Create | An AI-style PDF whose stand-in stands for a value no font of the build can write, by the appendix's first answer |
 | `tests/e2e/fakes.ts` | Modify | A fake that reaches the restore worker only |
 | `tests/e2e/restore-pdf.spec.ts` | Create | CUJ 8 on each AI-style fixture, judged with `reads-as` and `positions`; a stand-in that fails is left and the rest restored; a stopped restore worker leaves the project's documents working |
 | `README.md`, `engine/README.md`, `engine/pdf/README.md`, `engine/pdf-protocol/README.md`, `engine/core/README.md`, `engine/host-browser/README.md`, `engine/core/session/README.md`, `engine/core/session/effects/README.md`, `engine/api/README.md`, `app/README.md` | Modify | The restore worker, the new zones and the new commands; the root README's count of PDF workers |
 
-This slice does not change `engine/pdf/replace.ts` or anything under
-`engine/pdf/write/`, so it needs no new leak fixture. If building shows
-that the shared step must change after all, that change comes with a leak
-fixture and runs the leak suite and `redact-unchanged.spec.ts` again.
+This slice changes patch 0006, which is write-path code. So it comes with
+a leak fixture judged by the outside checker for the new case, and it runs
+the leak suite in both modes, `redact-unchanged.spec.ts` and every test of
+slice SP on the rebuilt MuPDF. The patch's change is reviewed the way the
+patch was: a fresh reviewer who does not know the work, round after round,
+until two rounds in a row find nothing important. It does not change
+`engine/pdf/replace.ts` or anything under `engine/pdf/write/`.
 
 #### S7. Linking
 
@@ -2261,15 +2649,17 @@ fixture and runs the leak suite and `redact-unchanged.spec.ts` again.
 *   **The one command:** `pnpm test`, at the end of every slice. It runs the
     typecheck, the zone rules, the unit tests, the tools' tests with the
     outside checker, the browser tests and the audit.
+*   **The in-line writing:** the seven layers of D20.
 *   **Unit and engine tests:** the four tables of D17;
-    `engine/pdf/mupdfFacts.test.ts`; the engine test of opening a project
-    (S2); the Session's tests of the mode, of giving stand-ins and of the
-    save (S3).
+    `engine/pdf/mupdfPatch.test.ts` and `engine/pdf/mupdfFacts.test.ts`
+    (SP); the engine test of opening a project (S2); the Session's tests
+    of the mode, of giving stand-ins and of the save, and the check's
+    test of rule 4 (S3).
 *   **The outside checker:** every new check has a file built to fail it.
 *   **Browser tests:** the leak suite passes for every entry in both
-    modes. Each of the twenty-one CUJs and each of the nine overlap cases
-    has a browser test, and so has a stretch with no run. The redacted
-    files are unchanged (G3).
+    modes. Each of the twenty-three CUJs and each of the nine overlap
+    cases has a browser test, and so has a stretch with no run. The
+    redacted files are unchanged (G3).
 *   **Goals to tests:**
 
 | Goal | Shown by |
@@ -2284,12 +2674,14 @@ fixture and runs the leak suite and `redact-unchanged.spec.ts` again.
 | G9 | `linking.spec.ts` |
 | G10 | `overlap-stand-ins.spec.ts` |
 | G11 | `restore-text.spec.ts` (CUJ 16), `network.spec.ts` |
+| G12 | `mupdfPatch.test.ts`; the outside checker's `order` check in `leak-suite.spec.ts` and `pseudonymise.spec.ts` (CUJ 22); by hand, Q3 |
 
-*   **By hand, by the author:** the reading test of S0a. At the end, one
-    round trip with Claude: the fixture `pseudonym-line-end.pdf` is
-    pseudonymised and uploaded, Claude is asked to summarise it, and every
-    stand-in in the reply restores to its value. The result is written
-    into `reading-test.md`. These two steps are not part of `pnpm test`.
+*   **By hand, by the author:** Q3's rule after S3 (section 1). At the
+    end, one round trip with Claude: the fixture `pseudonym-line-end.pdf`
+    is pseudonymised and uploaded, Claude is asked to summarise it, and
+    every stand-in in the reply restores to its value. Both results are
+    written into this document's appendix. These two steps are not part
+    of `pnpm test`.
 
 --------------------------------------------------------------------------------
 
