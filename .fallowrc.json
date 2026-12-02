@@ -27,7 +27,9 @@
   // nothing uses until slice S3, which removes these entries.
   "ignoreExports": [{ "file": "engine/model/document.ts", "exports": ["Mode"] }],
   "boundaries": {
-    "coverage": { "requireAllFiles": true, "allowUnmatched": ["*.config.ts", "engine/globals.ts"] },
+    // index.html at the root is the landing page of the product's site. It is not part of the app,
+    // so it belongs to no zone.
+    "coverage": { "requireAllFiles": true, "allowUnmatched": ["*.config.ts", "engine/globals.ts", "index.html"] },
     "zones": [
       { "name": "model", "patterns": ["engine/model/**"] },
       { "name": "storage", "patterns": ["engine/storage/**"] },
