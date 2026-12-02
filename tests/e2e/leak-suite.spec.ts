@@ -1,5 +1,6 @@
-// The entries in tests/oracle/leak-vectors.json. One that makes a mark is one test: the fixture is
-// added, marked, written and judged. Those that make none are what preparation alone must clean,
+// The entries in tests/oracle/leak-vectors.json. One that makes a mark is one test in each mode,
+// Redact and Pseudonymise: the fixture is added, marked, written and judged, in Pseudonymise by the
+// entry's `pseudonymise` field where it has one, and otherwise by the same checks as in Redact. Those that make none are what preparation alone must clean,
 // or keep as it is by decision, so each fixture's are one test that judges the working copy
 // preparation stored: what the app shows, marks and writes from, and what a document with no marks
 // downloads as. Each also checks that preparing it recorded the entry's kind, which the app reports
@@ -10,7 +11,7 @@ import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
-import { applyAndDownload, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, workingCopy, type PointBox } from "./app";
+import { downloadIn, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, vectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -31,36 +32,56 @@ function refusalSentence(refusal: string, page: number | undefined): string {
   return sentence;
 }
 
+type Expected = (typeof vectors)[number]["expect"];
+type Mode = "Redact" | "Pseudonymise";
+
+/**
+ * How an entry is judged in `mode`: in Redact by its `expect` and `checks`; in Pseudonymise by its
+ * `pseudonymise` field where it has one, a text mark that takes a stand-in, and otherwise by the
+ * same, as a box or a mark of the type Redacted is removed in both modes.
+ */
+function judgedIn(vector: (typeof vectors)[number], mode: Mode): { readonly expect: Expected; readonly checks: readonly unknown[] } {
+  if (mode === "Pseudonymise" && "pseudonymise" in vector && vector.pseudonymise !== undefined) return vector.pseudonymise;
+  return vector;
+}
+
 for (const vector of vectors) {
   const { expect: expected } = vector;
-  if (typeof expected !== "string") {
-    test(`${vector.id} is refused when ${expected.at === "add" ? "added" : "previewed"}: ${vector.howItLeaks}`, async ({ page }) => {
+  if (typeof expected !== "string" && expected.at === "add") {
+    test(`${vector.id} is refused when added: ${vector.howItLeaks}`, async ({ page }) => {
       const fixture = fixturePath(vector.fixture);
       await openApp(page);
       await openPdf(page, fixture);
       const sentence = refusalSentence(expected.refusal, vector.mark?.page);
-      if (expected.at === "add") {
-        await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(`${basename(fixture)}: ${sentence}`);
-        await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
-        return;
-      }
-      await makeMark(page, vector);
-      await eyeButton(page).click();
-      await expect(page.getByRole("alert")).toHaveText(sentence);
-      await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(`${basename(fixture)}: ${sentence}`);
+      await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
     });
     continue;
   }
   if (vector.mark === null) continue;
-  test(`${vector.id}: ${vector.howItLeaks}`, async ({ page }) => {
-    const fixture = fixturePath(vector.fixture);
-    await openApp(page);
-    await openPdf(page, fixture);
-    await makeMark(page, vector);
-
-    const output = await applyAndDownload(page);
-    await judgeListed(fixture, output, vector.checks);
-  });
+  for (const mode of ["Redact", "Pseudonymise"] as const) {
+    const judged = judgedIn(vector, mode);
+    const { expect: outcome } = judged;
+    if (typeof outcome !== "string") {
+      test(`${vector.id} is refused in ${mode} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
+        await openApp(page);
+        await openPdf(page, fixturePath(vector.fixture));
+        await setMode(page, mode);
+        await makeMark(page, vector);
+        await eyeButton(page).click();
+        await expect(page.getByRole("alert")).toHaveText(refusalSentence(outcome.refusal, vector.mark?.page));
+        await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+      });
+      continue;
+    }
+    test(`${vector.id} in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
+      const fixture = fixturePath(vector.fixture);
+      await openApp(page);
+      await openPdf(page, fixture);
+      await makeMark(page, vector);
+      await judgeListed(fixture, await downloadIn(page, mode), judged.checks);
+    });
+  }
 }
 
 const unmarked = Map.groupBy(

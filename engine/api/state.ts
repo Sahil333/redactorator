@@ -1,6 +1,6 @@
 import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
-import type { PageModel, RemovalKind } from "../model/document";
+import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
 import type { RunRecord } from "../model/detection";
 import type { ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
@@ -73,8 +73,12 @@ export interface SessionState {
   readonly approval?: ApprovalPlan;
   /** The document open in the PDF worker. */
   readonly open?: DocumentHandle;
-  /** The open document's cleaned file, only while it still matches its marks and the appearance; its bytes stay inside. */
+  /** The mode files are made in. A project opens in Redact; the mode is never stored. */
+  readonly mode: Mode;
+  /** The open document's cleaned file, only while it still matches its marks, the appearance and the mode; its bytes stay inside. */
   readonly output?: DocumentHandle;
+  /** The stand-ins `output` holds, with their pages and the boxes they are drawn in; present exactly when `output` is. */
+  readonly writtenStandIns?: readonly WrittenStandIn[];
   /** What the Session's gate allows now: for the open document, and for undo and redo, the documents each can act on. */
   readonly can: {
     readonly mark: boolean;

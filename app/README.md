@@ -71,7 +71,11 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header with save state,
   status, Auto mode's controls, undo and redo, the two tool icons ("Select
   text", "Draw box", each named on hover and for a screen reader), Add
-  documents, Settings (whenever a project is open), Export labels, the eye,
+  documents, Settings (whenever a project is open), the output switch
+  (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
+  hover and for a screen reader, that call
+  `output.setMode`; the mode shown is the engine's, and the app keeps no copy),
+  Export labels, the eye,
   the download icon and Approve. Every control keeps its place on the
   original and the cleaned pages; on the cleaned pages the Auto button and the
   tools are disabled. The eye is a toggle button ("Show cleaned pages", and

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DocumentHandle } from "../../api/state";
 import { isPageIndex, isPoints } from "../../model/geometry";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
-import { emptyTable } from "../../model/standIns";
+import { emptyTable, isStandIn } from "../../model/standIns";
 import type { SessionChange } from "./changes";
 import { sessionState } from "./selectors";
 import { firstParts, session } from "./slices";
@@ -26,8 +26,16 @@ describe("the output", () => {
     { type: "opening", document: shown.id },
     { type: "opened", handle },
     { type: "applyStarted" },
-    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance }, bytes: new Uint8Array(), shown: handle },
+    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [] },
   ];
+  const pseudonymised: readonly SessionChange[] = [
+    { type: "modeSet", mode: "pseudonymise" },
+    ...showing.slice(0, 3),
+    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [] },
+  ];
+  const standIn = "PERSON_1";
+  if (!isStandIn(standIn)) throw new Error("Not a stand-in");
+  const newRecord: SessionChange = { type: "standInsGiven", table: { given: [{ standIn, type: "person", key: "jane roe", text: "Jane Roe" }], links: [] }, found: new Map() };
 
   test("is dropped when another document's approval spreads into its document, which shows its marks again", () => {
     expect(after(project, showing).output).toBe(handle);
@@ -38,5 +46,18 @@ describe("the output", () => {
   test("stays when an approval changes only other documents", () => {
     const approved: SessionChange = { type: "approved", project, changedDocuments: [other.id] };
     expect(after(project, [...showing, approved]).output).toBe(handle);
+  });
+
+  test("is out of date once the mode changes, in both directions, and the mode is published", () => {
+    const toPseudonymise = after(project, [...showing, { type: "modeSet", mode: "pseudonymise" }]);
+    expect([toPseudonymise.mode, toPseudonymise.output]).toEqual(["pseudonymise", undefined]);
+    const toRedact = after(project, [...pseudonymised, { type: "modeSet", mode: "redact" }]);
+    expect([toRedact.mode, toRedact.output]).toEqual(["redact", undefined]);
+    expect(after(project, pseudonymised)).toMatchObject({ mode: "pseudonymise", output: handle, writtenStandIns: [] });
+  });
+
+  test("is out of date after a new record only in Pseudonymise", () => {
+    expect(after(project, [...showing, newRecord]).output).toBe(handle);
+    expect(after(project, [...pseudonymised, newRecord]).output).toBeUndefined();
   });
 });

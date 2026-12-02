@@ -4,7 +4,7 @@ export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "ren
 export type ReaderErrorCode = (typeof readerErrorCodes)[number];
 
 /** Why the PDF writer could not write a cleaned file, or the cleaned file failed its check. */
-export const writerErrorCodes = ["apply-failed", "check-failed", "mark-lost", "extra-text-removed", "text-moved", "partly-covered-drawing"] as const;
+export const writerErrorCodes = ["apply-failed", "check-failed", "mark-lost", "extra-text-removed", "text-moved", "partly-covered-drawing", "drawing-under-value", "stand-in-missing"] as const;
 
 export type WriterErrorCode = (typeof writerErrorCodes)[number];
 

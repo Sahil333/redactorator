@@ -37,10 +37,13 @@ available are the ones declared in `engine/globals.ts`.
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).
 - `Reading` (each page's text plus the images, as stored for a project).
-- `Edit` (a text range with the letters it was made on, or a box, with a label).
+- `Edit`: a text range with the letters it was made on, or a box, each with a
+  label; or a `standIn` edit, a stand-in and one `StretchPart` (`page`, `start`,
+  `end`, `text`) for each page its stretch covers.
+- `WrittenStandIn` (`page`, `box`, `standIn`): a stand-in a written file holds.
 - `Source` (`"original"`, the document's working copy, or `"output"`).
 - `Mode` (`"redact"` or `"pseudonymise"`): what a file made from the marks
-  does with a marked value. Only the type so far; nothing holds a mode yet.
+  does with a marked value. The Session holds it.
 - `ReaderTag` (a format's name and a number, like `pdf-3`), `isReaderTag` and
   `readerTag`.
 - `RemovalKind` and `removalKinds`: what preparing a document removed, by
@@ -52,7 +55,8 @@ available are the ones declared in `engine/globals.ts`.
 - `ReaderErrorCode`: `open-failed`, `encrypted`, `text-failed`, `render-failed`,
   `unsupported-form`, `prepare-failed`.
 - `WriterErrorCode`: `apply-failed`, `check-failed`, `mark-lost`,
-  `extra-text-removed`, `text-moved`, `partly-covered-drawing`.
+  `extra-text-removed`, `text-moved`, `partly-covered-drawing`,
+  `drawing-under-value`, `stand-in-missing`.
 - `DetectionErrorCode`: `detector-not-started`, `recognizer-failed`,
   `detector-failed`, why a run of Auto mode ended as failed.
 
@@ -247,7 +251,10 @@ command uses them yet; slice S3 does.
   `box: undefined`. Every other character has a box. `parse.ts:parsePageChar`
   enforces both rules.
 - `parseEdit` accepts a text edit only when `start < end`, with both offsets
-  non-negative integers (`parse.ts:parseEdit`).
+  non-negative integers, and a `standIn` edit only with a stand-in in the form
+  of `standIns.ts`, at least one part, no two parts on one page, and each part's
+  `start < end` and `text` not empty (`parse.ts:parseEdit`). `parseWrittenStandIn` reads a stand-in a
+  written file holds.
 - `parsePlacedImage` requires a fingerprint of exactly 16 lowercase hex digits
   (`parse.ts:isFingerprint`).
 - `markKey` is `undefined` in two cases: a box that is not anchored to an image,

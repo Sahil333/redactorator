@@ -1,4 +1,4 @@
-import type { PageText, Pixels, PlacedImage, Source } from "../model/document";
+import type { Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
 import type { Profile } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
@@ -92,7 +92,16 @@ export interface Session {
     images(document: DocumentId): Promise<Result<readonly PlacedImage[] | undefined>>;
   };
   readonly output: {
-    /** Writes and checks the open document's cleaned file, from its marks and the current appearance. */
+    /**
+     * Sets the mode files are made in. It changes nothing else in the project and writes nothing to
+     * disk; a kept file of the other mode is out of date from then on.
+     */
+    setMode(mode: Mode): Result<void>;
+    /**
+     * Writes and checks the open document's cleaned file in the Session's mode, from its marks and
+     * the current appearance. In Pseudonymise it first gives stand-ins to the values of every
+     * ready document, and makes no file until the table is saved.
+     */
     apply(): Promise<Result<void>>;
     /** The valid output's bytes, for Download. */
     bytes(): Result<Uint8Array<ArrayBuffer>>;

@@ -1,6 +1,6 @@
 import type { ApprovalPlan, DocumentDetection, DocumentHandle } from "../../api/state";
 import type { Profile, RunRecord } from "../../model/detection";
-import type { Appearance, PageText, RemovalKind } from "../../model/document";
+import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
 import type { ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
@@ -13,11 +13,17 @@ import type { StretchValue } from "../../model/stretches";
 /** What the user changes in a document, and undo and redo take back. */
 export type Edits = Pick<ProjectDocument, "marks" | "shown">;
 
-/** What a cleaned file was written from: its document, that document's edit count then, and the appearance. */
+/**
+ * What a cleaned file was written from: its document, that document's edit count then, the
+ * appearance, the mode, and in Pseudonymise the table of stand-ins' revision (0 in Redact, whose
+ * file does not depend on the table).
+ */
 export interface OutputTag {
   readonly document: DocumentId;
   readonly edits: number;
   readonly appearance: Appearance;
+  readonly mode: Mode;
+  readonly revision: number;
 }
 
 /** Every change to the open Session's part of the state. */
@@ -56,8 +62,10 @@ export type SessionChange =
   | { readonly type: "opened"; readonly handle: DocumentHandle }
   | { readonly type: "pageTextLoaded"; readonly handle: DocumentHandle; readonly page: PageIndex; readonly text: PageText }
   | { readonly type: "applyStarted" }
-  /** A cleaned file passed the worker's check. */
-  | { readonly type: "applied"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle }
+  /** A cleaned file passed the worker's check: `written`, the stand-ins it holds. */
+  | { readonly type: "applied"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[] }
+  /** The output's mode: not stored, not undone, and nothing else in the project changes. */
+  | { readonly type: "modeSet"; readonly mode: Mode }
   | { readonly type: "applyFailed" }
   /**
    * Stand-ins were given for a pseudonymised file: the table with the new records at its end, and

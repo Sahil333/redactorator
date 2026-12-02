@@ -27,11 +27,13 @@ Importers: `engine/pdf` (see [../pdf/README.md](../pdf/README.md)),
   `apply` (`file`, `edits`, `appearance`).
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, `removed`), `matched`, `refused`, `opened`,
-  `rendered`, `text`, `applied` (`bytes`, `output`), or `error`
+  `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
+  the file holds with its page and box), or `error`
   (`file: FileNumber | undefined`).
 - `engineErrorCodes`: `open-failed`, `encrypted`, `render-failed`,
   `text-failed`, `apply-failed`, `check-failed`, `unsupported-form`,
   `prepare-failed`, `mark-lost`, `extra-text-removed`, `text-moved`,
+  `drawing-under-value`, `stand-in-missing`,
   `partly-covered-drawing`, `bad-message`.
 - `PdfError { code, message?, data? }`, where `PdfErrorData` is
   `{ page?, boxes? }`. `DocumentFound` extends `Found` with `document` and

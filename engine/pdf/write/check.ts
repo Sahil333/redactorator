@@ -5,9 +5,10 @@ import { around, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, type PageGlyph } from "../glyphs";
 import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
+import { readsBack } from "../replace";
 import { checkStructure } from "../structure";
 import { withPage } from "../text";
-import { WriteRefused, type Redaction } from "./common";
+import { WriteRefused, type PageEdits, type Redaction, type StretchLines } from "./common";
 
 /**
  * Text left on a page under its redaction boxes. Only our own labels may be there: each
@@ -75,18 +76,18 @@ function blankUnder(pixmap: mupdf.Pixmap, ctm: mupdf.Matrix, box: Box): boolean 
 }
 
 /** Whether an image, or its mask, drawn on the page still shows anything under a box. */
-function imagesUnderBoxes(page: mupdf.Page, redactions: readonly Redaction[]): boolean {
+function imagesUnderBoxes(page: mupdf.Page, boxes: readonly Box[]): boolean {
   let shows = false;
   const judge = (image: mupdf.Image, ctm: mupdf.Matrix) => {
     const placed = around([transform(ctm, [0, 0]), transform(ctm, [1, 0]), transform(ctm, [0, 1]), transform(ctm, [1, 1])]);
-    const under = redactions.filter(({ box }) => overlap(box, placed));
+    const under = boxes.filter((box) => overlap(box, placed));
     if (under.length === 0) return;
     const mask = image.getMask();
     try {
       for (const layer of mask === null ? [image] : [image, mask]) {
         const pixmap = layer.toPixmap();
         try {
-          if (under.some(({ box }) => !blankUnder(pixmap, ctm, box))) shows = true;
+          if (under.some((box) => !blankUnder(pixmap, ctm, box))) shows = true;
         } finally {
           pixmap.destroy();
         }
@@ -137,15 +138,22 @@ function isRectangle({ steps, points }: PathPart): boolean {
 }
 
 const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1);
+/** The part of `box` inside `bounds`; the two overlap, as a letter centred in `bounds` does. */
+const clippedTo = (box: Box, bounds: Box): Box => around([
+  [Math.max(box.x0, bounds.x0), Math.max(box.y0, bounds.y0)],
+  [Math.min(box.x1, bounds.x1), Math.min(box.y1, bounds.y1)],
+]);
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
- * The first box that covers part of a drawing it may not: a part MuPDF kept whole because the box
- * covers only some of it, unless it is a single rectangle or straight line, which hide nothing
- * outside the box. A part still wholly under a box is refused too, as MuPDF should have removed
- * it.
+ * The first of the `judged` boxes under which a drawing may not lie, or "failed". `ours` are our own
+ * boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
+ * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
+ * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
+ * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
+ * touch it, and clipping paths are judged as drawings too.
  */
-function partlyCoveredDrawing(page: mupdf.Page, redactions: readonly Redaction[]): Box | "failed" | undefined {
+function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean): Box | "failed" | undefined {
   let found: Box | "failed" | undefined;
   const judge = (part: PathPart, grow: number) => {
     const reach = around(part.points);
@@ -154,36 +162,221 @@ function partlyCoveredDrawing(page: mupdf.Page, redactions: readonly Redaction[]
       [reach.x1 + grow, reach.y1 + grow],
     ]);
     // Our own boxes are rectangles exactly the size of one.
-    if (isRectangle(part) && redactions.some(({ box }) => sameBox(box, bounds))) return;
+    if (isRectangle(part) && ours.some((box) => sameBox(box, bounds))) return;
     const simple = isRectangle(part) || part.steps === "ML";
-    found ??= redactions.find(({ box }) => overlap(box, bounds) && (within(box, bounds) || !simple))?.box;
+    found ??= judged.find((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
-  drawnParts(page, (part, grow) => {
-    try {
-      judge(part, grow);
-    } catch {
-      found = "failed";
-    }
-  });
+  drawnParts(
+    page,
+    (part, grow) => {
+      try {
+        judge(part, grow);
+      } catch {
+        found = "failed";
+      }
+    },
+    { clips: allowWhole },
+  );
   return found;
 }
 
-/** RED-3: re-read the written file and refuse it on anything left behind. */
-export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: Map<PageIndex, Redaction[]>, appearance: Appearance): void {
-  if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
-  for (const [page, redactions] of byPage) {
-    const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
-    const before = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
-    const textAreas = redactions.map(({ textArea }) => textArea);
-    const missing = missingGlyphs(before, cleaned, textAreas);
-    if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
-    if (movedGlyphs(before, cleaned, textAreas).length > 0) throw new WriteRefused("text-moved", { page });
-    if (textUnderBoxes(cleaned, redactions, appearance) || withPage(output, page, (each) => imagesUnderBoxes(each, redactions))) {
-      throw new WriteRefused("check-failed", { page });
+// How far, in levels of 255, a pixel of a stand-in's letter must change for the letter to show: a
+// letter drawn almost in the colour behind it does not.
+const SHOWS_CONTRAST = 32;
+// How many pixels a point the check draws a stand-in at.
+const SHOWS_SCALE = 4;
+
+// A device callback's colour has as many components as its space; the device's methods take four.
+const asColour = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): mupdf.Color => [a, b, c, d];
+
+/** What a drawing of a stand-in's box keeps: everything, everything but the stand-in, or the stand-in alone. */
+type Layer = "all" | "no-stand-in" | "stand-in";
+
+/**
+ * `text`'s glyphs split by where they start, placed on the page by `ctm`: those starting in `box`, which are the stand-in's, as rule 4 lets no other letter be centred there, and the rest.
+ */
+function split(text: mupdf.Text, ctm: mupdf.Matrix, box: Box): { readonly standIn: mupdf.Text; readonly rest: mupdf.Text } {
+  const parts = { standIn: new mupdf.Text(), rest: new mupdf.Text() };
+  text.walk({
+    showGlyph(font, trm, glyph, unicode, wmode) {
+      // A hundredth of an em along the baseline: the first letter starts on the box's edge.
+      const [x, y] = transform(ctm, [trm[4] + trm[0] * 0.01, trm[5] + trm[1] * 0.01]);
+      (inside(box, [x, y]) ? parts.standIn : parts.rest).showGlyph(font, trm, glyph, unicode, wmode);
+    },
+  });
+  return parts;
+}
+
+/**
+ * `to`, passed the page as `layer` draws it: every call, with the stand-in's glyphs (those starting
+ * in `box`, page space) left out of each text; or the stand-in's glyphs alone, with no clip, so a clip that
+ * cuts a letter counts against it.
+ */
+function only(layer: Exclude<Layer, "all">, box: Box, to: mupdf.Device, failed: () => void): mupdf.Device {
+  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted.
+  const safely = <A extends unknown[]>(call: (...args: A) => void) => (...args: A) => {
+    try {
+      call(...args);
+    } catch {
+      failed();
     }
-    const drawing = withPage(output, page, (each) => partlyCoveredDrawing(each, redactions));
-    if (drawing === "failed") throw new WriteRefused("check-failed", { page });
-    if (drawing !== undefined) throw new WriteRefused("partly-covered-drawing", { page, boxes: [drawing] });
+  };
+  // The device draws at SHOWS_SCALE; a glyph is placed back in page space, where `box` is.
+  const toPage = mupdf.Matrix.scale(1 / SHOWS_SCALE, 1 / SHOWS_SCALE);
+  const pick = (text: mupdf.Text, ctm: mupdf.Matrix) => split(text, mupdf.Matrix.concat(ctm, toPage), box)[layer === "stand-in" ? "standIn" : "rest"];
+  const text = {
+    fillText: safely((text: mupdf.Text, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillText(pick(text, ctm), ctm, space, asColour(colour), alpha)),
+    strokeText: safely((text: mupdf.Text, stroke: mupdf.StrokeState, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) =>
+      to.strokeText(pick(text, ctm), stroke, ctm, space, asColour(colour), alpha),
+    ),
+  };
+  if (layer === "stand-in") return new mupdf.Device(text);
+  return new mupdf.Device({
+    ...text,
+    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
+    strokePath: safely((path, stroke, ctm, space, colour, alpha) => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha)),
+    fillShade: safely((...args) => to.fillShade(...args)),
+    fillImage: safely((...args) => to.fillImage(...args)),
+    fillImageMask: safely((image, ctm, space, colour, alpha) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
+    clipPath: safely((...args) => to.clipPath(...args)),
+    clipStrokePath: safely((...args) => to.clipStrokePath(...args)),
+    clipText: safely((...args) => to.clipText(...args)),
+    clipStrokeText: safely((...args) => to.clipStrokeText(...args)),
+    clipImageMask: safely((...args) => to.clipImageMask(...args)),
+    popClip: safely(() => to.popClip()),
+    beginMask: safely((area, luminosity, space, colour) => to.beginMask(area, luminosity, space, asColour(colour))),
+    endMask: safely(() => to.endMask()),
+    beginGroup: safely((...args) => to.beginGroup(...args)),
+    endGroup: safely(() => to.endGroup()),
+    beginTile: (...args) => {
+      try {
+        return to.beginTile(...args);
+      } catch {
+        failed();
+        return 0;
+      }
+    },
+    endTile: safely(() => to.endTile()),
+    beginLayer: safely((...args) => to.beginLayer(...args)),
+    endLayer: safely(() => to.endLayer()),
+  });
+}
+
+/** The pixel rectangle `box` covers at `SHOWS_SCALE` pixels a point. */
+const pixelsOf = (box: Box): mupdf.Rect => [Math.floor(box.x0 * SHOWS_SCALE), Math.floor(box.y0 * SHOWS_SCALE), Math.ceil(box.x1 * SHOWS_SCALE), Math.ceil(box.y1 * SHOWS_SCALE)];
+
+/** The stand-in's `box` of the page drawn with `layer` on a `background` of 0 or 255, three bytes a pixel; undefined when drawing failed. */
+function drawn(page: mupdf.Page, box: Box, layer: Layer, background: number): Uint8ClampedArray | undefined {
+  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, pixelsOf(box), false);
+  let failed = false;
+  try {
+    pixmap.clear(background);
+    const draw = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+    const device = layer === "all" ? draw : only(layer, box, draw, () => (failed = true));
+    try {
+      page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
+      device.close();
+      if (device !== draw) draw.close();
+    } finally {
+      if (device !== draw) device.destroy();
+      draw.destroy();
+    }
+    return failed ? undefined : pixmap.getPixels().slice();
+  } finally {
+    pixmap.destroy();
   }
+}
+
+// The share of a stand-in letter's own ink that must change the page for the letter to show.
+const SHOWS_SHARE = 0.5;
+
+/**
+ * Whether each of `letters` shows in the stand-in's `box`: of the pixels the letter inks when its
+ * text is drawn alone (on white and on black, so a white letter counts), at least `SHOWS_SHARE` look
+ * different on the page with its text and without it. A letter under a picture or a shape drawn
+ * after it, in whole or in most part, or in the colour of what is behind it, does not show.
+ */
+function shows(page: mupdf.Page, box: Box, letters: readonly Box[]): boolean {
+  const bounds = pixelsOf(box);
+  const [all, bare, onWhite, onBlack] = [drawn(page, box, "all", 255), drawn(page, box, "no-stand-in", 255), drawn(page, box, "stand-in", 255), drawn(page, box, "stand-in", 0)];
+  if (all === undefined || bare === undefined || onWhite === undefined || onBlack === undefined) return false;
+  const width = bounds[2] - bounds[0];
+  const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray | number, at: number) =>
+    [0, 1, 2].some((channel) => Math.abs((a[at + channel] ?? 0) - (typeof b === "number" ? b : (b[at + channel] ?? 0))) >= SHOWS_CONTRAST);
+  return letters.every((letter) => {
+    const [x0, y0, x1, y1] = pixelsOf(letter);
+    let inked = 0;
+    let shown = 0;
+    for (let y = Math.max(y0, bounds[1]); y < Math.min(y1, bounds[3]); y++) {
+      for (let x = Math.max(x0, bounds[0]); x < Math.min(x1, bounds[2]); x++) {
+        const at = ((y - bounds[1]) * width + (x - bounds[0])) * 3;
+        if (!differs(onWhite, 255, at) && !differs(onBlack, 0, at)) continue;
+        inked++;
+        if (differs(all, bare, at)) shown++;
+      }
+    }
+    return inked > 0 && shown >= inked * SHOWS_SHARE;
+  });
+}
+
+/**
+ * Rule 4, for a page's stretches: the letters centred in the box each stand-in is drawn in spell it,
+ * no other letter's ink reaches that box, and it shows; and in every line box of every stretch, no
+ * other letter is centred or has ink, outside the removals' boxes. The first stretch that fails, by
+ * one of its line boxes.
+ */
+function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits): Box | undefined {
+  const drawn = stretches.flatMap(({ place }) => (place === undefined ? [] : [place.box]));
+  const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
+  const outsideBoxes = visible.filter((glyph) => !redactions.some(({ box }) => inside(box, centre(glyph.box))));
+  const fails = ({ standIn, lineBoxes, place }: StretchLines): Box | undefined => {
+    const lineOf = place === undefined ? undefined : lineBoxes[place.line];
+    if (place !== undefined) {
+      const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)));
+      // Judged over each of the stand-in's own letters within its box, so ink of other lines counts for nothing; a
+      // letter's whole box, not baseline to cap height, as an underscore's ink lies below the baseline.
+      const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ box }) => clippedTo(box, place.box));
+      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || !shows(page, place.box, letters)) return lineOf ?? place.box;
+    }
+    const stray = outsideBoxes.filter((glyph) => !drawn.some((box) => inside(box, centre(glyph.box))));
+    return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || overlap(box, glyph.body)));
+  };
+  for (const stretch of stretches) {
+    const box = fails(stretch);
+    if (box !== undefined) return box;
+  }
+  return undefined;
+}
+
+/** Throws `code` with the page and the box a drawing rule found, or `check-failed` when judging it failed. */
+function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
+  if (found === "failed") throw new WriteRefused("check-failed", { page });
+  if (found !== undefined) throw new WriteRefused(code, { page, boxes: [found] });
+}
+
+/** Every rule but the structure's, on one page. */
+function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance): void {
+  const { redactions, stretches } = edits;
+  const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
+  const before = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
+  const deleted = [...redactions.map(({ textArea }) => textArea), ...stretches.flatMap(({ inkBands }) => inkBands)];
+  const missing = missingGlyphs(before, cleaned, deleted);
+  if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
+  if (movedGlyphs(before, cleaned, deleted).length > 0) throw new WriteRefused("text-moved", { page });
+  const boxes = redactions.map(({ box }) => box);
+  const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);
+  if (textUnderBoxes(cleaned, redactions, appearance) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes]))) {
+    throw new WriteRefused("check-failed", { page });
+  }
+  const missingAt = withPage(output, page, (each) => missingStandIn(each, cleaned, edits));
+  if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
+  refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, boxes, false)), page, "partly-covered-drawing");
+  if (lineBoxes.length > 0) refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true)), page, "drawing-under-value");
+}
+
+/** RED-3, and its rules for stand-ins: re-read the written file and refuse it on anything left behind or missing. */
+export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance): void {
+  if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
+  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance);
 }

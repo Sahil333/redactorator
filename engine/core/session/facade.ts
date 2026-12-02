@@ -241,9 +241,15 @@ export function openSession(
     profile,
     project: projectOf({ allowed, change }),
     output: {
+      setMode(mode) {
+        const at = allowed("query");
+        if (!at.ok) return at;
+        if (at.value.parts.mode !== mode) dispatch({ type: "modeSet", mode });
+        return done;
+      },
       apply() {
         const at = allowed("apply");
-        return at.ok ? applyOutput(at.value, host.client, dispatch) : Promise.resolve(at);
+        return at.ok ? applyOutput(at.value, { source, client: host.client, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
       },
       bytes() {
         const at = allowed("query");

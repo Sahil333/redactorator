@@ -1,7 +1,7 @@
 import { isReaderTag, type Pixels, type Source } from "../model/document";
 import { isPageIndex, parseBox } from "../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
-import { parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind } from "../model/parse";
+import { parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind, parseWrittenStandIn } from "../model/parse";
 import {
   engineErrorCodes,
   isFileNumber,
@@ -112,8 +112,9 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
     }
     case "applied": {
       const output = parseDocumentModel(data.output);
-      return output && data.bytes instanceof ArrayBuffer
-        ? { type: "applied", file, bytes: data.bytes, output }
+      const written = parseAll(data.written, parseWrittenStandIn);
+      return output && written && data.bytes instanceof ArrayBuffer
+        ? { type: "applied", file, bytes: data.bytes, output, written }
         : undefined;
     }
     default:

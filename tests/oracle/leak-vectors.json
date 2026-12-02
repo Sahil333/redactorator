@@ -83,6 +83,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 1111"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Tagged ", "after": " here Header 4400" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [115.5, 697.0, 173.3, 710.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 1111"] }
     ] }
   },
@@ -105,6 +106,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 2222"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "1111 here Header ", "after": " here Point 4400" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [114.1, 677.0, 171.9, 690.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 2222"] }
     ] }
   },
@@ -127,6 +129,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 3333"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "2222 here Point ", "after": " here Clipped 4400" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [102.1, 657.0, 159.9, 670.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 3333"] }
     ] }
   },
@@ -149,6 +152,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 4444"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "3333 here Clipped ", "after": " here Layer 4400" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [115.5, 637.0, 173.3, 650.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 4444"] }
     ] }
   },
@@ -171,6 +175,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 5555"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "4444 here Layer ", "after": " here Form 4400" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [104.8, 617.0, 162.6, 630.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 5555"] }
     ] }
   },
@@ -193,6 +198,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 6666"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "5555 here Form ", "after": " here" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [102.8, 597.0, 160.6, 610.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 6666"] }
     ] }
   },
@@ -215,6 +221,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 7777"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Statement ", "after": " here" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [129.5, 697.0, 187.3, 710.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 7777", "Hidden 4400 8888 here"] }
     ] }
   },
@@ -482,6 +489,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 9101"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Notes page Note ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [104.1, 607.0, 177.9, 620.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": [] }
     ] }
   },
@@ -553,6 +561,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Jane Roe"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Client name: ", "after": " Signed 4400 9207" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [161.5, 737.0, 226.6, 750.1] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": [] }
     ] }
   },
@@ -1542,6 +1551,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Secret"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Spaced ", "after": " text" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [71.5, 647.0, 107.2, 660.1] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Secret"] }
     ] }
   },
@@ -1564,6 +1574,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Jane", "Roe"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Done to ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [72.1, 686.5, 137.2, 699.6] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Jane", "Roe"] }
     ] }
   },
@@ -2558,6 +2569,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Jane"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Dear ", "after": " Roe here" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [115.5, 697.0, 157.3, 710.1] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Jane"] }
     ] }
   },
@@ -2576,6 +2588,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 8601"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "Section boxes Section ", "after": " Section 4400 8602" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [119.5, 507.0, 193.2, 520.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 8601"] }
     ] }
   },
@@ -2594,6 +2607,7 @@
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["4400 8602"] },
       { "check": "order", "page": 1, "standIn": "ACCOUNT_1", "places": [{ "before": "4400 8601 Section ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [119.5, 407.0, 193.2, 420.1] }, "standIn": "ACCOUNT_1" },
       { "check": "positions", "words": ["4400 8602"] }
     ] }
   },
@@ -2674,5 +2688,719 @@
     "markType": "Redacted",
     "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
     "checks": []
+  },
+  {
+    "id": "pseudonym-short-value-al",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "A value far narrower than its stand-in: the stand-in takes the room up to the next word, and the value must still be gone",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-short-value.pdf",
+    "value": "Al",
+    "mark": { "page": 1, "select": [127.7, 83, 142.7, 92] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Al"] }, { "check": "positions", "words": ["Al"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Al"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Signed by ", "after": " on 3 May at the office." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [128.6, 696.4, 139.4, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Al"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-line-end-01632",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "A value at the end of a line: the stand-in runs up to the page edge and must be read before the next line",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-line-end.pdf",
+    "value": "01632 960 118",
+    "mark": { "page": 1, "select": [317.6, 139.1, 397.7, 155.6] },
+    "markType": "Phone",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["01632 960 118"] }, { "check": "positions", "words": ["01632 960 118"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["01632 960 118"] },
+      { "check": "order", "page": 1, "standIn": "PHONE_1", "places": [{ "before": "or ", "after": ".\nTheodore Blackwood" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [317.6, 636.4, 373.7, 652.9] }, "standIn": "PHONE_1" },
+      { "check": "positions", "words": ["01632 960 118"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-line-end-t",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "A value at the end of a line: the stand-in runs up to the page edge and must be read before the next line",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-line-end.pdf",
+    "value": "t.blackwood@example.net",
+    "mark": { "page": 1, "select": [159.4, 139.1, 300.3, 155.6] },
+    "markType": "Email",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["t.blackwood@example.net"] }, { "check": "positions", "words": ["t.blackwood@example.net"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["t.blackwood@example.net"] },
+      { "check": "order", "page": 1, "standIn": "EMAIL_1", "places": [{ "before": "June.\nQuestions go to ", "after": " or 01632 960" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [159.3, 636.4, 208.8, 652.9] }, "standIn": "EMAIL_1" },
+      { "check": "positions", "words": ["t.blackwood@example.net"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-tinted-band-odette",
+    "spec": "8.5.3 Path-painting operators",
+    "howItLeaks": "A value on a tinted band with an underline: the band and line stay, and the value must still be gone",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-tinted-band.pdf",
+    "value": "Odette Marchetti",
+    "mark": { "page": 1, "select": [138.0, 79.1, 226.7, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Odette Marchetti"] }, { "check": "positions", "words": ["Odette Marchetti"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Odette Marchetti"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Beneficiary: ", "after": ", by deed." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [138.0, 696.4, 202.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Odette Marchetti"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-form-table-ines",
+    "spec": "8.5.3 Path-painting operators",
+    "howItLeaks": "A value on a form underline inside a table of straight lines: the lines stay, and the value must still be gone",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-form-table.pdf",
+    "value": "Ines Varga",
+    "mark": { "page": 1, "select": [228, 109.1, 286.0, 125.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ines Varga"] }, { "check": "positions", "words": ["Ines Varga"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Ines Varga"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Client name ", "after": "\nMatter Sale of land" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [228.0, 666.4, 292.1, 683.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Ines Varga"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-drawn-name-konstantin",
+    "spec": "8.5.3 Path-painting operators",
+    "howItLeaks": "A name drawn as shapes under a hidden text layer: deleting the text leaves the shapes, which still show the name, so Pseudonymise refuses the file",
+    "rule": "refuse",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-drawn-name.pdf",
+    "value": "Konstantin Avery",
+    "mark": { "page": 1, "select": [150, 79.1, 240.7, 95.6] },
+    "markType": "Person",
+    "expect": { "refusal": "partly-covered-drawing", "at": "preview" },
+    "checks": [],
+    "pseudonymise": { "expect": { "refusal": "drawing-under-value", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-tight-lines-image-mireille",
+    "spec": "8.9 Images",
+    "howItLeaks": "Lines set closer than their font over a picture: deleting a line takes letters of the next, so the file is refused in both modes",
+    "rule": "refuse",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-tight-lines-image.pdf",
+    "value": "Mireille Dufresne",
+    "mark": { "page": 1, "select": [72, 100.2, 154.5, 115.3] },
+    "markType": "Person",
+    "expect": { "refusal": "extra-text-removed", "at": "preview" },
+    "checks": [],
+    "pseudonymise": { "expect": { "refusal": "extra-text-removed", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-image-visible-hamish",
+    "spec": "8.9 Images",
+    "howItLeaks": "A value drawn over a picture of the page: the picture under it must be blanked as its text is deleted",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-image-visible.pdf",
+    "value": "Hamish Calloway-Reid",
+    "mark": { "page": 1, "select": [116.0, 79.1, 237.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Hamish Calloway-Reid"] }, { "check": "positions", "words": ["Hamish Calloway-Reid"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Hamish Calloway-Reid"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Patient: ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [116.0, 696.4, 180.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Hamish Calloway-Reid"] },
+      { "check": "pixels", "region": [116.0, 696.4, 237.4, 713.0] }
+    ] }
+  },
+  {
+    "id": "pseudonym-image-invisible-gwendolyn",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "A scanned page whose hidden text is the value: the scan under it must be blanked, and the stand-in drawn visible",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-image-invisible.pdf",
+    "value": "Gwendolyn Ashworth-Pike",
+    "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+    ] }
+  },
+  {
+    "id": "pseudonym-invisible-grey-gwendolyn",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "Hidden text over a scan, its fill set in grey: the stand-in is drawn visible and the fill set back",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-invisible-grey.pdf",
+    "value": "Gwendolyn Ashworth-Pike",
+    "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+    ] }
+  },
+  {
+    "id": "pseudonym-invisible-named-space-gwendolyn",
+    "spec": "8.6.5 CIE-based colour spaces",
+    "howItLeaks": "Hidden text over a scan, its fill set in a named colour space: the stand-in keeps that colour and must still show",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-invisible-named-space.pdf",
+    "value": "Gwendolyn Ashworth-Pike",
+    "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+    ] }
+  },
+  {
+    "id": "pseudonym-invisible-bare-sc-gwendolyn",
+    "spec": "8.6.8 Colour operators",
+    "howItLeaks": "Hidden text over a scan, its fill set by a bare colour command: the stand-in must still show",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-invisible-bare-sc.pdf",
+    "value": "Gwendolyn Ashworth-Pike",
+    "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
+      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+    ] }
+  },
+  {
+    "id": "pseudonym-rotated-marisol",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "A value on a line turned a quarter, half or three quarters: the stand-in is written along the line",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-rotated.pdf",
+    "value": "Marisol Etxeberria",
+    "mark": { "page": 1, "select": [547.1, 538.6, 563.6, 635.3] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Marisol Etxeberria"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [547.0, 156.6, 563.6, 253.4] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Marisol Etxeberria"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Reviewer: ", "after": "\nCopied to Dorothea" }] },
+      { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [547.0, 156.6, 563.6, 253.4] }] }
+    ] }
+  },
+  {
+    "id": "pseudonym-rotated-leopold",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "A value on a line turned a quarter, half or three quarters: the stand-in is written along the line",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-rotated.pdf",
+    "value": "Leopold Kowalczyk",
+    "mark": { "page": 1, "select": [48.4, 137.3, 64.9, 240.1] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Leopold Kowalczyk"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [48.4, 551.9, 65.0, 654.7] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Leopold Kowalczyk"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Vanstone\nFiled by ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [48.4, 590.6, 65.0, 654.7] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [48.4, 551.9, 65.0, 654.7] }] }
+    ] }
+  },
+  {
+    "id": "pseudonym-justified-cosima",
+    "spec": "9.3.3 Word spacing",
+    "howItLeaks": "A value on a justified line with wide word spacing: the stand-in must sit in the sentence",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-justified.pdf",
+    "value": "Cosima Albrecht",
+    "mark": { "page": 1, "select": [172.4, 79.1, 269.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cosima Albrecht"] }, { "check": "positions", "words": ["Cosima Albrecht"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Cosima Albrecht"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "The estate of ", "after": " passes to her heirs." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [172.3, 696.4, 236.4, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Cosima Albrecht"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-relative-moves-cornelius",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "Lines placed by relative moves in one text object: the stand-in must be written where the value was in the stream",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-relative-moves.pdf",
+    "value": "Cornelius Abernathy",
+    "mark": { "page": 1, "select": [205.4, 79.1, 314.1, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cornelius Abernathy"] }, { "check": "positions", "words": ["Cornelius Abernathy"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Cornelius Abernathy"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "the signed letter to ", "after": " before Friday.\nHis" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [205.4, 696.4, 269.5, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Cornelius Abernathy"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-matrix-per-word-philippa",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "Each word placed by its own matrix with no space characters: the stand-in must sit between its neighbours",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-matrix-per-word.pdf",
+    "value": "Philippa Oyelaran-Smith",
+    "mark": { "page": 1, "select": [178.1, 79.1, 307.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Philippa Oyelaran-Smith"] }, { "check": "positions", "words": ["Philippa Oyelaran-Smith"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Philippa Oyelaran-Smith"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "The account holder ", "after": " signed it." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [178.0, 696.4, 242.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Philippa Oyelaran-Smith"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-kerned-array-jacqueline",
+    "spec": "9.4.3 Text-showing operators (TJ)",
+    "howItLeaks": "A value split across the strings of a kerned TJ array: every piece must go and one stand-in come",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-kerned-array.pdf",
+    "value": "Jacqueline Beaumont-Ray",
+    "mark": { "page": 1, "select": [112.5, 79.1, 252.9, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Jacqueline Beaumont-Ray"] }, { "check": "positions", "words": ["Jacqueline Beaumont-Ray"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Jacqueline Beaumont-Ray"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Paid to ", "after": " on Monday.\nCard 4929" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [112.4, 696.4, 176.5, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Jacqueline Beaumont-Ray"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-kerned-array-4929",
+    "spec": "9.4.3 Text-showing operators (TJ)",
+    "howItLeaks": "A value split across the strings of a kerned TJ array: every piece must go and one stand-in come",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-kerned-array.pdf",
+    "value": "4929 1234 5678 9012",
+    "mark": { "page": 1, "select": [101.2, 99.1, 218.0, 115.6] },
+    "markType": "Payment card",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["4929 1234 5678 9012"] }, { "check": "positions", "words": ["4929 1234 5678 9012"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["4929 1234 5678 9012"] },
+      { "check": "order", "page": 1, "standIn": "CARD_1", "places": [{ "before": "on Monday.\nCard ", "after": " was used." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [101.2, 676.4, 148.6, 693.0] }, "standIn": "CARD_1" },
+      { "check": "positions", "words": ["4929 1234 5678 9012"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-show-per-word-ottoline",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "One show operator for each word: the stand-in must be written once, where the value starts",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-show-per-word.pdf",
+    "value": "Ottoline Fairweather",
+    "mark": { "page": 1, "select": [164.0, 79.1, 272.1, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ottoline Fairweather"] }, { "check": "positions", "words": ["Ottoline Fairweather"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Ottoline Fairweather"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "The witness was ", "after": " of Leeds." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [164.0, 696.4, 228.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Ottoline Fairweather"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-split-two-shows-maximilian",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "A value split across two show operators: both pieces must go and one stand-in come",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-split-two-shows.pdf",
+    "value": "Maximilian Hartwell-Jones",
+    "mark": { "page": 1, "select": [134.7, 79.1, 274.0, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Maximilian Hartwell-Jones"] }, { "check": "positions", "words": ["Maximilian Hartwell-Jones"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Maximilian Hartwell-Jones"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Please pay ", "after": " today." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [134.6, 696.4, 198.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Maximilian Hartwell-Jones"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-split-two-objects-maximilian",
+    "spec": "9.4.1 Text objects",
+    "howItLeaks": "A value split across two text objects: both pieces must go and one stand-in come",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-split-two-objects.pdf",
+    "value": "Maximilian Hartwell-Jones",
+    "mark": { "page": 1, "select": [134.7, 79.1, 274.0, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Maximilian Hartwell-Jones"] }, { "check": "positions", "words": ["Maximilian Hartwell-Jones"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Maximilian Hartwell-Jones"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Please pay ", "after": " today." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [134.6, 696.4, 198.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Maximilian Hartwell-Jones"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-two-byte-font-ingrid",
+    "spec": "9.7 Composite fonts",
+    "howItLeaks": "A value in a font with two-byte codes: the stand-in is written in its own simple font",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-two-byte-font.pdf",
+    "value": "Ingrid Solberg-Haas",
+    "mark": { "page": 1, "select": [132.0, 83.4, 238.7, 94.5] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ingrid Solberg-Haas"] }, { "check": "positions", "words": ["Ingrid Solberg-Haas"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Ingrid Solberg-Haas"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "font:\nThe payee ", "after": " will be paid" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [132.0, 697.5, 196.1, 708.7] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Ingrid Solberg-Haas"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-spacing-scaling-evangeline",
+    "spec": "9.3.2 Character spacing; 9.3.4 Horizontal scaling",
+    "howItLeaks": "Character spacing, word spacing and horizontal scaling set: the stand-in is written without them, at its own width",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-spacing-scaling.pdf",
+    "value": "Evangeline Thistlewood",
+    "mark": { "page": 1, "select": [142.7, 79.1, 267.5, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Evangeline Thistlewood"] }, { "check": "positions", "words": ["Evangeline Thistlewood"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Evangeline Thistlewood"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "The adviser ", "after": " will call.\nHer line is" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [142.7, 696.4, 206.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Evangeline Thistlewood"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-rise-augustina",
+    "spec": "9.3.7 Text rise",
+    "howItLeaks": "A raised value: the stand-in takes its rise",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-rise.pdf",
+    "value": "Augustina Pemberton",
+    "mark": { "page": 1, "select": [128.7, 76.1, 244.1, 92.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Augustina Pemberton"] }, { "check": "positions", "words": ["Augustina Pemberton"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Augustina Pemberton"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Signed by ", "after": " in the presence of a" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [128.6, 699.4, 192.8, 716.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Augustina Pemberton"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-scaling-matrix-leopold",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "A one-point font scaled by the text matrix: the stand-in takes the value's size",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-scaling-matrix.pdf",
+    "value": "Leopold Kowalczyk",
+    "mark": { "page": 1, "select": [156.7, 79.1, 259.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Leopold Kowalczyk"] }, { "check": "positions", "words": ["Leopold Kowalczyk"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Leopold Kowalczyk"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Refer the file to ", "after": " today." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [156.7, 696.4, 220.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Leopold Kowalczyk"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-form-once-rosalind",
+    "spec": "8.10 Form XObjects",
+    "howItLeaks": "A value inside a form drawn once: it must go from the form, and the stand-in be written there",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-form-once.pdf",
+    "value": "Rosalind Achebe",
+    "mark": { "page": 1, "select": [132.7, 119.1, 223.4, 135.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Rosalind Achebe"] }, { "check": "positions", "words": ["Rosalind Achebe"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Rosalind Achebe"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "form again.\nThe tenant ", "after": " signed the lease." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [132.7, 656.4, 196.8, 673.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Rosalind Achebe"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-form-inherits-colour-leocadia",
+    "spec": "8.10 Form XObjects",
+    "howItLeaks": "Hidden text in a form that inherits its fill: the stand-in must be visible",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-form-inherits-colour.pdf",
+    "value": "Leocadia Brightwater",
+    "mark": { "page": 1, "select": [140.0, 79.1, 252.8, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Leocadia Brightwater"] }, { "check": "positions", "words": ["Leocadia Brightwater"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Leocadia Brightwater"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " today.\nSeen by the" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Leocadia Brightwater"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-own-font-bartholomew",
+    "spec": "9.6 Simple fonts",
+    "howItLeaks": "A value in a font nothing else uses: the font must go with it",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-own-font.pdf",
+    "value": "Bartholomew Okonkwo-Reyes",
+    "mark": { "page": 1, "select": [121.3, 79.4, 270.3, 95.4] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Bartholomew Okonkwo-Reyes"] }, { "check": "positions", "words": ["Bartholomew Okonkwo-Reyes"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Bartholomew Okonkwo-Reyes"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Witness: ", "after": " signed." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [121.3, 696.6, 185.4, 712.7] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Bartholomew Okonkwo-Reyes"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-fonts-a-b-a-primrose",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "Three fonts in the order A, B, A: the stand-in is written and the next text keeps its font",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-fonts-a-b-a.pdf",
+    "value": "Primrose Vantongeren",
+    "mark": { "page": 1, "select": [95.3, 79.1, 215.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Primrose Vantongeren"] }, { "check": "positions", "words": ["Primrose Vantongeren"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Primrose Vantongeren"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Ask ", "after": " first.\nIgnatius" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [95.3, 696.4, 159.4, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Primrose Vantongeren"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-fonts-a-b-a-ignatius",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "Three fonts in the order A, B, A: the stand-in is written and the next text keeps its font",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-fonts-a-b-a.pdf",
+    "value": "Ignatius Featherstonehaugh",
+    "mark": { "page": 1, "select": [72, 99.1, 221.4, 115.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ignatius Featherstonehaugh"] }, { "check": "positions", "words": ["Ignatius Featherstonehaugh"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-missing-font-octavia",
+    "spec": "7.8.3 Resource dictionaries",
+    "howItLeaks": "Text in a font the resources lack before the value: the stand-in is still written",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-missing-font.pdf",
+    "value": "Octavia Wainwright-Hale",
+    "mark": { "page": 1, "select": [96.0, 79.1, 228.0, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Octavia Wainwright-Hale"] }, { "check": "positions", "words": ["Octavia Wainwright-Hale"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Octavia Wainwright-Hale"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Pay ", "after": " now." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [96.0, 696.4, 160.1, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Octavia Wainwright-Hale"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-clipped-copy-evander",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A line drawn twice, the first copy clipped away: the stand-in is written in the copy that shows",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-clipped-copy.pdf",
+    "value": "Evander Quillfeather",
+    "mark": { "page": 1, "select": [112.7, 79.1, 222.1, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Evander Quillfeather"] }, { "check": "positions", "words": ["Evander Quillfeather"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Evander Quillfeather"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Paid to ", "after": " today." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [112.6, 696.4, 176.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Evander Quillfeather"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-refused-clip-modes-cassius",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-clip-modes.pdf",
+    "value": "Cassius Ambrose",
+    "mark": { "page": 1, "select": [118.7, 79.1, 212.7, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cassius Ambrose"] }, { "check": "positions", "words": ["Cassius Ambrose"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-refused-clip-modes-seren",
+    "spec": "9.3.6 Text rendering mode",
+    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-clip-modes.pdf",
+    "value": "Seren Aldwych",
+    "mark": { "page": 1, "select": [118.7, 139.1, 198.7, 155.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Seren Aldwych"] }, { "check": "positions", "words": ["Seren Aldwych"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-refused-type3-ezra",
+    "spec": "9.6.4 Type 3 fonts",
+    "howItLeaks": "A value in a Type3 font: no stand-in can be written, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-type3.pdf",
+    "value": "Ezra Quill",
+    "mark": { "page": 1, "select": [136.0, 80, 188.0, 92] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ezra Quill"] }, { "check": "positions", "words": ["Ezra Quill"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-refused-scaling-caspian",
+    "spec": "9.3.4 Horizontal scaling",
+    "howItLeaks": "A value at horizontal scaling of zero or less: no stand-in can be written, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-scaling.pdf",
+    "value": "Caspian Thorne",
+    "mark": { "page": 1, "select": [403.3, 99.1, 488.7, 115.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Caspian Thorne"] }, { "check": "positions", "words": ["Caspian Thorne"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-refused-turned-30-dorothea",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "A value on a line turned 30 degrees: deleting it would take letters beside it, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-turned-30.pdf",
+    "value": "Dorothea Vanstone",
+    "mark": { "page": 1, "select": [104.2, 106.8, 202.0, 172.8] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Dorothea Vanstone"] }, { "check": "positions", "words": ["Dorothea Vanstone"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-refused-picture-over-benedict",
+    "spec": "8.9 Images",
+    "howItLeaks": "A picture drawn after the value would hide its stand-in, so Pseudonymise refuses the file",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-refused-picture-over.pdf",
+    "value": "Benedict Ashcombe",
+    "mark": { "page": 1, "select": [152.7, 79.1, 259.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Benedict Ashcombe"] }, { "check": "positions", "words": ["Benedict Ashcombe"] }],
+    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-tight-lines-image-lorcan",
+    "spec": "8.9 Images",
+    "howItLeaks": "Lines set closer than their font over a picture: deleting a line takes letters of the next, so the file is refused in both modes",
+    "rule": "refuse",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-tight-lines-image.pdf",
+    "value": "Lorcan Whitfield",
+    "mark": { "page": 1, "select": [72, 90.2, 150.9, 105.3] },
+    "markType": "Person",
+    "expect": { "refusal": "extra-text-removed", "at": "preview" },
+    "checks": [],
+    "pseudonymise": { "expect": { "refusal": "extra-text-removed", "at": "preview" }, "checks": [] }
   }
 ]

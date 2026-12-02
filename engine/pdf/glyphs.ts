@@ -8,10 +8,11 @@ export interface PageGlyph {
   readonly c: string;
   readonly box: Box;
   /**
-   * The letter itself: its width, from the baseline up to cap height. MuPDF removes a glyph
-   * a redaction overlaps at all, judged on the glyph's ink, which is smaller than `box`: a
-   * line's boxes overlap the next line's in ordinary text, so `box` would find text that is
-   * not under the redaction.
+   * The letter itself: its width, from the baseline up to cap height. The checks judge what a
+   * redaction may have removed by this band: a line's boxes overlap the next line's in ordinary
+   * text, so `box` would find text that is not under the redaction. MuPDF itself removes a glyph
+   * when the area overlaps its box made smaller by a tenth on each side, its advance by the font's
+   * full height; ink plays no part (docs/designs/pseudonyms-and-restore.md, appendix, answer 4).
    */
   readonly body: Box;
   /** Where the letter's baseline starts. */

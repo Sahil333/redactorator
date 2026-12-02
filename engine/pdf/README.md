@@ -39,9 +39,17 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
 - `match.ts`: `match(number, keys, documents)`, which uses
   `engine/model/match.ts:findAll`.
 - `render.ts`: `render(file, source, index, scale)`.
-- `text.ts`: `readText(page)` (returns `{ text, ink }`, read with
-  `READING_OPTIONS`), `pageText(page)`, `withPage(document, index, use)`, and
+- `text.ts`: `readText(page)` (returns `{ text, ink, places }`, read with
+  `READING_OPTIONS`; `places` gives each character's origin, its size along its
+  line without horizontal scaling, and its line's direction, at the same
+  offsets), `pageText(page)`, `withPage(document, index, use)`, and
   `text(file, index)`.
+- `replace.ts`: what the writer and, from slice S6, restore share to write a
+  new text where MuPDF's redaction removes a character (patch 0006, D7):
+  `naturalWidth`, `room` (D5), `putReplacement` (the four keys on a Redact
+  annotation, `/ReplaceAt` in the page's unrotated user space) and `readsBack`.
+  The caller brings the font as a font dictionary and its advances. A change
+  here is a change to the write path and needs a leak fixture.
 - `read.ts`: `load(bytes)` (returns a document and its model, or an
   `encrypted` or `open-failed` refusal with its sentence), and
   `documentModel(document)`.
@@ -90,8 +98,8 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
   `open-failed`. `documentModel` requires every page to have a positive, finite
   size.
 - **Apply fails closed.** `apply.ts:apply` destroys the previous output first.
-  With edits, it posts `applied` (with the bytes transferred) only after
-  `writeAndCheck` passed and the output has pages. With none, the working copy
+  With edits, it posts `applied` (with the bytes transferred, and the stand-ins
+  written) only after `writeAndCheck` passed and the output has pages. With none, the working copy
   is the cleaned file: it posts a copy of the working bytes once
   `checkStructure` passes on the working copy, and keeps a fresh open of that
   copy as the output (review answer 6). Any throw destroys the output and

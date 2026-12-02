@@ -1,10 +1,25 @@
-import { removalKinds, type Appearance, type DocumentModel, type Edit, type PageChar, type PageModel, type PageText, type PlacedImage, type Reading, type RemovalKind } from "./document";
+import { removalKinds, type Appearance, type DocumentModel, type Edit, type PageChar, type PageModel, type PageText, type PlacedImage, type Reading, type RemovalKind, type StretchPart, type WrittenStandIn } from "./document";
 import { isMatrix, isPageIndex, isPoints, parseBox } from "./geometry";
-import { isOffset, isPositiveNumber, isRecord, parseAll } from "./guards";
+import { isName, isOffset, isPositiveNumber, isRecord, parseAll } from "./guards";
+import { isStandIn } from "./standIns";
 
 const isColour = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 
+function parseStretchPart(value: unknown): StretchPart | undefined {
+  if (!isRecord(value) || !isPageIndex(value.page)) return undefined;
+  const { page, start, end, text } = value;
+  return isOffset(start) && isOffset(end) && start < end && isName(text) ? { page, start, end, text } : undefined;
+}
+
+/** A `standIn` edit: a stand-in in its form and at least one part, each a range with text, one for each page. */
+function parseStandInEdit(value: Record<string, unknown>): Edit | undefined {
+  const parts = parseAll(value.parts, parseStretchPart) ?? [];
+  const [first, ...rest] = parts;
+  return isStandIn(value.standIn) && first !== undefined && new Set(parts.map((part) => part.page)).size === parts.length ? { kind: "standIn", standIn: value.standIn, parts: [first, ...rest] } : undefined;
+}
+
 export function parseEdit(value: unknown): Edit | undefined {
+  if (isRecord(value) && value.kind === "standIn") return parseStandInEdit(value);
   if (!isRecord(value) || !isPageIndex(value.page) || typeof value.label !== "string") return undefined;
   const { page, label } = value;
   if (value.kind === "text" && isOffset(value.start) && isOffset(value.end) && value.start < value.end && typeof value.text === "string") {
@@ -12,6 +27,12 @@ export function parseEdit(value: unknown): Edit | undefined {
   }
   const box = value.kind === "box" ? parseBox(value.box) : undefined;
   return box && { kind: "box", page, box, label };
+}
+
+export function parseWrittenStandIn(value: unknown): WrittenStandIn | undefined {
+  if (!isRecord(value) || !isPageIndex(value.page) || !isStandIn(value.standIn)) return undefined;
+  const box = parseBox(value.box);
+  return box && { page: value.page, box, standIn: value.standIn };
 }
 
 export function parseAppearance(value: unknown): Appearance | undefined {

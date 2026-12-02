@@ -46,6 +46,9 @@ function goldenForm(stored: ReadonlyMap<string, Uint8Array>): Map<string, string
     ["project.json", text(project)],
     ["settings.json", text(settings)],
   ]);
+  // The table of stand-ins sits beside the tag folders, once a pseudonymised file has been made.
+  const standIns = stored.get(`${folder.slice(0, -`${TAG_FOLDER}/project.json`.length)}.redactorator/stand-ins.json`);
+  if (standIns !== undefined) form.set("stand-ins.json", text(standIns));
   const record = folder.slice(0, -"project.json".length);
   const readings = [...stored].flatMap(([path, bytes]) => {
     const reading = /^(text|images)\/(.+)\.json$/.exec(path.startsWith(record) ? path.slice(record.length) : "");

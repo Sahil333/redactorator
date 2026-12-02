@@ -1,0 +1,312 @@
+// A pseudonymised PDF, made by the real app and judged by the outside checker
+// (docs/designs/pseudonyms-and-restore.md, slice S3): CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23, the first
+// half of CUJ 17, and the tests' half of CUJ 22. Every file made here is judged with `absent`, `order`,
+// `stand-in` and `positions`.
+import { copyFileSync, mkdirSync } from "node:fs";
+import { expect, type Page } from "@playwright/test";
+import { errorText } from "../../app/errors";
+import type { ErrorCode } from "../../engine/api/errors";
+import readingPage from "../../fixtures/reading-page.json" with { type: "json" };
+import {
+  approve,
+  downloadIn,
+  drawBox,
+  eyeButton,
+  firstProject,
+  fixturePath,
+  markText,
+  modeButton,
+  openApp,
+  openPdf,
+  projectFolder,
+  saved,
+  setMode,
+  show,
+  storedJson,
+  storedText,
+  type PointBox,
+} from "./app";
+import { test } from "./coverage";
+import { failWrites, restoreWrites } from "./fakes";
+import { judge } from "./oracle";
+
+const HEIGHT = 792;
+/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
+const region = (pageNumber: number, [x0, y0, x1, y1]: PointBox) => ({ page: pageNumber, box: [x0, HEIGHT - y1, x1, HEIGHT - y0] as const });
+const standInAt = (pageNumber: number, box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: region(pageNumber, box), standIn });
+const orderOf = (standIn: string, before: string, after: string, page = 1) => ({ check: "order" as const, page, standIn, places: [{ before, after }] });
+const refusal = (code: ErrorCode, page: number) => errorText({ code, data: { page: page - 1 } }) ?? code;
+const refusedBoxes = (page: Page, pageNumber: number) => page.locator(`#page-${pageNumber} [data-refused]`);
+
+// pseudonym-two-values.pdf: "Please call Jane Roe 0161 496 0123 before noon today."
+const twoValues = fixturePath("fixtures/pseudonym-two-values.pdf");
+const janeRoe: PointBox = [133.4, 79.1, 184.7, 95.6];
+const phone: PointBox = [188.1, 79.1, 268.1, 95.6];
+
+test("CUJ 1: each marked value is written as its stand-in, as ordinary text where it was, with no box", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, janeRoe, "Person");
+  await markText(page, 1, phone, "Phone");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(twoValues, output, [
+    { check: "structure" },
+    { check: "metadata" },
+    { check: "absent", values: ["Jane Roe", "0161 496 0123"] },
+    orderOf("PERSON_1", "Please call ", " PHONE_1"),
+    orderOf("PHONE_1", "PERSON_1 ", " before noon today."),
+    standInAt(1, janeRoe, "PERSON_1"),
+    standInAt(1, phone, "PHONE_1"),
+    { check: "positions", words: ["Jane Roe", "0161 496 0123"] },
+  ]);
+});
+
+test("CUJ 4: a mark of the type Redacted and a drawn box are removed and boxed in Pseudonymise as in Redact", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, janeRoe, "Redacted");
+  await drawBox(page, 1, [186, 77, 270, 98], "Signature");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(twoValues, output, [
+    { check: "structure" },
+    { check: "absent", values: ["Jane Roe", "0161 496 0123"] },
+    { check: "covered", word: "Jane Roe" },
+    { check: "covered", word: "0161 496 0123" },
+  ]);
+});
+
+test("CUJ 3: the same value marked in two documents is written with the same stand-in in both", async ({ page }) => {
+  const [first, second] = [fixturePath("fixtures/pseudonym-overlap-h-1.pdf"), fixturePath("fixtures/pseudonym-overlap-h-2.pdf")];
+  await openApp(page);
+  await openPdf(page, first, second);
+  await show(page, "pseudonym-overlap-h-1.pdf");
+  await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
+  await approve(page, /hides 1 place/);
+  await setMode(page, "Pseudonymise");
+  const firstOutput = await downloadIn(page, "Pseudonymise");
+  await show(page, "pseudonym-overlap-h-2.pdf");
+  const secondOutput = await downloadIn(page, "Pseudonymise");
+  await judge(first, firstOutput, [{ check: "absent", values: ["Ottilie Fairbanks-Rhodes"] }, orderOf("PERSON_1", "The trustee ", " agreed."), standInAt(1, [136, 79.1, 268.1, 95.6], "PERSON_1")]);
+  await judge(second, secondOutput, [{ check: "absent", values: ["Ottilie Fairbanks-Rhodes"] }, orderOf("PERSON_1", "", " wrote again in May."), standInAt(1, [72, 79.1, 204, 95.6], "PERSON_1")]);
+});
+
+test("CUJ 5: a name marked inside an email address gives the email's stand-in only", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-overlap-i.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, [116.7, 79.1, 243.6, 95.6], "Email");
+  await markText(page, 1, [116.7, 79.1, 160, 95.6], "Person");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(fixture, output, [
+    { check: "absent", values: ["jane.roe@example.com", "jane.roe"] },
+    orderOf("EMAIL_1", "Write to ", " for help."),
+    standInAt(1, [116.7, 79.1, 243.6, 95.6], "EMAIL_1"),
+    { check: "positions", words: ["jane.roe@example.com"] },
+  ]);
+});
+
+test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stand-in written visibly over it", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-image-invisible.pdf");
+  const name: PointBox = [140, 79.1, 280.8, 95.6];
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, name, "Person");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(fixture, output, [
+    { check: "absent", values: ["Gwendolyn Ashworth-Pike"] },
+    orderOf("PERSON_1", "Scanned for ", " on 3 May."),
+    standInAt(1, name, "PERSON_1"),
+    { check: "pixels", region: region(1, name).box },
+    { check: "positions", words: ["Gwendolyn Ashworth-Pike"] },
+  ]);
+});
+
+test("CUJ 21: punctuation at a mark's end stays in the file after the stand-in", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-punctuation.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, [207.4, 79.1, 262.1, 95.6], "Person");
+  await markText(page, 1, [96, 99.1, 178, 115.6], "Phone");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(fixture, output, [
+    { check: "absent", values: ["Jane Roe", "555) 123-4567"] },
+    orderOf("PERSON_1", "signed by ", ", on 3 May."),
+    orderOf("PHONE_1", "Call (", " after noon."),
+    standInAt(1, [207.4, 79.1, 258.6, 95.6], "PERSON_1"),
+    { check: "present", text: "," },
+  ]);
+  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  expect(table).toMatchObject({ given: [{ standIn: "PERSON_1", text: "Jane Roe" }, { standIn: "PHONE_1", text: "555) 123-4567" }] });
+});
+
+test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives every document's values stand-ins, in order, and saves them", async ({ page }) => {
+  const files = ["pseudonym-two-values.pdf", "pseudonym-short-value.pdf", "pseudonym-rise.pdf"];
+  await openApp(page);
+  await openPdf(page, ...files.map((file) => fixturePath(`fixtures/${file}`)));
+  await show(page, "pseudonym-rise.pdf");
+  await markText(page, 1, [128.7, 76.1, 244.1, 92.6], "Person");
+  await show(page, "pseudonym-short-value.pdf");
+  // Narrower than it is tall, so the drag goes along it only when the box is kept low.
+  await markText(page, 1, [127.7, 83, 142.7, 92], "Person");
+  await show(page, "pseudonym-two-values.pdf");
+  await markText(page, 1, phone, "Phone");
+  await markText(page, 1, janeRoe, "Person");
+  await saved(page);
+  const folder = await projectFolder(page, firstProject);
+  const before = await storedText(page, `${folder}/.redactorator/pdf-3/project.json`);
+
+  await setMode(page, "Pseudonymise");
+  await saved(page);
+  expect(await storedText(page, `${folder}/.redactorator/pdf-3/project.json`)).toBe(before);
+  expect(await storedText(page, `${folder}/.redactorator/stand-ins.json`)).toBeUndefined();
+
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  // Documents as the project lists them (by name), then pages, then the place on the page.
+  await expect
+    .poll(async () => JSON.stringify(await storedText(page, `${folder}/.redactorator/stand-ins.json`)))
+    .toContain("PERSON_3");
+  expect(await storedJson(page, `${folder}/.redactorator/stand-ins.json`)).toMatchObject({
+    given: [
+      { standIn: "PERSON_1", text: "Augustina Pemberton" },
+      { standIn: "PERSON_2", text: "Al" },
+      { standIn: "PERSON_3", text: "Jane Roe" },
+      { standIn: "PHONE_1", text: "0161 496 0123" },
+    ],
+  });
+});
+
+test("CUJ 18: when the table cannot be saved, no pseudonymised file is shown, also when no stand-in is new", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, janeRoe, "Person");
+  await saved(page);
+  await setMode(page, "Pseudonymise");
+  await failWrites(page);
+  await eyeButton(page).click();
+  await expect(page.getByRole("alert")).toHaveText(errorText({ code: "save-failed" }) ?? "");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+
+  // Once saved, the same file is shown; then with nothing new to give, a failed save still stops it.
+  await restoreWrites(page);
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await eyeButton(page).click();
+  await setMode(page, "Redact");
+  await failWrites(page);
+  await markText(page, 1, phone, "Redacted");
+  await setMode(page, "Pseudonymise");
+  await eyeButton(page).click();
+  await expect(page.getByRole("alert")).toHaveText(errorText({ code: "save-failed" }) ?? "");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("CUJ 20: a name drawn as shapes under its hidden text refuses Pseudonymise with its own reason and shows where", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-drawn-name.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
+  await setMode(page, "Pseudonymise");
+  await eyeButton(page).click();
+  await expect(page.getByRole("alert")).toHaveText(refusal("drawing-under-value", 1));
+  await expect(refusedBoxes(page, 1)).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  // Redact judges the same drawing by its own rule: the name's box covers part of it.
+  await setMode(page, "Redact");
+  await eyeButton(page).click();
+  await expect(page.getByRole("alert")).toHaveText(refusal("partly-covered-drawing", 1));
+});
+
+// Each kind of text the patch writes no stand-in for, a line turned 30 degrees, and a picture drawn
+// over the value after it: refused in Pseudonymise with the value's page and box.
+const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: ErrorCode }[] = [
+  { fixture: "pseudonym-refused-clip-modes", box: [116, 79.1, 210, 95.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-vertical", box: [296, 102.6, 309, 294.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-type3", box: [136, 79.1, 188, 95.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-scaling", box: [403.3, 99.1, 488.7, 115.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-pattern", box: [98.7, 139.1, 154.1, 155.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-soft-mask", box: [117.3, 139.1, 210.7, 155.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-turned-30", box: [110, 120, 190, 160], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-picture-over", box: [152.7, 79.1, 259.4, 95.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-fonts-a-b-a", box: [72, 99.1, 221.4, 115.6], code: "stand-in-missing" },
+];
+
+for (const { fixture, box, code } of refusedHere) {
+  test(`CUJ 23: ${fixture} refuses Pseudonymise with ${code}, shows the value's page and box, and is made with the mark's type changed to Redacted`, async ({ page }) => {
+    await openApp(page);
+    await openPdf(page, fixturePath(`fixtures/${fixture}.pdf`));
+    await setMode(page, "Pseudonymise");
+    await markText(page, 1, box, "Person");
+    await eyeButton(page).click();
+    await expect(page.getByRole("alert")).toHaveText(refusal(code, 1));
+    await expect(refusedBoxes(page, 1)).not.toHaveCount(0);
+    await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(modeButton(page, "Pseudonymise")).toBeChecked();
+  });
+}
+
+test("CUJ 23: a stencil value made Redacted is boxed in Pseudonymise", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-refused-clip-modes.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  await setMode(page, "Pseudonymise");
+  await markText(page, 1, [116, 79.1, 210, 95.6], "Redacted");
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+/**
+ * The reading page's text in the order of its content stream, each value as the file writes it: its
+ * stand-in, with any character at its two ends that is neither a letter nor a digit kept beside it.
+ */
+function readingPlaces(): Map<string, { readonly before: string; readonly after: string }> {
+  const marked = /\[([^|\]]+)\|([^\]]+)\]/g;
+  const written = (value: string, standIn: string) => {
+    const [, lead = "", , tail = ""] = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(value) ?? [];
+    return `${lead}\0${standIn}\0${tail}`;
+  };
+  const text = readingPage.lines.map(({ text: line }) => line.replace(marked, (_, value: string, standIn: string) => written(value, standIn))).join(" ");
+  const pieces = text.split("\0");
+  const places = new Map<string, { before: string; after: string }>();
+  for (let at = 1; at < pieces.length; at += 2) places.set(pieces[at] ?? "", { before: pieces.slice(0, at).join("").slice(-20), after: pieces.slice(at + 1).join("").slice(0, 20) });
+  return places;
+}
+
+// pseudonym-reading-page.pdf's 15 values in page order, with the types that give the reading test's stand-ins.
+const readingValues: readonly { readonly box: PointBox; readonly type: string }[] = [
+  { box: [371.6, 60.2, 460.2, 75.3], type: "Person" },
+  { box: [292.1, 75.2, 397.3, 90.3], type: "Address" },
+  { box: [283, 90.2, 400.5, 105.3], type: "Email" },
+  { box: [198.6, 105.2, 260.9, 120.3], type: "SSN" },
+  { box: [94, 135.2, 174.1, 150.3], type: "Person" },
+  { box: [177.1, 135.2, 266.1, 150.3], type: "Phone" },
+  { box: [72, 150.2, 145.4, 165.3], type: "Date of birth" },
+  { box: [72, 165.2, 168, 180.3], type: "Financial account" },
+  { box: [72, 210.2, 163.7, 225.3], type: "Insurance claim number" },
+  { box: [72, 240.2, 185.1, 255.3], type: "Person" },
+  { box: [324, 210.2, 382.7, 225.3], type: "EIN" },
+  { box: [362.5, 240.2, 481.3, 255.3], type: "Email" },
+  { box: [120.2, 294.2, 224.1, 309.3], type: "Person" },
+  { box: [292.5, 294.2, 381.5, 309.3], type: "Phone" },
+  { box: [438.3, 294.2, 498.8, 309.3], type: "Date of birth" },
+];
+
+test("CUJ 22: on the reading page, PDFium and pypdf read every stand-in in its sentence", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-reading-page.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  for (const { box, type } of readingValues) await markText(page, 1, box, type);
+  const output = await downloadIn(page, "Pseudonymise");
+  const places = readingPlaces();
+  expect(places.size).toBe(15);
+  await judge(fixture, output, [
+    { check: "absent", values: readingPage.lines.flatMap(({ text }) => [...text.matchAll(/\[([^|\]]+)\|/g)].map(([, value = ""]) => value.replace(/^\+/, ""))) },
+    ...[...places].map(([standIn, place]) => ({ check: "order" as const, page: 1, standIn, places: [place] })),
+    { check: "positions", words: [] , exceptions: readingValues.map(({ box }) => region(1, box)) },
+  ]);
+  // The owner uploads this file to Claude and to ChatGPT (open question Q3).
+  if (process.env.READING_PAGE_OUT !== undefined) {
+    mkdirSync(process.env.READING_PAGE_OUT, { recursive: true });
+    copyFileSync(output, `${process.env.READING_PAGE_OUT}/pseudonym-reading-page-pseudonymised.pdf`);
+  }
+});

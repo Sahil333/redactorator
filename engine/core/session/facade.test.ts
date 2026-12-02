@@ -9,7 +9,7 @@ import { findAll, keyOf } from "../../model/match";
 import { rangeText } from "../../model/pageText";
 import { textTarget } from "../../model/selection";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
-import { emptyTable } from "../../model/standIns";
+import { emptyTable, type StandInTable } from "../../model/standIns";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { notStarted, type DetectionClient } from "../detect-client/client";
@@ -24,6 +24,26 @@ const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-
 // marks.add needs neither: it works from the page texts the Session already holds.
 const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing };
 const store: Store = { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), folders: () => Promise.resolve([]), files: () => Promise.resolve([]), remove: () => Promise.resolve() };
+
+/** A store of files in memory. The tests' files are ASCII, so a string is stored a byte per character. */
+function memoryStore(): Store & { readonly paths: Map<string, Uint8Array<ArrayBuffer>> } {
+  const paths = new Map<string, Uint8Array<ArrayBuffer>>();
+  return {
+    paths,
+    read: (path) => Promise.resolve(paths.get(path)?.slice()),
+    write(path, data) {
+      paths.set(path, typeof data === "string" ? Uint8Array.from(data, (c) => c.charCodeAt(0)) : data);
+      return Promise.resolve();
+    },
+    folders: () => Promise.resolve([]),
+    files: () => Promise.resolve([]),
+    remove(path) {
+      for (const each of [...paths.keys()]) if (each === path || each.startsWith(`${path}/`)) paths.delete(each);
+      return Promise.resolve();
+    },
+  };
+}
+
 
 /** The one page of the documents here, and a box on it. */
 function onePage(): PageModel & { readonly box: Box } {
@@ -46,7 +66,12 @@ function projectWith(marks: ProjectDocument["marks"]): { readonly project: Proje
  */
 function sessionOver(
   project: Project,
-  { stored = store, pdf = client, detection = notStarted }: { readonly stored?: Store; readonly pdf?: PdfClient; readonly detection?: DetectionClient } = {},
+  {
+    stored = store,
+    pdf = client,
+    detection = notStarted,
+    standIns = emptyTable,
+  }: { readonly stored?: Store; readonly pdf?: PdfClient; readonly detection?: DetectionClient; readonly standIns?: StandInTable | "unreadable" } = {},
 ) {
   let open: OpenSession | undefined;
   const host: SessionHost = {
@@ -60,7 +85,7 @@ function sessionOver(
     intake: () => Promise.resolve({ added: [], refused: [] }),
     addCustomType: () => undefined,
   };
-  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns: emptyTable }, { release: () => undefined }, () => undefined);
+  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns }, { release: () => undefined }, () => undefined);
   const { session } = open;
   // Each document's prepared files read, with nothing removed, as `begin` finds them.
   for (const { id } of project.documents) host.dispatch(session, { type: "documentPrepared", document: id, removed: [], lost: [] });
@@ -211,25 +236,6 @@ describe("Auto mode", () => {
     isNew: false,
     target: { kind: "text", text, pieces: [{ page: page.index, start, end: start + text.length, boxes: [box], text }] },
   });
-
-  /** A store of files in memory. The tests' files are ASCII, so a string is stored a byte per character. */
-  function memoryStore(): Store & { readonly paths: Map<string, Uint8Array<ArrayBuffer>> } {
-    const paths = new Map<string, Uint8Array<ArrayBuffer>>();
-    return {
-      paths,
-      read: (path) => Promise.resolve(paths.get(path)?.slice()),
-      write(path, data) {
-        paths.set(path, typeof data === "string" ? Uint8Array.from(data, (c) => c.charCodeAt(0)) : data);
-        return Promise.resolve();
-      },
-      folders: () => Promise.resolve([]),
-      files: () => Promise.resolve([]),
-      remove(path) {
-        for (const each of [...paths.keys()]) if (each === path || each.startsWith(`${path}/`)) paths.delete(each);
-        return Promise.resolve();
-      },
-    };
-  }
 
   /** What the fake worker does on each page: answer with these hits, never answer until stopped, or fail. */
   type Answer = readonly Hit[] | "hang" | "fail";
@@ -466,7 +472,7 @@ describe("Auto mode", () => {
       ...client,
       apply(edits) {
         written.push(edits);
-        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] } });
+        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [] });
       },
     };
     const { session, id, parts, land, ended } = await autoSession({ marks: [textMark(1, "123-45-6789", 4)], answer: () => [hit("123-45-6789", 4)], pdf });
@@ -532,5 +538,112 @@ describe("Auto mode", () => {
     expect(stops()).toBe(1);
     expect(running()).toBe(false);
     expect(parts().findings.has(id)).toBe(false);
+  });
+});
+
+describe("a pseudonymised file", () => {
+  const typed = (id: number, text: string, start: number, on = page.index): Mark => ({
+    id,
+    type: "person",
+    linkId: "",
+    isNew: false,
+    target: { kind: "text", text, pieces: [{ page: on, start, end: start + text.length, boxes: [box], text }] },
+  });
+  const lineOf = (line: string): PageText => ({ chars: [...line].map((c): PageChar => ({ c, box })) });
+  const tableFile = "Letters/.redactorator/stand-ins.json";
+  const decoded = (bytes: Uint8Array | undefined) => (bytes === undefined ? undefined : String.fromCharCode(...bytes));
+
+  /**
+   * A Session over two one-page documents, A ("Sign for Sam Okafor and Jane Roe.") and B ("Ines
+   * Varga agreed."), each with its stored text and `marks`, A open and the switch on Pseudonymise.
+   * The fake worker records the edits it is sent.
+   */
+  async function pseudonymising({ a, b, lost = [], stored = memoryStore(), standIns }: { readonly a: readonly Mark[]; readonly b: readonly Mark[]; readonly lost?: readonly number[]; readonly stored?: ReturnType<typeof memoryStore>; readonly standIns?: StandInTable | "unreadable" }) {
+    const first = projectWith([...a]).document;
+    const second: ProjectDocument = { ...projectWith([...b]).document, file: "b.pdf" };
+    const project: Project = { ...projectWith([]).project, documents: [first, second] };
+    for (const [document, line] of [[first, "Sign for Sam Okafor and Jane Roe."], [second, "Ines Varga agreed."]] as const) {
+      await savePrepared(stored, "Letters", READER_TAG, document.id, { preparedBytes: new Uint8Array(0), reading: { texts: [lineOf(line)], images: [] }, removed: [] });
+    }
+    const sent: Parameters<PdfClient["apply"]>[0][] = [];
+    const pdf: PdfClient = {
+      ...client,
+      apply(edits) {
+        sent.push(edits);
+        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [] });
+      },
+    };
+    const opened = sessionOver(project, { stored, pdf, ...(standIns === undefined ? {} : { standIns }) });
+    opened.land({ type: "documentPrepared", document: second.id, removed: [], lost: [...lost] });
+    opened.land({ type: "opened", handle: { document: first.id, pages: [page] } });
+    expect(opened.session.output.setMode("pseudonymise")).toEqual({ ok: true, value: undefined });
+    return { ...opened, sent, stored, first, second };
+  }
+
+  test("gives stand-ins in the order of the documents, then of the stretches on a page, saves the table, and sends each stretch as a stand-in", async () => {
+    const { session, parts, sent, stored } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9)], b: [typed(1, "Ines Varga", 0)] });
+    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+    const table = parts().standIns.table;
+    expect(table === "unreadable" ? [] : table.given.map(({ standIn, text }) => [standIn, text])).toEqual([
+      ["PERSON_1", "Sam Okafor"],
+      ["PERSON_2", "Jane Roe"],
+      ["PERSON_3", "Ines Varga"],
+    ]);
+    expect(parts().standIns.revision).toBe(3);
+    expect(decoded(stored.paths.get(tableFile))).toContain('"standIn":"PERSON_3"');
+    expect(sent.at(-1)).toEqual([
+      { kind: "standIn", standIn: "PERSON_1", parts: [{ page: page.index, start: 9, end: 19, text: "Sam Okafor" }] },
+      { kind: "standIn", standIn: "PERSON_2", parts: [{ page: page.index, start: 24, end: 32, text: "Jane Roe" }] },
+    ]);
+  });
+
+  test("leaves out a mark that lost its position when stand-ins are given", async () => {
+    const { session, parts } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [typed(1, "Ines Varga", 0)], lost: [1] });
+    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+    const table = parts().standIns.table;
+    expect(table === "unreadable" ? [] : table.given.map(({ text }) => text)).toEqual(["Jane Roe"]);
+  });
+
+  test("is sent to the worker only once the table is on disk", async () => {
+    const stored = memoryStore();
+    let land: (() => void) | undefined;
+    const held: ReturnType<typeof memoryStore> = {
+      ...stored,
+      write: (path, data) => (path === tableFile ? new Promise<void>((resolve) => (land = () => void stored.write(path, data).then(resolve))) : stored.write(path, data)),
+    };
+    const { session, sent } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], stored: held });
+    const applying = session.output.apply();
+    await vi.waitFor(() => expect(land).toBeDefined());
+    // Whatever the apply does next without the save, it does within these turns.
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    expect(sent).toEqual([]);
+    land?.();
+    expect(await applying).toEqual({ ok: true, value: undefined });
+    expect(sent).toHaveLength(1);
+  });
+
+  test("is refused with save-failed when the table cannot be saved, and also when no record is new but another save failed (CUJ 18)", async () => {
+    const stored = memoryStore();
+    let failing = true;
+    const flaky: ReturnType<typeof memoryStore> = { ...stored, write: (path, data) => (failing && (path === tableFile || path.endsWith("/project.json")) ? Promise.reject(new Error("disk full")) : stored.write(path, data)) };
+    const { session, sent, first } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], stored: flaky });
+    expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
+    expect(sent).toEqual([]);
+    failing = false;
+    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+    expect(sent).toHaveLength(1);
+    // Nothing new to give, but the project record cannot be saved: no file either.
+    failing = true;
+    expect(session.marks.keepHere(first.id, 1)).toEqual({ ok: true, value: undefined });
+    expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
+    expect(sent).toHaveLength(1);
+  });
+
+  test("is refused when the table is unreadable; a redacted file is still made", async () => {
+    const { session, sent } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], standIns: "unreadable" });
+    expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "stand-ins-unreadable" } });
+    expect(session.output.setMode("redact")).toEqual({ ok: true, value: undefined });
+    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+    expect(sent.at(-1)).toMatchObject([{ kind: "text", text: "Jane Roe", label: "Person" }]);
   });
 });

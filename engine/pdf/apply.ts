@@ -12,10 +12,10 @@ import { openPdf, writeAndCheck, WriteRefused } from "./write";
  * is once its structure passes (review answer 6). A copy is posted, as the working bytes stay for
  * the next apply.
  */
-function unchanged(working: mupdf.PDFDocument, workingBytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument } {
+function unchanged(working: mupdf.PDFDocument, workingBytes: Uint8Array): ReturnType<typeof writeAndCheck> {
   if (checkStructure(working) !== undefined) throw new WriteRefused("check-failed");
   const bytes = workingBytes.slice();
-  return { bytes, output: openPdf(bytes) };
+  return { bytes, output: openPdf(bytes), written: [] };
 }
 
 export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appearance): void {
@@ -34,7 +34,7 @@ export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appe
     const model = documentModel(output);
     if (model === undefined) throw new WriteRefused("check-failed");
     document.output = output;
-    post({ type: "applied", file, bytes: bytes.buffer, output: model }, [bytes.buffer]);
+    post({ type: "applied", file, bytes: bytes.buffer, output: model, written: written.written }, [bytes.buffer]);
   } catch (error) {
     // Fail closed: nothing reaches the UI to download unless every check passed.
     output?.destroy();

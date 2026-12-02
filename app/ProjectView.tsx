@@ -374,6 +374,8 @@ export function ProjectView(props: ProjectViewProps) {
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, cleanedShown: cleaned.shown }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
+        mode={props.opened.mode}
+        onMode={(mode) => session.output.setMode(mode)}
       />
       <AddingStatus count={adding.length} />
       {labels}

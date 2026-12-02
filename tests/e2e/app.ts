@@ -387,6 +387,22 @@ export async function applyAndDownload(page: Page): Promise<string> {
   return saveFile(page, () => downloadButton(page).click());
 }
 
+/** The top bar's switch between the two outputs. */
+export const modeButton = (page: Page, mode: "Redact" | "Pseudonymise"): Locator =>
+  page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByRole("radio", { name: mode });
+
+/** Sets the top bar's switch to `mode`, by clicking its icon, as a user does. */
+export async function setMode(page: Page, mode: "Redact" | "Pseudonymise"): Promise<void> {
+  await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByTitle(mode, { exact: true }).click();
+  await expect(modeButton(page, mode)).toBeChecked();
+}
+
+/** Sets the switch to `mode`, then shows the cleaned pages and saves the file they show. */
+export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): Promise<string> {
+  await setMode(page, mode);
+  return applyAndDownload(page);
+}
+
 /** Drops files on `target` as a person dragging them from their desktop would. */
 export async function dropFiles(page: Page, target: Locator, paths: readonly string[]): Promise<void> {
   const files = await Promise.all(paths.map(async (path) => ({ name: basename(path), data: (await readFile(path)).toString("base64") })));

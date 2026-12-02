@@ -27,7 +27,8 @@ RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026). text-moved, check-failed and
 # apply-failed are reached through the fake worker, and mark-lost through edited stored text.
 REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "encrypted": "add", "open-failed": "add",
-            "extra-text-removed": "preview", "partly-covered-drawing": "preview"}
+            "extra-text-removed": "preview", "partly-covered-drawing": "preview",
+            "drawing-under-value": "preview", "stand-in-missing": "preview"}
 # The types a mark can take, by the label the app shows: the dataset's general types and identifiers.
 SCHEMA_TYPES = json.loads((ROOT / "dataset/ground-truth.schema.json").read_text())["$defs"]
 MARK_TYPES = {kind["title"] for types in ("generalType", "identifierType") for kind in SCHEMA_TYPES[types]["oneOf"]}

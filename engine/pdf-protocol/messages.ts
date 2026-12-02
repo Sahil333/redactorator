@@ -1,6 +1,6 @@
 // The messages between the UI and the PDF worker.
 import type { Brand } from "../model/brand";
-import { readerTag, type Appearance, type DocumentModel, type Edit, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source } from "../model/document";
+import { readerTag, type Appearance, type DocumentModel, type Edit, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
 import { readerErrorCodes, writerErrorCodes } from "../model/errors";
 import type { Box, PageIndex } from "../model/geometry";
 import type { Found } from "../model/match";
@@ -103,6 +103,7 @@ export type PdfReply =
     }
   | { readonly type: "text"; readonly file: FileNumber; readonly page: PageIndex; readonly text: PageText }
   // Sent only when the output passed every check; otherwise an error with the refusal's code.
-  | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel }
+  // `written`: each stand-in the file holds, with its page and the box it is drawn in.
+  | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel; readonly written: readonly WrittenStandIn[] }
   // `file` is undefined only for a request the worker could not read.
   | { readonly type: "error"; readonly file: FileNumber | undefined; readonly error: PdfError };
