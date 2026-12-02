@@ -75,4 +75,9 @@ describe("the check's rule 4", () => {
     const refused = refusal(pseudonymise(`q 150 688 m 260 688 l 205 712 l h W n 0.8 g 0 0 612 792 re f Q 0 g ${LINE}`));
     expect(refused.code).toBe("drawing-under-value");
   });
+
+  test("refuses a stand-in whose last letters a shape drawn after it covers, and one drawn almost in the colour behind it", () => {
+    expect(refusal(pseudonymise(`${LINE} 1 g 190 690 20 20 re f`)).code).toBe("stand-in-missing");
+    expect(refusal(pseudonymise(`0.97 g ${LINE}`)).code).toBe("stand-in-missing");
+  });
 });

@@ -438,7 +438,7 @@ function imageBoxes(page: mupdf.Page): Box[] {
   } finally {
     device.destroy();
   }
-  if (failed) throw new Error("An image could not be placed");
+  if (failed) throw new WriteRefused("apply-failed");
   return boxes;
 }
 

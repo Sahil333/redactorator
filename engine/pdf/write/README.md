@@ -186,8 +186,9 @@ Used inside the folder:
   - `stand-in-missing`, with the page and the stretch's line box (rule 4):
     the letters centred in a stand-in's box do not spell it
     (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
-    over the stand-in's own letters (baseline to cap height), drawn at four
-    pixels a point, looks the same with its text and without it
+    over each of the stand-in's own letters (its box, within the stand-in's), drawn at
+    four pixels a point, changes by less than 32 levels with its text and
+    without it
     (`check.ts:shows`, so a stand-in under a picture or shape drawn after it, or
     in the colour behind it, fails whatever else is in the box), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the

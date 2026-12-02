@@ -138,6 +138,11 @@ function isRectangle({ steps, points }: PathPart): boolean {
 }
 
 const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1);
+/** The part of `box` inside `bounds`; the two overlap, as a letter centred in `bounds` does. */
+const clippedTo = (box: Box, bounds: Box): Box => around([
+  [Math.max(box.x0, bounds.x0), Math.max(box.y0, bounds.y0)],
+  [Math.min(box.x1, bounds.x1), Math.min(box.y1, bounds.y1)],
+]);
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
@@ -171,12 +176,14 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
         found = "failed";
       }
     },
-    // Under a value, a clipping path counts as a drawing: a shading filled through it shows its shape.
     { clips: allowWhole },
   );
   return found;
 }
 
+// How far, in levels of 255, a pixel of a stand-in's letter must change for the letter to show: a
+// letter drawn almost in the colour behind it does not.
+const SHOWS_CONTRAST = 32;
 // How many pixels a point the check draws a stand-in at.
 const SHOWS_SCALE = 4;
 
@@ -260,7 +267,7 @@ function drawn(page: mupdf.Page, box: Box, text: boolean): Uint8ClampedArray | u
 function shows(page: mupdf.Page, box: Box): boolean {
   const withText = drawn(page, box, true);
   const without = drawn(page, box, false);
-  return withText !== undefined && without !== undefined && withText.some((value, at) => value !== without[at]);
+  return withText !== undefined && without !== undefined && withText.some((value, at) => Math.abs(value - (without[at] ?? value)) >= SHOWS_CONTRAST);
 }
 
 /**
@@ -278,9 +285,9 @@ function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redact
     if (place !== undefined) {
       const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)));
       // Judged over the stand-in's own letters, from baseline to cap height, so ink of other lines in its box counts for nothing.
-      const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ body }) => body);
-      const inked = letters.length === 0 ? undefined : around(letters.flatMap((body) => [[body.x0, body.y0], [body.x1, body.y1]] as const));
-      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || inked === undefined || !shows(page, inked)) return lineOf ?? place.box;
+      // Each letter's own box within the stand-in's, as an underscore's ink lies below the baseline.
+      const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ box }) => clippedTo(box, place.box));
+      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || !letters.every((body) => shows(page, body))) return lineOf ?? place.box;
     }
     const stray = outsideBoxes.filter((glyph) => !drawn.some((box) => inside(box, centre(glyph.box))));
     return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || overlap(box, glyph.body)));
