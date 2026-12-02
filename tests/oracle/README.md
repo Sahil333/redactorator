@@ -242,6 +242,8 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-invisible-grey.pdf`, `-invisible-named-space.pdf`, `-invisible-bare-sc.pdf` | The same scan, the fill set before the text by `0.3 g`, by `/CS0 cs` (a CalRGB space, after a red fill), and by a bare `0.5 sc` | "Gwendolyn Ashworth-Pike" |
 | `pseudonym-rotated.pdf` | "Reviewer: Marisol Etxeberria" turned a quarter turn, "Copied to Dorothea Vanstone" half a turn, "Filed by Leopold Kowalczyk" three quarters | Each name |
 | `pseudonym-justified.pdf` | "The estate of Cosima Albrecht passes to her heirs.", word spacing 9 | "Cosima Albrecht" |
+| `pseudonym-page-rotate-90.pdf`, `-page-rotate-270.pdf` | A page turned by `/Rotate 90` or `/Rotate 270`, its three lines set upright on the unturned page: "Statement for the account of", the name and an address, "dated 3 December 2026." | "Theodora Quigley-Marsh" and "Barnaby Ellsworth-Pryce". On the 90 page PDFium reads the stand-in before the page's text, so it has no leak entry |
+| `pseudonym-margin-turned.pdf` | Two upright lines of a paper, and in the left margin a 10 pt line turned a quarter turn, running up the page: "Preprint 2612.01234, corresponding author Ingrid Halvorsen, 3 Dec 2026" | "Ingrid Halvorsen" |
 | `pseudonym-overlap-a.pdf` | "Sent to Anneliese Brandt-Okoye at noon." | Case A: "Anneliese Brandt-Okoye", and "Brandt-Okoye" inside it |
 | `pseudonym-overlap-b.pdf` | "The account name Juniper Holdings is still open." | Case B: "Juniper Holdings" with two types |
 | `pseudonym-overlap-c.pdf` | "Witness Rosalind Achebe-Nwosu signed the deed." | Case C: "Rosalind Achebe" and "Achebe-Nwosu", one type |

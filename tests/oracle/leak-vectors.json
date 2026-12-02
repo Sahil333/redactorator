@@ -3402,5 +3402,54 @@
     "expect": { "refusal": "extra-text-removed", "at": "preview" },
     "checks": [],
     "pseudonymise": { "expect": { "refusal": "extra-text-removed", "at": "preview" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-page-rotate-270-barnaby",
+    "spec": "7.7.3.3 Page objects (Rotate)",
+    "howItLeaks": "A value on a page turned by /Rotate 270: its text must go, and the stand-in be written along the turned line in its sentence",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-page-rotate-270.pdf",
+    "value": "Barnaby Ellsworth-Pryce",
+    "mark": { "page": 1, "select": [99.1, 408.6, 115.6, 540] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Barnaby Ellsworth-Pryce"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [98.6, 71.5, 116.1, 203.9] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Barnaby Ellsworth-Pryce"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "account of ", "after": ", 9 Kiln Lane," }] },
+      { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [98.6, 71.5, 116.1, 203.9] }] }
+    ] }
+  },
+  {
+    "id": "pseudonym-margin-turned-ingrid",
+    "spec": "9.4.2 Text-positioning operators",
+    "howItLeaks": "A value in a line turned a quarter turn in the margin of an upright page, as a preprint's stamp: its text must go, and the stand-in be written along that line in its sentence",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-margin-turned.pdf",
+    "value": "Ingrid Halvorsen",
+    "mark": { "page": 1, "select": [29.2, 265.7, 43.0, 338.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ingrid Halvorsen"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [28.7, 452.9, 43.5, 526.8] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Ingrid Halvorsen"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "corresponding author ", "after": ", 3 Dec 2026" }] },
+      { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [28.7, 452.9, 43.5, 526.8] }] }
+    ] }
+  },
+  {
+    "id": "pseudonym-drawn-name-boxed-whole",
+    "spec": "8.5.3 Path-painting operators",
+    "howItLeaks": "A name drawn as a curve under a hidden text layer: a drawn box that holds the whole curve, its control points and stroke included, removes the curve and the text in both modes",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-drawn-name.pdf",
+    "value": "Konstantin Avery",
+    "mark": { "page": 1, "box": [135, 55, 311, 115] },
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Konstantin Avery"] }, { "check": "covered", "word": "Konstantin Avery" }, { "check": "drawings", "boxes": [{ "page": 1, "box": [135, 677, 311, 737] }] }]
   }
 ]

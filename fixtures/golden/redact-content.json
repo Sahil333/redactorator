@@ -957,6 +957,12 @@
    "images": []
   }
  ],
+ "pseudonym-drawn-name-boxed-whole": [
+  {
+   "contents": "d1748f12c725eb5280ce9708fe3ef39ab913ef405f5e5b4b6c711b0419fe1c11",
+   "images": []
+  }
+ ],
  "pseudonym-fonts-a-b-a-ignatius": [
   {
    "contents": "086d5031c1b9425524543538508f4b559e504b405d8cd4b24d3486a03e9af166",
@@ -1057,6 +1063,12 @@
    "images": []
   }
  ],
+ "pseudonym-margin-turned-ingrid": [
+  {
+   "contents": "4d6c137e8fc2407beba3c1e7b50815496eccf7641b6932bc52202009ca4e21c4",
+   "images": []
+  }
+ ],
  "pseudonym-matrix-per-word-philippa": [
   {
    "contents": "4b5414d04266017c6fa00f8dbc26e150eb8c6aff4d02965f5c3c83a35a1c9b28",
@@ -1072,6 +1084,12 @@
  "pseudonym-own-font-bartholomew": [
   {
    "contents": "3bff5127b1d97c98d812dba9ba136644c4671d3072963332e7ba4a13ccf87791",
+   "images": []
+  }
+ ],
+ "pseudonym-page-rotate-270-barnaby": [
+  {
+   "contents": "1f72054f5b26033df56158e1d170128e5b611b0695fb52e80399a603515deaf1",
    "images": []
   }
  ],

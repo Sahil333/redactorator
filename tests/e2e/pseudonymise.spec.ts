@@ -217,6 +217,38 @@ test("CUJ 20: a name drawn as shapes under its hidden text refuses Pseudonymise 
   await expect(page.getByRole("alert")).toHaveText(refusal("partly-covered-drawing", 1));
 });
 
+test("a drawn box that holds the whole drawn name, its curve's reach included, makes the file in Pseudonymise with the name still marked", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-drawn-name.pdf");
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
+  // The curve's bounds, with its control points and half its stroke, run over x 149.5-296.5, y 67.5-102.5.
+  await drawBox(page, 1, [135, 55, 311, 115], "Signature");
+  const output = await downloadIn(page, "Pseudonymise");
+  await judge(fixture, output, [
+    { check: "structure" },
+    { check: "absent", values: ["Konstantin Avery"] },
+    { check: "covered", word: "Konstantin Avery" },
+    { check: "drawings", boxes: [region(1, [135, 55, 311, 115])] },
+  ]);
+});
+
+test("a value on a line turned half a turn is deleted, and nothing else on the page moves", async ({ page }) => {
+  const fixture = fixturePath("fixtures/pseudonym-rotated.pdf");
+  // "Copied to Dorothea Vanstone", drawn upside down.
+  const name: PointBox = [241.9, 388.4, 345.3, 404.9];
+  await openApp(page);
+  await openPdf(page, fixture);
+  await markText(page, 1, name, "Person");
+  const output = await downloadIn(page, "Pseudonymise");
+  // No `order` check: PDFium reads a stand-in on a half-turned line before the line's first words,
+  // while pypdf reads it in place. The owner accepted that risk on 3 December 2026.
+  await judge(fixture, output, [
+    { check: "absent", values: ["Dorothea Vanstone"] },
+    { check: "positions", words: [], exceptions: [region(1, name)] },
+  ]);
+});
+
 // Each kind of text the patch writes no stand-in for, a line turned 30 degrees, and a picture drawn
 // over the value after it: refused in Pseudonymise with the value's page and box.
 const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: ErrorCode }[] = [
