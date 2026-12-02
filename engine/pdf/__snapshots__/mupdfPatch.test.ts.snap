@@ -1,0 +1,105 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a /ReplaceAt that is not a number 1`] = `"q BT/F1 11 Tf 110.021999 0 TD ( signed today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a /ReplaceAt that matches no character 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a /ReplaceFont that is not a font 1`] = `"q BT/F1 11 Tf 72 250 TD[(Signed )-9981.996( to)-10.000055(day.)]TJ ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a /ReplaceFont that is not a simple font 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Type3 font 1`] = `"q BT/T3 11 Tf 72 250 TD (SIGNED )Tj 137.50006 0 TD ( TODAY)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a character outside the clip 1`] = `"q 0 0 50 50 re W n BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q q Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a copy of the line that a clip cuts away, drawn first 1`] = `"q 0 0 50 50 re W n BT/F1 11 Tf 72 250 TD (Paid to )Tj 137.56595 0 TD ( today.)Tj ET Q q BT/F1 11 Tf 72 250 TD (Paid to )Tj 137.56595 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a font name RplN with more digits than the patch tracks 1`] = `"q BT/Rpl1234567 11 Tf 72 270 TD (Early line.)Tj ET BT/F1 11 Tf 72 250 TD (Pay )Tj 143.03298 0 TD ( now.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a font the content names but the resources lack 1`] = `"q BT/Rpl70000 11 Tf 72 270 TD (Early line.)Tj ET BT/F1 11 Tf 72 250 TD (Pay )Tj 143.03298 0 TD ( now.)Tj ET BT/F1 11 Tf 72 235 TD (Then )Tj 146.10198 0 TD (.)Tj ET BT/Rpl70001 11 Tf 72 215 TD (Late line.)Tj ET BT/Rpl70002 11 Tf 72 200 TD (Later line.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a kerned array with the value split across its strings 1`] = `"q BT/F1 11 Tf 72 250 TD[(Paid t)20.00011(o )-11699.996( on Mon)24.999445(day.)]TJ 0 -15 TD[(Card )-9694.997( was used.)]TJ ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a quarter turn 1`] = `"q BT/F1 11 Tf 0 1 -1 0 560 40 Tm (Reviewer: )Tj 140.57999 0 TD (, by hand)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a rise 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed by )Tj 157.75095 0 TD ( in the presence of a witness.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a scaling matrix 1`] = `"q BT/F1 1 Tf 11 0 0 11 72 250 Tm (Refer the file to )Tj 15.617996 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a stand-in wider than its room, squeezed to it 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed by )Tj 73.36998 0 TD ( on Friday.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a text matrix for each word 1`] = `"q BT/F1 11 Tf 72 250 TD (The)Tj 22.013 0 TD (account)Tj 41.582 0 TD (holder)Tj 155.28202 0 TD (signed)Tj 35.465974 0 TD (it.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a two-byte font 1`] = `"q BT/F2 11 Tf 72 250 TD <003500490046000100510042005a004600460001>Tj 152.84496 0 TD <00010058004a004d004d000100430046000100510042004a004500010043005a>Tj -152.84496 -15 TD <005500530042004f00540047004600530001005500500001>Tj 148.58794 0 TD <00010050004f0001002e0050004f00450042005a000f>Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a value in a font nothing else uses 1`] = `"q BT/F1 11 Tf 72 250 TD (Witness: )Tj/F1 11 Tf 181.797 0 TD ( signed.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a value over two lines 1`] = `"q BT/F1 11 Tf 72 250 TD (The deed was witnessed by )Tj 57.46399 -15 TD ( at the office.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a value over two show commands 1`] = `"q BT/F1 11 Tf 72 250 TD (Please pay )Tj 185.20697 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a value over two text objects 1`] = `"q BT/F1 11 Tf 72 250 TD (Please pay )Tj ET BT/F1 11 Tf 257.20698 250 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > an undefined text mode 1`] = `"q BT/F1 11 Tf 8 Tr 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > character spacing, word spacing and horizontal scaling 1`] = `"q BT 1.2 Tc 4 Tw 80 Tz/F1 11 Tf 72 250 TD (The adviser )Tj 183.5856 0 TD ( will call.)Tj -183.5856 -15 TD (Her line is )Tj 140.27596 0 TD ( on weekdays.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > clipping text, mode 4 1`] = `"q BT/F1 24 Tf 4 Tr 72 240 TD (Signed )Tj 321.43199 0 TD ( today.)Tj ET .2 g 72 230 400 40 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > clipping text, mode 5 1`] = `"q BT/F1 24 Tf 5 Tr 72 240 TD (Signed )Tj 321.43199 0 TD ( today.)Tj ET .2 g 72 230 400 40 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > clipping text, mode 6 1`] = `"q BT/F1 24 Tf 6 Tr 72 240 TD (Signed )Tj 321.43199 0 TD ( today.)Tj ET .2 g 72 230 400 40 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > clipping text, mode 7 1`] = `"q BT/F1 24 Tf 7 Tr 72 240 TD (Signed )Tj 321.43199 0 TD ( today.)Tj ET .2 g 72 230 400 40 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > hidden text in a form that inherits its colour 1`] = `
+"q 612 0 0 300 0 0 cm /Im1 Do Q q 0 0 1 rg /Fm1 Do Q q Q
+Fm1: q BT/F1 11 Tf 3 Tr 72 250 TD (Scanned for )Tj 165.69295 0 TD ( today.)Tj 0 Tr -165.69295 -15 TD (Seen by the clerk.)Tj ET 72 200 60 12 re f Q"
+`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > hidden text over an image, the fill colour unset 1`] = `"q 612 0 0 300 0 0 cm /Im1 Do Q q BT/F1 11 Tf 3 Tr 72 250 TD (Scanned for )Tj 165.69295 0 TD ( today.)Tj 0 Tr -165.69295 -15 TD (Seen by the clerk.)Tj ET 72 200 60 12 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > hidden text over an image, the fill set as a plain grey 1`] = `"q 612 0 0 300 0 0 cm /Im1 Do Q q .3 g BT/F1 11 Tf 3 Tr 72 250 TD (Scanned for )Tj 165.69295 0 TD ( today.)Tj 0 Tr -165.69295 -15 TD (Seen by the clerk.)Tj ET 72 200 60 12 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > hidden text over an image, the fill set by a colour command with no colour space named 1`] = `"q 612 0 0 300 0 0 cm /Im1 Do Q q .5 scn BT/F1 11 Tf 3 Tr 72 250 TD (Scanned for )Tj 165.69295 0 TD ( today.)Tj 0 Tr -165.69295 -15 TD (Seen by the clerk.)Tj ET 72 200 60 12 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > hidden text over an image, the fill set in a named colour space 1`] = `"q 612 0 0 300 0 0 cm /Im1 Do Q q 1 0 0 rg 72 280 10 10 re f /CS0 cs BT/F1 11 Tf 3 Tr 72 250 TD (Scanned for )Tj 165.69295 0 TD ( today.)Tj 0 Tr -165.69295 -15 TD (Seen by the clerk.)Tj ET 72 200 60 12 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > horizontal scaling of less than zero 1`] = `"q BT -100 Tz/F1 11 Tf 300 250 TD (Signed )Tj -147.32297 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > horizontal scaling of zero 1`] = `"q Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > no /ReplaceAt 1`] = `"q BT/F1 11 Tf 110.021999 0 TD ( signed today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > no font name left for the stand-in 1`] = `"q BT/Rpl99999 11 Tf 72 270 TD (Early line.)Tj ET BT/F1 11 Tf 72 250 TD[(Signed )-9981.996( to)-10.000055(day.)]TJ ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > one show command for each word 1`] = `"q BT/F1 11 Tf 72 250 TD (The)Tj 22.013 0 TD (witness)Tj 39.73401 0 TD (was)Tj 124.71301 0 TD (of)Tj 12.234009 0 TD (Leeds.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > one text object per line 1`] = `"q BT/F1 11 Tf 72 250 TD (and her adviser. Her return lists the house at )Tj 325.27 0 TD ( as her main home for)Tj ET BT/F1 11 Tf 72 235 TD (the year. Questions go to her.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > relative moves between lines in one text object 1`] = `"q BT/F1 11 Tf 72 250 TD (Send the signed letter to )Tj 221.94696 0 TD ( before Friday.)Tj -221.94696 -15 TD (His phone is )Tj 136.97196 0 TD ( and he answers after noon.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > stroked text 1`] = `"q BT/F1 11 Tf 1 Tr 72 250 TD (Outlined for )Tj 195.61292 0 TD ( here.)Tj ET 72 200 60 12 re f Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > text in a form drawn once 1`] = `
+"q BT/F1 11 Tf 72 250 TD (A form follows.)Tj ET q 1 0 0 1 72 220 cm /Fm1 Do Q Q
+Fm1: q BT/F1 11 Tf (The tenant )Tj 138.79799 0 TD ( signed the lease.)Tj ET Q"
+`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > text in a form drawn twice, both places marked 1`] = `
+"q BT/F1 11 Tf 72 250 TD (A form follows.)Tj ET q 1 0 0 1 72 220 cm /Fm1 Do Q q 1 0 0 1 72 160 cm /Fm2 Do Q Q
+Fm1: q BT/F1 11 Tf (The tenant )Tj 138.79799 0 TD ( signed the lease.)Tj ET Q
+Fm2: q BT/F1 11 Tf (The tenant )Tj 138.79799 0 TD ( signed the lease.)Tj ET Q"
+`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > text in a form drawn twice, one place marked 1`] = `
+"q BT/F1 11 Tf 72 250 TD (A form follows.)Tj ET q 1 0 0 1 72 220 cm /Fm1 Do Q q 1 0 0 1 72 160 cm /Fm2 Do Q Q
+Fm1: q BT/F1 11 Tf (The tenant )Tj 138.79799 0 TD ( signed the lease.)Tj ET Q
+Fm2: q BT/F1 11 Tf (The tenant Rosalind Achebe signed the lease.)Tj ET Q"
+`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > three stand-in fonts in the order A, B, A with the middle one declined 1`] = `"q BT/F1 11 Tf 72 250 TD (Ask )Tj 131.43897 0 TD ( first.)Tj ET q Q BT/F1 11 Tf 72 220 TD (Then )Tj 156.50797 0 TD (.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > two annotations over one character, the one with the keys listed second 1`] = `"q BT/F1 11 Tf 72 250 TD (The notary )Tj 184.62397 0 TD ( sealed it.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > vertical text 1`] = `"q BT/F2 11 Tf 300 280 TD <0034004a0048004f004600450001>Tj 0 -297 TD <00010055005000450042005a000f>Tj ET Q"`;
