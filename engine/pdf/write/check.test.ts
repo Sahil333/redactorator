@@ -70,4 +70,9 @@ describe("the check's rule 4", () => {
   test("refuses a value in text the patch writes no stand-in for, a stencil", () => {
     expect(refusal(pseudonymise(`BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET`)).code).toBe("stand-in-missing");
   });
+
+  test("rule 7 refuses a value on a shape painted through a clipping path, as a name filled with a gradient is", () => {
+    const refused = refusal(pseudonymise(`q 150 688 m 260 688 l 205 712 l h W n 0.8 g 0 0 612 792 re f Q 0 g ${LINE}`));
+    expect(refused.code).toBe("drawing-under-value");
+  });
 });

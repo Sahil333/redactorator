@@ -186,7 +186,8 @@ Used inside the folder:
   - `stand-in-missing`, with the page and the stretch's line box (rule 4):
     the letters centred in a stand-in's box do not spell it
     (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
-    drawn at four pixels a point looks the same with its text and without it
+    over the stand-in's own letters (baseline to cap height), drawn at four
+    pixels a point, looks the same with its text and without it
     (`check.ts:shows`, so a stand-in under a picture or shape drawn after it, or
     in the colour behind it, fails whatever else is in the box), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the
@@ -196,6 +197,8 @@ Used inside the folder:
   - `drawing-under-value`, with the page and the line box (rule 7): a drawing
     other than a single rectangle or straight line touches a stretch's line
     box, by its bounds as rule 6 judges them; our own boxes are left out.
+    Clipping paths count as drawings here, as a shading or fill drawn through
+    one takes its shape (`../paths.ts:drawnParts` with `clips`).
 
   The letter tests of `extra-text-removed` and `text-moved` treat the
   stretches' ink bands as deleted areas too, and the image test judges the

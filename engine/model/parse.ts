@@ -13,9 +13,9 @@ function parseStretchPart(value: unknown): StretchPart | undefined {
 
 /** A `standIn` edit: a stand-in in its form and at least one part, each a range with text, one for each page. */
 function parseStandInEdit(value: Record<string, unknown>): Edit | undefined {
-  const [first, ...rest] = parseAll(value.parts, parseStretchPart) ?? [];
-  const pages = new Set([first, ...rest].map((part) => part?.page));
-  return isStandIn(value.standIn) && first !== undefined && pages.size === rest.length + 1 ? { kind: "standIn", standIn: value.standIn, parts: [first, ...rest] } : undefined;
+  const parts = parseAll(value.parts, parseStretchPart) ?? [];
+  const [first, ...rest] = parts;
+  return isStandIn(value.standIn) && first !== undefined && new Set(parts.map((part) => part.page)).size === parts.length ? { kind: "standIn", standIn: value.standIn, parts: [first, ...rest] } : undefined;
 }
 
 export function parseEdit(value: unknown): Edit | undefined {

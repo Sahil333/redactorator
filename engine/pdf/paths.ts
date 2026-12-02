@@ -30,16 +30,24 @@ function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): PathPart[] {
 }
 
 /**
- * Hands `use` each part of every path the page fills or strokes, with `grow`, how far a stroke
- * reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
+ * Hands `use` each part of every path the page fills or strokes, and with `clips` every path it
+ * clips with, with `grow`, how far a stroke reaches past its points: half its width. `use` runs inside MuPDF's device, so it must not throw.
  */
-export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number) => void): void {
+export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number) => void, { clips = false }: { readonly clips?: boolean } = {}): void {
   const each = (path: mupdf.Path, ctm: mupdf.Matrix, grow: number) => {
     for (const part of pathParts(path, ctm)) use(part, grow);
   };
+  // A clipping path paints nothing itself, but a shading or image drawn through it takes its shape.
+  const clipping = clips
+    ? {
+        clipPath: (path: mupdf.Path, _evenOdd: boolean, ctm: mupdf.Matrix) => each(path, ctm, 0),
+        clipStrokePath: (path: mupdf.Path, stroke: mupdf.StrokeState, ctm: mupdf.Matrix) => each(path, ctm, stroke.getLineWidth() / 2),
+      }
+    : {};
   const device = new mupdf.Device({
     fillPath: (path, _evenOdd, ctm) => each(path, ctm, 0),
     strokePath: (path, stroke, ctm) => each(path, ctm, stroke.getLineWidth() / 2),
+    ...clipping,
   });
   try {
     page.run(device, mupdf.Matrix.identity);

@@ -146,7 +146,7 @@ const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 &
  * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
  * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
  * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
- * touch it.
+ * touch it, and clipping paths are judged as drawings too.
  */
 function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean): Box | "failed" | undefined {
   let found: Box | "failed" | undefined;
@@ -162,13 +162,18 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
     found ??= judged.find((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
-  drawnParts(page, (part, grow) => {
-    try {
-      judge(part, grow);
-    } catch {
-      found = "failed";
-    }
-  });
+  drawnParts(
+    page,
+    (part, grow) => {
+      try {
+        judge(part, grow);
+      } catch {
+        found = "failed";
+      }
+    },
+    // Under a value, a clipping path counts as a drawing: a shading filled through it shows its shape.
+    { clips: allowWhole },
+  );
   return found;
 }
 
@@ -272,7 +277,10 @@ function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redact
     const lineOf = place === undefined ? undefined : lineBoxes[place.line];
     if (place !== undefined) {
       const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)));
-      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || !shows(page, place.box)) return lineOf ?? place.box;
+      // Judged over the stand-in's own letters, from baseline to cap height, so ink of other lines in its box counts for nothing.
+      const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ body }) => body);
+      const inked = letters.length === 0 ? undefined : around(letters.flatMap((body) => [[body.x0, body.y0], [body.x1, body.y1]] as const));
+      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || inked === undefined || !shows(page, inked)) return lineOf ?? place.box;
     }
     const stray = outsideBoxes.filter((glyph) => !drawn.some((box) => inside(box, centre(glyph.box))));
     return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || overlap(box, glyph.body)));
