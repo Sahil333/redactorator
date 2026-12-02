@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Result } from "../engine/api/errors";
+import type { EngineError, Result } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { Mode } from "../engine/model/document";
@@ -59,25 +59,32 @@ export interface SaveProblem {
 const dialogNotAllowed = (mode: Mode): SaveProblem => ({ tone: "info", text: `The ${outputFile[mode]} is checked. Press Download again to save it.` });
 const notSaved: SaveProblem = { tone: "failure", text: "The file could not be saved, so it may be empty or missing where you picked. Try again." };
 
-type View = { readonly document: DocumentId; readonly pages: DocumentHandle | undefined } | undefined;
+type View = { readonly document: DocumentId; readonly mode: Mode; readonly pages: DocumentHandle | undefined } | undefined;
 
 /**
  * Which document the eye is on for, and the cleaned pages to show for it: the engine's checked
- * file while there is one, else the pages last shown, so that they stay, and nothing can be
- * changed, while their file is made again after an approval. Another document opens on its
- * original pages.
+ * file while there is one, else the pages last shown in the same mode, so that they stay, and
+ * nothing can be changed, while their file is made again after an approval. Pages of the other
+ * mode never show under the switch. Another document opens on its original pages.
  */
-function useEyeView(id: DocumentId | undefined, output: DocumentHandle | undefined) {
+function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined) {
   const [view, setView] = useState<View>(undefined);
   const here = view?.document === id ? view : undefined;
   if (view !== here) setView(undefined);
   const current = output?.document === id ? output : undefined;
-  if (here && current && here.pages !== current) setView({ document: here.document, pages: current });
-  return { on: here !== undefined, current, pages: here && (current ?? here.pages), setView };
+  if (here && current && (here.pages !== current || here.mode !== mode)) setView({ document: here.document, mode, pages: current });
+  const kept = here?.mode === mode ? here.pages : undefined;
+  return {
+    on: here !== undefined,
+    current,
+    pages: here && (current ?? kept),
+    turnOn: (document: DocumentId) => setView({ document, mode, pages: current }),
+    turnOff: () => setView(undefined),
+  };
 }
 
 /** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and turns the eye off. */
-function useMaking(session: Session, failure: ReturnType<typeof useEngineError>, onRefused: () => void) {
+function useMaking(session: Session, failure: ReturnType<typeof useEngineError>, onRefused: (error: EngineError) => void) {
   const [making, setMaking] = useState(false);
   const inFlight = useRef<Promise<Result<void>> | undefined>(undefined);
 
@@ -92,7 +99,7 @@ function useMaking(session: Session, failure: ReturnType<typeof useEngineError>,
       setMaking(false);
       if (!applied.ok) {
         failure.failed(applied.error);
-        onRefused();
+        onRefused(applied.error);
       }
       return applied;
     });
@@ -154,16 +161,28 @@ export function useCleanedView(
   failure: ReturnType<typeof useEngineError>,
 ) {
   const id = document?.id;
-  const eye = useEyeView(id, output);
-  const { making, make, madeBytes } = useMaking(session, failure, () => eye.setView(undefined));
+  const eye = useEyeView(id, mode, output);
+  // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
+  const [unreadable, setUnreadable] = useState(0);
+  const { making, make, madeBytes } = useMaking(session, failure, (error) => {
+    eye.turnOff();
+    if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
+  });
   const { saving, saveProblem, download } = useSaving(document, mode, madeBytes);
 
-  // An approval while the cleaned pages show leaves their file out of date: it is made again.
+  // An approval while the cleaned pages show leaves their file out of date: it is made again once
+  // the engine takes an apply.
   const outOfDate = eye.on && eye.current === undefined && !making && can.apply;
   const remake = useEffectEvent(() => void make());
   useEffect(() => {
     if (outOfDate) remake();
   }, [outOfDate]);
+  // A new mode asks for its file at once, as a press on the eye does, so a refusal, such as an
+  // unreadable stand-ins file, turns the eye off rather than leaving it waiting.
+  const remakeInMode = useEffectEvent(() => {
+    if (eye.on) void make();
+  });
+  useEffect(() => remakeInMode(), [mode]);
 
   return {
     /** The cleaned pages to show in place of the original, while the eye is on. */
@@ -172,14 +191,16 @@ export function useCleanedView(
     making,
     saving,
     saveProblem,
+    /** Counts the refusals because the stand-ins file can't be read, each of which shows its notice again. */
+    unreadable,
     toggle() {
       // Off is at once, even while the file is made again; on waits for the file being made.
       if (eye.pages !== undefined) {
-        eye.setView(undefined);
+        eye.turnOff();
         return;
       }
       if (making || id === undefined) return;
-      eye.setView({ document: id, pages: eye.current });
+      eye.turnOn(id);
       if (eye.current === undefined) void make();
     },
     download,

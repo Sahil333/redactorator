@@ -31,6 +31,8 @@ interface Sources {
   readonly saveFailed: boolean;
   /** Why something outside the project failed, such as saving the settings. */
   readonly problem: string | undefined;
+  /** Counts the refusals because the stand-ins file can't be read: each shows that notice again. */
+  readonly unreadableRefusals: number;
   /** Why the last rename from the top bar was refused; a new object for each refusal. */
   readonly renameRefusal: { readonly text: string } | undefined;
   /** The open document's new marks, and the documents whose approval brought them. */
@@ -67,7 +69,7 @@ function errorMessage(error: Sources["error"]): Message | undefined {
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, renameRefusal, newMarks }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, unreadableRefusals, renameRefusal, newMarks }: Sources): Message[] {
   const runs = useOccurrence(findings.running === undefined);
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
@@ -75,6 +77,7 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
   const openings = useOccurrence(newMarks?.document);
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
+  const again = problem === errorText({ code: "stand-ins-unreadable" }) ? unreadableRefusals : 0;
   const messages: (Message | undefined)[] = [
     runMessage(findings, runs),
     droppedMessage(findings),
@@ -83,7 +86,7 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
-    problem === undefined || problem === "" ? undefined : { id: `problem-${problems}`, tone: "failure", text: problem, ofDocument: false },
+    problem === undefined || problem === "" ? undefined : { id: `problem-${problems}-${again}`, tone: "failure", text: problem, ofDocument: false },
     renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
   ];

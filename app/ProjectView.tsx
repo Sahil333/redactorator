@@ -294,11 +294,12 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
  */
 function useProjectMessages(
   { session, opened, failure, problem }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem">,
-  { shown, activeDocument, findings, saveProblem }: {
+  { shown, activeDocument, findings, saveProblem, unreadableRefusals }: {
     readonly shown: DocumentHandle | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
     readonly saveProblem: SaveProblem | undefined;
+    readonly unreadableRefusals: number;
   },
 ) {
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -312,6 +313,7 @@ function useProjectMessages(
     saveProblem,
     saveFailed: opened.save === "failed",
     problem,
+    unreadableRefusals,
     renameRefusal,
     newMarks: newMarksOf(activeDocument, opened.newFrom),
   });
@@ -381,7 +383,7 @@ export function ProjectView(props: ProjectViewProps) {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, findings, saveProblem: cleaned.saveProblem });
+  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, findings, saveProblem: cleaned.saveProblem, unreadableRefusals: cleaned.unreadable });
 
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
