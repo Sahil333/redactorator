@@ -208,7 +208,8 @@ def field(output: bytes, name: str, value: str) -> list[str]:
 def link(output: bytes, page: int, address: str) -> list[str]:
     """pypdf finds a link annotation on the page whose URI action goes to `address`."""
     addresses = []
-    for annotation in PdfReader(io.BytesIO(output)).pages[page - 1].get("/Annots") or []:
+    annotations = PdfReader(io.BytesIO(output)).pages[page - 1].get("/Annots")
+    for annotation in annotations.get_object() if annotations is not None else []:
         annotation = annotation.get_object()
         action = annotation.get("/A")
         if annotation.get("/Subtype") == "/Link" and action is not None and action.get_object().get("/S") == "/URI":

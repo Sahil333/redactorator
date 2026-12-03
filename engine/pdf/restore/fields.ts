@@ -7,9 +7,10 @@ import { READING_OPTIONS } from "../readingOptions";
 import { withPdfPage } from "../text";
 import { fontNameFor } from "./font";
 
-/** A text field to restore: its full name, its value with the stand-ins restored, and how many it restores. */
+/** A text field to restore: its full name, the value it was read with, that value with the stand-ins restored, and how many it restores. */
 export interface FieldValue {
   readonly name: string;
+  readonly was: string;
   readonly value: string;
   readonly count: number;
 }
@@ -20,7 +21,6 @@ const LEFT_FLAGS = mupdf.PDFWidget.TX_FIELD_IS_RICH_TEXT | mupdf.PDFWidget.TX_FI
 
 const isPlainText = (widget: mupdf.PDFWidget) => widget.isText() && (widget.getFieldFlags() & LEFT_FLAGS) === 0;
 
-/** Calls `use` with each widget of `document`, page by page. */
 function eachWidget(document: mupdf.PDFDocument, use: (widget: mupdf.PDFWidget) => void): void {
   for (let index = 0; index < document.countPages(); index++) withPdfPage(document, index, (page) => page.getWidgets().forEach(use));
 }
@@ -28,28 +28,35 @@ function eachWidget(document: mupdf.PDFDocument, use: (widget: mupdf.PDFWidget) 
 /**
  * The text fields of `document` whose value holds a stand-in of `records` that a font of the build
  * can write, as on the page (`fontNameFor`); a field whose restored value is longer than its
- * `MaxLen` is left.
+ * `MaxLen` is left. A widget is known by its field's full name, so one with no name is left.
  */
 export function fieldsIn(document: mupdf.PDFDocument, records: readonly RestoreRecord[]): FieldValue[] {
   const writable = records.filter(({ text }) => fontNameFor(text) !== undefined);
   const fields = new Map<string, FieldValue>();
   eachWidget(document, (widget) => {
     const name = widget.getName();
-    if (fields.has(name) || !isPlainText(widget)) return;
-    const { text, count } = restoreText(widget.getValue(), writable);
+    if (name === "" || fields.has(name) || !isPlainText(widget)) return;
+    const was = widget.getValue();
+    const { text, count } = restoreText(was, writable);
     const maxLength = widget.getMaxLen();
-    if (count > 0 && (maxLength === 0 || [...text].length <= maxLength)) fields.set(name, { name, value: text, count });
+    if (count > 0 && (maxLength === 0 || [...text].length <= maxLength)) fields.set(name, { name, was, value: text, count });
   });
   return [...fields.values()];
 }
 
-/** Sets each field's value and makes the appearance of each of its widgets again. */
+/**
+ * Sets each field's value and makes the appearance of each of its widgets again. The widgets of
+ * one field share its value, so a later one may already hold the new value. A widget of the same
+ * name that holds another value, which a well-formed form never has, is not written, so the check
+ * fails its field.
+ */
 export function writeFields(document: mupdf.PDFDocument, fields: readonly FieldValue[]): void {
-  const values = new Map(fields.map(({ name, value }) => [name, value]));
+  const byName = new Map(fields.map((field) => [field.name, field]));
   eachWidget(document, (widget) => {
-    const value = values.get(widget.getName());
-    if (value === undefined) return;
-    widget.setTextValue(value);
+    const field = byName.get(widget.getName());
+    const current = widget.getValue();
+    if (field === undefined || (current !== field.was && current !== field.value)) return;
+    if (current === field.was) widget.setTextValue(field.value);
     widget.update();
   });
 }

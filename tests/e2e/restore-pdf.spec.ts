@@ -2,7 +2,8 @@
 // slice S6): CUJ 8 on each AI-style fixture, judged by the outside checker (each stand-in the fixture
 // expects restored reads as its value where it was, every other letter stays in place, and each it
 // expects left is still there); a stand-in that fails restore's check is left and the rest restored;
-// a value no font of the build writes stays a stand-in; text fields and link addresses are restored
+// a value no font of the build writes stays a stand-in; one at a line's end is restored whatever the
+// next line starts with (decision 58); text fields and link addresses are restored
 // too, by the same rules (decision 57); and a restore worker that stops leaves the project's worker
 // and documents working.
 import { readFileSync } from "node:fs";
@@ -53,6 +54,17 @@ const SCRIPTS: Project = {
   ],
 };
 
+// pseudonym-twelve-phones.pdf: twelve phone numbers, one a line, PHONE_1 to PHONE_12.
+const TWELVE_PHONES: Project = {
+  file: "pseudonym-twelve-phones.pdf",
+  values: Array.from({ length: 12 }, (_, at) => ({
+    box: [72, 79.1 + 20 * at, 152.1, 95.6 + 20 * at],
+    type: "Phone",
+    standIn: `PHONE_${at + 1}`,
+    text: `01632 960 ${101 + at}`,
+  })),
+};
+
 /**
  * Each AI-style fixture: the project it answers, the stand-ins of its page text it expects restored,
  * and the text it expects left; what each text field it names reads afterwards, and the addresses
@@ -74,8 +86,11 @@ const FIXTURES: readonly {
   { name: "table-cell", project: LINE_END, restored: ["PERSON_1", "PHONE_1"], left: [] },
   // A stand-in split over two lines.
   { name: "split-lines", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_"] },
-  // A stand-in that ends a line before a line that starts with a digit.
-  { name: "line-end-digit", project: LINE_END, restored: ["EMAIL_1"], left: ["PHONE_1"] },
+  // A stand-in that ends a line before a line that starts with a digit is restored all the same (decision 58).
+  { name: "line-end-digit", project: LINE_END, restored: ["EMAIL_1", "PHONE_1"], left: [] },
+  // The cost of decision 58, accepted by the owner: with PHONE_12 in the project too, PHONE_1 before a line that starts
+  // with "2" is restored as PHONE_1's value, and the "2" stays after it.
+  { name: "line-end-twelve", project: TWELVE_PHONES, restored: ["PHONE_1"], left: ["2 copies are enclosed."] },
   { name: "invented", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_9"] },
   { name: "neighbours", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_10", "MY_PERSON_1"] },
   // A stand-in the patch does not write into fails the check, is left, and the rest is restored.
@@ -87,6 +102,8 @@ const FIXTURES: readonly {
   { name: "field-narrow", project: LINE_END, restored: ["PERSON_1"], left: [], fields: [["seller", "PERSON_2"]] },
   // A Hebrew value, which no font of the build writes, stays a stand-in in a field too.
   { name: "field-no-font", project: SCRIPTS, restored: [], left: [], fields: [["greek", "Αλέξανδρος Παπαδόπουλος"], ["chinese", "陳美玲 黃志強"], ["hebrew", "PERSON_4"]], count: 2 },
+  // Fields restore leaves: a value past MaxLen, a comb field and a rich text field. A field shown by two widgets is restored in both, and counts once; two widgets with no name are left, so the count is 1.
+  { name: "field-kinds", project: LINE_END, restored: [], left: [], fields: [["limited", "PERSON_1"], ["comb", "PERSON_1"], ["rich", "PERSON_1"], ["shared", "Theodore Blackwood"]], count: 1 },
   // A mailto: and a web address are restored, a value's space written as %20; a stand-in in a host, and in a tel: address, stays.
   {
     name: "links",

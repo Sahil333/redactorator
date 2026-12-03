@@ -24,28 +24,24 @@ function linesOf(text: PageText): { readonly start: number; readonly end: number
 }
 
 /**
- * Every stand-in of `records` whole on one line of the page. A stand-in split over two lines is
- * never read, as each line is matched alone. One that ends its line, with only white space after it,
- * is left when the next line starts with a digit: the PDF may have broken a longer stand-in there.
+ * Every stand-in of `records` whole on one line of the page, whatever the next line starts with
+ * (decision 58). A stand-in split over two lines is never read, as each line is matched alone.
  */
 export function standInsOn(text: PageText, records: readonly RestoreRecord[]): FoundStandIn[] {
-  const lines = linesOf(text);
-  const lineText = ({ start, end }: { start: number; end: number }) => text.chars.slice(start, end).map(({ c }) => c).join("");
-  return lines.flatMap((line, index) => {
-    const own = lineText(line);
+  return linesOf(text).flatMap((line) => {
+    const chars = text.chars.slice(line.start, line.end);
+    const own = chars.map(({ c }) => c).join("");
     // Where each character starts in the line's text, which counts UTF-16 units: a character can be two.
     const starts = new Map<number, number>();
     let units = 0;
-    text.chars.slice(line.start, line.end).forEach((char, at) => {
+    chars.forEach((char, at) => {
       starts.set(units, line.start + at);
       units += char.c.length;
     });
     starts.set(units, line.end);
-    const next = lines[index + 1];
-    const nextStartsWithDigit = next !== undefined && /^\s*\p{Nd}/u.test(lineText(next));
     return findStandIns(own, records).flatMap(({ start, end, record }) => {
       const [first, after] = [starts.get(start), starts.get(end)];
-      if (first === undefined || after === undefined || (nextStartsWithDigit && own.slice(end).trim() === "")) return [];
+      if (first === undefined || after === undefined) return [];
       return [{ start: first, end: after, text: record.text }];
     });
   });

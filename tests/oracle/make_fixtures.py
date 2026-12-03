@@ -1821,6 +1821,8 @@ PSEUDONYM = {
         "Letter of engagement", "Priya Raman-Ellis confirms that this firm will act for Theodore Blackwood",
         "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.",
         "Theodore Blackwood signs below to agree."])),
+    # Twelve phone numbers, one a line, so that a project gives PHONE_1 to PHONE_12.
+    "twelve-phones": lambda: one_page(text_lines([f"01632 960 {number}" for number in range(101, 113)])),
     "two-values": lambda: one_page(text_lines(["Please call Jane Roe 0161 496 0123 before noon today."])),
     "spellings": lambda: one_page(text_lines(["Jane Roe signed the lease on 3 May.", "J. Roe paid the deposit by card.",
                                              "Ms Roe asked Bob Lee for a receipt.", "Call 0161 496 0123 before noon."])),
@@ -1993,6 +1995,29 @@ def fields_and_links(lines: list[str], fields: list[tuple[str, str]], links: lis
     return write_pdf(objects + annotations, "/Root 1 0 R")
 
 
+def field_kinds() -> bytes:
+    """Text fields restore leaves or writes in a special way: one whose MaxLen is shorter than the
+    value, a comb field, a rich text field, one field shown by two widgets, and two widgets with no
+    name. Each widget's appearance shows its value."""
+    def widget(number: int, y: int, entries: str, value: str) -> list[bytes]:
+        return [f"<< /Type /Annot /Subtype /Widget {entries} /DA (/F1 12 Tf 0 g) /Rect [120 {y} 320 {y + 20}] /F 4 "
+                f"/AP << /N {number + 1} 0 R >> >>".encode(),
+                appearance((200, 20), f"/Tx BMC BT /F1 12 Tf 2 5 Td {literal(value)} Tj ET EMC")]
+    objects = page_objects("/MediaBox [0 0 612 792] /Annots [6 0 R 8 0 R 10 0 R 13 0 R 15 0 R 17 0 R 19 0 R]",
+                           stream("", line(72, 700, 12, "Field kinds.").encode()))
+    objects[0] = (b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 8 0 R 10 0 R 12 0 R 17 0 R 19 0 R] "
+                  b"/DA (/F1 12 Tf 0 g) /DR << /Font << /F1 4 0 R >> >> >> >>")
+    objects += widget(6, 640, "/FT /Tx /T (limited) /MaxLen 10 /V (PERSON_1)", "PERSON_1")
+    objects += widget(8, 610, "/FT /Tx /T (comb) /Ff 16777216 /MaxLen 20 /V (PERSON_1)", "PERSON_1")
+    objects += widget(10, 580, "/FT /Tx /T (rich) /Ff 33554432 /V (PERSON_1) /RV (<p>PERSON_1</p>)", "PERSON_1")
+    objects.append(b"<< /FT /Tx /T (shared) /V (PERSON_2) /Kids [13 0 R 15 0 R] >>")
+    objects += widget(13, 550, "/Parent 12 0 R", "PERSON_2")
+    objects += widget(15, 520, "/Parent 12 0 R", "PERSON_2")
+    objects += widget(17, 490, "/FT /Tx /V (PERSON_1)", "PERSON_1")
+    objects += widget(19, 460, "/FT /Tx /V (PERSON_2)", "PERSON_2")
+    return write_pdf(objects, "/Root 1 0 R")
+
+
 def own_redaction() -> bytes:
     """A stand-in, and a Redact annotation the file already holds over two words of the next line."""
     x0 = 72 + width("Draft note: ", 12)
@@ -2015,6 +2040,9 @@ AI = {
     "split-lines": lambda: one_page(text_lines(["The deed was sent by PERSON_", "2 on Monday, and PERSON_1 replied."])),
     "line-end-digit": lambda: one_page(text_lines(["For questions, write to EMAIL_1 or call PHONE_1",
                                                    "2 copies of the deed are enclosed."])),
+    # For pseudonym-twelve-phones.pdf's project: PHONE_1 ends a line before a line that starts with "2", as PHONE_12 would if the PDF broke it there.
+    # PHONE_1 is restored all the same (decision 58).
+    "line-end-twelve": lambda: one_page(text_lines(["For the deed, call PHONE_1", "2 copies are enclosed."])),
     "invented": lambda: one_page(text_lines(["PERSON_1 met PERSON_9 at the office."])),
     # Stand-ins whose values are Greek, Cyrillic and Chinese: patch 0006's two-byte form writes them.
     "scripts": lambda: one_page(text_lines(["Signed by PERSON_1 on Friday.", "Payment from PERSON_2 was late.", "Contact PERSON_3 by noon."])),
@@ -2031,6 +2059,8 @@ AI = {
     # A field too narrow for "Theodore Blackwood": its appearance would clip the value, so restore's check
     # leaves PERSON_2; PERSON_1 in the page's text is restored.
     "field-narrow": lambda: fields_and_links(["Signed by PERSON_1 today."], [("seller", "PERSON_2")], [], width=60),
+    # Text fields restore leaves: past MaxLen, comb, rich text and with no name; and one field shown twice, restored in both.
+    "field-kinds": field_kinds,
     # Fields for scripts-names.pdf's project: a Greek and a Chinese value are restored; a Hebrew one, which
     # no font of the build writes, stays PERSON_4.
     "field-no-font": lambda: fields_and_links(["Fields in three scripts."], [("greek", "PERSON_1"), ("chinese", "PERSON_3"), ("hebrew", "PERSON_4")], []),

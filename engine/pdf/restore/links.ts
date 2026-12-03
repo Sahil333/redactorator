@@ -6,7 +6,7 @@ import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { findStandIns, type RestoreRecord } from "../../model/restore";
 import { withPdfPage } from "../text";
 
-/** A link to restore: the page, which URI link of the page it is in the order of its annotations, its new address, and how many stand-ins that restores. */
+/** A link to restore: the page, its place among the page's link annotations, its new address, and how many stand-ins that restores. */
 export interface LinkAddress {
   readonly page: PageIndex;
   readonly link: number;

@@ -46,10 +46,9 @@ actions stay.
 ## Invariants
 
 - **Only a stand-in whole on one line is restored.** Each line is matched
-  alone, so a stand-in split over two lines is never found. A stand-in that
-  ends its line, with only white space after it, is left when the next line in
-  reading order starts with a digit (`find.ts`). Text shaped like a stand-in
-  that no record has is no match.
+  alone, so a stand-in split over two lines is never found. One whole on its
+  line is restored whatever the next line starts with (`find.ts`, decision
+  58). Text shaped like a stand-in that no record has is no match.
 - **One font for each script** (D9): Helvetica for Latin, Greek and Cyrillic,
   Droid Sans Fallback for Chinese, Japanese and Korean (Han, kana and Hangul
   count as one script). A value of digits and punctuation alone is written in

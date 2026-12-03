@@ -242,6 +242,7 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-drawn-name.pdf` | "Signed:", then a name drawn as curves over x 150–296, with "Konstantin Avery" as invisible text over it | "Konstantin Avery". Refused: a drawing under a value |
 | `pseudonym-tight-lines-image.pdf` | Four 11 pt lines 10 pt apart over a grey picture of the page: "Lines set close over a picture:", "Lorcan Whitfield wrote first,", "Mireille Dufresne wrote next,", "and both signed the page." | "Lorcan Whitfield" and "Mireille Dufresne": the line boxes are trimmed so they do not blank the picture under the line above |
 | `pseudonym-punctuation.pdf` | "The lease was signed by Jane Roe, on 3 May." and "Call (555) 123-4567 after noon." | "Jane Roe," with its comma, and "(555) 123-4567" with its brackets (CUJ 21) |
+| `pseudonym-twelve-phones.pdf` | Twelve lines, "01632 960 101" to "01632 960 112" | Each, so a project gives PHONE_1 to PHONE_12 |
 | `pseudonym-brackets.pdf` | "Ring (555) 123-4567, or write.", "Deliver to 12 High Street (rear), Leeds.", "Witness (Jane Roe) signed; Jane Roe paid.", "Fax [(555) 987-6543] only." and "Ref (Ext 12 open." | Each case of decision 56: "(555) 123-4567,", "12 High Street (rear),", "(Jane Roe)" and "Jane Roe", "[(555) 987-6543]" and "(Ext 12" |
 | `pseudonym-image-visible.pdf` | "Patient: Hamish Calloway-Reid" in black over a grey picture of the page | "Hamish Calloway-Reid" |
 | `pseudonym-image-invisible.pdf` | A scan: dark bars for each word over the page, and "Scanned for Gwendolyn Ashworth-Pike on 3 May." / "Filed by the clerk." as invisible text over them, the fill colour unset; then a box in that fill | "Gwendolyn Ashworth-Pike" (CUJ 13) |
@@ -301,12 +302,14 @@ order: `PERSON_1` (Priya Raman-Ellis), `PERSON_2` (Theodore Blackwood), `ADDRESS
 | `ai-word-per-operator.pdf` | "PERSON_1 signed for PERSON_2 on Friday.", one show for each word | Both | — |
 | `ai-table-cell.pdf` | A table of lines, "Seller" / "PERSON_1" and "Phone" / "PHONE_1" | Both | — |
 | `ai-split-lines.pdf` | "The deed was sent by PERSON_" / "2 on Monday, and PERSON_1 replied." | `PERSON_1` | `PERSON_2`, split over two lines |
-| `ai-line-end-digit.pdf` | "For questions, write to EMAIL_1 or call PHONE_1" / "2 copies of the deed are enclosed." | `EMAIL_1` | `PHONE_1`, at a line end before a digit |
+| `ai-line-end-digit.pdf` | "For questions, write to EMAIL_1 or call PHONE_1" / "2 copies of the deed are enclosed." | Both: `PHONE_1` at a line end before a digit too (decision 58) | — |
+| `ai-line-end-twelve.pdf` | For `pseudonym-twelve-phones.pdf`'s project: "For the deed, call PHONE_1" / "2 copies are enclosed." | `PHONE_1`, as PHONE_1's value with the "2" after it, though the project gave PHONE_12 too: the cost of decision 58 | — |
 | `ai-invented.pdf` | "PERSON_1 met PERSON_9 at the office." | `PERSON_1` | `PERSON_9`, invented |
 | `ai-form-link.pdf` | "Write to EMAIL_1 about the sale." with a link over `EMAIL_1` to `mailto:EMAIL_1`, and a filled text field `buyer` whose value and appearance are `PERSON_1` | `EMAIL_1` in the page's text, the link's address and the field (decision 57) | — |
 | `ai-field-unknown.pdf` | Text fields `witness` = `PERSON_9` and `agent` = `PERSON_10 for PERSON_1` | `PERSON_1` in `agent` | `PERSON_9`, invented, and `PERSON_10` |
 | `ai-field-narrow.pdf` | "Signed by PERSON_1 today." and a text field `seller` = `PERSON_2`, 60 pt wide | `PERSON_1` | `PERSON_2`: its value would be clipped, so it fails restore's check |
 | `ai-field-no-font.pdf` | For `scripts-names.pdf`'s values: text fields `greek` = `PERSON_1`, `chinese` = `PERSON_3` and `hebrew` = `PERSON_4` | The Greek and the Chinese value | `PERSON_4`, which no font of the build writes |
+| `ai-field-kinds.pdf` | Text fields `limited` (`MaxLen` 10), `comb` and `rich` = `PERSON_1`; `shared` = `PERSON_2`, shown by two widgets; two widgets with no name, = `PERSON_1` and `PERSON_2` | `PERSON_2` in both of `shared`'s widgets | The value past `MaxLen`, the comb and rich text fields, and the unnamed widgets |
 | `ai-links.pdf` | Four lines, each under a link: `mailto:EMAIL_1?subject=PERSON_1`, `https://example.invalid/clients/PERSON_2?phone=PHONE_1`, `https://PERSON_1.example.invalid/` and `tel:PHONE_1` | The first two addresses, each value written as UTF-8 with `%` | `PERSON_1` in a host, and the `tel:` address |
 
 ## Leak vectors
