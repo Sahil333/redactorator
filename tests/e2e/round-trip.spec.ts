@@ -9,6 +9,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   approve,
   downloadButton,
+  downloadIn,
   fixturePath,
   letterA,
   linkStandIns,
@@ -23,7 +24,6 @@ import {
   restorePasted,
   restoreResult,
   saveFile,
-  setMode,
   show,
   showCleaned,
   showOriginal,
@@ -59,20 +59,12 @@ const notice = (page: Page, text: string) => notifications(page).getByText(text,
 /** The stand-ins a reader of the PDF at `file` finds on its first page, in reading order. */
 const standInsIn = (file: string) => pageText(file).match(/\b[A-Z]+_[0-9]+\b/g) ?? [];
 
-/** Shows `file`'s pseudonymised pages, made now, and saves the file they show. */
-async function downloadPseudonymised(page: Page, file: string): Promise<string> {
-  await show(page, file);
-  if ((await page.getByRole("banner").getByRole("button", { name: "Show original pages" }).count()) === 0) await showCleaned(page);
-  return saveFile(page, () => downloadButton(page).click());
-}
-
 /** pseudonym-line-end.pdf with its five values marked in page order, and its pseudonymised file saved. */
 async function lineEndPseudonymised(page: Page): Promise<string> {
   await openApp(page);
   await openPdf(page, fixturePath(`fixtures/${lineEnd}`));
   for (const [box, type] of LINE_END_VALUES) await markText(page, 1, box, type);
-  await setMode(page, "Pseudonymise");
-  return downloadPseudonymised(page, lineEnd);
+  return downloadIn(page, "Pseudonymise");
 }
 
 /** Saves the restore result in front with `button`, and returns its file's path. */
@@ -160,8 +152,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await show(page, spellings);
   await markText(page, 1, jRoe, "Person");
   await markText(page, 1, phone, "Phone");
-  await setMode(page, "Pseudonymise");
-  const documentA = await downloadPseudonymised(page, spellings);
+  const documentA = await downloadIn(page, "Pseudonymise");
   const [person1 = "", person2 = "", phone1 = ""] = standInsIn(documentA);
   expect([person1, person2, phone1]).toEqual(["PERSON_1", "PERSON_2", "PHONE_1"]);
   const reply = `${person1} paid ${person2}'s deposit; call ${phone1}.`;
@@ -191,7 +182,8 @@ test("round trip 3: a reply to document A restores to the same text after a type
     ["PERSON_3", "Ms Roe | J. Roe", "Person", "2 places in 1 document"],
   ]);
   // New files of A write the changed stand-ins.
-  const changedA = await downloadPseudonymised(page, spellings);
+  await show(page, spellings);
+  const changedA = await saveFile(page, () => downloadButton(page).click());
   await judge(fixturePath(`fixtures/${spellings}`), changedA, [
     { check: "stand-in", region: regionOf(janeRoe), standIn: "ADDRESS_1" },
     { check: "stand-in", region: regionOf(jRoe), standIn: "PERSON_3" },
@@ -209,8 +201,7 @@ test("an older pseudonymised PDF given to Restore after a link restores the link
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, jRoe, "Person");
   await markText(page, 1, msRoe, "Person");
-  await setMode(page, "Pseudonymise");
-  const older = await downloadPseudonymised(page, spellings);
+  const older = await downloadIn(page, "Pseudonymise");
   expect(standInsIn(older)).toEqual(["PERSON_1", "PERSON_2", "PERSON_3"]);
   await openStandIns(page);
   await linkStandIns(page, "PERSON_1", ["PERSON_2"]);
