@@ -6,6 +6,7 @@ import type { MarkType } from "../model/markTypes";
 import type { Restored } from "../model/restore";
 import type { DocumentId, Settings } from "../model/project";
 import type { TextPieceRange } from "../model/selection";
+import type { StandIn } from "../model/standIns";
 import type { Store } from "../storage/store";
 import type { Refusal, Result } from "./errors";
 import type { ApprovalPlan, DocumentHandle, EngineState } from "./state";
@@ -159,6 +160,23 @@ export interface Session {
     page(id: RestoredPdf["id"], page: PageIndex, scale: number): Promise<Result<Pixels>>;
     /** Closes a restored PDF; its result is the app's to discard. */
     close(id: RestoredPdf["id"]): void;
+  };
+  /**
+   * Links and Split off, on the table of stand-ins: for the whole project, at once, and not undone.
+   * Each changes what new files write, never what a stand-in restores to, and raises the table's
+   * revision, so a pseudonymised file kept is out of date. Refused with `stand-ins-unreadable` while
+   * the table can't be read.
+   */
+  readonly standIns: {
+    /**
+     * Writes every value written with one of `others`, in use or not, with `survivor` from now on.
+     * Refused with `stand-in-types-differ` for stand-ins of two types, and with
+     * `stand-in-not-linkable` for one never given, one whose own value is linked away, or
+     * `survivor` among `others`.
+     */
+    link(survivor: StandIn, others: readonly StandIn[]): Result<void>;
+    /** Writes the value `key` of `type` with its own stand-in again. Refused with `spelling-not-linked` when it has no link. */
+    split(type: MarkType, key: string): Result<void>;
   };
   readonly labelling: {
     /** Not undoable. */

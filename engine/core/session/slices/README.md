@@ -80,8 +80,9 @@ and the facade do that.
     time stand-ins were given to it.
   - `firstStandIns(table)`, `standIns(part, change)`: `standInsGiven` takes
     the new table, raises the revision by the number of new records, and sets
-    the values found in each document it names. No command dispatches it
-    yet; slice S3 does.
+    the values found in each document it names; `standInsLinked` and
+    `standInSplit` take the table with its new links and raise the revision
+    by one. Neither is undoable: undo and redo change marks only.
 
 ## Invariants
 
@@ -151,7 +152,8 @@ and the facade do that.
 - A page text is kept only when its `handle` is the one open
   (`viewer.ts:viewer`, `pageTextLoaded`).
 - An unreadable table of stand-ins stays unreadable until the project closes:
-  `standInsGiven` changes nothing then, so no stand-in is ever given over a
+  `standInsGiven`, `standInsLinked` and `standInSplit` change nothing then,
+  so no stand-in is ever given or linked over a
   table that could not be read (`standIns.ts:standIns`). The revision is not
   stored and starts at 0 when a project opens.
 

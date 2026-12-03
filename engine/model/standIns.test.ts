@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import schema from "../../dataset/ground-truth.schema.json";
 import { customMarkType } from "./markTypes";
-import { builtInCodes, emptyTable, give, isStandIn, nextNumber, parseStandIn, spellings, typeCode, writtenWith, type StandIn, type StandInTable } from "./standIns";
+import { builtInCodes, emptyTable, give, isStandIn, link, nextNumber, parseStandIn, spellings, split, typeCode, writtenWith, type StandIn, type StandInTable } from "./standIns";
 
 function standIn(text: string): StandIn {
   if (!isStandIn(text)) throw new Error("Not a stand-in");
@@ -145,8 +145,107 @@ describe("what a table works out", () => {
   });
 
   test("lists a stand-in's spellings, its own first", () => {
-    expect(spellings(table, standIn("PERSON_1"))).toEqual(["Jane Roe", "J. Roe"]);
-    expect(spellings(table, standIn("PERSON_3"))).toEqual(["Bob"]);
+    expect(spellings(table, standIn("PERSON_1"))).toEqual([
+      { key: "jane roe", text: "Jane Roe" },
+      { key: "j roe", text: "J. Roe" },
+    ]);
+    expect(spellings(table, standIn("PERSON_3"))).toEqual([{ key: "bob", text: "Bob" }]);
     expect(spellings(table, standIn("PERSON_9"))).toEqual([]);
+  });
+});
+
+describe("linking and splitting off", () => {
+  const short = { type: "person", key: "j roe", text: "J. Roe" };
+  const ms = { type: "person", key: "ms roe", text: "Ms Roe" };
+  /** PERSON_1 Jane Roe, PERSON_2 J. Roe, PERSON_3 Ms Roe, PERSON_4 Bob, EMAIL_1. */
+  const table = give(emptyTable, [jane, short, ms, bob, mail]);
+  const texts = (from: StandInTable, of: string) => spellings(from, standIn(of)).map(({ text }) => text);
+  /** The table `link` makes, failing the test on a refusal. */
+  function linked(from: StandInTable, survivor: string, others: readonly string[]): StandInTable {
+    const made = link(from, standIn(survivor), others.map(standIn));
+    if (typeof made === "string") throw new Error(made);
+    return made;
+  }
+  /** Whether no value is linked to a stand-in whose own value is linked away. */
+  const unchained = (from: StandInTable) =>
+    from.links.every((each) => {
+      const own = from.given.find((record) => record.standIn === each.standIn);
+      return own !== undefined && writtenWith(from, own) === each.standIn;
+    });
+
+  test("writes every value of the others with the survivor, and changes no record", () => {
+    const after = linked(table, "PERSON_1", ["PERSON_2"]);
+    expect(after.given).toBe(table.given);
+    expect(writtenWith(after, short)).toBe("PERSON_1");
+    expect(writtenWith(after, jane)).toBe("PERSON_1");
+    expect(texts(after, "PERSON_1")).toEqual(["Jane Roe", "J. Roe"]);
+    expect(after.given.find((record) => record.standIn === "PERSON_2")?.text).toBe("J. Roe");
+  });
+
+  test("links several at once, in the order they were given", () => {
+    const after = linked(table, "PERSON_4", ["PERSON_3", "PERSON_1"]);
+    expect(texts(after, "PERSON_4")).toEqual(["Bob", "Jane Roe", "Ms Roe"]);
+  });
+
+  test("moves the spellings already linked into one of the others to the survivor, never chaining", () => {
+    const first = linked(table, "PERSON_2", ["PERSON_3"]);
+    const after = linked(first, "PERSON_1", ["PERSON_2"]);
+    expect(texts(after, "PERSON_1")).toEqual(["Jane Roe", "J. Roe", "Ms Roe"]);
+    expect(writtenWith(after, ms)).toBe("PERSON_1");
+    expect(unchained(after)).toBe(true);
+  });
+
+  test("adds to a survivor that already has spellings", () => {
+    const first = linked(table, "PERSON_1", ["PERSON_2"]);
+    const after = linked(first, "PERSON_1", ["PERSON_3"]);
+    expect(texts(after, "PERSON_1")).toEqual(["Jane Roe", "J. Roe", "Ms Roe"]);
+    expect(unchained(after)).toBe(true);
+  });
+
+  test("links a value that is not in use too, so it keeps its link when it is marked again", () => {
+    // The table knows nothing of marks: every record written with the others is linked.
+    const after = linked(table, "PERSON_1", ["PERSON_2"]);
+    expect(give(after, [short])).toBe(after);
+    expect(writtenWith(give(after, [short]), short)).toBe("PERSON_1");
+  });
+
+  test("refuses stand-ins of two types", () => {
+    expect(link(table, standIn("PERSON_1"), [standIn("EMAIL_1")])).toBe("stand-in-types-differ");
+  });
+
+  test("refuses a stand-in never given, one whose own value is linked away, and the survivor among the others", () => {
+    const first = linked(table, "PERSON_1", ["PERSON_2"]);
+    expect(link(table, standIn("PERSON_9"), [standIn("PERSON_1")])).toBe("stand-in-not-linkable");
+    expect(link(table, standIn("PERSON_1"), [standIn("PERSON_9")])).toBe("stand-in-not-linkable");
+    expect(link(first, standIn("PERSON_2"), [standIn("PERSON_3")])).toBe("stand-in-not-linkable");
+    expect(link(first, standIn("PERSON_3"), [standIn("PERSON_2")])).toBe("stand-in-not-linkable");
+    expect(link(table, standIn("PERSON_1"), [standIn("PERSON_1")])).toBe("stand-in-not-linkable");
+  });
+
+  test("changes nothing with no others", () => {
+    expect(link(table, standIn("PERSON_1"), [])).toBe(table);
+  });
+
+  test("splits off one spelling of three: it is written with its own stand-in again, and the rest stay", () => {
+    const three = linked(table, "PERSON_1", ["PERSON_2", "PERSON_3"]);
+    const after = split(three, short);
+    if (typeof after === "string") throw new Error(after);
+    expect(after.given).toBe(table.given);
+    expect(writtenWith(after, short)).toBe("PERSON_2");
+    expect(texts(after, "PERSON_1")).toEqual(["Jane Roe", "Ms Roe"]);
+    expect(texts(after, "PERSON_2")).toEqual(["J. Roe"]);
+  });
+
+  test("refuses to split off a value with no link, such as a stand-in's own", () => {
+    const after = linked(table, "PERSON_1", ["PERSON_2"]);
+    expect(split(after, jane)).toBe("spelling-not-linked");
+    expect(split(after, bob)).toBe("spelling-not-linked");
+  });
+
+  test("never frees a number: a new value after a link and a split gets the next one", () => {
+    const after = split(linked(table, "PERSON_1", ["PERSON_2"]), short);
+    if (typeof after === "string") throw new Error(after);
+    expect(give(after, [{ type: "person", key: "new", text: "New" }]).given.at(-1)?.standIn).toBe("PERSON_5");
+    expect(give(linked(table, "PERSON_1", ["PERSON_2"]), [{ type: "person", key: "new", text: "New" }]).given.at(-1)?.standIn).toBe("PERSON_5");
   });
 });

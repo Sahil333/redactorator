@@ -248,7 +248,7 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
  * marks once the engine has it, or why it can't be shown.
  */
 function TabContent({ front, result, active, standInRows, shown, missing, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
-  if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} />;
+  if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} session={workspace.session} />;
   if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} />;
   if (shown !== undefined && active !== undefined) {
     return (

@@ -156,12 +156,50 @@ const codeOf = (record: StandInRecord) => parseStandIn(record.standIn)?.code;
 export const writtenWith = (table: StandInTable, value: Identity): StandIn | undefined =>
   table.links.find((link) => sameValue(link, value))?.standIn ?? table.given.find((record) => sameValue(record, value))?.standIn;
 
-/** Each text written with `standIn`: its own record's, then that of every value linked to it. */
-export function spellings(table: StandInTable, standIn: StandIn): string[] {
+/** One value written with a stand-in: its key, and its record's text. */
+export type Spelling = Pick<StandInRecord, "key" | "text">;
+
+/** Each value written with `standIn`: its own record's, then every value linked to it. */
+export function spellings(table: StandInTable, standIn: StandIn): Spelling[] {
   const own = table.given.find((record) => record.standIn === standIn);
   if (own === undefined) return [];
-  const linked = table.links.filter((link) => link.standIn === standIn).flatMap((link) => table.given.find((record) => sameValue(record, link))?.text ?? []);
-  return [own.text, ...linked];
+  const linked = table.links.filter((link) => link.standIn === standIn).flatMap((link) => table.given.find((record) => sameValue(record, link)) ?? []);
+  return [own, ...linked].map(({ key, text }) => ({ key, text }));
+}
+
+/**
+ * Why a link or a split is refused: stand-ins of two types; a stand-in that was never given, whose
+ * own value is linked away, or that is the survivor itself; a value with no link to split off.
+ */
+export type LinkRefusal = "stand-in-types-differ" | "stand-in-not-linkable" | "spelling-not-linked";
+
+/** The record of `standIn` while values can be written with it: its own value is not linked away. */
+function headOf(table: StandInTable, standIn: StandIn): StandInRecord | undefined {
+  const own = table.given.find((record) => record.standIn === standIn);
+  return own !== undefined && writtenWith(table, own) === standIn ? own : undefined;
+}
+
+/**
+ * The table with every value written with one of `others`, in use or not, linked to `survivor`, so
+ * a value marked again later keeps its link. Links are never chained: a value linked to one of
+ * `others` is linked to `survivor` instead. No record changes, so every stand-in still restores
+ * to its own record's text. The same table when `others` is empty.
+ */
+export function link(table: StandInTable, survivor: StandIn, others: readonly StandIn[]): StandInTable | LinkRefusal {
+  if (others.length === 0) return table;
+  const kept = headOf(table, survivor);
+  const merged = others.map((other) => headOf(table, other));
+  if (kept === undefined || others.includes(survivor) || merged.includes(undefined)) return "stand-in-not-linkable";
+  if (merged.some((record) => record?.type !== kept.type)) return "stand-in-types-differ";
+  const merging = new Set<StandIn | undefined>(others);
+  const moved = table.given.filter((record) => merging.has(writtenWith(table, record)));
+  return { ...table, links: [...table.links.filter((each) => !merging.has(each.standIn)), ...moved.map(({ type, key }) => ({ type, key, standIn: survivor }))] };
+}
+
+/** The table without `value`'s link: it is written with its own record's stand-in again. */
+export function split(table: StandInTable, value: Identity): StandInTable | LinkRefusal {
+  const links = table.links.filter((each) => !sameValue(each, value));
+  return links.length === table.links.length ? "spelling-not-linked" : { ...table, links };
 }
 
 /**

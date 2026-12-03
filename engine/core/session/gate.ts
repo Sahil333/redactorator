@@ -19,6 +19,8 @@ export interface SessionView {
  * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
+ * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
+ * at any time, a file being made included: it gives stand-ins from the table as it is then.
  */
 type SessionCommand =
   | "add"
@@ -38,7 +40,8 @@ type SessionCommand =
   | "closeFindings"
   | "dismissNotice"
   | "profile"
-  | "restore";
+  | "restore"
+  | "standIns";
 
 /** Refused while documents are prepared again for this build: each would act on marks, working copies or page texts about to change. */
 const waitsForUpdate = new Set<SessionCommand>([
@@ -131,12 +134,12 @@ function waitsForWorker({ status }: SessionView["worker"], command: SessionComma
 }
 
 /**
- * Why `command` is refused for want of the table of stand-ins: no stand-in is given or restored
- * from a table that could not be read, which would give old stand-ins to new values. Restore needs
- * the table in both modes.
+ * Why `command` is refused for want of the table of stand-ins: no stand-in is given, linked or
+ * restored from a table that could not be read, which would give old stand-ins to new values.
+ * Restore and linking need the table in both modes.
  */
 function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCommand): ErrorCode | undefined {
-  const needs = command === "restore" || (command === "apply" && mode === "pseudonymise");
+  const needs = command === "restore" || command === "standIns" || (command === "apply" && mode === "pseudonymise");
   return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
 }
 

@@ -23,6 +23,7 @@ import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { profileOf, projectOf } from "./effects/profile";
 import { restoreOf } from "./effects/restore";
+import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { readFindings, type StoredFindings } from "../stored/findings";
@@ -252,7 +253,8 @@ export function openSession(
       },
       apply() {
         const at = allowed("apply");
-        return at.ok ? applyOutput(at.value, { source, client: host.client, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
+        const latest = () => view()?.parts.standIns;
+        return at.ok ? applyOutput(at.value, { source, latest, client: host.client, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
       },
       bytes() {
         const at = allowed("query");
@@ -262,6 +264,7 @@ export function openSession(
       },
     },
     restore: restoreOf(allowed, host.restore),
+    standIns: linkingOf({ allowed, folder, file: saving.file, dispatch }),
     labelling: {
       link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),
       exportGroundTruth(document, facts) {
