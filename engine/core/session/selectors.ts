@@ -57,6 +57,7 @@ function can(view: SessionView): SessionState["can"] {
     approve: opened && allows("approve"),
     add: allows("addDocuments"),
     switchDocument: allows("open"),
+    restore: allows("restore"),
   };
 }
 

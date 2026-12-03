@@ -76,25 +76,33 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   hover and for a screen reader, that call `output.setMode` and hold still
   while a download is saved; the mode shown is the engine's, and the app keeps
   no copy), Export labels, the eye,
-  the download icon and Approve. Every control keeps its place on the
+  the download icon, Restore (an icon button named "Restore", which opens
+  `RestoreDialog`; disabled while the engine refuses a restore,
+  `can.restore`) and Approve. Every control keeps its place on the
   original and the cleaned pages; on the cleaned pages the Auto button and the
   tools are disabled. With a tab that is not a document in front, the tools,
   Auto, undo and redo, the eye, Download and Approve are disabled; the switch
-  works. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
+  works. In a restore tab the switch is dimmed too, and the download icon,
+  named "Download restored text", saves the result. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
   "Show pseudonymised pages", and "Show original pages" while pressed); the
   download icon is named "Download preview" ("Download pseudonymised preview")
   until the document is approved and "Download cleaned" ("Download
   pseudonymised") after. A visually hidden live line says "Showing the cleaned
   pages.", "Showing the pseudonymised pages." or "Showing the original pages."
   once the view switches. The bar is one line at 1280 pixels: the status takes
-  the spare room and is cut short there. No message shows in the top bar;
+  the spare room and is cut short there; with Restore in the bar, "Page 1 of
+  1" is cut short too. No message shows in the top bar;
   messages go to the notification area.
 - `useCleanedView`, `checkedFile`, `checkedText`, `SaveProblem`
   (useCleanedView.ts): the eye's switch and Download. Turning the eye on calls
   `session.output.apply()` unless the state still has an `output` for the
   open document, which the engine keeps only while it matches the marks and
   the appearance; turning it off keeps that file. A refusal turns the eye
-  off. While the cleaned pages show, nothing changes the marks, the findings
+  off. Pages of the other mode never show: a new mode drops them and asks for
+  its own file at once, as a press does, so a refusal, such as an unreadable
+  stand-ins file, turns the eye off; each such refusal shows the notice that
+  the stand-ins file cannot be read again (`unreadable`, to `useMessages`).
+  While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
   `canMark` false and the findings panel `locked`, undo and redo are held
   (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
@@ -190,9 +198,37 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   the Stand-ins tab, or a restore result. The Stand-ins tab is pinned first
   while the mode is Pseudonymise and has no close button; set to Redact, it
   goes and the document tab behind it shows. Only document tabs are
-  remembered per project; nothing opens a restore tab yet (slice S5). Only a
+  remembered per project; a restore tab is there while its result is kept
+  (`useRestore`), after the document tabs, in italics with Restore's icon,
+  and closing it discards the result. Only a
   document tab opens a document in the engine; while another kind is in
   front, the document last in front stays open behind it.
+- `useRestore`, `RestoreResult`, `Reply`, `RestoredNotice` (useRestore.ts):
+  the project's restore results, in memory only, one per restore tab. A
+  chosen file is read as UTF-8 with any byte order mark kept, and refused
+  as `not-plain-text` when it is not UTF-8; the engine's
+  `restore.text` does the rest. A result is shown formatted for a pasted
+  reply or a `.md` file, as plain text otherwise, and saved under
+  `download.ts:restoredFile`'s name. `notice` is the last restore's count,
+  for the notification area ("Restored 14 stand-ins. This result is not
+  saved.", "Restored 1 stand-in. …", or "No stand-ins of this project were
+  found. …"); `saveProblem` a save that failed.
+- `RestoreDialog` (RestoreDialog.tsx): Restore's modal dialog: the "Reply"
+  text box, "Choose a file" for one `.txt` or `.md` file, which restores at
+  once, the open project's name, Cancel and Restore. A refusal shows in it,
+  and opens no tab. Tab goes round its controls; closing gives focus back to
+  what had it.
+- `RestoreTab`, `restoreIcon` (RestoreTab.tsx): a restore tab's view: "This
+  result is not saved." for as long as it is open, then the result in a
+  focusable article named by its tab, as `RestoredMarkdown` or, for a `.txt`
+  file, as it is, with each restored value in a `mark`.
+- `RestoredMarkdown` (RestoredMarkdown.tsx): the only file that imports
+  `react-markdown` and `remark-gfm`. Its rehype plugin wraps nothing that
+  runs or loads: raw HTML becomes text, a link becomes its text followed by
+  its address, an image its description and address, all as plain spans. For
+  display, each restored value is put between U+E000 and U+E001 (the reply's
+  own are removed first), and what lies between them becomes a `mark`; in
+  code and in addresses they are removed and nothing is highlighted (D14).
 - `StandInsTab`, `reachText` (StandInsTab.tsx): the Stand-ins tab's view: one
   row per stand-in in use, from the state's `standIns` (stand-in, spellings
   with its own first, type, places and documents), a search box that filters
@@ -216,10 +252,15 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   type, and the page-range label.
 - `useMarks`, `Marks` (useMarks.ts): the pending mark, the highlight, the type
   options, and add, retype, remove and link through the `Session`.
-- `baseName`, `download`, `savePdf` (download.ts): strip `.pdf` from a name,
-  download a Blob through a local object URL, and save a PDF through
-  `showSaveFilePicker` and `writeWhole`.
-- `errorText` (errors.ts): the sentence the user sees for an `EngineError`.
+- `baseName`, `download`, `savePdf`, `restoredFile`, `saveRestored`
+  (download.ts): strip `.pdf` from a name, download a Blob through a local
+  object URL, save a PDF through `showSaveFilePicker` and `writeWhole`, name a
+  restored reply (`<name>-restored.<ending>`, or `Restored reply.md` for a
+  pasted one) and save it as UTF-8 the same way.
+- `errorText`, `notPlainText`, `RestoreRefusal`, `restoreRefusalText`
+  (errors.ts): the sentence the user sees for an `EngineError`; and why a
+  restore opened no tab, the engine's refusal or a chosen file that is not
+  UTF-8 (`not-plain-text`), with its sentence.
 - Engine hooks: `useEngineState`, `useEngineError`, `useProblem`,
   `engineStatus`, `useDocumentInEngine`, `useUndoKeys`.
 
@@ -263,6 +304,12 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   "nothing is uploaded".
 - `useTabs.ts:storageKey`: sessionStorage holds "document ids, never anything
   from a document"; no other kind of tab is stored.
+- A pasted reply, a chosen text file and a restore result are held in
+  `useRestore`'s state only: nothing saves, stores or sends them, and a
+  reload loses them. A restore tab holds no link and no image element: an
+  address can hold a restored value, and a click or a load would send it to
+  that site (`RestoredMarkdown.tsx:highlighter`). Its download is the
+  restored text with nothing added.
 - The Stand-ins tab and the underlines show only what the engine publishes:
   `standIns` and `writtenStandIns`. Stand-ins are never shown in the marks
   panel.
@@ -384,7 +431,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
   `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`,
-  `output.apply` and `bytes`, `approval.plan`, `confirm` and `cancel`,
+  `output.apply` and `bytes`, `restore.text`, `approval.plan`, `confirm` and `cancel`,
   `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,

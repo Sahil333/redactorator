@@ -12,6 +12,7 @@ import {
   markText,
   marks,
   modeButton,
+  notifications,
   openApp,
   openPdf,
   openStandIns,
@@ -259,4 +260,32 @@ test("CUJ 19: with a damaged stand-ins file the project opens and Redact works; 
   await expect(downloadButton(page)).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveText(unreadable);
   expect(await storedText(page, file)).toBe(damaged);
+});
+
+test("with a damaged stand-ins file, setting the switch to Pseudonymise while the cleaned pages show turns the eye off, and the notice says why", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, janeRoe, "Person");
+  await saved(page);
+  const file = `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`;
+  await writeStored(page, file, "not a table");
+  await page.reload();
+  const alerts = page.getByRole("alert");
+  await expect(alerts).toHaveText(unreadable);
+
+  for (const dismissed of [false, true]) {
+    await setMode(page, "Redact");
+    await showCleaned(page);
+    // Put away, the notice raised as the project opened can only come back with the refusal.
+    if (dismissed) await notifications(page).getByRole("listitem").filter({ has: alerts }).getByRole("button", { name: "Dismiss" }).click();
+    await expect(alerts).toHaveCount(dismissed ? 0 : 1);
+
+    await setMode(page, "Pseudonymise");
+
+    await expect(eyeButton(page)).toHaveAccessibleName("Show pseudonymised pages");
+    await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(eyeButton(page)).toBeDisabled();
+    await expect(page.getByText("Showing the original pages.", { exact: true })).toBeAttached();
+    await expect(alerts).toHaveText([unreadable]);
+  }
 });

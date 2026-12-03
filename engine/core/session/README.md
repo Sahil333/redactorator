@@ -4,7 +4,7 @@
 
 The open Session: one project held open for editing. `openSession` builds the
 `Session` API (marks, history, approval, documents, viewer, detection,
-findings, profile, output, labelling, flush, close) over a project record. Every command passes the gate first; the
+findings, profile, output, restore, labelling, flush, close) over a project record. Every command passes the gate first; the
 state it reads and changes is the `SessionParts` reduced by the
 [slices](./slices/README.md) from `SessionChange` records, and the asynchronous
 work is done by the [effects](./effects/README.md). The selectors turn the
@@ -58,8 +58,11 @@ parts into the published `SessionState`.
   (`unknown-document`), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
-  a findings review), the PDF worker's status (`worker-not-ready`), and an
-  apply with nothing open (`stale-handle`) (`gate.ts:gate`).
+  a findings review), an unreadable table of stand-ins for an apply in
+  Pseudonymise and for `restore.text` (`stand-ins-unreadable`), the PDF
+  worker's status (`worker-not-ready`), and an apply with nothing open
+  (`stale-handle`) (`gate.ts:gate`). `restore.text` reads the table only, so
+  nothing else refuses it.
 - While approval plans or waits for its heads-up, every command that changes
   the project record, and every other operation, is refused, so the plan
   always lands on the record it was made from (`gate.ts:waitsForApproval`,

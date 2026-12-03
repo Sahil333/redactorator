@@ -95,6 +95,8 @@ export interface SessionState {
     readonly approve: boolean;
     readonly add: boolean;
     readonly switchDocument: boolean;
+    /** Whether `restore.text` is taken: not while the table of stand-ins can't be read. */
+    readonly restore: boolean;
   };
   /** How far each hidden value reaches, by its key: the places marked, and the documents they are in. */
   readonly reach: ReadonlyMap<string, Reach>;

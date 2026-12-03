@@ -14,7 +14,10 @@ import type { Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
-import { TopBar, type Editing, type History } from "./TopBar";
+import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
+import { RestoreDialog } from "./RestoreDialog";
+import { RestoreTab } from "./RestoreTab";
+import { useRestore, type RestoreResult } from "./useRestore";
 import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
@@ -32,7 +35,7 @@ import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
 import { useUndoKeys } from "./useUndoKeys";
-import { focusMarksPanel, initialWidths, Workspace, type Review } from "./Workspace";
+import { focusMarksPanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
 
 interface ProjectViewProps {
   readonly session: Session;
@@ -48,6 +51,8 @@ interface ProjectViewProps {
   readonly labelling: boolean;
   /** Why something outside this project failed, such as saving the settings. */
   readonly problem: string | undefined;
+  /** Whether that problem is the notice that the project's stand-ins file can't be read. */
+  readonly problemUnreadable: boolean;
   readonly onClose: () => void;
 }
 
@@ -159,6 +164,24 @@ function useHistory(session: Session, state: Pick<SessionState, "can" | "detecti
   return { history, dialog: findingsUndo.dialog };
 }
 
+/** Labelling mode's export of the open document's ground truth: its dialog, while it is open, and what opens it. */
+function useLabelExport(session: Session, document: ProjectDocument | undefined, shown: DocumentHandle | undefined) {
+  const [exporting, setExporting] = useState(false);
+  const [lastFacts, setLastFacts] = useState<DocumentFacts | undefined>(undefined);
+  const dialog = exporting && shown !== undefined && document !== undefined && (
+    <LabelExport
+      last={lastFacts}
+      onExport={(facts) => {
+        setLastFacts(facts);
+        setExporting(false);
+        saveLabels(session, document, facts);
+      }}
+      onClose={() => setExporting(false)}
+    />
+  );
+  return { dialog, open: () => setExporting(true) };
+}
+
 /**
  * Marking the open document: its marks, undo and redo, its cleaned pages, approving, and the
  * controls the top bar shows. `away`: another kind of tab is in front of it, and they are dimmed.
@@ -170,9 +193,8 @@ function useEditing(
   onFailure: ReturnType<typeof useEngineError>,
 ) {
   const [tool, setTool] = useState<Tool>("text");
-  const [exporting, setExporting] = useState(false);
-  const [lastFacts, setLastFacts] = useState<DocumentFacts | undefined>(undefined);
   const activeDocument = documentOf(project, active);
+  const labels = useLabelExport(session, activeDocument, shown);
   const cleaned = useCleanedView(session, { output, can, mode }, activeDocument, onFailure);
   const images = useImages(session, active);
   const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes);
@@ -193,25 +215,16 @@ function useEditing(
     onApprove: () => {
       if (active !== undefined) void session.approval.plan(active);
     },
-    onExportLabels: () => setExporting(true),
+    onExportLabels: labels.open,
   };
-  /** Labelling mode's dialog, while it is open. */
-  const labels = exporting && shown !== undefined && activeDocument !== undefined && (
-    <LabelExport
-      last={lastFacts}
-      onExport={(facts) => {
-        setLastFacts(facts);
-        setExporting(false);
-        saveLabels(session, activeDocument, facts);
-      }}
-      onClose={() => setExporting(false)}
-    />
-  );
-  return { marking, history, editing, tool, cleaned, labels, undo, images, autoOff: cleaned.shown || away };
+  // The top bar shows the document's controls once its pages show.
+  return { marking, history, editing: shown && editing, tool, cleaned, labels: labels.dialog, undo, images, autoOff: cleaned.shown || away };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
   readonly front: Tab | undefined;
+  /** The result of the restore tab in front, if one is. */
+  readonly result: RestoreResult | undefined;
   readonly active: DocumentId | undefined;
   readonly standInRows: SessionState["standIns"];
   readonly shown: DocumentHandle | undefined;
@@ -231,33 +244,41 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
   pageInView !== undefined && pageInView.document === active ? pageInView.page : undefined;
 
 /**
- * The content of the tab in front: the Stand-ins tab; a document's pages and marks once the engine
- * has it, or why it can't be shown. A restore result shows nothing yet.
+ * The content of the tab in front: the Stand-ins tab; a restore result; a document's pages and
+ * marks once the engine has it, or why it can't be shown.
  */
-function DocumentPanel({ front, active, standInRows, shown, missing, pageInView, onPageInView, children, ...workspace }: DocumentPanelProps) {
+function TabContent({ front, result, active, standInRows, shown, missing, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
+  if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} />;
+  if (front?.kind === "restore") return result === undefined ? null : <RestoreTab result={result} />;
+  if (shown !== undefined && active !== undefined) {
+    return (
+      <Workspace
+        key={active}
+        {...workspace}
+        handle={shown}
+        currentPage={pageOf(pageInView, active)}
+        onCurrentPage={(page) => onPageInView({ document: active, page })}
+      />
+    );
+  }
+  return (
+    <DropZone error={missing ?? errorText(workspace.error)} onFiles={workspace.onFiles}>
+      {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs here to add them.</p>}
+    </DropZone>
+  );
+}
+
+/** The panel of the tab in front, with the notification area over it. */
+function DocumentPanel({ children, ...content }: DocumentPanelProps) {
   return (
     <div
       id={DOCUMENT_PANEL_ID}
       role="tabpanel"
-      aria-labelledby={front === undefined ? undefined : tabId(front)}
+      aria-labelledby={content.front === undefined ? undefined : tabId(content.front)}
       className="relative flex min-h-0 min-w-0 flex-1"
     >
       {children}
-      {front?.kind === "stand-ins" ? (
-        <StandInsTab rows={standInRows} />
-      ) : front?.kind === "restore" ? null : shown !== undefined && active !== undefined ? (
-        <Workspace
-          key={active}
-          {...workspace}
-          handle={shown}
-          currentPage={pageOf(pageInView, active)}
-          onCurrentPage={(page) => onPageInView({ document: active, page })}
-        />
-      ) : (
-        <DropZone error={missing ?? errorText(workspace.error)} onFiles={workspace.onFiles}>
-          {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs here to add them.</p>}
-        </DropZone>
-      )}
+      <TabContent {...content} />
     </div>
   );
 }
@@ -293,12 +314,14 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
  * is one of them.
  */
 function useProjectMessages(
-  { session, opened, failure, problem }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem">,
-  { shown, activeDocument, findings, saveProblem }: {
+  { session, opened, failure, problem, problemUnreadable }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable">,
+  { shown, activeDocument, findings, saveProblem, unreadableRefusals, restore }: {
     readonly shown: DocumentHandle | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
     readonly saveProblem: SaveProblem | undefined;
+    readonly unreadableRefusals: number;
+    readonly restore: Parameters<typeof useMessages>[0]["restore"];
   },
 ) {
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -312,8 +335,11 @@ function useProjectMessages(
     saveProblem,
     saveFailed: opened.save === "failed",
     problem,
+    // Each refusal because the stand-ins file can't be read shows that notice again.
+    problemAgain: problemUnreadable ? unreadableRefusals : 0,
     renameRefusal,
     newMarks: newMarksOf(activeDocument, opened.newFrom),
+    restore,
   });
   function rename(name: string) {
     const renamed = session.project.rename(name);
@@ -353,6 +379,9 @@ function AddingStatus({ count }: { readonly count: number }) {
   );
 }
 
+/** How far the notification area keeps from the right: clear of the marks panel, while a document's pages show. */
+const notificationsRight = (shown: DocumentHandle | undefined, widths: PanelWidths) => (shown === undefined ? 0 : widths.marks + 1);
+
 /** Saves every change so far when the page is left. */
 function useFlushOnLeave(session: Session) {
   useEffect(() => {
@@ -365,12 +394,41 @@ function useFlushOnLeave(session: Session) {
   }, [session]);
 }
 
+/**
+ * Restore: its dialog while it is open, the result of the restore tab in front, and what the top
+ * bar's Restore and Download do. A restored result opens in a tab of its own, in front.
+ */
+function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">, tabs: ReturnType<typeof useTabs>, restoring: ReturnType<typeof useRestore>) {
+  const [asking, setAsking] = useState(false);
+  const { front } = tabs;
+  const result = front?.kind === "restore" ? restoring.results.find(({ id }) => id === front.id) : undefined;
+  const dialog = asking && (
+    <RestoreDialog
+      projectName={project.name}
+      onRestore={async (reply) => {
+        const restored = await restoring.restore(reply);
+        if (!restored.ok) return restored.refusal;
+        const { id, name } = restored.result;
+        tabs.select({ kind: "restore", id, name });
+        return undefined;
+      }}
+      onClose={() => setAsking(false)}
+    />
+  );
+  const bar: Restoring = { can: can.restore, onOpen: () => setAsking(true), onDownload: result && (() => restoring.download(result)) };
+  /** Closes a tab; a restore tab's result goes with it. */
+  const close = (tab: Tab) => (tab.kind === "restore" ? restoring.discard(tab.id) : tabs.close(tab));
+  return { result, dialog, bar, close };
+}
+
 /** An open project: its documents in the explorer and tabs, the open document's pages and marks. */
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
   const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
-  const tabs = useTabs(project.id, project.documents, props.opened.mode);
+  const restoring = useRestore(session);
+  const tabs = useTabs(project.id, project.documents, props.opened.mode, restoring.results);
+  const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
@@ -381,7 +439,14 @@ export function ProjectView(props: ProjectViewProps) {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename } = useProjectMessages(props, { shown, activeDocument, findings, saveProblem: cleaned.saveProblem });
+  const { messages, rename } = useProjectMessages(props, {
+    shown,
+    activeDocument,
+    findings,
+    saveProblem: cleaned.saveProblem,
+    unreadableRefusals: cleaned.unreadable,
+    restore: { notice: restoring.notice, saveProblem: restoring.saveProblem },
+  });
 
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
@@ -395,14 +460,16 @@ export function ProjectView(props: ProjectViewProps) {
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
-        editing={shown === undefined ? undefined : editing}
+        editing={editing}
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
+        restoring={restoreView.bar}
       />
       <AddingStatus count={adding.length} />
+      {restoreView.dialog}
       {labels}
       {undo}
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
@@ -411,9 +478,16 @@ export function ProjectView(props: ProjectViewProps) {
         {panels.documents && <Explorer documents={project.documents} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
-          <DocumentTabs tabs={tabs.row} front={front} canSwitch={can.switchDocument} onSelect={tabs.select} onClose={tabs.close} />
+          <DocumentTabs
+            tabs={tabs.row}
+            front={front}
+            canSwitch={can.switchDocument}
+            onSelect={tabs.select}
+            onClose={restoreView.close}
+          />
           <DocumentPanel
             front={front}
+            result={restoreView.result}
             active={active}
             standInRows={props.opened.standIns}
             standIns={standInsShown(props.opened, cleaned.shown)}
@@ -438,7 +512,7 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={messages} opening={active} right={shownInFront === undefined ? 0 : widths.marks + 1} onEmpty={focusMarksPanel} />
+            <Notifications messages={messages} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
           </DocumentPanel>
         </div>
       </div>

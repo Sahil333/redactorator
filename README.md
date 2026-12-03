@@ -16,7 +16,9 @@ ones and confirms, and only then do the ticked values become marks. It does not
 find names or free-text addresses. The rules left out, and why, are in
 `docs/designs/auto-mode.md`, "Rules left out".
 
-The app (`./app`, React 19) talks to one `Engine` object. The engine core keeps
+The app (`./app`, React 19) talks to one `Engine` object. A restored reply is
+shown as formatted markdown with `react-markdown` 10.1.0 and `remark-gfm` 4.0.1,
+part of the main bundle. The engine core keeps
 projects in a folder the user picks, or in the browser's private storage. It
 does all PDF work in a Web Worker that runs MuPDF compiled to WebAssembly
 (vendored in `vendor/mupdf`). Auto mode searches the stored page text in a
@@ -91,6 +93,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   (`engine/pdf/prepare/`). The app shows, reads, marks and writes from the
   working copy; the user's file is never changed, and a file preparation
   can't clean is refused with a reason.
+- Nothing of a restore is stored or sent: a reply, a chosen text file and the
+  restored result live in the app's memory while their tab is open, and are
+  gone on reload. A restored link or image is shown as text, never followed or
+  loaded, since its address can hold a restored value (`app/RestoredMarkdown.tsx`).
 - Stored files are only ever added: each reader tag has a folder of its own in
   a project's `.redactorator/`, so an older build still opens the project as it
   last saw it (`engine/core/stored/projects.ts`). A project's table of

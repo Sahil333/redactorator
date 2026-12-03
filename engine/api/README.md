@@ -49,7 +49,12 @@ limit this folder to importing [engine/model](../model/README.md) and
     Session would write over it; both take `model/project.ts:projectName`, so
     a name loses its spaces at either end and an empty one is refused
     (`empty-name`)
-  - `output`: `apply`, `bytes`
+  - `output`: `setMode`, `apply`, `bytes`
+  - `restore`: `text(source)`, in either mode: the reply with each stand-in
+    the project ever gave replaced by the text it stood for, as a
+    `model/restore.ts:Restored` (the text, the ranges of the restored values,
+    their count). Refused with `stand-ins-unreadable` while the table can't
+    be read
   - `labelling`: `link`, `exportGroundTruth`
 
   It also has `flush()`, `close()` and `projectId`. `flush()` resolves to a
@@ -148,6 +153,9 @@ These are contracts stated in the type docs. The implementation in
   first and is refused with `stand-ins-unreadable` while the table cannot be
   read, and with `save-failed` unless the table and every pending file are on
   disk.
+- Nothing of a restore enters the state, is dispatched or is saved: the reply
+  and the result live only in what `restore.text` returns
+  (`facade.ts:Session.restore`). `can.restore` says whether it is taken.
 - The Stand-ins tab's rows are worked out from the marks and never read a
   page. A value of marks that partly overlap counts as found the last time
   stand-ins were given to its document, while it has as many stretches as it

@@ -3,6 +3,7 @@ import type { Profile } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
+import type { Restored } from "../model/restore";
 import type { DocumentId, Settings } from "../model/project";
 import type { TextPieceRange } from "../model/selection";
 import type { Store } from "../storage/store";
@@ -139,6 +140,15 @@ export interface Session {
    * project, whose Session would write over it. Not undone; no document goes back to review.
    */
   readonly project: { rename(name: string): Result<void> };
+  /**
+   * Restore of an AI's reply to a pseudonymised file, in either mode. Refused with
+   * `stand-ins-unreadable` while the table can't be read. Nothing of the reply or the result enters
+   * the state or is saved.
+   */
+  readonly restore: {
+    /** `source` with each stand-in the project ever gave replaced by the text it stood for, the ranges of those texts, and their count. */
+    text(source: string): Result<Restored>;
+  };
   readonly labelling: {
     /** Not undoable. */
     link(document: DocumentId, markId: number, linkId: string): Result<void>;

@@ -639,3 +639,19 @@ export async function standInForFolderPicker(page: Page, path: string): Promise<
   await page.addInitScript(install, path);
   if (page.url().startsWith("http")) await page.evaluate(install, path);
 }
+
+/** The top bar's Restore button, which opens Restore's dialog. */
+export const restoreButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Restore", exact: true });
+
+/** The restored text in the restore tab in front. */
+export const restoreResult = (page: Page): Locator => page.getByRole("tabpanel").getByRole("article");
+
+/** Opens Restore, pastes `reply` and confirms; waits for the result's tab to come to the front. */
+export async function restorePasted(page: Page, reply: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Restore" });
+  await restoreButton(page).click();
+  await dialog.getByRole("textbox", { name: "Reply" }).fill(reply);
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true })).toHaveText("Pasted reply");
+}

@@ -21,8 +21,8 @@ interface OpenTabs {
   readonly tabs: readonly DocumentId[];
   /** The document tab last in front, which stays open in the engine while another kind of tab is in front. */
   readonly active: DocumentId | undefined;
-  /** Whether the Stand-ins tab is in front of `active`. */
-  readonly standIns: boolean;
+  /** The key of the tab of another kind in front of `active`, while the row has it. */
+  readonly away: string | undefined;
 }
 
 // Which document tabs are open is kept for this browser tab only, so a reload brings them back. It
@@ -38,7 +38,7 @@ function remembered(projectId: string, documents: readonly ProjectDocument[]): O
     const tabs = stored.tabs.flatMap((id) => known.get(id) ?? []);
     const active = known.get(stored.active);
     // No tabs open is a choice the user made, kept like any other.
-    return { tabs, active: active ?? tabs[0], standIns: false };
+    return { tabs, active: active ?? tabs[0], away: undefined };
   } catch {
     return undefined;
   }
@@ -46,14 +46,14 @@ function remembered(projectId: string, documents: readonly ProjectDocument[]): O
 
 /**
  * The row of tabs and the one in front. Document tabs outlast a reload of the page; the Stand-ins
- * tab is there while `mode` is Pseudonymise, and once it goes, the document tab behind it shows.
+ * tab is there while `mode` is Pseudonymise, and a restore tab while its result, one of
+ * `restores`, is kept. Once the tab in front goes, the document tab behind it shows.
  */
-export function useTabs(projectId: string, documents: readonly ProjectDocument[], mode: Mode) {
+export function useTabs(projectId: string, documents: readonly ProjectDocument[], mode: Mode, restores: readonly { readonly id: string; readonly name: string }[]) {
   const [open, setOpen] = useState<OpenTabs>(() => {
     const first = documents[0]?.id;
-    return remembered(projectId, documents) ?? { tabs: first === undefined ? [] : [first], active: first, standIns: false };
+    return remembered(projectId, documents) ?? { tabs: first === undefined ? [] : [first], active: first, away: undefined };
   });
-  if (open.standIns && mode === "redact") setOpen({ ...open, standIns: false });
 
   const { tabs, active } = open;
   useEffect(() => {
@@ -65,14 +65,14 @@ export function useTabs(projectId: string, documents: readonly ProjectDocument[]
   }, [projectId, tabs, active]);
 
   function show(id: DocumentId) {
-    setOpen((current) => ({ tabs: current.tabs.includes(id) ? current.tabs : [...current.tabs, id], active: id, standIns: false }));
+    setOpen((current) => ({ tabs: current.tabs.includes(id) ? current.tabs : [...current.tabs, id], active: id, away: undefined }));
   }
 
   function close(id: DocumentId) {
-    setOpen(({ tabs, active, standIns }) => {
+    setOpen(({ tabs, active, away }) => {
       const index = tabs.indexOf(id);
       const rest = tabs.filter((each) => each !== id);
-      return { tabs: rest, active: id === active ? rest[Math.min(index, rest.length - 1)] : active, standIns };
+      return { tabs: rest, active: id === active ? rest[Math.min(index, rest.length - 1)] : active, away };
     });
   }
 
@@ -81,9 +81,12 @@ export function useTabs(projectId: string, documents: readonly ProjectDocument[]
     const document = byId.get(id);
     return document === undefined ? [] : [{ kind: "document", document }];
   });
-  const row = mode === "pseudonymise" ? [standInsTab, ...documentTabs] : documentTabs;
-  const away = open.standIns;
-  const front = away ? standInsTab : documentTabs.find((tab) => tab.kind === "document" && tab.document.id === active);
+  const restoreTabs = restores.map(({ id, name }): Tab => ({ kind: "restore", id, name }));
+  const row = [...(mode === "pseudonymise" ? [standInsTab] : []), ...documentTabs, ...restoreTabs];
+  const awayTab = row.find((tab) => tab.kind !== "document" && tabKey(tab) === open.away);
+  if (open.away !== undefined && awayTab === undefined) setOpen({ ...open, away: undefined });
+  const away = awayTab !== undefined;
+  const front = awayTab ?? documentTabs.find((tab) => tab.kind === "document" && tab.document.id === active);
 
   return {
     row,
@@ -97,8 +100,9 @@ export function useTabs(projectId: string, documents: readonly ProjectDocument[]
     open: show,
     select(tab: Tab) {
       if (tab.kind === "document") show(tab.document.id);
-      else if (tab.kind === "stand-ins") setOpen((current) => ({ ...current, standIns: true }));
+      else setOpen((current) => ({ ...current, away: tabKey(tab) }));
     },
+    /** Closes a document's tab. A restore tab goes when its result is discarded. */
     close(tab: Tab) {
       if (tab.kind === "document") close(tab.document.id);
     },

@@ -17,7 +17,8 @@ export interface SessionView {
  * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
  * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
  * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
- * `output.setMode` is a `query`: it changes no file and is taken at any time.
+ * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
+ * `restore.text`, which reads the table only.
  */
 type SessionCommand =
   | "add"
@@ -36,7 +37,8 @@ type SessionCommand =
   | "confirmFindings"
   | "closeFindings"
   | "dismissNotice"
-  | "profile";
+  | "profile"
+  | "restore";
 
 /** Refused while documents are prepared again for this build: each would act on marks, working copies or page texts about to change. */
 const waitsForUpdate = new Set<SessionCommand>([
@@ -128,6 +130,16 @@ function waitsForWorker({ status }: SessionView["worker"], command: SessionComma
   return command === "add" && status === "starting";
 }
 
+/**
+ * Why `command` is refused for want of the table of stand-ins: no stand-in is given or restored
+ * from a table that could not be read, which would give old stand-ins to new values. Restore needs
+ * the table in both modes.
+ */
+function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCommand): ErrorCode | undefined {
+  const needs = command === "restore" || (command === "apply" && mode === "pseudonymise");
+  return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
+}
+
 /** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on. */
 export function gate({ worker, parts }: SessionView, command: SessionCommand, document?: DocumentId): ErrorCode | undefined {
   if (parts.operation.closing) return "session-closed";
@@ -141,8 +153,8 @@ export function gate({ worker, parts }: SessionView, command: SessionCommand, do
   if (busyWith !== undefined) return busyWith;
   const detected = detecting(parts, command, document);
   if (detected !== undefined) return detected;
-  // No stand-in is given from a table that could not be read: it would give old stand-ins to new values.
-  if (command === "apply" && parts.mode === "pseudonymise" && parts.standIns.table === "unreadable") return "stand-ins-unreadable";
+  const table = needsTable(parts, command);
+  if (table !== undefined) return table;
   if (waitsForWorker(worker, command)) return "worker-not-ready";
   if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";
   return undefined;

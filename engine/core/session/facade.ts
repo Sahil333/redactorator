@@ -21,6 +21,7 @@ import { findingsOf } from "./effects/findings";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { profileOf, projectOf } from "./effects/profile";
+import { restoreOf } from "./effects/restore";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { readFindings, type StoredFindings } from "../stored/findings";
@@ -258,6 +259,7 @@ export function openSession(
         return output === undefined ? staleHandle : { ok: true, value: output.bytes };
       },
     },
+    restore: restoreOf(allowed),
     labelling: {
       link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),
       exportGroundTruth(document, facts) {

@@ -66,6 +66,15 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "detector-failed": () => "Auto mode stopped because of an error.",
 };
 
+/** Why a file chosen for restore was refused: its bytes are not UTF-8. */
+export const notPlainText = "This file is not plain text, so it cannot be restored.";
+
+/** Why a restore opened no tab: the engine's refusal, or a chosen file that is not UTF-8. */
+export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" };
+
+/** What to tell the user about a refused restore. */
+export const restoreRefusalText = (refusal: RestoreRefusal): string | undefined => (refusal.code === "not-plain-text" ? notPlainText : errorText(refusal));
+
 /** What to tell the user about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
 export function errorText(error: EngineError | undefined): string | undefined {
   if (error === undefined) return undefined;
