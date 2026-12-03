@@ -40,6 +40,8 @@ something stayed, so it passes there.
 | `stand-in` | leak | `region`, `standIn` | pdfminer and PDFium each read exactly the stand-in, white space aside, from the characters whose boxes are centred in the region: it is there whole, and nothing else is centred there |
 | `order` | leak | `page`, `standIn`, `places` | PDFium and pypdf, which both read a page in the order of its content stream, each read the stand-in on the page once for each place, in the places' order, each directly between its `before` and its `after` (below) |
 | `reads-as` | leak | `region`, `text` | pdfminer and PDFium each read the text from the characters centred in the region, compared without white space and after NFKC: a restored value is where its stand-in was |
+| `field` | leak | `name`, `value` | pypdf reads the form field of that full name as the value, and pdfminer reads the text each of its widgets' normal appearance draws as the value, without white space and after NFKC: a restored field holds and shows its value |
+| `link` | leak | `page`, `address` | pypdf finds a link annotation on the page whose URI action goes to exactly that address |
 | `present` | keep | `text` | The text is in the output's text layer (for example a `[PERSON]` label) |
 | `kept` | keep | `values` | Each value is still somewhere the raw scan reads: a value kept by decision ("What preparation promises" in the design) is recorded where it stays |
 | `positions` | keep | `words`, `exceptions`? | Every glyph of the input outside the given words, and not centred in an exception, is in the output at the same place (0.5 pt) |
@@ -52,9 +54,11 @@ a 1-based page and points from the drawn page's bottom-left corner; the `region`
 matrix pdfminer lays the page out with, its rotation and media box, so both readers judge
 one region.
 
-The three leak checks of Phase 5 (`docs/designs/pseudonyms-and-restore.md`) each fail on the
+The leak checks of Phase 5 (`docs/designs/pseudonyms-and-restore.md`) each fail on the
 file before it is written: `stand-in` and `order` on a file that still holds the value, and
-`reads-as` on a pseudonymised file before it is restored. The `pixels` check judges an image
+`reads-as`, `field` and `link` on a file before it is restored. The checker's own tests also
+fail `field` on a field whose value is restored while its appearance still draws the stand-in,
+and the other way round. The `pixels` check judges an image
 under a value as it judges one under a box: its region is the value's line box.
 
 ### How `order` judges a place
@@ -237,7 +241,8 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-form-table.pdf` | A table of straight lines, x 72–540, y 634–690; "Client name" / "Ines Varga" on an underline at y 667, and "Matter" / "Sale of land" | "Ines Varga" |
 | `pseudonym-drawn-name.pdf` | "Signed:", then a name drawn as curves over x 150–296, with "Konstantin Avery" as invisible text over it | "Konstantin Avery". Refused: a drawing under a value |
 | `pseudonym-tight-lines-image.pdf` | Four 11 pt lines 10 pt apart over a grey picture of the page: "Lines set close over a picture:", "Lorcan Whitfield wrote first,", "Mireille Dufresne wrote next,", "and both signed the page." | "Lorcan Whitfield" and "Mireille Dufresne": the line boxes are trimmed so they do not blank the picture under the line above |
-| `pseudonym-punctuation.pdf` | "The lease was signed by Jane Roe, on 3 May." and "Call (555) 123-4567 after noon." | "Jane Roe," with its comma, and "(555) 123-4567" with its bracket (CUJ 21) |
+| `pseudonym-punctuation.pdf` | "The lease was signed by Jane Roe, on 3 May." and "Call (555) 123-4567 after noon." | "Jane Roe," with its comma, and "(555) 123-4567" with its brackets (CUJ 21) |
+| `pseudonym-brackets.pdf` | "Ring (555) 123-4567, or write.", "Deliver to 12 High Street (rear), Leeds.", "Witness (Jane Roe) signed; Jane Roe paid.", "Fax [(555) 987-6543] only." and "Ref (Ext 12 open." | Each case of decision 56: "(555) 123-4567,", "12 High Street (rear),", "(Jane Roe)" and "Jane Roe", "[(555) 987-6543]" and "(Ext 12" |
 | `pseudonym-image-visible.pdf` | "Patient: Hamish Calloway-Reid" in black over a grey picture of the page | "Hamish Calloway-Reid" |
 | `pseudonym-image-invisible.pdf` | A scan: dark bars for each word over the page, and "Scanned for Gwendolyn Ashworth-Pike on 3 May." / "Filed by the clerk." as invisible text over them, the fill colour unset; then a box in that fill | "Gwendolyn Ashworth-Pike" (CUJ 13) |
 | `pseudonym-invisible-grey.pdf`, `-invisible-named-space.pdf`, `-invisible-bare-sc.pdf` | The same scan, the fill set before the text by `0.3 g`, by `/CS0 cs` (a CalRGB space, after a red fill), and by a bare `0.5 sc` | "Gwendolyn Ashworth-Pike" |
@@ -298,7 +303,11 @@ order: `PERSON_1` (Priya Raman-Ellis), `PERSON_2` (Theodore Blackwood), `ADDRESS
 | `ai-split-lines.pdf` | "The deed was sent by PERSON_" / "2 on Monday, and PERSON_1 replied." | `PERSON_1` | `PERSON_2`, split over two lines |
 | `ai-line-end-digit.pdf` | "For questions, write to EMAIL_1 or call PHONE_1" / "2 copies of the deed are enclosed." | `EMAIL_1` | `PHONE_1`, at a line end before a digit |
 | `ai-invented.pdf` | "PERSON_1 met PERSON_9 at the office." | `PERSON_1` | `PERSON_9`, invented |
-| `ai-form-link.pdf` | "Write to EMAIL_1 about the sale." with a link over `EMAIL_1` to `mailto:EMAIL_1`, and a filled text field whose value and appearance are `PERSON_1` | `EMAIL_1` in the page's text | The link's address and the field: restore changes page text only and keeps links and fields |
+| `ai-form-link.pdf` | "Write to EMAIL_1 about the sale." with a link over `EMAIL_1` to `mailto:EMAIL_1`, and a filled text field `buyer` whose value and appearance are `PERSON_1` | `EMAIL_1` in the page's text, the link's address and the field (decision 57) | — |
+| `ai-field-unknown.pdf` | Text fields `witness` = `PERSON_9` and `agent` = `PERSON_10 for PERSON_1` | `PERSON_1` in `agent` | `PERSON_9`, invented, and `PERSON_10` |
+| `ai-field-narrow.pdf` | "Signed by PERSON_1 today." and a text field `seller` = `PERSON_2`, 60 pt wide | `PERSON_1` | `PERSON_2`: its value would be clipped, so it fails restore's check |
+| `ai-field-no-font.pdf` | For `scripts-names.pdf`'s values: text fields `greek` = `PERSON_1`, `chinese` = `PERSON_3` and `hebrew` = `PERSON_4` | The Greek and the Chinese value | `PERSON_4`, which no font of the build writes |
+| `ai-links.pdf` | Four lines, each under a link: `mailto:EMAIL_1?subject=PERSON_1`, `https://example.invalid/clients/PERSON_2?phone=PHONE_1`, `https://PERSON_1.example.invalid/` and `tel:PHONE_1` | The first two addresses, each value written as UTF-8 with `%` | `PERSON_1` in a host, and the `tel:` address |
 
 ## Leak vectors
 

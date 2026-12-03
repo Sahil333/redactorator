@@ -1832,6 +1832,10 @@ PSEUDONYM = {
     "tight-lines-image": lambda: image_page(text_lines(["Lines set close over a picture:", "Lorcan Whitfield wrote first,",
                                                         "Mireille Dufresne wrote next,", "and both signed the page."], size=11, gap=10)),
     "punctuation": lambda: one_page(text_lines(["The lease was signed by Jane Roe, on 3 May.", "Call \\(555\\) 123-4567 after noon."])),
+    # A bracket at a value's end stays when its partner is inside (decision 56): one line for each case.
+    "brackets": lambda: one_page(text_lines(["Ring \\(555\\) 123-4567, or write.", "Deliver to 12 High Street \\(rear\\), Leeds.",
+                                             "Witness \\(Jane Roe\\) signed; Jane Roe paid.", "Fax [\\(555\\) 987-6543] only.",
+                                             "Ref \\(Ext 12 open."])),
     "image-visible": lambda: image_page(line(72, 700, 12, "".join(IMAGE_VISIBLE))),
     "image-invisible": lambda: invisible_over_image(""),
     "rotated": lambda: one_page("BT /F1 12 Tf 0 1 -1 0 560 100 Tm (Reviewer: Marisol Etxeberria) Tj ET\n"
@@ -1965,6 +1969,30 @@ def form_and_link() -> bytes:
     return write_pdf(objects, "/Root 1 0 R")
 
 
+def fields_and_links(lines: list[str], fields: list[tuple[str, str]], links: list[str], width: int = 200) -> bytes:
+    """A page of `lines`, a filled text field `width` points wide for each (name, value) below them
+    whose appearance shows its value, and a link for each address, one over each line in turn."""
+    annotations: list[bytes] = []
+    widgets: list[int] = []
+    for at, (name, value) in enumerate(fields):
+        number = 6 + len(annotations)
+        widgets.append(number)
+        y = 600 - 30 * at
+        annotations += [f"<< /Type /Annot /Subtype /Widget /FT /Tx /T {literal(name)} /V {literal(value)} /DA (/F1 12 Tf 0 g) "
+                        f"/Rect [120 {y} {120 + width} {y + 20}] /F 4 /AP << /N {number + 1} 0 R >> >>".encode(),
+                        appearance((width, 20), f"/Tx BMC BT /F1 12 Tf 2 5 Td {literal(value)} Tj ET EMC")]
+    for at, address in enumerate(links):
+        widgets.append(6 + len(annotations))
+        y = 696 - 20 * at
+        annotations.append(f"<< /Type /Annot /Subtype /Link /Rect [72 {y} 200 {y + 16}] /Border [0 0 0] /A << /S /URI /URI {literal(address)} >> >>".encode())
+    refs = " ".join(f"{number} 0 R" for number in widgets)
+    labels = "".join(line(72, 605 - 30 * at, 12, f"{name}:") for at, (name, _) in enumerate(fields))
+    objects = page_objects(f"/MediaBox [0 0 612 792] /Annots [{refs}]", stream("", (text_lines(lines) + labels).encode()))
+    fields_refs = " ".join(f"{6 + 2 * at} 0 R" for at in range(len(fields)))
+    objects[0] = f"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{fields_refs}] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 4 0 R >> >> >> >>".encode()
+    return write_pdf(objects + annotations, "/Root 1 0 R")
+
+
 def own_redaction() -> bytes:
     """A stand-in, and a Redact annotation the file already holds over two words of the next line."""
     x0 = 72 + width("Draft note: ", 12)
@@ -1997,6 +2025,20 @@ AI = {
     # A stand-in drawn mirrored, which patch 0006 does not write into: it fails the check and stays.
     "unwritable": lambda: one_page(line(72, 700, 12, "Signed by PERSON_1 today.") + "BT /F1 12 Tf -100 Tz 300 660 Td (Copy: PERSON_2) Tj ET\n"),
     "form-link": form_and_link,
+    # Fields holding a stand-in the project did not give, and one beside a longer shape: only PERSON_1 is restored.
+    "field-unknown": lambda: fields_and_links(["Fields with stand-ins the project did not give."],
+                                              [("witness", "PERSON_9"), ("agent", "PERSON_10 for PERSON_1")], []),
+    # A field too narrow for "Theodore Blackwood": its appearance would clip the value, so restore's check
+    # leaves PERSON_2; PERSON_1 in the page's text is restored.
+    "field-narrow": lambda: fields_and_links(["Signed by PERSON_1 today."], [("seller", "PERSON_2")], [], width=60),
+    # Fields for scripts-names.pdf's project: a Greek and a Chinese value are restored; a Hebrew one, which
+    # no font of the build writes, stays PERSON_4.
+    "field-no-font": lambda: fields_and_links(["Fields in three scripts."], [("greek", "PERSON_1"), ("chinese", "PERSON_3"), ("hebrew", "PERSON_4")], []),
+    # Link addresses: a mailto: and a web address are restored, the values written as UTF-8 with %; a
+    # stand-in in a web address's host, and one in a tel: address, stay.
+    "links": lambda: fields_and_links(["Mail the seller", "The buyer's page", "A host", "Call the seller"], [],
+                                      ["mailto:EMAIL_1?subject=PERSON_1", "https://example.invalid/clients/PERSON_2?phone=PHONE_1",
+                                       "https://PERSON_1.example.invalid/", "tel:PHONE_1"]),
     # A Redact annotation the file already held is carried out with restore's own (decision 43).
     "own-redaction": own_redaction,
 }

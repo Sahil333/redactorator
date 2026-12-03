@@ -1,0 +1,70 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 8 0 R 10 0 R] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 4 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R 8 0 R 10 0 R] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 173 >>
+stream
+BT /F1 12 Tf 72 700 Td (Fields in three scripts.) Tj ET
+BT /F1 12 Tf 72 605 Td (greek:) Tj ET
+BT /F1 12 Tf 72 575 Td (chinese:) Tj ET
+BT /F1 12 Tf 72 545 Td (hebrew:) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (greek) /V (PERSON_1) /DA (/F1 12 Tf 0 g) /Rect [120 600 320 620] /F 4 /AP << /N 7 0 R >> >>
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 4 0 R >> >> /Length 48 >>
+stream
+/Tx BMC BT /F1 12 Tf 2 5 Td (PERSON_1) Tj ET EMC
+endstream
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (chinese) /V (PERSON_3) /DA (/F1 12 Tf 0 g) /Rect [120 570 320 590] /F 4 /AP << /N 9 0 R >> >>
+endobj
+9 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 4 0 R >> >> /Length 48 >>
+stream
+/Tx BMC BT /F1 12 Tf 2 5 Td (PERSON_3) Tj ET EMC
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (hebrew) /V (PERSON_4) /DA (/F1 12 Tf 0 g) /Rect [120 540 320 560] /F 4 /AP << /N 11 0 R >> >>
+endobj
+11 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 4 0 R >> >> /Length 48 >>
+stream
+/Tx BMC BT /F1 12 Tf 2 5 Td (PERSON_4) Tj ET EMC
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000161 00000 n 
+0000000218 00000 n 
+0000000373 00000 n 
+0000000470 00000 n 
+0000000695 00000 n 
+0000000847 00000 n 
+0000001033 00000 n 
+0000001187 00000 n 
+0000001373 00000 n 
+0000001528 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1715
+%%EOF

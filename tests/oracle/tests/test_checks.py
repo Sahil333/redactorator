@@ -461,3 +461,38 @@ def test_stand_in_and_reads_as_read_a_turned_page_in_one_region_for_both_readers
     assert checks.reads_as(fx.rotated_cropped(), region, "Okonkwo") == []
     assert checks.stand_in(fx.rotated_cropped(), region, "PERSON_1") == [
         f"{reader} reads 'Okonkwo', not 'PERSON_1', in {list(box)} on page 1" for reader in ("pdfminer", "PDFium")]
+
+
+def field_file(value: str, shown: str, link: str = "mailto:t.blackwood@example.net") -> bytes:
+    """A page with the text field `buyer` whose value is `value` and whose appearance draws `shown`, and a link to `link`."""
+    objects = fx.page_objects("/MediaBox [0 0 612 792] /Annots [6 0 R 8 0 R]", fx.stream("", fx.line(72, 700, 12, "Buyer:").encode()))
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>"
+    widget = (f"<< /Type /Annot /Subtype /Widget /FT /Tx /T (buyer) /V {fx.literal(value)} /DA (/F1 12 Tf 0 g) "
+              "/Rect [120 600 320 620] /F 4 /AP << /N 7 0 R >> >>")
+    return fx.write_pdf(objects + [widget.encode(), fx.appearance((200, 20), f"BT /F1 12 Tf 2 5 Td {fx.literal(shown)} Tj ET"),
+                                   f"<< /Type /Annot /Subtype /Link /Rect [72 696 200 712] /A << /S /URI /URI {fx.literal(link)} >> >>".encode()],
+                        "/Root 1 0 R")
+
+
+def test_field_reads_the_value_and_what_the_appearance_draws():
+    assert checks.field(field_file("Priya Raman-Ellis", "Priya Raman-Ellis"), "buyer", "Priya Raman-Ellis") == []
+    # The AI's file before it is restored holds the stand-in in both.
+    assert checks.field(fx.form_and_link(), "buyer", "Priya Raman-Ellis") == [
+        "pypdf reads the field 'buyer' as 'PERSON_1', not 'Priya Raman-Ellis'",
+        "pdfminer reads the field 'buyer''s appearance as 'PERSON_1', not 'Priya Raman-Ellis'",
+    ]
+
+
+def test_field_fails_a_value_restored_with_its_appearance_left_and_the_other_way_round():
+    assert checks.field(field_file("Priya Raman-Ellis", "PERSON_1"), "buyer", "Priya Raman-Ellis") == [
+        "pdfminer reads the field 'buyer''s appearance as 'PERSON_1', not 'Priya Raman-Ellis'"]
+    assert checks.field(field_file("PERSON_1", "Priya Raman-Ellis"), "buyer", "Priya Raman-Ellis") == [
+        "pypdf reads the field 'buyer' as 'PERSON_1', not 'Priya Raman-Ellis'"]
+    assert checks.field(field_file("Priya Raman-Ellis", "Priya Raman-Ellis"), "seller", "Priya Raman-Ellis") == ["pypdf finds no field 'seller'"]
+
+
+def test_link_finds_the_address_of_a_link_on_the_page():
+    assert checks.link(field_file("x", "x"), 1, "mailto:t.blackwood@example.net") == []
+    assert checks.link(fx.form_and_link(), 1, "mailto:t.blackwood@example.net") == [
+        "no link on page 1 goes to 'mailto:t.blackwood@example.net'; the links go to ['mailto:EMAIL_1']"]
+    assert checks.link(field_file("x", "x", "mailto:t.blackwood@example.net?x"), 1, "mailto:t.blackwood@example.net") != []

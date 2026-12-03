@@ -8,6 +8,9 @@ of a page is deleted by MuPDF's redaction, which writes its record's text in its
 place through patch 0006 (`vendor/mupdf/README.md`). It runs in the restore
 worker only, called by `../restoreFile.ts`.
 
+Then the stand-ins in the values of its text fields and in the addresses of
+its links are restored too (decision 57).
+
 The AI's file is not the project's: none of the writer's cleaning and none of
 its structure check runs. Its tags, links, form fields, layers, scripts and
 actions stay.
@@ -28,6 +31,14 @@ actions stay.
   `advanceIn(name)`, its characters' advances; `codesOf(name, value)`, the value in that font's two-byte codes; and
   `embedded(document, name, values)`, the font embedded as a `ReplacementFont`
   (`../replace.ts`) holding only the values' glyphs.
+- `fields.ts`: `fieldsIn(document, records)`, the text fields to restore
+  (`FieldValue`: full name, restored value, count); `writeFields(document,
+  fields)`, which sets each value and makes each widget's appearance again
+  with MuPDF; `fieldFailures(restored, fields)`, the fields that fail the
+  check.
+- `links.ts`: `linksIn(document, records)`, the links to restore
+  (`LinkAddress`: page, which URI link of the page, new address, count);
+  `writeLinks(document, links)`; `linkFailures(restored, links)`.
 - `check.ts`: `failures(original, restored, placed, own)`, the stand-ins that
   fail the check, and `ownRedactions(document, page)`, the areas of the Redact
   annotations the file already held.
@@ -59,6 +70,21 @@ actions stay.
   page are carried out too (decision 43). MuPDF's redaction deletes a link or a
   comment it touches, so the page's annotations other than Redact ones are put
   back as they were.
+- **Text fields** (`fields.ts`): a text field that is not rich text, comb,
+  password or file-select has each stand-in in its value restored whose
+  value `fontNameFor` accepts, found with `findStandIns`. A field whose new
+  value is longer than its `MaxLen` is left. MuPDF makes the appearance
+  again in a font it chooses; a CJK one is not embedded. Choice fields,
+  buttons and signatures are left, and so are a field's name, tooltip and
+  default value.
+- **Link addresses** (`links.ts`): a link annotation with a URI action to a
+  `mailto:`, `http:` or `https:` address has each stand-in restored, but
+  for one in the scheme or a web address's host. A value is written as
+  UTF-8 with each byte that is not a letter, a digit, `-`, `.`, `_`, `~` or
+  `@` as `%` and two hex digits. Links are told apart by their order among
+  the page's link annotations, which writing keeps.
+- **Fields and links are written after the page's redaction,** on each page
+  loaded again, so the annotations put back are the ones edited.
 - **Saved whole**, with `garbage=1,compress`, so no earlier revision keeps a
   stand-in and nothing the file refers to is dropped.
 - **The check** (`check.ts`): each value reads back where it was drawn
@@ -69,6 +95,13 @@ actions stay.
   page when none is. When any fail, the file is written once more from the
   original without every one that failed; if that fails too, or anything throws,
   the refusal is `restore-failed`. One failing stand-in does not fail the file.
+  A field fails when, on some widget, its value or the text its appearance
+  draws (MuPDF's reading, white space aside) is not the restored value, so
+  a value a one-line field clips keeps its stand-in. A link fails when its
+  address does not read back as written. Failed fields and links are left
+  out of the second attempt with the stand-ins.
+- **The count** is the page's stand-ins restored plus each stand-in
+  restored in a field or an address.
 - **No document text leaves as an error.** A refusal carries a code, and for
   `encrypted` or `open-failed` the reader's fixed sentence.
 
@@ -83,6 +116,6 @@ actions stay.
 
 - `tests/e2e/restore-pdf.spec.ts`: CUJ 8 on each AI-style fixture
   (`fixtures/ai-*.pdf`), judged by the outside checker with `reads-as`,
-  `positions` and `present`.
+  `positions`, `present`, `field` and `link`.
 - `tests/e2e/patch-two-byte.spec.ts`: patch 0006's two-byte form on its own,
   judged by the outside checker.

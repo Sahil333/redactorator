@@ -60,13 +60,66 @@ export const normalise = (chars: readonly string[]): TextView =>
 const lettersAndDigits = "\\p{L}\\p{N}";
 /** A letter or a digit, of any script: what a key keeps at its two ends. */
 export const letterOrDigit = new RegExp(`[${lettersAndDigits}]`, "u");
-const outerOthers = new RegExp(`^[^${lettersAndDigits}]+|[^${lettersAndDigits}]+$`, "gu");
+
+// Round, square and curly brackets, each opener with its closer, read after NFKC so the full-width
+// and small forms count too (decision 56 of docs/designs/pseudonyms-and-restore.md).
+const closerOf = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["{", "}"],
+]);
+const isCloser = new Set(closerOf.values());
+
+/**
+ * Which bracket of `chars` pairs with which, both ways, as written text nests them: a closer pairs
+ * with the innermost opener still open, when that opener is of its kind. Any other bracket has no
+ * partner.
+ */
+function partners(chars: readonly string[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  chars.forEach((c, at) => {
+    const form = c.normalize("NFKC");
+    if (closerOf.has(form)) open.push(at);
+    if (!isCloser.has(form)) return;
+    const opener = open.at(-1);
+    if (opener === undefined || closerOf.get(chars[opener]?.normalize("NFKC") ?? "") !== form) return;
+    open.pop();
+    pairs.set(opener, at).set(at, opener);
+  });
+  return pairs;
+}
+
+/**
+ * [start, end) of `chars` grown until no bracket inside it has its partner outside it. So a bracket
+ * at an end stays when its partner is inside the value, as in "(555) 123-4567", and a pair around
+ * the whole value stays outside it, as in "(Jane Roe)".
+ */
+function withPartners(chars: readonly string[], start: number, end: number): { readonly start: number; readonly end: number } {
+  const pairs = partners(chars);
+  let span = { start, end };
+  for (;;) {
+    const inside = [...pairs].filter(([at]) => span.start <= at && at < span.end).map(([, partner]) => partner);
+    const grown = { start: Math.min(span.start, ...inside), end: Math.max(span.end, ...inside.map((at) => at + 1)) };
+    if (grown.start === span.start && grown.end === span.end) return span;
+    span = grown;
+  }
+}
+
+const isKeyEnd = (c: string) => letterOrDigit.test(c);
 
 /**
  * The form of a value that every spelling of it shares, without punctuation at either end, so
- * "Jane Roe," finds "Jane Roe". Empty when the value has no letters or digits.
+ * "Jane Roe," finds "Jane Roe"; but a bracket at an end stays when its partner is inside
+ * (`withPartners`). Empty when the value has no letters or digits.
  */
-export const keyOf = (value: string): string => normalise([...value]).text.replace(outerOthers, "");
+export function keyOf(value: string): string {
+  const points = [...normalise([...value]).text];
+  const start = points.findIndex(isKeyEnd);
+  if (start === -1) return "";
+  const kept = withPartners(points, start, points.findLastIndex(isKeyEnd) + 1);
+  return points.slice(kept.start, kept.end).join("");
+}
 
 // A character a key keeps: one whose NFKC form holds a letter or a digit, as `keyOf` reads it.
 const kept = (c: string) => letterOrDigit.test(c.normalize("NFKC"));
@@ -82,7 +135,7 @@ export function keptSpan(chars: readonly string[]): { readonly start: number; re
   if (start === -1) return { start: 0, end: 0 };
   const after = chars.slice(chars.findLastIndex(kept) + 1);
   const marks = after.findIndex((c) => !isCombining(c));
-  return { start, end: chars.length - after.length + (marks === -1 ? after.length : marks) };
+  return withPartners(chars, start, chars.length - after.length + (marks === -1 ? after.length : marks));
 }
 
 /** Where a key was found on a page: [start, end) of the page's characters. */
@@ -102,11 +155,13 @@ export function findAll(pages: readonly (readonly string[])[], keys: readonly st
     const { text } = view;
     keys.forEach((key, index) => {
       if (key === "") return;
+      // A key's end that is a bracket is no part of a word, so nothing next to it can make the match one.
+      const [startsWord, endsWord] = [isWordUnit([...key][0]), isWordUnit([...key].at(-1))];
       let at = text.indexOf(key);
       while (at !== -1) {
         const end = at + key.length;
         const range = charRange(view, at, end);
-        const onBoundaries = !isWordUnit(text[at - 1]) && !isWordUnit(text[end]);
+        const onBoundaries = !(startsWord && isWordUnit(text[at - 1])) && !(endsWord && isWordUnit(text[end]));
         if (onBoundaries && range !== undefined) found.push({ key: index, page, ...range });
         at = text.indexOf(key, onBoundaries ? end : at + 1);
       }

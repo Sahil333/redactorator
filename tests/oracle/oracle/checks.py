@@ -13,10 +13,15 @@ from collections.abc import Callable, Iterator
 
 from pdfminer.high_level import extract_pages, extract_text
 from pdfminer.layout import LTChar, LTComponent, LTCurve, LTFigure, LTImage, LTLayoutContainer, LTLine, LTPage, LTRect
+from pdfminer.pdfdevice import PDFTextDevice
+from pdfminer.pdffont import PDFUnicodeNotDefined
 from pdfminer.pdfdocument import PDFDocument
+from pdfminer.pdfinterp import PDFPageInterpreter, PDFResourceManager
+from pdfminer.pdfpage import PDFPage
 from pdfminer.pdfparser import PDFParser
 from pdfminer.pdftypes import PDFStream, resolve1
-from pdfminer.psparser import PSLiteral
+from pdfminer.psparser import PSLiteral, LIT
+from pdfminer.utils import decode_text
 import pypdfium2
 from pypdf import PdfReader
 from PIL import Image, ImageChops
@@ -143,6 +148,72 @@ def drawings(output: bytes, boxes: list[dict]) -> list[str]:
 
 def present(output: bytes, text: str) -> list[str]:
     return [] if squash(text) in squash(extract_text(io.BytesIO(output))) else [f"{text!r} is not in the output's text layer"]
+
+
+class _Letters(PDFTextDevice):
+    """Collects the letters a content stream draws, each read through its font's map to Unicode."""
+
+    def __init__(self, resources: PDFResourceManager) -> None:
+        super().__init__(resources)
+        self.letters: list[str] = []
+
+    def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate) -> float:  # noqa: ANN001
+        try:
+            self.letters.append(font.to_unichr(cid))
+        except PDFUnicodeNotDefined:
+            self.letters.append("\ufffd")
+        return font.char_width(cid) * fontsize * scaling
+
+
+def drawn_letters(form: PDFStream) -> str:
+    """The text a form XObject, such as an annotation's appearance, draws, as pdfminer reads it."""
+    manager = PDFResourceManager()
+    device = _Letters(manager)
+    PDFPageInterpreter(manager, device).render_contents(resolve1(form.attrs.get("Resources")) or {}, [form])
+    return "".join(device.letters)
+
+
+def field_name(annotation: dict) -> str:
+    """A widget's field's full name: the partial names of it and its parents, joined by dots."""
+    names, node = [], annotation
+    while isinstance(node, dict):
+        if "T" in node:
+            names.append(decode_text(resolve1(node["T"])))
+        node = resolve1(node.get("Parent"))
+    return ".".join(reversed(names))
+
+
+def field(output: bytes, name: str, value: str) -> list[str]:
+    """pypdf reads the field's value as `value`, and pdfminer reads the text each of its widgets'
+    normal appearance draws as `value`, without white space and after NFKC."""
+    reasons = []
+    found = (PdfReader(io.BytesIO(output)).get_fields() or {}).get(name)
+    if found is None:
+        return [f"pypdf finds no field {name!r}"]
+    if found.get("/V") != value:
+        reasons.append(f"pypdf reads the field {name!r} as {found.get('/V')!r}, not {value!r}")
+    document = PDFDocument(PDFParser(io.BytesIO(output)))
+    widgets = [annotation for page in PDFPage.create_pages(document) for annotation in map(resolve1, resolve1(page.annots) or [])
+               if isinstance(annotation, dict) and annotation.get("Subtype") is LIT("Widget") and field_name(annotation) == name]
+    if not widgets:
+        reasons.append(f"pdfminer finds no widget of the field {name!r} on a page")
+    for widget in widgets:
+        normal = resolve1(resolve1(widget.get("AP") or {}).get("N"))
+        shown = drawn_letters(normal) if isinstance(normal, PDFStream) else ""
+        if flat(shown) != flat(value):
+            reasons.append(f"pdfminer reads the field {name!r}'s appearance as {squash(shown)!r}, not {value!r}")
+    return reasons
+
+
+def link(output: bytes, page: int, address: str) -> list[str]:
+    """pypdf finds a link annotation on the page whose URI action goes to `address`."""
+    addresses = []
+    for annotation in PdfReader(io.BytesIO(output)).pages[page - 1].get("/Annots") or []:
+        annotation = annotation.get_object()
+        action = annotation.get("/A")
+        if annotation.get("/Subtype") == "/Link" and action is not None and action.get_object().get("/S") == "/URI":
+            addresses.append(str(action.get_object().get("/URI")))
+    return [] if address in addresses else [f"no link on page {page} goes to {address!r}; the links go to {addresses}"]
 
 
 def metadata(output: bytes) -> list[str]:

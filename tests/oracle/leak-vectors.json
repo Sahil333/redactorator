@@ -3121,6 +3121,25 @@
     ] }
   },
   {
+    "id": "pseudonym-brackets-ring-phone",
+    "spec": "9.4.3 Text-showing operators",
+    "howItLeaks": "A value whose opening bracket is at the mark's end while its partner is inside (decision 56): the bracket goes with the value, so none of the value is left beside the stand-in, and the comma after it stays",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-brackets.pdf",
+    "value": "(555) 123-4567",
+    "mark": { "page": 1, "select": [100.0, 79.1, 185.4, 95.6] },
+    "markType": "Phone",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["(555) 123-4567"] }, { "check": "positions", "words": ["(555) 123-4567,"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["(555) 123-4567"] },
+      { "check": "order", "page": 1, "standIn": "PHONE_1", "places": [{ "before": "Ring ", "after": ", or write." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [100.0, 696.4, 182.1, 713.0] }, "standIn": "PHONE_1" },
+      { "check": "positions", "words": ["(555) 123-4567"] }
+    ] }
+  },
+  {
     "id": "pseudonym-spacing-scaling-evangeline",
     "spec": "9.3.2 Character spacing; 9.3.4 Horizontal scaling",
     "howItLeaks": "Character spacing, word spacing and horizontal scaling set: the stand-in is written without them, at its own width",

@@ -29,6 +29,8 @@ type OracleCheck =
   | { readonly check: "stand-in"; readonly region: Region; readonly standIn: string }
   | { readonly check: "order"; readonly page: number; readonly standIn: string; readonly places: readonly Place[] }
   | { readonly check: "reads-as"; readonly region: Region; readonly text: string }
+  | { readonly check: "field"; readonly name: string; readonly value: string }
+  | { readonly check: "link"; readonly page: number; readonly address: string }
   | { readonly check: "pixels"; readonly region: UserBox; readonly mask?: boolean; readonly at?: UserBox }
   | { readonly check: "unchanged"; readonly at: UserBox }
   | { readonly check: "image-metadata" }

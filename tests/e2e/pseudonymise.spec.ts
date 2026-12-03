@@ -1,5 +1,5 @@
 // A pseudonymised PDF, made by the real app and judged by the outside checker
-// (docs/designs/pseudonyms-and-restore.md, slice S3): CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23, the first
+// (docs/designs/pseudonyms-and-restore.md, slice S3): CUJs 1, 3, 4, 5, 13, 18, 20, 21 and 23, decision 56, the first
 // half of CUJ 17, and the tests' half of CUJ 22. Every file made here is judged with `absent`, `order`,
 // `stand-in` and `positions`.
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -22,6 +22,7 @@ import {
   saved,
   setMode,
   show,
+  showOriginal,
   storedJson,
   storedText,
   type PointBox,
@@ -118,7 +119,7 @@ test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stan
   ]);
 });
 
-test("CUJ 21: punctuation at a mark's end stays in the file after the stand-in", async ({ page }) => {
+test("CUJ 21: punctuation at a mark's end stays in the file after the stand-in, and a bracket whose partner is inside the value goes with it", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-punctuation.pdf");
   await openApp(page);
   await openPdf(page, fixture);
@@ -126,14 +127,86 @@ test("CUJ 21: punctuation at a mark's end stays in the file after the stand-in",
   await markText(page, 1, [96, 99.1, 178, 115.6], "Phone");
   const output = await downloadIn(page, "Pseudonymise");
   await judge(fixture, output, [
-    { check: "absent", values: ["Jane Roe", "555) 123-4567"] },
+    { check: "absent", values: ["Jane Roe", "(555) 123-4567"] },
     orderOf("PERSON_1", "signed by ", ", on 3 May."),
-    orderOf("PHONE_1", "Call (", " after noon."),
+    orderOf("PHONE_1", "Call ", " after noon."),
     standInAt(1, [207.4, 79.1, 258.6, 95.6], "PERSON_1"),
+    standInAt(1, [96, 99.1, 178, 115.6], "PHONE_1"),
     { check: "present", text: "," },
   ]);
   const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
-  expect(table).toMatchObject({ given: [{ standIn: "PERSON_1", text: "Jane Roe" }, { standIn: "PHONE_1", text: "555) 123-4567" }] });
+  expect(table).toMatchObject({ given: [{ standIn: "PERSON_1", text: "Jane Roe" }, { standIn: "PHONE_1", text: "(555) 123-4567" }] });
+});
+
+// pseudonym-brackets.pdf, a line for each case of decision 56: "Ring (555) 123-4567, or write." /
+// "Deliver to 12 High Street (rear), Leeds." / "Witness (Jane Roe) signed; Jane Roe paid." /
+// "Fax [(555) 987-6543] only." / "Ref (Ext 12 open."
+const brackets = fixturePath("fixtures/pseudonym-brackets.pdf");
+const bracketsLine = (line: number, x0: number, x1: number): PointBox => [x0, 79.1 + 20 * line, x1, 95.6 + 20 * line];
+const ringPhone = bracketsLine(0, 100, 182.1);
+
+test("decision 56: a bracket at a mark's end stays in the value when its partner is inside it; a pair around the whole value, and other end punctuation, stay in the file", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, brackets);
+  await markText(page, 1, bracketsLine(0, 100, 185.4), "Phone");
+  await markText(page, 1, bracketsLine(1, 126, 238.7), "Address");
+  await markText(page, 1, bracketsLine(2, 118, 177.4), "Person");
+  await markText(page, 1, bracketsLine(2, 222.7, 274.1), "Person");
+  await markText(page, 1, bracketsLine(3, 95.3, 184.1), "Phone");
+  await markText(page, 1, bracketsLine(4, 94, 132), "Phone");
+  const output = await downloadIn(page, "Pseudonymise");
+  const values: [PointBox, string][] = [
+    [ringPhone, "PHONE_1"],
+    [bracketsLine(1, 126, 235.4), "ADDRESS_1"],
+    [bracketsLine(2, 122, 173.4), "PERSON_1"],
+    [bracketsLine(2, 222.7, 274.1), "PERSON_1"],
+    [bracketsLine(3, 98.7, 180.7), "PHONE_2"],
+    [bracketsLine(4, 98, 132), "PHONE_3"],
+  ];
+  await judge(brackets, output, [
+    { check: "absent", values: ["(555) 123-4567", "12 High Street (rear)", "Jane Roe", "(555) 987-6543", "Ext 12"] },
+    orderOf("PHONE_1", "Ring ", ", or write."),
+    orderOf("ADDRESS_1", "Deliver to ", ", Leeds."),
+    { check: "order", page: 1, standIn: "PERSON_1", places: [{ before: "Witness (", after: ") signed; " }, { before: "signed; ", after: " paid." }] },
+    orderOf("PHONE_2", "Fax [", "] only."),
+    orderOf("PHONE_3", "Ref (", " open."),
+    ...values.map(([box, standIn]) => standInAt(1, box, standIn)),
+    { check: "positions", words: [], exceptions: values.map(([box]) => regionOf(box)) },
+  ]);
+  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  expect(table).toMatchObject({
+    given: [
+      { standIn: "PHONE_1", text: "(555) 123-4567" },
+      { standIn: "ADDRESS_1", text: "12 High Street (rear)" },
+      { standIn: "PERSON_1", text: "Jane Roe" },
+      { standIn: "PHONE_2", text: "(555) 987-6543" },
+      { standIn: "PHONE_3", text: "Ext 12" },
+    ],
+  });
+});
+
+test("decision 56: a value with a bracket at its end is hidden across documents with its bracket, in Redact and in Pseudonymise", async ({ page }) => {
+  const other = fixturePath("fixtures/pseudonym-punctuation.pdf");
+  await openApp(page);
+  await openPdf(page, brackets, other);
+  await show(page, "pseudonym-brackets.pdf");
+  await markText(page, 1, bracketsLine(0, 100, 185.4), "Phone");
+  await approve(page, /hides 1 place/);
+  await show(page, "pseudonym-punctuation.pdf");
+  // The spread mark covers the opening bracket, so Redact deletes it with the rest of the value.
+  const redacted = await downloadIn(page, "Redact");
+  await judge(other, redacted, [{ check: "absent", values: ["(555) 123-4567"] }, { check: "covered", word: "(555) 123-4567" }]);
+  await showOriginal(page);
+  const pseudonymised = await downloadIn(page, "Pseudonymise");
+  await judge(other, pseudonymised, [
+    { check: "absent", values: ["(555) 123-4567"] },
+    orderOf("PHONE_1", "Call ", " after noon."),
+    standInAt(1, [96, 99.1, 178, 115.6], "PHONE_1"),
+  ]);
+  await showOriginal(page);
+  await show(page, "pseudonym-brackets.pdf");
+  const own = await downloadIn(page, "Pseudonymise");
+  await judge(brackets, own, [orderOf("PHONE_1", "Ring ", ", or write."), standInAt(1, ringPhone, "PHONE_1")]);
 });
 
 test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives every document's values stand-ins, in order, and saves them", async ({ page }) => {

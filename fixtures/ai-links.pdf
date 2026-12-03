@@ -1,0 +1,53 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 4 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R 7 0 R 8 0 R 9 0 R] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 180 >>
+stream
+BT /F1 12 Tf 72 700 Td (Mail the seller) Tj ET
+BT /F1 12 Tf 72 680 Td (The buyer's page) Tj ET
+BT /F1 12 Tf 72 660 Td (A host) Tj ET
+BT /F1 12 Tf 72 640 Td (Call the seller) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 696 200 712] /Border [0 0 0] /A << /S /URI /URI (mailto:EMAIL_1?subject=PERSON_1) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 676 200 692] /Border [0 0 0] /A << /S /URI /URI (https://example.invalid/clients/PERSON_2?phone=PHONE_1) >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 656 200 672] /Border [0 0 0] /A << /S /URI /URI (https://PERSON_1.example.invalid/) >> >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 636 200 652] /Border [0 0 0] /A << /S /URI /URI (tel:PHONE_1) >> >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000143 00000 n 
+0000000200 00000 n 
+0000000360 00000 n 
+0000000457 00000 n 
+0000000689 00000 n 
+0000000833 00000 n 
+0000001000 00000 n 
+0000001146 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1270
+%%EOF

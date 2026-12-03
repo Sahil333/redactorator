@@ -130,7 +130,16 @@ describe("the ends of a stretch", () => {
     const marks = [textMark(1, "person", texts, [first, 3, 12]), textMark(2, "phone", texts, [first, 18, 33])];
     expect(summary(marks, texts)).toEqual([
       { text: "Jane Roe", type: "person", key: "jane roe", ranges: [[0, 3, 11]] },
-      { text: "555) 123-4567", type: "phone", key: "555) 1234567", ranges: [[0, 19, 32]] },
+      { text: "(555) 123-4567", type: "phone", key: "(555) 1234567", ranges: [[0, 18, 32]] },
+    ]);
+  });
+
+  test("keep a bracket at an end whose partner is inside, and leave out a pair around the whole value (decision 56)", () => {
+    const texts = onePage("Fax [(555) 987-6543], or (Jane Roe).");
+    const marks = [textMark(1, "phone", texts, [first, 4, 21]), textMark(2, "person", texts, [first, 25, 36])];
+    expect(summary(marks, texts)).toEqual([
+      { text: "(555) 987-6543", type: "phone", key: "(555) 9876543", ranges: [[0, 5, 19]] },
+      { text: "Jane Roe", type: "person", key: "jane roe", ranges: [[0, 26, 34]] },
     ]);
   });
 
