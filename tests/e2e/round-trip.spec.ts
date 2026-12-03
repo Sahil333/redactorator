@@ -35,6 +35,7 @@ import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
 import { pageText, placesOf } from "./places";
 
+const lineEndStandIns = lineEndValues.map(({ standIn }) => standIn);
 const spellings = "pseudonym-spellings.pdf";
 const { janeRoe, jRoe, msRoe, phone } = spellingBoxes;
 
@@ -72,7 +73,7 @@ function placeOf(file: string, standIn: string) {
 test("round trip 1: a reply built from the pseudonymised file's stand-ins, with each change of G5, restores to the expected text", async ({ page }) => {
   const pseudonymised = await lineEndPseudonymised(page);
   const found = standInsIn(pseudonymised);
-  expect(found).toEqual(["PERSON_1", "PERSON_2", "ADDRESS_1", "EMAIL_1", "PHONE_1"]);
+  expect(found).toEqual(lineEndStandIns);
   const [person1 = "", person2 = "", address = "", email = "", phoneNumber = ""] = found;
 
   const reply = [
@@ -108,16 +109,15 @@ test("round trip 1: a reply built from the pseudonymised file's stand-ins, with 
 
 test("round trip 2: the app's own pseudonymised PDF given to Restore reads as each original value where its stand-in was", async ({ page }) => {
   const pseudonymised = await lineEndPseudonymised(page);
-  const standIns = standInsIn(pseudonymised);
-  expect(standIns).toEqual(["PERSON_1", "PERSON_2", "ADDRESS_1", "EMAIL_1", "PHONE_1"]);
+  expect(standInsIn(pseudonymised)).toEqual(lineEndStandIns);
 
   const restored = await restorePdf(page, pseudonymised);
 
   await expect(notice(page, "Restored 5 stand-ins. This result is not saved.")).toBeVisible();
-  const places = standIns.map((standIn, index) => ({ region: placeOf(pseudonymised, standIn), text: lineEndValues[index]?.text ?? "" }));
+  const places = lineEndValues.map(({ standIn, text }) => ({ region: placeOf(pseudonymised, standIn), text }));
   await judge(pseudonymised, restored, [
     ...places.map(({ region, text }) => ({ check: "reads-as" as const, region, text })),
-    { check: "absent", values: standIns },
+    { check: "absent", values: lineEndStandIns },
     { check: "positions", words: [], exceptions: places.map(({ region }) => region) },
   ]);
 });
