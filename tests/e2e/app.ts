@@ -702,6 +702,9 @@ export const restoreResult = (page: Page): Locator => page.getByRole("tabpanel")
 /** The tab in front in the tab row. */
 export const frontTab = (page: Page): Locator => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
 
+/** The notification that says exactly `text`. */
+export const notice = (page: Page, text: string): Locator => notifications(page).getByText(text, { exact: true });
+
 /** Restore's dialog. */
 export const restoreDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Restore" });
 

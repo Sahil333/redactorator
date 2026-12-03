@@ -14,7 +14,7 @@ import {
   fixturePath,
   lineEndValues,
   markText,
-  notifications,
+  notice,
   openApp,
   openPdf,
   openStandIns,
@@ -74,7 +74,6 @@ const FIXTURES: readonly { readonly name: string; readonly project: Project; rea
 ];
 
 const downloadRestored = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Download restored PDF" });
-const notice = (page: Page, text: string) => notifications(page).getByText(text, { exact: true });
 const count = (restored: number) => `Restored ${restored} stand-in${restored === 1 ? "" : "s"}. This result is not saved.`;
 
 /**
