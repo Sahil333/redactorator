@@ -105,6 +105,7 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
     droppedMessage(findings),
     errorMessage(error),
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
+    // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,

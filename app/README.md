@@ -125,7 +125,9 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   `<base>-pseudonymised.pdf` (`checkedFile`). `checkedText` is the "Checked…"
   line for the notification area: in Redact it counts the marks; in
   Pseudonymise the values replaced by stand-ins (the stand-ins the file
-  holds) and the boxes (the document's marks that are removals).
+  holds) and the boxes (the document's marks that are removals). It shows
+  once for each file made; a kept file shown again brings no new one
+  (decision 61).
 - `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
   run reads Stop at the same size, with a line along its bottom edge that grows
   with the pages searched, and the chip that names the patterns ("US, UK +3",
@@ -232,8 +234,9 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   and opens no tab. Tab goes round its controls; closing gives focus back to
   what had it.
 - `RestoreTab`, `restoreIcon` (RestoreTab.tsx): Restore's icon, an arc that
-  turns back counter-clockwise with its arrow head's tip on its end and a
-  dot in the centre (decision 54); a restore tab's view: "This
+  turns back counter-clockwise, an arrow head of one upright and one level
+  stroke with its corner at the arc's end, and a dot in the centre
+  (decisions 54 and 61); a restore tab's view: "This
   result is not saved." for as long as it is open, then the result in a
   focusable article named by its tab, as `RestoredMarkdown`, for a `.txt`
   file as it is, with each restored value in a `mark`, or for a PDF as

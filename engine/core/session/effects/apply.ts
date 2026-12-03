@@ -41,11 +41,15 @@ async function pseudonymised(host: ApplyHost, document: ProjectDocument, table: 
   return { ok: true, value: edits };
 }
 
-/** Shows again the file kept for the open document: the PDF worker opens it as the output, and nothing is written. */
+/**
+ * Shows again the file kept for the open document: the PDF worker opens it as the output, and
+ * nothing is written. Its pages are the same object as when it was made, so the app sees the same
+ * file and says nothing new about it (docs/designs/pseudonyms-and-restore.md, decision 61).
+ */
 async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispatch: (change: SessionChange) => void): Promise<Result<void>> {
   const refused = await client.show(kept.bytes);
   if (refused !== undefined) return { ok: false, error: refused };
-  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: { ...kept.shown }, written: kept.written });
+  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, written: kept.written });
   return { ok: true, value: undefined };
 }
 
