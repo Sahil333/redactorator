@@ -152,10 +152,10 @@ and the facade do that.
   `closeStarted` sets `closing`; `closeFailed` clears it
   (`operation.ts:closingAfter`).
 - The output is dropped on `opening`, `applyStarted` and `updateStarted`,
-  and on `reanchored` for its document (`output.ts:output`). A kept file outlasts `opening`, and goes on
-  `updateStarted`, or `reanchored` for its document, since those can change
-  the working copy or the marks without raising the edit count
-  (`output.ts:kept`). Kept files are in memory only. The waiting approval ends on `approved`,
+  and on `reanchored` for its document (`output.ts:output`). A kept file
+  outlasts `opening`, and goes on `updateStarted`, or `reanchored` for its
+  document, since those can change the working copy or the marks without
+  raising the edit count (`output.ts:kept`). Kept files are in memory only. The waiting approval ends on `approved`,
   `approvalFailed` and `approvalCancelled` (`approval.ts:approval`).
 - A page text is kept only when its `handle` is the one open
   (`viewer.ts:viewer`, `pageTextLoaded`).

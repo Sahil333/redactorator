@@ -96,7 +96,7 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   };
 }
 
-/** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and turns the eye off. */
+/** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and is handed to `onRefused`. */
 function useMaking(session: Session, failure: ReturnType<typeof useEngineError>, onRefused: (error: EngineError) => void) {
   const [making, setMaking] = useState(false);
   const inFlight = useRef<Promise<Result<void>> | undefined>(undefined);
@@ -172,8 +172,8 @@ interface Tabs {
  * document's tab keeps its eye on or off. Turning the eye on, or coming back to a document whose
  * eye is on, asks the engine for its file, which shows the file it keeps for the document while
  * that still matches what it was made from, and otherwise makes and checks it again; a refusal
- * leaves the original showing and turns that document's eye off. Download saves that file, asking
- * for it first when the engine holds none.
+ * leaves the original showing and turns that document's eye off, except when the document was left
+ * before its file showed. Download saves that file, asking for it first when the engine holds none.
  */
 export function useCleanedView(
   session: Session,
