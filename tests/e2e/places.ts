@@ -2,9 +2,7 @@
 // outside checker's regions. Restore's tests use it to say where a stand-in was.
 import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
-
-/** A box on a 1-based page, in PDF user space. */
-export type Region = { readonly page: number; readonly box: readonly [number, number, number, number] };
+import type { Region } from "./oracle";
 
 /** The text of the first page of the PDF at `file`, as MuPDF reads it. */
 export function pageText(file: string): string {

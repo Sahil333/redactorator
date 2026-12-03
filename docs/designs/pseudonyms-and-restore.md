@@ -19,7 +19,8 @@ product.
 The author's decisions are recorded in the descriptions of the pull
 requests that changed this file, in the repository `Sahil333/redactorator`.
 They are pull requests 81, 83, 91, 102 and 103, and the pull request of
-slice S8, which records decision 50. Section 12 of the Technical Plan lists the decisions; the pull
+slice S8, which records decision 50. Section 12 of the Technical Plan
+lists the decisions; the pull
 requests are where a reader can check them.
 
 Two spikes and two test slices ran before this revision. Their results
@@ -1868,8 +1869,8 @@ on it are recorded.
 | Slices S6 and S7 changed files beyond their lists in section 4 of the Detailed Implementation Plan; their pull requests name them | S6, S7 | Not asked |
 | The round trips, and a test of an older pseudonymised PDF restored after a link, which S7 left untested | S8 | Not asked |
 
-**Open points,** recorded under Risks and Future Improvements and not
-decided: the advice in the message for `stand-in-missing`; a value with a
+**Open points,** recorded under Risks, Future Improvements and section 11
+of the Technical Plan, and not decided: the advice in the message for `stand-in-missing`; a value with a
 space in a markdown link's address; a value with a combining mark in a
 restored PDF; a tick hidden by the search box and Escape in the search
 box, in the Stand-ins tab; the sentence for a stopped restore worker; the

@@ -21,6 +21,7 @@ import {
   pickType,
   restoreButton,
   restorePasted,
+  restoreResult,
   saveFile,
   setMode,
   show,
@@ -30,7 +31,7 @@ import {
   type PointBox,
 } from "./app";
 import { test } from "./coverage";
-import { judge } from "./oracle";
+import { judge, regionOf } from "./oracle";
 import { pageText, placesOf } from "./places";
 
 // pseudonym-line-end.pdf's five values, in page order.
@@ -50,10 +51,6 @@ const janeRoe: PointBox = [72, 79.1, 123.4, 95.6];
 const jRoe: PointBox = [72, 99.1, 106.7, 115.6];
 const msRoe: PointBox = [72, 119.1, 113.3, 135.6];
 const phone: PointBox = [96, 139.1, 176.1, 155.6];
-
-const HEIGHT = 792;
-/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
-const region = ([x0, y0, x1, y1]: PointBox) => ({ page: 1, box: [x0, HEIGHT - y1, x1, HEIGHT - y0] as const });
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Restore" });
 const frontTab = (page: Page) => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
@@ -170,7 +167,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   const reply = `${person1} paid ${person2}'s deposit; call ${phone1}.`;
   const before = "Jane Roe paid J. Roe's deposit; call 0161 496 0123.";
   await restorePasted(page, reply);
-  await expect(page.getByRole("tabpanel").getByRole("article")).toHaveText(before);
+  await expect(restoreResult(page)).toHaveText(before);
 
   // CUJ 9: letter-a.pdf approved again with "Jane Roe" as an Address makes it an Address in A.
   await show(page, spellings);
@@ -196,14 +193,14 @@ test("round trip 3: a reply to document A restores to the same text after a type
   // New files of A write the changed stand-ins.
   const changedA = await downloadPseudonymised(page, spellings);
   await judge(fixturePath(`fixtures/${spellings}`), changedA, [
-    { check: "stand-in", region: region(janeRoe), standIn: "ADDRESS_1" },
-    { check: "stand-in", region: region(jRoe), standIn: "PERSON_3" },
-    { check: "stand-in", region: region(msRoe), standIn: "PERSON_3" },
-    { check: "stand-in", region: region(phone), standIn: "PHONE_1" },
+    { check: "stand-in", region: regionOf(janeRoe), standIn: "ADDRESS_1" },
+    { check: "stand-in", region: regionOf(jRoe), standIn: "PERSON_3" },
+    { check: "stand-in", region: regionOf(msRoe), standIn: "PERSON_3" },
+    { check: "stand-in", region: regionOf(phone), standIn: "PHONE_1" },
   ]);
 
   await restorePasted(page, reply);
-  await expect(page.getByRole("tabpanel").getByRole("article")).toHaveText(before);
+  await expect(restoreResult(page)).toHaveText(before);
 });
 
 test("an older pseudonymised PDF given to Restore after a link restores the linked-away stand-in to its own value", async ({ page }) => {

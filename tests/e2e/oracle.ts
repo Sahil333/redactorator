@@ -3,12 +3,16 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { PointBox } from "./app";
 
 /** PDF user space as the outside checker reads it: points, origin bottom-left. */
 type UserBox = readonly [number, number, number, number];
 
 /** A box on a 1-based page, in PDF user space. */
-type Region = { readonly page: number; readonly box: UserBox };
+export type Region = { readonly page: number; readonly box: UserBox };
+
+/** A box in the app's convention, on a page 792 points tall, as the outside checker's region: points from the page's bottom-left corner. */
+export const regionOf = ([x0, y0, x1, y1]: PointBox, page = 1): Region => ({ page, box: [x0, 792 - y1, x1, 792 - y0] });
 
 /** The text a reader of the content stream reads just before and just after one place of a stand-in; white space alone is the page's start or end. */
 type Place = { readonly before: string; readonly after: string };
