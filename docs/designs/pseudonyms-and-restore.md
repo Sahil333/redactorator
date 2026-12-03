@@ -22,8 +22,7 @@ requests that changed this file, in the repository `Sahil333/redactorator`.
 They are pull requests 81, 83, 91, 102 and 103, the pull request of
 slice S8, which records decision 50, pull request 109, which records
 decisions 51 to 55 and 60, pull request 108, which records decisions
-56 to 59, and the pull request "Phase 5 feedback: Restore's icon, and the
-Checked notice shows once", which records decision 61. Section 12 of the Technical Plan
+56 to 59, and pull request 110, which records decision 61. Section 12 of the Technical Plan
 lists the decisions; the pull
 requests are where a reader can check them.
 
