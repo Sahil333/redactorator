@@ -1,10 +1,12 @@
 # Stand-ins and restore: the design of Phase 5
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Revised on 3 December 2026, after the writer (slice S3)
-    was built. The design is brought in line with the code and with the
-    author's decisions of that day (45 to 48). Slices S4 to S8 are still
-    to build. This revision has not been checked by a fresh reviewer.
+*   **Status:** Revised on 3 December 2026, in slice S8, after every
+    slice was built. The design is brought in line with the code as built
+    in slices S4 to S7 and with the author's decision 50. The appendix
+    "What building changed" lists each difference and whose decision it
+    was. The round trip by hand is still to come. This revision has not
+    been checked by a fresh reviewer.
 *   **Date:** 3 December 2026
 
 This design was drafted from the Phase 5 brainstorm and then revised after
@@ -16,8 +18,8 @@ product.
 
 The author's decisions are recorded in the descriptions of the pull
 requests that changed this file, in the repository `Sahil333/redactorator`.
-They are pull requests 81 and 83, and the one that brought in this
-revision. Section 12 of the Technical Plan lists the decisions; the pull
+They are pull requests 81, 83, 91, 102 and 103, and the pull request of
+slice S8, which records decision 50. Section 12 of the Technical Plan lists the decisions; the pull
 requests are where a reader can check them.
 
 Two spikes and two test slices ran before this revision. Their results
@@ -685,8 +687,11 @@ the table from its first state.
     project has opened and stays until the project closes.
 
 **When a stand-in is given.** When a pseudonymised file is made: the eye
-or Download, in Pseudonymise. The steps run in this order, for the state
-of the project that the Session's gate allowed the operation for:
+or Download, in Pseudonymise. The steps run in this order. The marks are
+those of the state of the project that the Session's gate allowed the
+operation for. The new records are added to the table as it is once the
+values are found, not to the table as the gate saw it, so that a link or
+a split made in the meantime is kept (decision 50):
 
 1.  If the table is unreadable, the operation is refused with
     `stand-ins-unreadable`.
@@ -707,8 +712,9 @@ of the project that the Session's gate allowed the operation for:
 5.  If `flush` does not report success, no file is made, and the refusal
     is the existing `save-failed`. `flush` also fails when another
     pending file of the project cannot be saved; the refusal is the same.
-6.  The cache key is built, and the file is written from that same
-    state. The state is not read a second time. A mark made in the
+6.  The cache key is built from that state's edit count and the
+    table's revision after the new records. The file is written from that
+    state's marks and that table. The state is not read a second time. A mark made in the
     meantime changes the document's edit count, so the new file is out of
     date as soon as it is made, and the app asks for another, as it does
     today.
@@ -1145,8 +1151,9 @@ with react-markdown and remark-gfm. A `.txt` file is shown as plain text.
 
 **A PDF.** Restore into a PDF runs in a PDF worker of its own, started
 from the same worker script when the first PDF is restored. It ends when
-the last tab with a restored PDF closes, and when the Session closes. A
-file that stops it leaves the project's worker running.
+the last tab with a restored PDF closes, when the Session closes, and on
+any failure; the next PDF starts a new one. A file that stops it leaves
+the project's worker running.
 
 It writes text into a page the way the writer does: with patch 0006.
 A redaction mark over the stand-in's characters carries the value as its
@@ -1179,9 +1186,13 @@ AI's file already held (decision 43).
 **Scripts that Helvetica cannot write.** The patch as merged writes one
 byte for each character, which serves a font such as Helvetica. A value
 in Greek, Cyrillic, Chinese, Japanese or Korean needs an embedded font
-and a two-byte encoding. Slice S6 extends the patch to take a string that
-is already encoded for such a font, with the tests of D20 for the new
-case. Until S6 the patch is not changed.
+and a two-byte encoding. Slice S6 extended the patch for this, with the
+tests of D20 for the new case. When `/ReplaceFont` is a composite font
+(`/Subtype /Type0`, `/Encoding /Identity-H`), the patch reads a new key,
+`/ReplaceCodes`: the value already in that font's two-byte codes. It then
+does not read `/ReplaceText`. Restore puts the keys with `putReplacement`
+of `engine/pdf/replace.ts`, unchanged, and puts `/ReplaceCodes` beside
+them. A simple font's one-byte path is unchanged.
 
 **Where a restored value goes.** An AI's PDF has no marks and no boxes, so
 the rule is stated here in its own words. It gives the same result as the
@@ -1243,7 +1254,9 @@ Restore is allowed in both modes.
 button. No button for the Stand-ins tab. The switch is a group of two
 radio buttons drawn as one toggle. Each shows an icon, not a word;
 "Redact" and "Pseudonymise" are their names on hover and for screen
-readers (decision 49). It has two named choices, not on and off.
+readers (decision 49). It has two named choices, not on and off. It
+holds still while a download is made and saved, so the file is named for
+the mode it was made in.
 
 **Tabs.** A tab is one of three kinds: a document, the Stand-ins tab, a
 restore result.
@@ -1261,6 +1274,11 @@ restore result.
     works and Download is dimmed; set to Redact, the tab goes and the
     document tab that was in front before it shows, or the project's
     empty view if no document is open.
+*   With the eye on, a change of the switch asks for the new mode's file
+    at once, as a press on the eye does. Pages of the other mode are never
+    shown: the original pages show while the new file is made, and a
+    refusal turns the eye off. With the table unreadable, the refusal also
+    shows the notice again (slice S5).
 
 **The Stand-ins tab.** One row for each stand-in in use: the stand-in, its
 spellings with its own first, the type, and where it occurs (places and
@@ -1275,11 +1293,18 @@ was found the last time a file was made. After such marks change, the row
 can be out of date, and after the project is opened it is missing, until
 the next file is made.
 
-**Linking, in two steps.** A row has "Link others into this". Choosing it
-makes that stand-in the one that survives; the other rows of the same type
-then show a tick box, and "Link 2 stand-ins into PERSON_1" confirms, where
-2 is the number of rows ticked. A spelling that is not the stand-in's own
-has "Split off".
+**Linking, in two steps.** A row has "Link others into this" when another
+stand-in of its type is in use; otherwise there is nothing to tick
+(decision 50). Choosing it makes that stand-in the one that survives; its
+row says "Linking into this", the other rows of the same type then show a
+tick box, and "Link 2 stand-ins into PERSON_1" confirms, where 2 is the
+number of rows ticked. Cancel, or Escape, leaves without linking. A
+spelling that is not the stand-in's own has "Split off". Focus moves to
+the first tick box, and back to the survivor's button afterwards. A status
+line for screen readers only says each step and what it did; no key hint
+is shown. The tab never sends a link or a split the engine would refuse,
+so the three refusals of linking show only if the rows change under the
+user.
 
 **On the pseudonymised page.** In Pseudonymise with the eye on, each
 stand-in's space has a dotted underline drawn by the app over the page.
@@ -1317,6 +1342,9 @@ Other new sentences:
 | A value cannot take a stand-in (`stand-in-missing`) | "A marked value on page 3 is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted." |
 | A chosen file is not UTF-8 text | "This file is not plain text, so it cannot be restored." |
 | A PDF cannot be restored at all | "This PDF could not be restored. Nothing was changed." |
+| Stand-ins of two types ticked (`stand-in-types-differ`) | "Only stand-ins of one type can be linked. Tick stand-ins of the same type as the one you link into." |
+| A stand-in can no longer be linked (`stand-in-not-linkable`) | "These stand-ins can no longer be linked, so nothing was linked. Choose again from the stand-ins the list shows now." |
+| A spelling is no longer linked (`spelling-not-linked`) | "This spelling is no longer linked, so there is nothing to split off. The list shows how it is written now." |
 
 A refusal for a value on a drawing, or for a value that cannot take a
 stand-in, shows the page and the value's box, as other refusals of the
@@ -1324,6 +1352,28 @@ check do.
 
 A restored file is saved as `<name>-restored.<ending>`, and a pasted reply
 as `Restored reply.md`, in both modes.
+
+**Words chosen while building.** The tables above did not give these. The
+slice that built each chose it; the appendix "What building changed" says
+whose decision each was.
+
+| Where | Words | Slice |
+| --- | --- | --- |
+| The note after the check, Pseudonymise, approved | "This is the pseudonymised file." | S4 |
+| The line after the check, one value, one box | "1 value is replaced by a stand-in", "no text is left under the box"; a part with a zero count is left out, and with neither, "nothing is marked" as in Redact | S4 |
+| Read out when the eye switches, Pseudonymise | "Showing the pseudonymised pages." | S4 |
+| The tab's name; the tab row's name | "Stand-ins"; "Open tabs" (was "Open documents") | S4 |
+| The search box's name and placeholder | "Search stand-ins", "Stand-in or spelling" | S4 |
+| The column heads | "Stand-in", "Spellings", "Type", "Where"; "Linking", for screen readers only | S4, S7 |
+| Where a stand-in occurs | "2 places in 1 document", as the marks panel says it | S4 |
+| No row matches the search; read out while searching | "No stand-in or spelling matches this search."; "3 stand-ins shown." | S4 |
+| The Restore dialog | Title "Restore"; "Paste the AI's reply, or choose a .txt, .md or .pdf file. The stand-ins of the project “<name>” are replaced with their values."; the text box "Reply"; the file button "Choose a file"; Cancel; Restore | S5, S6 |
+| The restore tab's line | "This result is not saved." | S5 |
+| Download in a restore tab | "Download restored text"; "Download restored PDF" | S5, S6 |
+| A link and an image in the markdown view | "<text> (<address>)", the address once when it is the link's own text; "Image: <description> (<address>)", or "Image (<address>)" | S5 |
+| Undrawn pages of a restored PDF when the restore worker stops | The sentence the app has for `worker-stopped`: "The PDF engine stopped. Reload the page to try again." | S6 |
+| Linking | "Linking into this"; "Tick the stand-ins to link into PERSON_1." (shown and read out); "Link 1 stand-in into PERSON_1"; "Cancel"; a tick box "Link PERSON_2 into PERSON_1"; the bar "Linking into PERSON_1"; "Split off J. Roe" | S7 |
+| Read out after linking | "Nothing was linked."; "Linked 2 stand-ins into PERSON_1."; "J. Roe is split off PERSON_1." | S7 |
 
 **The download chip.** It is removed from the documents list, and the
 command that recorded a download is removed with it. After that, nothing
@@ -1395,7 +1445,8 @@ the outside checker, and the tests of D20.
 | A file is not UTF-8, needs a password, or is not a PDF | Refused with a sentence; no tab |
 | One stand-in in a PDF fails the restore check | It is left as it is; the rest is restored |
 | A PDF cannot be written at all | `restore-failed`; no tab |
-| The restore worker stops | Open restored PDFs show a message; the project's worker and documents go on |
+| The restore worker stops | The pages of an open restored PDF not yet drawn show the sentence for `worker-stopped`; the project's worker and documents go on; the next PDF starts a new restore worker |
+| The rows of the Stand-ins tab change under a link or a split | `stand-in-types-differ`, `stand-in-not-linkable` or `spelling-not-linked`; the tab shows the sentence; nothing changes |
 
 ### 12. Decisions
 
@@ -1457,6 +1508,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 47 | A page rotated by 90 degrees is written as it is, with no further action, although PDFium reads its stand-ins before the rest of the page | 3 December |
 | 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
 | 49 | The switch shows two icons, not words; its names are read on hover and by screen readers | 3 December |
+| 50 | Slice S7 is accepted as built, in the author's words "Accept both": its words in the Stand-ins tab and its three refusal sentences (section 8); "Link others into this" shows only when another stand-in of the row's type is in use; and new records are added to the table as it is once the values are found, not as the gate saw it (section 3, D13) | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1548,6 +1600,10 @@ not: the author decided to rely on the tests alone.
 | **A value given a stand-in stays in the table for as long as the project exists,** also after its mark is removed | Accepted by the author. A mark removed before any pseudonymised file is made leaves nothing |
 | **Memory:** a second copy of MuPDF while a restored PDF is open | It exists only while such a tab is open |
 | **A link or image in a reply sends a restored value to a site** | Links cannot be clicked and images are not loaded. A test asserts that a restore tab holds no image element and no link target |
+| **The advice in the message for `stand-in-missing` does not help** for vertical text, text in a pattern and text in a soft mask. It says "Switch to Redact, or change the mark's type to Redacted", but Redact refuses these three with `check-failed` (D20, as built in S3), and a mark of the type Redacted is removed the way Redact removes it | Open. The author has not been asked. The tests check the refusal only |
+| **A value with a space, restored into a link's address,** breaks a markdown link written as `[text](address)`: the view shows the brackets as text, and the downloaded markdown has the same broken link. An address in angle brackets keeps working | Open; found in slice S5. The author has not been asked |
+| **A value whose accented letters are stored as a letter and a combining mark** is not restored in a PDF | Open; found by slice S6's review and left. The author has not been asked |
+| **In the Stand-ins tab a tick stays when the search box hides its row,** and that stand-in is still linked on confirm. **Escape in the search box leaves the choosing** of linking | Open; seen while planning slice S8 and checked against `app/StandInsTab.tsx`. No test covers them. The author has not been asked |
 
 ## Alternatives Considered
 
@@ -1759,6 +1815,14 @@ of a design review that the author did not take.
 *   **Real-looking fakes.**
 *   **A box for the user's own question to the AI.**
 *   **Finding a stand-in that is out of use,** and forgetting a value.
+*   **One copy of the geometry the writer and restore share.**
+    `engine/pdf/restore/place.ts` has its own copy of `dot`, `corners`,
+    `along` and `level`, which `engine/pdf/write/redact.ts` keeps private,
+    and a `drawnBox` with the same body as the writer's. About 20 lines.
+    A move of them, word for word, into one module of `pdf` would end the
+    copy. They were kept apart so that nothing under `engine/pdf/write/`
+    changed in slice S6. That was the planning session's decision; the
+    author has not been asked. Open.
 
 ## Appendix: how this design differs from the brief
 
@@ -1776,6 +1840,46 @@ of a design review that the author did not take.
 | "An entry has an id of its own" | No entries are stored; a stand-in identifies itself (decision 33) |
 | "Tick two or more rows … and choose Link as one" | Two steps (decision 31) |
 | Accepted: "an older build that saves a project would drop the table" | No longer so: the table has a file of its own (decision 16) |
+
+## Appendix: what building changed
+
+Each place where the code as built in slices S4 to S7 differs from this
+design as it stood after slice S3. The text above now says what was built.
+"Not asked" means the slice's session chose it and no words of the author
+on it are recorded.
+
+| What changed | Slice, pull request | Whose decision |
+| --- | --- | --- |
+| The switch shows two icons whose names are read on hover and by screen readers | S4, 103 | The author (decision 49) |
+| Approve is dimmed, with the other controls, when a tab that is not a document is in front | S4, 103 | Not asked |
+| The switch holds still while a download is made and saved, so the file is named for its mode | S4, 103 | Not asked |
+| In Pseudonymise, "Making and checking the pseudonymised file…" and "The pseudonymised file is checked. Press Download again to save it." | S4, 103 | Pull request 103 says the author approved them; no words of the author are quoted |
+| The message for `drawing-under-value` loses "Switch to Redact, or" | S4, 103 | The author (P26) |
+| The words of section 8's table "Words chosen while building" marked S4 | S4, 103 | Not asked |
+| With the eye on, a change of the switch asks for the new mode's file at once, and pages of the other mode are never shown. It fixes a fault S4 found: with the table unreadable, the redacted pages stayed under a switch set to Pseudonymise | S5, 104 | S4's hand-over calls the fix the author's decision; no words of the author are quoted |
+| The words of the Restore dialog and the restore tab, and how a link and an image show in the markdown view | S5, 104 | Not asked |
+| Patch 0006 reads `/ReplaceCodes` for a composite font with `/Identity-H` | S6, 105 | Follows P22, which the author approved; the form is S6's |
+| The restore worker also ends on any failure, and the next PDF starts a new one | S6, 105 | Not asked |
+| The undrawn pages of a restored PDF show the sentence for `worker-stopped` when the restore worker stops; the design gave no sentence | S6, 105 | Not asked. Open |
+| Restore keeps its own copy of about 20 lines of the writer's geometry (Future Improvements) | S6, 105 | The planning session's decision; not asked. Open |
+| "Link others into this" shows only when another stand-in of the row's type is in use | S7, 106 | The author (decision 50) |
+| New records are added to the table as it is once the values are found, not as the gate saw it, so a link made while a file is made is kept | S7, 106 | The author (decision 50) |
+| S7's words in the Stand-ins tab and its three refusal sentences | S7, 106 | The author (decision 50) |
+| Slices S6 and S7 changed files beyond their lists in section 4 of the Detailed Implementation Plan; their pull requests name them | S6, S7 | Not asked |
+| The round trips, and a test of an older pseudonymised PDF restored after a link, which S7 left untested | S8 | Not asked |
+
+**Open points,** recorded under Risks and Future Improvements and not
+decided: the advice in the message for `stand-in-missing`; a value with a
+space in a markdown link's address; a value with a combining mark in a
+restored PDF; a tick hidden by the search box and Escape in the search
+box, in the Stand-ins tab; the sentence for a stopped restore worker; the
+copied geometry. A restored value squeezed hard is the risk the author
+accepted for this phase; reflow is a later piece (decision 15).
+
+**Not checked** by the slices, from their pull requests: the rows' cost on
+a very large project (S4); a real screen reader (S4, S5, S7); Chrome's
+real save dialog (S5); real AI tools on restore and real-world AI PDFs,
+Japanese and Korean values, and the size of a large restored PDF (S6).
 
 ## Appendix: changes proposed to the live documents
 
@@ -1974,6 +2078,20 @@ hidden. All three readers read them from the cleaned file.
 | Redact | `Clipped: [PERSON] le` | `Clipped: [PERSON] le` | `Clipped: le[PERSON]` |
 | Pseudonymise | `Clipped: PERSON_1 le` | `Clipped: PERSON_1 le` | `Clipped: PERSON_1 le` |
 
+### The round trips with no AI in the loop (slice S8), 3 December 2026
+
+`tests/e2e/round-trip.spec.ts`. Each test was first shown to fail with a
+wrong expected value.
+
+| Round trip | What it showed |
+| --- | --- |
+| 1. Text | The stand-ins were read from the app's own pseudonymised `pseudonym-line-end.pdf` with MuPDF. A reply built from them, with small letters, mixed capitals, emphasis with one and two underscores, a backslash before the underscore, quotes, brackets, a possessive, and a line break after the underscore and between two letters, restored to the expected text: 11 stand-ins. `PERSON_10`, `PERSON_9` and `MY_PERSON_1` stayed |
+| 2. The app's own file | That pseudonymised PDF given to Restore: pdfminer and PDFium read each of the five values where its stand-in was, no stand-in is left, and every other glyph is in place |
+| 3. After changes | A reply to the first file of `pseudonym-spellings.pdf` restored to the same text after "Jane Roe" became an Address by another document's approval (CUJ 9), "J. Roe" was unmarked and marked again (CUJ 10), and "J. Roe" was linked into "Ms Roe" (CUJ 12). The outside checker confirmed that a new file wrote the changed stand-ins |
+| An older PDF after a link | A pseudonymised PDF made before `PERSON_2` was linked into `PERSON_1`, given to Restore after the link: `PERSON_2` reads as "J. Roe", its own value, where it was |
+
+No round trip found a fault in the app or the engine.
+
 ### Results still to come
 
 *   The round trip by hand at the end of the phase.
@@ -2001,7 +2119,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 49) and its proposals (P1 to P26). A section number with
+decisions (1 to 50) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.
@@ -2028,28 +2146,27 @@ The table is the source. The graph only illustrates it.
 | S1. The outside checker | Merged (pull request 93) |
 | S3. The writer | Merged (pull requests 96 and 100). `pnpm test` passed with 659 browser tests after the follow-up |
 | Q3, by hand | Passed on 3 December 2026 (the appendix) |
+| S4. The app in Pseudonymise | Merged (pull request 103). `pnpm test` passed with 673 browser tests |
+| S5. Restore from text | Merged (pull request 104), with the fix of a fault S4 found in the eye. `pnpm test` passed with 494 unit tests and 687 browser tests |
+| S6. Restore into a PDF | Merged (pull request 105): patch 0006 extended for two-byte fonts, reviewed in two rounds, and restore into a PDF |
+| S7. Linking | Merged (pull request 106). `pnpm test` passed with 522 unit tests and 716 browser tests. Accepted as built (decision 50) |
 | Fixes on the way | The landing page's place in the audit (94); a flaky projects test (95); the dev server keeping an old MuPDF file in the browser (97) |
 
-**Still to build.**
+**The last slice.**
 
 | Slice | Delivers | Waits for | Done when |
 | --- | --- | --- | --- |
-| **S4. The app in Pseudonymise** | The words and file names, the underline with hover, the three kinds of tab, the Stand-ins tab | Nothing | CUJs 2, 11 and 19 pass, and the second half of CUJ 17 (the tab is empty, then lists the stand-ins); a test shows that the marks panel names no stand-in (G8) |
-| **S5. Restore from text** | The matcher, the dialog for pasted text and text files, the restore tab, the markdown view, the notification | S4 | G5 and G11 hold: CUJs 6, 7, 9, 10, 14, 15 and 16 pass |
-| **S6. Restore into a PDF** | The restore worker and its client, the patch extended for two-byte fonts with its tests, finding, writing and its check, the PDF view, `.pdf` in the dialog | S5 | G6 holds: on each AI-style fixture, every stand-in the fixture expects to be restored reads back as its value, judged by the outside checker, and every stand-in it expects to be left is still there. The leak suite, `redact-unchanged.spec.ts` and SP's tests pass on the rebuilt MuPDF |
-| **S7. Linking** | Link and Split off, in the engine and in the tab | S6 | G9 holds: CUJ 12 passes, old replies included |
-| **S8. The exit** | The round trips of section 5, and this design brought in line with what building changed | All | `pnpm test` passes with the round trips in it, and the round trip by hand of the Verification Plan is recorded in this document's appendix |
+| **S8. The exit** | The round trips of section 5, and this design brought in line with what building changed | All | `pnpm test` passes with the round trips in it, and the round trip by hand of the Verification Plan is recorded in this document's appendix. The round trips are in the pull request of S8; the round trip by hand is still to come |
 
 ```text
  S4 --> S5 --> S6 --> S7 --> S8
 ```
 
-**Why a slice waits.** Each of S5 to S7 changes files the slice before it
-changes: the Session, the tabs and the top bar.
+**Why a slice waited.** Each of S5 to S7 changed files the slice before it
+changed: the Session, the tabs and the top bar.
 
-**What can start now:** S4.
-
-**Between slices.**
+**Between slices.** These held while the slices were built. None holds
+now.
 
 *   After S3 and before S4, the pseudonymised file is saved under the
     redacted file's name and the eye's words are Redact's. This is
@@ -2113,7 +2230,9 @@ changes: the Session, the tabs and the top bar.
     caller gives it a font as two things: a PDF font dictionary, and a
     function from a character to its width.
     *   `/ReplaceText` is the text as a PDF string, one byte for each
-        character, until S6 extends the patch.
+        character. For a composite font, restore also puts
+        `/ReplaceCodes`, the value in that font's two-byte codes, and the
+        patch then does not read `/ReplaceText` (slice S6).
     *   `/ReplaceFont` is the caller's font dictionary.
     *   `/ReplaceAt` is the origin of the character the text is written
         at, in the page's unrotated user space.
@@ -2137,8 +2256,8 @@ changes: the Session, the tabs and the top bar.
     font is embedded, with a map back to Unicode, so the value reads
     back. A value is written in one font: the font of its script. A value
     with characters of two scripts, or of a script with no font, is not
-    restored. Until S6 has extended the patch for two-byte strings, no
-    such value can be written.
+    restored. Since slice S6 the patch takes two-byte strings. The font
+    is embedded as a composite font, subset to the values' glyphs.
 
 *   **D10. The output's cache key** (`OutputTag`) gains the mode and a
     revision. In Pseudonymise the revision is the table's. In Redact it
@@ -2158,6 +2277,12 @@ changes: the Session, the tabs and the top bar.
         `open-failed`.
     *   A file that is not UTF-8 is refused in the app and needs no
         engine code.
+    *   `stand-in-types-differ`, `stand-in-not-linkable` and
+        `spelling-not-linked` are the refusals of linking (slice S7).
+        `link` and `split` in `engine/model/standIns.ts` return them as
+        `LinkRefusal`, and they join `ErrorCode` in `engine/api/errors.ts`.
+        The Session's gate refuses a link or a split only with
+        `stand-ins-unreadable`, under a command of its own, `standIns`.
 
 *   **D12. New changes** in `engine/core/session/changes.ts`: `modeSet`,
     `standInsGiven`, `standInsLinked` and `standInSplit`. The existing
@@ -2170,8 +2295,9 @@ changes: the Session, the tabs and the top bar.
     and no busy code.
     1.  The Session's gate refuses with `stand-ins-unreadable` if the table is
         unreadable.
-    2.  The effect gives stand-ins for the state that gate allowed, for
-        ready documents only (Technical Plan section 3).
+    2.  The effect finds the values of the state that gate allowed, for
+        ready documents only, and adds their records to the table as it
+        is once they are found (Technical Plan section 3, decision 50).
     3.  If the table gained a record, it queues the table with `file()`.
     4.  It awaits `flush()`, always. Unless `flush()` returns true, it
         refuses with `save-failed`.
@@ -2731,7 +2857,8 @@ until two rounds in a row find nothing important. It does not change
 
 | File | Change | What |
 | --- | --- | --- |
-| `tests/e2e/round-trip.spec.ts` | Create | The round trips of section 5 |
+| `tests/e2e/round-trip.spec.ts` | Create | The round trips of section 5, and an older pseudonymised PDF restored after a link |
+| `tests/e2e/places.ts`, `tests/e2e/restore-pdf.spec.ts` | Create, Modify | Where a stand-in is on a page, as the outside checker's region: moved out of `restore-pdf.spec.ts`, word for word, so the round trips use it too |
 | `docs/designs/pseudonyms-and-restore.md` | Modify | This design, brought in line with what building changed, with an appendix of those changes |
 
 ### 5. Round trips with no AI in the loop
@@ -2771,11 +2898,11 @@ until two rounds in a row find nothing important. It does not change
 | G1, G4 | `pseudonymise.spec.ts` |
 | G2 | `leak-suite.spec.ts` in Pseudonymise |
 | G3 | `redact-unchanged.spec.ts` |
-| G5 | `restore-text.spec.ts`, `restore.test.ts` |
-| G6 | `restore-pdf.spec.ts` |
+| G5 | `restore-text.spec.ts`, `restore.test.ts`, `round-trip.spec.ts` (round trip 1) |
+| G6 | `restore-pdf.spec.ts`, `patch-two-byte.spec.ts`, `mupdfPatch.test.ts`, `round-trip.spec.ts` (round trip 2, the app's own file) |
 | G7 | `standIns.test.ts`, `restore-text.spec.ts` (CUJs 9 and 10), `round-trip.spec.ts` |
 | G8 | `stand-ins.spec.ts`, which also shows that the marks panel names no stand-in; `cleaned-view.spec.ts` |
-| G9 | `linking.spec.ts` |
+| G9 | `linking.spec.ts`, `round-trip.spec.ts` (round trip 3, and an older PDF restored after a link) |
 | G10 | `overlap-stand-ins.spec.ts` |
 | G11 | `restore-text.spec.ts` (CUJ 16), `network.spec.ts` |
 | G12 | `mupdfPatch.test.ts`; the outside checker's `order` check in `leak-suite.spec.ts` and `pseudonymise.spec.ts` (CUJ 22); by hand, Q3 |
