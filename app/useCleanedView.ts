@@ -187,7 +187,8 @@ export function useCleanedView(
   // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
   const [unreadable, setUnreadable] = useState(0);
   const { making, make, madeBytes } = useMaking(session, failure, (error) => {
-    if (id !== undefined) eye.turnOff(id);
+    // Leaving the tab before its file showed opens another document, which is no refusal of the file.
+    if (id !== undefined && error.code !== "stale-handle") eye.turnOff(id);
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
   const { saving, saveProblem, download } = useSaving(document, mode, madeBytes);

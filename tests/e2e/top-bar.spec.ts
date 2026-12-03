@@ -491,7 +491,12 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
 
   // Each control's name and its left edge, in the page's order; and the thin lines' left edges.
   const controls = await banner.locator("a, button, input:not([type='file']), label:has(input[type='file'])").evaluateAll((elements) =>
-    elements.map((element) => ({ name: element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.textContent?.trim() ?? "", x: element.getBoundingClientRect().x })),
+    elements
+      .filter((element) => element.checkVisibility())
+      .map((element) => ({
+        name: element.getAttribute("aria-label") ?? element.getAttribute("title") ?? (element instanceof HTMLElement ? element.innerText.trim() : ""),
+        x: element.getBoundingClientRect().x,
+      })),
   );
   expect(controls.map(({ name }) => name)).toEqual(order.flat());
   const lefts = controls.map(({ x }) => x);
@@ -508,11 +513,17 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
   }
 
   // Tab goes through them in the same order, passing over Redo, which has nothing to redo, and the unchecked choice.
+  const tabbable = order.flat().filter((name) => name !== "Redo" && name !== "Pseudonymise");
   await banner.getByRole("link", { name: "Projects" }).focus();
   const reached: string[] = [];
-  for (let presses = 0; presses < 13; presses++) {
-    reached.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? ""));
+  for (let presses = 0; presses < tabbable.length; presses++) {
+    reached.push(
+      await page.evaluate(() => {
+        const focused = document.activeElement;
+        return focused?.getAttribute("aria-label") ?? (focused instanceof HTMLElement ? focused.innerText.trim() : "");
+      }),
+    );
     await page.keyboard.press("Tab");
   }
-  expect(reached).toEqual(order.flat().filter((name) => name !== "Redo" && name !== "Pseudonymise"));
+  expect(reached).toEqual(tabbable);
 });

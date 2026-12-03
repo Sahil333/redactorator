@@ -109,6 +109,19 @@ test("each document's tab keeps its eye on in both modes, across another documen
   await judge(oneWordPdf, saved, [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "PERSON_1")]);
 });
 
+test("leaving a tab before its file shows keeps its eye on, and coming back shows the kept file", async ({ page }) => {
+  await openHeld(page, oneWordPdf, letterA);
+  await markText(page, 1, janeRoe, "Person");
+  await eyeButton(page).click();
+  await expect(making(page, "cleaned")).toHaveCount(1);
+
+  // Another document opens once the file is made, so the file is kept.
+  await show(page, "letter-a.pdf");
+  await expect(making(page, "cleaned")).toHaveCount(0, { timeout: HELD + 5000 });
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await backToKept(page, "one-word.pdf");
+});
+
 test("a tab that is closed forgets its eye", async ({ page }) => {
   await openHeld(page, oneWordPdf, letterA);
   await showCleaned(page);

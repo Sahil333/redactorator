@@ -24,7 +24,8 @@ export const mode = (part: Mode, change: SessionChange): Mode => (change.type ==
 
 /**
  * The latest cleaned file; another document opening, a new apply, or preparing
- * the documents again, which can change the working copy it was written from, drops it.
+ * the documents again, which can change the working copy it was written from, drops it, and so
+ * does placing its document's marks again, which changes them without raising the edit count.
  */
 export function output(part: OutputPart | undefined, change: SessionChange): OutputPart | undefined {
   switch (change.type) {
@@ -35,6 +36,8 @@ export function output(part: OutputPart | undefined, change: SessionChange): Out
     case "applyStarted":
     case "updateStarted":
       return undefined;
+    case "reanchored":
+      return part?.tag.document === change.document ? undefined : part;
     default:
       return part;
   }
@@ -54,8 +57,8 @@ function keptWith(kept: KeptPart, document: DocumentId, file: OutputPart | undef
 
 /**
  * The files kept for coming back to their documents. Preparing the documents again, or placing a
- * document's marks again, can change what a file was made from without its tag showing it, so
- * their files are dropped.
+ * document's marks again (as the project opens, or in an update), can change what a file was made
+ * from without its tag showing it, so their files are dropped.
  */
 export function kept(part: KeptPart, change: SessionChange): KeptPart {
   switch (change.type) {
