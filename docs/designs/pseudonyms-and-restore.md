@@ -2086,7 +2086,7 @@ wrong expected value.
 
 | Round trip | What it showed |
 | --- | --- |
-| 1. Text | The stand-ins were read from the app's own pseudonymised `pseudonym-line-end.pdf` with MuPDF. A reply built from them, with small letters, mixed capitals, emphasis with one and two underscores, a backslash before the underscore, quotes, brackets, a possessive, and a line break after the underscore and between two letters, restored to the expected text: 11 stand-ins. `PERSON_10`, `PERSON_9` and `MY_PERSON_1` stayed |
+| 1. Text | The stand-ins were read from the app's own pseudonymised `pseudonym-line-end.pdf` with MuPDF. A reply built from them, with small letters, mixed capitals, emphasis with two asterisks and with one underscore, a backslash before the underscore, quotes, brackets, a possessive, and a line break after the underscore and between two letters, restored to the expected text: 11 stand-ins. `PERSON_10`, `PERSON_9` and `MY_PERSON_1` stayed |
 | 2. The app's own file | That pseudonymised PDF given to Restore: pdfminer and PDFium read each of the five values where its stand-in was, no stand-in is left, and every other glyph is in place |
 | 3. After changes | A reply to the first file of `pseudonym-spellings.pdf` restored to the same text after "Jane Roe" became an Address by another document's approval (CUJ 9), "J. Roe" was unmarked and marked again (CUJ 10), and "J. Roe" was linked into "Ms Roe" (CUJ 12). The outside checker confirmed that a new file wrote the changed stand-ins |
 | An older PDF after a link | A pseudonymised PDF made before `PERSON_2` was linked into `PERSON_1`, given to Restore after the link: `PERSON_2` reads as "J. Roe", its own value, where it was |
