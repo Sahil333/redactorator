@@ -29,8 +29,9 @@ records that the [slices](../slices/README.md) reduce.
     first page, before the worker is asked. When the Session keeps a file for
     the document whose tag still matches (`selectors.ts:keptFile`), it writes
     nothing: `PdfClient.show` opens the kept bytes as the output, and
-    `keptShown` is dispatched; no `applyStarted`, so the operation stays
-    idle, and no stand-ins are given.
+    `keptShown` is dispatched with the kept pages object itself, so the app
+    sees the same file and raises no new "Checked" notice (decision 61); no
+    `applyStarted`, so the operation stays idle, and no stand-ins are given.
 - `standIns.ts`
   - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
     waits for the save (below); the table and its revision, or `save-failed`.

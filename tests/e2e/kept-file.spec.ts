@@ -49,6 +49,7 @@ const HELD = 3000;
 const spellings = fixturePath("fixtures/pseudonym-spellings.pdf");
 const making = (page: Page, file: "cleaned" | "pseudonymised") =>
   notifications(page).getByRole("listitem").filter({ hasText: `Making and checking the ${file} file…` });
+const checkedNotice = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "Checked:" });
 const standInAt = (box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: regionOf(box), standIn });
 
 /** Opens the app with the PDF worker holding back each file it makes, and the first of `files` in front. */
@@ -249,4 +250,48 @@ test("the files of at most four documents are kept: the oldest is made again", a
   }
   await backToKept(page, "letter-a.pdf");
   await backMadeAgain(page, "one-word.pdf", "cleaned");
+});
+
+test("coming back to a tab whose kept file is shown again raises no new Checked notice, in both modes and across every kind of tab", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHeld(page, oneWordPdf, letterA);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+  await expect(checkedNotice(page)).toHaveCount(1);
+
+  // Opening another document puts the notice away; coming back, from any kind of tab, brings none.
+  const awayAndBack = async () => {
+    for (let round = 0; round < 3; round += 1) {
+      await show(page, "letter-a.pdf");
+      await backToKept(page, "one-word.pdf");
+      await expect(checkedNotice(page)).toHaveCount(0);
+    }
+    await restorePasted(page, "PERSON_1 wrote back.");
+    await backToKept(page, "one-word.pdf");
+    await expect(checkedNotice(page)).toHaveCount(0);
+  };
+  await awayAndBack();
+
+  // The Stand-ins tab is there in Pseudonymise, whose file is a new one with its own notice.
+  await setMode(page, "Pseudonymise");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: HELD + 10_000 });
+  await expect(checkedNotice(page)).toHaveCount(1);
+  await awayAndBack();
+  await openStandIns(page);
+  await backToKept(page, "one-word.pdf");
+  await expect(checkedNotice(page)).toHaveCount(0);
+});
+
+test("coming back to a tab whose file had to be made again raises the Checked notice", async ({ page }) => {
+  await openHeld(page, oneWordPdf, letterA);
+  await markText(page, 1, janeRoe, "Person");
+  await showCleaned(page);
+  await show(page, "letter-a.pdf");
+  await backToKept(page, "one-word.pdf");
+  await expect(checkedNotice(page)).toHaveCount(0);
+
+  await show(page, "letter-a.pdf");
+  await printTypes(page);
+  await backMadeAgain(page, "one-word.pdf", "cleaned");
+  await expect(checkedNotice(page)).toHaveCount(1);
 });
