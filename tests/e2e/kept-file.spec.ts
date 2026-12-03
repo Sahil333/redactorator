@@ -230,7 +230,15 @@ test("documents prepared again make the file again", async ({ page }) => {
     await at.removeEntry(name);
   }, working);
 
-  await backMadeAgain(page, "one-word.pdf", "cleaned");
+  // The engine may show the kept file before it finds the working copy gone; once it prepares the
+  // document again, the file is made again, while the pages last shown stay.
+  await show(page, "one-word.pdf");
+  await expect(making(page, "cleaned")).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: HELD + 10_000 });
+  await expect(making(page, "cleaned")).toHaveCount(0, { timeout: HELD + 5000 });
+  const saved = await saveFile(page, () => downloadButton(page).click());
+  await expect(making(page, "cleaned")).toHaveCount(0);
+  await judge(oneWordPdf, saved, [{ check: "absent", values: ["Jane Roe"] }]);
 });
 
 test("the files of at most four documents are kept: the oldest is made again", async ({ page }) => {

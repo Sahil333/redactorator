@@ -39,19 +39,27 @@ export function parsePdfRequest(data: unknown): PdfRequest | undefined {
   switch (data.type) {
     case "open":
       return data.bytes instanceof ArrayBuffer ? { type: "open", file, bytes: data.bytes } : undefined;
-    case "show":
-      return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;
     case "render":
       return isSource(data.source) && isPageIndex(data.page) && isPositiveNumber(data.scale)
         ? { type: "render", file, source: data.source, page: data.page, scale: data.scale }
         : undefined;
     case "text":
       return isPageIndex(data.page) ? { type: "text", file, page: data.page } : undefined;
+    default:
+      return parseOutputRequest(data, file);
+  }
+}
+
+/** A request for the open document's output: one written and checked now, or one kept from before. */
+function parseOutputRequest(data: Record<string, unknown>, file: FileNumber): PdfRequest | undefined {
+  switch (data.type) {
     case "apply": {
       const edits = parseAll(data.edits, parseEdit);
       const appearance = parseAppearance(data.appearance);
       return edits && appearance && { type: "apply", file, edits, appearance };
     }
+    case "show":
+      return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;
     default:
       return parseRestoreRequest(data, file);
   }
