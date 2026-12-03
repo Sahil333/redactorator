@@ -6,7 +6,7 @@
     in slices S4 to S7 and with the author's decision 50. The appendix
     "What building changed" lists each difference and whose decision it
     was. The author tried the phase by hand on 3 December 2026; the fixes
-    to the app from that feedback add decisions 51 to 55, 60 and 61. This revision
+    to the app from that feedback add decisions 51 to 55 and 60 to 62. This revision
     has not been checked by a fresh reviewer.
 *   **Date:** 3 December 2026
 
@@ -22,7 +22,7 @@ requests that changed this file, in the repository `Sahil333/redactorator`.
 They are pull requests 81, 83, 91, 102 and 103, the pull request of
 slice S8, which records decision 50, pull request 109, which records
 decisions 51 to 55 and 60, pull request 108, which records decisions
-56 to 59, and pull request 110, which records decision 61. Section 12 of the Technical Plan
+56 to 59, and pull request 110, which records decisions 61 and 62. Section 12 of the Technical Plan
 lists the decisions; the pull
 requests are where a reader can check them.
 
@@ -1625,6 +1625,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 59 | **The engine session's eight own decisions of pull request 108 are accepted:** which characters count as brackets (round, square and curly, after NFKC); that a closing bracket pairs only with the innermost open bracket of its kind; that `findAll` checks a word boundary only at an end of the key that is a letter, a digit or a mark; which fields are restored (plain text fields only); that a value too long for its one-line field keeps its stand-in; that a Chinese, Japanese or Korean value in a field is drawn in a font that is not embedded; which links are restored (`mailto:`, `http:` and `https:`, not in the scheme or the host, written percent-encoded, and counted); and that a restored link holds the real value. Asked "Do you accept the engine session's eight own decisions in pull request 108?", the author said: "Accept all" | 3 December |
 | 60 | **The app session's seven own decisions of pull request 109 are accepted:** at most four kept files, in memory only, the one used longest ago going first; that a kept file is shown without a second check, as it is the same bytes that passed the check when it was made and they never left memory; that showing a kept file, when the open document has changed, gives the same message as making one; that the top bar's lines have no captions and Export labels (labelling build only) is last in the "make the file" group; that the no-outline rule covers every text box, not only the three the author named; that leaving a tab before its file shows keeps its eye on; and that the open document's file is also dropped when its marks are placed again. Asked about the seven as one question, the author said: "Accept all" | 3 December |
 | 61 | **Restore's icon is redrawn, and the "Checked: …" notice shows once for each file made** (section 8). The icon's head was turned to follow the arc, so both its strokes were slanted; it is now one upright stroke and one level stroke, from the planning session's own numbers. The notice no longer shows again when a kept file is shown again; a file made again still brings one. The author: "I merged both PRs and checked. The restore icons arrow is still weird, why yours looks good and on app looks crooked." And: "When switching the tabs with eye open in one tab. That tab gets "Checked: 1 value is replaced by a stand-in, and the file's metadata is gone. This document isn't approved yet, so this is a preview." notification again and again on switching". Shown both fixes, the author said: "Yes, fix both" | 3 December |
+| 62 | **The app session's two own decisions of pull request 110 are accepted:** a "Checked: …" notice still showing when its tab is left is put away if another document is opened, and stays until it would go by itself if the Stand-ins tab or a restore tab is opened, and either way nothing new shows on coming back; and pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no notice, as no file was made. Asked about the two as one question, the author said: "Accept both" | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1994,8 +1995,8 @@ on it are recorded.
 | A kept file is shown again by a new request to the PDF worker, `show`, which opens the kept bytes as the output and writes and checks nothing; the Session's `apply()` does it when the kept file's tag matches | Feedback, app fixes | Accepted by the author (decision 60) |
 | When the open document has changed, showing a kept file gives the same message as making one | Feedback, app fixes | Accepted by the author (decision 60) |
 | The line "Checked: …" shows once, when a file is made and checked; a kept file shown again brings no new one, in both modes and from every kind of tab | Feedback, app fixes | The author (decision 61) |
-| A "Checked: …" notice still showing when its tab is left goes on until it would go by itself if the tab left for is the Stand-ins tab or a restore tab, and is put away if it is another document; nothing new shows on coming back | Feedback, icon and notice | Not asked |
-| Pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no "Checked: …" notice either, as no file was made | Feedback, icon and notice | Not asked |
+| A "Checked: …" notice still showing when its tab is left goes on until it would go by itself if the tab left for is the Stand-ins tab or a restore tab, and is put away if it is another document; nothing new shows on coming back | Feedback, icon and notice | Accepted by the author (decision 62) |
+| Pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no "Checked: …" notice either, as no file was made | Feedback, icon and notice | Accepted by the author (decision 62) |
 | The thin lines of the top bar have no captions; Export labels is last in the "make the file" group | Feedback, app fixes | Accepted by the author (decision 60) |
 | The outline rule leaves out every text input and textarea; the file inputs, which are hidden, keep their label's outline | Feedback, app fixes | Accepted by the author (decision 60) |
 | Leaving a tab before its file shows is no refusal of the file: the eye stays on, and the file is shown once the tab is back | Feedback, app fixes | Accepted by the author (decision 60) |
@@ -2252,7 +2253,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 61) and its proposals (P1 to P26). A section number with
+decisions (1 to 62) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.
