@@ -158,8 +158,7 @@ function ProjectName({ name, onRename }: { readonly name: string; readonly onRen
       onBlur={() => {
         if (!refocus.current) setEditing(false);
       }}
-      // Its border and caret show that it is being edited, in place of the focus outline.
-      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink focus-visible:outline-none"
+      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink"
     />
   );
 }
@@ -298,6 +297,16 @@ function Approve({ editing }: { readonly editing: Editing }) {
   );
 }
 
+/** The thin line between two groups of the bar. */
+function Divider() {
+  return <span aria-hidden="true" className="h-5 w-px shrink-0 bg-rule" />;
+}
+
+/**
+ * The bar, ordered by the steps of the work, with a thin line between the groups: the project; add
+ * documents; mark; make the file; restore; settings (docs/designs/pseudonyms-and-restore.md,
+ * decision 52). The keyboard's order is the same.
+ */
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing, restoring } = props;
   return (
@@ -328,9 +337,7 @@ export function TopBar(props: TopBarProps) {
       <p role="status" className="min-w-0 flex-1 truncate text-ink-muted">
         {props.status}
       </p>
-      <AutoControls {...props.auto} />
-      {history && <HistoryButtons history={history} />}
-      {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+      <Divider />
       <PickFiles
         label="Add documents"
         disabled={!props.canAdd}
@@ -341,19 +348,26 @@ export function TopBar(props: TopBarProps) {
           <path d="M5 2.75h6.5l3.5 3.5v11H5z M11.5 2.75v3.5H15 M10 9v6 M7 12h6" />
         </svg>
       </PickFiles>
+      <Divider />
+      <AutoControls {...props.auto} />
+      {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+      {history && <HistoryButtons history={history} />}
+      <Divider />
+      {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
+      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
+      {editing && <EyeButton editing={editing} mode={props.mode} />}
+      <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
+      {editing && <Approve editing={editing} />}
+      {editing && labelling && <ExportLabels editing={editing} />}
+      <Divider />
+      <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
+      <Divider />
       <SettingsPanel
         appearance={props.appearance}
         {...(props.onAppearance && { onAppearance: props.onAppearance })}
         profile={props.auto.profile}
         onSetProfile={props.auto.onSetProfile}
       />
-      {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
-      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
-      {editing && labelling && <ExportLabels editing={editing} />}
-      {editing && <EyeButton editing={editing} mode={props.mode} />}
-      <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
-      <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
-      {editing && <Approve editing={editing} />}
     </header>
   );
 }

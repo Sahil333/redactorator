@@ -473,3 +473,46 @@ test("the switch is two icon radio buttons named on hover and for a screen reade
   expect(await oneLine()).toBe(height);
   expect(await spread()).toBeLessThan(2);
 });
+
+test("the bar is ordered by the steps of the work, with a thin line between its groups, and Tab follows that order", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  const banner = page.getByRole("banner");
+  const order = [
+    ["Projects", `Rename ${firstProject}`],
+    ["Add documents"],
+    ["Auto", "Patterns: Universal only", "Select text", "Draw box", "Undo", "Redo"],
+    ["Redact", "Pseudonymise", "Show cleaned pages", "Download preview", "Approve"],
+    ["Restore"],
+    ["Settings"],
+  ];
+
+  // Each control's name and its left edge, in the page's order; and the thin lines' left edges.
+  const controls = await banner.locator("a, button, input:not([type='file']), label:has(input[type='file'])").evaluateAll((elements) =>
+    elements.map((element) => ({ name: element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.textContent?.trim() ?? "", x: element.getBoundingClientRect().x })),
+  );
+  expect(controls.map(({ name }) => name)).toEqual(order.flat());
+  const lefts = controls.map(({ x }) => x);
+  expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+  const lines = await banner.locator("[aria-hidden='true']").evaluateAll((elements) =>
+    elements.filter((element) => element.getBoundingClientRect().width === 1).map((element) => element.getBoundingClientRect().x),
+  );
+  expect(lines).toHaveLength(order.length - 1);
+  let index = 0;
+  for (const [group, line] of lines.entries()) {
+    index += order[group]?.length ?? 0;
+    expect(lefts[index - 1]).toBeLessThan(line);
+    expect(lefts[index]).toBeGreaterThan(line);
+  }
+
+  // Tab goes through them in the same order, passing over Redo, which has nothing to redo, and the unchecked choice.
+  await banner.getByRole("link", { name: "Projects" }).focus();
+  const reached: string[] = [];
+  for (let presses = 0; presses < 13; presses++) {
+    reached.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? ""));
+    await page.keyboard.press("Tab");
+  }
+  expect(reached).toEqual(order.flat().filter((name) => name !== "Redo" && name !== "Pseudonymise"));
+});
