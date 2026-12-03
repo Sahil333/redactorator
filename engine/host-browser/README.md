@@ -7,6 +7,7 @@ ports of `engine/core` (`WorkerChannel`, `LockPort`) and the storage port
 `Store` with browser APIs:
 
 - a module Web Worker that runs MuPDF;
+- module Web Workers from the same script, the restore workers, started on demand;
 - module Web Workers that run Auto mode's detection, started on demand;
 - Web Locks;
 - the File System Access API, which covers both the site's private storage and a
@@ -28,7 +29,7 @@ with the DOM libraries.
 - `createBrowserEngine(first: FirstStore): Engine` (`createBrowserEngine.ts`)
   calls `createEngine` from `engine/core` with one object: the fields of the
   first store the app worked out, plus `worker: startPdfWorker()`,
-  `startDetectionWorker` and
+  `startDetectionWorker`, `startRestoreWorker` and
   `lock: webLocks` (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
@@ -40,7 +41,9 @@ with the DOM libraries.
 - `writeWhole(file, data)` (`stores.ts`) writes a whole file through
   `createWritable`.
 - `startDetectionWorker(): WorkerChannel` (`workerChannel.ts`) starts a
-  detection worker. Both start functions share `channelOf(worker)`.
+  detection worker. Every start function shares `channelOf(worker)`.
+- `startRestoreWorker(): WorkerChannel` (`workerChannel.ts`) starts a restore
+  worker: another PDF worker, from the same script, which restores an AI's PDF.
 - `startPdfWorker(): WorkerChannel` (`workerChannel.ts`) starts the PDF worker
   and wraps `postMessage`, `message`, `messageerror`, `error` and `terminate`.
 
@@ -64,6 +67,9 @@ with the DOM libraries.
 
 - Starts a module Web Worker from `../pdf/worker.ts`, and terminates it on
   request (`workerChannel.ts:startPdfWorker`).
+- Starts another module Web Worker from `../pdf/worker.ts` each time the core
+  asks for a restore worker, and terminates it on request
+  (`workerChannel.ts:startRestoreWorker`).
 - Starts a module Web Worker from `../detect/detectWorker.ts` each time the
   core asks, and terminates it on request
   (`workerChannel.ts:startDetectionWorker`).

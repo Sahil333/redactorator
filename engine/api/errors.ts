@@ -1,5 +1,5 @@
 import type { Box } from "../model/geometry";
-import type { DetectionErrorCode, ReaderErrorCode, WriterErrorCode } from "../model/errors";
+import type { DetectionErrorCode, ReaderErrorCode, RestoreErrorCode, WriterErrorCode } from "../model/errors";
 
 /** Codes the PDF-worker client gives on its own; the worker never sends them. The first five are where the wire's `bad-message` arose. */
 export type PdfClientErrorCode = "worker-stopped" | "worker-not-running" | "unexpected-reply" | "unreadable-reply" | "unknown-request" | "stale-handle";
@@ -8,6 +8,8 @@ export type PdfClientErrorCode = "worker-stopped" | "worker-not-running" | "unex
 export type ErrorCode =
   | ReaderErrorCode
   | WriterErrorCode
+  // An AI's PDF could not be restored.
+  | RestoreErrorCode
   // The PDF worker could not read a request, passed on with the worker's own sentence.
   | "bad-message"
   | PdfClientErrorCode

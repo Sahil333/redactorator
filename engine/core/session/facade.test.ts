@@ -13,6 +13,7 @@ import { emptyTable, type StandInTable } from "../../model/standIns";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { notStarted, type DetectionClient } from "../detect-client/client";
+import { restoreClient } from "../restore-client/client";
 import type { PdfClient } from "../pdf-client/client";
 import type { ClientError } from "../pdf-client/errors";
 import { savePrepared } from "../stored/projects";
@@ -60,6 +61,11 @@ function projectWith(marks: ProjectDocument["marks"]): { readonly project: Proje
   return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
 }
 
+/** Starts no restore worker: these tests restore no PDF, and one that tried would be refused as `restore-failed`. */
+const startNoRestoreWorker = () => {
+  throw new Error("No restore worker in this test");
+};
+
 /**
  * A Session over `project`, with the PDF worker ready. `land` dispatches a change straight to the
  * state, past the gate, as only a gate bug would; `parts` is the Session's part of the state now.
@@ -82,6 +88,7 @@ function sessionOver(
     },
     client: pdf,
     detection,
+    restore: restoreClient(startNoRestoreWorker),
     intake: () => Promise.resolve({ added: [], refused: [] }),
     addCustomType: () => undefined,
   };

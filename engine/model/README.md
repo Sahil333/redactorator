@@ -33,6 +33,8 @@ available are the ones declared in `engine/globals.ts`.
 ### Document and reading types (`document.ts`)
 
 - `Appearance` (redaction colour as `#rrggbb`, and whether the box carries a `[TYPE]` label).
+- `isPdfFile(file)`: whether a chosen file is a PDF, by its type `application/pdf` or a `.pdf`
+  name; intake and restore both tell a PDF by it.
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).
@@ -57,6 +59,8 @@ available are the ones declared in `engine/globals.ts`.
 - `WriterErrorCode`: `apply-failed`, `check-failed`, `mark-lost`,
   `extra-text-removed`, `text-moved`, `partly-covered-drawing`,
   `drawing-under-value`, `stand-in-missing`.
+- `RestoreErrorCode`: `restore-failed`, why an AI's PDF could not be restored
+  (`restoreErrorCodes`).
 - `DetectionErrorCode`: `detector-not-started`, `recognizer-failed`,
   `detector-failed`, why a run of Auto mode ended as failed.
 
@@ -201,6 +205,10 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `ranges` (`TextRange`, offsets in UTF-16 code units) that hold the restored
   values in it, and their `count`. Nothing else in `source` changes, its line
   endings included.
+- `findStandIns(text, records)`: the stand-ins of `records` in `text`, each with
+  its range and record, as `restoreText` finds them; restore into a PDF matches
+  each line of a page with it. `RestoreRecord` is what restore reads of a
+  record: the stand-in and its text.
 - What matches: a record's stand-in, with capitals or small letters, a
   backslash before its underscore, and one line break (a line feed, or a
   carriage return with a line feed) between two of its characters but not

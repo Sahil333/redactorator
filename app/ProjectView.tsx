@@ -249,7 +249,7 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
  */
 function TabContent({ front, result, active, standInRows, shown, missing, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
   if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} />;
-  if (front?.kind === "restore") return result === undefined ? null : <RestoreTab result={result} />;
+  if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} />;
   if (shown !== undefined && active !== undefined) {
     return (
       <Workspace
@@ -415,7 +415,8 @@ function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">,
       onClose={() => setAsking(false)}
     />
   );
-  const bar: Restoring = { can: can.restore, onOpen: () => setAsking(true), onDownload: result && (() => restoring.download(result)) };
+  const download = result && { label: result.kind === "pdf" ? "Download restored PDF" : "Download restored text", onClick: () => restoring.download(result) };
+  const bar: Restoring = { can: can.restore, onOpen: () => setAsking(true), download };
   /** Closes a tab; a restore tab's result goes with it. */
   const close = (tab: Tab) => (tab.kind === "restore" ? restoring.discard(tab.id) : tabs.close(tab));
   return { result, dialog, bar, close };

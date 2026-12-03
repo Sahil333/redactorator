@@ -316,7 +316,7 @@ test("from the keyboard: Restore opens its dialog, which holds focus, restores, 
 
   const reply = dialog(page).getByRole("textbox", { name: "Reply" });
   await expect(reply).toBeFocused();
-  await expect(dialog(page)).toHaveAccessibleDescription(/Paste the AI's reply, or choose a \.txt or \.md file\./);
+  await expect(dialog(page)).toHaveAccessibleDescription(/Paste the AI's reply, or choose a \.txt, \.md or \.pdf file\./);
   // Focus stays in the dialog, going round its controls either way.
   for (const key of ["Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
     await page.keyboard.press(key);

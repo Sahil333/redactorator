@@ -8,9 +8,12 @@ interface TextRange {
   readonly end: number;
 }
 
+/** What restore reads of a record of the table: the stand-in, and the text it stood for. */
+export type RestoreRecord = Pick<StandInRecord, "standIn" | "text">;
+
 /** A stand-in found in a text: where it is, and its record. */
 interface Found extends TextRange {
-  readonly record: Pick<StandInRecord, "standIn" | "text">;
+  readonly record: RestoreRecord;
 }
 
 /** A restored text, the ranges in it that hold restored values, and how many there are. */
@@ -82,7 +85,7 @@ function shapeAt(text: string, start: number): { readonly standIn: string; reado
  * like a stand-in that no record has is no match. A shape is read whole, so the longer stand-in
  * wins.
  */
-function findStandIns(text: string, records: readonly Pick<StandInRecord, "standIn" | "text">[]): Found[] {
+export function findStandIns(text: string, records: readonly RestoreRecord[]): Found[] {
   const byStandIn = new Map<string, Found["record"]>(records.map((record) => [record.standIn, record]));
   const found: Found[] = [];
   for (let start = 0; start < text.length; start++) {
@@ -100,7 +103,7 @@ function findStandIns(text: string, records: readonly Pick<StandInRecord, "stand
  * `source` with each stand-in of `records` replaced by the text its record stood for. Nothing else
  * changes, line endings included.
  */
-export function restoreText(source: string, records: readonly Pick<StandInRecord, "standIn" | "text">[]): Restored {
+export function restoreText(source: string, records: readonly RestoreRecord[]): Restored {
   let text = "";
   let from = 0;
   const ranges: TextRange[] = [];

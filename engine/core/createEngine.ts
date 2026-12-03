@@ -9,6 +9,7 @@ import { can } from "./library/gate";
 import { firstLibrary, library, type LibraryParts } from "./library/slices";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
 import type { LockPort, WorkerChannel } from "./ports";
+import { restoreClient } from "./restore-client/client";
 import { approvalProblems, problems } from "./problems";
 import type { SessionChange } from "./session/changes";
 import type { OpenSession, SessionHost } from "./session/facade";
@@ -79,10 +80,16 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
 
 /**
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
- * workers `startDetectionWorker` makes, and the Library over the first store. No Session is open.
+ * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
+ * and the Library over the first store. No Session is open.
  */
 export function createEngine(
-  start: FirstStore & { readonly worker: WorkerChannel; readonly startDetectionWorker: () => WorkerChannel; readonly lock: LockPort },
+  start: FirstStore & {
+    readonly worker: WorkerChannel;
+    readonly startDetectionWorker: () => WorkerChannel;
+    readonly startRestoreWorker: () => WorkerChannel;
+    readonly lock: LockPort;
+  },
 ): Engine {
   const client = pdfClient(start.worker);
   const root: Root = { revision: 0, worker: { status: "starting" }, problems: [], library: firstLibrary, session: undefined };
@@ -98,6 +105,8 @@ export function createEngine(
     // One client for every Session: one Session is open at a time, and a closing Session stops
     // the client, which ends its worker, so no worker is handed to the next project.
     detection: detectionClient(start.startDetectionWorker),
+    // The same for restore: a closing Session stops it, which ends its worker.
+    restore: restoreClient(start.startRestoreWorker),
     intake: take,
     addCustomType: (name) => addCustomType(name),
   };

@@ -17,6 +17,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "check-failed": (data) =>
     data("page") === "" ? "The cleaned file failed a check. This PDF can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This PDF can't be cleaned here yet.`,
   "apply-failed": () => "The marks could not be applied. Try again.",
+  "restore-failed": () => "This PDF could not be restored. Nothing was changed.",
   "worker-not-running": () => "The PDF engine is not running. Reload the page to try again.",
   "unexpected-reply": () => "The PDF engine sent something unexpected. Reload the page to try again.",
   "unreadable-reply": () => "The PDF engine sent something unreadable. Reload the page to try again.",

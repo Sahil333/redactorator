@@ -8,7 +8,8 @@ an untrusted `postMessage` payload into a typed message or `undefined`. The
 code is pure, with no state.
 
 Importers: `engine/pdf` (see [../pdf/README.md](../pdf/README.md)),
-`engine/core/pdf-client/`, and `tests/e2e/fakes.ts`.
+`engine/core/pdf-client/`, `engine/core/restore-client/`, and `tests/e2e/fakes.ts`. The
+restore worker runs the PDF worker's script and speaks the same protocol.
 
 ## Interface
 
@@ -23,18 +24,22 @@ Importers: `engine/pdf` (see [../pdf/README.md](../pdf/README.md)),
   the core and the worker share one constant.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
   `keys`, `documents` as each page's characters), `open` (`file`, `bytes`),
-  `render` (`file`, `source`, `page`, `scale`), `text` (`file`, `page`), or
-  `apply` (`file`, `edits`, `appearance`).
+  `render` (`file`, `source`, `page`, `scale`), `text` (`file`, `page`),
+  `apply` (`file`, `edits`, `appearance`), or, for the restore worker only,
+  `restore` (`file`, `bytes`, and `records`, each a stand-in and the text it stood
+  for), `restorePage` (`file`, `page`, `scale`) or `restoreClose` (`file`). There
+  `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, `removed`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
-  the file holds with its page and box), or `error`
-  (`file: FileNumber | undefined`).
+  the file holds with its page and box), `restored` (`file`, `bytes`, `pages`,
+  `count`), or `error` (`file: FileNumber | undefined`). `restorePage` is
+  answered with `rendered`, its `source` `"output"`.
 - `engineErrorCodes`: `open-failed`, `encrypted`, `render-failed`,
   `text-failed`, `apply-failed`, `check-failed`, `unsupported-form`,
   `prepare-failed`, `mark-lost`, `extra-text-removed`, `text-moved`,
   `drawing-under-value`, `stand-in-missing`,
-  `partly-covered-drawing`, `bad-message`.
+  `partly-covered-drawing`, `restore-failed`, `bad-message`.
 - `PdfError { code, message?, data? }`, where `PdfErrorData` is
   `{ page?, boxes? }`. `DocumentFound` extends `Found` with `document` and
   `page`.
@@ -53,9 +58,11 @@ Importers: `engine/pdf` (see [../pdf/README.md](../pdf/README.md)),
 - **What each message must carry.**
   - `prepare` and `match` carry no `file`. Every other request needs a valid
     `FileNumber` (`parsePdfRequest`).
-  - The `bytes` of `prepare`, `open` and `applied`, and `prepared`'s
-    `preparedBytes`, must be an `ArrayBuffer`.
-  - `render.scale` must be a positive number. `source` must be `"original"`
+  - The `bytes` of `prepare`, `open`, `applied`, `restore` and `restored`, and
+    `prepared`'s `preparedBytes`, must be an `ArrayBuffer`.
+  - Each of `restore`'s `records` needs a stand-in of the right form (`isStandIn`)
+    and a string; `restored.count` is a whole number.
+  - `render.scale` and `restorePage.scale` must be positive numbers. `source` must be `"original"`
     or `"output"` (`isSource`).
 - **Reply shape.**
   - `rendered.image` needs positive integer `width`/`height` and a
@@ -75,8 +82,9 @@ Importers: `engine/pdf` (see [../pdf/README.md](../pdf/README.md)),
 - The worker sends `applied` only when the output passed every check. Otherwise
   it sends `error` with a writer refusal's code and data, or `apply-failed`
   (comment in `messages.ts:PdfReply`; enforced in `engine/pdf/apply.ts`).
-- `engineErrorCodes` is every `ReaderErrorCode` and `WriterErrorCode`, from the
-  model's `readerErrorCodes` and `writerErrorCodes`, and `bad-message`.
+- `engineErrorCodes` is every `ReaderErrorCode`, `WriterErrorCode` and
+  `RestoreErrorCode`, from the model's `readerErrorCodes`, `writerErrorCodes` and
+  `restoreErrorCodes`, and `bad-message`.
 - **Boundary.** `.fallowrc.json` zone `pdf-protocol` may import only `model`.
 
 ## Side Effects

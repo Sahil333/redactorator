@@ -21,8 +21,9 @@ shown as formatted markdown with `react-markdown` 10.1.0 and `remark-gfm` 4.0.1,
 part of the main bundle. The engine core keeps
 projects in a folder the user picks, or in the browser's private storage. It
 does all PDF work in a Web Worker that runs MuPDF compiled to WebAssembly
-(vendored in `vendor/mupdf`). Auto mode searches the stored page text in a
-second Web Worker, the detection worker (`engine/detect`). A cleaned file is written with the marked text
+(vendored in `vendor/mupdf`). Restore into an AI's PDF runs in a second PDF
+worker from the same script, the restore worker, started at the first such restore. Auto mode searches the stored page text in a
+third Web Worker, the detection worker (`engine/detect`). A cleaned file is written with the marked text
 deleted, then re-opened and checked before the user can save it.
 
 The core never names a browser API. It asks for a worker channel, a project
@@ -93,9 +94,9 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   (`engine/pdf/prepare/`). The app shows, reads, marks and writes from the
   working copy; the user's file is never changed, and a file preparation
   can't clean is refused with a reason.
-- Nothing of a restore is stored or sent: a reply, a chosen text file and the
-  restored result live in the app's memory while their tab is open, and are
-  gone on reload. A restored link or image is shown as text, never followed or
+- Nothing of a restore is stored or sent: a reply, a chosen text file or PDF and
+  the restored result live in the app's memory while their tab is open, a
+  restored PDF also in the restore worker, and are gone on reload. A restored link or image is shown as text, never followed or
   loaded, since its address can hold a restored value (`app/RestoredMarkdown.tsx`).
 - Stored files are only ever added: each reader tag has a folder of its own in
   a project's `.redactorator/`, so an older build still opens the project as it

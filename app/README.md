@@ -83,7 +83,7 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   tools are disabled. With a tab that is not a document in front, the tools,
   Auto, undo and redo, the eye, Download and Approve are disabled; the switch
   works. In a restore tab the switch is dimmed too, and the download icon,
-  named "Download restored text", saves the result. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
+  named "Download restored text", or "Download restored PDF" for a restored PDF, saves the result. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
   "Show pseudonymised pages", and "Show original pages" while pressed); the
   download icon is named "Download preview" ("Download pseudonymised preview")
   until the document is approved and "Download cleaned" ("Download
@@ -205,23 +205,32 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   front, the document last in front stays open behind it.
 - `useRestore`, `RestoreResult`, `Reply`, `RestoredNotice` (useRestore.ts):
   the project's restore results, in memory only, one per restore tab. A
-  chosen file is read as UTF-8 with any byte order mark kept, and refused
-  as `not-plain-text` when it is not UTF-8; the engine's
-  `restore.text` does the rest. A result is shown formatted for a pasted
-  reply or a `.md` file, as plain text otherwise, and saved under
+  chosen file whose name ends in `.pdf` goes to the engine's `restore.pdf`,
+  which restores it in the restore worker, and the restore worker lets it go
+  when its tab closes (`restore.close`). Any other chosen file is read as UTF-8
+  with any byte order mark kept, and refused as `not-plain-text` when it is not
+  UTF-8; the engine's `restore.text` does the rest. A result is shown
+  formatted for a pasted reply or a `.md` file, as plain text for a `.txt`
+  file, and page by page for a PDF (`RestoredPdf`), and saved under
   `download.ts:restoredFile`'s name. `notice` is the last restore's count,
   for the notification area ("Restored 14 stand-ins. This result is not
   saved.", "Restored 1 stand-in. …", or "No stand-ins of this project were
   found. …"); `saveProblem` a save that failed.
 - `RestoreDialog` (RestoreDialog.tsx): Restore's modal dialog: the "Reply"
-  text box, "Choose a file" for one `.txt` or `.md` file, which restores at
+  text box, "Choose a file" for one `.txt`, `.md` or `.pdf` file, which restores at
   once, the open project's name, Cancel and Restore. A refusal shows in it,
   and opens no tab. Tab goes round its controls; closing gives focus back to
   what had it.
 - `RestoreTab`, `restoreIcon` (RestoreTab.tsx): a restore tab's view: "This
   result is not saved." for as long as it is open, then the result in a
-  focusable article named by its tab, as `RestoredMarkdown` or, for a `.txt`
-  file, as it is, with each restored value in a `mark`.
+  focusable article named by its tab, as `RestoredMarkdown`, for a `.txt`
+  file as it is, with each restored value in a `mark`, or for a PDF as
+  `RestoredPdf`.
+- `RestoredPdf` (RestoredPdf.tsx): a restored PDF's pages, one under another,
+  each drawn by the restore worker (`restore.page`) once it nears the screen,
+  with `PageImage` from `PageView.tsx`. When a page can't be drawn, as after
+  the restore worker stopped, the app's sentence for the error shows above
+  them.
 - `RestoredMarkdown` (RestoredMarkdown.tsx): the only file that imports
   `react-markdown` and `remark-gfm`. Its rehype plugin wraps nothing that
   runs or loads: raw HTML becomes text, a link becomes its text followed by

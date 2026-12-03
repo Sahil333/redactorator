@@ -17,6 +17,9 @@ export function startPdfWorker(): WorkerChannel {
   return channelOf(new Worker(new URL("../pdf/worker.ts", import.meta.url), { type: "module" }));
 }
 
+/** Starts a restore worker: a second PDF worker, from the same script, for restore into an AI's PDF. */
+export const startRestoreWorker = (): WorkerChannel => startPdfWorker();
+
 /** Starts a detection worker, a Web Worker running Auto mode's recognizers, and gives the channel to it. */
 export function startDetectionWorker(): WorkerChannel {
   // fallow-ignore-next-line boundary-violation

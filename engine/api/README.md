@@ -53,8 +53,11 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `restore`: `text(source)`, in either mode: the reply with each stand-in
     the project ever gave replaced by the text it stood for, as a
     `model/restore.ts:Restored` (the text, the ranges of the restored values,
-    their count). Refused with `stand-ins-unreadable` while the table can't
-    be read
+    their count); `pdf(bytes)`, an AI's PDF restored in the restore worker,
+    as a `RestoredPdf` (`id`, `pages`, `bytes`, `count`), or refused with
+    `encrypted`, `open-failed` or `restore-failed`; `page(id, page, scale)`, a
+    page of it drawn; `close(id)`. A restore is refused with
+    `stand-ins-unreadable` while the table can't be read
   - `labelling`: `link`, `exportGroundTruth`
 
   It also has `flush()`, `close()` and `projectId`. `flush()` resolves to a
@@ -114,6 +117,8 @@ limit this folder to importing [engine/model](../model/README.md) and
     control, as when setting the profile or for a dropped file;
   - `DetectionErrorCode` from [engine/model](../model/README.md): why a run of
     Auto mode ended as failed;
+  - `RestoreErrorCode` from [engine/model](../model/README.md): `restore-failed`,
+    an AI's PDF that could not be written or failed restore's check twice;
   - `stand-ins-unreadable`: the project's table of stand-ins can't be used.
     It is raised as a notice, with the file's path as `file`, once the project
     has opened, and will refuse what would give, link or restore a stand-in;
@@ -154,8 +159,9 @@ These are contracts stated in the type docs. The implementation in
   read, and with `save-failed` unless the table and every pending file are on
   disk.
 - Nothing of a restore enters the state, is dispatched or is saved: the reply
-  and the result live only in what `restore.text` returns
-  (`facade.ts:Session.restore`). `can.restore` says whether it is taken.
+  and the result live only in what `restore.text` and `restore.pdf` return,
+  and a restored PDF also in the restore worker until `restore.close` or the
+  Session closes (`facade.ts:Session.restore`). `can.restore` says whether it is taken.
 - The Stand-ins tab's rows are worked out from the marks and never read a
   page. A value of marks that partly overlap counts as found the last time
   stand-ins were given to its document, while it has as many stretches as it

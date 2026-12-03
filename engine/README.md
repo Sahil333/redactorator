@@ -5,8 +5,8 @@
 Everything below the UI. The engine reads PDFs, keeps projects, tracks marks
 and approval, and writes cleaned files, all in the browser. The app talks to it
 through one `Engine` object (`./api`). `./core` implements that object. The PDF
-work runs in a Web Worker (`./pdf`), and Auto mode's detection in a second one
-(`./detect`). Auto mode searches a document's stored page text with the rules
+work runs in a Web Worker (`./pdf`), restore into an AI's PDF in a second one from
+the same script, and Auto mode's detection in a third (`./detect`). Auto mode searches a document's stored page text with the rules
 of the packs a run loads, and the Session turns the hits into found values
 that become marks only when the user confirms them. The packs and their
 identifiers are listed in [detect/README.md](./detect/README.md). `./host-browser` supplies the browser pieces the core asks for:
@@ -31,11 +31,11 @@ one may import (see Invariants).
   with vitest types.
 - Subdirectories:
   - [api](./api/README.md): the public contract. `Engine`, `Library`, `Session`, `EngineState` and the error model. Types only.
-  - [core](./core/README.md): `createEngine`, which holds the dispatcher, the Library, the open Session, intake, and the PDF-worker and detection clients.
+  - [core](./core/README.md): `createEngine`, which holds the dispatcher, the Library, the open Session, intake, and the PDF-worker, detection and restore clients.
   - [model](./model/README.md): the shared data model and functions over it (geometry, text, marks, matching, images, projects, spreading, ground truth). All are pure except `newDocumentId`, which calls `crypto.randomUUID()`.
   - [storage](./storage/README.md): the `Store` port, the only route to project storage.
   - [pdf-protocol](./pdf-protocol/README.md): the request and reply messages between the core and the PDF worker, and their parsers.
-  - [pdf](./pdf/README.md): the PDF worker (MuPDF). Prepare, match, open, render, text and apply.
+  - [pdf](./pdf/README.md): the PDF worker (MuPDF). Prepare, match, open, render, text and apply; and, in the restore worker, restore into an AI's PDF.
   - [detect-protocol](./detect-protocol/README.md): the messages between the core and the detection worker, and their parsers.
   - [detect](./detect/README.md): the detection worker. Auto mode's recognizer, rules, validators and packs.
   - [host-browser](./host-browser/README.md): `createBrowserEngine`, which fills the core's ports with browser APIs.

@@ -63,7 +63,7 @@ const markStyle = (target: MarkTarget, highlighted: boolean, isNew = false) => {
     : `absolute rounded-[1px] ${colour.text} ${highlighted ? `${colour.fill} outline-2` : `${colour.wash} outline-[1.5px]`}`;
 };
 
-function PageImage({ image, label }: { readonly image: ImageData; readonly label: string }) {
+export function PageImage({ image, label }: { readonly image: ImageData; readonly label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;

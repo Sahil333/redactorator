@@ -1,0 +1,53 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 421 >>
+stream
+BT /F2 12 Tf 72 700 Td <005700690074006E006500730073003A0020039103BB03AD03BE03B103BD03B403C103BF03C2002003A003B103C003B103B403CC03C003BF03C503BB03BF03C2> Tj 0 -20 Td <00500061007900650072003A0020041804320430043D0020041F043504420440043E043200200401043B043A0438043D> Tj 0 -20 Td <0043006F006E0074006100630074003A002096737F8E73B200209EC35FD75F37> Tj 0 -20 Td <004100670065006E0074003A002005D305D505D3002005DB05D405DF> Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /Names /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Names /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 9 0 R /CIDToGIDMap /Identity /DW 600 >>
+endobj
+8 0 obj
+<<  /Length 992 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Names def 1 begincodespacerange <0000> <FFFF> endcodespacerange 55 beginbfchar <0020> <0020> <003A> <003A> <0041> <0041> <0043> <0043> <0050> <0050> <0057> <0057> <0061> <0061> <0063> <0063> <0065> <0065> <0067> <0067> <0069> <0069> <006E> <006E> <006F> <006F> <0072> <0072> <0073> <0073> <0074> <0074> <0079> <0079> <0391> <0391> <03A0> <03A0> <03AD> <03AD> <03B1> <03B1> <03B4> <03B4> <03BB> <03BB> <03BD> <03BD> <03BE> <03BE> <03BF> <03BF> <03C0> <03C0> <03C1> <03C1> <03C2> <03C2> <03C5> <03C5> <03CC> <03CC> <0401> <0401> <0418> <0418> <041F> <041F> <0430> <0430> <0432> <0432> <0435> <0435> <0438> <0438> <043A> <043A> <043B> <043B> <043D> <043D> <043E> <043E> <0440> <0440> <0442> <0442> <05D3> <05D3> <05D4> <05D4> <05D5> <05D5> <05DB> <05DB> <05DF> <05DF> <5F37> <5F37> <5FD7> <5FD7> <73B2> <73B2> <7F8E> <7F8E> <9673> <9673> <9EC3> <9EC3> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end
+endstream
+endobj
+9 0 obj
+<< /Type /FontDescriptor /FontName /Names /Flags 32 /FontBBox [-166 -225 1000 931] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 /StemV 88 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000827 00000 n 
+0000000957 00000 n 
+0000001157 00000 n 
+0000002201 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+2368
+%%EOF

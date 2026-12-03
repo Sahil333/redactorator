@@ -32,9 +32,11 @@ records that the [slices](../slices/README.md) reduce.
     waits for the save (below); the table and its revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
 - `restore.ts`
-  - `restoreOf(allowed)`: builds `Session["restore"]`. `text(source)` restores
+  - `restoreOf(allowed, client)`: builds `Session["restore"]`. `text(source)` restores
     a reply with every record of the table (`model/restore.ts:restoreText`),
-    in use or not, and keeps, dispatches and saves nothing.
+    in use or not. `pdf(bytes)` has the restore worker restore an AI's PDF with
+    those records (`RestoreClient.restore`); `page(id, page, scale)` draws one of
+    its pages and `close(id)` lets it go. None keeps, dispatches or saves anything.
 - `plan.ts`
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
     `cancel`) plus `settled()`. A plan waits for the heads-up when it changes
@@ -241,6 +243,8 @@ records that the [slices](../slices/README.md) reduce.
 - PDF worker calls through `PdfClient`: `open`, `text`, `render` (`open.ts`),
   `apply` (`apply.ts`), `prepare` (`reprepare.ts`) and `match`
   (`readings.ts:findPlaces`, used by `add.ts` and `plan.ts`).
+- Restore worker calls through `RestoreClient`: `restore`, `page` and `close`
+  (`restore.ts`).
 - Dispatches `SessionChange` records to the engine state, including
   `opening`, `opened`, `pageTextLoaded`, `applyStarted`, `applied`,
   `applyFailed`, `planning`, `planned`, `approved`, `approvalFailed`,

@@ -1911,6 +1911,33 @@ PSEUDONYM = {
 }
 
 
+# scripts-names.pdf: one name in each of Greek, Cyrillic, Chinese and Hebrew, for restore into a PDF
+# (slice S6). Marked in page order as Person, they get PERSON_1 to PERSON_4; ai-scripts.pdf and
+# ai-no-font.pdf hold those stand-ins. The font's codes are the characters' Unicode values with a map
+# back to Unicode and no font program, so readers read the names exactly; the build draws other glyphs.
+SCRIPT_NAMES = [("Witness: ", "Αλέξανδρος Παπαδόπουλος"), ("Payer: ", "Иван Петров Ёлкин"), ("Contact: ", "陳美玲 黃志強"),
+                ("Agent: ", "דוד כהן")]
+
+
+def unicode_font(text: str) -> list[bytes]:
+    """A Type0 font, object 6, whose two-byte codes are the Unicode values of `text`'s characters, each 600 wide."""
+    chars = sorted(set(text))
+    mapping = " ".join(f"<{ord(c):04X}> <{ord(c):04X}>" for c in chars)
+    unicode = (f"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Names def 1 begincodespacerange <0000> <FFFF> "
+               f"endcodespacerange {len(chars)} beginbfchar {mapping} endbfchar endcmap CMapName currentdict /CMap defineresource pop end end").encode()
+    return [b"<< /Type /Font /Subtype /Type0 /BaseFont /Names /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>",
+            b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Names /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            b"/FontDescriptor 9 0 R /CIDToGIDMap /Identity /DW 600 >>",
+            stream("", unicode),
+            b"<< /Type /FontDescriptor /FontName /Names /Flags 32 /FontBBox [-166 -225 1000 931] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 /StemV 88 >>"]
+
+
+def scripts_names() -> bytes:
+    lines = [label + name for label, name in SCRIPT_NAMES]
+    content = "BT /F2 12 Tf 72 700 Td " + " 0 -20 Td ".join(f"<{''.join(f'{ord(c):04X}' for c in text)}> Tj" for text in lines) + " ET\n"
+    return one_page(content, "/Font << /F1 4 0 R /F2 6 0 R >>", unicode_font("".join(lines)))
+
+
 # The ai-*.pdf files: PDFs as an AI tool writes them, holding stand-ins, for restore into a PDF (slice
 # S6). They use the stand-ins pseudonym-line-end.pdf's five values get when marked in page order:
 # PERSON_1 (Priya Raman-Ellis), PERSON_2 (Theodore Blackwood), ADDRESS_1, EMAIL_1 and PHONE_1.
@@ -1936,6 +1963,17 @@ def form_and_link() -> bytes:
     return write_pdf(objects, "/Root 1 0 R")
 
 
+def own_redaction() -> bytes:
+    """A stand-in, and a Redact annotation the file already holds over two words of the next line."""
+    x0 = 72 + width("Draft note: ", 12)
+    x1 = x0 + width("keep private", 12)
+    content = (line(72, 700, 12, "Signed by PERSON_1 on Monday.") + line(72, 680, 12, "Draft note: keep private.")).encode()
+    objects = page_objects("/MediaBox [0 0 612 792] /Annots [6 0 R]", stream("", content))
+    objects.append(f"<< /Type /Annot /Subtype /Redact /Rect [{x0:.1f} 676 {x1:.1f} 692] "
+                   f"/QuadPoints [{x0:.1f} 692 {x1:.1f} 692 {x0:.1f} 676 {x1:.1f} 676] >>".encode())
+    return write_pdf(objects, "/Root 1 0 R")
+
+
 AI = {
     "relative-moves": lambda: one_page("BT /F1 11 Tf 72 720 Td (Summary of the sale for PERSON_2.) Tj 0 -16 Td "
                                        "(PERSON_1 will send the deed to ADDRESS_1 in June.) Tj 0 -16 Td (Ask EMAIL_1 or call PHONE_1.) Tj ET\n"),
@@ -1950,7 +1988,15 @@ AI = {
     "invented": lambda: one_page(text_lines(["PERSON_1 met PERSON_9 at the office."])),
     # Stand-ins whose values are Greek, Cyrillic and Chinese: patch 0006's two-byte form writes them.
     "scripts": lambda: one_page(text_lines(["Signed by PERSON_1 on Friday.", "Payment from PERSON_2 was late.", "Contact PERSON_3 by noon."])),
+    # PERSON_4 of scripts-names.pdf is a Hebrew name, which no font of the build writes: it stays.
+    "no-font": lambda: one_page(text_lines(["Signed by PERSON_1 and PERSON_4 today."])),
+    # Text shaped like stand-ins beside a stand-in of the project: only PERSON_1 is one.
+    "neighbours": lambda: one_page(text_lines(["PERSON_10 met PERSON_1 and MY_PERSON_1 today."])),
+    # A stand-in drawn mirrored, which patch 0006 does not write into: it fails the check and stays.
+    "unwritable": lambda: one_page(line(72, 700, 12, "Signed by PERSON_1 today.") + "BT /F1 12 Tf -100 Tz 300 660 Td (Copy: PERSON_2) Tj ET\n"),
     "form-link": form_and_link,
+    # A Redact annotation the file already held is carried out with restore's own (decision 43).
+    "own-redaction": own_redaction,
 }
 
 
@@ -1981,6 +2027,6 @@ if __name__ == "__main__":
                         ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
-                        *[(f"ai-{name}", build) for name, build in AI.items()]]:
+                        *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")
