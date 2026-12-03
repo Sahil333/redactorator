@@ -13,8 +13,7 @@ import { eyeButton, fixturePath, markText, notifications, openApp, openPdf, open
 import { test } from "./coverage";
 import { stopRestoreWorker } from "./fakes";
 import { judge } from "./oracle";
-
-type Region = { readonly page: number; readonly box: readonly [number, number, number, number] };
+import { placesOf } from "./places";
 
 /** A document's value to mark: where it is, its type, and the stand-in and text it gets. */
 interface Value {
@@ -105,42 +104,6 @@ async function restorePdf(page: Page, name: string): Promise<void> {
   await expect(dialog(page)).toHaveCount(0);
   await expect(frontTab(page)).toHaveText(`ai-${name}.pdf`);
   await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
-}
-
-/**
- * Where each place of `standIn` on the input's first page is, and where its value may be written:
- * from its first letter up to the next letter on its line, or the page's edge, at its full height.
- * In PDF user space, as the outside checker reads it.
- */
-function placesOf(input: string, standIn: string): Region[] {
-  const document = new mupdf.PDFDocument(readFileSync(input));
-  const page = document.loadPage(0);
-  const [, , width, height] = page.getBounds();
-  const chars: { c: string; quad: mupdf.Quad }[] = [];
-  const text = page.toStructuredText("preserve-whitespace");
-  text.walk({ onChar: (c, _origin, _font, _size, quad) => chars.push({ c, quad }) });
-  text.destroy();
-  const all = chars.map(({ c }) => c).join("");
-  // A letter, digit or underscore that touches the place on its line makes it part of a longer word.
-  const touches = (index: number, from: number, side: "before" | "after") => {
-    const char = chars[index];
-    const place = chars[from];
-    if (char === undefined || place === undefined || !/[\p{L}\p{N}_]/u.test(char.c)) return false;
-    // A quad's left edge is at its index 0 and its right edge at 2.
-    return Math.abs(side === "before" ? char.quad[2] - place.quad[0] : char.quad[0] - place.quad[2]) < 1;
-  };
-  const regions: Region[] = [];
-  for (let at = all.indexOf(standIn); at !== -1; at = all.indexOf(standIn, at + 1)) {
-    // Only the stand-in itself: not PERSON_1 inside PERSON_10 or MY_PERSON_1.
-    if (touches(at - 1, at, "before") || touches(at + standIn.length, at + standIn.length - 1, "after")) continue;
-    const own = chars.slice(at, at + standIn.length);
-    const [first] = own;
-    if (first === undefined) continue;
-    const [top, bottom] = [Math.min(...own.map(({ quad }) => quad[1])), Math.max(...own.map(({ quad }) => quad[5]))];
-    const next = chars.slice(at + standIn.length).find(({ c, quad }) => c.trim() !== "" && Math.abs(quad[5] - first.quad[5]) < 1);
-    regions.push({ page: 1, box: [first.quad[0], height - bottom, next?.quad[0] ?? width, height - top] });
-  }
-  return regions;
 }
 
 for (const { name, project, restored, left } of FIXTURES) {
