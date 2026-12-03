@@ -32,9 +32,10 @@ actions stay.
   `embedded(document, name, values)`, the font embedded as a `ReplacementFont`
   (`../replace.ts`) holding only the values' glyphs.
 - `fields.ts`: `fieldsIn(document, records)`, the text fields to restore
-  (`FieldValue`: full name, restored value, count); `writeFields(document,
-  fields)`, which sets each value and makes each widget's appearance again
-  with MuPDF; `fieldFailures(restored, fields)`, the fields that fail the
+  (`FieldValue`: full name, the value it was read with, restored value,
+  count); `writeFields(document, fields)`, which sets each value and makes
+  the appearance again of each widget still holding the value read, with
+  MuPDF; `fieldFailures(restored, fields)`, the fields that fail the
   check.
 - `links.ts`: `linksIn(document, records)`, the links to restore
   (`LinkAddress`: page, which URI link of the page, new address, count);
