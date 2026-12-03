@@ -45,6 +45,12 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
+
+  /* A text box shows focus by its caret, so it draws no outline, whether reached by the mouse or
+     the keyboard (docs/designs/pseudonyms-and-restore.md, decision 53). */
+  :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="image"])):focus-visible {
+    outline: none;
+  }
 }
 
 /* The patterns popover opens under its chip. Without anchor positioning the
