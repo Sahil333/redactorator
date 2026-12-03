@@ -22,6 +22,7 @@ import {
   setMode,
   show,
   showCleaned,
+  spellingBoxes,
   splitOff,
   standInRow,
   standInRows,
@@ -31,22 +32,13 @@ import {
   type PointBox,
 } from "./app";
 import { test } from "./coverage";
-import { judge } from "./oracle";
+import { judge, regionOf } from "./oracle";
 
-// pseudonym-spellings.pdf: "Jane Roe signed the lease on 3 May." / "J. Roe paid the deposit by card." /
-// "Ms Roe asked Bob Lee for a receipt." / "Call 0161 496 0123 before noon."
 const file = "pseudonym-spellings.pdf";
 const fixture = fixturePath(`fixtures/${file}`);
-const janeRoe: PointBox = [72, 79.1, 123.4, 95.6];
-const jRoe: PointBox = [72, 99.1, 106.7, 115.6];
-const msRoe: PointBox = [72, 119.1, 113.3, 135.6];
-const bobLee: PointBox = [152, 119.1, 196.7, 135.6];
-const phone: PointBox = [96, 139.1, 176.1, 155.6];
+const { janeRoe, jRoe, msRoe, bobLee, phone } = spellingBoxes;
 
-const HEIGHT = 792;
-/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
-const region = ([x0, y0, x1, y1]: PointBox) => ({ page: 1, box: [x0, HEIGHT - y1, x1, HEIGHT - y0] as const });
-const standInAt = (box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: region(box), standIn });
+const standInAt = (box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: regionOf(box), standIn });
 
 const panel = (page: Page) => page.getByRole("tabpanel");
 const said = (page: Page) => panel(page).getByRole("status");

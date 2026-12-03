@@ -36,7 +36,7 @@ import {
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
-import { judge } from "./oracle";
+import { judge, regionOf } from "./oracle";
 
 const tallLetterBoxes = fixturePath("fixtures/tall-letter-boxes.pdf");
 // tall-letter-boxes.pdf: "Jane" on the second line, whose font's letter boxes reach the line above (tests/oracle/README.md).
@@ -333,8 +333,6 @@ test("the eye turns off at once while the cleaned pages are being made again", a
 const twoValues = fixturePath("fixtures/pseudonym-two-values.pdf");
 const twoJaneRoe: PointBox = [133.4, 79.1, 184.7, 95.6];
 const twoPhone: PointBox = [188.1, 79.1, 268.1, 95.6];
-/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
-const region = ([x0, y0, x1, y1]: PointBox) => ({ page: 1, box: [x0, 792 - y1, x1, 792 - y0] as const });
 const underline = (page: Page, standIn: string) => page.locator("#page-1").getByRole("button", { name: standIn, exact: true });
 
 test("CUJ 2: in Pseudonymise the eye shows the pseudonymised pages, each stand-in underlined with its spellings, type and places on hover and focus; Redact then shows the redacted pages", async ({ page }) => {
@@ -392,7 +390,7 @@ test("the eye's and Download's names, and the file saved, follow the mode, befor
   await expect(downloadButton(page)).toHaveAttribute("title", "Download pseudonymised preview");
   const preview = await saveFile(page, () => downloadButton(page).click());
   expect(preview).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
-  await judge(twoValues, preview, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: region(twoJaneRoe), standIn: "PERSON_1" }]);
+  await judge(twoValues, preview, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: regionOf(twoJaneRoe), standIn: "PERSON_1" }]);
 
   await showCleaned(page);
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
@@ -402,7 +400,7 @@ test("the eye's and Download's names, and the file saved, follow the mode, befor
   await expect(notifications(page)).toContainText("This is the pseudonymised file.");
   const approved = await saveFile(page, () => downloadButton(page).click());
   expect(approved).toMatch(/pseudonym-two-values-pseudonymised\.pdf$/);
-  await judge(twoValues, approved, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: region(twoJaneRoe), standIn: "PERSON_1" }]);
+  await judge(twoValues, approved, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: regionOf(twoJaneRoe), standIn: "PERSON_1" }]);
 
   await setMode(page, "Redact");
   await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");

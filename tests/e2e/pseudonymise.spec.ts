@@ -28,12 +28,9 @@ import {
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
-import { judge } from "./oracle";
+import { judge, regionOf } from "./oracle";
 
-const HEIGHT = 792;
-/** A box in the app's convention as the outside checker's region: points from the page's bottom-left corner. */
-const region = (pageNumber: number, [x0, y0, x1, y1]: PointBox) => ({ page: pageNumber, box: [x0, HEIGHT - y1, x1, HEIGHT - y0] as const });
-const standInAt = (pageNumber: number, box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: region(pageNumber, box), standIn });
+const standInAt = (pageNumber: number, box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: regionOf(box, pageNumber), standIn });
 const orderOf = (standIn: string, before: string, after: string, page = 1) => ({ check: "order" as const, page, standIn, places: [{ before, after }] });
 const refusal = (code: ErrorCode, page: number) => errorText({ code, data: { page: page - 1 } }) ?? code;
 const refusedBoxes = (page: Page, pageNumber: number) => page.locator(`#page-${pageNumber} [data-refused]`);
@@ -116,7 +113,7 @@ test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stan
     { check: "absent", values: ["Gwendolyn Ashworth-Pike"] },
     orderOf("PERSON_1", "Scanned for ", " on 3 May."),
     standInAt(1, name, "PERSON_1"),
-    { check: "pixels", region: region(1, name).box },
+    { check: "pixels", region: regionOf(name).box },
     { check: "positions", words: ["Gwendolyn Ashworth-Pike"] },
   ]);
 });
@@ -230,7 +227,7 @@ test("a drawn box that holds the whole drawn name, its curve's reach included, m
     { check: "structure" },
     { check: "absent", values: ["Konstantin Avery"] },
     { check: "covered", word: "Konstantin Avery" },
-    { check: "drawings", boxes: [region(1, box)] },
+    { check: "drawings", boxes: [regionOf(box)] },
   ]);
 });
 
@@ -246,7 +243,7 @@ test("a value on a line turned half a turn is deleted, and nothing else on the p
   // while pypdf reads it in place. The owner accepted that risk on 3 December 2026.
   await judge(fixture, output, [
     { check: "absent", values: ["Dorothea Vanstone"] },
-    { check: "positions", words: [], exceptions: [region(1, name)] },
+    { check: "positions", words: [], exceptions: [regionOf(name)] },
   ]);
 });
 
@@ -335,7 +332,7 @@ test("CUJ 22: on the reading page, PDFium and pypdf read every stand-in in its s
   await judge(fixture, output, [
     { check: "absent", values: readingPage.lines.flatMap(({ text }) => [...text.matchAll(/\[([^|\]]+)\|/g)].map(([, value = ""]) => value.replace(/^\+/, ""))) },
     ...[...places].map(([standIn, place]) => ({ check: "order" as const, page: 1, standIn, places: [place] })),
-    { check: "positions", words: [] , exceptions: readingValues.map(({ box }) => region(1, box)) },
+    { check: "positions", words: [] , exceptions: readingValues.map(({ box }) => regionOf(box)) },
   ]);
   // The owner uploads this file to Claude and to ChatGPT (open question Q3).
   if (process.env.READING_PAGE_OUT !== undefined) {
