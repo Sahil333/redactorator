@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { findAll, keyOf } from "./match";
+import { findAll, keptSpan, keyOf } from "./match";
 
 /** Finds `value` in one page of text, and returns each place as the text it covers. */
 function places(page: string, value: string): string[] {
@@ -28,6 +28,49 @@ describe("keyOf", () => {
   });
 });
 
+/** `value` without the characters at its two ends that `keptSpan` drops. */
+function keptText(value: string): string {
+  const chars = [...value];
+  const { start, end } = keptSpan(chars);
+  return chars.slice(start, end).join("");
+}
+
+describe("a bracket at a value's end (decision 56)", () => {
+  test.each([
+    ["(555) 123-4567", "(555) 123-4567", "(555) 1234567"],
+    ["(555) 123-4567,", "(555) 123-4567", "(555) 1234567"],
+    ["Acme (UK)", "Acme (UK)", "acme (uk)"],
+    ["Acme (UK),", "Acme (UK)", "acme (uk)"],
+    ["Jane Roe (Ltd.),", "Jane Roe (Ltd.)", "jane roe (ltd.)"],
+    ["(Jane Roe)", "Jane Roe", "jane roe"],
+    ["((555) 123-4567)", "(555) 123-4567", "(555) 1234567"],
+    ["[(555) 987-6543]", "(555) 987-6543", "(555) 9876543"],
+    ["{AB-12} [x]", "{AB-12} [x]", "{ab-12} [x]"],
+    ["555) 123-4567", "555) 123-4567", "555) 1234567"],
+    ["(Ext 12", "Ext 12", "ext 12"],
+    ["(555] 123", "555] 123", "555] 123"],
+    ["(a) b (c)", "(a) b (c)", "(a) b (c)"],
+    ["（555） 123", "（555） 123", "(555) 123"],
+    ["Jane Roe,", "Jane Roe", "jane roe"],
+  ])("%j keeps %j, keyed %j", (value, text, key) => {
+    expect(keptText(value)).toBe(text);
+    expect(keyOf(value)).toBe(key);
+  });
+
+  test("the key of the kept text is the key of the whole text, for any mix of brackets, punctuation and letters", () => {
+    const alphabet = ["a", "1", " ", ",", ".", "-", "(", ")", "[", "]", "{", "}", "（", "）", "\u2474", "\u249c", "e", "\u0301", "\n"];
+    let seed = 1;
+    const next = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed;
+    };
+    for (let round = 0; round < 20000; round++) {
+      const value = Array.from({ length: next() % 9 }, () => alphabet[next() % alphabet.length]).join("");
+      expect(keyOf(keptText(value)), JSON.stringify(value)).toBe(keyOf(value));
+    }
+  });
+});
+
 describe("findAll", () => {
   test("matches across case, spacing and line ends", () => {
     expect(places("Statement by JANE  ROE about it, signed by Jane\nRoe.", "Jane Roe")).toEqual(["JANE  ROE", "Jane\nRoe"]);
@@ -39,6 +82,11 @@ describe("findAll", () => {
 
   test("matches whole words only", () => {
     expect(places("Monroe met Roe and Roebuck; Roe's.", "Roe")).toEqual(["Roe", "Roe"]);
+  });
+
+  test("checks a word boundary only at an end of the key that is a letter or a digit", () => {
+    expect(places("Tel(555) 123-4567; Call (555) 123-4567x and 1(555) 123-4567", "(555) 123-4567")).toEqual(["(555) 123-4567", "(555) 123-4567"]);
+    expect(places("Acme (UK)s and Acme (UK).", "Acme (UK)")).toEqual(["Acme (UK)", "Acme (UK)"]);
   });
 
   test("finds a number alone on its line, between figures on the lines around it", () => {

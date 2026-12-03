@@ -39,6 +39,9 @@ CHECKS: dict[str, Check] = {
     "stand-in": Check(lambda source, output, check: checks.stand_in(output, check["region"], check["standIn"]), "leak"),
     "order": Check(lambda source, output, check: checks.order(output, check["page"], check["standIn"], check["places"]), "leak"),
     "reads-as": Check(lambda source, output, check: checks.reads_as(output, check["region"], check["text"]), "leak"),
+    # Each fails on the AI's file before it is restored, whose field and link hold the stand-in.
+    "field": Check(lambda source, output, check: checks.field(output, check["name"], check["value"]), "leak"),
+    "link": Check(lambda source, output, check: checks.link(output, check["page"], check["address"]), "leak"),
     "present": Check(lambda source, output, check: checks.present(output, check["text"]), "keep"),
     "kept": Check(lambda source, output, check: checks.kept(output, check["values"]), "keep"),
     "positions": Check(lambda source, output, check: checks.positions(

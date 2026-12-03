@@ -107,14 +107,17 @@ export function readText(page: mupdf.Page): { readonly text: PageText; readonly 
 
 export const pageText = (page: mupdf.Page): PageText => readText(page).text;
 
-export function withPage<T>(document: mupdf.Document, index: number, use: (page: mupdf.Page) => T): T {
-  const page = document.loadPage(index);
+function using<P extends mupdf.Page, T>(page: P, use: (page: P) => T): T {
   try {
     return use(page);
   } finally {
     page.destroy();
   }
 }
+
+export const withPage = <T>(document: mupdf.Document, index: number, use: (page: mupdf.Page) => T): T => using(document.loadPage(index), use);
+
+export const withPdfPage = <T>(document: mupdf.PDFDocument, index: number, use: (page: mupdf.PDFPage) => T): T => using(document.loadPage(index), use);
 
 export function text(file: FileNumber, index: PageIndex): void {
   const document = current(file)?.working;

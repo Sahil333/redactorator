@@ -236,7 +236,8 @@ Each goal is a statement a test can show to be true or false.
     under a value is refused, because the drawing could show the value.
     The file has no hidden content, as a redacted file has none. The leak
     suite passes in both modes. Punctuation at the two ends of a mark is
-    not part of the value and stays (section 5).
+    not part of the value and stays, but for a bracket whose partner is
+    inside the value, which is part of it (section 5, decision 56).
 *   **G3. The redacted output does not change.** For every entry of the
     leak list, the file written in Redact has the same page content and
     the same image pixels before and after this phase.
@@ -250,14 +251,17 @@ Each goal is a statement a test can show to be true or false.
     digits. `PERSON_1` is never matched inside `PERSON_10`. Text shaped
     like a stand-in that the project did not give is left as it is.
 *   **G6. A reply as a PDF restores.** In a PDF the AI made, each intact
-    stand-in is replaced by its value. A stand-in is **intact** when all
+    stand-in is replaced by its value: in the page's text, in the value of
+    a text field, and in the address of a `mailto:` or web link
+    (decision 57). A stand-in is **intact** when all
     its characters are on one line and the matcher finds it in that
-    line's text. Three kinds of intact stand-in are left as they are: one
-    whose value holds a character no available font can write; one that
-    ends a line when the next line starts with a digit; and one whose
-    restored value fails restore's check. pdfminer and PDFium both read
+    line's text, whatever the next line starts with (decision 58). Two
+    kinds of intact stand-in are left as they are: one whose value holds
+    a character no available font can write, and one whose restored value
+    fails restore's check. pdfminer and PDFium both read
     each restored value at the position its stand-in had. Nothing else on
-    the page moves.
+    the page moves. pypdf reads each restored field's value and link's
+    address, and pdfminer reads the value in the field's appearance.
 *   **G7. An old reply still restores.** A stand-in that has gone out of
     use still restores to the text it stood for. A value that is marked
     again is written with the stand-in it had. A stand-in, once given to
@@ -415,7 +419,10 @@ No question is open.
     before the next character on its line, and is squeezed in width if it
     still does not fit.
     Nothing else on the page has moved. A stand-in that the file split
-    over two lines is left as it is.
+    over two lines is left as it is; one at a line's end is restored,
+    whatever the next line starts with. A form field that held `PERSON_1`
+    holds and shows "Jane Roe"; a link to `mailto:EMAIL_1` goes to the
+    email address. The notice counts each of them.
 
 ### CUJ 9: A reply that arrives after the marks changed
 
@@ -534,11 +541,16 @@ No question is open.
 ### CUJ 21: A mark with punctuation at its end
 
 *   **Given**: the user double-clicked "Roe," in "signed by Jane Roe, on
-    3 May" and widened the mark to "Jane Roe,", comma included.
+    3 May" and widened the mark to "Jane Roe,", comma included. On the
+    next line, "Call (555) 123-4567 after noon.", the user marked the
+    phone with its brackets.
 *   **When**: the user downloads the document pseudonymised, and later
-    restores a reply that says `PERSON_1's lease`.
+    restores a reply that says `PERSON_1's lease` and `call PHONE_1`.
 *   **Then**: the file reads "signed by `PERSON_1`, on 3 May": the comma
-    stays. The reply restores to "Jane Roe's lease", with no comma.
+    stays. It reads "Call `PHONE_1` after noon.": the opening bracket
+    goes with the value, as its partner is inside it (decision 56). The
+    reply restores to "Jane Roe's lease", with no comma, and "call
+    (555) 123-4567".
 
 ### CUJ 22: The AI reads each stand-in in its sentence
 
@@ -803,8 +815,9 @@ its marks.
     ranges on a page share a character, chains included. A mark that runs
     over two pages keeps both parts in one stretch. The stretch is the
     joined range without the characters at its two ends that are neither
-    a letter nor a digit. Those end characters are kept in the file, as
-    the punctuation beside a mark made by Auto mode is kept today.
+    a letter nor a digit, but for a bracket whose partner is inside the
+    stretch (below). Those end characters are kept in the file, as the
+    punctuation beside a mark made by Auto mode is kept today.
 3.  A stretch's **text**: when one mark covers the whole stretch, that
     mark's text, without those end characters. Otherwise the page's
     stored text over the stretch's range. Parts on two pages are joined by
@@ -818,10 +831,26 @@ A stretch stands for its whole text, also where a removal covers part of
 it. Where its stand-in is written is decided when the file is written
 (section 6), because that needs the characters' positions on the page.
 
-Two examples of rule 2. A mark on "Jane Roe," gives the stretch "Jane
-Roe"; the file reads `PERSON_1,`. A mark on "(555) 123-4567" gives the
-stretch "555) 123-4567"; the file reads `(PHONE_1`, and a restore puts
-"555) 123-4567" after the bracket that stayed.
+**A bracket at an end** (decision 56). The brackets of the joined text
+are paired as written text nests them: a closing bracket pairs with the
+innermost opening bracket still open, if that one is of its kind. The
+brackets are round, square and curly, read after NFKC, so their
+full-width and small forms count too; angle brackets and the corner
+brackets of Chinese and Japanese do not. After the end characters are
+dropped, the stretch grows while a bracket inside it has its partner
+outside it, to take in that partner and every character between. So a
+bracket at an end stays when its partner is inside, and a pair around the
+whole value is still dropped. The same rule makes a value's key
+(`engine/model/match.ts`), so it holds in Redact too: a value hidden
+across documents spreads with its bracket.
+
+Examples of rule 2. A mark on "Jane Roe," gives the stretch "Jane Roe";
+the file reads `PERSON_1,`. A mark on "(555) 123-4567" gives the stretch
+"(555) 123-4567"; the file reads `PHONE_1`. A mark on "Acme (UK)," gives
+"Acme (UK)". A mark on "(Jane Roe)" gives "Jane Roe", with the same
+stand-in as "Jane Roe" alone; the file reads `(PERSON_1)`. A mark on
+"[(555) 987-6543]" gives "(555) 987-6543". A mark on "(Ext 12", whose
+bracket has no partner, gives "Ext 12".
 
 **In Redact nothing of this applies.** Every mark is a text or box edit
 and every marked character is deleted, as today.
@@ -1167,13 +1196,15 @@ build.
 
 What restore does not use is the writer's cleaning and its structure
 check: the AI's file keeps its structure tags, links, form fields, layers,
-scripts and actions.
+scripts and actions. Its text fields' values and its links' addresses are
+restored as well (below, decision 57).
 
 For each page the restore worker:
 
 1.  reads the page's text and finds stand-ins with the matcher, one line
-    at a time. A stand-in that is not whole on one line is left. So is a
-    match that ends a line when the next line starts with a digit;
+    at a time. A stand-in that is not whole on one line is left. One
+    that ends a line is restored whatever the next line starts with
+    (decision 58);
 2.  places a redaction mark with the keys over each found stand-in and
     applies MuPDF's redaction to text only. MuPDF deletes the stand-in's
     characters and writes the value there, in the size and direction of
@@ -1229,6 +1260,41 @@ writer's space rule.
     one that failed, and the count leaves them out. One failing stand-in
     does not fail the file. If that second file fails its check, or the
     file cannot be written at all, the refusal is `restore-failed`.
+
+**Form fields and link addresses** (decision 57). After the page's text,
+restore reads the file's form fields and links with the same matcher, so
+a stand-in the project did not give stays and `PERSON_1` is never found in
+`PERSON_10`.
+
+*   **Text fields.** A text field's value has each stand-in restored
+    whose value a font of the build can write, as on the page. MuPDF sets
+    the value and makes the field's appearance again, in a font it
+    chooses: Helvetica for Latin, Greek and Cyrillic, and a Chinese,
+    Japanese and Korean font that is not embedded. A field whose restored
+    value is longer than its `MaxLen` is left. Rich text, comb, password
+    and file-select fields are left, and so are choice fields, tick
+    boxes, radio and push buttons and signatures. A field's name, tooltip
+    and default value, and an XFA form beside it, are left.
+*   **Link addresses.** A link annotation whose URI action goes to a
+    `mailto:`, `http:` or `https:` address has each stand-in restored,
+    but for one in the scheme, or in a web address's host, where a value
+    would name another site. A value is written in UTF-8, each byte that
+    is not a letter A to Z, a digit, `-`, `.`, `_`, `~` or `@` as `%` and
+    two hex digits: a space is `%20`, an email address stays as it is, and
+    no character of a value splits the address into parts. Any other
+    address or action is left.
+*   **The check.** After the file is written and opened again, each field
+    reads as its restored value, and each of its widgets' appearance reads
+    as it, white space aside; each address reads back as written. A field
+    or a link that fails is left as it was, in the same second attempt as
+    the page's stand-ins. A value too wide for a one-line field is
+    clipped by it, so it fails and keeps its stand-in.
+*   **The count** includes each stand-in restored in a field or an
+    address.
+
+A restored address holds the real value, so a click on the link in
+another viewer sends the value there. The restore tab draws pages as
+pictures and has no links, so the app sends nothing.
 
 **Where results live.** The restored text, or a restored PDF's bytes and
 page count, are returned to the app and held in its memory. They are not
@@ -1496,7 +1562,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 34 | **A value on a drawing refuses the file.** In Pseudonymise a file is refused when a value's trimmed line box touches a drawing that is not a plain rectangle or a single straight line. Nothing under a value is deleted except its text and image pixels. The refusal has its own code and message. Fixtures prove it | 1 December, after the second review and the second spike |
 | 35 | **The Session holds the mode,** as state that is never stored, set by one command. The table's revision counts in the file's key only in Pseudonymise | 1 December, after the second review; replaces "a choice in the app" |
 | 36 | **The two markdown packages are in the main bundle.** No code is loaded on demand | 1 December, after the second review |
-| 37 | **Punctuation at the two ends of a mark stays in a pseudonymised file.** The stand-in replaces only the part the key is made from, and a record's text is that part | 1 December, after the second review |
+| 37 | **Punctuation at the two ends of a mark stays in a pseudonymised file.** The stand-in replaces only the part the key is made from, and a record's text is that part. A bracket at an end whose partner is inside the value is now part of it: decision 56 | 1 December, after the second review; changed by decision 56 |
 | 38 | The download chip is removed in a pull request of its own, before slice S4 | 1 December, after the second review |
 | 39 | One font for each script in a restored PDF; matching the style of the surrounding text is issue 82 | 1 December, after the second review |
 | 40 | Two leaks the second spike found in today's Redact (a name used as a clipping path; a text layer narrower than the drawn name) are known and are not part of this phase | 1 December, after the second review |
@@ -1510,6 +1576,10 @@ in 2026. Where they can be checked is said at the top of this document.
 | 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
 | 49 | The switch shows two icons, not words; its names are read on hover and by screen readers | 3 December |
 | 50 | Slice S7 is accepted as built, in the author's words "Accept both": its words in the Stand-ins tab and its three refusal sentences (section 8); "Link others into this" shows only when another stand-in of the row's type is in use; and new records are added to the table as it is once the values are found, not as the gate saw it (section 3, D13) | 3 December |
+| 56 | **A bracket at a mark's end stays in the value when its partner is inside it;** a pair around the whole value, and other end punctuation, are dropped as before (section 5). In the author's words: "I don't like in phone with the bracket, open bracket is not included. Restore will look odd in such a case, the comma punctuation case is fine", and then "Approved the recommended rule". Which characters count as brackets, and how they pair, were chosen by the engine session and then accepted (decision 59) | 3 December |
+| 57 | **Restore puts values back into a PDF's text fields and link addresses** (section 7). Asked "Why in ai-form-link.pdf doesn't restore PERSON_1?" and told that form fields and link addresses were left as the AI made them, the author said: "Restore them as well." The planning session read "them" as both and told the author so. Which fields and addresses, and how a value is written into an address, were chosen by the engine session and then accepted (decision 59) | 3 December |
+| 58 | **In a restored PDF, a stand-in whole on one line is restored whatever the next line starts with;** the rule of P16 goes, and a stand-in split over two lines is still left (section 7). On a proposal to keep P16 only where the project gave a longer stand-in, the author said: "No, I think we need to reverse that." Asked "For point 5, should a stand-in at a line's end always be restored?", the author said: "Always restore it", knowing that `PHONE_1` before a line that starts with "2" is then restored as PHONE_1's value although the PDF may have broken `PHONE_12` there. Restore from text is unchanged | 3 December |
+| 59 | **The engine session's eight own decisions of pull request 108 are accepted:** which characters count as brackets (round, square and curly, after NFKC); that a closing bracket pairs only with the innermost open bracket of its kind; that `findAll` checks a word boundary only at an end of the key that is a letter, a digit or a mark; which fields are restored (plain text fields only); that a value too long for its one-line field keeps its stand-in; that a Chinese, Japanese or Korean value in a field is drawn in a font that is not embedded; which links are restored (`mailto:`, `http:` and `https:`, not in the scheme or the host, written percent-encoded, and counted); and that a restored link holds the real value. Asked "Do you accept the engine session's eight own decisions in pull request 108?", the author said: "Accept all" | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1530,7 +1600,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | P13 | A document that is not ready, and a mark that lost its position, are left out when stand-ins are given | As proposed. For the open document a lost mark refuses the file, as today |
 | P14 | A text mark with an empty key is a removal in Pseudonymise | As proposed |
 | P15 | For a value made of partly overlapping marks, the Stand-ins tab shows what was found the last time a file was made | As proposed |
-| P16 | In a restored PDF, a match that ends a line is left when the next line starts with a digit | As proposed |
+| P16 | In a restored PDF, a match that ends a line is left when the next line starts with a digit | As proposed; reversed by decision 58: such a match is restored |
 | P17 | Text already shaped like a stand-in in a source document is an accepted risk, with nothing built against it | As proposed |
 
 **Proposed by the revision of 2 December 2026; approved by the author on
@@ -1578,6 +1648,10 @@ not: the author decided to rely on the tests alone.
 | **Pseudonymise refuses a value on a gradient or a patterned band,** which shows nothing of the value | As built in slice S3: the rule fails closed. The message says why and where |
 | **A text layer narrower than the drawn name** leaves a letter outside the value's box | The same in Redact today (decision 40). The eye shows it; a drawn box removes it |
 | **Punctuation at the ends of a mark stays in a pseudonymised file,** although the user marked it | Accepted by the author (decision 37). In Redact, and for a mark of the type Redacted, every marked character is deleted |
+| **A stand-in at a line's end in a restored PDF may be the start of a longer one.** If the project gave `PHONE_1` and `PHONE_12` and the AI's PDF broke `PHONE_12` after its "1", restore writes PHONE_1's value with a stray "2" after it: the wrong person's number, with no sign | Accepted by the author, who was told this cost before choosing (decision 58). `ai-line-end-twelve.pdf` keeps it on record |
+| **A key now keeps a bracket whose partner is inside** (decision 56), so a value stored before keys a new way: at the next approval of a document that has it, an older project's hidden value stops being hidden and is hidden again under the new key, and the documents it changes go back to review; an older table gives the value a new record, while the old stand-in still restores to its old text; a value Auto mode was told to leave is offered again | No users yet, so nothing is migrated (decision 13) |
+| **A restored field in Chinese, Japanese or Korean uses a font that is not embedded,** so a viewer without such a font shows boxes | MuPDF's choice when it makes the appearance. Accepted by the author (decision 59); the alternative is to leave such values as stand-ins |
+| **A restored link address holds the real value,** which a click in another viewer sends to that site | Decision 57, accepted by the author (decision 59). The app's restore tab has no links |
 | **A custom type's name is written into pseudonymised files,** and keeps its first form after the type is renamed | Accepted by the author (P3) |
 | **A stand-in is given twice** after a crash or a failed save | No pseudonymised file leaves before the records it uses are on disk |
 | **The table's file is lost,** for example copied without it. Missing is read as empty, so old stand-ins would be given to new values | Accepted by the author. Duplicating, moving and importing copy the whole folder |
@@ -1711,7 +1785,7 @@ of a design review that the author did not take.
 | Restore writing the value at the end of the stream | No change to the patch for two-byte fonts | Two ways of writing text into a page; copying and screen readers get the value out of order | The author (P22) |
 | The font chosen from the name of the stand-in's font | A restored value looks closer to the text around it | It guesses from a name, and many names say nothing | The author, for one font for each script (decision 39); issue 82 |
 | Shipping a font with the app | More scripts can be written | From half a megabyte to several more to download | Not in this phase. Missing are Devanagari, Arabic and Hebrew |
-| Restoring a stand-in at a line end before a digit | The likely case comes out right | In the unlikely case the wrong person's name is written, with no sign | The author (P16) |
+| Restoring a stand-in at a line end before a digit | The likely case comes out right | In the unlikely case the wrong person's name is written, with no sign | Left at first (P16); then taken by the author (decision 58) |
 | Building the place-writing step twice | The writer's zone stays closed | Two copies that come to differ | The author: one shared step |
 | Reusing the whole writer | Nothing new | Cleaning and the structure check would damage or refuse the AI's file | The brainstorm: only the inner step is shared |
 | Shifting the rest of the line and squeezing the whole line | The first spike reported lines at 0.55 to 0.82 of their natural width | The first spike's estimate: about nine more days; the page is drawn again; it broke on a two-column justified page | The author chose it first and set it aside after that spike |
@@ -1868,6 +1942,8 @@ on it are recorded.
 | S7's words in the Stand-ins tab and its three refusal sentences | S7, 106 | The author (decision 50) |
 | Slices S6 and S7 changed files beyond their lists in section 4 of the Detailed Implementation Plan; their pull requests name them | S6, S7 | Not asked |
 | The round trips, and a test of an older pseudonymised PDF restored after a link, which S7 left untested | S8 | Not asked |
+| Which characters count as brackets (round, square and curly, after NFKC), and that a match's word boundary is checked only at an end of its key that is a letter or a digit | Feedback, engine | Accepted by the author (decision 59) |
+| Which fields and addresses restore writes into, how a value is written into an address, that the count includes addresses, and that a value a one-line field clips keeps its stand-in | Feedback, engine | Accepted by the author (decision 59) |
 
 **Open points,** recorded under Risks, Future Improvements and section 11
 of the Technical Plan, and not decided: the advice in the message for `stand-in-missing`; a value with a
@@ -2120,7 +2196,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 50) and its proposals (P1 to P26). A section number with
+decisions (1 to 59) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.

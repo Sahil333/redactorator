@@ -1,7 +1,8 @@
 // Restore into an AI's PDF (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 7, "A
 // PDF"): each stand-in of the project found whole on one line is deleted and its value written in
-// its place by MuPDF's redaction, through patch 0006. Nothing else of the file is cleaned or checked
-// for structure: its tags, links, form fields, layers, scripts and actions stay.
+// its place by MuPDF's redaction, through patch 0006. The stand-ins in its text fields' values and its
+// links' addresses are restored too (decision 57). Nothing else of the file is cleaned or checked for
+// structure: its tags, links, form fields, layers, scripts and actions stay.
 import * as mupdf from "mupdf";
 import type { DocumentModel } from "../../model/document";
 import { isPageIndex, type Box, type PageIndex } from "../../model/geometry";
@@ -12,8 +13,10 @@ import { documentModel, load } from "../read";
 import { putReplacement, type ReplacementFont } from "../replace";
 import { readText, withPage } from "../text";
 import { failures, ownRedactions } from "./check";
+import { fieldFailures, fieldsIn, writeFields, type FieldValue } from "./fields";
 import { standInsOn } from "./find";
 import { advanceIn, codesOf, embedded, fontNameFor } from "./font";
+import { linkFailures, linksIn, writeLinks, type LinkAddress } from "./links";
 import { placeOf, type Placed } from "./place";
 
 type RestoredFile =
@@ -37,13 +40,27 @@ function placesIn(document: mupdf.PDFDocument, records: readonly RestoreRecord[]
   });
 }
 
+/** What one attempt writes: the stand-ins of the page text, the text fields and the link addresses. */
+interface Plan {
+  readonly placed: readonly Placed[];
+  readonly fields: readonly FieldValue[];
+  readonly links: readonly LinkAddress[];
+}
+
+/** What of a plan fails restore's check. */
+type Failed = { readonly [K in keyof Plan]: ReadonlySet<Plan[K][number]> };
+
+const isEmpty = ({ placed, fields, links }: Plan) => placed.length + fields.length + links.length === 0;
+const hasFailures = ({ placed, fields, links }: Failed) => placed.size + fields.size + links.size > 0;
+const countOf = ({ placed, fields, links }: Plan) => placed.length + [...fields, ...links].reduce((sum, { count }) => sum + count, 0);
+
 /**
  * Writes `placed` into the file in `bytes`: on each page, a Redact annotation over each stand-in
  * with patch 0006's keys, applied to text only. The annotations the page held besides Redact ones
- * are put back, as MuPDF's redaction deletes a link or a comment it touches. Saved whole, so no
- * earlier revision keeps a stand-in.
+ * are put back, as MuPDF's redaction deletes a link or a comment it touches. Then the fields and the
+ * links, on the pages loaded again. Saved whole, so no earlier revision keeps a stand-in.
  */
-function write(bytes: Uint8Array, placed: readonly Placed[]): Uint8Array<ArrayBuffer> {
+function write(bytes: Uint8Array, { placed, fields, links }: Plan): Uint8Array<ArrayBuffer> {
   const document = mupdf.Document.openDocument(bytes.slice(), "application/pdf");
   if (!(document instanceof mupdf.PDFDocument)) {
     document.destroy();
@@ -72,18 +89,22 @@ function write(bytes: Uint8Array, placed: readonly Placed[]): Uint8Array<ArrayBu
         page.destroy();
       }
     }
+    writeFields(document, fields);
+    writeLinks(document, links);
     return document.saveToBuffer("garbage=1,compress").asUint8Array().slice();
   } finally {
     document.destroy();
   }
 }
 
-/** The file written with `placed`, opened, and the stand-ins of `placed` that fail its check. */
-function attempt(original: mupdf.PDFDocument, bytes: Uint8Array, placed: readonly Placed[], own: ReadonlyMap<PageIndex, readonly Box[]>) {
-  const written = placed.length === 0 ? bytes.slice() : write(bytes, placed);
+/** The file written with `plan`, opened, and what of `plan` fails its check. */
+function attempt(original: mupdf.PDFDocument, bytes: Uint8Array, plan: Plan, own: ReadonlyMap<PageIndex, readonly Box[]>) {
+  const written = isEmpty(plan) ? bytes.slice() : write(bytes, plan);
   const document = mupdf.Document.openDocument(written.slice(), "application/pdf");
   try {
-    return { written, document, failed: failures(original, document, placed, own) };
+    if (!(document instanceof mupdf.PDFDocument)) throw new Error("Not a PDF");
+    const failed: Failed = { placed: failures(original, document, plan.placed, own), fields: fieldFailures(document, plan.fields), links: linkFailures(document, plan.links) };
+    return { written, document, failed };
   } catch (error) {
     document.destroy();
     throw error;
@@ -103,19 +124,21 @@ export function restorePdf(bytes: Uint8Array<ArrayBuffer>, records: readonly Res
   const original = loaded.document;
   let result: ReturnType<typeof attempt> | undefined;
   try {
-    const placed = placesIn(original, records);
-    const own = new Map(placed.map(({ page }) => [page, ownRedactions(original, page)]));
-    result = attempt(original, bytes, placed, own);
-    if (result.failed.size > 0) {
-      const { failed } = result;
-      result.document.destroy();
-      result = undefined;
-      const kept = placed.filter((each) => !failed.has(each));
-      result = attempt(original, bytes, kept, own);
-      if (result.failed.size > 0) throw new Error("A stand-in failed restore's check twice");
-      return finished(result, kept.length);
-    }
-    return finished(result, placed.length);
+    const plan: Plan = { placed: placesIn(original, records), fields: fieldsIn(original, records), links: linksIn(original, records) };
+    const own = new Map(plan.placed.map(({ page }) => [page, ownRedactions(original, page)]));
+    result = attempt(original, bytes, plan, own);
+    const { failed } = result;
+    if (!hasFailures(failed)) return finished(result, countOf(plan));
+    result.document.destroy();
+    result = undefined;
+    const kept: Plan = {
+      placed: plan.placed.filter((each) => !failed.placed.has(each)),
+      fields: plan.fields.filter((each) => !failed.fields.has(each)),
+      links: plan.links.filter((each) => !failed.links.has(each)),
+    };
+    result = attempt(original, bytes, kept, own);
+    if (hasFailures(result.failed)) throw new Error("A stand-in failed restore's check twice");
+    return finished(result, countOf(kept));
   } catch {
     result?.document.destroy();
     return { code: "restore-failed" };

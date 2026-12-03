@@ -52,7 +52,7 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `text.ts`: `readText(page)` (returns `{ text, ink, places }`, read with
   `READING_OPTIONS`; `places` gives each character's origin, its size along its
   line without horizontal scaling, and its line's direction, at the same
-  offsets), `pageText(page)`, `withPage(document, index, use)`, and
+  offsets), `pageText(page)`, `withPage(document, index, use)` and `withPdfPage` (the same for a PDF, giving its `PDFPage`), and
   `text(file, index)`.
 - `replace.ts`: what the writer and restore share to write a
   new text where MuPDF's redaction removes a character (patch 0006, D7):

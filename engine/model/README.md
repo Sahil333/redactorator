@@ -233,10 +233,18 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   are dropped, and punctuation is trimmed from both ends: every character
   that is not `letterOrDigit`, a letter or a digit of any script, the test
   `edges.ts` uses too. Each character is normalised on its own.
+- A bracket at an end stays when its partner is inside the value (decision
+  56 of docs/designs/pseudonyms-and-restore.md): the brackets of the value
+  are paired as text nests them, a closer with the innermost opener still
+  open if it is of its kind, and the trimmed value grows while a bracket
+  inside it has its partner outside, taking in what lies between. So
+  "(555) 123-4567," keeps "(555) 123-4567" and "(Jane Roe)" keeps
+  "Jane Roe". Brackets are round, square and curly, read after NFKC.
 - `keptSpan(chars)`: the part of a list of characters that a key is made
-  from: without the characters at its two ends whose NFKC form holds no
-  letter or digit. A combining mark right after a kept character belongs to
-  it. `stretches.ts` trims a mark's text and a page's characters with it.
+  from: without the characters at its two ends that `keyOf` drops, those
+  whose NFKC form holds no letter or digit, but for a bracket kept as
+  above. A combining mark right after a kept character belongs to it.
+  `stretches.ts` trims a mark's text and a page's characters with it.
 - `normalise(chars)` gives the text a key is searched in, as a `TextView`.
 - `joinerClass`: the joiners as a regular expression's character class (white
   space, a hyphen, a dot, the dashes U+2010 to U+2015 and the minus sign).
@@ -324,12 +332,15 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `stretches.ts:trimmed`).
 - A stretch's key is `keyOf` of its text, which for one mark is `keyOf` of
   the mark's text: `keptSpan` keeps exactly what `keyOf` keeps at the ends,
-  a combining accent after the last letter included.
+  a combining accent after the last letter and a kept bracket included.
+  `match.test.ts` checks it over generated strings.
 - `stretchesOf`, and `stretchValues` where it reads the page, fail the whole
   document when a stretch's mark does not read at its offsets, so no stretch
   is made of other text.
 - `findAll` reports a match only on word boundaries, so "Roe" never matches
-  inside "Monroe". Each page is searched separately, so a match never crosses
+  inside "Monroe". The boundary is checked only at an end of the key that is
+  a letter, a digit or a mark, so a key that starts with a bracket is found
+  after a letter too. Each page is searched separately, so a match never crosses
   pages. A line end keeps the digits on either side apart
   (`match.ts:findAll`, `match.ts:joinerUnits`).
 - A box is anchored to an image only when at least half of the box's area lies

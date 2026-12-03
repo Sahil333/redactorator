@@ -2,8 +2,10 @@
 // slice S6): CUJ 8 on each AI-style fixture, judged by the outside checker (each stand-in the fixture
 // expects restored reads as its value where it was, every other letter stays in place, and each it
 // expects left is still there); a stand-in that fails restore's check is left and the rest restored;
-// a value no font of the build writes stays a stand-in; links and form fields stay; and a restore
-// worker that stops leaves the project's worker and documents working.
+// a value no font of the build writes stays a stand-in; one at a line's end is restored whatever the
+// next line starts with (decision 58); text fields and link addresses are restored
+// too, by the same rules (decision 57); and a restore worker that stops leaves the project's worker
+// and documents working.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -52,8 +54,31 @@ const SCRIPTS: Project = {
   ],
 };
 
-/** Each AI-style fixture: the project it answers, the stand-ins it expects restored, and the text it expects left. */
-const FIXTURES: readonly { readonly name: string; readonly project: Project; readonly restored: readonly string[]; readonly left: readonly string[] }[] = [
+// pseudonym-twelve-phones.pdf: twelve phone numbers, one a line, PHONE_1 to PHONE_12.
+const TWELVE_PHONES: Project = {
+  file: "pseudonym-twelve-phones.pdf",
+  values: Array.from({ length: 12 }, (_, at) => ({
+    box: [72, 79.1 + 20 * at, 152.1, 95.6 + 20 * at],
+    type: "Phone",
+    standIn: `PHONE_${at + 1}`,
+    text: `01632 960 ${101 + at}`,
+  })),
+};
+
+/**
+ * Each AI-style fixture: the project it answers, the stand-ins of its page text it expects restored,
+ * and the text it expects left; what each text field it names reads afterwards, and the addresses
+ * its first page's links go to; and the count, when fields or links add to it.
+ */
+const FIXTURES: readonly {
+  readonly name: string;
+  readonly project: Project;
+  readonly restored: readonly string[];
+  readonly left: readonly string[];
+  readonly fields?: readonly (readonly [string, string])[];
+  readonly links?: readonly string[];
+  readonly count?: number;
+}[] = [
   { name: "relative-moves", project: LINE_END, restored: ["PERSON_2", "PERSON_1", "ADDRESS_1", "EMAIL_1", "PHONE_1"], left: [] },
   { name: "matrix-per-run", project: LINE_END, restored: ["PERSON_2", "ADDRESS_1"], left: [] },
   { name: "kerned-arrays", project: LINE_END, restored: ["PERSON_2", "EMAIL_1"], left: [] },
@@ -61,13 +86,38 @@ const FIXTURES: readonly { readonly name: string; readonly project: Project; rea
   { name: "table-cell", project: LINE_END, restored: ["PERSON_1", "PHONE_1"], left: [] },
   // A stand-in split over two lines.
   { name: "split-lines", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_"] },
-  // A stand-in that ends a line before a line that starts with a digit.
-  { name: "line-end-digit", project: LINE_END, restored: ["EMAIL_1"], left: ["PHONE_1"] },
+  // A stand-in that ends a line before a line that starts with a digit is restored all the same (decision 58).
+  { name: "line-end-digit", project: LINE_END, restored: ["EMAIL_1", "PHONE_1"], left: [] },
+  // The cost of decision 58, accepted by the owner: with PHONE_12 in the project too, PHONE_1 before a line that starts
+  // with "2" is restored as PHONE_1's value, and the "2" stays after it.
+  { name: "line-end-twelve", project: TWELVE_PHONES, restored: ["PHONE_1"], left: ["2 copies are enclosed."] },
   { name: "invented", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_9"] },
   { name: "neighbours", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_10", "MY_PERSON_1"] },
   // A stand-in the patch does not write into fails the check, is left, and the rest is restored.
   { name: "unwritable", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_2"] },
-  { name: "form-link", project: LINE_END, restored: ["EMAIL_1"], left: [] },
+  { name: "form-link", project: LINE_END, restored: ["EMAIL_1"], left: [], fields: [["buyer", "Priya Raman-Ellis"]], links: ["mailto:t.blackwood@example.net"], count: 3 },
+  // A stand-in the project did not give stays in a field, and PERSON_1 is not found in PERSON_10.
+  { name: "field-unknown", project: LINE_END, restored: [], left: [], fields: [["witness", "PERSON_9"], ["agent", "PERSON_10 for Priya Raman-Ellis"]], count: 1 },
+  // A field too narrow to show the value fails restore's check and keeps its stand-in.
+  { name: "field-narrow", project: LINE_END, restored: ["PERSON_1"], left: [], fields: [["seller", "PERSON_2"]] },
+  // A Hebrew value, which no font of the build writes, stays a stand-in in a field too.
+  { name: "field-no-font", project: SCRIPTS, restored: [], left: [], fields: [["greek", "Αλέξανδρος Παπαδόπουλος"], ["chinese", "陳美玲 黃志強"], ["hebrew", "PERSON_4"]], count: 2 },
+  // Fields restore leaves: a value past MaxLen, a comb field and a rich text field. A field shown by two widgets is restored in both, and counts once; two widgets with no name are left, so the count is 1.
+  { name: "field-kinds", project: LINE_END, restored: [], left: [], fields: [["limited", "PERSON_1"], ["comb", "PERSON_1"], ["rich", "PERSON_1"], ["shared", "Theodore Blackwood"]], count: 1 },
+  // A mailto: and a web address are restored, a value's space written as %20; a stand-in in a host, and in a tel: address, stays.
+  {
+    name: "links",
+    project: LINE_END,
+    restored: [],
+    left: [],
+    links: [
+      "mailto:t.blackwood@example.net?subject=Priya%20Raman-Ellis",
+      "https://example.invalid/clients/Theodore%20Blackwood?phone=01632%20960%20118",
+      "https://PERSON_1.example.invalid/",
+      "tel:PHONE_1",
+    ],
+    count: 4,
+  },
   { name: "scripts", project: SCRIPTS, restored: ["PERSON_1", "PERSON_2", "PERSON_3"], left: [] },
   // A Hebrew value, which no font of the build writes.
   { name: "no-font", project: SCRIPTS, restored: ["PERSON_1"], left: ["PERSON_4"] },
@@ -97,14 +147,16 @@ async function pseudonymised(page: Page, project: Project): Promise<void> {
 /** Chooses the AI-style fixture `name` in Restore, and waits for its restored pages to show in a tab in front. */
 const restorePdf = (page: Page, name: string) => restorePdfFile(page, fixturePath(`fixtures/ai-${name}.pdf`));
 
-for (const { name, project, restored, left } of FIXTURES) {
-  test(`CUJ 8 on ai-${name}.pdf: ${restored.join(", ")} restored where they were${left.length > 0 ? `, ${left.join(", ")} left` : ""}`, async ({ page }) => {
+for (const { name, project, restored, left, fields = [], links = [], count: expected = restored.length } of FIXTURES) {
+  const pageText = restored.length > 0 ? `${restored.join(", ")} restored where they were` : "no page text restored";
+  const others = [...(fields.length > 0 ? ["text fields"] : []), ...(links.length > 0 ? ["links"] : [])];
+  test(`CUJ 8 on ai-${name}.pdf: ${pageText}${left.length > 0 ? `, ${left.join(", ")} left` : ""}${others.length > 0 ? `; its ${others.join(" and ")} as expected` : ""}`, async ({ page }) => {
     const input = fixturePath(`fixtures/ai-${name}.pdf`);
     await pseudonymised(page, project);
 
     await restorePdf(page, name);
 
-    await expect(notice(page, count(restored.length))).toBeVisible();
+    await expect(notice(page, count(expected))).toBeVisible();
     await expect(page.getByRole("tabpanel")).toContainText("This result is not saved.");
     const output = await saveFile(page, () => downloadRestored(page).click());
     expect(basename(output)).toBe(`ai-${name}-restored.pdf`);
@@ -118,18 +170,23 @@ for (const { name, project, restored, left } of FIXTURES) {
       ...places.map(({ region, value }) => ({ check: "reads-as" as const, region, text: value })),
       { check: "positions", words: [], exceptions: places.map(({ region }) => region) },
       ...left.map((text) => ({ check: "present" as const, text })),
+      ...fields.map(([field, value]) => ({ check: "field" as const, name: field, value })),
+      ...links.map((address) => ({ check: "link" as const, page: 1, address })),
     ]);
   });
 }
 
-test("a link over a restored stand-in, and a form field holding one, stay in the restored PDF", async ({ page }) => {
+test("a link over a restored stand-in stays where it was and goes to the restored address, and a form field holding one shows the value", async ({ page }) => {
+  const input = fixturePath("fixtures/ai-form-link.pdf");
   await pseudonymised(page, LINE_END);
   await restorePdf(page, "form-link");
   const output = await saveFile(page, () => downloadRestored(page).click());
 
+  const before = new mupdf.PDFDocument(readFileSync(input)).loadPage(0);
   const restored = new mupdf.PDFDocument(readFileSync(output)).loadPage(0);
-  expect(restored.getLinks().map((link) => link.getURI())).toEqual(["mailto:EMAIL_1"]);
-  expect(restored.getWidgets().map((widget) => [widget.getName(), widget.getValue()])).toEqual([["buyer", "PERSON_1"]]);
+  expect(restored.getLinks().map((link) => [link.getBounds(), link.getURI()])).toEqual([[before.getLinks()[0]?.getBounds(), "mailto:t.blackwood@example.net"]]);
+  const [field] = restored.getWidgets();
+  expect([field?.getName(), field?.getValue(), field?.getRect()]).toEqual(["buyer", "Priya Raman-Ellis", before.getWidgets()[0]?.getRect()]);
 });
 
 /** The pixels of the first page drawn in the restore tab in front. */
