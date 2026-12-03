@@ -1996,6 +1996,7 @@ on it are recorded.
 | When the open document has changed, showing a kept file gives the same message as making one | Feedback, app fixes | Accepted by the author (decision 60) |
 | The line "Checked: …" shows once, when a file is made and checked; a kept file shown again brings no new one, in both modes and from every kind of tab | Feedback, app fixes | The author (decision 61) |
 | A "Checked: …" notice still showing when its tab is left goes on until it would go by itself if the tab left for is the Stand-ins tab or a restore tab, and is put away if it is another document; nothing new shows on coming back | Feedback, icon and notice | Not asked |
+| Pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no "Checked: …" notice either, as no file was made | Feedback, icon and notice | Not asked |
 | The thin lines of the top bar have no captions; Export labels is last in the "make the file" group | Feedback, app fixes | Accepted by the author (decision 60) |
 | The outline rule leaves out every text input and textarea; the file inputs, which are hidden, keep their label's outline | Feedback, app fixes | Accepted by the author (decision 60) |
 | Leaving a tab before its file shows is no refusal of the file: the eye stays on, and the file is shown once the tab is back | Feedback, app fixes | Accepted by the author (decision 60) |
