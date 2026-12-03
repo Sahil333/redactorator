@@ -22,6 +22,9 @@ status (`starting`, `ready`, `applying` or `stopped`).
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
       appearance)`: these act on the document opened last. `apply` resolves to
       the file's bytes, its model and the stand-ins it holds (`written`).
+    - `show(bytes)`: keeps a file `apply` made earlier for the document opened
+      last open as its output again, so `render` can draw it; it resolves to
+      undefined, or an error. It sends a copy, so the caller's bytes stay.
   - `WorkerStatus`: `{ state, error? }`.
 - `waiting.ts`
   - `Waiting<N, T>`: numbered requests that each wait for an answer, with
@@ -49,7 +52,7 @@ status (`starting`, `ready`, `applying` or `stopped`).
 - An answer about a document other than the one opened last settles its request
   with `stale-handle` (`client.ts:isStale`, `answerAboutFile`,
   `failAboutFile`).
-- `render`, `text` and `apply` resolve at once to `stale-handle` when no
+- `render`, `text`, `apply` and `show` resolve at once to `stale-handle` when no
   document has been opened (`client.ts:aboutOpenFile`).
 - `apply` sets the status to `applying` as it posts (`client.ts:apply`).
 - An error about a file settles the oldest request that is waiting on that

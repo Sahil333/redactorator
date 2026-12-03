@@ -1,5 +1,5 @@
 import { parsePdfRequest } from "../pdf-protocol/parse";
-import { apply } from "./apply";
+import { apply, show } from "./apply";
 import { match } from "./match";
 import { post } from "./messages";
 import { prepareFile } from "./prepareFile";
@@ -37,6 +37,9 @@ export function handle(data: unknown): void {
       break;
     case "apply":
       apply(request.file, request.edits, request.appearance);
+      break;
+    case "show":
+      show(request.file, request.bytes);
       break;
     case "restore":
       restoreFile(request.file, request.bytes, request.records);

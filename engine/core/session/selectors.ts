@@ -4,6 +4,7 @@ import { newFrom, reachOf } from "../../model/spread";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
+import type { OutputTag } from "./changes";
 import type { OutputPart } from "./slices/output";
 import { stepsOf } from "./slices/history";
 
@@ -17,22 +18,34 @@ export function canStep({ parts }: SessionView, document: DocumentId, direction:
 const outputRevision = ({ mode, standIns }: SessionView["parts"]): number => (mode === "pseudonymise" ? standIns.revision : 0);
 
 /**
- * The output while it still matches what it was written from: the open document, its marks and
- * kept-visible list (by its edit count), the appearance (by identity, so choosing one again drops
- * it), the mode, and in Pseudonymise the table's revision. Once the PDF worker stops, no output can
- * be trusted.
+ * Whether a file made from `tag` is what would be made now: for the open document, from its marks
+ * and kept-visible list (by its edit count), the appearance (by identity, so choosing one again
+ * does not match), the mode, and in Pseudonymise the table's revision. Once the PDF worker stops,
+ * no file can be trusted.
  */
-export function validOutput({ worker, settings, parts }: SessionView): OutputPart | undefined {
-  const { output, viewer, record } = parts;
-  if (output === undefined || worker.status === "stopped") return undefined;
-  const { document, edits, appearance, mode, revision } = output.tag;
-  const valid =
-    viewer.handle?.document === document &&
-    (record.present.edits.get(document) ?? 0) === edits &&
+function matches(tag: OutputTag, { worker, settings, parts }: SessionView): boolean {
+  const { document, edits, appearance, mode, revision } = tag;
+  return (
+    worker.status !== "stopped" &&
+    parts.viewer.handle?.document === document &&
+    (parts.record.present.edits.get(document) ?? 0) === edits &&
     settings.appearance === appearance &&
     parts.mode === mode &&
-    outputRevision(parts) === revision;
-  return valid ? output : undefined;
+    outputRevision(parts) === revision
+  );
+}
+
+/** The output while it still matches what it was written from. */
+export function validOutput(view: SessionView): OutputPart | undefined {
+  const { output } = view.parts;
+  return output !== undefined && matches(output.tag, view) ? output : undefined;
+}
+
+/** The file kept for the open document while it still matches what it was written from, so it need not be made again. */
+export function keptFile(view: SessionView): OutputPart | undefined {
+  const document = view.parts.viewer.handle?.document;
+  const file = document === undefined ? undefined : view.parts.kept.get(document);
+  return file !== undefined && matches(file.tag, view) ? file : undefined;
 }
 
 /** The documents undo, or redo, can act on now: the gate allows it and there is a snapshot to go back to. */

@@ -26,7 +26,11 @@ records that the [slices](../slices/README.md) reduce.
     passing a refusal's code and data through. `host` is the PDF client, the
     project's store and folder, and the saver's `file` and `flush`. A document
     with a lost mark (`documentStatus`) is refused as `mark-lost`, naming its
-    first page, before the worker is asked.
+    first page, before the worker is asked. When the Session keeps a file for
+    the document whose tag still matches (`selectors.ts:keptFile`), it writes
+    nothing: `PdfClient.show` opens the kept bytes as the output, and
+    `keptShown` is dispatched; no `applyStarted`, so the operation stays
+    idle, and no stand-ins are given.
 - `standIns.ts`
   - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
     waits for the save (below); the table and its revision, or `save-failed`.

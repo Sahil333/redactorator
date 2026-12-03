@@ -1,16 +1,23 @@
 import type { DocumentHandle } from "../../../api/state";
 import type { Mode, WrittenStandIn } from "../../../model/document";
+import type { DocumentId } from "../../../model/project";
 import type { OutputTag, SessionChange } from "../changes";
 
-/** The cleaned file of the open document, and what it was written from. */
+/** A cleaned file that passed the check, and what it was written from. */
 export interface OutputPart {
   readonly tag: OutputTag;
   readonly bytes: Uint8Array<ArrayBuffer>;
-  /** What the state shows of it while it is valid. */
+  /** What the state shows of it while it is the open document's valid output. */
   readonly shown: DocumentHandle;
   /** The stand-ins it holds. */
   readonly written: readonly WrittenStandIn[];
 }
+
+/** The last file made for each document, oldest first, so that coming back to a document need not make it again. */
+export type KeptPart = ReadonlyMap<DocumentId, OutputPart>;
+
+/** How many documents' files are kept. Each can be as large as its document. */
+const KEPT_FILES = 4;
 
 /** The mode files are made in: Redact when a project opens, and never stored. */
 export const mode = (part: Mode, change: SessionChange): Mode => (change.type === "modeSet" ? change.mode : part);
@@ -22,11 +29,43 @@ export const mode = (part: Mode, change: SessionChange): Mode => (change.type ==
 export function output(part: OutputPart | undefined, change: SessionChange): OutputPart | undefined {
   switch (change.type) {
     case "applied":
+    case "keptShown":
       return { tag: change.tag, bytes: change.bytes, shown: change.shown, written: change.written };
     case "opening":
     case "applyStarted":
     case "updateStarted":
       return undefined;
+    default:
+      return part;
+  }
+}
+
+/** `kept` with `document`'s file last, or left out, and no more than `KEPT_FILES`. */
+function keptWith(kept: KeptPart, document: DocumentId, file: OutputPart | undefined): KeptPart {
+  const next = new Map(kept);
+  next.delete(document);
+  if (file !== undefined) next.set(document, file);
+  for (const oldest of next.keys()) {
+    if (next.size <= KEPT_FILES) break;
+    next.delete(oldest);
+  }
+  return next;
+}
+
+/**
+ * The files kept for coming back to their documents. Preparing the documents again, or placing a
+ * document's marks again, can change what a file was made from without its tag showing it, so
+ * their files are dropped.
+ */
+export function kept(part: KeptPart, change: SessionChange): KeptPart {
+  switch (change.type) {
+    case "applied":
+    case "keptShown":
+      return keptWith(part, change.tag.document, { tag: change.tag, bytes: change.bytes, shown: change.shown, written: change.written });
+    case "reanchored":
+      return part.has(change.document) ? keptWith(part, change.document, undefined) : part;
+    case "updateStarted":
+      return part.size === 0 ? part : new Map();
     default:
       return part;
   }

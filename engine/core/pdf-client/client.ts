@@ -44,6 +44,8 @@ export interface PdfClient {
   text(page: PageIndex): Promise<PageText | ClientError>;
   /** Writes the output, checks it and keeps it open, so `render` can draw it. */
   apply(edits: readonly Edit[], appearance: Appearance): Promise<Applied | ClientError>;
+  /** Keeps open as the output, so `render` can draw it, a file `apply` made earlier for the open document. */
+  show(bytes: Uint8Array): Promise<ClientError | undefined>;
 }
 
 /** A request about an open file, waiting for its answer. `about` is what the answer names besides the file. */
@@ -52,6 +54,7 @@ type FileRequest = { readonly file: FileNumber; readonly about: string } & (
   | { readonly kind: "render"; readonly settle: (answer: Pixels | ClientError) => void }
   | { readonly kind: "text"; readonly settle: (answer: PageText | ClientError) => void }
   | { readonly kind: "apply"; readonly settle: (answer: Applied | ClientError) => void }
+  | { readonly kind: "show"; readonly settle: (answer: ClientError | undefined) => void }
 );
 
 const staleHandle: ClientError = { code: "stale-handle" };
@@ -124,7 +127,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
   // An answer about a document opened before the last one is of no use to whoever asked.
   const isStale = (file: FileNumber) => file !== latestFile;
 
-  function answerAboutFile(reply: Extract<PdfReply, { readonly type: "opened" | "rendered" | "text" | "applied" }>) {
+  function answerAboutFile(reply: Extract<PdfReply, { readonly type: "opened" | "rendered" | "text" | "applied" | "shown" }>) {
     const stale = isStale(reply.file);
     switch (reply.type) {
       case "opened":
@@ -139,6 +142,9 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       case "applied":
         if (!stale) doneApplying();
         take("apply", reply.file)?.settle(stale ? staleHandle : { bytes: new Uint8Array(reply.bytes), model: reply.output, written: reply.written });
+        break;
+      case "shown":
+        take("show", reply.file)?.settle(stale ? staleHandle : undefined);
         break;
     }
   }
@@ -242,6 +248,14 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
         setStatus({ state: "applying" });
         asked.push({ kind: "apply", file, about: "", settle });
         post({ type: "apply", file, edits, appearance });
+      });
+    },
+    show(bytes) {
+      return aboutOpenFile<undefined>((file, settle) => {
+        // Sent as a copy, so the engine's kept file is not detached.
+        const copy = bytes.slice().buffer;
+        asked.push({ kind: "show", file, about: "", settle });
+        post({ type: "show", file, bytes: copy }, [copy]);
       });
     },
   };

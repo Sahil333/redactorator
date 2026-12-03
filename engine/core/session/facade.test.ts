@@ -23,7 +23,7 @@ import { firstParts, session as reduce } from "./slices";
 
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // marks.add needs neither: it works from the page texts the Session already holds.
-const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing };
 const store: Store = { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), folders: () => Promise.resolve([]), files: () => Promise.resolve([]), remove: () => Promise.resolve() };
 
 /** A store of files in memory. The tests' files are ASCII, so a string is stored a byte per character. */

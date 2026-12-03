@@ -59,6 +59,9 @@ export type PdfRequest =
       readonly edits: readonly Edit[];
       readonly appearance: Appearance;
     }
+  // A file `apply` made and checked earlier for the open document, kept by the engine: the worker
+  // opens it as the document's output, so `render` can draw it, and writes and checks nothing.
+  | { readonly type: "show"; readonly file: FileNumber; readonly bytes: ArrayBuffer }
   // Restore into an AI's PDF, which only the restore worker is asked (docs/designs/pseudonyms-and-restore.md,
   // Technical Plan, section 7). `file` numbers each PDF it restores; the worker keeps each restored PDF
   // open under it, so its pages can be drawn, until `restoreClose`.
@@ -112,6 +115,7 @@ export type PdfReply =
   // Sent only when the output passed every check; otherwise an error with the refusal's code.
   // `written`: each stand-in the file holds, with its page and the box it is drawn in.
   | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel; readonly written: readonly WrittenStandIn[] }
+  | { readonly type: "shown"; readonly file: FileNumber }
   // A restored PDF that passed restore's check, its pages, and how many stand-ins it restored. Its pages
   // are drawn with `restorePage`, whose answer is `rendered` with the source "output".
   | { readonly type: "restored"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly pages: DocumentModel; readonly count: number }

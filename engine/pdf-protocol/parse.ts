@@ -39,6 +39,8 @@ export function parsePdfRequest(data: unknown): PdfRequest | undefined {
   switch (data.type) {
     case "open":
       return data.bytes instanceof ArrayBuffer ? { type: "open", file, bytes: data.bytes } : undefined;
+    case "show":
+      return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;
     case "render":
       return isSource(data.source) && isPageIndex(data.page) && isPositiveNumber(data.scale)
         ? { type: "render", file, source: data.source, page: data.page, scale: data.scale }
@@ -138,6 +140,8 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
         ? { type: "applied", file, bytes: data.bytes, output, written }
         : undefined;
     }
+    case "shown":
+      return { type: "shown", file };
     default:
       return parseRestoredMessage(data, file);
   }

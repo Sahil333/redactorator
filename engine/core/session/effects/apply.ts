@@ -7,12 +7,14 @@ import { writtenWith, type StandInTable } from "../../../model/standIns";
 import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
 import type { OutputTag, SessionChange } from "../changes";
+import { keptFile } from "../selectors";
+import type { OutputPart } from "../slices/output";
 import type { SessionView } from "../gate";
 import { staleHandle } from "./open";
 import { giveStandIns, textsOf, type Giving } from "./standIns";
 
 /** What making a file needs: the PDF worker, and for Pseudonymise the project's store and its saver. */
-type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply"> };
+type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply" | "show"> };
 
 const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } };
 
@@ -39,12 +41,22 @@ async function pseudonymised(host: ApplyHost, document: ProjectDocument, table: 
   return { ok: true, value: edits };
 }
 
+/** Shows again the file kept for the open document: the PDF worker opens it as the output, and nothing is written. */
+async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispatch: (change: SessionChange) => void): Promise<Result<void>> {
+  const refused = await client.show(kept.bytes);
+  if (refused !== undefined) return { ok: false, error: refused };
+  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: { ...kept.shown }, written: kept.written });
+  return { ok: true, value: undefined };
+}
+
 /**
  * Writes and checks the open document's cleaned file in the Session's mode, from its marks as they
  * are now, tagged with what it was written from, so a change made while it is written leaves it out
  * of date. A document with a lost mark is refused as `mark-lost` without writing. In Pseudonymise
  * the stand-ins are given and the table saved first, and the edits are made from the same state
- * (D13). `view` is the Session as the gate allowed the apply, with a document open.
+ * (D13). A file kept for the document that still matches what it would be made from is shown
+ * again instead, and nothing is written. `view` is the Session as the gate allowed the apply, with
+ * a document open.
  */
 export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (change: SessionChange, ...effects: (() => void)[]) => void): Promise<Result<void>> {
   const { handle } = view.parts.viewer;
@@ -56,6 +68,8 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
   const lost = view.parts.documents.get(document.id)?.lost ?? [];
   const lostMark = document.marks.find((mark) => lost.includes(mark.id));
   if (lostMark !== undefined) return Promise.resolve({ ok: false, error: { code: "mark-lost", data: { page: firstPage(lostMark.target) } } });
+  const kept = keptFile(view);
+  if (kept !== undefined) return showKept(kept, host.client, dispatch);
   const { mode } = view.parts;
   const tagOf = (revision: number): OutputTag => ({ document: document.id, edits: edits.get(document.id) ?? 0, appearance: view.settings.appearance, mode, revision });
 

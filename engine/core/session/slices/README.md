@@ -14,7 +14,7 @@ and the facade do that.
 
 - `index.ts`
   - `SessionParts`: `record: HistoryPart<MarksPart>`, `operation: OperationPart`,
-    `viewer: ViewerPart`, `output: OutputPart | undefined`,
+    `viewer: ViewerPart`, `output: OutputPart | undefined`, `kept: KeptPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: FindingsPart`,
     `standIns: StandInsPart`.
@@ -46,7 +46,12 @@ and the facade do that.
 - `output.ts`
   - `OutputPart`: `tag` (`OutputTag`), the cleaned file's `bytes`, `shown`
     (`DocumentHandle`), and `written`, the stand-ins it holds.
-  - `output(part, change)`.
+  - `output(part, change)`: set by `applied` and `keptShown`.
+  - `KeptPart`: the last file made for each document, oldest first, at most
+    four (docs/designs/pseudonyms-and-restore.md, decision 51).
+  - `kept(part, change)`: `applied` and `keptShown` put the document's file
+    last and push out the oldest past four; `reanchored` drops its
+    document's; `updateStarted` drops them all.
   - `mode(part, change)`: the Session's mode, set by `modeSet`; Redact in
     `firstParts`.
 - `approval.ts`
@@ -147,7 +152,10 @@ and the facade do that.
   `closeStarted` sets `closing`; `closeFailed` clears it
   (`operation.ts:closingAfter`).
 - The output is dropped on `opening`, `applyStarted` and `updateStarted`
-  (`output.ts:output`). The waiting approval ends on `approved`,
+  (`output.ts:output`). A kept file outlasts `opening`, and goes on
+  `updateStarted`, or `reanchored` for its document, since those can change
+  the working copy or the marks without raising the edit count
+  (`output.ts:kept`). Kept files are in memory only. The waiting approval ends on `approved`,
   `approvalFailed` and `approvalCancelled` (`approval.ts:approval`).
 - A page text is kept only when its `handle` is the one open
   (`viewer.ts:viewer`, `pageTextLoaded`).

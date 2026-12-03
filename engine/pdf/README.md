@@ -40,7 +40,9 @@ is asked `restore`, `restorePage` and `restoreClose`.
   keeps the restored PDF open under `file` and posts `restored` (its bytes transferred, its
   pages and its count), or the refusal (`encrypted` or `open-failed` with the reader's sentence,
   or `restore-failed`).
-- `apply.ts`: `apply(file, edits, appearance)`.
+- `apply.ts`: `apply(file, edits, appearance)`, and `show(file, bytes)`,
+  which opens a file `apply` made earlier as the open document's output
+  again and posts `shown`, writing and checking nothing.
 - `prepareFile.ts`: `prepareFile(preparation, bytes)`, which posts `prepared`
   (the working copy's bytes transferred) or `refused`.
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
@@ -169,7 +171,7 @@ is asked `restore`, `restorePage` and `restoreClose`.
   restore's fonts of the build, loaded once (`restore/font.ts`).
 - Allocates MuPDF (WebAssembly) memory. It is freed in `finally` blocks, apart
   from the held working copy and output. Both are destroyed on the next `open`,
-  and the held output is also destroyed at the start of the next `apply`. A restored PDF is
+  and the held output is also destroyed at the start of the next `apply` or `show`. A restored PDF is
   held until `restoreClose`, or until the restore worker ends.
 - No network, storage or DOM access (the code only calls `postMessage` and
   `addEventListener`).
