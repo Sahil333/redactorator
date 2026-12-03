@@ -97,6 +97,8 @@ export function useTabs(projectId: string, documents: readonly ProjectDocument[]
     inFront: away ? undefined : active,
     /** The document of the document tab last in front: the one open in the engine. */
     active,
+    /** The documents whose tabs are open. */
+    documents: tabs,
     open: show,
     select(tab: Tab) {
       if (tab.kind === "document") show(tab.document.id);

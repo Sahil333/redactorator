@@ -68,14 +68,19 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 - `Workspace`, `PanelWidths`, `initialWidths`, `Review` (Workspace.tsx): the open
   document view (thumbnails, pages, marks panel), showing either the original
   pages with their marks or the checked cleaned pages.
-- `TopBar`, `Editing`, `History` (TopBar.tsx): the header with save state,
-  status, Auto mode's controls, undo and redo, the two tool icons ("Select
-  text", "Draw box", each named on hover and for a screen reader), Add
-  documents, Settings (whenever a project is open), the output switch
+- `TopBar`, `Editing`, `History` (TopBar.tsx): the header, ordered by the
+  steps of the work in six groups with a thin line between them and no
+  captions (decision 52 of docs/designs/pseudonyms-and-restore.md): the
+  project (logo, breadcrumb, save state, status); Add documents; mark (Auto
+  mode's controls, the two tool icons "Select text" and "Draw box", each
+  named on hover and for a screen reader, then undo and redo); make the file
+  (the switch, the eye, Download, Approve, and in the labelling build Export
+  labels); Restore; and Settings (whenever a project is open). Tab follows
+  the same order. The output switch
   (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
   hover and for a screen reader, that call `output.setMode` and hold still
   while a download is saved; the mode shown is the engine's, and the app keeps
-  no copy), Export labels, the eye,
+  no copy), the eye,
   the download icon, Restore (an icon button named "Restore", which opens
   `RestoreDialog`; disabled while the engine refuses a restore,
   `can.restore`) and Approve. Every control keeps its place on the
@@ -94,11 +99,16 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   1" is cut short too. No message shows in the top bar;
   messages go to the notification area.
 - `useCleanedView`, `checkedFile`, `checkedText`, `SaveProblem`
-  (useCleanedView.ts): the eye's switch and Download. Turning the eye on calls
+  (useCleanedView.ts): the eye's switch and Download. Each document's tab
+  keeps its eye on or off, in both modes, while another tab is in front;
+  closing the tab forgets it (decision 51). Turning the eye on, or coming
+  back to a document whose eye is on once the engine has it open, calls
   `session.output.apply()` unless the state still has an `output` for the
   open document, which the engine keeps only while it matches the marks and
-  the appearance; turning it off keeps that file. A refusal turns the eye
-  off. Pages of the other mode never show: a new mode drops them and asks for
+  the appearance; turning it off keeps that file. The engine shows a file it
+  kept for the document while that still matches, without making it again,
+  and otherwise makes it again, while the original pages show. A refusal
+  turns that document's eye off. Pages of the other mode never show: a new mode drops them and asks for
   its own file at once, as a press does, so a refusal, such as an unreadable
   stand-ins file, turns the eye off; each such refusal shows the notice that
   the stand-ins file cannot be read again (`unreadable`, to `useMessages`).
@@ -221,7 +231,9 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   once, the open project's name, Cancel and Restore. A refusal shows in it,
   and opens no tab. Tab goes round its controls; closing gives focus back to
   what had it.
-- `RestoreTab`, `restoreIcon` (RestoreTab.tsx): a restore tab's view: "This
+- `RestoreTab`, `restoreIcon` (RestoreTab.tsx): Restore's icon, an arc that
+  turns back counter-clockwise with its arrow head's tip on its end and a
+  dot in the centre (decision 54); a restore tab's view: "This
   result is not saved." for as long as it is open, then the result in a
   focusable article named by its tab, as `RestoredMarkdown`, for a `.txt`
   file as it is, with each restored value in a `mark`, or for a PDF as
@@ -377,11 +389,15 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   to go moves to the marks panel's heading, so a screen reader names the
   panel now there; opening a document moves no focus
   (`Workspace.tsx:useFocusAfterFindings`).
+- Focus outline (`styles.css`): every focused control under keyboard focus
+  draws the accent outline, except a text box (any `input` that takes text,
+  and `textarea`), which draws none by mouse or keyboard; its caret shows
+  focus (decision 53).
 - Focus: the eye and the download icon are never disabled while their own work
   runs, so they keep focus; they are `aria-disabled` then, and a press is
   ignored (Download's also waits, so only one save runs at a time). Focus
   stays on the eye when it is pressed; Download is the next control.
-- `TopBar.tsx:EditingActions`: Approve and Export labels are disabled while
+- `TopBar.tsx:Approve`, `ExportLabels`: Approve and Export labels are disabled while
   busy. The eye, while off, and Download are too, and both work with no
   marks: the document then downloads as its working copy.
 - A refused cleaned file says why in the sentence `errors.ts` gives its code, with

@@ -51,7 +51,7 @@ async function storeWith(files: Readonly<Record<string, string>>, failing: reado
 }
 
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
-const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing };
 
 /**
  * Opens the project in `store` as the engine root does: changes land on the Library's problems

@@ -297,7 +297,7 @@ test("an approval from the cleaned view that adds marks to this document has the
   await judge(letterA, cleaned, [{ check: "absent", values: ["Roe"] }]);
 });
 
-test("opening another document from the cleaned view shows its original pages with the eye off, and Projects can be reached", async ({ page }) => {
+test("opening another document from the cleaned view shows its original pages with its own eye off; coming back shows the cleaned pages; and Projects can be reached", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await showCleaned(page);
@@ -306,9 +306,8 @@ test("opening another document from the cleaned view shows its original pages wi
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
   await show(page, "letter-a.pdf");
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
 
-  await showCleaned(page);
   await banner(page).getByRole("link", { name: "Projects" }).click();
   await expect(eyeButton(page)).toHaveCount(0);
 });

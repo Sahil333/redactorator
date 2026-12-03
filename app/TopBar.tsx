@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { Appearance, Mode } from "../engine/model/document";
 import { AutoControls, type Auto } from "./AutoControls";
 import { ModeSwitch } from "./ModeSwitch";
@@ -158,8 +158,7 @@ function ProjectName({ name, onRename }: { readonly name: string; readonly onRen
       onBlur={() => {
         if (!refocus.current) setEditing(false);
       }}
-      // Its border and caret show that it is being edited, in place of the focus outline.
-      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink focus-visible:outline-none"
+      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink"
     />
   );
 }
@@ -298,10 +297,25 @@ function Approve({ editing }: { readonly editing: Editing }) {
   );
 }
 
+/** One group of the bar's controls, set closer together than the groups are. */
+function Group({ children }: { readonly children: ReactNode }) {
+  return <div className="flex shrink-0 items-center gap-2">{children}</div>;
+}
+
+/** The thin line between two groups of the bar. */
+function Divider() {
+  return <span aria-hidden="true" className="h-5 w-px shrink-0 bg-rule" />;
+}
+
+/**
+ * The bar, ordered by the steps of the work, with a thin line between the groups: the project; add
+ * documents; mark; make the file; restore; settings (docs/designs/pseudonyms-and-restore.md,
+ * decision 52). The keyboard's order is the same.
+ */
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing, restoring } = props;
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
@@ -328,9 +342,7 @@ export function TopBar(props: TopBarProps) {
       <p role="status" className="min-w-0 flex-1 truncate text-ink-muted">
         {props.status}
       </p>
-      <AutoControls {...props.auto} />
-      {history && <HistoryButtons history={history} />}
-      {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+      <Divider />
       <PickFiles
         label="Add documents"
         disabled={!props.canAdd}
@@ -341,19 +353,30 @@ export function TopBar(props: TopBarProps) {
           <path d="M5 2.75h6.5l3.5 3.5v11H5z M11.5 2.75v3.5H15 M10 9v6 M7 12h6" />
         </svg>
       </PickFiles>
+      <Divider />
+      <Group>
+        <AutoControls {...props.auto} />
+        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+        {history && <HistoryButtons history={history} />}
+      </Group>
+      <Divider />
+      <Group>
+        {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
+        <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
+        {editing && <EyeButton editing={editing} mode={props.mode} />}
+        <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
+        {editing && <Approve editing={editing} />}
+        {editing && labelling && <ExportLabels editing={editing} />}
+      </Group>
+      <Divider />
+      <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
+      <Divider />
       <SettingsPanel
         appearance={props.appearance}
         {...(props.onAppearance && { onAppearance: props.onAppearance })}
         profile={props.auto.profile}
         onSetProfile={props.auto.onSetProfile}
       />
-      {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
-      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
-      {editing && labelling && <ExportLabels editing={editing} />}
-      {editing && <EyeButton editing={editing} mode={props.mode} />}
-      <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
-      <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
-      {editing && <Approve editing={editing} />}
     </header>
   );
 }

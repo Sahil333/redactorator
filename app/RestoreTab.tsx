@@ -4,8 +4,12 @@ import { RestoredPdf } from "./RestoredPdf";
 import { RestoredMarkdown } from "./RestoredMarkdown";
 import { notSavedLine, type RestoreResult } from "./useRestore";
 
-/** Restore's icon, on its button and on a restore tab: an arrow that turns back. */
-export const restoreIcon = "M4.75 10a5.25 5.25 0 1 0 1.54-3.71 M6.25 3.25v3h3";
+/**
+ * Restore's icon, on its button and on a restore tab: an arc that turns back counter-clockwise, its
+ * arrow head's tip on the arc's end, and a dot in the centre (docs/designs/pseudonyms-and-restore.md,
+ * decision 54). The dot is a ring as wide as its stroke, so it shows filled.
+ */
+export const restoreIcon = "M4.36 12.05A6 6 0 1 0 4.8 7 M7.86 5.89 4.8 7 4.24 3.8 M10 9.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1";
 
 /** A `.txt` file's restored text as it is, with each restored value highlighted. */
 function PlainText({ restored: { text, ranges } }: { readonly restored: Restored }) {

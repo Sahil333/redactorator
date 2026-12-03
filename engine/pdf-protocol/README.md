@@ -25,14 +25,16 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
   `keys`, `documents` as each page's characters), `open` (`file`, `bytes`),
   `render` (`file`, `source`, `page`, `scale`), `text` (`file`, `page`),
-  `apply` (`file`, `edits`, `appearance`), or, for the restore worker only,
+  `apply` (`file`, `edits`, `appearance`), `show` (`file`, `bytes`: a file
+  `apply` made earlier for the open document, opened again as its output),
+  or, for the restore worker only,
   `restore` (`file`, `bytes`, and `records`, each a stand-in and the text it stood
   for), `restorePage` (`file`, `page`, `scale`) or `restoreClose` (`file`). There
   `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, `removed`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
-  the file holds with its page and box), `restored` (`file`, `bytes`, `pages`,
+  the file holds with its page and box), `shown` (`file`), `restored` (`file`, `bytes`, `pages`,
   `count`), or `error` (`file: FileNumber | undefined`). `restorePage` is
   answered with `rendered`, its `source` `"output"`.
 - `engineErrorCodes`: `open-failed`, `encrypted`, `render-failed`,
@@ -58,7 +60,7 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - **What each message must carry.**
   - `prepare` and `match` carry no `file`. Every other request needs a valid
     `FileNumber` (`parsePdfRequest`).
-  - The `bytes` of `prepare`, `open`, `applied`, `restore` and `restored`, and
+  - The `bytes` of `prepare`, `open`, `show`, `applied`, `restore` and `restored`, and
     `prepared`'s `preparedBytes`, must be an `ArrayBuffer`.
   - Each of `restore`'s `records` needs a stand-in of the right form (`isStandIn`)
     and a string; `restored.count` is a whole number.

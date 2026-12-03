@@ -45,11 +45,21 @@ export function parsePdfRequest(data: unknown): PdfRequest | undefined {
         : undefined;
     case "text":
       return isPageIndex(data.page) ? { type: "text", file, page: data.page } : undefined;
+    default:
+      return parseOutputRequest(data, file);
+  }
+}
+
+/** A request for the open document's output: one written and checked now, or one kept from before. */
+function parseOutputRequest(data: Record<string, unknown>, file: FileNumber): PdfRequest | undefined {
+  switch (data.type) {
     case "apply": {
       const edits = parseAll(data.edits, parseEdit);
       const appearance = parseAppearance(data.appearance);
       return edits && appearance && { type: "apply", file, edits, appearance };
     }
+    case "show":
+      return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;
     default:
       return parseRestoreRequest(data, file);
   }
@@ -138,6 +148,8 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
         ? { type: "applied", file, bytes: data.bytes, output, written }
         : undefined;
     }
+    case "shown":
+      return { type: "shown", file };
     default:
       return parseRestoredMessage(data, file);
   }

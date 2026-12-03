@@ -59,31 +59,44 @@ export interface SaveProblem {
 const dialogNotAllowed = (mode: Mode): SaveProblem => ({ tone: "info", text: `The ${outputFile[mode]} is checked. Press Download again to save it.` });
 export const notSaved: SaveProblem = { tone: "failure", text: "The file could not be saved, so it may be empty or missing where you picked. Try again." };
 
-type View = { readonly document: DocumentId; readonly mode: Mode; readonly pages: DocumentHandle | undefined } | undefined;
+/** The pages last shown for a document in a mode. */
+type Last = { readonly document: DocumentId; readonly mode: Mode; readonly pages: DocumentHandle } | undefined;
 
 /**
- * Which document the eye is on for, and the cleaned pages to show for it: the engine's checked
- * file while there is one, else the pages last shown in the same mode, so that they stay, and
- * nothing can be changed, while their file is made again after an approval. Pages of the other
- * mode never show under the switch. Another document opens on its original pages.
+ * The documents whose eye is on, each remembered by its tab until the tab closes, and the cleaned
+ * pages to show for the document in front: the engine's checked file while there is one, else the
+ * pages last shown for it in the same mode, so that they stay, and nothing can be changed, while
+ * their file is made again after an approval. Pages of the other mode never show under the switch,
+ * nor pages last shown before another tab came in front, which may no longer be drawn.
  */
-function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined) {
-  const [view, setView] = useState<View>(undefined);
-  const here = view?.document === id ? view : undefined;
-  if (view !== here) setView(undefined);
+function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined, { tabs, away }: Tabs) {
+  const [on, setOn] = useState<ReadonlySet<DocumentId>>(() => new Set());
+  const [last, setLast] = useState<Last>(undefined);
+  if ([...on].some((document) => !tabs.includes(document))) setOn(new Set([...on].filter((document) => tabs.includes(document))));
+  const here = id !== undefined && on.has(id);
   const current = output?.document === id ? output : undefined;
-  if (here && current && (here.pages !== current || here.mode !== mode)) setView({ document: here.document, mode, pages: current });
-  const kept = here?.mode === mode ? here.pages : undefined;
+  if (last !== undefined && (away || last.document !== id)) setLast(undefined);
+  else if (!away && here && current && (last?.pages !== current || last.mode !== mode)) setLast({ document: current.document, mode, pages: current });
+  const kept = here && last?.document === id && last.mode === mode ? last.pages : undefined;
+
+  const turn = (document: DocumentId, eye: boolean) =>
+    setOn((now) => {
+      if (now.has(document) === eye) return now;
+      const next = new Set(now);
+      if (eye) next.add(document);
+      else next.delete(document);
+      return next;
+    });
   return {
-    on: here !== undefined,
+    on: here,
     current,
-    pages: here && (current ?? kept),
-    turnOn: (document: DocumentId) => setView({ document, mode, pages: current }),
-    turnOff: () => setView(undefined),
+    pages: here ? (current ?? kept) : undefined,
+    turnOn: (document: DocumentId) => turn(document, true),
+    turnOff: (document: DocumentId) => turn(document, false),
   };
 }
 
-/** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and turns the eye off. */
+/** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and is handed to `onRefused`. */
 function useMaking(session: Session, failure: ReturnType<typeof useEngineError>, onRefused: (error: EngineError) => void) {
   const [making, setMaking] = useState(false);
   const inFlight = useRef<Promise<Result<void>> | undefined>(undefined);
@@ -148,31 +161,43 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes:
   return { saving, saveProblem, download: () => void download() };
 }
 
+/** The documents whose tabs are open, and whether another kind of tab is in front of the document's. */
+interface Tabs {
+  readonly tabs: readonly DocumentId[];
+  readonly away: boolean;
+}
+
 /**
- * The eye's switch between the open document's original and cleaned pages, and Download.
- * Turning the eye on makes and checks the cleaned file unless the engine still holds one that
- * matches the marks and the appearance; a refusal leaves the original showing. Download saves
- * that file, making and checking it first when there is none.
+ * The eye's switch between the open document's original and cleaned pages, and Download. Each
+ * document's tab keeps its eye on or off. Turning the eye on, or coming back to a document whose
+ * eye is on, asks the engine for its file, which shows the file it keeps for the document while
+ * that still matches what it was made from, and otherwise makes and checks it again; a refusal
+ * leaves the original showing and turns that document's eye off, except when the document was left
+ * before its file showed. Download saves that file, asking for it first when the engine holds none.
  */
 export function useCleanedView(
   session: Session,
-  { output, can, mode }: { readonly output: DocumentHandle | undefined } & Pick<SessionState, "can" | "mode">,
+  { open, output, can, mode }: { readonly open: DocumentHandle | undefined; readonly output: DocumentHandle | undefined } & Pick<SessionState, "can" | "mode">,
   document: ProjectDocument | undefined,
+  tabs: Tabs,
   failure: ReturnType<typeof useEngineError>,
 ) {
   const id = document?.id;
-  const eye = useEyeView(id, mode, output);
+  const eye = useEyeView(id, mode, output, tabs);
   // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
   const [unreadable, setUnreadable] = useState(0);
   const { making, make, madeBytes } = useMaking(session, failure, (error) => {
-    eye.turnOff();
+    // Leaving the tab before its file showed opens another document, which is no refusal of the file.
+    if (id !== undefined && error.code !== "stale-handle") eye.turnOff(id);
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
   const { saving, saveProblem, download } = useSaving(document, mode, madeBytes);
 
-  // An approval while the cleaned pages show leaves their file out of date: it is made again once
-  // the engine takes an apply.
-  const outOfDate = eye.on && eye.current === undefined && !making && can.apply;
+  // Only the document the engine has open can be asked for its file: until then the one left is.
+  const inEngine = id !== undefined && open?.document === id;
+  // Coming back to a document whose eye is on, or an approval while its cleaned pages show, leaves
+  // no file for it: one is asked for once the engine takes an apply.
+  const outOfDate = eye.on && eye.current === undefined && inEngine && !making && can.apply;
   const remake = useEffectEvent(() => void make());
   useEffect(() => {
     if (outOfDate) remake();
@@ -180,7 +205,7 @@ export function useCleanedView(
   // A new mode asks for its file at once, as a press on the eye does, so a refusal, such as an
   // unreadable stand-ins file, turns the eye off rather than leaving it waiting.
   const remakeInMode = useEffectEvent(() => {
-    if (eye.on) void make();
+    if (eye.on && inEngine) void make();
   });
   useEffect(() => remakeInMode(), [mode]);
 
@@ -194,12 +219,13 @@ export function useCleanedView(
     /** Counts the refusals because the stand-ins file can't be read, each of which shows its notice again. */
     unreadable,
     toggle() {
+      if (id === undefined) return;
       // Off is at once, even while the file is made again; on waits for the file being made.
       if (eye.pages !== undefined) {
-        eye.turnOff();
+        eye.turnOff(id);
         return;
       }
-      if (making || id === undefined) return;
+      if (making) return;
       eye.turnOn(id);
       if (eye.current === undefined) void make();
     },

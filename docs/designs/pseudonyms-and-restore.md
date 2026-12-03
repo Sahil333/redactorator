@@ -5,8 +5,9 @@
     slice was built. The design is brought in line with the code as built
     in slices S4 to S7 and with the author's decision 50. The appendix
     "What building changed" lists each difference and whose decision it
-    was. The round trip by hand is still to come. This revision has not
-    been checked by a fresh reviewer.
+    was. The author tried the phase by hand on 3 December 2026; the fixes
+    to the app from that feedback add decisions 51 to 55. This revision
+    has not been checked by a fresh reviewer.
 *   **Date:** 3 December 2026
 
 This design was drafted from the Phase 5 brainstorm and then revised after
@@ -18,8 +19,10 @@ product.
 
 The author's decisions are recorded in the descriptions of the pull
 requests that changed this file, in the repository `Sahil333/redactorator`.
-They are pull requests 81, 83, 91, 102 and 103, and the pull request of
-slice S8, which records decision 50. Section 12 of the Technical Plan
+They are pull requests 81, 83, 91, 102 and 103, the pull request of
+slice S8, which records decision 50, pull request 109, which records
+decisions 51 to 55 and 60, and pull request 108, which records decisions
+56 to 59. Section 12 of the Technical Plan
 lists the decisions; the pull
 requests are where a reader can check them.
 
@@ -1317,8 +1320,20 @@ Restore is allowed in both modes.
 
 ### 8. The app
 
-**The top bar.** The switch, then the eye and Download, and a Restore
-button. No button for the Stand-ins tab. The switch is a group of two
+**The top bar.** Its controls are ordered by the steps of the work, in
+groups with a thin line between them and no captions (decision 52):
+
+1.  The project: the logo, the breadcrumb, the save state and the status,
+    which takes the spare room.
+2.  Add documents.
+3.  Mark: Auto with its patterns chip, Select text and Draw box, then Undo
+    and Redo.
+4.  Make the file: the switch, the eye, Download and Approve. In the
+    labelling build, Export labels comes last in this group.
+5.  Restore.
+6.  Settings.
+
+The keyboard's Tab order is the same. No button for the Stand-ins tab. The switch is a group of two
 radio buttons drawn as one toggle. Each shows an icon, not a word;
 "Redact" and "Pseudonymise" are their names on hover and for screen
 readers (decision 49). It has two named choices, not on and off. It
@@ -1341,6 +1356,19 @@ restore result.
     works and Download is dimmed; set to Redact, the tab goes and the
     document tab that was in front before it shows, or the project's
     empty view if no document is open.
+*   **Each document's tab keeps its eye** on or off, in both modes,
+    when another document, the Stand-ins tab or a restore tab comes in
+    front; closing the tab forgets it (decision 51).
+*   **A made file is kept.** The Session keeps the last file made for
+    each of the last four documents, in memory only. Coming back to a
+    document whose eye is on shows its kept file again without making it,
+    as long as the file's tag still matches: the document, its edit
+    count, the appearance, the mode and, in Pseudonymise, the table's
+    revision. A kept file whose tag no longer matches is never shown or
+    downloaded; the file is made again. A mark added, removed or
+    retyped, an approval of another document that spreads into this one,
+    a new appearance, a change of mode, and a link or a split each change
+    the tag. Preparing the documents again drops every kept file.
 *   With the eye on, a change of the switch asks for the new mode's file
     at once, as a press on the eye does. Pages of the other mode are never
     shown: the original pages show while the new file is made, and a
@@ -1380,7 +1408,15 @@ places.
 
 **Restore.** The button opens a dialog with a text box, a file button for
 `.txt`, `.md` and `.pdf`, the project's name, and Restore. The result
-opens in a new tab, and a notification gives the count.
+opens in a new tab, and a notification gives the count. Its icon, on the
+button and on a restore tab, is an arc that turns back counter-clockwise,
+its arrow head's tip on the arc's end, with a dot in the centre
+(decision 54).
+
+**Text boxes.** No text box in the app draws a focus outline, by mouse or
+keyboard: the caret shows where focus is (decision 53). Buttons, tick
+boxes, the switch's choices, tabs and links keep their outline under
+keyboard focus.
 
 **Words.**
 
@@ -1418,7 +1454,7 @@ stand-in, shows the page and the value's box, as other refusals of the
 check do.
 
 A restored file is saved as `<name>-restored.<ending>`, and a pasted reply
-as `Restored reply.md`, in both modes.
+as `Restored reply.md`, in both modes (decision 55).
 
 **Words chosen while building.** The tables above did not give these. The
 slice that built each chose it; the appendix "What building changed" says
@@ -1576,10 +1612,16 @@ in 2026. Where they can be checked is said at the top of this document.
 | 48 | Three gaps found while building are written down as issues of the repository and are not part of this phase: text hidden by a clip stays in a cleaned file (98); a value drawn as many straight lines or rectangles passes the drawing rules (99); Redact refuses a box over a whole drawing when another mark lies inside the box (101) | 3 December |
 | 49 | The switch shows two icons, not words; its names are read on hover and by screen readers | 3 December |
 | 50 | Slice S7 is accepted as built, in the author's words "Accept both": its words in the Stand-ins tab and its three refusal sentences (section 8); "Link others into this" shows only when another stand-in of the row's type is in use; and new records are added to the table as it is once the values are found, not as the gate saw it (section 3, D13) | 3 December |
+| 51 | **Each tab keeps its eye, and a made file is kept and reused** while its tag matches (section 8). The author: "When I keep eye active in one tab and switch to other tab and come back to first tab, the eye button gets disabled. I would want it to remain active whether it is redact or pseudonym." And: "Why coming back needs to make the file again? For a long file the experience will be bad. No form of caching can't be done?" The bound of four kept files was accepted later (decision 60) | 3 December, after trying the phase by hand |
+| 52 | **The top bar is ordered by the steps of the work,** option A of two drawn orders (section 8). The author: "We need to find a good way to order/group the icons in the top bar. Today, they seem random." and "Picking option A from the visuals" | 3 December, after trying the phase by hand |
+| 53 | **No outline on text boxes** (section 8). The author: "When I open the restore dialog, there is blue border line across reply input box. Remove that. Same goes for when on projects page I try to rename the project. Also, same goes for the search bar in stand-ins tab. After clicking on link confirm button, focus goes to search bar with blue bordered outline. I don't want that" | 3 December, after trying the phase by hand |
+| 54 | **Restore's icon** is the planning session's drawing: an arc that turns back counter-clockwise, its arrow head joined to the arc's end, and a dot in the centre. The author: "The restore icon's arrow on the tab doesn't match well with half round circle." and "I like your icon better with dot in the middle, use that." | 3 December, after trying the phase by hand |
+| 55 | **A pasted reply is still saved as `Restored reply.md`.** The author: "understood, lets keep it that way then." | 3 December, after trying the phase by hand |
 | 56 | **A bracket at a mark's end stays in the value when its partner is inside it;** a pair around the whole value, and other end punctuation, are dropped as before (section 5). In the author's words: "I don't like in phone with the bracket, open bracket is not included. Restore will look odd in such a case, the comma punctuation case is fine", and then "Approved the recommended rule". Which characters count as brackets, and how they pair, were chosen by the engine session and then accepted (decision 59) | 3 December |
 | 57 | **Restore puts values back into a PDF's text fields and link addresses** (section 7). Asked "Why in ai-form-link.pdf doesn't restore PERSON_1?" and told that form fields and link addresses were left as the AI made them, the author said: "Restore them as well." The planning session read "them" as both and told the author so. Which fields and addresses, and how a value is written into an address, were chosen by the engine session and then accepted (decision 59) | 3 December |
 | 58 | **In a restored PDF, a stand-in whole on one line is restored whatever the next line starts with;** the rule of P16 goes, and a stand-in split over two lines is still left (section 7). On a proposal to keep P16 only where the project gave a longer stand-in, the author said: "No, I think we need to reverse that." Asked "For point 5, should a stand-in at a line's end always be restored?", the author said: "Always restore it", knowing that `PHONE_1` before a line that starts with "2" is then restored as PHONE_1's value although the PDF may have broken `PHONE_12` there. Restore from text is unchanged | 3 December |
 | 59 | **The engine session's eight own decisions of pull request 108 are accepted:** which characters count as brackets (round, square and curly, after NFKC); that a closing bracket pairs only with the innermost open bracket of its kind; that `findAll` checks a word boundary only at an end of the key that is a letter, a digit or a mark; which fields are restored (plain text fields only); that a value too long for its one-line field keeps its stand-in; that a Chinese, Japanese or Korean value in a field is drawn in a font that is not embedded; which links are restored (`mailto:`, `http:` and `https:`, not in the scheme or the host, written percent-encoded, and counted); and that a restored link holds the real value. Asked "Do you accept the engine session's eight own decisions in pull request 108?", the author said: "Accept all" | 3 December |
+| 60 | **The app session's seven own decisions of pull request 109 are accepted:** at most four kept files, in memory only, the one used longest ago going first; that a kept file is shown without a second check, as it is the same bytes that passed the check when it was made and they never left memory; that showing a kept file, when the open document has changed, gives the same message as making one; that the top bar's lines have no captions and Export labels (labelling build only) is last in the "make the file" group; that the no-outline rule covers every text box, not only the three the author named; that leaving a tab before its file shows keeps its eye on; and that the open document's file is also dropped when its marks are placed again. Asked about the seven as one question, the author said: "Accept all" | 3 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -1918,8 +1960,9 @@ of a design review that the author did not take.
 
 ## Appendix: what building changed
 
-Each place where the code as built in slices S4 to S7 differs from this
-design as it stood after slice S3. The text above now says what was built.
+Each place where the code as built in slices S4 to S7, and in the app's
+fixes after the author's feedback of 3 December ("Feedback, app fixes"),
+differs from this design as it stood after slice S3. The text above now says what was built.
 "Not asked" means the slice's session chose it and no words of the author
 on it are recorded.
 
@@ -1944,6 +1987,14 @@ on it are recorded.
 | The round trips, and a test of an older pseudonymised PDF restored after a link, which S7 left untested | S8 | Not asked |
 | Which characters count as brackets (round, square and curly, after NFKC), and that a match's word boundary is checked only at an end of its key that is a letter or a digit | Feedback, engine | Accepted by the author (decision 59) |
 | Which fields and addresses restore writes into, how a value is written into an address, that the count includes addresses, and that a value a one-line field clips keeps its stand-in | Feedback, engine | Accepted by the author (decision 59) |
+| At most four kept files, one per document, the oldest made or shown going first; not "only documents with an open tab", as the engine does not know tabs and their number has no bound | Feedback, app fixes | Accepted by the author (decision 60) |
+| A kept file is shown again by a new request to the PDF worker, `show`, which opens the kept bytes as the output and writes and checks nothing; the Session's `apply()` does it when the kept file's tag matches | Feedback, app fixes | Accepted by the author (decision 60) |
+| When the open document has changed, showing a kept file gives the same message as making one | Feedback, app fixes | Accepted by the author (decision 60) |
+| The line "Checked: …" shows again when a kept file is shown again, as it does when a file is made | Feedback, app fixes | Not asked |
+| The thin lines of the top bar have no captions; Export labels is last in the "make the file" group | Feedback, app fixes | Accepted by the author (decision 60) |
+| The outline rule leaves out every text input and textarea; the file inputs, which are hidden, keep their label's outline | Feedback, app fixes | Accepted by the author (decision 60) |
+| Leaving a tab before its file shows is no refusal of the file: the eye stays on, and the file is shown once the tab is back | Feedback, app fixes | Accepted by the author (decision 60) |
+| The open document's file, as well as its kept file, is dropped when its marks are placed again, which changes them without raising the edit count | Feedback, app fixes | Accepted by the author (decision 60) |
 
 **Open points,** recorded under Risks, Future Improvements and section 11
 of the Technical Plan, and not decided: the advice in the message for `stand-in-missing`; a value with a
@@ -2196,7 +2247,7 @@ Every other test passed on each of the three builds.
 ## Detailed Implementation Plan
 
 References to "the Technical Plan" name its sections, its numbered
-decisions (1 to 59) and its proposals (P1 to P26). A section number with
+decisions (1 to 60) and its proposals (P1 to P26). A section number with
 no such name is a section of this plan. This plan's own decisions are D1
 to D21, in section 2. "The Session's gate" and "the commit gate" are two
 things; both are in Terms.

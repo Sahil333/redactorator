@@ -42,3 +42,24 @@ export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appe
     else fail(file, "apply-failed");
   }
 }
+
+/**
+ * Opens a file `apply` made and checked earlier for the open document as its output again, so its
+ * pages can be drawn. It writes and checks nothing: the engine sends only a file it kept while that
+ * file still matches what it was made from.
+ */
+export function show(file: FileNumber, bytes: ArrayBuffer): void {
+  const document = current(file);
+  if (document === undefined) {
+    fail(file, "apply-failed", "The open document changed. Open the PDF again.");
+    return;
+  }
+  document.output?.destroy();
+  document.output = undefined;
+  try {
+    document.output = openPdf(new Uint8Array(bytes));
+    post({ type: "shown", file });
+  } catch {
+    fail(file, "apply-failed");
+  }
+}

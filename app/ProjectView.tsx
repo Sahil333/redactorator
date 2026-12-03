@@ -187,15 +187,15 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
  * controls the top bar shows. `away`: another kind of tab is in front of it, and they are dimmed.
  */
 function useEditing(
-  { session, opened: { project, can, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
-  { active, shown, away }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined; readonly away: boolean },
+  { session, opened: { project, can, open, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
+  { active, shown, away, tabs }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined; readonly away: boolean; readonly tabs: readonly DocumentId[] },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
 ) {
   const [tool, setTool] = useState<Tool>("text");
   const activeDocument = documentOf(project, active);
   const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { output, can, mode }, activeDocument, onFailure);
+  const cleaned = useCleanedView(session, { open, output, can, mode }, activeDocument, { tabs, away }, onFailure);
   const images = useImages(session, active);
   const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes);
   const waiting = marking.pending !== undefined;
@@ -435,7 +435,7 @@ export function ProjectView(props: ProjectViewProps) {
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away }, settings, failure);
+  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away, tabs: tabs.documents }, settings, failure);
   const findings = useFindings(session, props.opened.detection, active);
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);

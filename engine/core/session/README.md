@@ -43,6 +43,8 @@ parts into the published `SessionState`.
     (`standInRows`) and, per document, `detection`.
   - `validOutput(view)`: the output while it still matches what it was written
     from.
+  - `keptFile(view)`: the file kept for the open document while it still
+    matches what it was written from, by the same test (`matches`).
   - `canStep(view, document, direction)`: whether undo or redo has a snapshot.
 - Subdirectories
   - [Slices](./slices/README.md): pure reducers for `SessionParts`.
@@ -132,6 +134,10 @@ parts into the published `SessionState`.
   match its tag, and the PDF worker has not stopped
   (`selectors.ts:validOutput`). `output.bytes` returns `stale-handle` otherwise
   (`facade.ts`, `output.bytes`).
+- A kept file is shown again only by `output.apply`, and only while the same
+  test passes for its tag (`selectors.ts:keptFile`, `matches`); a kept file
+  whose tag no longer matches is never shown or downloaded, and the file is
+  made again (`effects/apply.ts:applyOutput`).
 - The Stand-ins tab's rows are worked out in Pseudonymise only, from each
   document's marks without its lost ones (`model/stretches.ts:markedValues`).
   A stretch of marks that partly overlap takes the value `standIns.found` holds
