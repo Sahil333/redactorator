@@ -3,10 +3,16 @@ import type { Source } from "../model/document";
 import type { PageIndex } from "../model/geometry";
 import type { FileNumber } from "../pdf-protocol/messages";
 import { fail, post } from "./messages";
-import { sourceDocument } from "./state";
+import { restoredDocument, sourceDocument } from "./state";
 
-export function render(file: FileNumber, source: Source, index: PageIndex, scale: number): void {
-  const document = sourceDocument(file, source);
+export const render = (file: FileNumber, source: Source, index: PageIndex, scale: number): void =>
+  renderPage(sourceDocument(file, source), file, source, index, scale);
+
+/** Draws a page of a restored PDF the restore worker keeps; its answer names the source "output". */
+export const renderRestored = (file: FileNumber, index: PageIndex, scale: number): void =>
+  renderPage(restoredDocument(file), file, "output", index, scale);
+
+function renderPage(document: mupdf.Document | undefined, file: FileNumber, source: Source, index: PageIndex, scale: number): void {
   let page: mupdf.Page | undefined;
   let pixmap: mupdf.Pixmap | undefined;
   try {

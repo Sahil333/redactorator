@@ -36,6 +36,23 @@ export function current(file: FileNumber): Opened | undefined {
   return opened?.file === file ? opened : undefined;
 }
 
+// The restore worker's restored PDFs, by number, open until the app closes each one's tab. The
+// project's worker never holds any.
+const restored = new Map<FileNumber, mupdf.Document>();
+
+/** Keeps a restored PDF open under `file`, so its pages can be drawn. */
+export function keepRestored(file: FileNumber, document: mupdf.Document): void {
+  restored.get(file)?.destroy();
+  restored.set(file, document);
+}
+
+export const restoredDocument = (file: FileNumber): mupdf.Document | undefined => restored.get(file);
+
+export function closeRestored(file: FileNumber): void {
+  restored.get(file)?.destroy();
+  restored.delete(file);
+}
+
 /** The document a render reads. `Source` "original" names the working copy, which stands in for the user's file. */
 export function sourceDocument(file: FileNumber, source: Source): mupdf.Document | undefined {
   const document = current(file);

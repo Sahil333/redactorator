@@ -1,4 +1,4 @@
-import type { Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
+import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
 import type { Profile } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
@@ -148,6 +148,17 @@ export interface Session {
   readonly restore: {
     /** `source` with each stand-in the project ever gave replaced by the text it stood for, the ranges of those texts, and their count. */
     text(source: string): Result<Restored>;
+    /**
+     * The AI's PDF in `bytes` with each stand-in found whole on one line replaced by its text, in the
+     * restore worker: the restored file, its pages, how many it restored, and the `id` it stays open
+     * under for `page` until `close`. Refused with `encrypted` or `open-failed`, with the reader's
+     * sentence, or with `restore-failed`.
+     */
+    pdf(bytes: Uint8Array): Promise<Result<RestoredPdf>>;
+    /** A page of an open restored PDF, drawn at `scale` pixels per point. */
+    page(id: RestoredPdf["id"], page: PageIndex, scale: number): Promise<Result<Pixels>>;
+    /** Closes a restored PDF; its result is the app's to discard. */
+    close(id: RestoredPdf["id"]): void;
   };
   readonly labelling: {
     /** Not undoable. */
@@ -158,6 +169,15 @@ export interface Session {
   flush(): Promise<boolean>;
   /** Saves every change, then lets the project go and lists the projects again; stays open, with `save-failed`, when the save fails. */
   close(): Promise<Result<void>>;
+}
+
+/** A restored PDF, open in the restore worker under `id` until it is closed. Held in memory only. */
+export interface RestoredPdf {
+  readonly id: number;
+  readonly pages: DocumentModel;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** How many stand-ins it restored. */
+  readonly count: number;
 }
 
 /** What a new mark covers: the text of the selection's pieces, from `selectionPieces`, or a drawn box. */

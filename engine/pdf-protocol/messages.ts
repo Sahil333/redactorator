@@ -1,9 +1,10 @@
 // The messages between the UI and the PDF worker.
 import type { Brand } from "../model/brand";
 import { readerTag, type Appearance, type DocumentModel, type Edit, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
-import { readerErrorCodes, writerErrorCodes } from "../model/errors";
+import { readerErrorCodes, restoreErrorCodes, writerErrorCodes } from "../model/errors";
 import type { Box, PageIndex } from "../model/geometry";
 import type { Found } from "../model/match";
+import type { RestoreRecord } from "../model/restore";
 
 /** Numbers each file the UI opens, starting at 1. */
 export type FileNumber = Brand<number, "FileNumber">;
@@ -57,9 +58,15 @@ export type PdfRequest =
       readonly file: FileNumber;
       readonly edits: readonly Edit[];
       readonly appearance: Appearance;
-    };
+    }
+  // Restore into an AI's PDF, which only the restore worker is asked (docs/designs/pseudonyms-and-restore.md,
+  // Technical Plan, section 7). `file` numbers each PDF it restores; the worker keeps each restored PDF
+  // open under it, so its pages can be drawn, until `restoreClose`.
+  | { readonly type: "restore"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly records: readonly RestoreRecord[] }
+  | { readonly type: "restorePage"; readonly file: FileNumber; readonly page: PageIndex; readonly scale: number }
+  | { readonly type: "restoreClose"; readonly file: FileNumber };
 
-export const engineErrorCodes = [...readerErrorCodes, ...writerErrorCodes, "bad-message"] as const;
+export const engineErrorCodes = [...readerErrorCodes, ...writerErrorCodes, ...restoreErrorCodes, "bad-message"] as const;
 
 /** Where a refusal applies, never what the document says. */
 export type PdfErrorData = {
@@ -105,5 +112,8 @@ export type PdfReply =
   // Sent only when the output passed every check; otherwise an error with the refusal's code.
   // `written`: each stand-in the file holds, with its page and the box it is drawn in.
   | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel; readonly written: readonly WrittenStandIn[] }
+  // A restored PDF that passed restore's check, its pages, and how many stand-ins it restored. Its pages
+  // are drawn with `restorePage`, whose answer is `rendered` with the source "output".
+  | { readonly type: "restored"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly pages: DocumentModel; readonly count: number }
   // `file` is undefined only for a request the worker could not read.
   | { readonly type: "error"; readonly file: FileNumber | undefined; readonly error: PdfError };

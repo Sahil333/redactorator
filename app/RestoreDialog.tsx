@@ -11,7 +11,7 @@ interface RestoreDialogProps {
 }
 
 /**
- * Restore's modal dialog: a box for a pasted reply, a button for a `.txt` or `.md` file, and the
+ * Restore's modal dialog: a box for a pasted reply, a button for a `.txt`, `.md` or `.pdf` file, and the
  * project's name, the only warning against restoring in the wrong project. A chosen file is
  * restored at once. While it is open nothing behind it takes focus; closed, it gives focus back.
  */
@@ -82,7 +82,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
           Restore
         </h2>
         <p id={noteId} className="wrap-anywhere text-ink-muted">
-          Paste the AI's reply, or choose a .txt or .md file. The stand-ins of the project “{projectName}” are replaced with their values.
+          Paste the AI's reply, or choose a .txt, .md or .pdf file. The stand-ins of the project “{projectName}” are replaced with their values.
         </p>
         <label htmlFor={replyId} className="font-semibold">
           Reply
@@ -103,7 +103,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
         <div className="flex items-center justify-between gap-2">
           <label className="cursor-pointer rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
             Choose a file
-            <input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={onFile} className="sr-only" />
+            <input type="file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={onFile} className="sr-only" />
           </label>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">

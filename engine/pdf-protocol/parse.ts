@@ -1,6 +1,8 @@
 import { isReaderTag, type Pixels, type Source } from "../model/document";
 import { isPageIndex, parseBox } from "../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
+import type { RestoreRecord } from "../model/restore";
+import { isStandIn } from "../model/standIns";
 import { parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind, parseWrittenStandIn } from "../model/parse";
 import {
   engineErrorCodes,
@@ -48,6 +50,25 @@ export function parsePdfRequest(data: unknown): PdfRequest | undefined {
       const appearance = parseAppearance(data.appearance);
       return edits && appearance && { type: "apply", file, edits, appearance };
     }
+    default:
+      return parseRestoreRequest(data, file);
+  }
+}
+
+const parseRecord = (value: unknown): RestoreRecord | undefined =>
+  isRecord(value) && isStandIn(value.standIn) && isText(value.text) ? { standIn: value.standIn, text: value.text } : undefined;
+
+/** A request of restore into a PDF, which only the restore worker is sent. */
+function parseRestoreRequest(data: Record<string, unknown>, file: FileNumber): PdfRequest | undefined {
+  switch (data.type) {
+    case "restore": {
+      const records = parseAll(data.records, parseRecord);
+      return records && data.bytes instanceof ArrayBuffer ? { type: "restore", file, bytes: data.bytes, records } : undefined;
+    }
+    case "restorePage":
+      return isPageIndex(data.page) && isPositiveNumber(data.scale) ? { type: "restorePage", file, page: data.page, scale: data.scale } : undefined;
+    case "restoreClose":
+      return { type: "restoreClose", file };
     default:
       return undefined;
   }
@@ -118,8 +139,15 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
         : undefined;
     }
     default:
-      return undefined;
+      return parseRestoredMessage(data, file);
   }
+}
+
+/** The restore worker's answer to a restore. */
+function parseRestoredMessage(data: Record<string, unknown>, file: FileNumber): PdfReply | undefined {
+  if (data.type !== "restored") return undefined;
+  const pages = parseDocumentModel(data.pages);
+  return pages && isOffset(data.count) && data.bytes instanceof ArrayBuffer ? { type: "restored", file, bytes: data.bytes, pages, count: data.count } : undefined;
 }
 
 /** An answer to a preparation: `prepared` or `refused`. */

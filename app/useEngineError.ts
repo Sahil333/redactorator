@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { EngineError } from "../engine/api/errors";
 import type { EngineState } from "../engine/api/state";
-import { writerErrorCodes } from "../engine/model/errors";
+import { restoreErrorCodes, writerErrorCodes } from "../engine/model/errors";
 
-// Why a cleaned file was refused, which the app words itself.
-const refusals = new Set<string>(writerErrorCodes);
+// Why a cleaned file or a restore of a PDF was refused, which the app words itself.
+const refusals = new Set<string>([...writerErrorCodes, ...restoreErrorCodes]);
 
 /**
  * What went wrong with the PDF worker: its latest error, or a request's that the worker explained.

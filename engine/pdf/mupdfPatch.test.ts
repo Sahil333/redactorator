@@ -34,8 +34,14 @@ interface Mark {
   /** Which occurrence in the stream's text, from 0. */
   readonly nth?: number;
   readonly standIn?: string;
-  /** Which stand-in font: Courier (0), Courier-Bold (1), or a font the patch must refuse. */
-  readonly font?: 0 | 1 | "type0" | "not-a-font";
+  /**
+   * Which stand-in font: Courier (0), Courier-Bold (1), a font the patch must refuse, or a
+   * composite font (Courier, or Droid Sans Fallback for Chinese) given the stand-in already in its
+   * two-byte codes as /ReplaceCodes.
+   */
+  readonly font?: 0 | 1 | "type0" | "not-a-font" | TwoByteFont;
+  /** For a two-byte font: the codes are cut short by their last byte. */
+  readonly oddCodes?: boolean;
   /** /ReplaceAt moved off the value's first character by this many points, left out, or not a number. */
   readonly at?: number | "missing" | "not-a-number";
 }
@@ -77,6 +83,20 @@ interface Output {
 }
 
 // --- building pages ---
+
+type TwoByteFont = "codes" | "codes-cjk" | "codes-vertical";
+/** The composite stand-in fonts, by what MuPDF names the font it loads; the last is encoded Identity-V, which the patch refuses. */
+const TWO_BYTE: Record<TwoByteFont, { readonly font: mupdf.Font; readonly name: string }> = {
+  codes: { font: new mupdf.Font("Courier"), name: "NimbusMonoPS-Regular" },
+  "codes-cjk": { font: new mupdf.Font("zh-Hans"), name: "Droid Sans Fallback Regular" },
+  "codes-vertical": { font: new mupdf.Font("Courier"), name: "NimbusMonoPS-Regular" },
+};
+const isTwoByte = (choice: Mark["font"]): choice is TwoByteFont => choice === "codes" || choice === "codes-cjk" || choice === "codes-vertical";
+/** A text in a composite font's two-byte codes: its glyph ids, as `addFont` encodes it (Identity-H). */
+const codesOf = (font: mupdf.Font, text: string) => [...text].flatMap((c) => {
+  const gid = font.encodeCharacter(c);
+  return [gid >> 8, gid & 0xff];
+});
 
 const font = (base: string, extra: Record<string, unknown> = {}) => ({ Type: "Font", Subtype: "Type1", BaseFont: base, Encoding: "WinAnsiEncoding", ...extra });
 // Stand-ins are written in Courier, which no case's own text uses, so a stand-in's glyphs are
@@ -192,7 +212,7 @@ const textOf = (glyphs: readonly Glyph[]) => glyphs.map(({ c }) => c).join("");
 const origin = ({ matrix }: Glyph): mupdf.Point => [matrix[4], matrix[5]];
 const along = ({ matrix: [a, b] }: Glyph): mupdf.Point => [a / Math.hypot(a, b), b / Math.hypot(a, b)];
 const dot = (p: mupdf.Point, q: mupdf.Point) => p[0] * q[0] + p[1] * q[1];
-const isStandIn = (glyph: Glyph) => STAND_IN_FONTS.some((name) => glyph.font === name);
+const isStandIn = (glyph: Glyph) => [...STAND_IN_FONTS, TWO_BYTE.codes.name, TWO_BYTE["codes-cjk"].name].some((name) => glyph.font === name);
 
 function boxOf({ matrix, advance }: Glyph): mupdf.Rect {
   const corners = [
@@ -253,6 +273,11 @@ function contentOf(document: mupdf.PDFDocument): string {
 
 function replaceFont(document: mupdf.PDFDocument, choice: Mark["font"] = 0): mupdf.PDFObject {
   if (choice === "type0") return document.addFont(new mupdf.Font("Courier"));
+  if (isTwoByte(choice)) {
+    const composite = document.addFont(TWO_BYTE[choice].font);
+    if (choice === "codes-vertical") composite.put("Encoding", document.newName("Identity-V"));
+    return composite;
+  }
   if (choice === "not-a-font") return document.newInteger(7);
   return document.addObject(standInFont(STAND_IN_FONTS[choice]));
 }
@@ -285,11 +310,16 @@ function putKeys(document: mupdf.PDFDocument, page: mupdf.PDFPage, annotation: m
   fonts.set(mark.font, replaceFontObject);
   const keys = annotation.getObject();
   keys.put("ReplaceText", document.newString(mark.standIn));
+  if (isTwoByte(mark.font)) {
+    const codes = codesOf(TWO_BYTE[mark.font].font, mark.standIn);
+    keys.put("ReplaceCodes", document.newByteString(mark.oddCodes ? codes.slice(0, -1) : codes));
+  }
   keys.put("ReplaceFont", replaceFontObject);
   if (mark.at === "not-a-number") keys.put("ReplaceAt", [document.newReal(Number.NaN), document.newReal(Number.NaN)]);
   else if (mark.at !== "missing") keys.put("ReplaceAt", [a * at[0] + c * at[1] + e, b * at[0] + d * at[1] + f]);
   keys.put("ReplaceWidth", width);
-  return { at, width, font: typeof mark.font === "number" ? STAND_IN_FONTS[mark.font] : STAND_IN_FONTS[0], first };
+  const fontName = isTwoByte(mark.font) ? TWO_BYTE[mark.font].name : typeof mark.font === "number" ? STAND_IN_FONTS[mark.font] : STAND_IN_FONTS[0];
+  return { at, width, font: fontName, first };
 }
 
 const withoutKeys = ({ value, nth }: Mark): Mark => (nth === undefined ? { value } : { value, nth });
@@ -379,6 +409,7 @@ function expectValuesGone(output: Output, testCase: Case, expected: string): voi
   const kept = new Set(output.measured.filter((glyph) => !testCase.marks.some((mark) => valueGlyphs(output.measured, mark).includes(glyph))).map((glyph) => glyph.font));
   for (const name of new Set(testCase.marks.flatMap((mark) => valueGlyphs(output.measured, mark).map((glyph) => glyph.font)))) if (!kept.has(name)) expect(output.file, `the font ${name}, which only the value used, is still in the file`).not.toContain(`/${name}`);
   expect(output.file).not.toContain("/ReplaceText");
+  expect(output.file).not.toContain("/ReplaceCodes");
 }
 
 const inside = ([x0, y0, x1, y1]: mupdf.Rect, x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
@@ -646,6 +677,33 @@ const WRITTEN: Record<string, Case> = {
     marks: [{ value: "Al Li", standIn: "PERSON_1" }],
     reads: [["Al Li", "PERSON_1"]],
   },
+  // Restore writes a value into an AI's file in a composite font, already in its two-byte codes.
+  "a Greek value in two-byte codes, squeezed to its room": {
+    content: "BT /F1 11 Tf 72 250 Td (Signed by PERSON_1 on Friday.) Tj 0 -15 Td (Filed at noon.) Tj ET",
+    marks: [{ value: "PERSON_1", standIn: "Αλέξανδρος Παπαδόπουλος", font: "codes" }],
+    reads: [["PERSON_1", "Αλέξανδρος Παπαδόπουλος"]],
+  },
+  "a Cyrillic value in two-byte codes, squeezed to its room": {
+    content: "BT /F1 11 Tf 1.2 Tc 4 Tw 72 250 Td [(Payment from PE) 15 (RSON_2 was late.)] TJ ET",
+    marks: [{ value: "PERSON_2", standIn: "Иван Петров Ёлкин", font: "codes" }],
+    reads: [["PERSON_2", "Иван Петров Ёлкин"]],
+  },
+  "a Chinese value in two-byte codes, squeezed to its room": {
+    content: "BT /F1 11 Tf 72 250 Td (Contact PERSON_3 and ACCOUNT_1 today.) Tj ET",
+    marks: [
+      { value: "PERSON_3", standIn: "陳美玲 黃志強", font: "codes-cjk" },
+      { value: "ACCOUNT_1", standIn: "PERSON_1", font: 0 },
+    ],
+    reads: [
+      ["PERSON_3", "陳美玲 黃志強"],
+      ["ACCOUNT_1", "PERSON_1"],
+    ],
+  },
+  "a Chinese value in two-byte codes, in a line of two-byte text": {
+    ...twoByte(["Contact PERSON_3 by noon.", "Then file it."], "Identity-H"),
+    marks: [{ value: "PERSON_3", standIn: "张伟 王芳 李娜", font: "codes-cjk" }],
+    reads: [["PERSON_3", "张伟 王芳 李娜"]],
+  },
 };
 
 const LINE = "(Signed Cassius Ambrose-Lyle today.) Tj ET";
@@ -687,6 +745,8 @@ const DECLINED: Record<string, Case> = {
   // to load cannot be made here. A name it cannot give the font fails at the same point, after the
   // annotation was chosen: the content already names Rpl99999, the last name the patch would use.
   "no font name left for the stand-in": declined(`BT /Rpl99999 11 Tf 72 270 Td (Early line.) Tj ET BT /F1 11 Tf 72 250 Td ${KERNED_LINE}`),
+  "two-byte codes cut short by a byte": declined(`BT /F1 11 Tf 72 250 Td ${LINE}`, { standIn: "Αλέξανδρος", font: "codes", oddCodes: true }),
+  "two-byte codes for a composite font not encoded Identity-H": declined(`BT /F1 11 Tf 72 250 Td ${LINE}`, { standIn: "Αλέξανδρος", font: "codes-vertical" }),
 };
 
 describe("patch 0006 writes the replacement where the value was", () => {

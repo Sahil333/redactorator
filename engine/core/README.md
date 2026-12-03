@@ -3,7 +3,7 @@
 ## Overview
 
 The engine root. `createEngine` builds one engine over a PDF-worker channel, a
-function that starts detection workers, a project lock and the first store. It holds all engine state in one dispatcher
+function that starts detection workers, one that starts restore workers, a project lock and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and four parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), and at most one open
@@ -12,7 +12,7 @@ a worker channel through `ports.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; lock: LockPort }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; lock: LockPort }): Engine`
   returns `{ getState, subscribe, library, session }` (the `Engine` facade from
   `engine/api/facade.ts`).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
@@ -33,6 +33,7 @@ a worker channel through `ports.ts`.
   - [formats](./formats/README.md): versioned JSON encoders and parsers for the stored files.
   - [pdf-client](./pdf-client/README.md): the engine-side client for the PDF worker.
   - [detect-client](./detect-client/README.md): the engine-side client for Auto mode's detection worker.
+  - [restore-client](./restore-client/README.md): the engine-side client for the restore worker, which restores an AI's PDF.
 
 ## Invariants
 
@@ -58,7 +59,7 @@ a worker channel through `ports.ts`.
     and `closed` removes it (`problems.ts:untilClosed`).
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
   reads the rest sorted by path. A file counts as a PDF by its type
-  `application/pdf` or a `.pdf` name (`intake.ts:isPdf`). A file that is not a
+  `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`). A file that is not a
   PDF is refused with `not-pdf`, one that cannot be read with
   `unreadable-file`, and one the worker's preparation refuses with the
   worker's own error. Every added file gets a new `newDocumentId()`, its
@@ -74,6 +75,9 @@ a worker channel through `ports.ts`.
   dispatched as `workerChanged`.
 - Builds the detection client over `start.startDetectionWorker` and gives it
   to every Session (`createEngine.ts`). It starts no worker until a run.
+- Builds the restore client over `start.startRestoreWorker` and gives it to every
+  Session (`createEngine.ts`). It starts no worker until a PDF is restored, and its
+  worker's status is not the engine's `worker`.
 - Reads the bytes of chosen files, and hashes them with `crypto.subtle.digest`
   (`intake.ts:sha256`).
 - Store I/O, project locks and worker requests happen in the subdirectories'

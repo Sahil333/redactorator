@@ -12,9 +12,13 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
 - opens one working copy at a time;
 - renders pages of the working copy or the cleaned output;
 - reads a page's text;
-- applies the user's edits through the write path in [./write/README.md](./write/README.md).
+- applies the user's edits through the write path in [./write/README.md](./write/README.md);
+- restores an AI's PDF, in the restore worker only (see [./restore/README.md](./restore/README.md)),
+  keeping each restored PDF open so its pages can be drawn.
 
-`engine/host-browser/workerChannel.ts` starts the worker from `worker.ts`.
+`engine/host-browser/workerChannel.ts` starts the worker from `worker.ts`, and from the same
+script a second one, the restore worker, at the first restore into a PDF. Only the restore worker
+is asked `restore`, `restorePage` and `restoreClose`.
 
 ## Interface
 
@@ -30,7 +34,12 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
   own sentence; slice 3's refusals pass none.
 - `state.ts`: `open(file, bytes)`, `current(file)`,
   `sourceDocument(file, source)`. The held document is the working copy;
-  `Source` `"original"` names it.
+  `Source` `"original"` names it. And the restore worker's restored PDFs by number:
+  `keepRestored(file, document)`, `restoredDocument(file)`, `closeRestored(file)`.
+- `restoreFile.ts`: `restoreFile(file, bytes, records)`, the entry to `restore/`: it
+  keeps the restored PDF open under `file` and posts `restored` (its bytes transferred, its
+  pages and its count), or the refusal (`encrypted` or `open-failed` with the reader's sentence,
+  or `restore-failed`).
 - `apply.ts`: `apply(file, edits, appearance)`.
 - `prepareFile.ts`: `prepareFile(preparation, bytes)`, which posts `prepared`
   (the working copy's bytes transferred) or `refused`.
@@ -38,13 +47,14 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
 - `match.ts`: `match(number, keys, documents)`, which uses
   `engine/model/match.ts:findAll`.
-- `render.ts`: `render(file, source, index, scale)`.
+- `render.ts`: `render(file, source, index, scale)`, and `renderRestored(file, index, scale)`
+  for a page of a restored PDF, answered as `rendered` with the source `"output"`.
 - `text.ts`: `readText(page)` (returns `{ text, ink, places }`, read with
   `READING_OPTIONS`; `places` gives each character's origin, its size along its
   line without horizontal scaling, and its line's direction, at the same
   offsets), `pageText(page)`, `withPage(document, index, use)`, and
   `text(file, index)`.
-- `replace.ts`: what the writer and, from slice S6, restore share to write a
+- `replace.ts`: what the writer and restore share to write a
   new text where MuPDF's redaction removes a character (patch 0006, D7):
   `naturalWidth`, `room` (D5), `putReplacement` (the four keys on a Redact
   annotation, `/ReplaceAt` in the page's unrotated user space) and `readsBack`.
@@ -80,6 +90,7 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
   `prepareDocument`.
 - Subdirectory: [write/](./write/README.md). The PDF write path,
   `writeAndCheck`, `WriteRefused` and `openPdf`.
+- Subdirectory: [restore/](./restore/README.md). Restore into an AI's PDF, `restorePdf`.
 
 ## Invariants
 
@@ -136,25 +147,30 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
   as `" "` but keeps its box. Lines and blocks end with a `LINE_END` that has
   no box.
 - **Boundaries** (`.fallowrc.json`):
-  - zone `pdf` may import `model`, `pdf-protocol`, `pdf-apply` and
-    `pdf-prepare-file`;
+  - zone `pdf` may import `model`, `pdf-protocol`, `pdf-apply`,
+    `pdf-prepare-file` and `pdf-restore-file`;
   - `pdf-prepare-file` (`prepareFile.ts`) may import `model`, `pdf-protocol`,
     `pdf` and `pdf-prepare`; `pdf-prepare` (`prepare/`) may import `model`
     and `pdf`, so preparation answers with model codes alone;
   - `pdf-apply` (`apply.ts`) may import `model`, `pdf-protocol`, `pdf` and
     `pdf-write`;
-  - so `apply.ts` is the only way into `write/`.
+  - `pdf-restore-file` (`restoreFile.ts`) may import `model`, `pdf`, `pdf-protocol`
+    and `pdf-restore`; `pdf-restore` (`restore/`) may import `model` and `pdf`, never
+    `pdf-write`: restore uses none of the writer's cleaning or checks;
+  - so `apply.ts` is the only way into `write/`, and `restoreFile.ts` into `restore/`.
 
 ## Side Effects
 
 - Sends replies to the UI thread with `postMessage`. The `applied` and
   `prepared` bytes and the `rendered` pixel buffers are transferred, not copied
   (`apply.ts`, `prepareFile.ts`, `render.ts`).
-- Module-level state: the `send` function (`messages.ts`) and the single
-  `opened` document (`state.ts`).
+- Module-level state: the `send` function (`messages.ts`), the single
+  `opened` document and, in the restore worker, the restored PDFs (`state.ts`), and
+  restore's fonts of the build, loaded once (`restore/font.ts`).
 - Allocates MuPDF (WebAssembly) memory. It is freed in `finally` blocks, apart
   from the held working copy and output. Both are destroyed on the next `open`,
-  and the held output is also destroyed at the start of the next `apply`.
+  and the held output is also destroyed at the start of the next `apply`. A restored PDF is
+  held until `restoreClose`, or until the restore worker ends.
 - No network, storage or DOM access (the code only calls `postMessage` and
   `addEventListener`).
 

@@ -53,8 +53,8 @@ export interface Restoring {
   /** Whether the engine takes a restore: not while the project's stand-ins file can't be read. */
   readonly can: boolean;
   readonly onOpen: () => void;
-  /** Saves the result in front; undefined while no restore tab is in front. */
-  readonly onDownload: (() => void) | undefined;
+  /** Saves the result in front, with its button's name; undefined while no restore tab is in front. */
+  readonly download: { readonly label: string; readonly onClick: () => void } | undefined;
 }
 
 export interface History {
@@ -261,8 +261,8 @@ function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode
 }
 
 /** Download: of the restore result in front, else of the open document's cleaned file, named for the mode. */
-function DownloadButton({ editing, mode, onDownloadResult }: { readonly editing: Editing | undefined; readonly mode: Mode; readonly onDownloadResult: (() => void) | undefined }) {
-  if (onDownloadResult !== undefined) return <IconButton label="Download restored text" icon="download" onClick={onDownloadResult} />;
+function DownloadButton({ editing, mode, result }: { readonly editing: Editing | undefined; readonly mode: Mode; readonly result: Restoring["download"] }) {
+  if (result !== undefined) return <IconButton label={result.label} icon="download" onClick={result.onClick} />;
   if (editing === undefined) return null;
   const { cleaned } = editing;
   return (
@@ -348,10 +348,10 @@ export function TopBar(props: TopBarProps) {
         onSetProfile={props.auto.onSetProfile}
       />
       {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
-      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.onDownload !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
+      <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
       {editing && labelling && <ExportLabels editing={editing} />}
       {editing && <EyeButton editing={editing} mode={props.mode} />}
-      <DownloadButton editing={editing} mode={props.mode} onDownloadResult={restoring.onDownload} />
+      <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
       <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
       {editing && <Approve editing={editing} />}
     </header>

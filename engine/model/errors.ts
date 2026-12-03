@@ -8,6 +8,11 @@ export const writerErrorCodes = ["apply-failed", "check-failed", "mark-lost", "e
 
 export type WriterErrorCode = (typeof writerErrorCodes)[number];
 
+/** Why an AI's PDF could not be restored: it could not be written, or failed its check twice. */
+export const restoreErrorCodes = ["restore-failed"] as const;
+
+export type RestoreErrorCode = (typeof restoreErrorCodes)[number];
+
 /** Why a run of Auto mode ended as failed. */
 export const detectionErrorCodes = ["detector-not-started", "recognizer-failed", "detector-failed"] as const;
 

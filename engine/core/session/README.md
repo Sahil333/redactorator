@@ -59,10 +59,10 @@ parts into the published `SessionState`.
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
   a findings review), an unreadable table of stand-ins for an apply in
-  Pseudonymise and for `restore.text` (`stand-ins-unreadable`), the PDF
-  worker's status (`worker-not-ready`), and an apply with nothing open
-  (`stale-handle`) (`gate.ts:gate`). `restore.text` reads the table only, so
-  nothing else refuses it.
+  Pseudonymise and for `restore.text` and `restore.pdf` (`stand-ins-unreadable`),
+  the PDF worker's status (`worker-not-ready`), and an apply with nothing open
+  (`stale-handle`) (`gate.ts:gate`). A restore reads the table only, so nothing
+  else refuses it; `restore.page` is a query.
 - While approval plans or waits for its heads-up, every command that changes
   the project record, and every other operation, is refused, so the plan
   always lands on the record it was made from (`gate.ts:waitsForApproval`,
@@ -86,7 +86,7 @@ parts into the published `SessionState`.
   resolves an open review again when the record changed its document's marks
   (`facade.ts:openSession`, `dispatch`).
 - Closing stops a run and ends the detection worker first; the run's hits are
-  lost. A confirm under way lands before the last save (`facade.ts:close`).
+  lost. It ends the restore worker too, and every restored PDF it held. A confirm under way lands before the last save (`facade.ts:close`).
 - `findings.confirm` begins the operation `marking` with `findingsApplying`
   before its first wait, then reads the stored page texts and tests every hit
   against them with `textAnchor.ts:readsAt`. Each way out ends the operation:
@@ -154,6 +154,8 @@ parts into the published `SessionState`.
 - PDF worker calls through `SessionHost.client` (`PdfClient`), made by the
   effects. `SessionHost.detection` makes none yet: until the detection worker
   exists, `createEngine` gives the Session the stand-in `notStarted`.
+- Restore worker calls through `SessionHost.restore` (`RestoreClient`), made by
+  `effects/restore.ts`. Nothing of a restore is dispatched.
 - Dispatches `SessionChange` records to the engine root through
   `SessionHost.dispatch`.
 - `SessionHost.addCustomType` adds a mark type the user typed to the settings

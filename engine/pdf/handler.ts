@@ -3,8 +3,9 @@ import { apply } from "./apply";
 import { match } from "./match";
 import { post } from "./messages";
 import { prepareFile } from "./prepareFile";
-import { render } from "./render";
-import { open } from "./state";
+import { render, renderRestored } from "./render";
+import { restoreFile } from "./restoreFile";
+import { closeRestored, open } from "./state";
 import { text } from "./text";
 
 /** Answers one request from the engine. Synchronous, so replies leave in the order requests came. */
@@ -36,6 +37,15 @@ export function handle(data: unknown): void {
       break;
     case "apply":
       apply(request.file, request.edits, request.appearance);
+      break;
+    case "restore":
+      restoreFile(request.file, request.bytes, request.records);
+      break;
+    case "restorePage":
+      renderRestored(request.file, request.page, request.scale);
+      break;
+    case "restoreClose":
+      closeRestored(request.file);
       break;
   }
 }

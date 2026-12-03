@@ -18,7 +18,7 @@ export interface SessionView {
  * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
  * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
- * `restore.text`, which reads the table only.
+ * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  */
 type SessionCommand =
   | "add"

@@ -7,6 +7,7 @@ import type { Store } from "../../../storage/store";
 import { notStarted } from "../../detect-client/client";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ClientError } from "../../pdf-client/errors";
+import { restoreClient } from "../../restore-client/client";
 import { problems } from "../../problems";
 import type { SessionChange } from "../../session/changes";
 import type { OpenSession, SessionHost } from "../../session/facade";
@@ -68,6 +69,9 @@ async function opened(store: Store) {
     },
     client,
     detection: notStarted,
+    restore: restoreClient(() => {
+      throw new Error("No restore worker in this test");
+    }),
     intake: () => Promise.resolve({ added: [], refused: [] }),
     addCustomType: () => undefined,
   };

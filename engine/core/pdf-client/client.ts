@@ -179,6 +179,10 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
         if (reply.file === undefined) unknownRequest(reply.error.message);
         else failAboutFile(reply.file, reply.error);
         break;
+      case "restored":
+        // Only the restore worker is asked to restore.
+        stop("unexpected-reply");
+        break;
       default:
         answerAboutFile(reply);
     }

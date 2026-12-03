@@ -1,4 +1,4 @@
-From cfe9b914150df4a806e32233f1cd024b212be9d3 Mon Sep 17 00:00:00 2001
+From 6a9e0598d2ea7b1fa3f1cefa19d58bb76406a5a9 Mon Sep 17 00:00:00 2001
 From: Redactorator build <build@redactorator.invalid>
 Date: Tue, 1 Dec 2026 14:08:45 +0530
 Subject: [PATCH] Write a replacement text where redaction removes a character
@@ -11,6 +11,11 @@ rise, squeezed along the baseline to its room. It then sends the font
 that was in force before it, and the text after it with its own font and
 state, at its own place. Once per annotation.
 
+With a composite font (Type0, encoded Identity-H) as /ReplaceFont, it
+writes /ReplaceCodes instead of /ReplaceText: the text already in that
+font's two-byte codes, measured for the squeeze with the font's own
+widths. A /ReplaceCodes of odd length is not written.
+
 It decides before sending anything, and writes nothing and leaves the
 annotation unwritten for vertical or Type3 text, a horizontal scaling
 that is not positive, render modes other than 0 to 3, a character outside
@@ -21,23 +26,25 @@ replacement leaves out the removed text's font, so a font only removed
 text used is not kept. The replacement font is named RplN, apart from
 every font name the content uses.
 ---
- include/mupdf/pdf/interpret.h |   9 ++
- source/pdf/pdf-clean.c        | 104 ++++++++++++
- source/pdf/pdf-op-filter.c    | 295 ++++++++++++++++++++++++++++++++++
- 3 files changed, 408 insertions(+)
+ include/mupdf/pdf/interpret.h |  11 ++
+ source/pdf/pdf-clean.c        | 109 ++++++++++++
+ source/pdf/pdf-op-filter.c    | 311 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 431 insertions(+)
 
 diff --git a/include/mupdf/pdf/interpret.h b/include/mupdf/pdf/interpret.h
-index 6bacf85..be1a3ab 100644
+index 6bacf85..6d6836a 100644
 --- a/include/mupdf/pdf/interpret.h
 +++ b/include/mupdf/pdf/interpret.h
-@@ -395,6 +395,15 @@ typedef struct
+@@ -395,6 +395,17 @@ typedef struct
  	int (*culler)(fz_context *ctx, void *opaque, fz_rect bbox, fz_cull_type type);
  	int drop_hidden_oc;
  	int drop_mc_properties;
 +	/* replace_text: called after text_filter has removed a character
 +	 * from horizontal text. It returns a text to write at the removed
-+	 * character's origin, with its length, or NULL. *font is a simple
-+	 * font's dictionary to write it with, *width its room in points
++	 * character's origin, with its length, or NULL. *font is the
++	 * dictionary to write it with: a simple font, whose codes are one
++	 * byte, or a font whose /Subtype is /Type0, whose codes the text is
++	 * already in and are read with its CMap. *width is its room in points
 +	 * (0: no limit); a text wider than its room is squeezed along its
 +	 * baseline. replace_done: called once the text it returned has been
 +	 * written, so that it is not given again. */
@@ -47,7 +54,7 @@ index 6bacf85..be1a3ab 100644
  pdf_sanitize_filter_options;
  
 diff --git a/source/pdf/pdf-clean.c b/source/pdf/pdf-clean.c
-index 67cc217..b748158 100644
+index 67cc217..86498b9 100644
 --- a/source/pdf/pdf-clean.c
 +++ b/source/pdf/pdf-clean.c
 @@ -26,6 +26,7 @@
@@ -81,7 +88,7 @@ index 67cc217..b748158 100644
  
  	for (annot = pdf_first_annot(ctx, page); annot; annot = pdf_next_annot(ctx, annot))
  	{
-@@ -591,6 +601,91 @@ pdf_redact_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, f
+@@ -591,6 +601,96 @@ pdf_redact_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, f
  	return 0;
  }
  
@@ -108,10 +115,12 @@ index 67cc217..b748158 100644
 +/* A Redact annotation may carry /ReplaceText, a string to write in place of
 + * the text it removes, with /ReplaceFont, a simple font's dictionary,
 + * /ReplaceAt [x y], the origin of the character it is written at, in the
-+ * page's default user space, and /ReplaceWidth, its room in points. It is
-+ * written once: at the first character it covers whose origin is at
-+ * /ReplaceAt and that the redaction removes. Every Redact annotation that
-+ * covers the removed character is asked, not only the first. */
++ * page's default user space, and /ReplaceWidth, its room in points. With a
++ * composite font (Type0, encoded Identity-H) as /ReplaceFont, the text it
++ * writes is /ReplaceCodes instead: a string already in that font's two-byte
++ * codes. It is written once: at the first character it covers whose origin
++ * is at /ReplaceAt and that the redaction removes. Every Redact annotation
++ * that covers the removed character is asked, not only the first. */
 +static const char *
 +pdf_redact_replace_text(fz_context *ctx, void *opaque, size_t *len, pdf_obj **font, float *width)
 +{
@@ -132,12 +141,15 @@ index 67cc217..b748158 100644
 +		at = pdf_dict_gets(ctx, obj, "ReplaceAt");
 +		*font = pdf_dict_gets(ctx, obj, "ReplaceFont");
 +		subtype = pdf_dict_get(ctx, *font, PDF_NAME(Subtype));
-+		if (!pdf_is_string(ctx, text) || pdf_to_str_len(ctx, text) == 0)
++		if (subtype == PDF_NAME(Type0))
++			text = pdf_dict_get(ctx, *font, PDF_NAME(Encoding)) == PDF_NAME(Identity_H) ? pdf_dict_gets(ctx, obj, "ReplaceCodes") : NULL;
++		if (!pdf_is_string(ctx, text) || pdf_to_str_len(ctx, text) == 0 ||
++			(subtype == PDF_NAME(Type0) && pdf_to_str_len(ctx, text) % 2 != 0))
 +			continue;
 +		if (!pdf_is_array(ctx, at) || pdf_array_len(ctx, at) != 2 ||
 +			!pdf_is_number(ctx, pdf_array_get(ctx, at, 0)) || !pdf_is_number(ctx, pdf_array_get(ctx, at, 1)))
 +			continue;
-+		if (!pdf_is_dict(ctx, *font) || (subtype != PDF_NAME(Type1) && subtype != PDF_NAME(TrueType)))
++		if (!pdf_is_dict(ctx, *font) || (subtype != PDF_NAME(Type1) && subtype != PDF_NAME(TrueType) && subtype != PDF_NAME(Type0)))
 +			continue;
 +		/* Written so that a NaN never matches. */
 +		if (!(fabsf(pdf_array_get_real(ctx, at, 0) - red->hit_origin.x) <= REPLACE_AT_TOLERANCE) ||
@@ -173,7 +185,7 @@ index 67cc217..b748158 100644
  static int
  pdf_redact_invisible_text_filter(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, fz_matrix trm, fz_matrix ctm, fz_rect bbox, int tr, float ca, float CA)
  {
-@@ -1143,6 +1238,11 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
+@@ -1143,6 +1243,11 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
  		red->sanitize_opts.text_filter = pdf_redact_text_filter;
  	if (text == PDF_REDACT_TEXT_REMOVE_INVISIBLE)
  		red->sanitize_opts.text_filter = pdf_redact_invisible_text_filter;
@@ -185,7 +197,7 @@ index 67cc217..b748158 100644
  	if (image_method == PDF_REDACT_IMAGE_PIXELS)
  		red->sanitize_opts.image_filter = pdf_redact_image_filter_pixels;
  	if (image_method == PDF_REDACT_IMAGE_REMOVE)
-@@ -1158,6 +1258,8 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
+@@ -1158,6 +1263,8 @@ void init_redact_filter(fz_context *ctx, pdf_redact_options *redact_opts, struct
  
  	red->page = page;
  	red->target = target;
@@ -194,7 +206,7 @@ index 67cc217..b748158 100644
  }
  
  static int
-@@ -1208,6 +1310,8 @@ pdf_apply_redaction_imp(fz_context *ctx, pdf_page *page, pdf_annot *target, pdf_
+@@ -1208,6 +1315,8 @@ pdf_apply_redaction_imp(fz_context *ctx, pdf_page *page, pdf_annot *target, pdf_
  		doc->redacted = 1;
  		pdf_end_operation(ctx, doc);
  	}
@@ -204,7 +216,7 @@ index 67cc217..b748158 100644
  	{
  		pdf_abandon_operation(ctx, doc);
 diff --git a/source/pdf/pdf-op-filter.c b/source/pdf/pdf-op-filter.c
-index c45f911..4cc88e4 100644
+index c45f911..9f055d3 100644
 --- a/source/pdf/pdf-op-filter.c
 +++ b/source/pdf/pdf-op-filter.c
 @@ -144,6 +144,16 @@ typedef struct
@@ -235,7 +247,7 @@ index c45f911..4cc88e4 100644
  		if (p->options->culler && !remove)
  		{
  			ctm = fz_concat(trm, ctm);
-@@ -1004,12 +1018,262 @@ filter_string_to_segment(fz_context *ctx, pdf_sanitize_processor *p, unsigned ch
+@@ -1004,12 +1018,278 @@ filter_string_to_segment(fz_context *ctx, pdf_sanitize_processor *p, unsigned ch
  	*end_tm = p->tos.tm;
  }
  
@@ -288,6 +300,8 @@ index c45f911..4cc88e4 100644
 +	pdf_font_desc *font = NULL;
 +	const char *text = p->replace;
 +	size_t i, n = p->replace_len;
++	unsigned int cpt;
++	int cid, inc;
 +	float ems = 0, natural, scale = 1, size, char_space, word_space, old_scale;
 +	int render, visible, inherited;
 +	fz_matrix trm;
@@ -324,8 +338,22 @@ index c45f911..4cc88e4 100644
 +		font = pdf_load_font(ctx, p->doc, p->super.rstack, p->replace_font);
 +		if (font->wmode != 0)
 +			fz_throw(ctx, FZ_ERROR_FORMAT, "replacement font is vertical");
-+		for (i = 0; i < n; i++)
-+			ems += pdf_lookup_hmtx(ctx, font, (unsigned char)text[i]).w;
++		if (pdf_dict_get(ctx, p->replace_font, PDF_NAME(Subtype)) == PDF_NAME(Type0))
++		{
++			/* Codes in the font's own encoding, read as the filter reads
++			 * the text it is given. */
++			for (i = 0; i < n; i += inc)
++			{
++				inc = pdf_decode_cmap(font->encoding, (unsigned char *)text + i, (unsigned char *)text + n, &cpt);
++				cid = pdf_lookup_cmap(font->encoding, cpt);
++				if (cid < 0)
++					fz_throw(ctx, FZ_ERROR_FORMAT, "replacement code not in its font");
++				ems += pdf_lookup_hmtx(ctx, font, cid).w;
++			}
++		}
++		else
++			for (i = 0; i < n; i++)
++				ems += pdf_lookup_hmtx(ctx, font, (unsigned char)text[i]).w;
 +		replacement_font_name(ctx, p, name, sizeof name);
 +	}
 +	fz_catch(ctx)
@@ -498,7 +526,7 @@ index c45f911..4cc88e4 100644
  	while (j < len)
  	{
  		int inc;
-@@ -1039,6 +1303,11 @@ filter_string_in_segments(fz_context *ctx, pdf_sanitize_processor *p, unsigned c
+@@ -1039,6 +1319,11 @@ filter_string_in_segments(fz_context *ctx, pdf_sanitize_processor *p, unsigned c
  			 * moved on by that character's width. */
  			p->sent_tm = end_tm;
  		}
@@ -510,7 +538,7 @@ index c45f911..4cc88e4 100644
  		j += inc;
  	}
  
-@@ -2134,10 +2403,36 @@ static void
+@@ -2134,10 +2419,36 @@ static void
  pdf_filter_Tf(fz_context *ctx, pdf_processor *proc, const char *name, pdf_font_desc *font, float size)
  {
  	pdf_sanitize_processor *p = (pdf_sanitize_processor*)proc;

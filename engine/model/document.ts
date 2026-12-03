@@ -8,6 +8,9 @@ export interface Appearance {
   readonly label: boolean;
 }
 
+/** Whether a chosen file is a PDF: by its type `application/pdf`, or by a `.pdf` name. */
+export const isPdfFile = (file: { readonly type: string; readonly name: string }): boolean => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
 export interface PageModel {
   readonly index: PageIndex;
   readonly width: Points;

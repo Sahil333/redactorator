@@ -165,6 +165,25 @@ export async function stopWorkerAfter(page: Page): Promise<void> {
   await workerFake(page, "stopWorkerAfter", { prelude });
 }
 
+/**
+ * A restore worker throws on the second PDF it is asked to restore instead of answering. Only the
+ * restore worker is asked to restore, so the project's PDF worker, which runs the same script, goes on.
+ */
+export async function stopRestoreWorker(page: Page): Promise<void> {
+  const prelude = sourceOf((scope: WorkerScope, acted) => {
+    let seen = 0;
+    scope.addEventListener("message", (event) => {
+      if (event.data.type !== "restore") return;
+      seen++;
+      if (seen === 1) return;
+      event.stopImmediatePropagation();
+      acted("stopRestoreWorker");
+      throw new Error("The fake stopped the restore worker");
+    });
+  });
+  await workerFake(page, "stopRestoreWorker", { prelude });
+}
+
 /** From the PDF worker's next start, it throws on the first search for values instead of answering it. */
 export async function stopWorkerOnSearch(page: Page): Promise<void> {
   const prelude = sourceOf((scope: WorkerScope, acted) => {

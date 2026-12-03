@@ -13,6 +13,7 @@ import type { DetectionClient } from "../detect-client/client";
 import type { Intake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
 import type { LockHold } from "../ports";
+import type { RestoreClient } from "../restore-client/client";
 import type { SessionChange } from "./changes";
 import { adderOf } from "./effects/add";
 import { applyOutput } from "./effects/apply";
@@ -43,14 +44,15 @@ export interface OpenSession {
 
 /**
  * What the engine root gives a Session: the state, the root dispatcher, which drops a change once
- * its Session is no longer the open one, the PDF worker, the detection worker, intake, and the
- * Library's custom types.
+ * its Session is no longer the open one, the PDF worker, the detection worker, the restore worker,
+ * intake, and the Library's custom types.
  */
 export interface SessionHost {
   state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly session: OpenSession | undefined };
   dispatch(from: Session, change: SessionChange, ...effects: (() => void)[]): void;
   readonly client: PdfClient;
   readonly detection: DetectionClient;
+  readonly restore: RestoreClient;
   /** Reads chosen files and has the PDF worker prepare them. */
   intake(files: readonly IncomingFile[]): Promise<Intake>;
   /** Adds a type the user typed to the settings, once. */
@@ -259,7 +261,7 @@ export function openSession(
         return output === undefined ? staleHandle : { ok: true, value: output.bytes };
       },
     },
-    restore: restoreOf(allowed),
+    restore: restoreOf(allowed, host.restore),
     labelling: {
       link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),
       exportGroundTruth(document, facts) {
@@ -286,6 +288,8 @@ export function openSession(
         dispatch({ type: "closeFailed" });
         return { ok: false, error: { code: "save-failed" } };
       }
+      // Every restored PDF goes with the project's restore tabs, once the project does close.
+      host.restore.stop();
       hold.release();
       onClosed();
       return done;
