@@ -162,7 +162,6 @@ export async function storedNames(page: Page): Promise<string[]> {
   });
 }
 
-
 /** Counts the dark pixels drawn on a canvas: a page or a thumbnail. */
 export async function inkedPixels(canvas: Locator): Promise<number> {
   return canvas.evaluate((element) => {
@@ -699,13 +698,10 @@ export const restoreButton = (page: Page): Locator => page.getByRole("banner").g
 /** The restored text in the restore tab in front. */
 export const restoreResult = (page: Page): Locator => page.getByRole("tabpanel").getByRole("article");
 
-/** The tab in front in the tab row. */
 export const frontTab = (page: Page): Locator => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
 
-/** The notification that says exactly `text`. */
 export const notice = (page: Page, text: string): Locator => notifications(page).getByText(text, { exact: true });
 
-/** Restore's dialog. */
 export const restoreDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Restore" });
 
 /** Opens Restore, pastes `reply` and confirms; waits for the result's tab to come to the front. */

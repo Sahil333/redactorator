@@ -88,7 +88,6 @@ async function savedResult(page: Page): Promise<{ readonly name: string; readonl
   return { name: path.split("/").pop() ?? "", text: await readFile(path, "utf8") };
 }
 
-
 test("CUJ 6: a pasted reply opens in a tab, formatted, with Jane Roe in bold and highlighted; a notification counts it; the download is the restored markdown", async ({ page }) => {
   await pseudonymised(page);
 

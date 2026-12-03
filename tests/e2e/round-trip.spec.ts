@@ -39,7 +39,6 @@ const lineEndStandIns = lineEndValues.map(({ standIn }) => standIn);
 const spellings = "pseudonym-spellings.pdf";
 const { janeRoe, jRoe, msRoe, phone } = spellingBoxes;
 
-
 /** The stand-ins a reader of the PDF at `file` finds on its first page, in reading order. */
 const standInsIn = (file: string) => pageText(file).match(/\b[A-Z]+_[0-9]+\b/g) ?? [];
 
