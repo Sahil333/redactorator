@@ -9,36 +9,36 @@ import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { errorText } from "../../app/errors";
-import { eyeButton, fixturePath, markText, notifications, openApp, openPdf, openStandIns, restoreButton, saveFile, setMode, show, showCleaned, standInRows, type PointBox } from "./app";
+import {
+  eyeButton,
+  fixturePath,
+  lineEndValues,
+  markText,
+  notifications,
+  openApp,
+  openPdf,
+  openStandIns,
+  restoreButton,
+  restoreDialog,
+  restorePdfFile,
+  saveFile,
+  setMode,
+  show,
+  showCleaned,
+  standInRows,
+  type StandInValue,
+} from "./app";
 import { test } from "./coverage";
 import { stopRestoreWorker } from "./fakes";
 import { judge } from "./oracle";
 import { placesOf } from "./places";
 
-/** A document's value to mark: where it is, its type, and the stand-in and text it gets. */
-interface Value {
-  readonly box: PointBox;
-  readonly type: string;
-  readonly standIn: string;
-  readonly text: string;
-}
-
 interface Project {
   readonly file: string;
-  readonly values: readonly Value[];
+  readonly values: readonly StandInValue[];
 }
 
-// pseudonym-line-end.pdf's five values, in page order: PERSON_1, PERSON_2, ADDRESS_1, EMAIL_1, PHONE_1.
-const LINE_END: Project = {
-  file: "pseudonym-line-end.pdf",
-  values: [
-    { box: [72.0, 99.1, 167.3, 115.6], type: "Person", standIn: "PERSON_1", text: "Priya Raman-Ellis" },
-    { box: [344.7, 99.1, 457.4, 115.6], type: "Person", standIn: "PERSON_2", text: "Theodore Blackwood" },
-    { box: [143.4, 119.1, 261.4, 135.6], type: "Address", standIn: "ADDRESS_1", text: "4 Juniper Close, Hove" },
-    { box: [159.4, 139.1, 300.3, 155.6], type: "Email", standIn: "EMAIL_1", text: "t.blackwood@example.net" },
-    { box: [317.6, 139.1, 397.7, 155.6], type: "Phone", standIn: "PHONE_1", text: "01632 960 118" },
-  ],
-};
+const LINE_END: Project = { file: "pseudonym-line-end.pdf", values: lineEndValues };
 
 // scripts-names.pdf: a Greek, a Cyrillic, a Chinese and a Hebrew name, PERSON_1 to PERSON_4. MuPDF
 // reads the Hebrew name in visual order.
@@ -73,8 +73,6 @@ const FIXTURES: readonly { readonly name: string; readonly project: Project; rea
   { name: "no-font", project: SCRIPTS, restored: ["PERSON_1"], left: ["PERSON_4"] },
 ];
 
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Restore" });
-const frontTab = (page: Page) => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
 const downloadRestored = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Download restored PDF" });
 const notice = (page: Page, text: string) => notifications(page).getByText(text, { exact: true });
 const count = (restored: number) => `Restored ${restored} stand-in${restored === 1 ? "" : "s"}. This result is not saved.`;
@@ -98,13 +96,7 @@ async function pseudonymised(page: Page, project: Project): Promise<void> {
 }
 
 /** Chooses the AI-style fixture `name` in Restore, and waits for its restored pages to show in a tab in front. */
-async function restorePdf(page: Page, name: string): Promise<void> {
-  await restoreButton(page).click();
-  await dialog(page).getByLabel("Choose a file").setInputFiles(fixturePath(`fixtures/ai-${name}.pdf`));
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(frontTab(page)).toHaveText(`ai-${name}.pdf`);
-  await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
-}
+const restorePdf = (page: Page, name: string) => restorePdfFile(page, fixturePath(`fixtures/ai-${name}.pdf`));
 
 for (const { name, project, restored, left } of FIXTURES) {
   test(`CUJ 8 on ai-${name}.pdf: ${restored.join(", ")} restored where they were${left.length > 0 ? `, ${left.join(", ")} left` : ""}`, async ({ page }) => {
@@ -179,10 +171,10 @@ test("two restored PDFs each open in a tab of their own, each showing its own pa
 test("a PDF that needs a password, or that is not a PDF, is refused with the reader's sentence and opens no tab", async ({ page }) => {
   await pseudonymised(page, LINE_END);
   await restoreButton(page).click();
-  await dialog(page).getByLabel("Choose a file").setInputFiles(fixturePath("fixtures/encrypted.pdf"));
-  await expect(dialog(page).getByRole("alert")).toHaveText("This PDF is encrypted. Remove its password in the app that made it, then open it again.");
-  await dialog(page).getByLabel("Choose a file").setInputFiles({ name: "reply.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a PDF at all") });
-  await expect(dialog(page).getByRole("alert")).toHaveText("This file could not be opened as a PDF. Check that it is a PDF and try again.");
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles(fixturePath("fixtures/encrypted.pdf"));
+  await expect(restoreDialog(page).getByRole("alert")).toHaveText("This PDF is encrypted. Remove its password in the app that made it, then open it again.");
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles({ name: "reply.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a PDF at all") });
+  await expect(restoreDialog(page).getByRole("alert")).toHaveText("This file could not be opened as a PDF. Check that it is a PDF and try again.");
   await expect(page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { name: /\.pdf$/ })).toHaveText([LINE_END.file]);
 });
 
@@ -192,9 +184,9 @@ test("a restore worker that stops refuses that PDF, and the project's document a
   await restorePdf(page, "relative-moves");
 
   await restoreButton(page).click();
-  await dialog(page).getByLabel("Choose a file").setInputFiles(fixturePath("fixtures/ai-invented.pdf"));
-  await expect(dialog(page).getByRole("alert")).toHaveText(errorText({ code: "restore-failed" }) ?? "");
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles(fixturePath("fixtures/ai-invented.pdf"));
+  await expect(restoreDialog(page).getByRole("alert")).toHaveText(errorText({ code: "restore-failed" }) ?? "");
+  await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // The project's worker draws its document and makes its pseudonymised file as before.
   await show(page, LINE_END.file);

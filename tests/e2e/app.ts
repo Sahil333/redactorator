@@ -36,6 +36,33 @@ export const reference: PointBox = [96, 328, 200, 346];
 // A box over the left 90% of logo-a.pdf's logo (x 100–388, y 100–292), spilling past its other edges.
 export const mostOfLogo: PointBox = [90, 90, 359.2, 302];
 
+/** A document's value to mark: where it is, its type, and the stand-in and text it gets. */
+export interface StandInValue {
+  readonly box: PointBox;
+  readonly type: string;
+  readonly standIn: string;
+  readonly text: string;
+}
+
+// pseudonym-line-end.pdf's five values, in page order, with the stand-ins they get when they are its only marks.
+export const lineEndValues: readonly StandInValue[] = [
+  { box: [72.0, 99.1, 167.3, 115.6], type: "Person", standIn: "PERSON_1", text: "Priya Raman-Ellis" },
+  { box: [344.7, 99.1, 457.4, 115.6], type: "Person", standIn: "PERSON_2", text: "Theodore Blackwood" },
+  { box: [143.4, 119.1, 261.4, 135.6], type: "Address", standIn: "ADDRESS_1", text: "4 Juniper Close, Hove" },
+  { box: [159.4, 139.1, 300.3, 155.6], type: "Email", standIn: "EMAIL_1", text: "t.blackwood@example.net" },
+  { box: [317.6, 139.1, 397.7, 155.6], type: "Phone", standIn: "PHONE_1", text: "01632 960 118" },
+];
+
+// pseudonym-spellings.pdf: "Jane Roe signed the lease on 3 May." / "J. Roe paid the deposit by card." /
+// "Ms Roe asked Bob Lee for a receipt." / "Call 0161 496 0123 before noon."
+export const spellingBoxes = {
+  janeRoe: [72, 79.1, 123.4, 95.6],
+  jRoe: [72, 99.1, 106.7, 115.6],
+  msRoe: [72, 119.1, 113.3, 135.6],
+  bobLee: [152, 119.1, 196.7, 135.6],
+  phone: [96, 139.1, 176.1, 155.6],
+} as const satisfies Record<string, PointBox>;
+
 /** `text` as a regular expression that matches it as written. */
 export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -672,12 +699,26 @@ export const restoreButton = (page: Page): Locator => page.getByRole("banner").g
 /** The restored text in the restore tab in front. */
 export const restoreResult = (page: Page): Locator => page.getByRole("tabpanel").getByRole("article");
 
+/** The tab in front in the tab row. */
+export const frontTab = (page: Page): Locator => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
+
+/** Restore's dialog. */
+export const restoreDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Restore" });
+
 /** Opens Restore, pastes `reply` and confirms; waits for the result's tab to come to the front. */
 export async function restorePasted(page: Page, reply: string): Promise<void> {
-  const dialog = page.getByRole("dialog", { name: "Restore" });
   await restoreButton(page).click();
-  await dialog.getByRole("textbox", { name: "Reply" }).fill(reply);
-  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true })).toHaveText("Pasted reply");
+  await restoreDialog(page).getByRole("textbox", { name: "Reply" }).fill(reply);
+  await restoreDialog(page).getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(restoreDialog(page)).toHaveCount(0);
+  await expect(frontTab(page)).toHaveText("Pasted reply");
+}
+
+/** Chooses the PDF at `path` in Restore, and waits for its restored pages to show in a tab in front. */
+export async function restorePdfFile(page: Page, path: string): Promise<void> {
+  await restoreButton(page).click();
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles(path);
+  await expect(restoreDialog(page)).toHaveCount(0);
+  await expect(frontTab(page)).toHaveText(basename(path));
+  await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
 }

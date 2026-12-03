@@ -12,6 +12,7 @@ import {
   downloadIn,
   fixturePath,
   letterA,
+  lineEndValues,
   linkStandIns,
   markText,
   marks,
@@ -20,40 +21,23 @@ import {
   openPdf,
   openStandIns,
   pickType,
-  restoreButton,
   restorePasted,
+  restorePdfFile,
   restoreResult,
   saveFile,
   show,
   showCleaned,
   showOriginal,
+  spellingBoxes,
   standInRows,
-  type PointBox,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
 import { pageText, placesOf } from "./places";
 
-// pseudonym-line-end.pdf's five values, in page order.
-const lineEnd = "pseudonym-line-end.pdf";
-const LINE_END_VALUES: readonly (readonly [box: PointBox, type: string, text: string])[] = [
-  [[72.0, 99.1, 167.3, 115.6], "Person", "Priya Raman-Ellis"],
-  [[344.7, 99.1, 457.4, 115.6], "Person", "Theodore Blackwood"],
-  [[143.4, 119.1, 261.4, 135.6], "Address", "4 Juniper Close, Hove"],
-  [[159.4, 139.1, 300.3, 155.6], "Email", "t.blackwood@example.net"],
-  [[317.6, 139.1, 397.7, 155.6], "Phone", "01632 960 118"],
-];
-
-// pseudonym-spellings.pdf: "Jane Roe signed the lease on 3 May." / "J. Roe paid the deposit by card." /
-// "Ms Roe asked Bob Lee for a receipt." / "Call 0161 496 0123 before noon."
 const spellings = "pseudonym-spellings.pdf";
-const janeRoe: PointBox = [72, 79.1, 123.4, 95.6];
-const jRoe: PointBox = [72, 99.1, 106.7, 115.6];
-const msRoe: PointBox = [72, 119.1, 113.3, 135.6];
-const phone: PointBox = [96, 139.1, 176.1, 155.6];
+const { janeRoe, jRoe, msRoe, phone } = spellingBoxes;
 
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Restore" });
-const frontTab = (page: Page) => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
 const notice = (page: Page, text: string) => notifications(page).getByText(text, { exact: true });
 
 /** The stand-ins a reader of the PDF at `file` finds on its first page, in reading order. */
@@ -62,8 +46,8 @@ const standInsIn = (file: string) => pageText(file).match(/\b[A-Z]+_[0-9]+\b/g) 
 /** pseudonym-line-end.pdf with its five values marked in page order, and its pseudonymised file saved. */
 async function lineEndPseudonymised(page: Page): Promise<string> {
   await openApp(page);
-  await openPdf(page, fixturePath(`fixtures/${lineEnd}`));
-  for (const [box, type] of LINE_END_VALUES) await markText(page, 1, box, type);
+  await openPdf(page, fixturePath("fixtures/pseudonym-line-end.pdf"));
+  for (const { box, type } of lineEndValues) await markText(page, 1, box, type);
   return downloadIn(page, "Pseudonymise");
 }
 
@@ -72,11 +56,7 @@ const saveRestored = (page: Page, button: string) => saveFile(page, () => page.g
 
 /** Gives the PDF at `file` to Restore, waits for its restored pages, and saves the restored PDF. */
 async function restorePdf(page: Page, file: string): Promise<string> {
-  await restoreButton(page).click();
-  await dialog(page).getByLabel("Choose a file").setInputFiles(file);
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(frontTab(page)).toHaveText(basename(file));
-  await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
+  await restorePdfFile(page, file);
   return saveRestored(page, "Download restored PDF");
 }
 
@@ -134,7 +114,7 @@ test("round trip 2: the app's own pseudonymised PDF given to Restore reads as ea
   const restored = await restorePdf(page, pseudonymised);
 
   await expect(notice(page, "Restored 5 stand-ins. This result is not saved.")).toBeVisible();
-  const places = standIns.map((standIn, index) => ({ region: placeOf(pseudonymised, standIn), text: LINE_END_VALUES[index]?.[2] ?? "" }));
+  const places = standIns.map((standIn, index) => ({ region: placeOf(pseudonymised, standIn), text: lineEndValues[index]?.text ?? "" }));
   await judge(pseudonymised, restored, [
     ...places.map(({ region, text }) => ({ check: "reads-as" as const, region, text })),
     { check: "absent", values: standIns },

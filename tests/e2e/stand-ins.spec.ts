@@ -9,6 +9,7 @@ import {
   eyeButton,
   firstProject,
   fixturePath,
+  frontTab,
   markText,
   marks,
   modeButton,
@@ -31,7 +32,6 @@ import { runButton } from "./auto";
 import { test } from "./coverage";
 
 const tabs = (page: Page) => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab");
-const frontTab = (page: Page) => page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { selected: true });
 const panel = (page: Page) => page.getByRole("tabpanel");
 const search = (page: Page) => panel(page).getByRole("searchbox", { name: "Search stand-ins" });
 const banner = (page: Page) => page.getByRole("banner");

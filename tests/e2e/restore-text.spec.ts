@@ -11,6 +11,7 @@ import {
   eyeButton,
   firstProject,
   fixturePath,
+  frontTab,
   letterA,
   letterB,
   marks,
@@ -23,6 +24,7 @@ import {
   pickType,
   projectFolder,
   restoreButton,
+  restoreDialog,
   restorePasted,
   restoreResult as result,
   saved,
@@ -50,9 +52,7 @@ const rise = fixturePath("fixtures/pseudonym-rise.pdf");
 const augustina: PointBox = [128.7, 76.1, 244.1, 92.6];
 
 const banner = (page: Page) => page.getByRole("banner");
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Restore" });
 const tabs = (page: Page) => page.getByRole("tablist", { name: "Open tabs" });
-const frontTab = (page: Page) => tabs(page).getByRole("tab", { selected: true });
 const panel = (page: Page) => page.getByRole("tabpanel");
 const highlights = (page: Page) => result(page).locator("mark");
 const downloadResult = (page: Page) => banner(page).getByRole("button", { name: "Download restored text" });
@@ -78,7 +78,7 @@ async function pseudonymised(page: Page): Promise<void> {
 async function chooseFile(page: Page, name: string, content: string | Buffer): Promise<void> {
   await restoreButton(page).click();
   const mimeType = name.endsWith(".md") ? "text/markdown" : "text/plain";
-  await dialog(page).getByLabel("Choose a file").setInputFiles({ name, mimeType, buffer: typeof content === "string" ? Buffer.from(content) : content });
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles({ name, mimeType, buffer: typeof content === "string" ? Buffer.from(content) : content });
 }
 
 /** Saves the restore result in front with Download, and returns the name it was saved under and its text. */
@@ -205,9 +205,9 @@ test("CUJ 15: in the wrong project, the dialog names the open project and its va
   await showCleaned(page);
 
   await restoreButton(page).click();
-  await expect(dialog(page)).toContainText(`The stand-ins of the project “${unnamed(2)}” are replaced with their values.`);
-  await dialog(page).getByRole("textbox", { name: "Reply" }).fill("PERSON_1's lease ends in May");
-  await dialog(page).getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(restoreDialog(page)).toContainText(`The stand-ins of the project “${unnamed(2)}” are replaced with their values.`);
+  await restoreDialog(page).getByRole("textbox", { name: "Reply" }).fill("PERSON_1's lease ends in May");
+  await restoreDialog(page).getByRole("button", { name: "Restore", exact: true }).click();
 
   await expect(result(page)).toHaveText("Augustina Pemberton's lease ends in May");
   await expect(notice(page, "Restored 1 stand-in. This result is not saved.")).toBeVisible();
@@ -263,9 +263,9 @@ test("a .txt file shows as plain text with its values highlighted; a file that i
   await pseudonymised(page);
 
   await chooseFile(page, "reply.txt", Buffer.from([0x50, 0x45, 0x52, 0x53, 0x4f, 0x4e, 0x5f, 0x31, 0x20, 0xff, 0xfe]));
-  await expect(dialog(page).getByRole("alert")).toHaveText(notPlainText);
+  await expect(restoreDialog(page).getByRole("alert")).toHaveText(notPlainText);
   await expect(tabs(page).getByRole("tab")).toHaveCount(2);
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
 
   await chooseFile(page, "reply.txt", "﻿**PERSON_1** & <b>PHONE_1</b>\n");
   await expect(frontTab(page)).toHaveText("reply.txt");
@@ -314,25 +314,25 @@ test("from the keyboard: Restore opens its dialog, which holds focus, restores, 
   await tabTo(page, restoreButton(page));
   await page.keyboard.press("Enter");
 
-  const reply = dialog(page).getByRole("textbox", { name: "Reply" });
+  const reply = restoreDialog(page).getByRole("textbox", { name: "Reply" });
   await expect(reply).toBeFocused();
-  await expect(dialog(page)).toHaveAccessibleDescription(/Paste the AI's reply, or choose a \.txt, \.md or \.pdf file\./);
+  await expect(restoreDialog(page)).toHaveAccessibleDescription(/Paste the AI's reply, or choose a \.txt, \.md or \.pdf file\./);
   // Focus stays in the dialog, going round its controls either way.
   for (const key of ["Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
     await page.keyboard.press(key);
     expect(await page.evaluate(() => document.activeElement?.closest("dialog") !== null && document.activeElement?.closest("dialog") !== undefined)).toBe(true);
   }
   await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(restoreDialog(page)).toHaveCount(0);
   await expect(restoreButton(page)).toBeFocused();
 
   await page.keyboard.press("Enter");
   await reply.fill("PERSON_1");
   await page.keyboard.press("Tab");
-  await expect(dialog(page).getByLabel("Choose a file")).toBeFocused();
+  await expect(restoreDialog(page).getByLabel("Choose a file")).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  await expect(dialog(page).getByRole("button", { name: "Restore", exact: true })).toBeFocused();
+  await expect(restoreDialog(page).getByRole("button", { name: "Restore", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(restoreButton(page)).toBeFocused();
   await expect(frontTab(page)).toHaveText("Pasted reply");
