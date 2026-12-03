@@ -1991,6 +1991,8 @@ on it are recorded.
 | The line "Checked: …" shows again when a kept file is shown again, as it does when a file is made | Feedback, app fixes | Not asked |
 | The thin lines of the top bar have no captions; Export labels is last in the "make the file" group | Feedback, app fixes | Not asked |
 | The outline rule leaves out every text input and textarea; the file inputs, which are hidden, keep their label's outline | Feedback, app fixes | Not asked |
+| Leaving a tab before its file shows is no refusal of the file: the eye stays on, and the file is shown once the tab is back | Feedback, app fixes | Not asked |
+| The open document's file, as well as its kept file, is dropped when its marks are placed again, which changes them without raising the edit count | Feedback, app fixes | Not asked |
 
 **Open points,** recorded under Risks, Future Improvements and section 11
 of the Technical Plan, and not decided: the advice in the message for `stand-in-missing`; a value with a
