@@ -8,6 +8,14 @@ exports[`with no keys, the redaction gives the content of the build before patch
 
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > a /ReplaceFont that is not a simple font 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
 
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Chinese value in two-byte codes, in a line of two-byte text 1`] = `"q BT/F2 11 Tf 72 250 TD <00240050004f00550042004400550001>Tj 99.64899 0 TD <00010043005a0001004f00500050004f000f>Tj -99.64899 -15 TD <003500490046004f00010047004a004d00460001004a0055000f>Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Chinese value in two-byte codes, squeezed to its room 1`] = `"q BT/F1 11 Tf 72 250 TD (Contact )Tj 99.64899 0 TD ( and )Tj 91.07999 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Cyrillic value in two-byte codes, squeezed to its room 1`] = `"q BT 1.2 Tc 4 Tw/F1 11 Tf 72 250 TD[(Payment from )-6192.7268( was late.)]TJ ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Greek value in two-byte codes, squeezed to its room 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed by )Tj 110.65999 0 TD ( on Friday.)Tj -110.65999 -15 TD (Filed at noon.)Tj ET Q"`;
+
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > a Type3 font 1`] = `"q BT/T3 11 Tf 72 250 TD (SIGNED )Tj 137.50006 0 TD ( TODAY)Tj ET Q"`;
 
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > a character outside the clip 1`] = `"q 0 0 50 50 re W n BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q q Q"`;
@@ -101,5 +109,9 @@ Fm2: q BT/F1 11 Tf (The tenant Rosalind Achebe signed the lease.)Tj ET Q"
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > three stand-in fonts in the order A, B, A with the middle one declined 1`] = `"q BT/F1 11 Tf 72 250 TD (Ask )Tj 131.43897 0 TD ( first.)Tj ET q Q BT/F1 11 Tf 72 220 TD (Then )Tj 156.50797 0 TD (.)Tj ET Q"`;
 
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > two annotations over one character, the one with the keys listed second 1`] = `"q BT/F1 11 Tf 72 250 TD (The notary )Tj 184.62397 0 TD ( sealed it.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > two-byte codes cut short by a byte 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
+
+exports[`with no keys, the redaction gives the content of the build before patch 0006 > two-byte codes for a composite font not encoded Identity-H 1`] = `"q BT/F1 11 Tf 72 250 TD (Signed )Tj 147.32295 0 TD ( today.)Tj ET Q"`;
 
 exports[`with no keys, the redaction gives the content of the build before patch 0006 > vertical text 1`] = `"q BT/F2 11 Tf 300 280 TD <0034004a0048004f004600450001>Tj 0 -297 TD <00010055005000450042005a000f>Tj ET Q"`;

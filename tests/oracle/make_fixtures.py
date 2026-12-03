@@ -1948,6 +1948,8 @@ AI = {
     "line-end-digit": lambda: one_page(text_lines(["For questions, write to EMAIL_1 or call PHONE_1",
                                                    "2 copies of the deed are enclosed."])),
     "invented": lambda: one_page(text_lines(["PERSON_1 met PERSON_9 at the office."])),
+    # Stand-ins whose values are Greek, Cyrillic and Chinese: patch 0006's two-byte form writes them.
+    "scripts": lambda: one_page(text_lines(["Signed by PERSON_1 on Friday.", "Payment from PERSON_2 was late.", "Contact PERSON_3 by noon."])),
     "form-link": form_and_link,
 }
 
