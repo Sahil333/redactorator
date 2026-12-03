@@ -9,7 +9,7 @@ import { findAll, keyOf } from "../../model/match";
 import { rangeText } from "../../model/pageText";
 import { textTarget } from "../../model/selection";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
-import { emptyTable, type StandInTable } from "../../model/standIns";
+import { emptyTable, give, isStandIn, type StandIn, type StandInTable } from "../../model/standIns";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { notStarted, type DetectionClient } from "../detect-client/client";
@@ -60,6 +60,14 @@ function projectWith(marks: ProjectDocument["marks"]): { readonly project: Proje
   const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [] };
   return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
 }
+
+/** `text` as a stand-in, failing the test when it is not one. */
+function as(text: string): StandIn {
+  if (!isStandIn(text)) throw new Error(text);
+  return text;
+}
+
+const decoded = (bytes: Uint8Array | undefined) => (bytes === undefined ? undefined : String.fromCharCode(...bytes));
 
 /** Starts no restore worker: these tests restore no PDF, and one that tried would be refused as `restore-failed`. */
 const startNoRestoreWorker = () => {
@@ -558,7 +566,6 @@ describe("a pseudonymised file", () => {
   });
   const lineOf = (line: string): PageText => ({ chars: [...line].map((c): PageChar => ({ c, box })) });
   const tableFile = "Letters/.redactorator/stand-ins.json";
-  const decoded = (bytes: Uint8Array | undefined) => (bytes === undefined ? undefined : String.fromCharCode(...bytes));
 
   /**
    * A Session over two one-page documents, A ("Sign for Sam Okafor and Jane Roe.") and B ("Ines
@@ -646,11 +653,83 @@ describe("a pseudonymised file", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("writes a value with the stand-in it is linked to, also when the link is made while stand-ins are given", async () => {
+    const stored = memoryStore();
+    let holding: string | undefined;
+    let release: (() => void) | undefined;
+    // B's marks partly overlap, so its stored page text is read while stand-ins are given: held here.
+    const held: ReturnType<typeof memoryStore> = {
+      ...stored,
+      read: (path) => (holding !== undefined && path.includes(holding) ? new Promise((resolve) => (release = () => void stored.read(path).then(resolve))) : stored.read(path)),
+    };
+    const standIns = give(emptyTable, [
+      { type: "person", key: keyOf("Sam Okafor"), text: "Sam Okafor" },
+      { type: "person", key: keyOf("Jane Roe"), text: "Jane Roe" },
+    ]);
+    const { session, parts, sent, second } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9)], b: [typed(1, "Ines Varga", 0), typed(2, "Varga agreed", 5)], stored: held, standIns });
+    holding = second.id;
+    const applying = session.output.apply();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    expect(session.standIns.link(as("PERSON_1"), [as("PERSON_2")])).toEqual({ ok: true, value: undefined });
+    release?.();
+    expect(await applying).toEqual({ ok: true, value: undefined });
+    expect(sent.at(-1)).toMatchObject([
+      { kind: "standIn", standIn: "PERSON_1", parts: [{ text: "Sam Okafor" }] },
+      { kind: "standIn", standIn: "PERSON_1", parts: [{ text: "Jane Roe" }] },
+    ]);
+    const table = parts().standIns.table;
+    expect(table).toMatchObject({ links: [{ type: "person", key: keyOf("Jane Roe"), standIn: "PERSON_1" }] });
+    expect(table === "unreadable" ? [] : table.given.map(({ standIn, text }) => [standIn, text])).toEqual([
+      ["PERSON_1", "Sam Okafor"],
+      ["PERSON_2", "Jane Roe"],
+      ["PERSON_3", "Ines Varga agreed"],
+    ]);
+    // One for the link, one for the new record.
+    expect(parts().standIns.revision).toBe(2);
+    expect(decoded(stored.paths.get(tableFile))).toContain('"links":[{"type":"person","key":"jane roe","standIn":"PERSON_1"}]');
+  });
+
   test("is refused when the table is unreadable; a redacted file is still made", async () => {
     const { session, sent } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], standIns: "unreadable" });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "stand-ins-unreadable" } });
     expect(session.output.setMode("redact")).toEqual({ ok: true, value: undefined });
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
     expect(sent.at(-1)).toMatchObject([{ kind: "text", text: "Jane Roe", label: "Person" }]);
+  });
+});
+
+describe("standIns.link and standIns.split", () => {
+  const tableFile = "Letters/.redactorator/stand-ins.json";
+  const values = ["Jane Roe", "J. Roe", "Ms Roe"].map((text) => ({ type: "person", key: keyOf(text), text }));
+  const table = give(emptyTable, [...values, { type: "email", key: "jane@example.com", text: "jane@example.com" }]);
+  const stored = () => memoryStore();
+
+  test("change the links, raise the revision once each, and save the table", async () => {
+    const disk = stored();
+    const { project } = projectWith([]);
+    const { session, parts } = sessionOver(project, { stored: disk, standIns: table });
+    expect(session.standIns.link(as("PERSON_1"), [as("PERSON_2"), as("PERSON_3")])).toEqual({ ok: true, value: undefined });
+    expect(parts().standIns.revision).toBe(1);
+    expect(session.standIns.split("person", keyOf("J. Roe"))).toEqual({ ok: true, value: undefined });
+    expect(parts().standIns.revision).toBe(2);
+    expect(parts().standIns.table).toMatchObject({ given: table.given, links: [{ type: "person", key: keyOf("Ms Roe"), standIn: "PERSON_1" }] });
+    expect(await session.flush()).toBe(true);
+    expect(decoded(disk.paths.get(tableFile))).toContain('"links":[{"type":"person","key":"ms roe","standIn":"PERSON_1"}]');
+  });
+
+  test("are refused for stand-ins of two types, for one not linkable, and for a value with no link, and change nothing", () => {
+    const { project } = projectWith([]);
+    const { session, parts } = sessionOver(project, { standIns: table });
+    expect(session.standIns.link(as("PERSON_1"), [as("EMAIL_1")])).toMatchObject({ ok: false, error: { code: "stand-in-types-differ" } });
+    expect(session.standIns.link(as("PERSON_1"), [as("PERSON_9")])).toMatchObject({ ok: false, error: { code: "stand-in-not-linkable" } });
+    expect(session.standIns.split("person", keyOf("Jane Roe"))).toMatchObject({ ok: false, error: { code: "spelling-not-linked" } });
+    expect(parts().standIns).toMatchObject({ table, revision: 0 });
+  });
+
+  test("are refused while the table is unreadable", () => {
+    const { project } = projectWith([]);
+    const { session } = sessionOver(project, { standIns: "unreadable" });
+    expect(session.standIns.link(as("PERSON_1"), [as("PERSON_2")])).toMatchObject({ ok: false, error: { code: "stand-ins-unreadable" } });
+    expect(session.standIns.split("person", keyOf("J. Roe"))).toMatchObject({ ok: false, error: { code: "stand-ins-unreadable" } });
   });
 });

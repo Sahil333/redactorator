@@ -6,7 +6,7 @@ import type { SessionChange } from "../changes";
 export interface StandInsPart {
   /** The project's table of stand-ins; "unreadable" when its file can't be used, and then nothing gives a stand-in. */
   readonly table: StandInTable | "unreadable";
-  /** Goes up by one with each new record. Not stored. */
+  /** Goes up by one with each new record, each link and each split. Not stored. */
   readonly revision: number;
   /**
    * The values of each document's stretches as found the last time stand-ins were given to it. The
@@ -24,6 +24,9 @@ export function standIns(part: StandInsPart, change: SessionChange): StandInsPar
       const added = change.table.given.length - part.table.given.length;
       return { table: change.table, revision: part.revision + added, found: new Map([...part.found, ...change.found]) };
     }
+    case "standInsLinked":
+    case "standInSplit":
+      return part.table === "unreadable" ? part : { ...part, table: change.table, revision: part.revision + 1 };
     default:
       return part;
   }

@@ -31,6 +31,12 @@ records that the [slices](../slices/README.md) reduce.
   - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
     waits for the save (below); the table and its revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
+  - `linkingOf({ allowed, folder, file, dispatch })`: builds
+    `Session["standIns"]`. `link(survivor, others)` and `split(type, key)`
+    make the table's new links from the table as it is (`model/standIns.ts`),
+    dispatch `standInsLinked` or `standInSplit`, and queue the table with the
+    saver's `file()`. A refusal of the table's (`LinkRefusal`) is returned as
+    its code, and nothing changes.
 - `restore.ts`
   - `restoreOf(allowed, client)`: builds `Session["restore"]`. `text(source)` restores
     a reply with every record of the table (`model/restore.ts:restoreText`),
@@ -158,7 +164,9 @@ records that the [slices](../slices/README.md) reduce.
   (its marks placed since the project opened and, if two of its marks partly
   overlap, its stored page text read with `readings.ts:storedTexts`), leaving
   out marks that lost their position, and gives each value with no record one
-  (`model/standIns.ts:give`), in the order of the documents, pages and
+  (`model/standIns.ts:give`), adding to the table as it is then
+  (`Giving.latest`), so a link or a split made while the values were found is
+  kept; in the order of the documents, pages and
   stretches; dispatches `standInsGiven`; queues the table with the saver's
   `file()` if it gained a record; then always awaits `flush()` and refuses with
   `save-failed` unless it returns true, also when nothing was added. Only then

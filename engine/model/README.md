@@ -163,8 +163,7 @@ resolver.
 
 ### Stand-ins (`standIns.ts`, `stretches.ts`)
 
-docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5. No
-command uses them yet; slice S3 does.
+docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5.
 
 - `standIns.ts`
   - `StandIn`, `parseStandIn(text)` and `isStandIn`: the form `CODE_n`, a code
@@ -174,9 +173,16 @@ command uses them yet; slice S3 does.
   - `Identity` (`type`, `key`), `StandInRecord`, `StandInLink`,
     `StandInTable` (`given`, `links`) and `emptyTable`.
   - What a table works out: `writtenWith(table, value)`, `spellings(table,
-    standIn)`, `typeCode(table, type)` and `nextNumber(table, code)`.
+    standIn)` (each a `Spelling`: key and text, its own first),
+    `typeCode(table, type)` and `nextNumber(table, code)`.
   - `give(table, values)`: the table with a record for each value that has
     none, in the order given.
+  - `link(table, survivor, others)`: the table with every value written with
+    one of `others`, in use or not, linked to `survivor`. `split(table,
+    value)`: the table without `value`'s link. Each refuses with a
+    `LinkRefusal`: `stand-in-types-differ`, `stand-in-not-linkable` (never
+    given, its own value linked away, or the survivor among the others) or
+    `spelling-not-linked`.
 - `stretches.ts`
   - `PageRange`, `Stretch` (`ranges`, `type`, `key`, `text`),
     `StretchValue` (`type`, `key`, `text`) and `DocumentStretches`
@@ -302,6 +308,10 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   given, so no stand-in is given twice. A type's code is that of its records;
   a type with none takes its built-in code, or a custom code that no built-in
   type and no record has (`standIns.ts:typeCode`, `standIns.ts:give`).
+- `link` and `split` change `links` only, so a stand-in always restores to its
+  own record's text, and no number is freed. Links never chain: a link goes
+  only to a stand-in whose own value is not linked away, and the values linked
+  to one of the others move to the survivor (`standIns.ts:link`).
 - A stretch's value is worked out from the marks wherever one mark covers
   the whole stretch: its text is that mark's text without the end
   characters `keptSpan` drops, and its type the first, in the order of D4, of

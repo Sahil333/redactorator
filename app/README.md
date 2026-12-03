@@ -243,7 +243,14 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
   with its own first, type, places and documents), a search box that filters
   by stand-in or spelling, ignoring case, the empty line before any stand-in
   is in use, and the sentence for `stand-ins-unreadable` when the table
-  can't be read. Read only.
+  can't be read. Linking takes two steps: "Link others into this", on a row
+  whose type has another row, makes that stand-in the survivor; the other rows
+  of its type then show a tick box, and "Link 2 stand-ins into PERSON_1"
+  confirms (`session.standIns.link`); Cancel or Escape leaves without
+  linking. A spelling that is not the stand-in's own has "Split off"
+  (`session.standIns.split`). Focus moves to the first tick box, then back to
+  the survivor's button; a status line, for screen readers only, says each
+  step and what a link or a split did.
 - `StandInMarks` (StandInMarks.tsx): on the pseudonymised pages, a dotted
   underline at the box the engine reports for each stand-in written
   (`writtenStandIns`), drawn by the app over the page. Each is a button named

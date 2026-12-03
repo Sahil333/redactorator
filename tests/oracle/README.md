@@ -232,6 +232,7 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-short-value.pdf` | "Signed by Al on 3 May at the office." | "Al", far narrower than its stand-in |
 | `pseudonym-line-end.pdf` | A five-line letter: "Letter of engagement", "Priya Raman-Ellis confirms that this firm will act for Theodore Blackwood", "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.", "Theodore Blackwood signs below to agree." | The two people, the address, the email and the phone; "Theodore Blackwood" ends line 2. The round trips' file |
 | `pseudonym-two-values.pdf` | "Please call Jane Roe 0161 496 0123 before noon today." | "Jane Roe" and "0161 496 0123", one space between |
+| `pseudonym-spellings.pdf` | "Jane Roe signed the lease on 3 May.", "J. Roe paid the deposit by card.", "Ms Roe asked Bob Lee for a receipt.", "Call 0161 496 0123 before noon." | Three spellings of one person, "Bob Lee" and the phone: linking by hand (slice S7) |
 | `pseudonym-tinted-band.pdf` | "Beneficiary: Odette Marchetti, by deed." on a grey band (`[64 694 364 716]`), the name underlined | "Odette Marchetti" |
 | `pseudonym-form-table.pdf` | A table of straight lines, x 72–540, y 634–690; "Client name" / "Ines Varga" on an underline at y 667, and "Matter" / "Sale of land" | "Ines Varga" |
 | `pseudonym-drawn-name.pdf` | "Signed:", then a name drawn as curves over x 150–296, with "Konstantin Avery" as invisible text over it | "Konstantin Avery". Refused: a drawing under a value |

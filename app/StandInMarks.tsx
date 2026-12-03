@@ -32,9 +32,9 @@ function StandInMark({ page, written, row }: { readonly page: PageModel; readonl
       {row && (
         <div id={detailsId} role="tooltip" hidden={!open} className="absolute top-full left-0 z-10 mt-1 w-max max-w-64 rounded-md border border-rule bg-paper-raised px-2.5 py-2 text-xs shadow-md">
           <ul>
-            {row.spellings.map((spelling, index) => (
-              <li key={index} className="text-ink">
-                {spelling}
+            {row.spellings.map(({ key, text }) => (
+              <li key={key} className="text-ink">
+                {text}
               </li>
             ))}
           </ul>

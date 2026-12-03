@@ -25,9 +25,9 @@ parts into the published `SessionState`.
     (mark commands, `undo`/`redo`/`restored`, approval, adding,
     opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`),
-    `projectRenamed`, and `standInsGiven`: the table with its new records and
-    the values of the stretches found in each document they were given to, which no command
-    dispatches yet.
+    `projectRenamed`, `standInsGiven`: the table with its new records and
+    the values of the stretches found in each document they were given to,
+    and `standInsLinked` and `standInSplit`: the table with its new links.
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
@@ -59,10 +59,15 @@ parts into the published `SessionState`.
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
   a findings review), an unreadable table of stand-ins for an apply in
-  Pseudonymise and for `restore.text` and `restore.pdf` (`stand-ins-unreadable`),
+  Pseudonymise, for `restore.text` and `restore.pdf`, and for `standIns.link`
+  and `standIns.split` (`stand-ins-unreadable`),
   the PDF worker's status (`worker-not-ready`), and an apply with nothing open
   (`stale-handle`) (`gate.ts:gate`). A restore reads the table only, so nothing
-  else refuses it; `restore.page` is a query.
+  else refuses it; `restore.page` is a query. A link or a split changes the
+  table alone and is taken at any time, while a file is made too: stand-ins are
+  given from the table as it is once the values are found, so the link is kept
+  (`effects/standIns.ts:giveStandIns`), and the raised revision leaves that file
+  out of date.
 - While approval plans or waits for its heads-up, every command that changes
   the project record, and every other operation, is refused, so the plan
   always lands on the record it was made from (`gate.ts:waitsForApproval`,
@@ -150,7 +155,7 @@ parts into the published `SessionState`.
 - Project storage through `Store`: the project record is saved on every
   record change, and originals, texts and images are read and written by the
   effects (see [effects](./effects/README.md)). The saver writes the findings
-  files, and will write the table of stand-ins, with `file()`.
+  files and the table of stand-ins with `file()`.
 - PDF worker calls through `SessionHost.client` (`PdfClient`), made by the
   effects. `SessionHost.detection` makes none yet: until the detection worker
   exists, `createEngine` gives the Session the stand-in `notStarted`.

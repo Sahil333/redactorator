@@ -407,13 +407,39 @@ export async function openStandIns(page: Page): Promise<void> {
   await expect(standInsTab(page)).toHaveAttribute("aria-selected", "true");
 }
 
-/** The rows the Stand-ins tab shows, each as the words of its cells: stand-in, spellings, type and where. */
+/** The rows the Stand-ins tab shows, each as the words of its cells: stand-in, spellings (joined by " | "), type and where. */
 export const standInRows = (page: Page): Promise<string[][]> =>
   page
     .getByRole("tabpanel")
     .getByRole("table")
     .locator("tbody tr")
-    .evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => (cell.querySelectorAll("li").length > 0 ? [...cell.querySelectorAll("li")].map((li) => li.textContent).join(" | ") : (cell.textContent ?? "")))));
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.children].slice(0, 4).map((cell) => {
+          const spellings = [...cell.querySelectorAll("li")].map((li) => li.firstChild?.textContent ?? "");
+          return spellings.length > 0 ? spellings.join(" | ") : (cell.textContent ?? "");
+        }),
+      ),
+    );
+
+/** The Stand-ins tab's row of `standIn`. */
+export const standInRow = (page: Page, standIn: string): Locator => page.getByRole("tabpanel").getByRole("row", { name: new RegExp(`^${standIn} `) });
+
+/** Links `others` into `survivor` on the Stand-ins tab in front: chooses the survivor, ticks each other, and confirms. */
+export async function linkStandIns(page: Page, survivor: string, others: readonly string[]): Promise<void> {
+  const panel = page.getByRole("tabpanel");
+  await standInRow(page, survivor).getByRole("button", { name: "Link others into this" }).click();
+  for (const other of others) await panel.getByRole("checkbox", { name: `Link ${other} into ${survivor}` }).check();
+  await panel.getByRole("button", { name: `Link ${others.length} stand-in${others.length === 1 ? "" : "s"} into ${survivor}` }).click();
+  await expect(panel.getByRole("group", { name: `Linking into ${survivor}` })).toHaveCount(0);
+}
+
+/** Splits `spelling` off the stand-in it is linked to, on the Stand-ins tab in front. */
+export async function splitOff(page: Page, spelling: string): Promise<void> {
+  const split = page.getByRole("tabpanel").getByRole("button", { name: `Split off ${spelling}`, exact: true });
+  await split.click();
+  await expect(split).toHaveCount(0);
+}
 
 /** Sets the switch to `mode`, then shows the cleaned pages and saves the file they show. */
 export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): Promise<string> {

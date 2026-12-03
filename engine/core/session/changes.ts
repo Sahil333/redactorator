@@ -72,6 +72,9 @@ export type SessionChange =
    * the values of the stretches found in each document they were given to.
    */
   | { readonly type: "standInsGiven"; readonly table: StandInTable; readonly found: ReadonlyMap<DocumentId, readonly StretchValue[]> }
+  /** The user linked stand-ins into one, or split a spelling off one: the table with its new links. Not undone. */
+  | { readonly type: "standInsLinked"; readonly table: StandInTable }
+  | { readonly type: "standInSplit"; readonly table: StandInTable }
   /** A findings file, or the table of stand-ins, waits to be written or removed: nothing is saved until it is. */
   | { readonly type: "filing" }
   /** Every change so far is written: the project record, the findings files and the table of stand-ins. */

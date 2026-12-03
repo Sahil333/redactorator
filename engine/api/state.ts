@@ -6,7 +6,7 @@ import type { ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
 import type { MarkType } from "../model/markTypes";
-import type { StandIn } from "../model/standIns";
+import type { Spelling, StandIn } from "../model/standIns";
 import type { EngineError, ErrorCode } from "./errors";
 
 /** The engine's state: one immutable value, the same object until something changes. */
@@ -116,7 +116,7 @@ export interface SessionState {
  */
 export interface StandInRow {
   readonly standIn: StandIn;
-  readonly spellings: readonly string[];
+  readonly spellings: readonly Spelling[];
   readonly type: MarkType;
   readonly reach: Reach;
 }

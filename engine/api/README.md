@@ -58,7 +58,15 @@ limit this folder to importing [engine/model](../model/README.md) and
     `encrypted`, `open-failed` or `restore-failed`; `page(id, page, scale)`, a
     page of it drawn; `close(id)`. A restore is refused with
     `stand-ins-unreadable` while the table can't be read
-  - `labelling`: `link`, `exportGroundTruth`
+  - `standIns`: `link(survivor, others)`, every value written with one of
+    `others` written with `survivor` from now on; `split(type, key)`, that
+    value written with its own stand-in again. Both are for the whole project,
+    take effect at once, are not undone, never change what a stand-in
+    restores to, and raise the table's revision, so a pseudonymised file kept
+    is out of date. Refused with `stand-ins-unreadable` while the table can't
+    be read, and with a `LinkRefusal` (below)
+  - `labelling`: `link`, `exportGroundTruth`; this `link` pairs a label with
+    its value in a document and has nothing to do with the table's links
 
   It also has `flush()`, `close()` and `projectId`. `flush()` resolves to a
   `boolean`, not a `Result`: `true` when every change so far was written
@@ -88,7 +96,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   `profile` is part of `project`.
 - `DocumentStatus`.
 - `StandInRow`: one row of the Stand-ins tab, for a stand-in in use: the
-  stand-in, its spellings with its own first, its record's type, and `reach`,
+  stand-in, its spellings with its own first (each a key and a text, so a
+  spelling can be split off), its record's type, and `reach`,
   its places and documents in the shape `reach` has for a value.
   `SessionState.standIns` holds the rows in Pseudonymise, in the order the
   stand-ins were given, none in Redact, and `"unreadable"` in both modes while
@@ -121,8 +130,11 @@ limit this folder to importing [engine/model](../model/README.md) and
     an AI's PDF that could not be written or failed restore's check twice;
   - `stand-ins-unreadable`: the project's table of stand-ins can't be used.
     It is raised as a notice, with the file's path as `file`, once the project
-    has opened, and will refuse what would give, link or restore a stand-in;
+    has opened, and refuses what would give, link or restore a stand-in;
     it never crosses a worker;
+  - `LinkRefusal` from [engine/model](../model/README.md):
+    `stand-in-types-differ`, `stand-in-not-linkable` and
+    `spelling-not-linked`, a link or a split the table refuses;
   - the refusal codes that the app never shows.
 - `PdfClientErrorCode`: `worker-stopped`, `worker-not-running`,
   `unexpected-reply`, `unreadable-reply`, `unknown-request`, `stale-handle`.

@@ -14,6 +14,9 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "stand-in-missing": (data) =>
     `A marked value on page ${shownPage(data)} is written in a way that cannot take a stand-in. A pseudonymised file cannot be made. Switch to Redact, or change the mark's type to Redacted.`,
   "stand-ins-unreadable": () => "The stand-ins file of this project cannot be read, so pseudonymising and restoring are off. Redaction still works.",
+  "stand-in-types-differ": () => "Only stand-ins of one type can be linked.",
+  "stand-in-not-linkable": () => "One of these stand-ins is no longer in use, so nothing was linked.",
+  "spelling-not-linked": () => "This spelling is no longer linked, so there is nothing to split off.",
   "check-failed": (data) =>
     data("page") === "" ? "The cleaned file failed a check. This PDF can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This PDF can't be cleaned here yet.`,
   "apply-failed": () => "The marks could not be applied. Try again.",

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { emptyTable, give, isStandIn, link, split, type StandIn, type StandInTable } from "../../model/standIns";
 import { parseStandIns, standInsJson } from "./standIns";
 
 const jane = { standIn: "PERSON_1", type: "person", key: "jane roe", text: "Jane Roe" };
@@ -55,5 +56,25 @@ describe("parseStandIns", () => {
     ["a link of a value to its own stand-in", { links: [{ type: "person", key: "jane roe", standIn: "PERSON_1" }] }],
   ])("refuses %s", (_, fields) => {
     expect(parseStandIns(file(fields))).toBe("damaged");
+  });
+});
+
+describe("a table that a link or a split made", () => {
+  const as = (text: string): StandIn => {
+    if (!isStandIn(text)) throw new Error(text);
+    return text;
+  };
+  const made = (table: StandInTable | string) => {
+    if (typeof table === "string") throw new Error(table);
+    return table;
+  };
+  const values = ["Jane Roe", "J. Roe", "Ms Roe", "Bob"].map((text) => ({ type: "person", key: text.toLowerCase(), text }));
+  const start = give(emptyTable, values);
+
+  test("is read back as it was written", () => {
+    const once = made(link(start, as("PERSON_2"), [as("PERSON_3")]));
+    const twice = made(link(once, as("PERSON_1"), [as("PERSON_2"), as("PERSON_4")]));
+    const splitOff = made(split(twice, { type: "person", key: "ms roe" }));
+    for (const table of [once, twice, splitOff]) expect(parseStandIns(standInsJson(table))).toEqual(table);
   });
 });

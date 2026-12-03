@@ -1822,6 +1822,8 @@ PSEUDONYM = {
         "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.",
         "Theodore Blackwood signs below to agree."])),
     "two-values": lambda: one_page(text_lines(["Please call Jane Roe 0161 496 0123 before noon today."])),
+    "spellings": lambda: one_page(text_lines(["Jane Roe signed the lease on 3 May.", "J. Roe paid the deposit by card.",
+                                             "Ms Roe asked Bob Lee for a receipt.", "Call 0161 496 0123 before noon."])),
     "tinted-band": lambda: one_page("0.85 g 64 694 300 22 re f 0 g\n" + line(72, 700, 12, "Beneficiary: Odette Marchetti, by deed.")
                                     + "0.5 w 72 697 m 240 697 l S\n"),
     "form-table": lambda: one_page("0.5 w " + GRID + "S\n" + line(80, 670, 12, "Client name") + line(228, 670, 12, "Ines Varga")
