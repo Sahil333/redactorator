@@ -2859,7 +2859,8 @@ until two rounds in a row find nothing important. It does not change
 | File | Change | What |
 | --- | --- | --- |
 | `tests/e2e/round-trip.spec.ts` | Create | The round trips of section 5, and an older pseudonymised PDF restored after a link |
-| `tests/e2e/places.ts`, `tests/e2e/restore-pdf.spec.ts` | Create, Modify | Where a stand-in is on a page, as the outside checker's region: moved out of `restore-pdf.spec.ts`, word for word, so the round trips use it too |
+| `tests/e2e/places.ts` | Create | A page's text, and where a stand-in is on it as the outside checker's region: `placesOf`, moved out of `restore-pdf.spec.ts` word for word, so the round trips use it too |
+| `tests/e2e/oracle.ts`, `tests/e2e/app.ts`; `restore-pdf`, `restore-text`, `linking`, `stand-ins`, `pseudonymise`, `overlap-stand-ins` and `cleaned-view.spec.ts` | Modify | One copy of each helper and fixture value the round trips share with other specs: the checker's region of a box, the Restore dialog, the tab in front, a notification, restoring a PDF, and the values of `pseudonym-line-end.pdf` and `pseudonym-spellings.pdf`. Found by the review loop |
 | `docs/designs/pseudonyms-and-restore.md` | Modify | This design, brought in line with what building changed, with an appendix of those changes |
 
 ### 5. Round trips with no AI in the loop
