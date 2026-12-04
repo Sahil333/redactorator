@@ -1,0 +1,32 @@
+{
+  "what": "GLiNER2-PII, the authors' PyTorch weights and tokenizer, pinned to one revision. Apache-2.0. The manifest holds no model file.",
+  "repository": "fastino/gliner2-privacy-filter-PII-multi",
+  "revision": "1cb4166094dc58fa8d836429f060d6c95f62b495",
+  "folder": "models/gliner2-pii/1cb4166094dc58fa8d836429f060d6c95f62b495",
+  "files": [
+    {
+      "path": "config.json",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/config.json"
+    },
+    {
+      "path": "encoder_config/config.json",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/encoder_config/config.json"
+    },
+    {
+      "path": "tokenizer.json",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/tokenizer.json"
+    },
+    {
+      "path": "tokenizer_config.json",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/tokenizer_config.json"
+    },
+    {
+      "path": "README.md",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/README.md"
+    },
+    {
+      "path": "model.safetensors",
+      "url": "https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi/resolve/1cb4166094dc58fa8d836429f060d6c95f62b495/model.safetensors"
+    }
+  ]
+}

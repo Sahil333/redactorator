@@ -1,0 +1,101 @@
+{
+  "what": "Blank Indian income-tax forms, downloaded by the owner on 2026-12-04 through a browser from incometaxindia.gov.in, which refuses automated requests. Copied by hand from ~/Downloads; hashes from phase-6-research/synthetic-set.md. The manifest holds no form.",
+  "folder": "blanks/in",
+  "files": [
+    {
+      "path": "form-16-rules-1962.pdf",
+      "sha256": "0813748ca69e40515be2f75e8850511d682f31abc384981c4f89047bd70da8e9",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-16A-rules-1962.pdf",
+      "sha256": "7e6e31360a6125a03c9d537ac5e44e82752b2335ff6b2de4d55e5190ec95fdc0",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-15G-rules-1962.pdf",
+      "sha256": "5d2105dcbba9d3aded150cb10f1566667a03875e02cc4daa88188d81fda47df9",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-15H-rules-1962.pdf",
+      "sha256": "59b84e40443309a62d271d3c2676511403e6f51fa71d671b04b40d97a9d369e0",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-49A-rules-1962.pdf",
+      "sha256": "fbe3a013d4eae664403272dbb80f8cd11dcf0014667ca5d77a7be1e71a7c009f",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-60-rules-1962.pdf",
+      "sha256": "26a052abe63a6c9a168d904bec2850b3932611b0a39e52030da0383b078945a9",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-12BB-rules-1962.pdf",
+      "sha256": "703d3b9a51606cf692f73ccfc6e925c3c17165746bdb8f07b4da82490787298c",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-3CA-rules-1962.pdf",
+      "sha256": "58271cb9e8e039ab7ca60df8e41014fc455f09df33d32dfdfc0242143cd89c02",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-3CB-rules-1962.pdf",
+      "sha256": "8f415e7633831308faa492f985759dbf26575cfe81475880ce371ec55ffd54ca",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-3CD-rules-1962.pdf",
+      "sha256": "f0e4e0702fd14408e6614ec88e6a33f2fd50cac277545dd370678bc715bb1fba",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-121.pdf",
+      "sha256": "d6b87a64193be5cdc4d7df7c16a7d9511fa70bb58cfb5fceda7caaa81412db74",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-124.pdf",
+      "sha256": "a179aa628f341154877235e690c5293bb175a35eb941959bc5c3c6f096bdc27a",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-130.pdf",
+      "sha256": "52a077f3690bcb4e60e08f5dfe62c0f0b4fb4063f0e55d70be1d06b0a35dc486",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-131.pdf",
+      "sha256": "676453199cb013e425509020dfbd0503b81b98dc5da1ccbfbedc3ce01f39590d",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-168.pdf",
+      "sha256": "620f53bb362935df19784d37bcb1e3264cbb805ffaec99d0f8520bc02e7e1445",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-26.pdf",
+      "sha256": "ee2d347e5f0dce3387432e88b3b7a710a361a7c42a25d2b3f5f9f5595f99b680",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-93.pdf",
+      "sha256": "7e1cc9761b1c0f3fd453daf54544c02790bb9da73544df7e71da51c6772a3031",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-94.pdf",
+      "sha256": "03d69f5effe1f5d47ee49efeccf2cf37a626ff42c7c08e5619d0afc5405eaa89",
+      "fetched": "2026-12-04"
+    },
+    {
+      "path": "form-no-97.pdf",
+      "sha256": "88ad7ef3aafcb774366c629a81960d4bd21fae4827e4fad11d9d13aa044ac4e0",
+      "fetched": "2026-12-04"
+    }
+  ]
+}

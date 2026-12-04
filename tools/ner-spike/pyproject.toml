@@ -1,0 +1,17 @@
+[project]
+name = "redactorator-ner-spike"
+version = "0"
+description = "Phase 6 spike: the synthetic set generator and the NER model harness. Never shipped."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "gliner2[local]",
+  "torch",
+  "onnx",
+  "onnxruntime",
+  "pymupdf",
+  "pypdf",
+  "faker",
+]
+
+[tool.uv]
+package = false

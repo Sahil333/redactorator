@@ -1,0 +1,15 @@
+# Nothing from the data folder may be committed. check_staged.py enforces this too.
+*.pdf
+*.onnx
+*.onnx.data
+*.onnx_data
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.truth.json
+*.orgs.json
+*.plants.json
+node_modules/
+.venv/
+__pycache__/
