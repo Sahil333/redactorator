@@ -151,9 +151,9 @@ def counts() -> dict:
                 continue
             located += 1
             for plant in json.loads(path.read_text())["plants"]:
-                kind = plant["type"]
-                planted[kind if kind in HEADLINE_TYPES else "other-side" if kind in SIDE_KINDS else "other-schema"] += 1
-                by_type[kind] += 1
+                plant_type = plant["type"]
+                planted[plant_type if plant_type in HEADLINE_TYPES else "other-side" if plant_type in SIDE_KINDS else "other-schema"] += 1
+                by_type[plant_type] += 1
         rows.append(
             {
                 "kind": kind, "country": country, "part": part, "target": len(doc_ids), "pdfs": pdfs, "with_truth": located,
