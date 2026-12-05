@@ -15,7 +15,7 @@ import sys
 
 FORBIDDEN_ENDINGS = (
     ".pdf", ".onnx", ".onnx.data", ".onnx_data", ".data", ".safetensors", ".bin", ".pt", ".pth", ".ckpt", ".npy", ".npz",
-    ".truth.json", ".orgs.json", ".plants.json", ".located.json", ".text.json", ".png", ".jpg", ".jpeg",
+    ".truth.json", ".orgs.json", ".side.json", ".plants.json", ".located.json", ".text.json", ".png", ".jpg", ".jpeg",
 )
 ALLOWED_OUTSIDE_SPIKE = ("phase-6-research/",)
 MAX_BYTES = 400_000

@@ -24,13 +24,35 @@ DEFAULT_SEED = 20261205
 REPO = Path(__file__).resolve().parents[3]
 SPIKE = Path(__file__).resolve().parents[1]
 
-# The types a plant may have. Person, address and date of birth are what the
-# model stage is for. Organisations have no type in the ground-truth schema, so
-# they are written to a file beside the truth file. Everything else is an
-# identifier type of dataset/ground-truth.schema.json (for example "us-ssn",
-# "in-pan", "email", "phone"), which the pattern packs find.
-MODEL_TYPES = ("person", "address", "date-of-birth", "organisation")
+# The types a plant may have. Every made-up value a generator prints is planted (the owner's
+# scope of 5 December 2026: measure more kinds than four).
+#
+# A type of dataset/ground-truth.schema.json goes into the truth file: "person", "address",
+# "date-of-birth", "email", "phone", "payment-card", "government-id", "financial-account", "url",
+# and the identifier types ("us-ssn", "in-pan", ...).
+#
+# A kind the schema has no type for goes into the side file beside the truth file:
+SIDE_KINDS = (
+    "organisation",  # needs org_kind
+    "date",  # any date that is not a date of birth; role says which (joining, issue, period, transaction, tax-year, ...)
+    "amount",  # money
+    "designation",  # job title, occupation, capacity ("Partner", "Proprietor")
+    "gender",
+    "nationality",  # nationality or citizenship
+    "status",  # residential, marital or filing status, kind of entity ("Individual", "HUF")
+    "relationship",  # a printed relationship ("Spouse", "Son", "Father")
+    "reference-number",  # an identifier with no schema type; role says which (employee-number, cin, ...)
+)
 ORG_KINDS = ("employer-or-client", "bank", "public-body")
+HEADLINE_TYPES = ("person", "address", "date-of-birth", "organisation")
+
+
+def _schema_types() -> frozenset[str]:
+    defs = json.loads((REPO / "dataset" / "ground-truth.schema.json").read_text())["$defs"]
+    return frozenset(entry["const"] for name in ("generalType", "identifierType") for entry in defs[name]["oneOf"])
+
+
+SCHEMA_TYPES = _schema_types()
 
 
 def data_dir() -> Path:
@@ -46,7 +68,7 @@ def rng_for(seed: int, *names: str) -> random.Random:
 
 @dataclasses.dataclass
 class Plant:
-    type: str  # one of MODEL_TYPES, or an identifier type of the schema
+    type: str  # a type of the ground-truth schema, or one of SIDE_KINDS
     value: str  # the string exactly as printed
     page: int  # zero-based
     slot: str  # the field or slot it went into, for a person reading the list
@@ -86,6 +108,8 @@ class Doc:
         value = " ".join(str(value).split())
         if not value:
             raise ValueError(f"{self.doc_id}: empty plant in slot {slot}")
+        if type not in SCHEMA_TYPES and type not in SIDE_KINDS:
+            raise ValueError(f"{self.doc_id}: {type!r} is neither a ground-truth schema type nor one of {SIDE_KINDS}")
         if type == "organisation" and tags.get("org_kind") not in ORG_KINDS:
             raise ValueError(f"{self.doc_id}: organisation {value!r} needs org_kind, one of {ORG_KINDS}")
         if type == "person" and not tags.get("origin"):

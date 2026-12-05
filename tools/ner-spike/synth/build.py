@@ -24,7 +24,7 @@ import sys
 import traceback
 from collections import Counter
 
-from .common import DEFAULT_SEED, MODEL_TYPES, data_dir, sha256_file
+from .common import DEFAULT_SEED, HEADLINE_TYPES, SIDE_KINDS, data_dir, sha256_file
 from .locate import extract_text, locate, validate
 
 
@@ -139,6 +139,7 @@ def counts() -> dict:
     """What is in the data folder now, per kind, against the target."""
     data = data_dir()
     rows = []
+    by_type: Counter[str] = Counter()
     for kind, country, part, doc_ids, _maker in REGISTRY:
         located = 0
         planted: Counter[str] = Counter()
@@ -150,24 +151,27 @@ def counts() -> dict:
                 continue
             located += 1
             for plant in json.loads(path.read_text())["plants"]:
-                planted[plant["type"] if plant["type"] in MODEL_TYPES else "identifier"] += 1
+                kind = plant["type"]
+                planted[kind if kind in HEADLINE_TYPES else "other-side" if kind in SIDE_KINDS else "other-schema"] += 1
+                by_type[kind] += 1
         rows.append(
             {
                 "kind": kind, "country": country, "part": part, "target": len(doc_ids), "pdfs": pdfs, "with_truth": located,
                 "persons": planted["person"], "addresses": planted["address"], "organisations": planted["organisation"],
-                "dates_of_birth": planted["date-of-birth"], "identifiers": planted["identifier"], "design": DESIGN.get(kind),
+                "dates_of_birth": planted["date-of-birth"], "other_schema_types": planted["other-schema"], "other_kinds": planted["other-side"], "design": DESIGN.get(kind),
             }  # fmt: skip
         )
-    return {"rows": rows, "target": sum(row["target"] for row in rows), "with_truth": sum(row["with_truth"] for row in rows)}
+    return {"rows": rows, "by_type": dict(sorted(by_type.items())), "target": sum(row["target"] for row in rows), "with_truth": sum(row["with_truth"] for row in rows)}
 
 
 def print_counts(result: dict) -> None:
-    print("| Kind | Country | Part | Target | With truth | Persons | Addresses | Organisations | Dates of birth | Identifiers | Design (P/A/O/D) |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Kind | Country | Part | Target | With truth | Persons | Addresses | Organisations | Dates of birth | Other schema types | Other kinds | Design (P/A/O/D) |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in result["rows"]:
         design = "/".join(map(str, row["design"])) if row["design"] else "none"
-        print(f"| {row['kind']} | {row['country']} | {row['part']} | {row['target']} | {row['with_truth']} | {row['persons']} | {row['addresses']} | {row['organisations']} | {row['dates_of_birth']} | {row['identifiers']} | {design} |")
+        print(f"| {row['kind']} | {row['country']} | {row['part']} | {row['target']} | {row['with_truth']} | {row['persons']} | {row['addresses']} | {row['organisations']} | {row['dates_of_birth']} | {row['other_schema_types']} | {row['other_kinds']} | {design} |")
     print(f"\n{result['with_truth']} of {result['target']} documents have a PDF and ground truth.")
+    print("Planted, by type: " + ", ".join(f"{name} {count}" for name, count in result["by_type"].items()))
 
 
 def main(argv: list[str]) -> int:

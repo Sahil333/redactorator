@@ -9,6 +9,9 @@
 *.pth
 *.truth.json
 *.orgs.json
+*.side.json
+*.located.json
+*.text.json
 *.plants.json
 node_modules/
 .venv/
