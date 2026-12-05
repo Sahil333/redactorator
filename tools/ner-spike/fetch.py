@@ -38,13 +38,35 @@ def sha256(path: Path) -> str:
 
 
 def download(url: str, target: Path) -> None:
+    """Fetch `url` to `target`, resuming a partial file, and fail unless every byte the server
+    announced arrived. A dropped connection must never leave a short file under the final name."""
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".part")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request) as response, partial.open("wb") as out:
-        while chunk := response.read(1 << 20):
-            out.write(chunk)
-    partial.rename(target)
+    for _attempt in range(20):
+        have = partial.stat().st_size if partial.exists() else 0
+        headers = {"User-Agent": USER_AGENT}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                if have and response.status != 206:
+                    have = 0  # the server sent the whole file again
+                length = response.headers.get("Content-Length")
+                if length is None:
+                    raise RuntimeError(f"{url}: the server gave no Content-Length, so a short file could not be told from a whole one")
+                total = have + int(length)
+                with partial.open("ab" if have else "wb") as out:
+                    while chunk := response.read(1 << 20):
+                        out.write(chunk)
+        except (OSError, TimeoutError) as error:
+            print(f"  connection lost ({error}); resuming")
+            continue
+        if partial.stat().st_size == total:
+            partial.rename(target)
+            return
+        print(f"  got {partial.stat().st_size} of {total} bytes; resuming")
+    raise RuntimeError(f"{url}: could not be fetched whole")
 
 
 def main(argv: list[str]) -> int:
