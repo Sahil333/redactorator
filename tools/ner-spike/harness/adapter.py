@@ -16,8 +16,10 @@ from __future__ import annotations
 import dataclasses
 from typing import Protocol
 
-# The types the harness scores. An adapter maps each to the labels it uses for it.
-TYPES = ("person", "address", "organisation", "date-of-birth")
+# The kinds the harness scores (harness/kinds.py). An adapter maps each to the labels it uses for it.
+from .kinds import KINDS  # noqa: E402
+
+TYPES = tuple(KINDS)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -33,7 +35,7 @@ class Adapter(Protocol):
     """Names the run folder, with the options that change results (for example "gliner2-pii-w12")."""
 
     labels: dict[str, list[str]]
-    """Our type -> the model's labels that count as that type. A type the model has no label for is
+    """Our kind (a key of TYPES) -> the model's labels that count as that kind. A type the model has no label for is
     left out. For an open-label model these are also the labels given to the model."""
 
     description: dict
