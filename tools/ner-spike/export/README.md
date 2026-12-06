@@ -12,7 +12,8 @@ export was used or fetched. Run everything from `tools/ner-spike`.
 | `prepare_bench.py` | Graph inputs and Python ONNX Runtime outputs for the browser bench |
 | `memory.py` | Python-side resident memory per precision |
 | `sample_windows.py` | 16 made-up windows, used until the harness writes the real ones |
-| `ts-work-list.md` | B4: the TypeScript the product would need |
+| `ts-work-list.md` | B4: the TypeScript the product would need; part 2: what a port must match, its parity test, what not to port |
+| `reference_dump.py` | Stage-by-stage reference for a port: words and offsets, subword ids, index tensors, logits, final spans, for any texts |
 | `PACKAGES.md` | Packages added (none) |
 
 The harness adapter is `harness/adapters/gliner2_pii_onnx.py`.
