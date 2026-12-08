@@ -22,7 +22,10 @@ from pathlib import Path
 from datafolder import MODEL, PUBLISHED, WEIGHTS
 
 PIECE_BYTES = 8_000_000
-LICENCES = Path(__file__).resolve().parent / "licences"
+LICENCES = [
+    Path(__file__).resolve().parent / "licences" / name
+    for name in ("LICENSE", "LICENSE-mdeberta", "NOTICE")
+]
 
 
 def publish_file(name: str, source: Path, out: Path) -> dict:
@@ -46,7 +49,7 @@ def publish(sources: dict[str, Path], published: Path) -> list[dict]:
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     files = [publish_file(name, source, staging) for name, source in sources.items()]
-    for licence in sorted(LICENCES.iterdir()):
+    for licence in LICENCES:
         shutil.copyfile(licence, staging / licence.name)
     shutil.rmtree(old, ignore_errors=True)
     if published.exists():

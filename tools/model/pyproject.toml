@@ -2,7 +2,8 @@
 name = "redactorator-model"
 version = "0"
 description = "The model tools: export GLiNER2-PII to one ONNX graph, publish it in pieces, and make the parity references."
-# The export was measured on Python 3.12; a later Python may give other bytes.
+# The library's word splitter reads Python's Unicode tables, and the export was measured on 3.12:
+# another Python may give other words or other bytes.
 requires-python = ">=3.12,<3.13"
 dependencies = []
 

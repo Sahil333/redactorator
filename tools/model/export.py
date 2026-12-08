@@ -34,6 +34,7 @@ AUTHORS_FILES = {
     "tokenizer_config.json": "233beed1f1095cccfc7907cde31a8d90a0c6aa4fdfaf6493f8e55fd162e81ae6",
     "model.safetensors": "0280f6f39f6012da50b6640bad438d9b7e763a1b0102094115d1b710c4dd79b6",
 }
+FETCH_TIMEOUT = 60  # seconds without a byte before a fetch fails
 OPSET = 17
 # The text and labels the graph is traced with. Any would do, as every axis is dynamic; these are
 # the spike's, so a new export can be compared with its file byte for byte.
@@ -60,7 +61,8 @@ DYNAMIC_AXES = {
 
 
 def fetch_authors_files() -> None:
-    """Fetches each of the authors' files that is missing, and checks every one's hash."""
+    """Fetches each of the authors' files that is missing, and checks every one's hash. A fetched
+    file takes its name only once its hash is right."""
     for name, expected in AUTHORS_FILES.items():
         path = WEIGHTS / name
         if not path.exists():
@@ -69,9 +71,11 @@ def fetch_authors_files() -> None:
             url = f"https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{name}"
             print(f"fetching {url}", file=sys.stderr)
             request = urllib.request.Request(url, headers={"User-Agent": "python-urllib"})
-            with urllib.request.urlopen(request) as response, partial.open("wb") as file:
+            with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response, partial.open("wb") as file:
                 while block := response.read(1 << 20):
                     file.write(block)
+            if sha256(partial) != expected:
+                sys.exit(f"{url}: the file fetched does not have the pinned SHA-256")
             partial.rename(path)
         if sha256(path) != expected:
             sys.exit(f"{path}: its SHA-256 is not the pinned one; delete it to fetch it again")

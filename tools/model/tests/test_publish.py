@@ -43,8 +43,7 @@ def test_each_file_is_cut_into_pieces_under_its_hash(publish, tmp_path):
 
 def test_the_licences_are_published_beside_the_pieces(publish, tmp_path):
     publish()
-    assert {path.name for path in LICENCES.iterdir()} == {"LICENSE", "LICENSE-mdeberta", "NOTICE"}
-    for licence in LICENCES.iterdir():
+    for licence in LICENCES:
         assert (tmp_path / "published" / licence.name).read_bytes() == licence.read_bytes()
 
 
