@@ -3,7 +3,7 @@ everything else unchanged. models/export/full.onnx in, models/export/model.onnx 
 
     uv run --project tools/model --group export python tools/model/variants.py
 
-The table holds 192 M of the model's 307 M weights. It is stored as int8 with one float32 scale
+The table holds most of the model's weights. It is stored as int8 with one float32 scale
 per row (the row's largest magnitude over 127). The graph gathers the int8 rows and their scales
 for the window's tokens and multiplies them back to float32, so no operator computes at 8 bits.
 On the spike's 888 windows this moved a probability by at most 0.15, and person and address recall
@@ -25,8 +25,11 @@ def narrow_table(model: onnx.ModelProto) -> onnx.ModelProto:
     """Replaces the table with int8 rows and a scale per row, and its one Gather with a gather of
     each, a cast and a multiply. The new names are the spike's, so the bytes can be compared."""
     graph = model.graph
-    table = next(tensor for tensor in graph.initializer if tensor.name == TABLE)
-    gather = next(node for node in graph.node if node.op_type == "Gather" and node.input[0] == TABLE)
+    table = next((tensor for tensor in graph.initializer if tensor.name == TABLE), None)
+    gather = next((node for node in graph.node if node.op_type == "Gather" and node.input[0] == TABLE), None)
+    if table is None or gather is None:
+        raise ValueError(f"the graph has no table {TABLE} read by one Gather: it is not export.py's graph; "
+                         "run export.py again")
     rows, ids, out = numpy_helper.to_array(table), gather.input[1], gather.output[0]
 
     largest = np.abs(rows).max(axis=1)

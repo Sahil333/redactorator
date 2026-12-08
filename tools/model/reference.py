@@ -17,7 +17,7 @@ OUT.json holds:
   texts[]                        for each text, by its name in texts.json:
     words[]                      the library's words (lower-cased), each with its start and end
                                  in UTF-16 units and the tokens and ids it was cut into
-    tensors                      the graph's seven inputs, with their batch axis of one
+    tensors                      the graph's inputs (library.INPUTS), with their batch axis of one
     spans[]                      the library's spans: label, start and end in UTF-16 units, score
   selfTest                       the spec's self-test: its text, and its spans that scored 0.8 or
                                  more, without their scores
@@ -120,6 +120,8 @@ def main(argv: list[str]) -> None:
     if not args.model.is_file():
         sys.exit(f"{args.model} is missing: run variants.py, or name the published file with --model")
     texts = json.loads(TEXTS.read_text())
+    if texts["selfTest"] not in {entry["name"] for entry in texts["texts"]}:
+        sys.exit(f"texts.json names the self-test {texts['selfTest']!r}, which no text has: name one of its texts")
     processor = load_processor()
     extract = library_extractor(processor, onnx_runner(args.model))
 
@@ -136,7 +138,8 @@ def main(argv: list[str]) -> None:
     self_test = next(result for result in results if result["name"] == texts["selfTest"])
     tokenizer = WEIGHTS / "tokenizer.json"
 
-    args.out.write_text(json.dumps({
+    unfinished = args.out.with_name(args.out.name + ".part")  # takes OUT's name only once it is whole
+    unfinished.write_text(json.dumps({
         "library": f"gliner2 {version('gliner2')}",
         "revision": REVISION,
         "labels": LABELS,
@@ -150,6 +153,7 @@ def main(argv: list[str]) -> None:
                      "spans": [{"label": span["label"], "start": span["start"], "end": span["end"]}
                                for span in self_test["spans"] if span["score"] >= SELF_TEST_FLOOR]},
     }, ensure_ascii=False, indent=1) + "\n")
+    unfinished.rename(args.out)
 
 
 if __name__ == "__main__":
