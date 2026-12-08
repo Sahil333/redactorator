@@ -7,6 +7,7 @@ from publish import LICENCES, main
 MODEL = bytes(range(25))
 TOKENIZER = b'{"model": "made up"}'
 CONFIG = b"{}"
+PIECE = 10  # so that MODEL makes three pieces and TOKENIZER two
 
 
 def sha256(data: bytes) -> str:
@@ -15,14 +16,14 @@ def sha256(data: bytes) -> str:
 
 @pytest.fixture
 def publish(tmp_path, capsys, monkeypatch):
-    """Runs publish.py on the made-up MODEL, TOKENIZER and CONFIG, in pieces of 10 bytes so that
-    MODEL makes three; returns what it printed."""
+    """Runs publish.py on the made-up MODEL, TOKENIZER and CONFIG, in pieces of PIECE bytes;
+    returns what it printed."""
     authors = tmp_path / "authors"
     authors.mkdir()
     (authors / "tokenizer.json").write_bytes(TOKENIZER)
     (authors / "tokenizer_config.json").write_bytes(CONFIG)
     (tmp_path / "model.onnx").write_bytes(MODEL)
-    monkeypatch.setattr("publish.PIECE_BYTES", 10)
+    monkeypatch.setattr("publish.PIECE_BYTES", PIECE)
 
     def run():
         main(["--model", str(tmp_path / "model.onnx"), "--tokenizer", str(authors),
