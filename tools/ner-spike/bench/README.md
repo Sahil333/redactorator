@@ -44,6 +44,7 @@ min(4, ceil(11 logical CPUs / 2))). WebGPU runs also set N. The model is fetched
 | `compare.mjs`, `inputs.mjs` | Output check; reading `prepare_bench.py`'s files. |
 | `tables.mjs` | Writes `tables.md`. |
 | `project.mjs` | The 100-page projection. |
+| `cycles.mjs`, `page/cycle.{html,mjs}`, `page/model-worker.mjs` | Cycle mode (`run.mjs --cycle`): storage, and loading and unloading in a dedicated worker. |
 
 ## Running
 
@@ -136,3 +137,41 @@ both copies) and lets `measureUserAgentSpecificMemory` answer sooner (about 15 s
   the total is scaled to 100 pages by the windows files' own windows-per-page figure, which is
   printed. A projection from measured numbers, not a measurement; windows longer than the measured
   ones are priced by extending the line and are counted.
+
+## Cycle mode: where the bytes come from, and unloading
+
+```
+caffeinate -dimsu node tools/ner-spike/bench/run.mjs --cycle [--run-name NAME]
+```
+
+Not part of `--all`; about ten minutes. For testing: `--only fp16:wasm-N` and `--cycles 1`.
+A dedicated module Worker (`page/model-worker.mjs`) owns ONNX Runtime Web and the session; the page
+(`page/cycle.mjs`) only stores the file, starts the worker, sends it commands and terminates it.
+A WebAssembly memory cannot shrink, so terminating the worker is the only way to hand it back.
+
+Chrome runs as `chromium.launchPersistentContext` on a fresh temporary profile (deleted
+afterwards), not an incognito-like context, so storage quota is a normal profile's. Same launch
+flags and the same refusal of every other origin as the other modes. The root pid for the memory
+sampler is the process holding that profile with no `--type=` switch.
+
+Per configuration (fp32 WebAssembly 4 threads, fp32 WebGPU, fp16 WebAssembly 4 threads; then fp32
+WebAssembly 1 thread only if under 420 s have passed; label set `small`, 3 windows x 2 passes):
+
+1. **Store once**: fetch from the local server and stream to OPFS (`createWritable` + `pipeTo`)
+   and to Cache Storage (`cache.put`). Times, the quota and usage, and any refusal with its message.
+2. **Three cycles**: fresh worker; read the file from OPFS with a sync access handle into one
+   `Uint8Array`; create the session (our copy is dropped and collected right after); run; then
+   `session.release()` and a 4 s wait; then `worker.terminate()` and a 12 s wait.
+3. **Reuse**: release the session but keep the worker; read and create a second session in it.
+4. **Cache Storage read**: one read from `caches.match` in a fresh worker, for its time.
+
+Memory per stage, from the same sampler as above (`footprint` every 500 ms here): baseline (median
+of 3 s before the worker starts), load peak (max while reading and creating), run (median), after
+release (median of the wait), after terminate (last sample of the wait, and the seconds until the
+figure first fell halfway from the after-release level to the baseline). Outputs are not compared
+in this mode; int8, fp16 on WebGPU and `trained42` are left out, and `tables.md` says so.
+
+`InferenceSession.create` takes a URL, an `ArrayBuffer` or a `Uint8Array`, plus `externalData`.
+In 1.31.1 every one of these is read into one whole JavaScript buffer and then copied into the
+WebAssembly memory (`loadFile` and `createSession` in `dist/ort.wasm.mjs`), so no variant avoids
+two copies during load; `tables.md` gives the details.

@@ -4,6 +4,7 @@
 //
 //   node tools/ner-spike/bench/run.mjs --all      the full matrix (run on a quiet machine)
 //   node tools/ner-spike/bench/run.mjs --quick    one precision, few windows: a working test
+//   node tools/ner-spike/bench/run.mjs --cycle    storage, and load/unload cycles in a worker (cycles.mjs)
 //
 // Options: --run-name NAME  --models DIR  --inputs DIR  --out DIR  --precisions fp32,fp16,int8
 //   --backends webgpu,wasm-1,wasm-N  --label-sets small,trained42  --windows N  --repeats N
@@ -29,8 +30,9 @@ const flag = (n) => argv.includes(`--${n}`);
 const opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
 const list = (n, d) => opt(n, d)?.split(",").filter(Boolean);
 
+if (flag("cycle")) { await import("./cycles.mjs"); process.exit(0); } // load/unload cycles: cycles.mjs
 const quick = flag("quick");
-if (!quick && !flag("all")) { console.error("say --all or --quick (see the top of run.mjs)"); process.exit(2); }
+if (!quick && !flag("all")) { console.error("say --all, --quick or --cycle (see the top of run.mjs)"); process.exit(2); }
 const MODELS = resolve(opt("models", DEFAULTS.models));
 const INPUTS = resolve(opt("inputs", DEFAULTS.inputs));
 const manifest = JSON.parse(readFileSync(join(MODELS, "manifest.json"), "utf8"));

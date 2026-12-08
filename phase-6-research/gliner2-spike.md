@@ -45,7 +45,10 @@ outputs on all three backends.
 | WebAssembly, 4 threads | 417 ms | 629 ms | 2.6 min / 4.1 min |
 | WebAssembly, 1 thread | 1,528 ms | 2,258 ms | 9.7 min / 14.8 min |
 
-*   Session creation takes 1.4 to 3.3 s for fp32 once the file is in memory.
+*   A load on demand takes 1.3 to 1.7 s for fp32 on WebAssembly and 2.0 to
+    3.2 s on WebGPU, reading the file from the browser's own storage. Memory
+    comes back only when the worker that holds the model is terminated;
+    releasing the session returns nothing on WebAssembly.
 *   Chrome's process tree held about 3.4 GB (macOS footprint) while running
     fp32 on WebAssembly and about 7 GB on WebGPU; fp16 on WebAssembly about
     2.1 GB.
@@ -963,6 +966,77 @@ Four windows each, 9 labels.
 Every file still loaded and ran on every backend; nothing crashed. Against the
 runs without it, the stand-in raised the WebAssembly footprint peaks by 70 to
 510 MB.
+
+### Loading on demand, and unloading
+
+Added on 8 December for the owner's question of loading the model only when
+it is needed. A separate short mode of the bench:
+`caffeinate -dimsu node tools/ner-spike/bench/run.mjs --cycle --run-name cycle-2026-12-08`
+(7 minutes). A dedicated Web Worker owns ONNX Runtime Web and the session;
+the page only stores the file, starts the worker and terminates it. The file
+is stored once in the browser's own storage and read back from there. Each
+configuration runs three cycles of: fresh worker, read the file, create the
+session, run three windows, release the session, terminate the worker. 9
+labels. This machine only. Left out: the 8-bit file, fp16 on WebGPU (both give
+wrong outputs), the 42-label set, and the output check.
+
+**Storing the file.** Neither store refused the 1.2 GB file; the fresh
+profile's quota was 10,240 MB. Writing fp32 took 1.4 to 1.7 s to OPFS and 1.3
+to 1.5 s to Cache Storage (from the local server, so no download is in it).
+Reading it back took about 420 ms from Cache Storage and 100 to 180 ms from
+OPFS.
+
+**Time for each load** (three cycles; the range over them):
+
+| File | Backend | Read from OPFS | Create session | First run |
+|---|---|---:|---:|---:|
+| fp32 | WebAssembly, 4 threads | 115 to 153 ms | 1.2 to 1.5 s | 182 to 191 ms |
+| fp32 | WebAssembly, 1 thread | 102 to 179 ms | 1.1 to 1.6 s | 502 to 509 ms |
+| fp32 | WebGPU | 108 to 283 ms | 1.9 to 2.9 s | 236 to 319 ms |
+| fp16 | WebAssembly, 4 threads | 51 to 68 ms | 0.9 to 1.0 s | 286 to 359 ms |
+
+So a load on demand, with the file already stored, costs about 1.3 to 1.7 s
+for fp32 on WebAssembly, 2.0 to 3.2 s on WebGPU and about 1.0 s for fp16 on
+WebAssembly, before the first window. The second and third loads cost the
+same as the first or a little less. (The run times of this mode are for three
+short windows and are not comparable with "Time per window" above.)
+
+**Memory at each stage** (macOS footprint of Chrome's process tree, MB; the
+range over three cycles):
+
+| File | Backend | Before | Peak while loading | While running | After `session.release()` | After `worker.terminate()` |
+|---|---|---:|---:|---:|---:|---:|
+| fp32 | WebAssembly, 4 threads | 195 to 270 | 4,549 to 4,621 | 3,352 to 3,523 | 3,347 to 3,422 | 192 to 270 |
+| fp32 | WebAssembly, 1 thread | 195 to 428 | 4,532 to 4,779 | 3,337 to 3,577 | 3,325 to 3,570 | 184 to 428 |
+| fp32 | WebGPU | 222 to 307 | 6,594 to 6,786 | 7,105 to 7,490 | 5,377 to 5,735 | 204 to 307 |
+| fp16 | WebAssembly, 4 threads | 192 to 289 | 2,553 to 2,682 | 2,055 to 2,147 | 2,049 to 2,073 | 189 to 289 |
+
+*   **Releasing the session gives nothing back on WebAssembly.** The footprint
+    stays at the running level. On WebGPU it falls by about 1.7 GB and more
+    than 5 GB stays.
+*   **Terminating the worker gives everything back.** Every cycle was at the
+    baseline again within about 2 s (the sampling is every 500 ms), with no
+    creep over three cycles.
+*   **The load peak repeats on every load,** about one file's worth above the
+    running level: 4.6 GB against 3.4 GB for fp32 on WebAssembly.
+*   **No way round two copies while loading was found.** Read from the
+    installed package, not measured: `InferenceSession.create` takes a URL, an
+    `ArrayBuffer`, a `Uint8Array` or separate weight files, and each path
+    holds the whole file in one JavaScript buffer and then copies it into the
+    WebAssembly memory.
+*   **A second session in the same worker reuses the WebAssembly memory:**
+    3,339 MB after the second create against 3,329 MB after the first (fp32,
+    4 threads). So keeping the worker and releasing the session saves nothing
+    and costs nothing; only terminating frees memory.
+*   **On WebGPU a second session in the same worker failed to create**
+    (`operation does not support unaligned accesses`). Why was not
+    determined. A fresh worker for each load works.
+
+What this says for loading only when required: it is workable on this machine
+if the model lives in its own worker that is terminated after use. Each load
+then costs one to three seconds and the load peak again. Not measured: a
+weaker machine, a real first download, many load cycles in a long-lived tab,
+and the 42-label set.
 
 ### The largest file on WebAssembly
 
