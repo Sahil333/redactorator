@@ -93,15 +93,16 @@ def test_a_missing_file_stops_it_before_anything_is_written(publish, tmp_path):
     assert not (tmp_path / "published.new").exists()
 
 
-def test_a_run_that_fails_leaves_the_old_pieces_and_the_next_run_clears_its_leftovers(publish, tmp_path):
+def test_a_run_that_fails_leaves_the_old_pieces_and_the_next_run_clears_its_leftovers(
+        publish, tmp_path, monkeypatch):
     publish()
-    (tmp_path / "model.onnx").chmod(0)  # found, but cannot be read
-    with pytest.raises(PermissionError):
-        publish()
-    assert (tmp_path / "published" / sha256(MODEL) / "0").read_bytes() == MODEL[:10]
-    assert (tmp_path / "published.new").exists()
-    (tmp_path / "model.onnx").chmod(0o600)
     (tmp_path / "model.onnx").write_bytes(b"new export")
+    with monkeypatch.context() as patch:
+        patch.setattr("publish.LICENCES", LICENCES + [tmp_path / "missing licence"])  # fails after the pieces
+        with pytest.raises(FileNotFoundError):
+            publish()
+    assert (tmp_path / "published" / sha256(MODEL) / "0").read_bytes() == MODEL[:10]
+    assert (tmp_path / "published.new" / sha256(b"new export") / "0").exists()
     publish()
     assert sorted(path.name for path in (tmp_path / "published").iterdir() if not path.is_file()) == sorted(
         [sha256(b"new export"), sha256(TOKENIZER), sha256(CONFIG)])
