@@ -1,0 +1,37 @@
+# Carried lines: gliner2-pii-full, gliner2-pii-full-carry3, gliner2-pii-full-carry10
+
+65 documents of two pages or more, 166 pages, 3810 plants.
+
+**Headline kinds, overlap, multi-page documents only**
+
+| | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| address, carry 0: recall / precision | 0.88 / 0.46 | 0.87 / 0.54 | 0.86 / 0.59 | 0.84 / 0.64 | 0.84 / 0.71 | 0.83 / 0.75 | 0.82 / 0.79 | 0.78 / 0.82 | 0.76 / 0.83 |
+| address, carry 10: recall / precision | 0.89 / 0.44 | 0.87 / 0.53 | 0.86 / 0.58 | 0.85 / 0.63 | 0.84 / 0.69 | 0.84 / 0.75 | 0.82 / 0.79 | 0.79 / 0.82 | 0.76 / 0.83 |
+| address, carry 3: recall / precision | 0.88 / 0.43 | 0.87 / 0.52 | 0.86 / 0.58 | 0.84 / 0.64 | 0.84 / 0.69 | 0.83 / 0.74 | 0.81 / 0.76 | 0.78 / 0.80 | 0.76 / 0.82 |
+| date-of-birth, carry 0: recall / precision | 0.95 / 0.03 | 0.84 / 0.03 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.05 | 0.84 / 0.05 | 0.84 / 0.06 | 0.79 / 0.07 |
+| date-of-birth, carry 10: recall / precision | 0.95 / 0.03 | 0.84 / 0.03 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.05 | 0.84 / 0.06 | 0.79 / 0.07 |
+| date-of-birth, carry 3: recall / precision | 0.95 / 0.03 | 0.84 / 0.03 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.04 | 0.84 / 0.05 | 0.84 / 0.05 | 0.84 / 0.06 | 0.79 / 0.08 |
+| organisation, carry 0: recall / precision | 0.97 / 0.19 | 0.95 / 0.24 | 0.90 / 0.29 | 0.88 / 0.33 | 0.86 / 0.36 | 0.84 / 0.40 | 0.82 / 0.48 | 0.78 / 0.59 | 0.72 / 0.76 |
+| organisation, carry 10: recall / precision | 0.98 / 0.20 | 0.95 / 0.25 | 0.91 / 0.29 | 0.89 / 0.33 | 0.86 / 0.37 | 0.84 / 0.41 | 0.82 / 0.48 | 0.79 / 0.55 | 0.72 / 0.74 |
+| organisation, carry 3: recall / precision | 0.98 / 0.19 | 0.95 / 0.25 | 0.92 / 0.29 | 0.89 / 0.33 | 0.87 / 0.36 | 0.84 / 0.39 | 0.83 / 0.49 | 0.79 / 0.61 | 0.71 / 0.78 |
+| person, carry 0: recall / precision | 0.97 / 0.48 | 0.96 / 0.60 | 0.95 / 0.68 | 0.94 / 0.73 | 0.92 / 0.77 | 0.91 / 0.80 | 0.88 / 0.82 | 0.86 / 0.84 | 0.79 / 0.88 |
+| person, carry 10: recall / precision | 0.98 / 0.49 | 0.97 / 0.61 | 0.96 / 0.69 | 0.95 / 0.74 | 0.94 / 0.78 | 0.92 / 0.81 | 0.89 / 0.83 | 0.86 / 0.85 | 0.80 / 0.88 |
+| person, carry 3: recall / precision | 0.97 / 0.48 | 0.96 / 0.60 | 0.95 / 0.68 | 0.94 / 0.74 | 0.93 / 0.78 | 0.91 / 0.80 | 0.88 / 0.82 | 0.86 / 0.85 | 0.79 / 0.88 |
+
+**Values planted across a page break, found whole by one row**
+
+| | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| carry 0: found whole, of 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| carry 3: found whole, of 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| carry 10: found whole, of 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## What the carried lines were
+
+A line is a footer or page number when its letters, without the words "page" and "of", are none, or when the same line (any digit read as any digit) is among the last 10 lines of every page of its document.
+
+| Lines carried | Carried lines | Page-number-like | Repeated on every page | Footer either way | Pages | Pages carrying only footer lines |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 230 | 59 | 44 | 87 | 101 | 16 |
+| 10 | 832 | 238 | 82 | 274 | 101 | 3 |
