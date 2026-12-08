@@ -66,5 +66,7 @@ threads. No model can be loaded yet, so it then answers `failed` with
 - Run: `pnpm test`. `tests/e2e/model-runtime.spec.ts` starts the built worker,
   sends `load`, and expects `failed` with `model-missing` and the default
   thread count; it counts the thread workers and checks every request is to
-  the app's address. `tests/e2e/bundle.spec.ts` checks that the build holds
+  the app's address. Two more tests there: a `.wasm` that is not WebAssembly
+  gives `runtime-failed` with no thread count, and a `page` message is refused
+  with an error while a `load` after it is still answered. `tests/e2e/bundle.spec.ts` checks that the build holds
   one model worker script and only the WebAssembly-only runtime's files.

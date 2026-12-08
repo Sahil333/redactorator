@@ -10,7 +10,8 @@ import { test } from "./coverage";
 
 /**
  * Run in the page: starts the worker at `url`, sends it `messages`, and gives what it did up to its
- * first reply: each error, then that reply. `endModel` then ends the worker.
+ * first reply: each error, then that reply; or only errors, one for each message, when it never
+ * replies. `endModel` then ends the worker.
  */
 function startModel({ url, messages }: { readonly url: string; readonly messages: readonly unknown[] }): Promise<unknown[]> {
   const worker = new Worker(url, { type: "module" });
@@ -18,7 +19,10 @@ function startModel({ url, messages }: { readonly url: string; readonly messages
   const seen: unknown[] = [];
   return new Promise((resolve) => {
     worker.addEventListener("message", (event) => resolve([...seen, event.data]));
-    worker.addEventListener("error", () => seen.push("worker error"));
+    worker.addEventListener("error", () => {
+      seen.push("worker error");
+      if (seen.length === messages.length) resolve(seen);
+    });
     for (const message of messages) worker.postMessage(message);
   });
 }
