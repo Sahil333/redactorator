@@ -18,8 +18,8 @@ The app imports it from `app/App.tsx`, `app/useProjectsFolder.ts` and
 
 The fallow boundary rules in `.fallowrc.json` limit this folder to importing
 `model`, `storage`, `pdf-protocol`, `api` and `core`. The one exception is
-`workerChannel.ts`, which names the worker entries `../pdf/worker.ts` and
-`../detect/detectWorker.ts`, each under a
+`workerChannel.ts`, which names the worker entries `../pdf/worker.ts`,
+`../detect/detectWorker.ts` and `../detect-model/modelWorker.ts`, each under a
 `fallow-ignore-next-line boundary-violation` comment. The folder has no
 `tsconfig.json` of its own. The root `tsconfig.json` includes it and compiles it
 with the DOM libraries.
@@ -29,7 +29,7 @@ with the DOM libraries.
 - `createBrowserEngine(first: FirstStore): Engine` (`createBrowserEngine.ts`)
   calls `createEngine` from `engine/core` with one object: the fields of the
   first store the app worked out, plus `worker: startPdfWorker()`,
-  `startDetectionWorker`, `startRestoreWorker` and
+  `startDetectionWorker`, `startModelWorker`, `startRestoreWorker` and
   `lock: webLocks` (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
@@ -42,6 +42,8 @@ with the DOM libraries.
   `createWritable`.
 - `startDetectionWorker(): WorkerChannel` (`workerChannel.ts`) starts a
   detection worker. Every start function shares `channelOf(worker)`.
+- `startModelWorker(): WorkerChannel` (`workerChannel.ts`) starts a model
+  worker, which runs ONNX Runtime Web for the model stage of Auto mode.
 - `startRestoreWorker(): WorkerChannel` (`workerChannel.ts`) starts a restore
   worker: another PDF worker, from the same script, which restores an AI's PDF.
 - `startPdfWorker(): WorkerChannel` (`workerChannel.ts`) starts the PDF worker
@@ -73,6 +75,9 @@ with the DOM libraries.
 - Starts a module Web Worker from `../detect/detectWorker.ts` each time the
   core asks, and terminates it on request
   (`workerChannel.ts:startDetectionWorker`).
+- Starts a module Web Worker from `../detect-model/modelWorker.ts` each time
+  the core asks, and terminates it on request
+  (`workerChannel.ts:startModelWorker`). The core does not ask yet.
 - Holds Web Locks named `redactorator-project:<projectId>`
   (`locks.ts:webLocks`).
 - Reads, writes, lists and recursively removes files and folders through the

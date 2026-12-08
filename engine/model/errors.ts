@@ -13,7 +13,12 @@ export const restoreErrorCodes = ["restore-failed"] as const;
 
 export type RestoreErrorCode = (typeof restoreErrorCodes)[number];
 
+/** Why a model stage ended as failed (docs/designs/model-stage.md, Technical Plan, section 5). */
+export const modelStageErrorCodes = ["model-missing", "model-damaged", "runtime-failed", "self-test-failed", "inference-failed"] as const;
+
+export type ModelStageErrorCode = (typeof modelStageErrorCodes)[number];
+
 /** Why a run of Auto mode ended as failed. */
-export const detectionErrorCodes = ["detector-not-started", "recognizer-failed", "detector-failed"] as const;
+export const detectionErrorCodes = ["detector-not-started", "recognizer-failed", "detector-failed", ...modelStageErrorCodes] as const;
 
 export type DetectionErrorCode = (typeof detectionErrorCodes)[number];

@@ -17,7 +17,9 @@ Importers: `engine/detect/handler.ts`, `engine/detect/messages.ts` and
 `messages.ts`:
 
 - `RunNumber` / `isRunNumber`: numbers each run the core starts, from 1. The
-  guard accepts only a positive integer.
+  guard accepts only a positive integer. Both are declared in
+  `engine/model/detection.ts`, which the model protocol shares, and exported
+  again here under the same names.
 - `DetectRequest`: `load` (`run`, `packs`, the pack ids) or `page` (`run`,
   `page`, `chars`, the page's characters).
 - `DetectReply`: `ready` (`run`, `packs`, each loaded pack's `id` and
@@ -29,9 +31,12 @@ Importers: `engine/detect/handler.ts`, `engine/detect/messages.ts` and
 
 - `parseDetectRequest(data: unknown): DetectRequest | undefined`
 - `parseDetectReply(data: unknown): DetectReply | undefined`
-- `parseLoadedPack(value: unknown): LoadedPack | undefined` and
-  `evidenceLevels`, which `engine/detect/recognizer.ts` also reads a compiled
-  pack with.
+- `parseLoadedPack(value: unknown): LoadedPack | undefined`, which
+  `engine/detect/recognizer.ts` also reads a compiled pack with.
+- `parseHit(value: unknown): Hit | undefined`, declared in
+  `engine/model/findings.ts` with the evidence parser, which the model
+  protocol shares, and exported again here.
+  `engine/core/formats/findings.ts` reads stored hits with it.
 
 ## Invariants
 

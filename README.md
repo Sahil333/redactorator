@@ -23,7 +23,9 @@ projects in a folder the user picks, or in the browser's private storage. It
 does all PDF work in a Web Worker that runs MuPDF compiled to WebAssembly
 (vendored in `vendor/mupdf`). Restore into an AI's PDF runs in a second PDF
 worker from the same script, the restore worker, started at the first such restore. Auto mode searches the stored page text in a
-third Web Worker, the detection worker (`engine/detect`). A cleaned file is written with the marked text
+third Web Worker, the detection worker (`engine/detect`). A fourth, the model worker
+(`engine/detect-model`), starts ONNX Runtime Web for the model stage of Auto mode
+(`docs/designs/model-stage.md`); no run starts it yet. A cleaned file is written with the marked text
 deleted, then re-opened and checked before the user can save it.
 
 The core never names a browser API. It asks for a worker channel, a project
@@ -54,7 +56,14 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   `pnpm preview` serves on `127.0.0.1:4173` with a Content-Security-Policy
   header that allows scripts, workers, fonts, images, styles and connections
   only from the app's own origin (`'self'`), plus `'wasm-unsafe-eval'`. It is
-  sent as a header so the worker gets it too.
+  sent as a header so the worker gets it too. The preview and dev servers also
+  send `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`, which make the page
+  cross-origin isolated, so ONNX Runtime Web can run with several threads; a
+  worker script must then carry the embedder header too.
+  The build emits ONNX Runtime Web's loader and `.wasm` as the app's own files,
+  through the `onnxruntime-web-use-extern-wasm` condition and the model
+  worker's `?url` imports.
   Both the build and the dev server take `mupdf` from `vendor/mupdf/package/dist`,
   not `node_modules`: the dev server tells the browser to keep a file under
   `node_modules` for a year, under a tag that a new vendored build leaves as it
@@ -129,9 +138,9 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   (`partly-covered-drawing`; docs/designs/pdf-leak-suite.md, part 6).
 - Zone imports are limited by `.fallowrc.json` `boundaries.rules`, which
   `pnpm test` checks with `fallow architecture --boundaries`. `app` may import
-  only `model`, `storage`, `api` and `host-browser`. Two lines are exempt:
-  `engine/host-browser/workerChannel.ts` names `../pdf/worker.ts` and
-  `../detect/detectWorker.ts`, each under a
+  only `model`, `storage`, `api` and `host-browser`. Three lines are exempt:
+  `engine/host-browser/workerChannel.ts` names `../pdf/worker.ts`,
+  `../detect/detectWorker.ts` and `../detect-model/modelWorker.ts`, each under a
   `fallow-ignore-next-line boundary-violation` comment. The full table is in
   [engine/README.md](./engine/README.md).
 - One tab at a time holds a project, through a Web Lock named

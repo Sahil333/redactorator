@@ -1,6 +1,7 @@
 // What Auto mode finds in a document and offers the user: hits, the evidence for each, and the
 // findings the resolver makes of them (docs/designs/auto-mode.md, Technical Plan, section 3).
-import type { PageIndex } from "./geometry";
+import { isPageIndex, type PageIndex } from "./geometry";
+import { isName, isOffset, isRecord, isText, parseAll } from "./guards";
 import type { MarkType } from "./markTypes";
 
 /** Why a findings review was dropped, with a notice left in its place: a reader change, or the document's text changed. */
@@ -12,7 +13,7 @@ export const evidenceLevels = ["checked", "labelled", "format"] as const;
 export type EvidenceLevel = (typeof evidenceLevels)[number];
 
 /** The kinds of evidence that carry nothing but their level. */
-export const plainEvidenceKinds = ["checksum", "format", "model"] as const;
+const plainEvidenceKinds = ["checksum", "format", "model"] as const;
 
 /**
  * Why a value was found. A label, a list and a companion carry the rule's own words, so the panel
@@ -42,6 +43,27 @@ export interface Hit {
   readonly evidence: readonly Evidence[];
   readonly rule: string;
   readonly recognizer: string;
+}
+
+function parseEvidence(value: unknown): Evidence | undefined {
+  if (!isRecord(value)) return undefined;
+  const level = evidenceLevels.find((known) => known === value.level);
+  if (level === undefined) return undefined;
+  const { kind, label, distance, list, companion } = value;
+  if (kind === "label") return isName(label) && (distance === undefined || isOffset(distance)) ? { kind, level, label, ...(distance !== undefined && { distance }) } : undefined;
+  if (kind === "list") return isName(list) ? { kind, level, list } : undefined;
+  if (kind === "companion") return isName(companion) ? { kind, level, companion } : undefined;
+  const plain = plainEvidenceKinds.find((known) => known === kind);
+  return plain && { kind: plain, level };
+}
+
+export function parseHit(value: unknown): Hit | undefined {
+  if (!isRecord(value)) return undefined;
+  const { page, start, end, text, identifier, rule, recognizer } = value;
+  const evidence = parseAll(value.evidence, parseEvidence);
+  return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end && isText(text) && isName(identifier) && evidence && isName(rule) && isName(recognizer)
+    ? { page, start, end, text, identifier, evidence, rule, recognizer }
+    : undefined;
 }
 
 export interface FindingPlace {
