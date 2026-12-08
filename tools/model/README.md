@@ -42,7 +42,7 @@ Run from the repository's root.
     Hub, with a plain `GET` that carries no token and no cookie, and stops if a
     file's SHA-256 is not the one pinned in `export.py`. It writes
     `full.onnx` and prints its size, its SHA-256 and the largest difference in
-    logits from the library's own PyTorch model; above 0.01 it fails.
+    logits from the library's own PyTorch model; above `LOGIT_TOLERANCE` it fails.
 2.  **The shipped file.**
     `uv run --project tools/model --group export python tools/model/variants.py`
     writes `model.onnx`: the word-embedding table at 8 bits, with one scale per
@@ -74,7 +74,7 @@ the references whenever the model file changes. This is CUJ 17 of the design.
   `PUBLISHED`), the model's `REPOSITORY` and `REVISION`, and `sha256(path)`.
   Standard library only.
 - `publish.py`:
-  - `PIECE_BYTES` is 8,000,000: a piece is at most 8 MB.
+  - `PIECE_BYTES`: the largest size of a piece, 8 MB as the design asks.
   - `publish_file(name, source, out) -> dict` writes one file's
     pieces into `out/<its SHA-256>/0`, `1`, … and returns its `ModelFile`
     entry: `name`, `size`, `sha256` and `pieces`, each with `size` and

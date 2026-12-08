@@ -47,17 +47,18 @@ CHECK_TEXTS = [
     "88 Elm Street, Suite 210, Hartford, CT 06103. Date of birth 04/12/1979.",
 ]
 LOGIT_TOLERANCE = 0.01  # the spike measured 0.0009
-DYNAMIC_AXES = {
-    "input_ids": {0: "batch", 1: "tokens"},
-    "attention_mask": {0: "batch", 1: "tokens"},
-    "word_index": {0: "batch", 1: "words"},
-    "word_count": {0: "batch"},
-    "label_index": {0: "batch", 1: "labels"},
-    "prompt_index": {0: "batch"},
-    "span_widths": {0: "widths"},
-    "span_logits": {0: "batch", 1: "labels", 2: "words", 3: "widths"},
-    "count_logits": {0: "batch"},
-}
+# The named axes of each input and output, in the order of INPUTS and OUTPUTS: every one dynamic.
+DYNAMIC_AXES = dict(zip(INPUTS + OUTPUTS, [
+    {0: "batch", 1: "tokens"},
+    {0: "batch", 1: "tokens"},
+    {0: "batch", 1: "words"},
+    {0: "batch"},
+    {0: "batch", 1: "labels"},
+    {0: "batch"},
+    {0: "widths"},
+    {0: "batch", 1: "labels", 2: "words", 3: "widths"},
+    {0: "batch"},
+], strict=True))
 
 
 def fetch_authors_files() -> None:
@@ -75,7 +76,9 @@ def fetch_authors_files() -> None:
                 while block := response.read(1 << 20):
                     file.write(block)
             if sha256(partial) != expected:
-                sys.exit(f"{url}: the file fetched does not have the pinned SHA-256")
+                sys.exit(f"{url}: the file fetched does not have the pinned SHA-256. Run export.py again; "
+                         "if it happens again, the Hub serves other bytes for this revision and REVISION "
+                         "and AUTHORS_FILES must be checked")
             partial.rename(path)
         elif sha256(path) != expected:
             sys.exit(f"{path}: its SHA-256 is not the pinned one; delete it to fetch it again")
@@ -143,17 +146,18 @@ def library_logits(model, batch) -> np.ndarray | None:
 
 
 def largest_difference(model, path: Path) -> float:
-    """The largest difference in logits between the file and the library, over valid spans."""
+    """The largest difference in logits between the file and the library, over valid spans; the
+    difference is infinite when the two do not agree on which spans are valid."""
     run, largest = onnx_runner(path), 0.0
     for text in CHECK_TEXTS:
         batch = collate(model.processor, [text], LABELS)
         expected = library_logits(model, batch)
         if expected is None:
-            sys.exit(f"the library finds no entity in the check text {text!r}")
+            raise ValueError(f"the library finds no entity in the check text {text!r}: choose another")
         got = run(graph_feed(batch))[0][0, :, : batch.text_word_counts[0]]
         valid = np.isfinite(expected)
         if not (np.isfinite(got) == valid).all():
-            sys.exit(f"the file and the library differ in which spans are valid, in {text!r}")
+            return float("inf")
         largest = max(largest, float(np.abs(got[valid] - expected[valid]).max()))
     return largest
 
@@ -164,13 +168,16 @@ def main() -> None:
     fetch_authors_files()
     model = GLiNER2.from_pretrained(str(WEIGHTS), map_location="cpu").eval()
     if model.max_width != MAX_WIDTH:
-        sys.exit(f"the authors' model has max_width {model.max_width}, not {MAX_WIDTH}")
+        sys.exit(f"the authors' model has max_width {model.max_width}, not {MAX_WIDTH}: check that "
+                 "WEIGHTS holds the pinned revision")
     export(model, FULL)
     difference = largest_difference(model, FULL)
     print(f"{FULL}: {FULL.stat().st_size} bytes, SHA-256 {sha256(FULL)}")
     print(f"largest logit difference from the library: {difference:.2e}")
     if difference > LOGIT_TOLERANCE:
-        sys.exit(f"the difference is above {LOGIT_TOLERANCE}")
+        sys.exit(f"the difference is above {LOGIT_TOLERANCE}, so the graph is not the library's: check "
+                 "the installed versions against uv.lock (uv sync --group export) and SpanGraph against "
+                 "the library's source")
 
 
 if __name__ == "__main__":

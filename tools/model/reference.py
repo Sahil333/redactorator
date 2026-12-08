@@ -130,7 +130,8 @@ def main(argv: list[str]) -> None:
         prompts.add(tuple(prompt))
         print(f"{entry['name']}: {len(result['words'])} words, {len(result['spans'])} spans", file=sys.stderr)
     if len(prompts) != 1:
-        sys.exit("the prompt differs between texts")
+        sys.exit("the prompt differs between texts, so the library's prompt now depends on the text: "
+                 "the references cannot give one prompt, and reference.py must be changed")
     prompt = list(prompts.pop())
     self_test = next(result for result in results if result["name"] == texts["selfTest"])
     tokenizer = WEIGHTS / "tokenizer.json"
