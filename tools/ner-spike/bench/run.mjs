@@ -10,7 +10,7 @@
 //   --backends webgpu,wasm-1,wasm-N  --label-sets small,trained42  --windows N  --repeats N
 //   --threads N (the "several threads" count, default 4: ONNX Runtime Web's own default here)
 //   --hog-mb 300  --interval 200 (ps sampling, ms)  --footprint-interval 1000
-//   --no-hog  --no-throttle  --headed
+//   --no-hog  --no-throttle  --headed  --session-options '{"enableCpuMemArena":false}'
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,7 +57,10 @@ const PORT = 4321, ORIGIN = `http://127.0.0.1:${PORT}`;
 // Chrome itself may resolve no host but 127.0.0.1; the context also aborts any request to another origin.
 const LAUNCH = { channel: "chrome", headless: cfg.headless,
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--js-flags=--expose-gc"] };
-const BACKENDS = { webgpu: { backend: "webgpu", threads: THREADS }, "wasm-1": { backend: "wasm", threads: 1 }, "wasm-N": { backend: "wasm", threads: THREADS } };
+// --session-options '<json>': merged into InferenceSession.create's options (export/README.md, memory options).
+const SESSION_OPTIONS = JSON.parse(opt("session-options", "{}"));
+const BACKENDS = Object.fromEntries(Object.entries({ webgpu: { backend: "webgpu", threads: THREADS }, "wasm-1": { backend: "wasm", threads: 1 }, "wasm-N": { backend: "wasm", threads: THREADS } })
+  .map(([k, v]) => [k, { ...v, sessionOptions: SESSION_OPTIONS }]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = 1 << 20;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);

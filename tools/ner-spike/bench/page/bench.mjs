@@ -29,7 +29,7 @@ async function environment() {
 }
 
 // precision file URL, backend "wasm" | "webgpu", threads for env.wasm.numThreads.
-async function load({ modelUrl, backend, threads }) {
+async function load({ modelUrl, backend, threads, sessionOptions = {} }) {
   const out = { modelUrl, backend, threads };
   try {
     ort = await import(BUNDLES[backend]);
@@ -49,7 +49,7 @@ async function load({ modelUrl, backend, threads }) {
     out.bytes = bytes.byteLength;
   } catch (e) { return { ...out, ok: false, stage: "fetch", error: errorText(e) }; }
   try {
-    const options = { executionProviders: [backend], graphOptimizationLevel: "all" };
+    const options = { executionProviders: [backend], graphOptimizationLevel: "all", ...sessionOptions }; // run.mjs --session-options
     out.sessionOptions = options;
     const t0 = now();
     session = await ort.InferenceSession.create(bytes, options);

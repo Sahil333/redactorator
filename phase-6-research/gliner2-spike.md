@@ -58,10 +58,13 @@ outputs on all three backends.
 *   A dense page of this set is 4.3 windows.
 
 **3. What would it cost to ship?** Our own export from the authors' weights
-works. In Python the fp16 file (613 MB) gives the same scores as PyTorch to
-within 0.005 on the trained kinds, and the 8-bit file (380 MB) does not work.
-In the browser fp16 holds on WebAssembly but not on WebGPU, so today the file
-that is right everywhere is fp32 at 1,225 MB. The TypeScript to
+works. Quantising everything to 8 bits does not: person recall falls from
+0.93 to 0.63 at 0.5. Everything at fp16 is right in Python and on WebAssembly
+but wrong on WebGPU. **A file with only the embedding table at 8 bits (649
+MB) is right on every backend, runs at fp32's speed, and cuts memory in the
+tab from 3.4 GB to 2.0 GB on WebAssembly and from 6.5 GB to 2.7 GB on WebGPU,
+with person and address scores unchanged to within 0.006** ("Smaller files,
+and memory in the tab"). The TypeScript to
 own is 12 steps, guessed at 350 to 650 lines, with the word splitter and the
 tokenizer carrying the risk (`tools/ner-spike/export/ts-work-list.md`).
 
@@ -1104,6 +1107,82 @@ What the projection leaves out or bends:
 *   **One page at a time, one window at a time.** No batching was measured in
     the browser.
 
+## Smaller files, and memory in the tab
+
+Added on 8 December for two questions from the owner: can fp16 be made to
+work, and what does a smaller file cost. The owner's aim is a lower memory
+peak in the tab, so memory is the measure here, not size on disk. Code:
+`tools/ner-spike/export/variants.py`; the full table with every run named is
+`gliner2-spike-tables/smaller-files.md`. This machine only; other work shared
+the machine during the memory runs.
+
+**The finding: narrow only the word-embedding table.** That table is 192
+million of the model's 307 million parameters (250,112 pieces by 768). Stored
+narrow, with the rest of the model left at fp32, only the rows a window
+uses are widened, so nothing is computed in reduced precision and the outputs
+are right on every backend.
+
+Memory is macOS footprint of Chrome's process tree (9 labels, 5 windows,
+sampled every 300 ms). "Right" means the browser's outputs match Python's for
+the same file with both label sets. Accuracy is the harness on all 888
+windows with the 42 trained labels, against PyTorch.
+
+| File | Size | WebAssembly, 4 threads: load peak / running | WebGPU: load peak / running | Right on WebGPU / WebAssembly | Spans added / lost at 0.5 (of 8,634) | Person recall / precision at 0.5 | Address recall / precision at 0.5 |
+|---|---:|---|---|---|---|---|---|
+| fp32 | 1,225 MB | 4.6 GB / 3.4 GB | 6.9 GB / 6.5 GB | yes / yes | 0 / 0 | 0.934 / 0.796 | 0.851 / 0.669 |
+| fp16, everything (existing) | 613 MB | 2.6 GB / 2.0 GB | 3.4 GB / 3.5 GB | **no** / one cell off with 42 labels | 8 / 14 | 0.934 / 0.796 | 0.851 / 0.671 |
+| **Embedding table at 8 bits, rest fp32** | 649 MB | 2.6 GB / 2.0 GB | 2.5 GB / 2.7 GB | yes / yes | 59 / 53 | 0.934 / 0.797 | 0.851 / 0.667 |
+| The same, with pre-packing off | 649 MB | 2.4 GB / 1.75 GB | not run | yes on WebAssembly | same file | same | same |
+| **Embedding table at fp16, rest fp32** | 840 MB | 3.1 GB / 2.4 GB | 3.9 GB / 4.5 GB | yes / yes | 0 / 0 | 0.934 / 0.796 | 0.851 / 0.669 |
+| All weights at fp16, computed at fp32 | 613 MB | 3.5 GB / 2.9 GB | 5.3 GB / 6.7 GB | yes / yes | 2 / 2 | not run | not run |
+| All weights at 8 bits, computed at fp32 | 324 MB | not caught / 1.8 GB | 1.6 GB / 2.6 GB | **no / no** | 170 / 245 | not run | not run |
+| 8-bit dynamic quantisation (existing) | 380 MB | 1.6 GB / 1.2 GB | 1.6 GB / 2.5 GB | **no / no** | 640 / 5,862 | 0.634 / 0.722 | 0.710 / 0.899 |
+
+*   **The 8-bit embedding table gives the lowest memory with right outputs:**
+    about 2.0 GB running on WebAssembly against 3.4 GB for fp32 (1.75 GB with
+    pre-packing switched off), and about 2.7 GB on WebGPU against 6.5 GB.
+    Speed is the same as fp32 on both backends (104 / 167 ms a window on
+    WebGPU, 412 / 618 ms on four WebAssembly threads).
+*   **What it costs in accuracy:** span probabilities move by up to 0.15, and
+    at 0.5 on the 888 windows 59 spans are added and 53 lost out of 8,634.
+    Person and address recall are unchanged at every threshold checked;
+    their precision moves by at most 0.006. The largest change in any kind's
+    recall or precision at any threshold is 0.019 (bank-account recall at
+    0.2, 53 planted). Checked by the coordinator from the two runs' score
+    files.
+*   **The fp16 embedding table costs nothing measurable:** no span changes at
+    0.5, the largest change in any score is 0.001. It saves less memory: 2.4
+    GB running on WebAssembly, 4.5 GB on WebGPU.
+*   **Storing every weight narrow and widening it at load does not help
+    WebGPU at all** (6.7 GB) and helps WebAssembly only a little, as
+    expected. All weights at 8 bits is wrong in the browser and, in Python,
+    already 5.9 logits away from fp32: rounding the encoder's weights to 8
+    bits loses too much.
+*   **The existing 8-bit file loses far too much:** person recall 0.63 at 0.5
+    against 0.93, and 0.89 at 0.1 against 0.98; address 0.71 against 0.85;
+    dates 0.30 against 0.86. Lowering the threshold does not recover it.
+*   **Why the all-fp16 file breaks on WebGPU was not fully found.** Three
+    trial files, each keeping something at fp32 (the relative-position
+    bucket chain; that plus every LayerNormalization; that plus everything
+    outside the encoder), were all still 12 to 13 logits off. So the error is
+    in the encoder's own half-precision arithmetic outside LayerNorm; matrix
+    products and attention are the likeliest place, which is untested. No
+    mixed-precision file that is right on WebGPU was produced.
+*   **Runtime settings** (read in the installed package, then measured):
+    switching off pre-packing (`session.disable_prepacking`, passed through
+    `sessionOptions.extra`) saves about 260 MB running for the 8-bit-table
+    file, 110 MB for the fp16-table file and nothing for fp32. Switching off
+    the memory arena made no difference. A model saved in ORT format with
+    optimisation off gave no clear gain. The runtime already uses the model's
+    bytes directly and frees them after the session is created, so the
+    setting that would point weights at those bytes was not tried.
+*   The load peak moved by up to 300 MB between repeats of one configuration;
+    the running level by under 100 MB.
+*   **Not measured:** the browser against the fp32 model as one comparison
+    (it is the browser against Python on the same file, plus that file
+    against fp32 in Python); these files on one WebAssembly thread, beside
+    the stand-in worker, or in the load-and-unload cycle; a weaker machine.
+
 ## B4: what shipping it would take in TypeScript
 
 The full list is `tools/ner-spike/export/ts-work-list.md`; no TypeScript was
@@ -1279,12 +1358,11 @@ Parts that fell short, were changed, or are for the owner:
 1.  **Fields not placed on some Indian forms,** listed under Track A. Form 15G
     carries only state and PIN of the address.
 2.  **Templates have two layouts,** not three.
-3.  **The 8-bit ONNX file is not usable,** in Python or in the browser. Only
-    ONNX Runtime's dynamic quantisation was tried. **The fp16 file is wrong
-    on WebGPU** and one cell off on WebAssembly. So the file that is right
-    on every backend today is fp32, 1,225 MB. A smaller file that is right
-    would need another export or quantisation method, measured again, or a
-    different model.
+3.  **Quantising everything to 8 bits is not usable,** in Python or in the
+    browser. **The all-fp16 file is wrong on WebGPU** and one cell off on
+    WebAssembly, and why it breaks on WebGPU was not found. The files that
+    are right on every backend are fp32 (1,225 MB), the fp16 embedding table
+    (840 MB) and the 8-bit embedding table (649 MB).
 4.  **The export was written from the library source,** not with the public
     scripts, because their sites were not approved. A third-party export was
     not needed and not fetched.

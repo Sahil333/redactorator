@@ -13,6 +13,8 @@ export was used or fetched. Run everything from `tools/ner-spike`.
 | `memory.py` | Python-side resident memory per precision |
 | `sample_windows.py` | 16 made-up windows, used until the harness writes the real ones |
 | `ts-work-list.md` | B4: the TypeScript the product would need; part 2: what a port must match, its parity test, what not to port |
+| `variants.py` | Smaller and mixed-precision files (see "Smaller files and memory") |
+| `bench_summary.py`, `accuracy_diff.py` | Tables from bench runs and harness runs |
 | `reference_dump.py` | Stage-by-stage reference for a port: words and offsets, subword ids, index tensors, logits, final spans, for any texts |
 | `PACKAGES.md` | Packages added (none) |
 
@@ -165,3 +167,89 @@ Prompt cost (tokens before the first text token, `[SEP_TEXT]` included; no
 by `pick`: sorted by text token count, evenly spaced from shortest to longest.
 On the sample windows the totals run 42 to 254 tokens (small) and 187 to 399
 (trained42); the real windows will be longer.
+
+## Smaller files and memory in the tab (2026-12-08)
+
+The aim: lower Chrome's memory while keeping the browser's outputs right on WebGPU
+and WebAssembly. Full table and plain statement:
+`~/redactorator-data/phase-6/runs/smaller-files/summary.md`. This machine only.
+
+```
+uv run python -m export.variants --only fp16emb,int8emb   # also fp16w, int8w, fp16mix, fp16mixln, fp16head
+uv run python -m export.prepare_bench $W -n 40 --files fp32,fp16,fp16w,int8w,fp16emb,int8emb --out ~/redactorator-data/phase-6/runs/bench-inputs-smaller
+node tools/ner-spike/bench/run.mjs --all --precisions fp16emb,int8emb --backends webgpu,wasm-N --windows 40 --repeats 2 \
+     --no-hog --no-throttle --inputs ~/redactorator-data/phase-6/runs/bench-inputs-smaller \
+     [--session-options '{"extra":{"session":{"disable_prepacking":"1"}}}']
+uv run python -m export.bench_summary ~/redactorator-data/phase-6/runs/bench/<run>...   # footprint, check, time
+uv run python -m export.accuracy_diff gliner2-pii-trained42 gliner2-pii-onnx-int8emb-trained42
+```
+
+**Result.** The word-embedding table is 192 M of the 307 M parameters. Storing
+only that table narrow, and widening just the rows a window gathers, cuts memory
+without any operator computing in reduced precision:
+
+- `int8emb` (table int8, one scale per row; 649 MB): right on WebGPU and on
+  WebAssembly. WebAssembly 4 threads: load peak about 2.6 GB and about 2.0 GB
+  running; with `session.disable_prepacking` about 2.4 GB and 1.75 GB. fp32 is
+  4.55 GB and 3.35 GB. WebGPU: about 2.5 GB and 2.7 GB; fp32 is 6.9 GB and 6.5 GB.
+  Speed is the same as fp32. Cost on 888 windows: largest probability change 0.15;
+  at 0.5, 59 spans added and 53 lost out of 8,634. Person and address recall and
+  precision are unchanged to 0.003. The largest change in any kind at any
+  threshold is 0.019.
+- `fp16emb` (table fp16; 840 MB): right everywhere and no span changed at 0.5
+  (largest probability change 0.0012). WebAssembly about 3.1 GB and 2.3-2.4 GB;
+  WebGPU about 3.9 GB and 4.5 GB.
+
+**Why the fp16 file is wrong on WebGPU: narrowed down, not fully determined.**
+Three variants of the float16 conversion were run on WebGPU (42 labels, 10
+windows), and each was still about 12 to 13 logits off the same file in Python,
+like plain fp16:
+- DeBERTa's relative-position bucket chain (the shape-only subgraph) kept in fp32;
+- that chain plus every LayerNormalization kept in fp32;
+- that chain plus everything outside the encoder (gathers, count head, span scorer) kept in fp32.
+
+So the error comes from the encoder's own float16 arithmetic, outside
+LayerNorm. The likeliest place is the matrix products and attention, but that is
+untested.
+
+The CPU provider is not a fair comparison. The fp16 file takes about 2 GB of
+resident memory in Python's ORT on CPU, the same as fp32, which suggests it
+widens the weights to fp32 there; this was not confirmed. One fp32 encoder
+activation reaches 179 (layer 1, input to the output LayerNorm), and its row
+sum of squares, about 78,000, is above float16's largest value (65,504). That
+would matter only if LayerNorm accumulated in float16, and keeping LayerNorm in
+fp32 did not help. The three localisation files were deleted; `manifest.json`
+records them under `tried_and_dropped`.
+
+**Narrow storage with fp32 compute (candidates A and C).**
+- `fp16w` (every weight stored fp16, with a Cast after each): ONNX Runtime
+  widens them at load. WebGPU memory equals fp32 (about 6.7 GB running).
+  WebAssembly drops only to 2.9 GB running. Right everywhere, 4 spans changed at
+  0.5 on 888 windows.
+- `int8w` (MatMul/Gemm/Gather weights int8 per channel, with DequantizeLinear):
+  wrong against Python on both backends. The browser's outputs are the same on
+  both backends; Python's differ from them. In Python it is 5.9 logits off fp32
+  even with graph optimisation off, so int8 weight rounding is too lossy for this
+  encoder. Its accuracy was not run.
+
+**Memory options, checked in the installed sources and then measured.**
+- `session.disable_prepacking` (passed through `sessionOptions.extra`) lowered
+  the running level by about 260 MB for int8emb and 110 MB for fp16emb, and not
+  at all for fp32.
+- `enableCpuMemArena: false` changed nothing beyond the noise.
+- ORT format (`onnxruntime.tools.convert_onnx_models_to_ort`, Fixed, arm) with
+  optimisation off in the browser gave no clear gain: 2.25 GB load and 1.8 GB
+  running against 2.4 GB and 1.75 GB.
+- `onnxruntime-web` always sets `session.use_ort_model_bytes_directly=1`
+  (`lib/wasm/session-options.ts`, `appendDefaultOptions`). It always frees its
+  copy of the model bytes after creating the session (`lib/wasm/wasm-core-impl.ts`,
+  `createSession`, `finally { wasm._free(modelDataOffset) }`). So
+  `use_ort_model_bytes_for_initializers` would leave the weights pointing into
+  freed memory. It was not tried.
+- For WebGPU, I found no option that avoids a weight copy in the WebAssembly
+  heap. Not determined.
+
+Bench change: `bench/run.mjs` takes `--session-options '<json>'`, and
+`bench/page/bench.mjs` `load()` merges those options into
+`InferenceSession.create`'s options. Nothing else in `bench/` or `harness/` was
+touched.

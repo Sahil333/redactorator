@@ -41,7 +41,13 @@ DATA = Path(os.environ.get("REDACTORATOR_DATA", Path.home() / "redactorator-data
 REVISION = "1cb4166094dc58fa8d836429f060d6c95f62b495"
 MODEL_DIR = DATA / "models" / "gliner2-pii" / REVISION
 ONNX_DIR = DATA / "models" / "onnx"
-FILES = {"fp32": "gliner2-pii.fp32.onnx", "fp16": "gliner2-pii.fp16.onnx", "int8": "gliner2-pii.int8.onnx", "int8pc": "gliner2-pii.int8-per-channel.onnx"}
+FILES = {"fp32": "gliner2-pii.fp32.onnx", "fp16": "gliner2-pii.fp16.onnx", "int8": "gliner2-pii.int8.onnx", "int8pc": "gliner2-pii.int8-per-channel.onnx",
+         # export/variants.py
+         "fp16w": "gliner2-pii.fp16w.onnx", "int8w": "gliner2-pii.int8w.onnx",
+         "fp16mix": "gliner2-pii.fp16mix.onnx", "fp16mixln": "gliner2-pii.fp16mixln.onnx",
+         "fp16head": "gliner2-pii.fp16head.onnx",
+         "fp16emb": "gliner2-pii.fp16emb.onnx", "int8emb": "gliner2-pii.int8emb.onnx",
+         "int8embort": "gliner2-pii.int8emb.ort"}  # ORT format, see README "Memory options"
 INPUTS = ("input_ids", "attention_mask", "word_index", "word_count", "label_index", "prompt_index", "span_widths")
 OUTPUTS = ("span_logits", "count_logits")
 # The label lists, in the order the harness's PyTorch adapter gives them to the model (order
