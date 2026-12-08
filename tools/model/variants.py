@@ -55,8 +55,10 @@ def narrow_table(model: onnx.ModelProto) -> onnx.ModelProto:
 def main() -> None:
     if not FULL.exists():
         sys.exit(f"{FULL} is missing: run export.py first")
-    onnx.save(narrow_table(onnx.load(str(FULL))), str(MODEL))
-    onnx.checker.check_model(str(MODEL))
+    unchecked = MODEL.with_name(MODEL.name + ".part")  # takes MODEL's name only once it is checked
+    onnx.save(narrow_table(onnx.load(str(FULL))), str(unchecked))
+    onnx.checker.check_model(str(unchecked))
+    unchecked.rename(MODEL)
     print(f"{MODEL}: {MODEL.stat().st_size} bytes, SHA-256 {sha256(MODEL)}")
 
 

@@ -113,6 +113,9 @@ the references whenever the model file changes. This is CUJ 17 of the design.
 - `models/published/` only ever holds one run's pieces: a run writes beside it
   and swaps it in at the end; a run that stops leaves the old one whole, as
   `published` or, if it stopped inside the swap, as `published.old`.
+- `export.py` and `variants.py` write under a `.part` name and give a file its
+  name only once its checks pass, so a failed run never leaves a file that
+  `variants.py` or `publish.py` would take up.
 - `publish.py` stops before writing when a source file is missing.
 - `reference.py` reads every text as one input, whatever its length: the
   library does not cut a text into windows, so the references hold no windows.

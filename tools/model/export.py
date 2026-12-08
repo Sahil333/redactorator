@@ -170,14 +170,17 @@ def main() -> None:
     if model.max_width != MAX_WIDTH:
         sys.exit(f"the authors' model has max_width {model.max_width}, not {MAX_WIDTH}: check that "
                  "WEIGHTS holds the pinned revision")
-    export(model, FULL)
-    difference = largest_difference(model, FULL)
-    print(f"{FULL}: {FULL.stat().st_size} bytes, SHA-256 {sha256(FULL)}")
+    unchecked = FULL.with_name(FULL.name + ".part")  # takes FULL's name only once it is checked
+    export(model, unchecked)
+    difference = largest_difference(model, unchecked)
     print(f"largest logit difference from the library: {difference:.2e}")
     if difference > LOGIT_TOLERANCE:
+        unchecked.unlink()
         sys.exit(f"the difference is above {LOGIT_TOLERANCE}, so the graph is not the library's: check "
                  "the installed versions against uv.lock (uv sync --group export) and SpanGraph against "
                  "the library's source")
+    unchecked.rename(FULL)
+    print(f"{FULL}: {FULL.stat().st_size} bytes, SHA-256 {sha256(FULL)}")
 
 
 if __name__ == "__main__":
