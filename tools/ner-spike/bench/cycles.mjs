@@ -28,7 +28,7 @@ mkdirSync(OUT, { recursive: true });
 
 const cfg = {
   labelSet: "small", windows: 3, passes: 2, cycles: 3, waitMs: 4000, terminateWaitMs: 12000, baselineMs: 3000,
-  intervalMs: 200, footprintMs: 500, budgetSeconds: 420, // the optional fourth configuration starts only before this
+  intervalMs: 200, footprintMs: Number(opt("footprint-interval", 500)), budgetSeconds: 420, // the optional fourth configuration starts only before this
   configs: [
     { precision: "fp32", backendKey: "wasm-N", backend: "wasm", threads: THREADS },
     { precision: "fp32", backendKey: "webgpu", backend: "webgpu", threads: THREADS },
@@ -37,6 +37,10 @@ const cfg = {
   ],
 };
 // For testing the mode: --only fp16:wasm-N,... and --cycles N.
+// --configs int8emb:wasm-N,int8emb:webgpu replaces the list (any manifest precision; wasm-N, wasm-1, webgpu).
+const KEYS = { "wasm-N": { backend: "wasm", threads: THREADS }, "wasm-1": { backend: "wasm", threads: 1 }, webgpu: { backend: "webgpu", threads: THREADS } };
+if (opt("configs")) cfg.configs = opt("configs").split(",").map((c) => { const [precision, backendKey] = c.split(":"); return { precision, backendKey, ...KEYS[backendKey] }; });
+cfg.labelSet = opt("label-set", cfg.labelSet);
 if (opt("only")) cfg.configs = cfg.configs.filter((c) => opt("only").split(",").includes(`${c.precision}:${c.backendKey}`));
 cfg.cycles = Number(opt("cycles", cfg.cycles));
 const PORT = 4321, ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -239,7 +243,8 @@ function tables(results, run) {
 
 const t0 = Date.now();
 const { server } = await startServer({ port: PORT, models: MODELS, inputs: INPUTS });
-const results = { runName, mode: "cycle", config: cfg, configs: [], leftOut: ["int8 (wrong outputs everywhere in the full bench)", "fp16 on WebGPU (wrong outputs there)", "label set trained42", "the output check (outputs are not compared in this mode)"] };
+const results = { runName, mode: "cycle", config: cfg, configs: [], leftOut: opt("configs") ? ["every configuration not named in --configs", "the output check (outputs are not compared in this mode)"]
+  : ["int8 (wrong outputs everywhere in the full bench)", "fp16 on WebGPU (wrong outputs there)", "label set trained42", "the output check (outputs are not compared in this mode)"] };
 const save = () => writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 1));
 log(`cycle run ${runName} -> ${OUT}`);
 try {

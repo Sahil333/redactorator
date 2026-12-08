@@ -1,6 +1,6 @@
 // Projected time for a 100-page document, from measured time per window. A projection, not a measurement.
 //
-//   node tools/ner-spike/bench/project.mjs <results.json> <windows.jsonl>... [--inputs DIR] [--prompt-tokens N] [--json]
+//   node tools/ner-spike/bench/project.mjs <results.json>[,<more results.json>] <windows.jsonl>... [--inputs DIR] [--prompt-tokens N] [--json]
 //
 // For each precision x backend x label set in results.json: a least-squares line through the measured
 // (tokens, median ms) of every window; each window of the windows files is priced on that line, and
@@ -23,7 +23,9 @@ const asJson = argv.includes("--json") && argv.splice(argv.indexOf("--json"), 1)
 const [resultsPath, ...windowFiles] = argv;
 if (!resultsPath || !windowFiles.length) { console.error("usage: project.mjs <results.json> <windows.jsonl>... [--inputs DIR] [--prompt-tokens N]"); process.exit(2); }
 
-const results = JSON.parse(readFileSync(resultsPath, "utf8"));
+// Several results files may be given joined by commas (runs of one size split by backend); their matrices are pooled.
+const resultFiles = resultsPath.split(",");
+const results = resultFiles.map((f) => JSON.parse(readFileSync(f, "utf8"))).reduce((a, r) => ({ ...a, ...r, matrix: [...(a.matrix ?? []), ...r.matrix] }), {});
 const windows = windowFiles.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
 const pages = new Set(windows.map((w) => `${w.doc}\u0000${w.page}`)).size;
 const perPage = windows.length / pages;
@@ -43,25 +45,42 @@ function fit(points) { // ms = a + b * tokens
   return { a, b, r2: sst ? 1 - ssr / sst : 1, n, tokenRange: [Math.min(...points.map((p) => p[0])), Math.max(...points.map((p) => p[0]))] };
 }
 
+// ms = a + b t + c t^2, least squares (normal equations), for the faster-than-linear growth of attention.
+function fit2(points) {
+  if (points.length < 3) return null;
+  const S = (f) => points.reduce((s, [t, y]) => s + f(t, y), 0);
+  const M = [[points.length, S((t) => t), S((t) => t * t)], [S((t) => t), S((t) => t * t), S((t) => t ** 3)], [S((t) => t * t), S((t) => t ** 3), S((t) => t ** 4)]];
+  const v = [S((t, y) => y), S((t, y) => t * y), S((t, y) => t * t * y)];
+  const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const d = det(M);
+  if (!d) return null;
+  const [a, b, c] = [0, 1, 2].map((k) => det(M.map((row, i) => row.map((x, j) => (j === k ? v[i] : x)))) / d);
+  const my = S((t, y) => y) / points.length;
+  const ssr = S((t, y) => (y - a - b * t - c * t * t) ** 2), sst = S((t, y) => (y - my) ** 2);
+  return { a, b, c, r2: sst ? 1 - ssr / sst : 1 };
+}
+
 const machine = results.machine ?? {};
 console.log(`# Projected time for a 100-page document (a projection from measured numbers, not a measurement)\n`);
 console.log(`_this machine only: Apple M3 Pro, ${Math.round((machine.memoryBytes ?? 0) / 2 ** 30)} GB, Chrome ${machine.chrome ?? "?"}_\n`);
 console.log(`Windows files: ${windowFiles.join(", ")}: ${windows.length} windows over ${pages} pages, so **${perPage.toFixed(2)} windows per page** ` +
   `(the figure used), mean ${meanText.toFixed(0)} text tokens per window. Bench results: ${resultsPath} (${results.runName}${results.quick ? ", quick run: not a measurement" : ""}).\n`);
-console.log("| precision | backend | label set | prompt tokens | fit ms = a + b x tokens | r2 | fitted token range | projected s / 100 pages | windows outside fitted range |");
-console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+console.log("| precision | backend | label set | prompt tokens | fit ms = a + b x tokens | r2 | projected s / 100 pages (line) | quadratic fit r2 | projected s / 100 pages (quadratic) | fitted token range | windows outside fitted range |");
+console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 const out = [];
 for (const r of results.matrix) {
   const w = (r.run?.windows ?? []).filter((x) => !x.error && x.medianMs != null);
-  if (w.length < 2) { console.log(`| ${r.precision} | ${r.backendKey} | ${r.labelSet} | - | not enough measured windows | | | - | |`); continue; }
+  if (w.length < 2) { console.log(`| ${r.precision} | ${r.backendKey} | ${r.labelSet} | - | not enough measured windows | | | | | | |`); continue; }
   const f = fit(w.map((x) => [x.tokens, x.medianMs]));
   const prompt = promptTokens(r.labelSet);
   const totals = windows.map((x) => x.tokens + prompt);
   const outside = totals.filter((t) => t < f.tokenRange[0] || t > f.tokenRange[1]).length;
   const msTotal = totals.reduce((s, t) => s + f.a + f.b * t, 0);
   const per100 = (msTotal / pages) * 100 / 1000;
-  out.push({ precision: r.precision, backend: r.backendKey, labelSet: r.labelSet, prompt, fit: f, windowsPerPage: perPage, secondsPer100Pages: per100, outside });
-  console.log(`| ${r.precision} | ${r.backendKey}${r.backend === "wasm" ? ` (${r.threads} thr)` : ""} | ${r.labelSet} | ${prompt} | ${f.a.toFixed(1)} + ${f.b.toFixed(3)} x t | ${f.r2.toFixed(3)} | ${f.tokenRange.join("-")} | ${per100.toFixed(1)} | ${outside} of ${totals.length} |`);
+  const q = fit2(w.map((x) => [x.tokens, x.medianMs]));
+  const per100q = q ? (totals.reduce((s, t) => s + q.a + q.b * t + q.c * t * t, 0) / pages) * 100 / 1000 : null;
+  out.push({ precision: r.precision, backend: r.backendKey, labelSet: r.labelSet, prompt, fit: f, quadratic: q, windowsPerPage: perPage, secondsPer100Pages: per100, secondsPer100PagesQuadratic: per100q, outside });
+  console.log(`| ${r.precision} | ${r.backendKey}${r.backend === "wasm" ? ` (${r.threads} thr)` : ""} | ${r.labelSet} | ${prompt} | ${f.a.toFixed(1)} + ${f.b.toFixed(3)} x t | ${f.r2.toFixed(3)} | ${per100.toFixed(1)} | ${q ? q.r2.toFixed(3) : "-"} | ${per100q == null ? "-" : per100q.toFixed(1)} | ${f.tokenRange.join("-")} | ${outside} of ${totals.length} |`);
 }
-console.log("\nWindows outside the fitted token range are priced by extending the line; the attention cost grows faster than linearly with length, so long windows are likely under-priced.");
+console.log("\nWindows outside the fitted token range are priced by extending the fit. The attention cost grows faster than linearly with length, so the straight line under-prices long windows; the quadratic fit is given beside it.");
 if (asJson) console.log(JSON.stringify(out));

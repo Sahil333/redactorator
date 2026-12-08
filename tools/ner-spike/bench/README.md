@@ -175,3 +175,45 @@ in this mode; int8, fp16 on WebGPU and `trained42` are left out, and `tables.md`
 In 1.31.1 every one of these is read into one whole JavaScript buffer and then copied into the
 WebAssembly memory (`loadFile` and `createSession` in `dist/ort.wasm.mjs`), so no variant avoids
 two copies during load; `tables.md` gives the details.
+
+## Follow-up: the shipped file at windows up to 2,048 tokens
+
+```
+caffeinate -dimsu bash tools/ner-spike/bench/followup.sh      # from the repo root
+```
+
+`followup.sh` measures `int8emb` with label set `trained42org` (42 trained labels plus
+`organization` and `company`; prompt 188 tokens). Before each step it waits until no
+`harness.` or `export.compare` process is alive and writes what it saw to `quiet.log`. Steps,
+all with the footprint sampled every 300 ms, into `~/redactorator-data/phase-6/runs/bench/followup-2048/<step>/`:
+
+| Step | Inputs | Backends | Windows x repeats |
+| --- | --- | --- | --- |
+| `b512` (also the 300 MB stand-in, all three backends) | `bench-inputs-followup/b512` | WebGPU, WASM 4, WASM 1 | 12 x 5 |
+| `b1024` | `b1024` | WebGPU, WASM 4, WASM 1 | 10 x 4 |
+| `b2048` | `b2048` | WebGPU, WASM 4 | 8 x 3 |
+| `b2048-wasm1` | `b2048` | WASM 1 | 8 x 2 |
+| `b2048-noprepack` | `b2048` | WASM 4 with `session.disable_prepacking` | 8 x 3 |
+| cycle (`../followup-cycle/`) | `b512` | WASM 4, WebGPU | 3 windows x 2 passes per cycle |
+
+Then `followup-summary.mjs` writes the folder's own `tables.md`, `results.json` and `run.json`:
+times and memory per size and backend, every window, the stand-in, the projection per size and a
+side-by-side table of projected seconds per 100 pages, and failures.
+
+Inputs (from `tools/ner-spike`; `prepare_bench.py` needed no change):
+
+```
+IDS=$(uv run python -c "from synth.build import doc_ids, FIRST_SET; print(' '.join(doc_ids(FIRST_SET)))")
+for B in 512 1024 2048; do
+  uv run python -m harness.windows --adapter gliner2_pii --option labels=trained42org --budget $B \
+    --name gliner2-pii-trained42org-b$B --docs $IDS        # zsh: ${=IDS}
+done
+uv run python -m export.prepare_bench ~/redactorator-data/phase-6/runs/windows/gliner2-pii-trained42org-b512.jsonl  -n 12 --label-sets trained42org --files int8emb --out ~/redactorator-data/phase-6/runs/bench-inputs-followup/b512
+uv run python -m export.prepare_bench ~/redactorator-data/phase-6/runs/windows/gliner2-pii-trained42org-b1024.jsonl -n 10 --label-sets trained42org --files int8emb --out ~/redactorator-data/phase-6/runs/bench-inputs-followup/b1024
+uv run python -m export.prepare_bench ~/redactorator-data/phase-6/runs/windows/gliner2-pii-trained42org-b2048.jsonl -n 8  --label-sets trained42org --files int8emb --out ~/redactorator-data/phase-6/runs/bench-inputs-followup/b2048
+```
+
+Additions this needed: `--cycle` takes `--configs <precision>:<backend>,...`, `--label-set`,
+`--inputs` and `--footprint-interval`. `project.mjs` takes several results files joined by commas,
+pooled, and gives a quadratic fit (ms = a + b t + c t^2) beside the straight line, since attention
+grows faster than linearly with length.
