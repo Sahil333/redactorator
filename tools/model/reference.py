@@ -19,8 +19,8 @@ OUT.json holds:
                                  in UTF-16 units and the tokens and ids it was cut into
     tensors                      the graph's inputs (library.INPUTS), with their batch axis of one
     spans[]                      the library's spans: label, start and end in UTF-16 units, score
-  selfTest                       the spec's self-test: its text, and its spans that scored 0.8 or
-                                 more, without their scores
+  selfTest                       the spec's self-test: its text, and its spans that scored at least
+                                 SELF_TEST_FLOOR, without their scores
 Positions are counted in UTF-16 units, as JavaScript counts them; the library counts code points.
 """
 

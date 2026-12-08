@@ -28,7 +28,7 @@ def narrow_table(model: onnx.ModelProto) -> onnx.ModelProto:
     table = next((tensor for tensor in graph.initializer if tensor.name == TABLE), None)
     gather = next((node for node in graph.node if node.op_type == "Gather" and node.input[0] == TABLE), None)
     if table is None or gather is None:
-        raise ValueError(f"the graph has no table {TABLE} read by one Gather: it is not export.py's graph; "
+        raise ValueError(f"the graph has no table {TABLE} read by a Gather: it is not export.py's graph; "
                          "run export.py again")
     rows, ids, out = numpy_helper.to_array(table), gather.input[1], gather.output[0]
 

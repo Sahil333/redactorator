@@ -15,8 +15,8 @@ def sha256(data: bytes) -> str:
 
 @pytest.fixture
 def publish(tmp_path, capsys, monkeypatch):
-    """Runs publish.py on a made-up model of 25 bytes and two tokenizer files, in pieces of 10
-    bytes; returns what it printed."""
+    """Runs publish.py on the made-up MODEL, TOKENIZER and CONFIG, in pieces of 10 bytes so that
+    MODEL makes three; returns what it printed."""
     authors = tmp_path / "authors"
     authors.mkdir()
     (authors / "tokenizer.json").write_bytes(TOKENIZER)

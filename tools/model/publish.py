@@ -8,9 +8,9 @@ PIECE_BYTES, written as `<file's SHA-256>/<piece number>` (numbered from 0) unde
 models/published/, with the licences beside them. The folder is replaced whole: it is written
 beside the old one, as published.new, and swapped in at the end by two renames, the old one
 moving to published.old until the new one is in place; so it never mixes two runs, and a run that
-stops never loses the old one. On stdout goes the
-`files` field of engine/model/modelSpec.ts (ModelFile in the design's P3), to paste as it is: the
-spec and the published pieces always come from one run.
+stops never loses the old one. On stdout goes the `files` field of engine/model/modelSpec.ts
+(ModelFile in the design's P3), to paste as it is: the spec and the published pieces always come
+from one run.
 """
 
 import argparse
