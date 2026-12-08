@@ -66,7 +66,7 @@ def load_processor():
 def entity_schema(labels: list[str]):
     from gliner2 import Schema
 
-    return Schema().entities(list(labels))
+    return Schema().entities(labels)
 
 
 def collate(processor, texts: list[str], labels: list[str]):

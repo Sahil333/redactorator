@@ -77,7 +77,7 @@ def fetch_authors_files() -> None:
             if sha256(partial) != expected:
                 sys.exit(f"{url}: the file fetched does not have the pinned SHA-256")
             partial.rename(path)
-        if sha256(path) != expected:
+        elif sha256(path) != expected:
             sys.exit(f"{path}: its SHA-256 is not the pinned one; delete it to fetch it again")
 
 
