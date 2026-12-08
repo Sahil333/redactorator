@@ -51,7 +51,7 @@ import re
 import sys
 from collections import defaultdict
 
-from .kinds import IDENTIFIER_GROUPS, SHOWN, counts_for
+from .kinds import IDENTIFIER_GROUPS, PATTERN_PACKS, SHOWN, counts_for
 from .load import data_dir, load_docs
 from .score import _cell, _exact, _on, _overlaps, _page_text, _ratio, load_rows, load_truth, score_block
 
@@ -454,7 +454,7 @@ def identity(argv: list[str]) -> int:
 
 def summary(argv: list[str]) -> int:
     folder = out_dir()
-    parts = [folder / f"{name}.md" for name in ("checks", "orgs", "orgs-b512", "patterns", "join", "identity", "identity-patterns")]
+    parts = [folder / f"{name}.md" for name in ("checks", "orgs", "orgs-b512", "patterns", "join", "identity", "identity-patterns", "thresholds")]
     body = "# Follow-up round: tables\n\nAll documents of the first set (106) unless a section says otherwise. Columns are thresholds; none is picked.\n\n"
     body += "".join(path.read_text() + "\n" for path in parts if path.exists())
     missing = [path.name for path in parts if not path.exists()]
@@ -465,8 +465,213 @@ def summary(argv: list[str]) -> int:
     return 0
 
 
+# Per-kind thresholds (owner, 9 December 2026: D38 to D41) ------------------------------------
+#
+# Fixed before any result was printed:
+# - Configuration: run `followup-company-b2048` (int8emb, the 42 trained labels and bare `company`,
+#   2,048-token windows, the 106 documents). Every kind's rows come from the rows decoded at 0.1,
+#   kept when their score is at least the kind's threshold (valid only if the check below finds
+#   that the rows decoded at t are the rows decoded at 0.1 with score >= t, per label).
+# - Order: threshold per kind -> filter A (a row at the same place as a pattern finding, or inside
+#   one, is left out) -> join J1 for address (a joined row's score is the highest of its parts;
+#   the join runs after thresholding, so every part has passed the address threshold).
+# - "Share true": rows overlapping a plant their kind counts for, over all rows of the kind.
+#   Recall (model): plant occurrences the kind counts for that a kept row of the kind overlaps.
+#   Packs: occurrences overlapped by a pattern finding of the plant's own type. Packs or model:
+#   either.
+# - The rule: for each kind, the lowest threshold of 0.1 ... 0.9 whose share true is at least the
+#   floor (a threshold with no rows does not reach it); if none reaches it, 0.9, marked. Floors
+#   0.6, 0.7, 0.8. The four default kinds: person, address (J1), company, tax id.
+# - Halves: the 106 document ids sorted; positions 1, 3, 5, ... (1-based) are half "odd", the rest
+#   half "even". Thresholds chosen by the rule on one half are reported on the other.
+
+DEFAULT_KINDS = ("person", "address", "organisation", "tax-id")
+STEPS = [round(0.1 * i, 1) for i in range(1, 10)]
+FLOORS = (0.6, 0.7, 0.8)
+
+
+def kind_name(kind: str) -> str:
+    return "company" if kind == "organisation" else kind
+
+
+def check_monotone(name: str, keep: set[str]) -> dict:
+    """Per label: are the rows decoded at t exactly the rows decoded at 0.1 with score >= t?"""
+    at: dict[float, dict] = defaultdict(dict)
+    with (data_dir() / "runs" / name / "predictions.jsonl").open() as handle:
+        for line in handle:
+            row = json.loads(line)
+            if row["doc"] in keep:
+                at[row["threshold"]][(row["doc"], row["page"], row["start"], row["end"], row["label"])] = row["score"]
+    base = at[0.1]
+    out = {}
+    for t in STEPS[1:]:
+        expected = {key for key, score in base.items() if score >= t}
+        got = set(at[t])
+        changed = sum(abs(base.get(key, -1) - score) > 1e-6 for key, score in at[t].items() if key in base)
+        near = sum(abs(score - t) < 1e-6 for key, score in base.items())
+        out[str(t)] = {"decoded_at_t": len(got), "at_0.1_with_score_ge_t": len(expected), "only_decoded_at_t": len(got - expected), "only_from_0.1": len(expected - got), "score_differs": changed, "scores_equal_to_t": near}
+    scores = list(base.values())
+    out["ties"] = {"rows_at_0.1": len(scores), "rows_sharing_a_score_with_another_row": len(scores) - len(set(scores))}
+    return out
+
+
+def apply_kind_thresholds(rows: list[dict], thresholds: dict) -> list[dict]:
+    return [row for row in rows if row["score"] >= thresholds.get(row["kind"], 9) - 1e-9]
+
+
+def kind_metrics(rows, kind, plants, plants_on, packs_on, page_count) -> dict:
+    mine = [r for r in rows if r["kind"] == kind]
+    targets = [p for p in plants if counts_for(kind, p)]
+    index = by_page(mine)
+    true = sum(any(counts_for(kind, p) for p in _on(r, plants_on)) for r in mine)
+    model = packs = either = 0
+    for p in targets:
+        m = any(_overlaps(r, p) for r in index.get((p["doc"], p["page"]), ()))
+        k = any(f["type"] == p["type"] and _overlaps(f, p) for f in packs_on.get((p["doc"], p["page"]), ()))
+        model += m
+        packs += k
+        either += m or k
+    return {"planted": len(targets), "recall": _ratio(model, len(targets)), "packs": _ratio(packs, len(targets)), "packs_or_model": _ratio(either, len(targets)),
+            "rows": len(mine), "true": true, "share_true": _ratio(true, len(mine)), "rows_per_page": _ratio(len(mine), page_count)}
+
+
+class Setting:
+    """The rows of one run over some documents, ready for any per-kind thresholds."""
+
+    def __init__(self, name: str, doc_ids: list[str], with_patterns: bool = True):
+        self.doc_ids, keep = doc_ids, set(doc_ids)
+        docs, self.plants, pages, _, self.texts = load_truth_for(doc_ids)
+        self.page_count = sum(meta["pages"] for meta in pages.values())
+        self.plants_on = by_page(self.plants)
+        self.findings = load_patterns(doc_ids, docs) if with_patterns else {}
+        self.base = rows_of(name, keep)["0.1"]
+        self.labels = label_rows_of(name, keep, tuple(json.loads((data_dir() / "runs" / name / "run.json").read_text())["labels"]))
+
+    def subset(self, doc_ids: list[str]) -> "Setting":
+        part = object.__new__(Setting)
+        keep = set(doc_ids)
+        part.doc_ids, part.texts = doc_ids, self.texts
+        part.plants = [p for p in self.plants if p["doc"] in keep]
+        part.plants_on = by_page(part.plants)
+        part.findings = {k: v for k, v in self.findings.items() if k[0] in keep}
+        part.base = [r for r in self.base if r["doc"] in keep]
+        part.page_count = len({(d, i) for d in keep for (dd, i) in self.texts if dd == d})
+        return part
+
+    def rows(self, thresholds: dict) -> list[dict]:
+        return join_rows(apply_filter(apply_kind_thresholds(self.base, thresholds), self.findings, "A"), self.texts, J1)
+
+    def metrics(self, thresholds: dict, kinds) -> dict:
+        rows = self.rows(thresholds)
+        return {kind: kind_metrics(rows, kind, self.plants, self.plants_on, self.findings, self.page_count) for kind in kinds}
+
+    def pick(self, floor: float, kinds) -> tuple[dict, set]:
+        chosen, unreached = {}, set()
+        curves = {t: self.metrics({k: t for k in kinds}, kinds) for t in STEPS}
+        for kind in kinds:
+            reach = [t for t in STEPS if (curves[t][kind]["share_true"] or 0) >= floor and curves[t][kind]["rows"]]
+            chosen[kind] = reach[0] if reach else 0.9
+            if not reach:
+                unreached.add(kind)
+        return chosen, unreached
+
+    def together(self, thresholds: dict) -> dict:
+        m = self.metrics(thresholds, DEFAULT_KINDS)
+        rows = sum(v["rows"] for v in m.values())
+        true = sum(v["true"] for v in m.values())
+        return {"rows_per_page": _ratio(rows, self.page_count), "share_true": _ratio(true, rows), **{k: m[k] for k in DEFAULT_KINDS}}
+
+
+def thresholds(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", default="followup-company-b2048")
+    parser.add_argument("--identity", default="followup-identity-orgco-b2048")
+    args = parser.parse_args(argv)
+    doc_ids = sorted(first_set())
+    head = f"Made by `uv run python -m harness.followup thresholds {' '.join(argv)}` from `{json.loads((data_dir() / 'runs' / args.run / 'run.json').read_text())['command']}`; filter A; J1 for address.\n\n"
+    out = [f"# Per-kind thresholds\n\n{head}"]
+    check = check_monotone(args.run, set(doc_ids))
+    out.append(table("Check: rows decoded at t against rows decoded at 0.1 with score >= t (per label, the 106 documents)", ["decoded at t", "0.1 and score >= t", "only at t", "only from 0.1", "score differs", "scores equal to t at 0.1"],
+                     [(t, *v.values()) for t, v in check.items() if t != "ties"]))
+    out.append(f"Ties: {check['ties']['rows_sharing_a_score_with_another_row']} of {check['ties']['rows_at_0.1']} rows at 0.1 share their score with another row.\n\n")
+    full = Setting(args.run, doc_ids)
+    kinds = [k for k in json.loads((data_dir() / "runs" / args.run / "run.json").read_text())["labels"] if any(counts_for(k, p) for p in full.plants) or k in ("passport", "licence")]
+    curves = {t: full.metrics({k: t for k in kinds}, kinds) for t in STEPS}
+    lines = []
+    for kind in kinds:
+        packs = any(counts_for(kind, p) and p["type"] in PATTERN_PACKS for p in full.plants)
+        for metric, name in (("recall", "recall (model)"), ("packs_or_model", "recall (packs or model)"), ("share_true", "share true"), ("rows_per_page", "rows per page")):
+            if metric == "packs_or_model" and not packs:
+                continue
+            lines.append((f"{kind_name(kind)} (n={curves[0.5][kind]['planted']}) {name}", *[curves[t][kind][metric] for t in STEPS]))
+        if packs:
+            lines.append((f"{kind_name(kind)} recall (packs alone)", curves[0.5][kind]["packs"], *[None] * 8))
+    out.append(table("1. Every kind, at one threshold for all, after filter A (address with J1)", [str(t) for t in STEPS], lines))
+    ident = Setting(args.identity, followup_set())
+    icurves = {t: ident.metrics({k: t for k in ("passport", "licence")}, ("passport", "licence")) for t in STEPS}
+    lines = [(f"{k} (n={icurves[0.5][k]['planted']}) {name}", *[icurves[t][k][m] for t in STEPS]) for k in ("passport", "licence")
+             for m, name in (("recall", "recall (model)"), ("packs_or_model", "recall (packs or model)"), ("share_true", "share true"), ("rows_per_page", "rows per page"))]
+    lines += [(f"{k} recall (packs alone)", icurves[0.5][k]["packs"], *[None] * 8) for k in ("passport", "licence")]
+    out.append(table(f"1b. Passport and licence on the six identity documents, from `{args.identity}` (asked with organization AND company, not company alone), after filter A", [str(t) for t in STEPS], lines))
+
+    single = full.together({k: 0.5 for k in DEFAULT_KINDS})
+    picks = {}
+    lines, together = [], []
+    for floor in FLOORS:
+        chosen, unreached = full.pick(floor, kinds)
+        picks[floor] = chosen
+        lines.append((f"floor {floor}", *[f"{chosen[k]}{'*' if k in unreached else ''}" for k in kinds]))
+    out.append(table("2. Threshold per kind by the rule (* : the floor was never reached; 0.9 is used)", [kind_name(k) for k in kinds], lines))
+    cols = ["rows/page", "share true", "person R", "address R", "company R", "tax id R", "tax id R (packs or model)"]
+    row = lambda label, m: (label, m["rows_per_page"], m["share_true"], m["person"]["recall"], m["address"]["recall"], m["organisation"]["recall"], m["tax-id"]["recall"], m["tax-id"]["packs_or_model"])  # noqa: E731
+    together = [row("one threshold, 0.5", single)] + [row(f"floor {f}: " + ", ".join(f"{kind_name(k)} {picks[f][k]}" for k in DEFAULT_KINDS), full.together(picks[f])) for f in FLOORS]
+    out.append(table("2b. The four default kinds together (person, address with J1, company, tax id)", cols, together))
+    lines = []
+    for f in [None, *FLOORS]:
+        m = full.metrics({k: (0.5 if f is None else picks[f][k]) for k in DEFAULT_KINDS}, DEFAULT_KINDS)
+        lines += [(f"{'0.5' if f is None else f'floor {f}'}: {kind_name(k)}", m[k]["rows_per_page"], m[k]["share_true"], m[k]["recall"]) for k in DEFAULT_KINDS]
+    out.append(table("2c. Each default kind at its threshold", ["rows/page", "share true", "recall (model)"], lines))
+
+    label_rows = apply_filter(full.labels["0.5"], full.findings, "A")
+    lines = []
+    for kind in json.loads((data_dir() / "runs" / args.run / "run.json").read_text())["labels"].items():
+        for label in kind[1]:
+            mine = [r for r in label_rows if r["label"] == label]
+            true = sum(any(counts_for(kind[0], p) for p in _on(r, full.plants_on)) for r in mine)
+            lines.append((f"{kind_name(kind[0])}: {label}", len(mine), _ratio(true, len(mine)), _ratio(len(mine), full.page_count)))
+    out.append(table("3. Per label at 0.5, after filter A, before the join", ["rows", "share true", "rows per page"], lines))
+
+    odd, even = doc_ids[0::2], doc_ids[1::2]
+    halves = {"odd": full.subset(odd), "even": full.subset(even)}
+    lines, scores = [], []
+    for floor in FLOORS:
+        chosen = {h: halves[h].pick(floor, DEFAULT_KINDS)[0] for h in halves}
+        lines.append((f"floor {floor}", *[f"{kind_name(k)} {picks[floor][k]} / {chosen['odd'][k]} / {chosen['even'][k]}" for k in DEFAULT_KINDS]))
+        for pick_on, report_on in (("odd", "even"), ("even", "odd")):
+            m = halves[report_on].together(chosen[pick_on])
+            own = halves[report_on].together(picks[floor])
+            scores.append(row(f"floor {floor}: chosen on {pick_on}, reported on {report_on}", m))
+            scores.append(row(f"floor {floor}: full-set thresholds, reported on {report_on}", own))
+    out.append(table("4. Thresholds: full set / chosen on odd half / chosen on even half (53 documents each; not a test split: same kinds of document from the same generator)", [kind_name(k) for k in DEFAULT_KINDS], lines))
+    out.append(table("4b. The four default kinds on one half with thresholds chosen on the other", cols, scores))
+    exceptions = sum(v["only_decoded_at_t"] + v["only_from_0.1"] for t, v in check.items() if t != "ties")
+    out.append(
+        "**5. Where a per-kind threshold goes.** "
+        f"The check above finds {exceptions} exception(s): the rows the library decodes at t are its rows at 0.1 with score >= t, per label, "
+        "because its overlap removal is per label and greedy by score. So the threshold can be applied after the library's decoding "
+        "(decode once at the lowest threshold of any kind, then drop each row below its kind's threshold), and it does not matter whether the labels "
+        "of one kind share a threshold, since no label's removal looks at another label. "
+        "The threshold must come before the address join: the join gives a joined row the highest score of its parts, so joining first would let "
+        "parts below the address threshold ride on one part above it.\n"
+    )
+    (out_dir() / "thresholds.md").write_text("".join(out))
+    (out_dir() / "thresholds.json").write_text(json.dumps({"check": check, "picks": {str(f): p for f, p in picks.items()}}, indent=1) + "\n")
+    print("".join(out))
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    commands = {"orgs": orgs, "patterns": patterns, "join": join, "identity": identity, "summary": summary}
+    commands = {"orgs": orgs, "patterns": patterns, "join": join, "identity": identity, "summary": summary, "thresholds": thresholds}
     if not argv or argv[0] not in commands:
         sys.exit(f"usage: python -m harness.followup {{{','.join(commands)}}} ...")
     return commands[argv[0]](argv[1:])

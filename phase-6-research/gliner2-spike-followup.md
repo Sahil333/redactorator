@@ -543,6 +543,213 @@ on this machine and not on WebGPU as things stand. The choices measured are a
 smaller window on WebGPU, long windows on WebAssembly, the rewritten file on
 WebGPU with a peak near 10 GiB, or waiting on the runtime for `enableInt64`.
 
+## 7. A threshold per kind
+
+Added on 8 December after the owner's decisions D38 to D41: the model runs on
+WebAssembly only, windows up to 2,048 tokens; the kinds on by default are
+person, address, company and tax id; government id and bank account are off by
+default; the organisation label is bare `company`; the model is always asked
+for the 42 trained labels and `company`. The owner asked for a threshold for
+each kind, chosen from the runs already made.
+
+**No new model run was made.** Everything here is worked out from the stored
+predictions of the run `followup-company-b2048` (the 649 MB file, 42 labels
+and `company`, 2,048-token windows, the 106 documents), with filter A (a model
+row at the same place as a pattern finding, or inside one, is left out) and
+the strict address join J1. Command:
+`uv run python -m harness.followup thresholds --run followup-company-b2048 --identity followup-identity-orgco-b2048`.
+The rule, the order of steps and the half split were fixed in
+`harness/followup.py` and `harness/README.md` before any result was printed.
+Full tables: `gliner2-spike-tables/followup-thresholds.md`.
+
+**The check the analysis rests on.** For every label, the rows the library
+decoded at a threshold t are exactly its rows at 0.1 with a score of at least
+t: 0 exceptions over 12,332 rows at 0.1 and all eight higher thresholds. No
+stored score sits exactly on a threshold. So a kind's rows at any threshold
+are the 0.1 rows cut by score.
+
+### Every kind at every threshold
+
+After filter A, and for address after the join. "Share true" is of the rows
+that remain. Where the packs find values of a kind, the recall the user gets
+is "packs or model".
+
+| Kind (planted) | | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Person (580) | recall | 0.98 | 0.96 | 0.94 | 0.93 | 0.93 | 0.91 | 0.87 | 0.84 | 0.75 |
+| | share true | 0.68 | 0.78 | 0.84 | 0.88 | 0.91 | 0.92 | 0.92 | 0.95 | 0.96 |
+| | rows a page | 11.5 | 9.1 | 7.9 | 7.1 | 6.5 | 5.9 | 5.2 | 4.6 | 3.6 |
+| Address (451), joined | recall | 0.92 | 0.90 | 0.89 | 0.87 | 0.86 | 0.85 | 0.83 | 0.80 | 0.76 |
+| | share true | 0.55 | 0.64 | 0.69 | 0.72 | 0.74 | 0.75 | 0.75 | 0.77 | 0.79 |
+| | rows a page | 4.4 | 3.7 | 3.4 | 3.2 | 3.1 | 3.0 | 2.9 | 2.7 | 2.4 |
+| Company (372) | recall | 0.94 | 0.91 | 0.90 | 0.90 | 0.88 | 0.86 | 0.85 | 0.81 | 0.77 |
+| | share true | 0.32 | 0.37 | 0.43 | 0.51 | 0.59 | 0.64 | 0.70 | 0.79 | 0.88 |
+| | rows a page | 5.4 | 4.4 | 3.8 | 3.2 | 2.7 | 2.4 | 2.2 | 1.9 | 1.6 |
+| Tax id (309; packs alone 0.69) | recall, model's remaining rows | 0.17 | 0.14 | 0.13 | 0.12 | 0.10 | 0.08 | 0.07 | 0.06 | 0.05 |
+| | recall, packs or model | 0.81 | 0.80 | 0.79 | 0.79 | 0.78 | 0.77 | 0.76 | 0.75 | 0.73 |
+| | share true | 0.15 | 0.23 | 0.33 | 0.40 | 0.41 | 0.47 | 0.65 | 0.76 | 1.00 |
+| | rows a page | 1.64 | 0.91 | 0.57 | 0.46 | 0.34 | 0.27 | 0.16 | 0.12 | 0.07 |
+| Government id (309; packs alone 0.69) | recall, packs or model | 0.80 | 0.77 | 0.75 | 0.73 | 0.72 | 0.71 | 0.70 | 0.70 | 0.70 |
+| | share true | 0.11 | 0.14 | 0.13 | 0.11 | 0.11 | 0.08 | 0.06 | 0.07 | 0.06 |
+| | rows a page | 2.26 | 1.50 | 1.22 | 1.05 | 0.88 | 0.75 | 0.60 | 0.44 | 0.24 |
+| Bank account (53; packs alone 0.45) | recall, packs or model | 0.66 | 0.60 | 0.58 | 0.58 | 0.58 | 0.58 | 0.58 | 0.58 | 0.57 |
+| | share true | 0.03 | 0.04 | 0.04 | 0.05 | 0.07 | 0.09 | 0.11 | 0.14 | 0.15 |
+| | rows a page | 1.77 | 1.03 | 0.78 | 0.65 | 0.50 | 0.40 | 0.32 | 0.24 | 0.19 |
+| Date of birth (61; packs alone 0.23) | recall, packs or model | 0.98 | 0.97 | 0.97 | 0.97 | 0.97 | 0.97 | 0.95 | 0.95 | 0.93 |
+| | share true | 0.13 | 0.16 | 0.19 | 0.21 | 0.25 | 0.32 | 0.43 | 0.57 | 0.70 |
+| | rows a page | 1.72 | 1.32 | 1.15 | 1.03 | 0.87 | 0.69 | 0.50 | 0.37 | 0.29 |
+| Other dates (854) | recall | 0.95 | 0.93 | 0.91 | 0.89 | 0.87 | 0.85 | 0.82 | 0.78 | 0.69 |
+| | share true | 0.74 | 0.80 | 0.85 | 0.88 | 0.89 | 0.91 | 0.96 | 0.98 | 0.99 |
+| | rows a page | 5.3 | 4.8 | 4.4 | 4.2 | 4.0 | 3.8 | 3.5 | 3.3 | 2.8 |
+| Phone (94; packs alone 0.55) | recall, packs or model | 0.94 | 0.94 | 0.94 | 0.94 | 0.94 | 0.94 | 0.94 | 0.94 | 0.93 |
+| | share true | 0.47 | 0.54 | 0.57 | 0.62 | 0.66 | 0.71 | 0.75 | 0.77 | 0.81 |
+| | rows a page | 0.45 | 0.40 | 0.37 | 0.34 | 0.32 | 0.30 | 0.28 | 0.28 | 0.26 |
+| Account id (489; packs alone 0.23) | recall, packs or model | 0.40 | 0.35 | 0.34 | 0.33 | 0.33 | 0.33 | 0.32 | 0.30 | 0.27 |
+| | share true | 0.28 | 0.31 | 0.36 | 0.45 | 0.55 | 0.64 | 0.74 | 0.75 | 0.68 |
+| | rows a page | 1.52 | 0.93 | 0.71 | 0.54 | 0.43 | 0.35 | 0.28 | 0.21 | 0.12 |
+
+*   **Email:** the packs find all 56; every model email row is hidden by the
+    filter or false (0.02 rows a page at 0.5). **Routing number:** the packs
+    find 77%; the model adds none.
+*   **Tax id's own recall looks small** because the filter hides the model's
+    rows wherever the packs already have the value. What the user gets is 0.78
+    at 0.5 against 0.69 from the packs alone.
+*   **Passport and licence:** nothing is planted in the 106. There the labels
+    leave 0.00 and 0.01 rows a page at 0.5, all false. On the six identity
+    documents the packs find all 60 numbers, so the filter hides every
+    passport row and leaves two licence rows over the six documents, both true. That
+    existing run asked for both `organization` and `company`, not `company`
+    alone.
+
+### Thresholds under the rule
+
+**The rule,** fixed beforehand: for each kind, the lowest threshold from 0.1
+to 0.9 at which at least a floor share of its remaining rows are true; if no
+threshold reaches the floor, 0.9. A star marks a floor never reached.
+
+| Floor | Person | Address | Company | Tax id | Government id | Bank account | Date of birth | Other dates | Phone | Account id |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.6 | 0.1 | 0.2 | 0.6 | 0.7 | 0.9* | 0.9* | 0.9 | 0.1 | 0.4 | 0.6 |
+| 0.7 | 0.2 | 0.4 | 0.7 | 0.8 | 0.9* | 0.9* | 0.9 | 0.1 | 0.6 | 0.7 |
+| 0.8 | 0.3 | 0.9* | 0.9 | 0.9 | 0.9* | 0.9* | 0.9* | 0.2 | 0.9 | 0.9* |
+
+Email, routing number, passport and licence never reach any floor on the
+106 documents (0.9*).
+
+**The four kinds on by default together** (person, address after the join,
+company, tax id, all after the filter):
+
+| Setting | Person | Address | Company | Tax id | Rows a page | Share true | Person recall | Address recall | Company recall | Tax id recall: packs or model |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| One threshold, 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 12.6 | 78% | 0.93 | 0.86 | 0.88 | 0.78 |
+| Floor 0.6 | 0.1 | 0.2 | 0.6 | 0.7 | 17.7 | 67% | 0.98 | 0.90 | 0.86 | 0.76 |
+| Floor 0.7 | 0.2 | 0.4 | 0.7 | 0.8 | 14.6 | 76% | 0.96 | 0.87 | 0.85 | 0.75 |
+| Floor 0.8 | 0.3 | 0.9* | 0.9 | 0.9 | 11.9 | 84% | 0.94 | 0.76 | 0.77 | 0.73 |
+
+What the rule does, and what the owner may not expect from it:
+
+*   **It lowers the threshold for kinds that are already mostly right.** Person
+    rows are 91% true at 0.5, so "the lowest threshold that meets the floor"
+    is 0.1 to 0.3 for person. That buys recall (0.94 to 0.98) and adds rows.
+    With a floor of 0.6 the user faces more rows than at a single 0.5 (17.7
+    against 12.6 a page), and a smaller share of them true.
+*   **It raises the threshold for company and tax id,** as the owner intended:
+    company to 0.6, 0.7 or 0.9, tax id to 0.7, 0.8 or 0.9.
+*   **A floor of 0.8 costs recall:** address never reaches 80% true (its best
+    is 79% at 0.9), so it falls back to 0.9 and its recall drops from 0.86 to
+    0.76; company drops from 0.88 to 0.77.
+*   **A floor of 0.7 is close to a single 0.5 in rows and share true** (14.6
+    rows at 76% against 12.6 at 78%) with more person recall (0.96 against
+    0.93) and a little less company recall (0.85 against 0.88).
+*   **Government id and bank account never reach 0.6** at any threshold (at
+    most 14% and 15% true), which agrees with keeping them off by default.
+
+A rule that only ever raises a threshold above a base of 0.5, which is nearer
+the owner's words, is one line different from this one; its results can be
+read from the first table (person and address stay at 0.5).
+
+### Per model label inside a kind, at 0.5
+
+For information: the share of each label's rows that are true, after the
+filter and before the join. Recall is only meaningful for a kind.
+
+| Kind | Label | Rows a page | Share true |
+|---|---|---:|---:|
+| Person | `person` | 0.87 | 100% |
+| | `full_name` | 2.31 | 88% |
+| | `first_name` | 1.62 | 93% |
+| | `middle_name` | 0.86 | 98% |
+| | `last_name` | 1.77 | 88% |
+| Address | `street_address` | 0.91 | 100% |
+| | `city` | 1.43 | 95% |
+| | `state_or_region` | 0.98 | 96% |
+| | `postal_code` | 1.24 | 81% |
+| | `country` | 0.54 | **8%** |
+| | `address` | 0.02 | 100% |
+| Company | `company` | 2.70 | 59% |
+| Tax id | `tax_id` | 0.33 | 43% |
+| | `tax_number` | 0.21 | 45% |
+| Government id | `government_id` | 0.47 | 20% |
+| | `national_id_number` | 0.67 | 6% |
+| Bank account | `bank_account` | 0.04 | 12% |
+| | `account_number` | 0.48 | 7% |
+| Other dates | `transaction_date` | 3.36 | 99% |
+| | `expiration_date` | 0.45 | 100% |
+| | `sensitive_date` | 0.18 | 100% |
+| | `document_date` | 0.67 | 42% |
+| Date of birth | `date_of_birth` | 0.87 | 25% |
+
+*   **Address hides one weak label: `country`,** 8% true at half a row a page.
+    Most of the address kind's false rows before the join are `country` rows.
+    Leaving `country` out of the shown address rows would raise the kind's
+    share true without touching the other labels; that variant was not
+    computed here.
+*   **Person has no weak label.** The government-id kind's weaker half is
+    `national_id_number`.
+*   Labels that are asked and not shown still return rows: `iban` 0.42 a page
+    and the four card labels 0.62 a page together at 0.5, all false. They are
+    not rows, since only shown kinds become rows.
+
+### How stable the pick is
+
+A rough check with no new run, and **not a test split:** the 106 documents in
+id order were split into the 53 in odd positions and the 53 in even ones.
+Both halves are the same kinds of document from the same generator.
+
+Thresholds chosen on the full set / on the odd half / on the even half:
+
+| Floor | Person | Address | Company | Tax id |
+|---|---|---|---|---|
+| 0.6 | 0.1 / 0.1 / 0.1 | 0.2 / 0.2 / 0.2 | 0.6 / 0.6 / 0.6 | 0.7 / 0.8 / 0.7 |
+| 0.7 | 0.2 / 0.2 / 0.2 | 0.4 / 0.4 / 0.4 | 0.7 / 0.7 / 0.8 | 0.8 / 0.9 / 0.7 |
+| 0.8 | 0.3 / 0.3 / 0.3 | 0.9 / 0.9 / 0.9 | 0.9 / 0.9 / 0.9 | 0.9 / 0.9 / 0.9 |
+
+*   **Person and address get the same threshold on either half** at every
+    floor. Company differs once (0.8 against 0.7 at floor 0.7 on the even
+    half). Tax id moves by one step either way, which is expected of a kind
+    with about a third of a row a page.
+*   **Scores on one half with thresholds chosen on the other** differ from the
+    scores with the full-set thresholds by at most 0.24 rows a page, one
+    point of share true and three points of recall (company recall 0.83
+    against 0.86 at floor 0.7 on the odd half).
+*   So the pick is not fragile within this set. Whether it holds on real
+    documents is not shown by this.
+
+### Where the threshold goes in the adapter
+
+*   **After the library's decoding, as a cut by score.** The library removes
+    overlaps per label, greedily from the highest score, so decoding once at
+    the lowest threshold of any shown kind and then dropping each row below
+    its kind's threshold gives exactly the rows that decoding at that
+    threshold would (checked above, 0 exceptions). This holds even if two
+    labels of one kind had different thresholds. So the library's per-label
+    threshold feature still need not be ported.
+*   **Before the address join.** A joined row takes the highest score of its
+    parts. Joining first would let parts below the address threshold ride on
+    one part above it.
+*   **The pattern filter does not depend on the threshold,** so its place
+    relative to the cut changes nothing.
+
 ## Not run, and what fell short
 
 *   **Nothing in the round was left unrun.** What fell short or was limited:
@@ -595,7 +802,7 @@ WebGPU with a peak near 10 GiB, or waiting on the runtime for `enableInt64`.
 *   Tables: `gliner2-spike-tables/followup-accuracy.md`,
     `followup-patterns.md`, `followup-bench-2048.md`,
     `followup-bench-cycle.md`, `followup-webgpu-memory-rca.md`,
-    `followup-webgpu-memory-rca-tables.md`.
+    `followup-webgpu-memory-rca-tables.md`, `followup-thresholds.md`.
 
 No download was made and no package added in this round. No app or engine
 file was changed. Data stays in `~/redactorator-data/phase-6/`.

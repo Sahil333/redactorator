@@ -193,3 +193,36 @@ uv run python -m harness.followup identity --run followup-identity-orgco-b2048
 uv run python -m harness.followup patterns --bare followup-identity-orgco-b2048 --docs followup --out identity-patterns
 uv run python -m harness.followup summary
 ```
+
+## Per-kind thresholds (9 December 2026)
+
+Fixed in code (`followup.py thresholds`) and here before any result was printed. From stored
+predictions only; no new model run.
+
+- **Configuration** (D38 to D41): run `followup-company-b2048`: int8emb, the 42 trained labels
+  and bare `company`, 2,048-token windows, the 106 documents.
+- **Check first:** per label, are the rows the library decoded at threshold t the rows decoded at
+  0.1 with score at least t? If yes, every kind's rows are taken from the 0.1 rows by score.
+- **Order:** the kind's threshold, then filter A, then join J1 for address. A joined row's score is
+  the highest of its parts; the join runs after thresholding, so every part has passed the
+  address threshold.
+- **Share true:** a kind's rows that overlap a plant the kind counts for. **Recall (model):** plant
+  occurrences of the kind overlapped by a kept row of the kind. **Packs:** occurrences overlapped
+  by a pattern finding of the plant's own type. **Packs or model:** either.
+- **The rule:** per kind, the lowest threshold of 0.1 to 0.9 whose share true is at least the
+  floor; a threshold with no rows does not reach it; if none does, 0.9, marked. Floors 0.6, 0.7,
+  0.8. Default kinds: person, address (J1), company, tax id.
+- **Halves:** the 106 ids sorted; 1-based positions 1, 3, 5, ... form one half, the rest the
+  other. Thresholds chosen on one half are reported on the other. Not a test split: both halves
+  are the same kinds of document from the same generator.
+- **Passport and licence:** nothing planted in the 106; their scores come from
+  `followup-identity-orgco-b2048`, which asked both `organization` and `company`.
+
+```
+uv run python -m harness.followup thresholds --run followup-company-b2048 --identity followup-identity-orgco-b2048
+```
+
+Where the threshold goes (from the check: 0 exceptions over 8 thresholds): after the library's
+decoding, since its overlap removal is per label and greedy by score, so decoding once at the
+lowest threshold and dropping rows below their kind's threshold gives the same rows; and before
+the address join, since a joined row takes the highest score of its parts.
