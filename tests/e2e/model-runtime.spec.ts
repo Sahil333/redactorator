@@ -9,29 +9,30 @@ import { builtAssets, openApp, unhashed } from "./app";
 import { test } from "./coverage";
 
 /**
- * Run in the page: starts the worker at `url`, sends it `message`, and gives its first reply, or the
- * error it ended with. `endModel` then ends the worker.
+ * Run in the page: starts the worker at `url`, sends it `messages`, and gives what it did up to its
+ * first reply: each error, then that reply. `endModel` then ends the worker.
  */
-function startModel({ url, message }: { readonly url: string; readonly message: unknown }): Promise<unknown> {
+function startModel({ url, messages }: { readonly url: string; readonly messages: readonly unknown[] }): Promise<unknown[]> {
   const worker = new Worker(url, { type: "module" });
-  Reflect.set(globalThis, "endModel", () => worker.terminate());
+  Reflect.set(globalThis, "modelWorker", worker);
+  const seen: unknown[] = [];
   return new Promise((resolve) => {
-    worker.addEventListener("message", (event) => resolve(event.data));
-    worker.addEventListener("error", () => resolve("worker error"));
-    worker.postMessage(message);
+    worker.addEventListener("message", (event) => resolve([...seen, event.data]));
+    worker.addEventListener("error", () => seen.push("worker error"));
+    for (const message of messages) worker.postMessage(message);
   });
 }
 
 const load = { type: "load", run: 1, kinds: ["person"] };
 
-/** Opens the app, which must be cross-origin isolated, and starts the built model worker with `message`. */
-async function sendModel(page: Page, message: unknown): Promise<unknown> {
+/** Opens the app, which must be cross-origin isolated, and starts the built model worker with `messages`. */
+async function sendModel(page: Page, ...messages: readonly unknown[]): Promise<unknown[]> {
   // Read in the test, not when the file is loaded: Playwright loads test files before its web server builds the app.
   const scripts = readdirSync(builtAssets).filter((name) => unhashed(name) === "modelWorker.js");
   expect(scripts).toHaveLength(1);
   await openApp(page);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-  return page.evaluate(startModel, { url: `/assets/${scripts[0]}`, message });
+  return page.evaluate(startModel, { url: `/assets/${scripts[0]}`, messages });
 }
 
 /** The runtime's thread workers: workers running its loader. */
@@ -39,7 +40,10 @@ const threadWorkers = (page: Page) => page.workers().filter((worker) => unhashed
 
 /** Ends the model worker, which ends its threads. They wait on shared memory, so they could not answer the coverage fixture either. */
 async function endModel(page: Page): Promise<void> {
-  await page.evaluate(() => Reflect.get(globalThis, "endModel")());
+  await page.evaluate(() => {
+    const worker: unknown = Reflect.get(globalThis, "modelWorker");
+    if (worker instanceof Worker) worker.terminate();
+  });
   await expect.poll(() => threadWorkers(page).length).toBe(0);
 }
 
@@ -47,7 +51,7 @@ test("the model worker starts the runtime with its threads, then says the model 
   const requested: string[] = [];
   context.on("request", (request) => requested.push(request.url()));
 
-  const answer = await sendModel(page, load);
+  const [answer] = await sendModel(page, load);
 
   // `runtime-failed` here means the runtime did not start, or not with its threads.
   const threads = await page.evaluate(() => Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)));
@@ -70,13 +74,16 @@ test("a runtime that cannot start is runtime-failed, with no thread count", asyn
     route.fulfill({ contentType: "application/wasm", headers: { "Cross-Origin-Embedder-Policy": "require-corp" }, body: "not WebAssembly" }),
   );
 
-  const answer = await sendModel(page, load);
+  const [answer] = await sendModel(page, load);
 
   expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "runtime-failed" });
   await endModel(page);
 });
 
-test("the model worker fails on a message other than load, for no model is loaded", async ({ page }) => {
-  expect(await sendModel(page, { type: "page", run: 1, page: 0, chars: ["J", "o"] })).toBe("worker error");
+test("the model worker fails on a message other than load, for no model is loaded, and still answers load", async ({ page }) => {
+  const [refused, answer] = await sendModel(page, { type: "page", run: 1, page: 0, chars: ["J", "o"] }, load);
+
+  expect(refused).toBe("worker error");
+  expect(parseModelReply(answer)).toMatchObject({ type: "failed", run: 1, code: "model-missing" });
   await endModel(page);
 });
