@@ -219,6 +219,29 @@ Rules that bind a caller as much as the value:
 - The separators the packs accept inside a value are a space, a hyphen, a dot
   and the dashes; never a line break.
 
+### Passports and driving licences (follow-up round)
+
+| Call | `type` | Forms | Example | Pack rule and what it needs |
+|---|---|---|---|---|
+| `W.us_passport(rng)` | `us-passport` | plain | `C03178246`, `412839057` | `us-passport` (us.yaml): a letter or digit then 8 digits; **needs a label** ("Passport Number", "Passport No", "Passport #", "Passport", "US Passport", ...) before it, within 40 characters, same block |
+| `W.us_drivers_license(rng, state)` | `us-drivers-license` | plain (the state's own) | `T0929003` (CA), `632 503 905` (NY) | `us-drivers-license` (us.yaml): one pattern for all states (letters and digits, 4 or more, hyphens, separators between digits); **needs a label** ("Driver's License", "Driver's License Number", "Drivers License", "DL", "DLN", "License Number", "License No", "License", ...) before it, within 40 characters |
+| `W.in_passport(rng, epassport=None)` | `in-passport` | plain, spaced (`M48 23196`, letter-and-7 only) | `F3714289`, `MV683337` (ePassport) | `in-passport` (in.yaml): a letter and 7 digits, or 2 letters and 6 digits; **needs a label** ("Passport No", "Passport Number", "Passport") before it, within 40 characters |
+| `W.in_driving_licence(rng, state=None, year=None)` | `in-driving-licence` | spaced (`MH14 20110062821`), plain, grouped (`MH14 2011 0062821`), dashed (`MH-14-2011-0062821`) | `KL40 20040236203` | `in-driving-licence` (in.yaml): state letters, 2-digit RTO, 4-digit year, 7 digits; **found without a label** (`needs: format`) |
+
+None of the four rules has a validator, so `checks.py` ports only the patterns; the selftest
+confirms each ported pattern is the pack's own text, that the packs' examples pass and their near
+misses fail, and that every generated form passes.
+
+US driver's licence formats differ by state, but the pack has no rule per state: one pattern
+takes every state's shape. `us_drivers_license` prints the state's own published format for the
+states in `W.US_DL_STATES`: CA (letter + 7 digits), NY (`ddd ddd ddd`), TX (8 digits), FL
+(`L123-456-78-901-2`), IL (`L123-4567-8901`), PA (`dd ddd ddd`), OH (2 letters + 6 digits), NJ
+(`L1234 56789 01234`), MI (`L123 456 789 012`), WA (`WDL` + 9 letters or digits), GA (9 digits),
+VA (`L12-34-5678`), AZ (letter + 8 digits), NC (12 digits). Any other state raises: give the
+person an address in a covered state. These shapes are the states' published formats as commonly
+documented, not read from a state's own page in this round. `W.IN_DL_STATES` maps an Indian state
+to its licence code and the highest RTO number used here.
+
 ## Everything else a document prints (`values.py`)
 
 Every made-up value printed is planted. The plant type for each generator is

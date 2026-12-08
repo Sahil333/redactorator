@@ -221,3 +221,83 @@ def email(rng: random.Random, person: Person | None = None, org: Org | None = No
         local = rng.choice(("info", "accounts", "office", "admin", "billing", "contact", "hr", "payroll"))
     domain = org.domain if org and org.domain else rng.choice(FREE_MAIL.get(country, FREE_MAIL["US"]))
     return _v("email", "plain", plain=f"{local}@{domain}")
+
+
+# ------------------------------------------------- passports and driving licences (follow-up round)
+# The packs' rules: us-passport and us-drivers-license (engine/detect/packs/src/us.yaml) and
+# in-passport and in-driving-licence (in.yaml). None has a validator; checks.py ports the patterns.
+
+# Each state's own driver's licence format, as the state prints it. The pack has one pattern for
+# every state, not a rule per state; these shapes are the states' published formats (letters and
+# digits, and the grouping on the card). A function of (rng) -> printed string.
+def _dl_letter(rng: random.Random) -> str:
+    return rng.choice(UPPER)
+
+
+US_DL_FORMATS = {
+    "CA": lambda r: f"{_dl_letter(r)}{_digits(r, 7)}",  # A1234567
+    "NY": lambda r: (lambda d: f"{d[:3]} {d[3:6]} {d[6:]}")(_digits(r, 9, "123456789")),  # 123 456 789
+    "TX": lambda r: _digits(r, 8, "1234"),  # 12345678
+    "FL": lambda r: (lambda d: f"{_dl_letter(r)}{d[:3]}-{d[3:6]}-{d[6:8]}-{d[8:11]}-{d[11]}")(_digits(r, 12)),  # A123-456-78-901-2
+    "IL": lambda r: (lambda d: f"{_dl_letter(r)}{d[:3]}-{d[3:7]}-{d[7:]}")(_digits(r, 11)),  # A123-4567-8901
+    "PA": lambda r: (lambda d: f"{d[:2]} {d[2:5]} {d[5:]}")(_digits(r, 8, "123456789")),  # 12 345 678
+    "OH": lambda r: f"{_dl_letter(r)}{_dl_letter(r)}{_digits(r, 6)}",  # AB123456
+    "NJ": lambda r: (lambda d: f"{_dl_letter(r)}{d[:4]} {d[4:9]} {d[9:]}")(_digits(r, 14)),  # A1234 56789 01234
+    "MI": lambda r: (lambda d: f"{_dl_letter(r)}{d[:3]} {d[3:6]} {d[6:9]} {d[9:]}")(_digits(r, 12)),  # A123 456 789 012
+    "WA": lambda r: "WDL" + "".join(r.choice(UPPER + string.digits) for _ in range(5)) + _digits(r, 4),  # WDL plus 9 letters or digits
+    "GA": lambda r: _digits(r, 9, "0123456789"),  # 123456789
+    "VA": lambda r: (lambda d: f"{_dl_letter(r)}{d[:2]}-{d[2:4]}-{d[4:]}")(_digits(r, 8)),  # A12-34-5678
+    "AZ": lambda r: f"{_dl_letter(r)}{_digits(r, 8)}",  # A12345678
+    "NC": lambda r: _digits(r, 12, "0"),  # 000012345678
+}
+US_DL_STATES = tuple(US_DL_FORMATS)
+
+
+def us_passport(rng: random.Random) -> Value:
+    """A letter and 8 digits (the next-generation book), or 9 digits (older books)."""
+    if rng.random() < 0.7:
+        value = rng.choice("ACEFGHJKLMNPRSTUVWXYZ") + _digits(rng, 8)
+    else:
+        value = _until(rng, lambda: _digits(rng, 9, "123456789"), lambda v: not C.collides(v))
+    return _v("us-passport", "plain", plain=value)
+
+
+def us_drivers_license(rng: random.Random, state: str) -> Value:
+    """The state's own format (`US_DL_STATES`); a state not covered raises."""
+    if state not in US_DL_FORMATS:
+        raise ValueError(f"no driver's license format for {state}; covered: {US_DL_STATES}")
+    printed = _until(rng, lambda: US_DL_FORMATS[state](rng), lambda v: not C.collides(re.sub(r"\D", "", v)) or not v.isdigit())
+    return _v("us-drivers-license", "plain", plain=printed)
+
+
+IN_PASSPORT_LETTERS = "ABCDEFGHJKLMNPRSTUVWY"  # Q, X and Z are not used as the first letter
+
+
+def in_passport(rng: random.Random, epassport: bool | None = None) -> Value:
+    """A letter and 7 digits, first and last digits not 0 (Presidio's convention); an ePassport is
+    two letters and 6 digits. Forms: plain, and spaced after the third character (letter-7 only)."""
+    epassport = rng.random() < 0.25 if epassport is None else epassport
+    if epassport:
+        value = rng.choice(IN_PASSPORT_LETTERS) + rng.choice(IN_PASSPORT_LETTERS) + _digits(rng, 6, "123456789")
+        return _v("in-passport", "plain", plain=value)
+    body = _digits(rng, 6, "123456789") + rng.choice("123456789")
+    value = rng.choice(IN_PASSPORT_LETTERS) + body
+    return _v("in-passport", "plain", plain=value, spaced=f"{value[:3]} {value[3:]}")
+
+
+# State codes for the driving licence (the vehicle registration codes) and their RTO numbers.
+IN_DL_STATES = {
+    "Maharashtra": ("MH", 50), "Karnataka": ("KA", 70), "Tamil Nadu": ("TN", 99), "Delhi": ("DL", 13), "Gujarat": ("GJ", 38),
+    "Uttar Pradesh": ("UP", 90), "West Bengal": ("WB", 98), "Telangana": ("TS", 38), "Andhra Pradesh": ("AP", 40), "Kerala": ("KL", 86),
+    "Rajasthan": ("RJ", 58), "Punjab": ("PB", 91), "Haryana": ("HR", 99), "Madhya Pradesh": ("MP", 70), "Bihar": ("BR", 57),
+    "Odisha": ("OD", 35), "Assam": ("AS", 34),
+}  # fmt: skip
+
+
+def in_driving_licence(rng: random.Random, state: str | None = None, year: int | None = None) -> Value:
+    """State code, two-digit RTO, year of issue, seven digits: `MH1420110062821`. Forms: plain,
+    spaced (`MH14 20110062821`, as cards print it), grouped (`MH14 2011 0062821`), dashed (`MH-14-2011-0062821`)."""
+    code, rtos = IN_DL_STATES.get(state or "", rng.choice(tuple(IN_DL_STATES.values())))
+    rto, year = f"{rng.randint(1, rtos):02d}", year or rng.randint(1995, 2025)
+    tail = _digits(rng, 7, "0")
+    return _v("in-driving-licence", "spaced", plain=f"{code}{rto}{year}{tail}", spaced=f"{code}{rto} {year}{tail}", grouped=f"{code}{rto} {year} {tail}", dashed=f"{code}-{rto}-{year}-{tail}")

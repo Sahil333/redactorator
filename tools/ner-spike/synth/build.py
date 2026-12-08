@@ -13,6 +13,8 @@ the app does, and turns the plants into ground truth (`locate.py`).
 
 The target is the first set of phase-6-research/synthetic-set.md (84
 documents) plus every other downloaded Indian form in two copies (22).
+The follow-up round adds six documents with passport and driving licence
+numbers (part "followup"); they are counted apart.
 """
 
 from __future__ import annotations
@@ -71,7 +73,20 @@ REGISTRY: list[tuple[str, str, str, list[str], str]] = [
     ("form97", "IN", "extra", ids("in-form97", 2), "synth.in_extra.form97:make"),
     ("form124", "IN", "extra", ids("in-form124", 2), "synth.in_extra.form124:make"),
     ("form26", "IN", "extra", ids("in-form26", 2), "synth.in_extra.form26:make"),
+    # Added for the follow-up round (8 December 2026): documents that carry passport and driving
+    # licence numbers, which nothing in the 106 does. The 106 are unchanged, so earlier tables
+    # stay comparable; scores for the first set are computed over parts "first-84" and "extra" only.
+    ("us-identity-sheet", "US", "followup", ids("us-identity-sheet", 3), "synth.identity.us_identity_sheet:make"),
+    ("in-kyc-sheet", "IN", "followup", ids("in-kyc-sheet", 3), "synth.identity.in_kyc_sheet:make"),
 ]
+
+
+def doc_ids(parts: tuple[str, ...]) -> list[str]:
+    """The document ids of the named parts of the set, in registry order."""
+    return [doc_id for _kind, _country, part, ids_, _maker in REGISTRY if part in parts for doc_id in ids_]
+
+
+FIRST_SET = ("first-84", "extra")
 
 # Planted occurrences each kind was designed to hold: persons, addresses, organisations,
 # dates of birth (synthetic-set.md, "A first set"). The extras have no design count.

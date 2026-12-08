@@ -191,8 +191,45 @@ def check_orgs_and_values() -> None:
             fail(f"{t} is not a schema type")
 
 
+def check_licences_and_passports() -> None:
+    """The follow-up round's four identifiers: the ported patterns are the packs' own, the packs'
+    examples pass and their near misses fail, and every generated form passes."""
+    packs = common.REPO / "engine" / "detect" / "packs" / "src"
+    for rule, file in (("us-passport", "us"), ("us-drivers-license", "us"), ("in-passport", "in"), ("in-driving-licence", "in")):
+        block = (packs / f"{file}.yaml").read_text().split(f"  - id: {rule}\n", 1)[1]
+        pattern = re.search(r"\n    pattern: '(.*)'\n", block).group(1)
+        if C.RULES[rule][0][0] != pattern:
+            fail(f"{rule}: the ported pattern is not the pack's")
+        if rule not in common.SCHEMA_TYPES:
+            fail(f"{rule} is not a schema type")
+    for rule, good, bad in (
+        ("us-passport", ("412839057", "C03178246"), ("41283905", "4128390571")),
+        ("us-drivers-license", ("D4827163", "482 716 395", "S530-4821-7790", "D5938217"), ("D48",)),
+        ("in-passport", ("M48 23196", "TK305718"), ()),
+        ("in-driving-licence", ("MH14 2011 0062821", "KA0120190004567"), ("MH14 2011 006282",)),
+    ):
+        for v in good:
+            if not C.check(rule, v):
+                fail(f"{rule}: the pack's example {v!r} fails the ported check")
+        for v in bad:
+            if C.check(rule, v):
+                fail(f"{rule}: the pack's near miss {v!r} passes the ported check")
+    rng = common.rng_for(1, "licences")
+    count = 0
+    for _ in range(200):
+        made = [W.us_passport(rng), W.in_passport(rng), W.in_driving_licence(rng)] + [W.us_drivers_license(rng, s) for s in W.US_DL_STATES]
+        for ident in made:
+            for style, printed in ident.forms.items():
+                count += 1
+                if not C.check(ident.type, printed):
+                    fail(f"{ident.type} {style} {printed!r} fails its ported check")
+    print(f"  {count} printed passport and licence numbers checked; DL states {', '.join(W.US_DL_STATES)}")
+    rng = common.rng_for(2, "licences")
+    print("  " + " | ".join(str(x) for x in [W.us_passport(rng), W.in_passport(rng), W.in_driving_licence(rng).form("grouped")] + [f"{s} {W.us_drivers_license(rng, s)}" for s in W.US_DL_STATES]))
+
+
 def main() -> int:
-    for name, fn in (("groups", check_groups), ("identifiers", check_ids), ("pack lists", check_lists), ("addresses", check_addresses), ("organisations and values", check_orgs_and_values), ("determinism", check_determinism)):
+    for name, fn in (("groups", check_groups), ("identifiers", check_ids), ("pack lists", check_lists), ("addresses", check_addresses), ("organisations and values", check_orgs_and_values), ("passports and licences", check_licences_and_passports), ("determinism", check_determinism)):
         print(f"== {name}")
         fn()
     print("\n".join(problems) if problems else "world selftest passed")

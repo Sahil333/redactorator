@@ -137,3 +137,13 @@ def collides(digits: str) -> bool:
     """Whether a string of digits made for another purpose would pass a checked rule by chance
     (Aadhaar or its VID, a payment card, an ABA routing number)."""
     return aadhaar(digits) or (len(digits) == 16 and digits[0] in "23456789" and verhoeff(digits)) or card(digits) or aba(digits)
+
+
+# The follow-up round's four rules, ported from us.yaml and in.yaml. None has a validator.
+RULES.update({
+    "us-passport": [(r"([A-Z0-9]\d{8})", None, None)],
+    "us-drivers-license": [(r"((?=(?:[A-Za-z0-9]{sep?}){3}[A-Za-z0-9])(?=[A-Za-z0-9-]{0,40}\d)[A-Za-z0-9]{1,20}(?:(?:-|(?<=\d){sep}(?=\d))[A-Za-z0-9]{1,20}){0,6})", None, None)],
+    "in-passport": [(r"([A-Z]\d{2}{sep?}\d{5}|[A-Z]{2}\d{6})", None, None)],
+    "in-driving-licence": [(r"([A-Z]{2}{sep?}\d{2}{sep?}\d{4}{sep?}\d{7})", None, None)],
+})
+COMPILED.update({t: [(_rx(p), v, l) for p, v, l in RULES[t]] for t in ("us-passport", "us-drivers-license", "in-passport", "in-driving-licence")})
