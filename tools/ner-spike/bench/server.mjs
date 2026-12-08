@@ -27,8 +27,9 @@ const TYPES = {
   ".bin": "application/octet-stream", ".map": "application/json",
 };
 
-export function startServer({ port = DEFAULTS.port, models = DEFAULTS.models, inputs = DEFAULTS.inputs } = {}) {
+export function startServer({ port = DEFAULTS.port, models = DEFAULTS.models, inputs = DEFAULTS.inputs, ortPatched = null } = {}) {
   const roots = {
+    ...(ortPatched ? { ortpatched: resolve(ortPatched) } : {}), // RCA only: a patched runtime copy kept in scratch, never shipped
     page: join(HERE, "page"),
     ort: realpathSync(join(HERE, "node_modules", "onnxruntime-web", "dist")),
     models: resolve(models),

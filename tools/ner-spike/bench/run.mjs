@@ -59,6 +59,10 @@ const LAUNCH = { channel: "chrome", headless: cfg.headless,
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--js-flags=--expose-gc"] };
 // --session-options '<json>': merged into InferenceSession.create's options (export/README.md, memory options).
 const SESSION_OPTIONS = JSON.parse(opt("session-options", "{}"));
+// RCA only: --reference P compares with Python's outputs of precision P (for an exact rewrite of P's
+// graph); --ort-patched DIR serves a patched runtime copy at /ortpatched/ and loads its ort.webgpu.mjs.
+const REFERENCE = opt("reference");
+const ORT_PATCHED = opt("ort-patched");
 const BACKENDS = Object.fromEntries(Object.entries({ webgpu: { backend: "webgpu", threads: THREADS }, "wasm-1": { backend: "wasm", threads: 1 }, "wasm-N": { backend: "wasm", threads: THREADS } })
   .map(([k, v]) => [k, { ...v, sessionOptions: SESSION_OPTIONS }]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,7 +95,7 @@ async function withBrowser(body) {
     page.on("console", (m) => events.console.length < 200 && events.console.push(`${m.type()}: ${m.text().slice(0, 500)}`));
     page.on("pageerror", (e) => events.pageErrors.push(String(e.message).slice(0, 500)));
     page.on("crash", () => { events.crashed = true; });
-    await page.goto(`${ORIGIN}/page/index.html`);
+    await page.goto(`${ORIGIN}/page/${opt("page", "index.html")}`); // --page rca.html: with GPU buffer counters
     await page.waitForFunction(() => window.benchReady === true);
     sampler.start();
     let result;
@@ -116,7 +120,7 @@ async function loadAndRun(page, sampler, { precision, backendKey, labelSet, wind
   sampler.setPhase(phasePrefix + "baseline");
   await sleep(2000);
   sampler.setPhase(phasePrefix + "load");
-  const load = await ev(page, (a) => window.bench.load(a), { modelUrl: modelUrl(precision), ...b }, 20 * 60e3, "load");
+  const load = await ev(page, (a) => window.bench.load(a), { modelUrl: modelUrl(precision), ...b, ...(ORT_PATCHED ? { bundle: "/ortpatched/ort.webgpu.mjs" } : {}) }, 20 * 60e3, "load");
   sampler.setPhase(phasePrefix + "settle");
   await sleep(1000);
   const memAfterLoad = await pageMemory(page);
@@ -126,11 +130,13 @@ async function loadAndRun(page, sampler, { precision, backendKey, labelSet, wind
   sampler.setPhase(phasePrefix + "after");
   await sleep(1000);
   const memAfterRun = await pageMemory(page);
-  return { load, run, memAfterLoad, memAfterRun };
+  const gpu = await page.evaluate(() => window.gpuStats?.() ?? null);
+  return { load, run, memAfterLoad, memAfterRun, gpu };
 }
 
 // Compare and strip the raw outputs (they are not stored).
 function check(run, precision, labelSet) {
+  precision = REFERENCE ?? precision;
   if (!run?.windows) return null;
   const index = readIndex(INPUTS, labelSet);
   const byId = new Map(index.windows.map((w) => [w.id, w]));
@@ -191,7 +197,7 @@ log(`run ${runName} -> ${OUT}`);
 log(`precisions ${cfg.precisions} backends ${cfg.backends} label sets ${cfg.labelSets} windows ${cfg.windows || "all"} repeats ${cfg.repeats}`);
 if (!cfg.labelSets.length) { console.error(`no prepared inputs in ${INPUTS}`); process.exit(2); }
 
-const { server } = await startServer({ port: PORT, models: MODELS, inputs: INPUTS });
+const { server } = await startServer({ port: PORT, models: MODELS, inputs: INPUTS, ortPatched: ORT_PATCHED });
 const stop = async () => { server.close(); };
 process.on("SIGINT", async () => { await stop(); process.exit(130); });
 try {

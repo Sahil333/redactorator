@@ -65,6 +65,7 @@ export class Sampler {
       try {
         const tree = await processTree(this.root);
         this.pids = tree.map((r) => r.pid);
+        this.types = new Map(tree.map((r) => [String(r.pid), r.type]));
         const byType = {};
         for (const r of tree) byType[r.type] = (byType[r.type] ?? 0) + r.rss;
         this.rss.push({ t: t - this.t0, phase: this.phase, total: tree.reduce((a, r) => a + r.rss, 0), byType, n: tree.length });
@@ -76,7 +77,11 @@ export class Sampler {
     while (this.running) {
       const t = Date.now(), phase = this.phase;
       const f = await footprint(this.pids);
-      if (f && !f.error) this.fp.push({ t: t - this.t0, phase, total: f.total });
+      if (f && !f.error) {
+        const byType = {};
+        for (const [pid, v] of Object.entries(f.per)) { const k = this.types?.get(pid) ?? "?"; byType[k] = (byType[k] ?? 0) + v.footprint; }
+        this.fp.push({ t: t - this.t0, phase, total: f.total, byType });
+      }
       else if (f) this.fp.push({ t: t - this.t0, phase, error: f.error });
       await sleep(Math.max(0, this.footprintMs - (Date.now() - t)));
     }
@@ -97,8 +102,10 @@ export class Sampler {
     const byPhase = (samples) => Object.fromEntries(phases.map((p) => [p, stats(samples, p)]));
     const peakByType = {};
     for (const s of this.rss) for (const [k, v] of Object.entries(s.byType ?? {})) peakByType[k] = Math.max(peakByType[k] ?? 0, v);
+    const fpPeakByType = {};
+    for (const s of this.fp) for (const [k, v] of Object.entries(s.byType ?? {})) fpPeakByType[k] = Math.max(fpPeakByType[k] ?? 0, v);
     return {
-      rss: byPhase(this.rss), footprint: byPhase(this.fp), rssPeakByProcessType: peakByType,
+      rss: byPhase(this.rss), footprint: byPhase(this.fp), rssPeakByProcessType: peakByType, footprintPeakByProcessType: fpPeakByType,
       sumOfProcessPeakFootprints: this.peaks?.per ? Object.values(this.peaks.per).reduce((a, b) => a + b.peak, 0) : null,
       footprintErrors: this.fp.filter((s) => s.error).length, samples: { rss: this.rss.length, footprint: this.fp.length },
     };

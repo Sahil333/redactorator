@@ -1,8 +1,8 @@
 """GLiNER2-PII from our ONNX export, in ONNX Runtime (CPU), with the library's own pre- and
 post-processing.
 
-    load(file="fp32" | "fp16" | "int8" | <path.onnx>, labels="small" | "trained42" | "untrained" | "full",
-         max_width=8, batch_size=8, threads=0)
+    load(file=<manifest name> | <path.onnx>, labels="small" | "trained42" | "untrained" | "full" | "trained42org",
+         max_width=8, batch_size=8, threads=0, org=None | <ORG_VARIANTS key of gliner2_pii>)
 
 Only the tensor computation changes against `gliner2_pii` (PyTorch). The label lists, the label
 order, the token counting, the batching and the conversion to `Span`s are that adapter's; the
@@ -25,21 +25,20 @@ from export.gliner_onnx import (
     ort_session,
 )
 
-from .gliner2_pii import LABEL_SETS, UNTRAINED_LABELS, Gliner2Pii
+from .gliner2_pii import UNTRAINED_LABELS, Gliner2Pii, entity_spec, label_config
 
 
 class Gliner2PiiOnnx:
-    def __init__(self, file: str = "fp16", labels: str = "trained42", max_width: int = 8, batch_size: int = 8, threads: int = 0):
-        if labels not in LABEL_SETS:
-            raise ValueError(f"labels must be one of {sorted(LABEL_SETS)}")
+    def __init__(self, file: str = "fp16", labels: str = "trained42", max_width: int = 8, batch_size: int = 8, threads: int = 0, org: str | None = None):
         self.path = Path(file).expanduser() if file.endswith(".onnx") else ONNX_DIR / FILES[file]
-        self.labels = LABEL_SETS[labels]
-        self.label_list = [label for group in self.labels.values() for label in group]
+        self.labels, self.label_list, self.descriptions, labels = label_config(labels, org)
         self.max_width, self.batch_size = int(max_width), int(batch_size)
         self.processor = load_processor()
         self.session = ort_session(self.path, threads or None)
         self.extractor = OnnxExtractor(self.processor, ort_runner(self.session), self.max_width)
-        self.schema = entity_schema(self.label_list)
+        from gliner2 import Schema
+
+        self.schema = Schema().entities(entity_spec(self.label_list, self.descriptions))
         self._prompt = self._record("x", self.schema).text_word_first_positions[0]
         self._count_schema = entity_schema(["x"])
         self._count_prompt = self._record("x", self._count_schema).text_word_first_positions[0]
@@ -58,6 +57,7 @@ class Gliner2PiiOnnx:
             "device": "cpu",
             "labels": self.labels,
             "label_set": labels,
+            "descriptions": self.descriptions,
             "untrained_labels": [label for label in self.label_list if label in UNTRAINED_LABELS],
             "max_width_words": self.max_width,
             "overlap_policy": "library default for span models (None: confidence-first greedy, per label)",
@@ -89,12 +89,15 @@ class Gliner2PiiOnnx:
 
     def predict_thresholds(self, texts: list[str], thresholds: list[float]):
         """One ONNX run per batch; the library decodes each threshold from the same outputs."""
-        from export.gliner_onnx import collate
+        from gliner2.training.trainer import ExtractorCollator
 
+        self.processor.change_mode(is_training=False)
+        collator = ExtractorCollator(self.processor, is_training=False, architecture="span")
         out = {threshold: [] for threshold in thresholds}
         for start in range(0, len(texts), self.batch_size):
             chunk = texts[start : start + self.batch_size]
-            outputs = ort_runner(self.session)(graph_feed(collate(self.processor, chunk, self.label_list), self.max_width))
+            # The library's collation of this adapter's own schema (descriptions included).
+            outputs = ort_runner(self.session)(graph_feed(collator([(text, self.schema) for text in chunk]), self.max_width))
             replay = OnnxExtractor(self.processor, lambda feed, o=outputs: o, self.max_width)
             for threshold in thresholds:
                 results = replay.batch_extract(

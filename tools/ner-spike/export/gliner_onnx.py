@@ -54,7 +54,7 @@ OUTPUTS = ("span_logits", "count_logits")
 # changes the prompt, so parity and bench use the same order as the accuracy run).
 from harness.adapters.gliner2_pii import LABEL_SETS as _HARNESS_SETS  # noqa: E402
 
-LABEL_SETS = {name: [label for group in _HARNESS_SETS[name].values() for label in group] for name in ("small", "trained42")}
+LABEL_SETS = {name: [label for group in _HARNESS_SETS[name].values() for label in group] for name in ("small", "trained42", "trained42org")}
 TRAINED42 = LABEL_SETS["trained42"]
 assert len(TRAINED42) == 42 == len(set(TRAINED42))
 

@@ -29,15 +29,15 @@ async function environment() {
 }
 
 // precision file URL, backend "wasm" | "webgpu", threads for env.wasm.numThreads.
-async function load({ modelUrl, backend, threads, sessionOptions = {} }) {
+async function load({ modelUrl, backend, threads, sessionOptions = {}, logLevel = "warning", bundle = null }) {
   const out = { modelUrl, backend, threads };
   try {
-    ort = await import(BUNDLES[backend]);
-    ort.env.wasm.wasmPaths = "/ort/";
+    ort = await import(bundle ?? BUNDLES[backend]); // bundle: RCA only, a patched copy under /ortpatched/
+    ort.env.wasm.wasmPaths = bundle ? bundle.slice(0, bundle.lastIndexOf("/") + 1) : "/ort/";
     ort.env.wasm.numThreads = threads;
-    ort.env.logLevel = "warning";
+    ort.env.logLevel = logLevel; // "verbose" prints the node placement (WebGPU memory RCA)
     out.ortVersion = ort.env.versions;
-    out.bundle = BUNDLES[backend];
+    out.bundle = bundle ?? BUNDLES[backend];
   } catch (e) { return { ...out, ok: false, stage: "import", error: errorText(e) }; }
   let bytes;
   try {
@@ -181,5 +181,30 @@ async function pageMemory(timeoutMs = 20000) {
 
 async function release() { await session?.release(); session = null; return true; }
 
-window.bench = { environment, load, run, hog, stopHog, probe, pageMemory, release, config: () => config };
+// WebGPU memory RCA: run a given sequence of windows once each, stamping the GPU buffer timeline
+// (page/gpu-instrument.mjs, when loaded) before and after each run.
+const blobs = new Map();
+async function runSeq({ items }) {
+  const out = [];
+  for (const { inputsBase, labelSet, id } of items) {
+    const base = `${inputsBase}/${labelSet}/`;
+    if (!blobs.has(base)) blobs.set(base, { index: await (await fetch(base + "index.json")).json(), blob: await (await fetch(base + "inputs.bin")).arrayBuffer() });
+    const { index, blob } = blobs.get(base);
+    const w = id === "longest" ? index.windows.reduce((a, x) => (x.tokens > a.tokens ? x : a)) : index.windows.find((x) => x.id === id);
+    const feeds = {};
+    for (const name of session.inputNames) feeds[name] = tensor(blob, w.inputs[name]);
+    window.gpuMark?.(`before ${w.tokens}`);
+    const t0 = now();
+    try {
+      const outs = await session.run(feeds);
+      const ms = now() - t0;
+      for (const o of Object.values(outs)) o.dispose?.();
+      window.gpuMark?.(`after ${w.tokens}`);
+      out.push({ tokens: w.tokens, ms, stats: window.gpuStats?.() });
+    } catch (e) { out.push({ tokens: w.tokens, error: errorText(e), stats: window.gpuStats?.() }); break; }
+  }
+  return out;
+}
+
+window.bench = { environment, load, run, runSeq, hog, stopHog, probe, pageMemory, release, config: () => config };
 window.benchReady = true;

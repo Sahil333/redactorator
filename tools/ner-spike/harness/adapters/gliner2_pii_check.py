@@ -9,6 +9,10 @@
    of the model is moved between devices; no second copy is loaded.
 4. Width 12 loads every weight strictly, with the same parameter names and shapes as width 8.
 
+With `--onnx <manifest name> --org <variant>` it instead compares that ONNX file (through
+`gliner2_pii_onnx`) with PyTorch fp32 on CPU, both asked the 42 trained labels and the
+organisation variant (descriptions included): same spans, and the largest score difference.
+
 Prints a JSON report and writes it to runs/checks/gliner2-pii-<windows>.json in the data folder.
 """
 
@@ -45,15 +49,48 @@ def _compare(a: dict, b: dict) -> dict:
     return {"same_spans": same, "windows_differing_by_threshold": differing, "max_score_difference": diff}
 
 
+def onnx_check(args, texts: list[str]) -> int:
+    from .gliner2_pii_onnx import Gliner2PiiOnnx
+
+    torch_adapter = Gliner2Pii(org=args.org, device="cpu", batch_size=4)
+    reference = torch_adapter.predict_thresholds(texts, THRESHOLDS)
+    prompt = torch_adapter.prompt_tokens()
+    del torch_adapter
+    gc.collect()
+    onnx_adapter = Gliner2PiiOnnx(file=args.onnx, org=args.org, batch_size=4)
+    candidate = onnx_adapter.predict_thresholds(texts, THRESHOLDS)
+    report = {"windows": args.windows, "sample": len(texts), "org": args.org, "onnx": args.onnx, "prompt_tokens": [prompt, onnx_adapter.prompt_tokens()],
+              "pytorch_fp32_vs_onnx": _compare(reference, candidate), "spans_pytorch_by_threshold": {str(t): sum(map(len, reference[t])) for t in THRESHOLDS},
+              "spans_onnx_by_threshold": {str(t): sum(map(len, candidate[t])) for t in THRESHOLDS}}
+    only = {}
+    for t in THRESHOLDS:
+        a = {(i, s.start, s.end, s.label) for i, row in enumerate(reference[t]) for s in row}
+        b = {(i, s.start, s.end, s.label) for i, row in enumerate(candidate[t]) for s in row}
+        only[str(t)] = {"pytorch_only": len(a - b), "onnx_only": len(b - a)}
+    report["differences"] = only
+    out = data_dir() / "runs" / "checks" / f"onnx-{args.onnx}-{args.org}-{args.windows}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=1) + "\n")
+    print(json.dumps(report, indent=1))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--windows", required=True)
     parser.add_argument("--sample", type=int, default=40)
     parser.add_argument("--labels", default="full")
+    parser.add_argument("--onnx", help="compare this ONNX file with PyTorch fp32 instead")
+    parser.add_argument("--org", help="the organisation variant for --onnx")
+    parser.add_argument("--docs", nargs="*", help="sample only windows of these documents")
     args = parser.parse_args(argv)
     windows = read_windows(args.windows)
+    if args.docs:
+        windows = [window for window in windows if window["doc"] in args.docs]
     sample = random.Random(20261205).sample(windows, min(args.sample, len(windows)))
     texts = [window["text"] for window in sample]
+    if args.onnx:
+        return onnx_check(args, texts)
     report: dict = {"windows": args.windows, "sample": len(texts), "labels": args.labels, "thresholds": THRESHOLDS}
 
     adapter = Gliner2Pii(labels=args.labels, device="cpu", batch_size=8)

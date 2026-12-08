@@ -217,3 +217,21 @@ Additions this needed: `--cycle` takes `--configs <precision>:<backend>,...`, `-
 `--inputs` and `--footprint-interval`. `project.mjs` takes several results files joined by commas,
 pooled, and gives a quadratic fit (ms = a + b t + c t^2) beside the straight line, since attention
 grows faster than linearly with length.
+
+## WebGPU memory RCA
+
+Write-up and tables: `~/redactorator-data/phase-6/runs/bench/webgpu-memory-rca/` (`rca.md`,
+`tables.md`, `results.json`, `run.json`). Code here:
+
+| File | What |
+| --- | --- |
+| `rca_shapes.py` | Every intermediate tensor's shape, type and bytes for real inputs (symbolic shape inference), totals and an eager-liveness peak. `uv run python bench/rca_shapes.py <model.onnx> <bench-inputs dir>... --out shapes.json` |
+| `rca_graph.py` | The flat-Gather rewrite of DeBERTa's expanded int64 gather index: writes `gliner2-pii.int8embgather.onnx` and its manifest entry, and checks it against int8emb in Python. |
+| `page/gpu-instrument.mjs`, `page/rca.html` | GPU buffer counters inside the page (createBuffer/destroy/writeBuffer/mapAsync, WebAssembly memory). `run.mjs --page rca.html` records them as `gpu` per configuration. |
+| `rca.mjs` | The experiments (window orders, cache modes, release between windows, patched runtime, caps), footprint per process every 200 ms. Waits until no `followup_runs.sh`, `harness.` or `export.compare` process is alive. |
+| `rca-checks.sh` | Output check, time and memory of each mitigation through `run.mjs`. |
+| `rca-tables.mjs` | `tables.md` and `results.json` from the above. |
+
+`run.mjs` also gained `--reference P` (compare with Python's outputs of precision P, for an exact
+rewrite of P), `--ort-patched DIR` (serve and load a patched runtime copy; RCA only, never the
+normal bench) and `--page`. The patched copy lives in the scratch folder, not in the repo.

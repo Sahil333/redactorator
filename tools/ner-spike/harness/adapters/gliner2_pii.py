@@ -1,6 +1,7 @@
 """GLiNER2-PII through the authors' own `gliner2` library (PyTorch).
 
-    load(labels="small" | "trained42" | "untrained" | "full", max_width=8, device="cpu" | "mps", batch_size=8)
+    load(labels="small" | "trained42" | "untrained" | "full" | "trained42org", max_width=8, device="cpu" | "mps", batch_size=8)
+    load(org=<ORG_VARIANTS key>, ...)   # follow-up: the 42 trained labels + an organisation variant
 
 Everything between the text and the scored spans is the library's: its word splitter, its
 tokenizer, its encoder, its span head and its decoding with its own per-label overlap rule
@@ -86,9 +87,70 @@ SMALL = {
     "date-of-birth": ["date_of_birth"],
     "organisation": ["organization", "company"],
 }
-LABEL_SETS = {"small": SMALL, "trained42": TRAINED, "untrained": UNTRAINED, "full": {**TRAINED, **UNTRAINED}}
-UNTRAINED_LABELS = frozenset(label for group in UNTRAINED.values() for label in group)
+# What the owner decided to ship (8 December 2026): always the 42 trained labels and the custom
+# labels we ship, asked together. Here the custom labels are the two bare organisation names.
+TRAINED42ORG = {**TRAINED, "organisation": UNTRAINED["organisation"]}
+LABEL_SETS = {"small": SMALL, "trained42": TRAINED, "untrained": UNTRAINED, "full": {**TRAINED, **UNTRAINED}, "trained42org": TRAINED42ORG}
 assert sum(len(group) for group in TRAINED.values()) == 42
+
+# Follow-up round (fixed 8 December 2026, before any follow-up score was seen).
+# The 42 trained labels in the same order as TRAINED (order changes the prompt), with the owner's
+# identifier groups as kinds of their own: tax id, government id, bank account without IBAN.
+TRAINED_SPLIT = {}
+for _kind, _labels in TRAINED.items():
+    if _kind == "government-or-tax-id":
+        TRAINED_SPLIT["government-id"] = ["government_id", "national_id_number"]
+        TRAINED_SPLIT["tax-id"] = ["tax_id", "tax_number"]
+    elif _kind == "bank-account":
+        TRAINED_SPLIT["bank-account"] = ["bank_account", "account_number"]
+        TRAINED_SPLIT["iban"] = ["iban"]
+    else:
+        TRAINED_SPLIT[_kind] = _labels
+assert [l for g in TRAINED_SPLIT.values() for l in g] == [l for g in TRAINED.values() for l in g]
+
+# The organisation label variants: label -> description (None: the bare label). Always asked
+# together with the 42 trained labels, after them.
+ORG_DESCRIPTION = "the name of a company, business, bank, firm, government department or other institution, not a person's name"
+COMPANY_DESCRIPTION = "the name of a company, business, firm or bank, not a person's name"
+ACCOUNTANT_DESCRIPTION = (
+    "the name of an employer, client business, bank, accounting or law firm, trust, or government body "
+    "as printed on a tax form, payslip, bank statement or payroll register; not a person's name and not an address"
+)
+INSTITUTION_DESCRIPTION = "a named business, employer, bank, partnership, society, trust or government department or office; never a person's name"
+ORG_VARIANTS: dict[str, dict[str, str | None]] = {
+    "none": {},
+    "org": {"organization": None},
+    "company": {"company": None},
+    "orgco": {"organization": None, "company": None},
+    "org-desc": {"organization": ORG_DESCRIPTION},
+    "company-desc": {"company": COMPANY_DESCRIPTION},
+    "orgname-acct": {"organization name": ACCOUNTANT_DESCRIPTION},
+    "institution": {"business or institution": INSTITUTION_DESCRIPTION},
+}
+UNTRAINED_LABELS = frozenset(label for group in UNTRAINED.values() for label in group) | {label for variant in ORG_VARIANTS.values() for label in variant}
+
+
+def label_config(labels: str, org: str | None) -> tuple[dict, list[str], dict, str]:
+    """(kind -> labels, the label list in prompt order, label -> description, run name part)."""
+    if org is None:
+        if labels not in LABEL_SETS:
+            raise ValueError(f"labels must be one of {sorted(LABEL_SETS)}")
+        kinds, descriptions, part = LABEL_SETS[labels], {}, labels
+    else:
+        if org not in ORG_VARIANTS:
+            raise ValueError(f"org must be one of {sorted(ORG_VARIANTS)}")
+        variant = ORG_VARIANTS[org]
+        kinds = {**TRAINED_SPLIT, **({"organisation": list(variant)} if variant else {})}
+        descriptions = {label: text for label, text in variant.items() if text}
+        part = f"t42-{org}"
+    return kinds, [label for group in kinds.values() for label in group], descriptions, part
+
+
+def entity_spec(label_list: list[str], descriptions: dict):
+    """What `Schema.entities` takes: the bare list, or a dict that gives some labels a description."""
+    if not descriptions:
+        return list(label_list)
+    return {label: ({"description": descriptions[label]} if label in descriptions else {}) for label in label_list}
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -99,13 +161,10 @@ def _sha256(path: Path) -> str:
 
 
 class Gliner2Pii:
-    def __init__(self, labels: str = "trained42", max_width: int = 8, device: str = "cpu", batch_size: int = 8, model_dir: str | None = None):
+    def __init__(self, labels: str = "trained42", max_width: int = 8, device: str = "cpu", batch_size: int = 8, model_dir: str | None = None, org: str | None = None):
         from gliner2 import GLiNER2
 
-        if labels not in LABEL_SETS:
-            raise ValueError(f"labels must be one of {sorted(LABEL_SETS)}")
-        self.labels = LABEL_SETS[labels]
-        self.label_list = [label for group in self.labels.values() for label in group]
+        self.labels, self.label_list, self.descriptions, name_part = label_config(labels, org)
         self.batch_size = int(batch_size)
         self.max_width = int(max_width)
         self.model_dir = Path(model_dir).expanduser() if model_dir else MODEL_DIR
@@ -124,14 +183,14 @@ class Gliner2Pii:
         self.model.to(self.device)
         if self.model.max_width != self.max_width or self.model.span_rep.span_rep_layer.max_width != self.max_width:
             raise RuntimeError("max_width did not reach the span head")
-        self.schema = self.model.create_schema().entities(self.label_list)
+        self.schema = self.model.create_schema().entities(entity_spec(self.label_list, self.descriptions))
         self._prompt = self._record("x", self.schema).text_word_first_positions[0]
         # Text tokens do not depend on the labels (each word is tokenized alone), so counting uses a
         # one-label schema, which is faster to build than one with 52 labels.
         self._count_schema = self.model.create_schema().entities(["x"])
         self._count_prompt = self._record("x", self._count_schema).text_word_first_positions[0]
 
-        name = f"gliner2-pii-{labels}" + (f"-w{self.max_width}" if self.max_width != 8 else "")
+        name = f"gliner2-pii-{name_part}" + (f"-w{self.max_width}" if self.max_width != 8 else "")
         self.name = name
         self.description = {
             "model": "fastino/gliner2-privacy-filter-PII-multi",
@@ -142,7 +201,8 @@ class Gliner2Pii:
             "device": str(self.device),
             "dtype": str(next(self.model.parameters()).dtype),
             "labels": self.labels,
-            "label_set": labels,
+            "label_set": name_part,
+            "descriptions": self.descriptions,
             "untrained_labels": [label for label in self.label_list if label in UNTRAINED_LABELS],
             "max_width_words": self.max_width,
             "max_width_trained": self.trained_max_width,

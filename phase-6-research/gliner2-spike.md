@@ -9,6 +9,9 @@ Every number below comes from a command that was run; the command is named
 beside it. Estimates are marked as estimates. The full score tables (numbers
 only, no document text) are in `gliner2-spike-tables/` beside this file.
 
+A follow-up round of measurements, made after the owner's decisions of 8
+December, is in `gliner2-spike-followup.md`.
+
 ## Summary
 
 **1. Does GLiNER2-PII find names, addresses and organisations on accountants'

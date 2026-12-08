@@ -40,6 +40,10 @@ KINDS: dict[str, tuple[frozenset[str], frozenset[str] | None]] = {
     "email": (frozenset({"email"}), None),
     "phone": (frozenset({"phone"}), None),
     "government-or-tax-id": (frozenset(GOVERNMENT_IDS), None),
+    # Follow-up round: the owner's identifier groups as kinds of their own (same meaning as above).
+    "tax-id": (frozenset(GOVERNMENT_IDS), None),
+    "government-id": (frozenset(GOVERNMENT_IDS), None),
+    "iban": (frozenset({"iban"}), None),
     "passport": (frozenset({"us-passport", "uk-passport", "in-passport", "ca-passport", "au-passport"}), None),
     "licence": (frozenset({"us-drivers-license", "uk-driving-licence", "in-driving-licence", "ca-drivers-licence", "au-drivers-licence"}), None),
     "bank-account": (frozenset({"financial-account", "us-bank-account", "in-bank-account", "ca-bank-account", "au-bank-account", "uk-sort-code-account", "iban"}), None),
@@ -59,6 +63,9 @@ KINDS: dict[str, tuple[frozenset[str], frozenset[str] | None]] = {
 }
 
 HEADLINE = ("person", "address", "date-of-birth", "organisation")
+# The kinds the owner decided to show (8 December 2026); every other label is asked but makes no row.
+IDENTIFIER_GROUPS = ("bank-account", "tax-id", "government-id", "passport", "licence")
+SHOWN = ("person", "address", "organisation", *IDENTIFIER_GROUPS)
 
 
 def counts_for(kind: str, plant: dict) -> bool:
