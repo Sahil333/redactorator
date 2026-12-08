@@ -44,6 +44,8 @@ KINDS: dict[str, tuple[frozenset[str], frozenset[str] | None]] = {
     "tax-id": (frozenset(GOVERNMENT_IDS), None),
     "government-id": (frozenset(GOVERNMENT_IDS), None),
     "iban": (frozenset({"iban"}), None),
+    # The label map of D65 (9 December 2026): bank account takes iban and routing_number too.
+    "financial-account": (frozenset({"financial-account", "us-bank-account", "in-bank-account", "ca-bank-account", "au-bank-account", "uk-sort-code-account", "iban", "us-routing-number", "in-ifsc", "bic"}), None),
     "passport": (frozenset({"us-passport", "uk-passport", "in-passport", "ca-passport", "au-passport"}), None),
     "licence": (frozenset({"us-drivers-license", "uk-driving-licence", "in-driving-licence", "ca-drivers-licence", "au-drivers-licence"}), None),
     "bank-account": (frozenset({"financial-account", "us-bank-account", "in-bank-account", "ca-bank-account", "au-bank-account", "uk-sort-code-account", "iban"}), None),

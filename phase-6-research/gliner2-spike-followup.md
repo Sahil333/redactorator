@@ -750,6 +750,204 @@ Thresholds chosen on the full set / on the odd half / on the even half:
 *   **The pattern filter does not depend on the threshold,** so its place
     relative to the cut changes nothing.
 
+## 8. The rules as settled
+
+Added on 8 December after the owner's decisions D44 to D71. **No new model
+run:** everything is worked out from the stored predictions of
+`followup-company-b2048` (the 649 MB file, the 42 trained labels and bare
+`company`, 2,048-token windows, the 106 documents) and the stored pattern
+findings. Command:
+`uv run python -m harness.followup rules --run followup-company-b2048 --identity followup-identity-orgco-b2048`.
+Every rule, the order of the rules, the band rule and the half split were
+fixed in `harness/rules.py` and `harness/README.md` before any result was
+printed. Full tables: `gliner2-spike-tables/followup-rules.md`.
+
+**The rules, in the order applied:**
+
+1.  Which kinds are on. Kinds follow the owner's label map: person; address
+    (six labels); company; tax id; and the kinds off by default.
+2.  Each kind's threshold, as a cut by score: person 0.5, address 0.5,
+    company 0.7, tax id 0.8.
+3.  The pattern stage's rows: a model row at the same place as a pattern
+    finding, or inside one, is left out (filter A); then a model row whose
+    value the packs found anywhere in the document is left out at every
+    place.
+4.  The nested-row rule: a row inside a longer row of the same kind is left
+    out.
+5.  The strict address join.
+6.  The `country` rule: a `country` row not joined to another address part is
+    not a row.
+
+Four other orders were run (the join first, the nested rule first, the
+`country` rule before the join, the nested rule after the join): **no count
+changed.** The join works inside one block of one page, so no joined row
+crosses a page break; nothing is carried from the page before.
+
+**How "the same value" is matched** for rule 3 mirrors the app's own rule for
+a value's other places (`engine/model/match.ts`): case and Unicode
+compatibility forms folded, runs of spaces collapsed, dashes, dots and spaces
+between groups of digits on one line dropped, the ends trimmed to a letter or
+digit, matched on word boundaries inside one page.
+
+### Each rule added in turn
+
+Rows a page, share of rows true, recall by overlap. For tax id "packs or
+model" is what the user gets.
+
+| | Person | Address | Company | Tax id | The four together |
+|---|---|---|---|---|---|
+| 1. Baseline: thresholds, filter A, join | 6.47 rows, 91%, recall 0.93 | 3.10, 74%, 0.86 | 2.17, 70%, 0.85 | 0.12, 76%, packs or model 0.75 | **11.86 rows, 82% true** |
+| 2. With the `country` rule | same | 2.58, 88%, 0.84 | same | same | 11.34, 86% |
+| 3. With the nested-row rule | 3.14, 83%, 0.93 | same | same | same | 8.01, 81% |
+| 4. With "the pattern stage owns the value" | same | same | same | same | 8.01, 81% |
+
+The baseline is the hand estimate of about 11.9 rows and 83% true, as the
+harness counts it: 11.86 and 82%.
+
+**The `country` rule** removes 107 address rows (641 to 534), half a row a
+page. The share of address rows that are true rises from 74% to 88%. Address
+recall falls from 0.86 to 0.84: a country alone in its own box on a form no
+longer has a row. The share of the 178 whole addresses covered by one row is
+unchanged at 34%.
+
+**The nested-row rule** removes 3.32 person rows a page, more than half of
+them, and 0.11 address rows a page before the join; none for company or tax
+id.
+
+*   **No planted value loses its only row,** so recall does not move.
+*   **The share of person rows that are true falls from 91% to 83%.** That is
+    not the rule making anything wrong: the rows it removes (`first_name`,
+    `last_name` inside a `full_name`) were mostly true, and the false rows
+    stay. False person rows are about the same before and after, a little
+    over half a row a page; they are now a larger share of fewer rows.
+*   **Keeping the longer row or the higher-scoring one:** the inner row scores
+    higher in 35 of 688 person pairs and in 21 of 22 address pairs. Keeping
+    the higher-scoring row instead leaves 3.17 person rows a page against
+    3.14, the same share true and the same recall. The choice makes no
+    difference that matters.
+
+**"The pattern stage owns the value"** removes no row beyond filter A, for any
+of the four kinds. On its own it would remove 558 model rows, and filter A
+already removes every one of them. So on this set no model find is lost at a
+place the packs did not find, and nothing needs covering by marking the
+value's repeats at approval. In these documents a value the packs find at one
+place is one they find at its other places too; a document that prints the
+same number once with a label and once without would be the case where the
+wider rule bites, and the set has none that the model also found.
+
+### All rules together
+
+| Kind | Rows a page | Share true | Recall | Packs or model |
+|---|---:|---:|---:|---:|
+| Person | 3.14 | 83% | 0.93 | |
+| Address | 2.58 | 88% | 0.84 | |
+| Company | 2.17 | 70% | 0.85 | |
+| Tax id | 0.12 | 76% | 0.06 | 0.75 |
+| **The four together** | **8.01** | **81%** | | |
+
+A document of typical size in the set has 2 pages (1 to 5) and **12 model
+rows** (3 to 72 over the 106 documents); the median document has 6.7 rows a
+page (1.75 to 48). These are dense forms and statements.
+
+### Evidence bands
+
+**Share of rows true by score,** after all the rules:
+
+| Score | Person: rows, true | Address: rows, true | Company: rows, true | Tax id: rows, true |
+|---|---|---|---|---|
+| 0.5 to 0.6 | 52, 54% | 25, 64% | below its threshold | below its threshold |
+| 0.6 to 0.7 | 53, 70% | 34, 71% | | |
+| 0.7 to 0.8 | 56, 46% | 37, 59% | 63, 19% | |
+| 0.8 to 0.9 | 71, 73% | 53, 72% | 60, 25% | 11, 45% |
+| 0.9 to 1.0 | 419, 95% | 385, 96% | 326, 88% | 14, 100% |
+
+**The band rule,** fixed first: strong is the lowest score, on a grid of 0.05,
+at which at least 95% of the rows at or above it are true; weak is every row
+below the lowest score at which at least 80% of the rows at or above it are
+true; medium is between.
+
+| Kind | Strong from | Weak below | Strong: share of rows, true | Medium | Weak |
+|---|---:|---:|---|---|---|
+| Person | 0.95 | 0.50 | 56% of rows, 98% true | 44%, 64% true | none |
+| Address | 0.90 | 0.50 | 72%, 96% true | 28%, 67% true | none |
+| Company | never | 0.85 | none | 78%, 85% true | 22%, 19% true |
+| Tax id | 0.90 | 0.85 | 56%, 100% true | 16%, 50% true | 28%, 43% true |
+
+**No kind supports three bands under this rule.**
+
+*   **Person and address** have no weak band: every row at or above their
+    threshold of 0.5 already belongs to a group that is at least 80% true.
+    Two bands fit them: strong (0.95 and up for person, 0.90 and up for
+    address) and the rest.
+*   **Company** has no strong band: it never reaches 95% true at any score.
+    Two bands fit it: 0.85 and up (85% true) and below (19% true).
+*   **Tax id** has about 25 rows in all, too few to split with any
+    confidence.
+*   **The share true does not rise steadily with the score.** Person and
+    address dip between 0.7 and 0.8 (46% and 59%), below the step under it.
+    Nearly all the signal is in one place: at or above 0.9 against below it.
+    A simpler rule the numbers would bear is two bands for every kind, cut at
+    0.9.
+*   **A joined address row carries the highest score of its parts,** so a weak
+    part rides in a strong row. That suits a band poorly; the lowest score of
+    the parts, or a band for the row worked out from all of them, was not
+    computed.
+
+**Half against half** (cut points chosen on the 53 odd-position documents and
+read on the other 53, and the reverse; not a test split, since both halves
+are the same kinds of document from the same generator): the strong cut moves
+by at most 0.05 (person 0.95 or 0.90, address 0.85 or 0.90); the weak cut
+does not move; company's cut is 0.85 on both halves. Read on the other half,
+the strong bands are 93% to 100% true and the medium bands 61% to 69% for
+person and address; company's bands 84% to 86% and 15% to 23%. Tax id gets no
+cut at all on one half: too few rows.
+
+### Thresholds for the kinds that are off by default
+
+The rule: the lowest threshold from 0.5 up at which at least 70% of the kind's
+remaining rows are true, else 0.9 (starred where 70% is never reached). Under
+all the rules above.
+
+| Kind | Threshold | Planted | Rows a page | Share true | Recall: model's remaining rows | Recall: packs or model |
+|---|---:|---:|---:|---:|---:|---:|
+| Government id | 0.9* | 309 | 0.24 | 6% | 0.01 | 0.70 |
+| Bank account (with `iban` and `routing_number`) | 0.9* | 79 | 0.41 | 7% | 0.08 | 0.63 |
+| Payment card | 0.9* | none | 0.17 | 0% | | |
+| Date of birth | 0.9 | 61 | 0.29 | 70% | 0.70 | 0.93 |
+| Email | 0.9* | 56 | 0.00 | | 0.00 | 1.00 |
+| Phone | 0.6 | 94 | 0.30 | 71% | 0.48 | 0.94 |
+| IP address | 0.9* | none | 0.00 | | | |
+| Account id | 0.7 | 489 | 0.28 | 74% | 0.09 | 0.32 |
+| Passport, in the 106 | 0.9* | none | 0.00 | | | |
+| Licence, in the 106 | 0.9* | none | 0.00 | | | |
+
+On the six identity documents (the existing run, which asked both
+`organization` and `company`): passport has no model row left and the packs
+find all 28; licence gets threshold 0.5, 0.29 rows a page, all true, and the
+packs find all 32.
+
+*   **Three kinds earn a threshold below 0.9:** phone at 0.6, account id at
+    0.7 and date of birth at 0.9. For phone and date of birth the model adds
+    a good deal to the packs (0.94 against 0.55, and 0.93 against 0.23).
+*   **Government id, bank account and payment card stay mostly wrong** at any
+    threshold: 6%, 7% and 0% of their rows are true at 0.9. Switched on, they
+    would show false rows and almost nothing the packs miss.
+*   **Email and IP address** leave no row at all.
+
+### What stands out
+
+*   **The nested-row rule halves the person rows and lowers their share
+    true** (91% to 83%), for the reason given above. The count of false
+    person rows is what the user feels, and that does not change.
+*   **Company rows scored 0.7 to 0.9 are about 22% true** (123 rows); at 0.9
+    and above they are 88% true (326 rows). With the threshold at 0.7 a fifth
+    of the company rows shown are in that weak stretch. A threshold of 0.9
+    was measured in section 7: 1.57 rows a page, 88% true, recall 0.77
+    against 0.85.
+*   **The wider pattern rule changes nothing on this set.**
+*   **The `country` rule is the cheapest gain:** address rows go from 74% to
+    88% true for two points of recall.
+
 ## Not run, and what fell short
 
 *   **Nothing in the round was left unrun.** What fell short or was limited:
@@ -802,7 +1000,8 @@ Thresholds chosen on the full set / on the odd half / on the even half:
 *   Tables: `gliner2-spike-tables/followup-accuracy.md`,
     `followup-patterns.md`, `followup-bench-2048.md`,
     `followup-bench-cycle.md`, `followup-webgpu-memory-rca.md`,
-    `followup-webgpu-memory-rca-tables.md`, `followup-thresholds.md`.
+    `followup-webgpu-memory-rca-tables.md`, `followup-thresholds.md`,
+    `followup-rules.md`.
 
 No download was made and no package added in this round. No app or engine
 file was changed. Data stays in `~/redactorator-data/phase-6/`.

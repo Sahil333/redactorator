@@ -226,3 +226,42 @@ Where the threshold goes (from the check: 0 exceptions over 8 thresholds): after
 decoding, since its overlap removal is per label and greedy by score, so decoding once at the
 lowest threshold and dropping rows below their kind's threshold gives the same rows; and before
 the address join, since a joined row takes the highest score of its parts.
+
+## Rules of D42 to D71 (9 December 2026)
+
+Fixed in code (`rules.py`, run as `followup.py rules`) and here before any result was printed.
+From stored predictions only (`followup-company-b2048` and the stored pattern findings).
+
+- **Label map (D65):** person (5 labels); address (6); company; tax id (`tax_id`, `tax_number`);
+  government id (`government_id`, `national_id_number`); passport; licence (2); bank account
+  (`bank_account`, `account_number`, `iban`, `routing_number`), true on any bank account type,
+  IBAN or routing number; payment card (4); date of birth; email; phone; IP address; account id
+  (`username`, `account_id`, `sensitive_account_id`). Secrets and the four other date labels make
+  no row.
+- **Order:** kinds on; each kind's threshold (person 0.5, address 0.5, company 0.7, tax id 0.8;
+  a row's score is the best of its labels, and its labels are those at or above the threshold);
+  pattern rules (filter A, then "the pattern stage owns the value"); the nested-row rule; the join
+  J1 (inside one page: rows are grouped by page, and a page's text holds only its own characters);
+  the `country` rule; bands. The pattern rules and the nested rule sit between the threshold and
+  the join; other orders are run and any count that changes is reported.
+- **The same value (D46)** mirrors `engine/model/match.ts` (`keyOf`, `findAll`): case and NFKC
+  folded, spaces collapsed, joiners between the digit groups of a number dropped, ends trimmed to
+  a letter or digit (a bracket stays when its partner is inside), matched on word boundaries inside
+  one page. A model row is left out when its text's key equals the key of the text of any pattern
+  finding in the same document.
+- **Nested rule (D61):** a row inside a longer row of the same kind on the same page is left out,
+  whatever the scores; the effect of keeping the higher-scoring row instead is reported.
+- **Country rule (D43):** an address row made of one part whose only label is `country` is left
+  out.
+- **Bands (D69):** on a 0.05 grid from the kind's threshold: strong cut = lowest score where at
+  least 95% of the rows at or above it are true, with at least 10 such rows; weak cut = the same
+  at 80%. Strong >= strong cut; weak < weak cut; medium between. A missing cut means no such band;
+  a band of fewer than 10 rows is called too small. A joined address row carries the highest
+  score of its parts.
+- **Off-by-default thresholds:** the lowest of 0.5 to 0.9 with at least 70% of the kind's rows
+  true after every rule, else 0.9, marked.
+- **Halves:** sorted ids, odd and even 1-based positions, 53 each; not a test split.
+
+```
+uv run python -m harness.followup rules --run followup-company-b2048 --identity followup-identity-orgco-b2048
+```

@@ -454,7 +454,7 @@ def identity(argv: list[str]) -> int:
 
 def summary(argv: list[str]) -> int:
     folder = out_dir()
-    parts = [folder / f"{name}.md" for name in ("checks", "orgs", "orgs-b512", "patterns", "join", "identity", "identity-patterns", "thresholds")]
+    parts = [folder / f"{name}.md" for name in ("checks", "orgs", "orgs-b512", "patterns", "join", "identity", "identity-patterns", "thresholds", "rules")]
     body = "# Follow-up round: tables\n\nAll documents of the first set (106) unless a section says otherwise. Columns are thresholds; none is picked.\n\n"
     body += "".join(path.read_text() + "\n" for path in parts if path.exists())
     missing = [path.name for path in parts if not path.exists()]
@@ -670,8 +670,14 @@ def thresholds(argv: list[str]) -> int:
     return 0
 
 
+def rules(argv: list[str]) -> int:
+    from .rules import run
+
+    return run(argv)
+
+
 def main(argv: list[str]) -> int:
-    commands = {"orgs": orgs, "patterns": patterns, "join": join, "identity": identity, "summary": summary, "thresholds": thresholds}
+    commands = {"rules": rules, "orgs": orgs, "patterns": patterns, "join": join, "identity": identity, "summary": summary, "thresholds": thresholds}
     if not argv or argv[0] not in commands:
         sys.exit(f"usage: python -m harness.followup {{{','.join(commands)}}} ...")
     return commands[argv[0]](argv[1:])
