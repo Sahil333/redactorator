@@ -1,0 +1,15 @@
+Redactorator's model files
+
+model.onnx, tokenizer.json and tokenizer_config.json are made from GLiNER2-PII
+by Fastino ("fastino/gliner2-privacy-filter-PII-multi" on the Hugging Face Hub,
+revision 1cb4166094dc58fa8d836429f060d6c95f62b495), published by its authors
+under the Apache License, Version 2.0. The text of that licence is in LICENSE.
+
+model.onnx is changed from the authors' weights: Redactorator exported the
+entity path of the model to one ONNX graph and stores the word-embedding table
+at 8 bits, with one scale per row. tokenizer.json and tokenizer_config.json are
+the authors' files, unchanged.
+
+GLiNER2-PII is built on mDeBERTa-v3-base by Microsoft ("microsoft/mdeberta-v3-base"
+on the Hugging Face Hub), published under the MIT License. Its copyright notice
+and licence text are in LICENSE-mdeberta.

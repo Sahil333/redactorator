@@ -1,0 +1,133 @@
+{
+  "selfTest": "self-test",
+  "texts": [
+    {
+      "name": "self-test",
+      "text": "Patient: Ana Lucía Ferreira, ﬁled by राजेश कुमार at 14 Orchard Lane, Leeds LS6 2QT."
+    },
+    {
+      "name": "plain-name",
+      "text": "Margaret Ellison signed the lease on 3 March 2024."
+    },
+    {
+      "name": "plain-address",
+      "text": "Send the documents to 42 Willow Crescent, Bristol BS8 4RT, United Kingdom."
+    },
+    {
+      "name": "address-on-three-lines",
+      "text": "Daniel Okafor\n1187 Birchwood Avenue, Apt 5C\nColumbus, OH 43215"
+    },
+    {
+      "name": "indian-name-latin",
+      "text": "Shri Venkatesh Raghunathan, S/o K.V.S. Raghunathan, Plot 17, 2nd Cross, Jayanagar, Bengaluru 560041"
+    },
+    {
+      "name": "indian-name-devanagari",
+      "text": "नाम: सुनीता देवी शर्मा, पता: मकान संख्या 12, गांधी नगर, जयपुर 302015"
+    },
+    {
+      "name": "indian-name-tamil",
+      "text": "பெயர்: கவிதா ராமன், முகவரி: 8 கோயில் தெரு, மதுரை 625001"
+    },
+    {
+      "name": "accented-letters",
+      "text": "Élodie Marchand-Lefèvre and José Núñez met at Café Zürich, Rue de l'Église 9, Genève."
+    },
+    {
+      "name": "accented-letters-decomposed",
+      "text": "Signed by Rene\u0301e Dubois-Chaste\u0301 on behalf of the estate."
+    },
+    {
+      "name": "ligatures",
+      "text": "The ﬁnance oﬃce of Ruth Abernathy received the ﬂoor plan."
+    },
+    {
+      "name": "emoji",
+      "text": "Call Priya Nair 📞 on 07700 900123 or email priya.nair@example.org 🙂"
+    },
+    {
+      "name": "astral-letters",
+      "text": "Signed 𝐊𝐮𝐦𝐚𝐫 Patel, ref 𠀀-17"
+    },
+    {
+      "name": "underscore-and-digits-in-words",
+      "text": "Username: tom_harlow_1987, ID ref_A12_b, room 4B², share ½ of lot Ⅻ, code x9y8z7"
+    },
+    {
+      "name": "identifiers-in-words",
+      "text": "Invoice INV2024x77 for Kwame Mensah, PAN ABCPM1234K, GSTIN 29ABCPM1234K1Z5, IFSC HDFC0001234."
+    },
+    {
+      "name": "runs-of-punctuation",
+      "text": "Name:::: Oliver Twistleton!!! ... -- (see ref.) ?!?! \"Quoted\" 'single' … [withheld]{} ***"
+    },
+    {
+      "name": "tabs-and-spaces",
+      "text": "Employee\tHarriet Quill\t\tDept\tPayroll\nManager:    Samuel   Okoro      (ext.  4410)"
+    },
+    {
+      "name": "form-lines",
+      "text": "First name: Lakshmi\nLast name: Iyer\nDate of birth: 12/07/1988\nPhone: +91-98450-12345\nEmail: lakshmi.iyer@example.in"
+    },
+    {
+      "name": "tax-form",
+      "text": "Form W-2 Wage and Tax Statement\nEmployer: Brightwater Logistics LLC\nEmployee's SSN: 123-45-6789\nEmployee: Marcus J. Delgado\n77 Harbor Road, Unit 3, Portland, ME 04101"
+    },
+    {
+      "name": "bank-statement",
+      "text": "Account holder: Fiona MacLeod\nSort code: 12-34-56  Account number: 12345678\nIBAN: GB33BUKB20201555555555\nOpening balance £1,234.56"
+    },
+    {
+      "name": "payslip",
+      "text": "Payslip for October 2026 - Nguyen Thi Lan, Employee No. 00417, Net pay $3,412.08, paid to account ****5521"
+    },
+    {
+      "name": "companies",
+      "text": "Agreement between Northwind Traders Ltd and Bluepeak Accounting LLP, witnessed by Carla Bianchi."
+    },
+    {
+      "name": "initials-and-apostrophes",
+      "text": "Dr. A.P.J. Ramanujan, M.G. Rd., Kochi 682011; cc: Mrs. O'Connell, Alvarez-Reyes & Co."
+    },
+    {
+      "name": "url-email-handle",
+      "text": "See https://example.com/profile/jsmith, or @jsmith_92 on the forum, or www.example.net/contact. Mail: josé@example.com"
+    },
+    {
+      "name": "login-and-card",
+      "text": "Login from 192.168.10.24 by user k.osei, card 4111 1111 1111 1111 exp 09/29 CVV 123"
+    },
+    {
+      "name": "invisible-characters",
+      "text": "Sunita\u00a0Rao\u200bKapoor, soft\u00adhyphen, mark\ufeffhere, joiner क्\u200dष and non-joiner क्\u200cष"
+    },
+    {
+      "name": "ends-with-full-stop",
+      "text": "Lives on Elm Rd."
+    },
+    {
+      "name": "ends-without-full-stop",
+      "text": "Lives on Elm Rd"
+    },
+    {
+      "name": "ends-with-question-mark",
+      "text": "Is Beatrice Holloway the guarantor?"
+    },
+    {
+      "name": "one-character",
+      "text": "x"
+    },
+    {
+      "name": "only-spaces-and-a-tab",
+      "text": "   \t  "
+    },
+    {
+      "name": "empty",
+      "text": ""
+    },
+    {
+      "name": "one-line-longer-than-a-window",
+      "text": "Ledger of payments made in the year, kept on one line: entry 1: paid to Harriet Quill of 12 Mill Lane, Norwich NR2 4AB, amount 1000.00 on 01/01/2026, reference LG-4000; entry 2: paid to Tobias Fenwick of 88 Quarry Road, Mysuru 570001, amount 1037.13 on 02/02/2026, reference LG-4007; entry 3: paid to Anjali Deshpande of 5 Lotus Street, Tucson, AZ 85701, amount 1074.26 on 03/03/2026, reference LG-4014; entry 4: paid to Mateo Ibarra of 301 Cedar Court, Halifax HX1 2QT, amount 1111.39 on 04/04/2026, reference LG-4021; entry 5: paid to Grace Oyelaran of 47 Harbour View, Nagpur 440010, amount 1148.52 on 05/05/2026, reference LG-4028; entry 6: paid to Lars Vinterberg of 9 Kestrel Close, Dayton, OH 45402, amount 1185.65 on 06/06/2026, reference LG-4035; entry 7: paid to Mei-Ling Choi of 12 Mill Lane, Norwich NR2 4AB, amount 1222.78 on 07/07/2026, reference LG-4042; entry 8: paid to Rohan Kulkarni of 88 Quarry Road, Mysuru 570001, amount 1259.91 on 08/08/2026, reference LG-4049; entry 9: paid to Siobhan Carrick of 5 Lotus Street, Tucson, AZ 85701, amount 1296.04 on 09/09/2026, reference LG-4056; entry 10: paid to Yusuf Demir of 301 Cedar Court, Halifax HX1 2QT, amount 1333.17 on 10/10/2026, reference LG-4063; entry 11: paid to Beatrix Hale of 47 Harbour View, Nagpur 440010, amount 1370.30 on 11/11/2026, reference LG-4070; entry 12: paid to Kofi Asante of 9 Kestrel Close, Dayton, OH 45402, amount 1407.43 on 12/12/2026, reference LG-4077; entry 13: paid to Harriet Quill of 12 Mill Lane, Norwich NR2 4AB, amount 1444.56 on 13/01/2026, reference LG-4084; entry 14: paid to Tobias Fenwick of 88 Quarry Road, Mysuru 570001, amount 1481.69 on 14/02/2026, reference LG-4091; entry 15: paid to Anjali Deshpande of 5 Lotus Street, Tucson, AZ 85701, amount 1518.82 on 15/03/2026, reference LG-4098; entry 16: paid to Mateo Ibarra of 301 Cedar Court, Halifax HX1 2QT, amount 1555.95 on 16/04/2026, reference LG-4105; entry 17: paid to Grace Oyelaran of 47 Harbour View, Nagpur 440010, amount 1592.08 on 17/05/2026, reference LG-4112; entry 18: paid to Lars Vinterberg of 9 Kestrel Close, Dayton, OH 45402, amount 1629.21 on 18/06/2026, reference LG-4119; entry 19: paid to Mei-Ling Choi of 12 Mill Lane, Norwich NR2 4AB, amount 1666.34 on 19/07/2026, reference LG-4126; entry 20: paid to Rohan Kulkarni of 88 Quarry Road, Mysuru 570001, amount 1703.47 on 20/08/2026, reference LG-4133; entry 21: paid to Siobhan Carrick of 5 Lotus Street, Tucson, AZ 85701, amount 1740.60 on 21/09/2026, reference LG-4140; entry 22: paid to Yusuf Demir of 301 Cedar Court, Halifax HX1 2QT, amount 1777.73 on 22/10/2026, reference LG-4147; entry 23: paid to Beatrix Hale of 47 Harbour View, Nagpur 440010, amount 1814.86 on 23/11/2026, reference LG-4154; entry 24: paid to Kofi Asante of 9 Kestrel Close, Dayton, OH 45402, amount 1851.99 on 24/12/2026, reference LG-4161; entry 25: paid to Harriet Quill of 12 Mill Lane, Norwich NR2 4AB, amount 1888.12 on 25/01/2026, reference LG-4168; entry 26: paid to Tobias Fenwick of 88 Quarry Road, Mysuru 570001, amount 1925.25 on 26/02/2026, reference LG-4175; entry 27: paid to Anjali Deshpande of 5 Lotus Street, Tucson, AZ 85701, amount 1962.38 on 27/03/2026, reference LG-4182; entry 28: paid to Mateo Ibarra of 301 Cedar Court, Halifax HX1 2QT, amount 1999.51 on 28/04/2026, reference LG-4189; entry 29: paid to Grace Oyelaran of 47 Harbour View, Nagpur 440010, amount 2036.64 on 01/05/2026, reference LG-4196; entry 30: paid to Lars Vinterberg of 9 Kestrel Close, Dayton, OH 45402, amount 2073.77 on 02/06/2026, reference LG-4203; entry 31: paid to Mei-Ling Choi of 12 Mill Lane, Norwich NR2 4AB, amount 2110.90 on 03/07/2026, reference LG-4210; entry 32: paid to Rohan Kulkarni of 88 Quarry Road, Mysuru 570001, amount 2147.03 on 04/08/2026, reference LG-4217; entry 33: paid to Siobhan Carrick of 5 Lotus Street, Tucson, AZ 85701, amount 2184.16 on 05/09/2026, reference LG-4224; entry 34: paid to Yusuf Demir of 301 Cedar Court, Halifax HX1 2QT, amount 2221.29 on 06/10/2026, reference LG-4231; entry 35: paid to Beatrix Hale of 47 Harbour View, Nagpur 440010, amount 2258.42 on 07/11/2026, reference LG-4238; entry 36: paid to Kofi Asante of 9 Kestrel Close, Dayton, OH 45402, amount 2295.55 on 08/12/2026, reference LG-4245; entry 37: paid to Harriet Quill of 12 Mill Lane, Norwich NR2 4AB, amount 2332.68 on 09/01/2026, reference LG-4252; entry 38: paid to Tobias Fenwick of 88 Quarry Road, Mysuru 570001, amount 2369.81 on 10/02/2026, reference LG-4259; entry 39: paid to Anjali Deshpande of 5 Lotus Street, Tucson, AZ 85701, amount 2406.94 on 11/03/2026, reference LG-4266; entry 40: paid to Mateo Ibarra of 301 Cedar Court, Halifax HX1 2QT, amount 2443.07 on 12/04/2026, reference LG-4273; entry 41: paid to Grace Oyelaran of 47 Harbour View, Nagpur 440010, amount 2480.20 on 13/05/2026, reference LG-4280; entry 42: paid to Lars Vinterberg of 9 Kestrel Close, Dayton, OH 45402, amount 2517.33 on 14/06/2026, reference LG-4287;"
+    }
+  ]
+}

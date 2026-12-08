@@ -1,0 +1,32 @@
+[project]
+name = "redactorator-model"
+version = "0"
+description = "The model tools: export GLiNER2-PII to one ONNX graph, publish it in pieces, and make the parity references."
+# The library's word splitter reads Python's Unicode tables, and the export was measured on 3.12:
+# another Python may give other words or other bytes.
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+]
+# Only export.py, variants.py and reference.py need these. The tests and publish.py do not:
+# `uv run` installs the dev group alone unless `--group export` is given. huggingface-hub and
+# transformers are gliner2's own dependencies, pinned to the versions the spike exported with.
+export = [
+  "gliner2[local]==2.2.0",
+  "huggingface-hub==2.6.0",
+  "numpy==2.5.5",
+  "onnx==1.23.2",
+  "onnxruntime==1.32.0",
+  "torch==2.15.0",
+  "transformers==5.26.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
