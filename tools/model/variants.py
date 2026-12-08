@@ -1,5 +1,5 @@
 """Makes the file the app ships from the 32-bit export: the word-embedding table stored at 8 bits,
-everything else unchanged. models/export/full.onnx in, models/export/model.onnx (649 MB) out.
+everything else unchanged. models/export/full.onnx in, models/export/model.onnx out.
 
     uv run --project tools/model --group export python tools/model/variants.py
 

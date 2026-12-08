@@ -81,7 +81,8 @@ def main(argv: list[str]) -> None:
                "tokenizer_config.json": args.tokenizer / "tokenizer_config.json"}
     missing = [str(path) for path in sources.values() if not path.is_file()]
     if missing:
-        sys.exit("not found: " + ", ".join(missing))
+        sys.exit("not found: " + ", ".join(missing) + ". Run export.py and variants.py, or name the files "
+                 "with --model and --tokenizer")
     files = publish(sources, args.out)
     print(f"published {sum(len(file['pieces']) for file in files)} pieces into {args.out}", file=sys.stderr)
     print(spec_text(files))

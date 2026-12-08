@@ -4,7 +4,7 @@ Its path is the variable REDACTORATOR_DATA, by default ~/redactorator-data/phase
 
     models/gliner2-pii/<REVISION>/   the authors' files at the pinned revision (export.py downloads them)
     models/export/full.onnx          the whole graph at 32 bits (export.py)
-    models/export/model.onnx         the file the app ships, 649 MB (variants.py)
+    models/export/model.onnx         the file the app ships (variants.py)
     models/published/                the pieces and the licences, as the app fetches them (publish.py)
 """
 

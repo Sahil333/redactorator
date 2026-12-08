@@ -84,10 +84,11 @@ def graph_feed(batch) -> dict[str, np.ndarray]:
     rows = range(len(batch))
     for row in rows:
         if batch.task_types[row] != ["entities"]:
-            raise ValueError(f"row {row} asks {batch.task_types[row]}; the graph runs one entity task")
+            raise ValueError(f"row {row} asks {batch.task_types[row]}; the graph runs one entity task: "
+                             "collate with an entity schema only")
     markers = [batch.schema_special_indices[row][0] for row in rows]
     if len({len(marker) for marker in markers}) != 1:
-        raise ValueError("every row of a batch must ask the same labels")
+        raise ValueError("every row of a batch must ask the same labels: collate each label list on its own")
 
     def int64(values) -> np.ndarray:
         return np.ascontiguousarray(np.asarray(values, dtype=np.int64))
