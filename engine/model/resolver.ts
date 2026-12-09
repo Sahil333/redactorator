@@ -137,6 +137,7 @@ const byPlace = (a: FindingPlace, b: FindingPlace): number => a.page - b.page ||
 function ownedBy(owned: Owned | undefined): (hit: Hit, key: string) => boolean {
   if (owned === undefined) return () => false;
   const keys = new Set(owned.keys);
+  // By page, as the marks are: a review resolves its hits again at every change the user makes.
   const places = new Map<number, FindingPlace[]>();
   for (const place of owned.places) {
     const onPage = places.get(place.page) ?? [];
