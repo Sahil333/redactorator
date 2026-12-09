@@ -17,7 +17,7 @@ outlives a project; and the client of the download worker
     `modelRemoved`, `modelFailed`.
   - `model(part, change)`: the root's reducer for this part. It takes a
     `ModelChange`, wrapped as `{ type: "model", change }`, or a Library change,
-    of which only `storeLoaded` matters.
+    of which only `storeLoaded` with readable settings matters.
   - `startsByItself(part, settings)`: whether the download starts with no
     question.
 - `client.ts`: `modelStoreClient(start, host)`, which starts the download
@@ -38,7 +38,8 @@ outlives a project; and the client of the download worker
   `failed` with the worker's code and HTTP status; `absent`, agreed, when a
   check removed pieces; `absent`, not agreed, once removed.
 - **The download starts by itself** (`startsByItself`) once the stored
-  settings have been read and whenever they or the model's state change: when
+  settings have been read (settings that could not be read, damaged or a
+  newer build's, never count) and whenever they or the model's state change: when
   the model is `absent`, the user agreed, and `auto` is
   `"patterns-and-model"`. `createEngine` checks it after every change.
 - **The codes are one list.** A `FetchErrorCode` is shown as a

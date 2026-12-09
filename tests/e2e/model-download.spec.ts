@@ -1,7 +1,7 @@
 // The model's download (docs/designs/model-stage.md, CUJ 1, 14 and 17; Technical Plan, sections 11
 // and 13): the question and both answers, the button while the model downloads and after it failed,
 // and what is stored. The real download worker fetches a fake model's small pieces.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import { firstProject, fixturePath, openApp, openPdf, standInForFolderPicker, storedNames, storedNamesIn, storedText } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
@@ -199,6 +199,30 @@ test("with Patterns only chosen, an agreed model that is not stored does not dow
   await expect(findingRows(page)).toHaveCount(1);
   expect(newer.requested()).toEqual([]);
   expect(await storedNamesIn(page, "models")).toEqual([...fileFolders(older), "agreed"].sort());
+});
+
+test("while the app looks for the model, Auto is disabled and says so, as its description and in the message area", async ({ page }) => {
+  await fakeModelFiles(page, [[1000]]);
+  // The list of pieces is held, so the download worker cannot answer whether the model is stored.
+  const held: Route[] = [];
+  await page.route("**/model-files.json", (route) => void held.push(route));
+  await cardProject(page);
+
+  await expect(runButton(page)).toBeDisabled();
+  await expect(runButton(page)).toHaveAccessibleDescription("Checking for the model.");
+  await expect(page.getByRole("list", { name: "Notifications" })).toContainText("Checking for the model.");
+
+  for (const route of held.splice(0)) await route.fallback();
+  await expect(runButton(page)).toBeEnabled();
+  await expect(page.getByRole("list", { name: "Notifications" })).not.toContainText("Checking for the model.");
+});
+
+test("an address under /models/ that the server holds no piece for is not found, never the app's page", async ({ page }) => {
+  await openApp(page);
+
+  const status = await page.evaluate(async () => (await fetch("/models/0000/0")).status);
+
+  expect(status).toBe(404);
 });
 
 test("asking whether the model is stored writes nothing into the browser's storage", async ({ page }) => {

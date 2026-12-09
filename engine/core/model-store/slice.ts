@@ -7,7 +7,7 @@ import type { LibraryChange } from "../library/changes";
 
 export interface ModelPart {
   readonly state: ModelState;
-  /** Whether the stored settings have been read, so whether they ask for the model is known. */
+  /** Whether the stored settings have been read, so whether they ask for the model is known; settings that could not be read never count. */
   readonly settingsRead: boolean;
 }
 
@@ -46,7 +46,8 @@ function next(state: ModelState, change: ModelChange): ModelState {
 /** The model's part after `change`: a change of its own, wrapped as the root dispatches it, or one of the Library's. */
 export function model(part: ModelPart, change: { readonly type: "model"; readonly change: ModelChange } | LibraryChange): ModelPart {
   if (change.type === "model") return { ...part, state: next(part.state, change.change) };
-  return change.type === "storeLoaded" && !part.settingsRead ? { ...part, settingsRead: true } : part;
+  // Unreadable settings leave the defaults in use, which may not be what the user chose.
+  return change.type === "storeLoaded" && typeof change.settings !== "string" && !part.settingsRead ? { ...part, settingsRead: true } : part;
 }
 
 /**

@@ -130,10 +130,12 @@ export function lockLine(lock: Lock | undefined): string | undefined {
   return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
 }
 
+const modelSize = "about 665 MB";
+
 /** The download question's words (docs/designs/model-stage.md, Detailed Implementation Plan, P4). */
 export const downloadQuestion = {
   title: "Download the model?",
-  text: "Auto can also find names, addresses and company names. For that it needs a model: a download of about 665 MB, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere.",
+  text: `Auto can also find names, addresses and company names. For that it needs a model: a download of ${modelSize}, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere.`,
   underPatternsOnly: "You can change this in Settings.",
 };
 
@@ -141,6 +143,6 @@ const withoutTheModel = "To run Auto without the model, choose â€œPatterns onlyâ
 
 /** What pressing Auto says after the download failed with `code`: its first sentence, as the title, and the rest. */
 export function downloadFailedText(code: DownloadErrorCode): { readonly title: string; readonly text: string } {
-  if (code === "storage-full") return { title: "There is not enough space to keep the model.", text: `It needs about 665 MB free. Free some space, then download again. ${withoutTheModel}` };
+  if (code === "storage-full") return { title: "There is not enough space to keep the model.", text: `It needs ${modelSize} free. Free some space, then download again. ${withoutTheModel}` };
   return { title: "The model could not be downloaded.", text: withoutTheModel };
 }
