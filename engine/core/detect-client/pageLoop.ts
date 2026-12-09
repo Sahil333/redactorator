@@ -11,7 +11,7 @@ export interface Page {
 export type LoopEnd = "finished" | "stopped" | DetectionErrorCode;
 
 /** A failure a worker reported for the page asked, with its code. */
-export interface PageFailed {
+interface PageFailed {
   readonly failed: DetectionErrorCode;
 }
 
