@@ -55,10 +55,11 @@ write project folders.
     id, spec id, threads, the pattern stage's keys and places (`owned`), the
     pages read so far and their hits, the spans dropped, and how it ended once
     it has (docs/designs/model-stage.md, Detailed Implementation Plan, P3). It
-    holds the found values' text. Nothing writes it yet.
+    holds the found values' text. `modelRunOf(stored)`: the run record of a
+    stage that has ended, worked out from its hits file.
   - `parseModelRun(text)` and `modelRunJson(record)`: format
     `redactorator-model-run`, version 1, a `ModelRunRecord`. It holds no value
-    from the document. Nothing writes it yet.
+    from the document.
   - Each parser returns undefined for a file it can't use: such a file is
     left alone.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,

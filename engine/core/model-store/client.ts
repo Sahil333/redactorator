@@ -17,7 +17,7 @@ const sameCodes: Same<FetchErrorCode, DownloadErrorCode> = true;
 export interface ModelStoreClient {
   /** Starts the download from where it stopped, recording the agreement first when `agree`; only from `absent` or `failed`. */
   download(agree: boolean): void;
-  /** Deletes the stored model and the agreement; refused while the model downloads. */
+  /** Deletes the stored model and the agreement; refused while the model downloads, or a run that has a model stage is going. */
   remove(): Result<void>;
   /**
    * Hashes every stored piece, after a model stage found the stored model incomplete or damaged.
@@ -27,7 +27,10 @@ export interface ModelStoreClient {
 }
 
 /** The client over the download worker `start` makes; it asks for the status at once. */
-export function modelStoreClient(start: () => WorkerChannel, host: { state(): ModelState; dispatch(change: ModelChange): void }): ModelStoreClient {
+export function modelStoreClient(
+  start: () => WorkerChannel,
+  host: { state(): ModelState; dispatch(change: ModelChange): void; /** Whether a run that has a model stage is going. */ inUse(): boolean },
+): ModelStoreClient {
   let channel: WorkerChannel | undefined;
   let bytesInAll = 0;
   let downloading = false;
@@ -105,7 +108,7 @@ export function modelStoreClient(start: () => WorkerChannel, host: { state(): Mo
       post({ type: "download" });
     },
     remove() {
-      if (host.state().is === "downloading") return { ok: false, error: { code: "model-in-use" } };
+      if (host.state().is === "downloading" || host.inUse()) return { ok: false, error: { code: "model-in-use" } };
       post({ type: "remove" });
       return { ok: true, value: undefined };
     },

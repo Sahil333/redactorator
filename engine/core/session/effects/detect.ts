@@ -1,31 +1,51 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
-import { profilePacks, type Profile, type RunRecord } from "../../../model/detection";
+import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord, type Stage } from "../../../model/detection";
+import type { DetectionErrorCode } from "../../../model/errors";
 import type { Hit } from "../../../model/findings";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
+import { kindsOn } from "../../../model/kinds";
+import { keyOf } from "../../../model/match";
+import { modelSpec, type KindId } from "../../../model/modelSpec";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import type { DetectionClient } from "../../detect-client/client";
+import type { ModelClient } from "../../detect-client/modelClient";
+import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/modelFindings";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
 import { storedTexts, workerChars, type ReadingSource } from "./readings";
 
-/** What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes land, the detection worker, and the findings review it tells of a run that starts and hands one that ended to. */
+/**
+ * What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes
+ * land, the detection and model clients, the findings review it tells of a run that starts and
+ * hands each ended stage to, and what to do after a model stage found the stored model at fault.
+ */
 interface DetectionHost {
   readonly source: ReadingSource;
   allowed(command: "run" | "stop", document?: DocumentId): Result<SessionView>;
   dispatch(change: SessionChange): void;
   readonly client: DetectionClient;
-  readonly findings: Pick<FindingsReview, "started" | "ended">;
+  readonly model: ModelClient;
+  readonly findings: Pick<FindingsReview, "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
+  /** Has the stored model's pieces checked against their hashes. */
+  checkModel(): void;
 }
 
 type Pages = Parameters<DetectionClient["run"]>[0]["pages"];
 type Ended = Awaited<ReturnType<DetectionClient["run"]>>;
+type ModelEnded = Awaited<ReturnType<ModelClient["run"]>>;
 
 const done: Result<void> = { ok: true, value: undefined };
 const noProfile: Result<never> = { ok: false, error: { code: "no-profile" } };
-// The client resolves every run; a rejection is a fault in it, and ends the run as the worker failing would.
+// The clients resolve every run; a rejection is a fault in one, and ends the stage as the worker failing would.
 const failed: Ended = { ended: "failed", code: "detector-failed", packs: [] };
+const modelFailed: ModelEnded = { ended: "detector-failed" };
+// A model stage whose worker never starts: Stop came first, or a queued write did not land.
+const modelNotStarted: ModelEnded = { ended: "stopped" };
+
+/** The model stage's codes that may mean a stored piece is missing or wrong, so the pieces are checked (docs/designs/model-stage.md, CUJ 15). */
+const checkedAfter = new Set<DetectionErrorCode>(["model-missing", "model-damaged", "self-test-failed"]);
 
 /**
  * `document`'s page texts as this build stored them, each page as the characters the client
@@ -44,21 +64,38 @@ function hitsPerRule(hits: readonly Hit[]): RunRecord["hitsPerRule"] {
   return Object.fromEntries(counts);
 }
 
+/** The values the pattern stage found in this run, which the model stage leaves out: their keys, and the places of its hits. */
+const ownedBy = (hits: readonly Hit[]): ModelHits["owned"] => ({
+  keys: [...new Set(hits.map(({ text }) => keyOf(text)))],
+  places: hits.map(({ page, start, end }) => ({ page, start, end })),
+});
+
+/** How a model stage ended, as its record says it. */
+const endingOf = (ended: ModelEnded["ended"]): Pick<ModelRunRecord, "ended" | "code"> =>
+  ended === "finished" || ended === "stopped" ? { ended } : { ended: "failed", code: ended };
+
+/** The run in progress: its document, the stage running, and whether Stop was pressed, which also keeps a model stage that is about to start from starting. */
+interface Going {
+  readonly document: DocumentId;
+  readonly run: string;
+  stage: Stage;
+  stopped: boolean;
+}
+
 /**
  * Runs of Auto mode, behind the gate: one at a time in a project, each searching one document's
- * stored page texts page by page in the detection worker. The pages that answered keep their hits
- * however the run ends. `end` stops a run and ends the worker, as the Session closes, and
- * resolves once that run has ended.
+ * stored page texts page by page, first in the detection worker and then, when the settings ask
+ * for the model, in a model worker of its own (docs/designs/model-stage.md, Technical Plan,
+ * section 2). The pages that answered keep their hits however a stage ends. `end` stops a run and
+ * ends its worker, as the Session closes, and resolves once that run has ended.
  */
-export function detectionOf({ source, allowed, dispatch, client, findings }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
+export function detectionOf({ source, allowed, dispatch, client, model, findings, checkModel }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
   let underWay: Promise<void> = Promise.resolve();
+  let going: Going | undefined;
 
-  async function search(document: DocumentId, profile: Profile, pages: Pages): Promise<void> {
-    const run = crypto.randomUUID();
-    // Until the model stage arrives, a run has the pattern stage alone.
+  /** The pattern stage: its hits, and its record once it has ended. */
+  async function patterns(document: DocumentId, run: string, profile: Profile, pages: Pages): Promise<{ readonly record: RunRecord; readonly hits: readonly Hit[] }> {
     const stage = "patterns";
-    dispatch({ type: "runStarted", document, stage, run, pages: pages.length });
-    findings.started(document);
     const hits: Hit[] = [];
     const searched = new Set<PageIndex>();
     let errors = 0;
@@ -78,9 +115,73 @@ export function detectionOf({ source, allowed, dispatch, client, findings }: Det
       .catch(() => failed);
     answering = false;
     const notSearched = pages.flatMap(({ index }) => (searched.has(index) ? [] : [index]));
-    const record: RunRecord = { run, ...result, profile, pages: pages.length, notSearched, hitsPerRule: hitsPerRule(hits), errors };
-    dispatch({ type: "runEnded", document, stage, record });
-    findings.ended(document, record, hits, pages);
+    return { record: { run, ...result, profile, pages: pages.length, notSearched, hitsPerRule: hitsPerRule(hits), errors }, hits };
+  }
+
+  /**
+   * The model stage, after a pattern stage that finished: its hits file is written with what the
+   * pattern stage owns, and its worker starts only once every queued write has landed (T24). Each
+   * page's answer is saved as it arrives.
+   */
+  async function readModel(run: Going, kinds: readonly KindId[], pages: Pages, owned: ModelHits["owned"]): Promise<void> {
+    const { document } = run;
+    let stored: ModelHits = { run: run.run, specId: modelSpec.id, owned, pages: pages.length, read: [], hits: [], dropped: 0 };
+    const written = await findings.modelStarting(document, stored);
+    let answering = true;
+    const result =
+      written && !run.stopped
+        ? await model
+            .run({
+              kinds,
+              pages,
+              onReady(specId, threads) {
+                if (!answering) return;
+                stored = { ...stored, specId, threads };
+                dispatch({ type: "modelLoaded", document });
+              },
+              onPage(page, hits, dropped) {
+                if (!answering) return;
+                stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
+                findings.modelRead(document, stored);
+                dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
+              },
+            })
+            .catch(() => modelFailed)
+        : modelNotStarted;
+    answering = false;
+    const ending = endingOf(result.ended);
+    const ended: EndedModel = { ...stored, ...(result.threads !== undefined && { threads: result.threads }), ...ending };
+    const record = modelRunOf(ended);
+    // The review opens before the run ends, so the app sees it as the run gives way to it; the run
+    // ends however that goes, so no fault leaves the document locked.
+    try {
+      findings.modelEnded(document, record, ended, pages);
+    } finally {
+      dispatch({ type: "runEnded", document, stage: "model", record });
+    }
+    if (ending.code !== undefined && checkedAfter.has(ending.code)) checkModel();
+  }
+
+  /** One run: the pattern stage, then the model stage when `kinds` is given and the pattern stage finished. */
+  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined): Promise<void> {
+    const run: Going = { document, run: crypto.randomUUID(), stage: "patterns", stopped: false };
+    going = run;
+    const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
+    dispatch({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
+    findings.started(document);
+    const { record, hits } = await patterns(document, run.run, profile, pages);
+    const next = kinds !== undefined && record.ended === "finished" && !run.stopped ? "model" : undefined;
+    dispatch(next === undefined ? { type: "runEnded", document, stage: "patterns", record } : { type: "runEnded", document, stage: "patterns", record, next });
+    // A run handed on to the model stage is still going: the model stage ends it, whatever the pattern stage's review did.
+    try {
+      findings.ended(document, record, hits, pages);
+    } finally {
+      if (kinds !== undefined && next !== undefined) {
+        run.stage = "model";
+        await readModel(run, kinds, pages, ownedBy(hits));
+      }
+      if (going === run) going = undefined;
+    }
   }
 
   return {
@@ -97,17 +198,27 @@ export function detectionOf({ source, allowed, dispatch, client, findings }: Det
       // Another run, an approval or an update may have begun while the texts were read.
       const again = allowed("run", document);
       if (!again.ok) return again;
-      underWay = search(document, chosen, pages.value);
+      // The settings are read once, at the press: a change during the run does not affect it.
+      const { settings } = again.value;
+      const kinds = settings.auto === "patterns-and-model" ? kindsOn(modelSpec, settings.kinds) : undefined;
+      underWay = search(document, chosen, pages.value, kinds);
       return done;
     },
     stop(document) {
       const at = allowed("stop", document);
       if (!at.ok) return at;
-      if (at.value.parts.detection.get(document)?.run.state === "running") client.stop();
+      const run = going;
+      if (at.value.parts.detection.get(document)?.run.state !== "running" || run?.document !== document) return done;
+      // Stop stops the stage that is running; the detection worker is kept between runs.
+      run.stopped = true;
+      if (run.stage === "patterns") client.stop();
+      else model.stop();
       return done;
     },
     end() {
+      if (going !== undefined) going.stopped = true;
       client.stop();
+      model.stop();
       return underWay;
     },
   };

@@ -27,8 +27,9 @@ an older build still finds the project as it last saw it
   the found values' text; the run record holds no value.
 - `<folder>/.redactorator/<tag>/findings/<documentId>.model.hits.json`,
   `.model.state.json` and `.model.run.json`: the same three for the model
-  stage (docs/designs/model-stage.md, Technical Plan, section 8). Nothing
-  writes them yet.
+  stage (docs/designs/model-stage.md, Technical Plan, section 8), written by
+  the Session's findings effect; the hits file is written again after each
+  page the model reads.
 
 Everything in a tag folder but `project.json` is derived from the original, so
 any of it that is missing or damaged is made again by preparing that document.
@@ -65,8 +66,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   - Migrating: `migrateToTag(store, read, tag)` copies a project read from an
     older folder into the tag folder, with each text piece's letters filled
     by `migratePieces` from the older stored text. It copies no findings
-    file: each document whose older folder holds a readable hits file gets a
-    state file of kind `dropped`, reason `reader-changed`, in the tag folder.
+    file: each document whose older folder holds a readable hits file, of
+    either stage, gets a state file of kind `dropped`, reason
+    `reader-changed`, for that stage in the tag folder.
     Open, rename, archive, duplicate and import all reach it through
     `inTag`, or call it. `inTag(store, read, tag)`
     is the project as kept in the tag folder, migrated first when need be.
@@ -114,7 +116,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     stage's three files.
 - `modelFindings.ts`
   - `readModelFindings(store, readerFolder, document)`: the model stage's
-    three files, read as `StoredModelFindings`. Nothing reads them yet.
+    three files, read as `StoredModelFindings`, when a Session begins;
+    `readModelHits` reads the hits file alone.
 
 ## Invariants
 

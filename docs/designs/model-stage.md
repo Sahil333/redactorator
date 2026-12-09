@@ -2401,11 +2401,12 @@ from whether a run is going or a review is open.
 | Message area, a run going on the document (one line for every control the lock disables; owner, 9 Dec) | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve. |
 | Message area, a review open and no run going (one line for every control the lock disables, and the description of hand marking and undo; owner, 9 Dec) | This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again. |
 | Dot, pattern stage | "Pattern findings: searching page 3 of 30"; "Pattern findings: 9 to review"; "Pattern findings: accepted"; "Pattern findings: closed"; "Pattern findings: nothing found" |
-| Dot, model stage | "Model findings: waiting"; "Model findings: reading page 12 of 30"; "Model findings: 14 to review"; "Model findings: accepted"; "Model findings: closed"; "Model findings: nothing found" |
+| Findings panel, its heading | "Pattern findings" or "Model findings", the stage in front, when the panel has dots; "Findings" for a run of the pattern stage alone, as in phase 4 (owner, 10 Dec) |
+| Dot, model stage | "Model findings: waiting"; "Model findings: starting", before its first page (slice S5); "Model findings: reading page 12 of 30"; "Model findings: 14 to review"; "Model findings: accepted"; "Model findings: closed"; "Model findings: nothing found" |
 | Model stage ready (status message) | Model findings are ready: 14 to review. |
 | Model stage found nothing | The model found nothing more. |
-| Notice, pages not read | After Stop: "The model did not read pages 12 to 30." After a failure: "The model stopped at page 12 and did not read pages 12 to 30." For one page: "… did not read page 30." |
-| Notice, cut off before any page | The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. To run Auto without the model, choose "Patterns only" in Settings. |
+| Notice, pages not read | After Stop: "The model did not read pages 12 to 30." After a failure: "The model stopped at page 12 and did not read pages 12 to 30." For one page: "… did not read page 30." A stage that ends with `detector-failed` or `inference-failed` before it reads a page says the same from page 1: "The model stopped at page 1 and did not read pages 1 to 30." (owner, 10 Dec) |
+| Notice, cut off before any page | The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. To run Auto without the model, choose "Patterns only" in Settings. It has Dismiss only, no Run (owner, 10 Dec) |
 | Notice, runtime or self-test failed, or the worker did not start | The model could not be used on this computer. To run Auto without the model, choose "Patterns only" in Settings. |
 | Notice, stored pieces missing or wrong | The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, the Auto button shows it. |
 | A model row | found by the model; and "strong match" when it is |

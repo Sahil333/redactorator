@@ -13,6 +13,7 @@ import { emptyTable, give, isStandIn, type StandIn, type StandInTable } from "..
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { notStarted, type DetectionClient } from "../detect-client/client";
+import { modelClient } from "../detect-client/modelClient";
 import { restoreClient } from "../restore-client/client";
 import type { PdfClient } from "../pdf-client/client";
 import type { ClientError } from "../pdf-client/errors";
@@ -96,6 +97,11 @@ function sessionOver(
     },
     client: pdf,
     detection,
+    // Their settings run the pattern stage alone, so no model worker is started.
+    model: modelClient(() => {
+      throw new Error("No model worker in this test");
+    }),
+    checkModel: () => undefined,
     restore: restoreClient(startNoRestoreWorker),
     intake: () => Promise.resolve({ added: [], refused: [] }),
     addCustomType: () => undefined,
@@ -420,7 +426,7 @@ describe("Auto mode", () => {
       answer: (at) => (at === 0 ? [hit("123-45-6789", 4)] : "hang"),
     });
     await session.detection.run(id);
-    await vi.waitFor(() => expect(parts().detection.get(id)?.run).toEqual({ state: "running", stage: "patterns", page: 2, pages: 3 }));
+    await vi.waitFor(() => expect(parts().detection.get(id)?.run).toEqual({ state: "running", stage: "patterns", page: 2, pages: 3, stages: ["patterns"] }));
     expect(running()).toBe(true);
     expect(session.detection.stop(id)).toEqual({ ok: true, value: undefined });
     await ended();

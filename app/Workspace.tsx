@@ -19,7 +19,7 @@ import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
-import type { OpenReview } from "./useFindings";
+import type { OpenReview, StagePanel } from "./useFindings";
 import type { Marks } from "./useMarks";
 
 const THUMBNAILS_ID = "thumbnails";
@@ -67,7 +67,9 @@ interface WorkspaceProps {
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
   readonly marks: Marks;
-  /** The document's open findings review, shown in the marks panel's place. */
+  /** The document's findings panel, shown in the marks panel's place while it has one. */
+  readonly panel: StagePanel | undefined;
+  /** The findings review in front in that panel, whose findings the pages show. */
   readonly findings: OpenReview | undefined;
   readonly review: Review;
   /** The document's images a box can spread over; undefined until they are read. */
@@ -181,17 +183,18 @@ function useFocusAfterFindings(open: boolean) {
 }
 
 /**
- * The marks panel at the right, or the findings panel in its place while a findings review is open,
- * and the splitter that resizes it. Neither changes anything while the cleaned pages show.
+ * The marks panel at the right, or the findings panel in its place while a findings review is open
+ * or a run that has a model stage goes, and the splitter that resizes it. Neither changes anything
+ * while the cleaned pages show.
  */
-function SidePanel({ output, marks, review, findings, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
-  useFocusAfterFindings(findings !== undefined);
+function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
+  useFocusAfterFindings(panel !== undefined);
   const cleaned = output !== undefined;
-  const label = findings === undefined ? "Resize the marks panel" : "Resize the findings panel";
+  const label = panel === undefined ? "Resize the marks panel" : "Resize the findings panel";
   return (
     <>
       <Splitter label={label} panel={MARKS_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
-      {findings === undefined ? (
+      {panel === undefined ? (
         <MarksPanel
           id={MARKS_PANEL_ID}
           width={widths.marks}
@@ -222,7 +225,7 @@ function SidePanel({ output, marks, review, findings, widths, onWidths, canMark,
         <FindingsPanel
           id={MARKS_PANEL_ID}
           width={widths.marks}
-          review={findings}
+          panel={panel}
           typeOptions={marks.typeOptions}
           {...(cleaned && { locked: "Findings can be changed on the original pages." })}
         />

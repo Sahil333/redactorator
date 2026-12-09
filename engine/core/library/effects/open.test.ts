@@ -5,6 +5,7 @@ import { emptyTable, give } from "../../../model/standIns";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { notStarted } from "../../detect-client/client";
+import { modelClient } from "../../detect-client/modelClient";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ClientError } from "../../pdf-client/errors";
 import { restoreClient } from "../../restore-client/client";
@@ -69,6 +70,11 @@ async function opened(store: Store) {
     },
     client,
     detection: notStarted,
+    // Their settings run the pattern stage alone, so no model worker is started.
+    model: modelClient(() => {
+      throw new Error("No model worker in this test");
+    }),
+    checkModel: () => undefined,
     restore: restoreClient(() => {
       throw new Error("No restore worker in this test");
     }),

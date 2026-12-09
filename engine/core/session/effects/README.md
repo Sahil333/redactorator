@@ -91,18 +91,31 @@ records that the [slices](../slices/README.md) reduce.
     call names a profile, then reads the document's stored page texts: missing
     or damaged ones start the update and refuse with `busy-updating`, and with
     the original gone too it refuses with `original-missing`. It asks the gate
-    again, then dispatches `runStarted`, sends the pages through
+    again and reads the settings `auto` and `kinds` once, then dispatches
+    `runStarted` with the run's stages, sends the pages through
     `DetectionClient.run`, dispatches `pageSearched` as each answers and
-    `runEnded` with the run's record, and hands the run to
+    `runEnded` with the pattern stage's record, and hands the stage to
     `host.findings.ended`. It tells `host.findings.started` as the run
-    starts, so a stored notice goes.
-    `stop` ends the worker when a run is on that document. `end()` ends the
-    worker and resolves once a run in progress has ended, for `close`.
+    starts, so a stored notice goes. With "patterns and the model" and a
+    pattern stage that finished, `runEnded` carries `next: "model"` and the
+    model stage runs with the same run id (docs/designs/model-stage.md,
+    Technical Plan, section 2): `host.findings.modelStarting` writes its hits
+    file with what the pattern stage owns and resolves once every queued
+    write has landed, and only then does `ModelClient.run` start the worker,
+    with the kinds that are on. `modelLoaded` follows its `ready`; each
+    page's answer is written by `host.findings.modelRead` and dispatched as
+    `pageSearched`; at its end `host.findings.modelEnded` gets the stage's
+    record before `runEnded`. A stage that ended with `model-missing`,
+    `model-damaged` or `self-test-failed` calls `host.checkModel`.
+    `stop` stops the stage running on that document: the detection worker in
+    the pattern stage, which ends the run, or the model worker; a Stop before
+    the model worker starts keeps it from starting. `end()` stops both and
+    resolves once a run in progress has ended, for `close`.
 - `findings.ts`
   - `findingsOf(host)`: builds `Session["findings"]` plus `started(document)`,
-    `ended(document, record, hits)`, `reopened(document, stored, texts)`,
-    `landed(change)` and `settled()`. `started` removes the document's state
-    file. `ended` stores the run record, then runs the resolver on the run's
+    `ended(document, record, hits)`, `modelStarting`, `modelRead`,
+    `modelEnded`, `reopened(document, stored, texts)`, `landed(change)` and
+    `settled()`. `started` removes the document's state file of each stage. `ended` stores the run record, then runs the resolver on the run's
     hits and opens a findings review (`findingsOpened`), storing the hits and
     a state file with no changes; or, when nothing is left to offer, sets the
     `nothing-found` notice. Both carry how the run ended and the pages it did
@@ -121,7 +134,14 @@ records that the [slices](../slices/README.md) reduce.
     remembers a type the user named, as a hand mark does. `setEdges` adds the
     moves the range makes at that place (`edges.ts:movesAt`), read from the
     page characters the review keeps (`OpenFindings.pages`), to the finding's
-    moves. `confirm` follows section 4's
+    moves. `modelEnded` stores the model stage's run record and resolves its
+    hits without what the pattern stage owns (`OpenFindings.owned`), opening
+    its review with its hits file given the ending; with nothing to offer, or
+    no page read, it deletes the hits file and sets a notice: `run-failed`
+    for a model that could not be loaded or used, `nothing-found` with the
+    pages not read otherwise. `reopened` also ends a model hits file with no
+    ending as "stopped", writing its run file; one that read no page is
+    dropped with the reason `interrupted`. `confirm` follows section 4's
     steps 1 to 5 (`marking`), and resolves with the values and marks it made,
     or with `confirm-failed` when building the marks threw; `close`
     dispatches `findingsClosed` and deletes the review's files.
@@ -200,10 +220,14 @@ records that the [slices](../slices/README.md) reduce.
   `text-changed` and the confirm refused with `findings-dropped`
   (`findings.ts:marking`, `drop`). Unticked findings' keys are its rejected
   values; a confirm with nothing ticked carries only those.
-- A run's hits are held in memory until it ends; the pages that answered keep
-  theirs however it ends, and the others are its `notSearched`
-  (`detect.ts:search`). A run the Session's closing stopped opens no findings
-  review (`findings.ts:ended`).
+- A pattern stage's hits are held in memory until it ends; the pages that
+  answered keep theirs however it ends, and the others are its `notSearched`
+  (`detect.ts:patterns`). A run the Session's closing stopped opens no
+  findings review (`findings.ts:ended`). A model stage's hits file is written
+  before its worker starts and again after each page, with the thread count
+  and the spans dropped so far (`detect.ts:readModel`); a stage the closing
+  stopped leaves it with no ending, which the next opening gives "stopped"
+  (`findings.ts:modelEnded`, `endedModel`).
 - Project saves run one after another, so an older project never lands after
   a newer one; changes made during a save are saved together next, and a failed
   save is retried by the next change or flush (`save.ts:saver`, `writing`,
@@ -228,7 +252,10 @@ records that the [slices](../slices/README.md) reduce.
   the same run, and none from one of another run; how its run ended from a run
   record of the same run. A `dropped` state file with no hits file is a
   notice. A file this build can't read is left alone (`findings.ts:reopened`,
-  `stored/findings.ts:readFindings`).
+  `stored/findings.ts:readFindings`). The model stage's review reopens the
+  same way from its own three files, against the `owned` its hits file keeps;
+  a change of model does not drop it (`findings.ts:reopenModel`,
+  `stored/modelFindings.ts:readModelFindings`).
 - A reading is never read again from the original here: a missing or damaged
   one starts the update and throws `ReadingUnavailable`, so nothing is
   approved (`readings.ts:readingOf`). A document whose original is gone has no

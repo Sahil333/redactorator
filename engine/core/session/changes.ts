@@ -4,6 +4,7 @@ import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "..
 import type { ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
+import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
 import type { DocumentId, Project, ProjectDocument } from "../../model/project";
@@ -98,13 +99,15 @@ export type SessionChange =
    * undone, nor counted. `workingChanged`: its working copy or removed kinds differ from those stored.
    */
   | { readonly type: "reanchored"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly workingChanged: boolean }
-  /** A run of Auto mode began on `document` with `stage`: `run`, its id; `pages`, how many it searches. */
-  | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number }
+  /** A run of Auto mode began on `document` with `stage`: `run`, its id; `pages`, how many it searches; `stages`, the stages it has. */
+  | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number; readonly stages: readonly Stage[] }
+  /** The model stage's worker loaded the model: it reads the first page now. */
+  | { readonly type: "modelLoaded"; readonly document: DocumentId }
   /** One page of the stage running answered. */
   | { readonly type: "pageSearched"; readonly document: DocumentId; readonly stage: Stage; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
-  /** The stage running ended, finished, stopped or failed: what it did. */
+  /** The stage running ended, finished, stopped or failed: what it did. `next`: the stage that starts now, in the same run. */
   | ({ readonly type: "runEnded"; readonly document: DocumentId } & (
-      | { readonly stage: "patterns"; readonly record: RunRecord }
+      | { readonly stage: "patterns"; readonly record: RunRecord; readonly next?: "model" }
       | { readonly stage: "model"; readonly record: ModelRunRecord }
     ))
   /**
@@ -123,6 +126,8 @@ export type SessionChange =
       readonly notSearched: readonly PageIndex[];
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
+      /** The model stage's: what the pattern stage of its run owns. */
+      readonly owned?: Owned;
     }
   /** The user made one change to each finding of `keys` in a stage's review: one, or all of them for a tick of every finding. */
   | { readonly type: "findingChanged"; readonly document: DocumentId; readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }

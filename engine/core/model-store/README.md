@@ -25,10 +25,12 @@ outlives a project; and the client of the download worker
   - `download(agree)`: from `absent` or `failed` only, and not while a
     download is under way. It sets the state to `downloading` at once, records
     the agreement first when `agree`, then sends `download`.
-  - `remove()`: `model-in-use` while the model downloads; otherwise it sends
+  - `remove()`: `model-in-use` while the model downloads, or while a run
+    that has a model stage is going (`host.inUse`); otherwise it sends
     `remove`.
   - `check()`: sends `check`, unless a check found every piece right since the
-    app was loaded.
+    app was loaded. The Session calls it after a model stage that ended with
+    `model-missing`, `model-damaged` or `self-test-failed`.
 
 ## Invariants
 

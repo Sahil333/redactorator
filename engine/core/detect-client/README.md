@@ -15,8 +15,8 @@ run, keeps it for later runs, and ends it on Stop and on any failure; the next
 run then starts a new one. The model client starts a worker for each stage and
 ends it when the stage ends, stops or fails. The workers belong to the open
 Session: one Session is open at a time, and closing it stops the clients.
-Nothing calls the model client until slice S5 of docs/designs/model-stage.md;
-`.fallowrc.json` lists it under the model stage's temporary exemption.
+The Session's detection effect runs the model client for a run's model stage
+(`session/effects/detect.ts`).
 
 ## Interface
 
@@ -108,6 +108,5 @@ The model client:
   `tests/e2e/auto-failures.spec.ts` drives it with fake workers that cannot
   start, cannot load their packs, fail on a page or stop answering, and runs
   again after each failure that opens no panel. Both reach the page loop.
-- No test drives the model client until slice S5 of
-  docs/designs/model-stage.md, whose browser tests run it with a fake model
-  worker.
+- The browser tests `tests/e2e/model-*.spec.ts` drive the model client
+  with a fake model worker (`tests/e2e/fakes.ts:fakeModel`).

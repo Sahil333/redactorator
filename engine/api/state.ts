@@ -155,8 +155,13 @@ export type RunNotice =
 
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
-  /** While running: the stage running, and the page it is on, of `pages`. */
-  readonly run: { readonly state: "idle" } | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number };
+  /**
+   * While running: the stage running, and the page it is on, of `pages`, counted from 1; 0 while
+   * the model stage starts, before its first page. `stages`: the run's stages, in order.
+   */
+  readonly run:
+    | { readonly state: "idle" }
+    | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number; readonly stages: readonly Stage[] };
   /** Each stage's open findings review. */
   readonly reviews: Readonly<Partial<Record<Stage, StageReview>>>;
   /** Each stage's notice about its last run. */

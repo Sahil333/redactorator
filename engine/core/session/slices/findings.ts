@@ -2,6 +2,7 @@ import type { RunRecord, Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { Finding, FindingChange, Hit } from "../../../model/findings";
 import type { PageIndex } from "../../../model/geometry";
+import type { Owned } from "../../../model/resolver";
 import type { SessionChange } from "../changes";
 
 /**
@@ -16,6 +17,8 @@ export interface OpenFindings {
   readonly notSearched: readonly PageIndex[];
   readonly changes: ReadonlyMap<string, FindingChange>;
   readonly findings: readonly Finding[];
+  /** The model stage's: the values the pattern stage of its run owns, which it leaves out. */
+  readonly owned?: Owned;
 }
 
 /** Per document with an open findings review: each stage's. */
@@ -41,8 +44,8 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, pages, ended, notSearched, changes, findings: resolved } = change;
-      return withReview(part, change.document, change.stage, { run, hits, pages, ended, notSearched, changes, findings: resolved });
+      const { run, hits, pages, ended, notSearched, changes, findings: resolved, owned } = change;
+      return withReview(part, change.document, change.stage, { run, hits, pages, ended, notSearched, changes, findings: resolved, ...(owned !== undefined && { owned }) });
     }
     case "findingChanged": {
       const open = part.get(change.document)?.[change.stage];

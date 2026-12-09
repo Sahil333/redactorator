@@ -4,8 +4,12 @@ import { isPageIndex, type PageIndex } from "./geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "./guards";
 import type { MarkType } from "./markTypes";
 
-/** Why a findings review was dropped, with a notice left in its place: a reader change, or the document's text changed. */
-export const droppedReasons = ["reader-changed", "text-changed"] as const;
+/**
+ * Why a findings review was dropped, with a notice left in its place: a reader change, the
+ * document's text changed, or a model stage was cut off before it read a page
+ * (docs/designs/model-stage.md, Detailed Implementation Plan, P3).
+ */
+export const droppedReasons = ["reader-changed", "text-changed", "interrupted"] as const;
 export type DroppedReason = (typeof droppedReasons)[number];
 
 /** `checked` is the strongest, `format` the weakest. */

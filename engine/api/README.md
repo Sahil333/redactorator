@@ -113,7 +113,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   stand-ins were given, none in Redact, and `"unreadable"` in both modes while
   the table can't be read.
 - `DocumentDetection`: a document's `run` (`idle`, or `running` with the stage
-  running and the page being searched of how many), `reviews`, each stage's
+  running, the page being searched of how many, 0 while the model stage
+  starts, and the run's `stages`), `reviews`, each stage's
   open findings review (`StageReview`: its run, findings, how it ended and the
   pages not searched), `notices`, each stage's `RunNotice` about its last run
   or its dropped findings review, `nextUndo` (an edit, or a confirmed findings

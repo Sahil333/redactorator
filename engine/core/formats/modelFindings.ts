@@ -102,3 +102,19 @@ export function parseModelRun(text: string): ModelRunRecord | undefined {
   if (!isName(run) || !ended || !isName(specId) || !isOffset(pages) || !notRead || !hitsPerLabel || !isOffset(dropped) || !optionals) return undefined;
   return { run, ended, ...(code !== undefined && { code }), specId, ...(threads !== undefined && { threads }), pages, notRead, hitsPerLabel, dropped };
 }
+
+/** A model stage's hits once it has ended. */
+export type EndedModel = ModelHits & Pick<ModelRunRecord, "ended">;
+
+/**
+ * The run record of the model stage `stored` holds, once it has an ending: what the stage's run
+ * file keeps. It holds no text from the document: the hits are counted by label.
+ */
+export function modelRunOf(stored: EndedModel): ModelRunRecord {
+  const { run, ended, code, specId, threads, pages, dropped } = stored;
+  const read = new Set<number>(stored.read);
+  const notRead = Array.from({ length: pages }, (_, index) => index).filter((index): index is PageIndex => isPageIndex(index) && !read.has(index));
+  const hitsPerLabel = new Map<string, number>();
+  for (const { rule } of stored.hits) hitsPerLabel.set(rule, (hitsPerLabel.get(rule) ?? 0) + 1);
+  return { run, ended, ...(code !== undefined && { code }), specId, ...(threads !== undefined && { threads }), pages, notRead, hitsPerLabel: Object.fromEntries(hitsPerLabel), dropped };
+}

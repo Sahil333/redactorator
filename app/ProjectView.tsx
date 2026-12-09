@@ -512,6 +512,7 @@ export function ProjectView(props: ProjectViewProps) {
             error={failure.error}
             onFailure={failure.failed}
             marks={marking}
+            panel={findings.panel}
             findings={findings.review}
             review={reviewOf(session, props.opened, activeDocument)}
             images={images}

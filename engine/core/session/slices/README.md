@@ -66,15 +66,18 @@ and the facade do that.
   - `DetectionPart`: per document, its run of Auto mode and, per stage, the
     notice about its last run or its dropped findings review.
   - `firstDetection`, `detection(part, change)`: `runStarted` sets the run
-    running its stage on page 1 and clears every stage's notice; each
-    `pageSearched` of that stage moves it to the next page; `runEnded` sets it
-    idle; `noticeSet` sets a stage's notice, which the next `runStarted` or
+    running its stage on page 1, with the run's stages, and clears every
+    stage's notice; each `pageSearched` of that stage moves it to the next
+    page; `runEnded` sets it idle, unless it names the model stage as `next`,
+    which then runs, on page 0 until `modelLoaded` moves it to page 1;
+    `noticeSet` sets a stage's notice, which the next `runStarted` or
     that stage's `noticeDismissed` clears.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold
     them, how it ended and pages not searched, the user's changes by finding
-    key, and the resolver's findings.
+    key, the resolver's findings, and for the model stage what the pattern
+    stage of its run owns (`owned`), which resolving it again leaves out.
   - `firstFindings`, `findings(part, change)`: each change names its stage.
     `findingsOpened` opens that stage's findings review, `findingChanged`
     merges the user's change into the changes of each of its keys,
