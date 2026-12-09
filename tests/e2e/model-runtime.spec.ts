@@ -61,7 +61,6 @@ async function storeFiles(page: Page, files: readonly StoredFile[]): Promise<voi
   }, files);
 }
 
-/** The spec's model file. */
 function modelFile() {
   const file = modelSpec.files.find(({ name }) => name === "model.onnx");
   if (file === undefined) throw new Error("The spec lists no model.onnx");
