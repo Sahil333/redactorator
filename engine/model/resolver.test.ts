@@ -154,6 +154,36 @@ describe("resolve", () => {
     expect(resolved({ hits, changes }).map(({ text }) => text)).toEqual(["111-11-1111", "222-22-2222"]);
   });
 
+  describe("with the pattern stage's values owned", () => {
+    const owned = { keys: ["123456789"], places: [{ page: first, start: 10, end: 21 }] };
+    const placed = { keys: [], places: owned.places };
+
+    test("a value both stages find is left out at every place, written any way; another value stays", () => {
+      const hits = [hit("123-45-6789", 10), hit("123 45 6789", 40, { page: second }), hit("987-65-4321", 30)];
+      expect(resolved({ hits, owned }).map(({ text }) => text)).toEqual(["987-65-4321"]);
+    });
+
+    test("a hit at the same place as a pattern hit is left out", () => {
+      expect(resolved({ hits: [hit("123-45-6789", 10, { identifier: "us-itin" })], owned: placed })).toEqual([]);
+    });
+
+    test("a hit inside a pattern hit is left out, either end of it included", () => {
+      const hits = [hit("123-45", 10), hit("45-6789", 14), hit("45-67", 14)];
+      expect(resolved({ hits, owned: placed })).toEqual([]);
+    });
+
+    test("a hit that overlaps a pattern hit or holds it, or is at its place on another page, stays", () => {
+      const hits = [hit("SSN 123", 6), hit("6789 and 1", 17), hit("SSN 123-45-6789.", 6), hit("123-45-6789", 10, { page: second })];
+      expect(resolved({ hits, owned: placed }).map(({ text }) => text)).toEqual(["SSN 123", "SSN 123-45-6789.", "6789 and 1", "123-45-6789"]);
+    });
+
+    test("with no owned, nothing is left out", () => {
+      const hits = [hit("123-45-6789", 10), hit("123 45 6789", 40, { page: second }), hit("45-67", 14)];
+      expect(resolved({ hits }).map(({ key }) => key)).toEqual(["123456789", "4567"]);
+      expect(resolved({ hits, owned })).toEqual([]);
+    });
+  });
+
   test("the same input gives the same output", () => {
     const hits = [hit("123-45-6789", 0), hit("987-65-4321", 20, { evidence: [checksum] })];
     expect(resolved({ hits })).toEqual(resolved({ hits }));

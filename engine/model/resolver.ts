@@ -1,6 +1,8 @@
 // What Auto mode offers: the resolver turns one ended run's hits into findings
-// (docs/designs/auto-mode.md, Technical Plan, section 3). Each hit carries its own text; the page
-// characters are read only to find a moved edge. The same input always gives the same output.
+// (docs/designs/auto-mode.md, Technical Plan, section 3), one stage's at a time, the model stage's
+// without what the pattern stage owns (docs/designs/model-stage.md, Technical Plan, section 8).
+// Each hit carries its own text; the page characters are read only to find a moved edge. The same
+// input always gives the same output.
 import { packOrder } from "./detection";
 import { edgePage, spanOf, type EdgePage } from "./edges";
 import type { Candidate, EdgeMove, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit } from "./findings";
@@ -9,6 +11,12 @@ import { identifierPacks } from "./identifiers";
 import { keyOf } from "./match";
 import { markKey, type Mark } from "./marks";
 import type { MarkType } from "./markTypes";
+
+/** The values the pattern stage found in a document in one run: their keys, and the places of its hits. */
+export interface Owned {
+  readonly keys: readonly string[];
+  readonly places: readonly FindingPlace[];
+}
 
 export interface ResolverInput {
   readonly hits: readonly Hit[];
@@ -20,6 +28,8 @@ export interface ResolverInput {
   readonly changes: ReadonlyMap<string, FindingChange>;
   /** The characters of each page that holds a hit, as the detection worker read them: a moved edge is searched for in them. */
   readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
+  /** Given when the model stage's hits are resolved; the pattern stage's are resolved without it. */
+  readonly owned?: Owned;
 }
 
 const strength: Readonly<Record<EvidenceLevel, number>> = { checked: 0, labelled: 1, format: 2 };
@@ -123,13 +133,27 @@ const byDefault = (a: Reading, b: Reading): number =>
 
 const byPlace = (a: FindingPlace, b: FindingPlace): number => a.page - b.page || a.start - b.start || a.end - b.end;
 
-/** Steps 1 and 2: the hits whose value is not rejected, joined by exact span. */
-function spansOf({ hits, rejected }: ResolverInput): Span[] {
+/** Whether a hit is the pattern stage's to offer: its key is owned, or it lies at or inside an owned place. A hit that only overlaps one is not. */
+function ownedBy(owned: Owned | undefined): (hit: Hit, key: string) => boolean {
+  if (owned === undefined) return () => false;
+  const keys = new Set(owned.keys);
+  const places = new Map<number, FindingPlace[]>();
+  for (const place of owned.places) {
+    const onPage = places.get(place.page) ?? [];
+    places.set(place.page, onPage);
+    onPage.push(place);
+  }
+  return (hit, key) => keys.has(key) || (places.get(hit.page)?.some(({ start, end }) => start <= hit.start && hit.end <= end) ?? false);
+}
+
+/** Steps 1 and 2: the hits whose value is neither rejected nor owned, joined by exact span. */
+function spansOf({ hits, rejected, owned }: ResolverInput): Span[] {
   const refused = new Set(rejected);
+  const isOwned = ownedBy(owned);
   const spans = new Map<string, Span & { readonly readings: Map<MarkType, Reading> }>();
   hits.forEach((hit, order) => {
     const key = keyOf(hit.text);
-    if (refused.has(key)) return;
+    if (refused.has(key) || isOwned(hit, key)) return;
     const place: FindingPlace = { page: hit.page, start: hit.start, end: hit.end };
     const id = `${place.page}:${place.start}:${place.end}`;
     const span = spans.get(id) ?? { place, text: hit.text, key, readings: new Map() };

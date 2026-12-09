@@ -104,8 +104,12 @@ resolver.
   for a range out of the page, that changes nothing, is off the span, or holds
   no letter or digit. `pagesHolding` keeps the characters of the pages that
   hold hits.
-- `resolver.ts`: `resolve({ hits, marks, rejected, changes, pages })`, the findings
-  of one ended run. A hit whose key is rejected is left out. Hits on one span
+- `resolver.ts`: `resolve({ hits, marks, rejected, changes, pages, owned })`, the
+  findings of one ended run. A hit whose key is rejected is left out. `owned`
+  (`Owned`: keys and places) is what the pattern stage found in the run, given
+  when the model stage's hits are resolved: a hit whose key is owned, or that
+  lies at or inside an owned place (same page, both ends within its range), is
+  left out; one that only overlaps an owned place stays. Hits on one span
   are one finding's candidates, one per identifier, the default first: the
   nearest naming label, then the stronger evidence, then the pack order, then
   the order of the hits (the order of the rules). Places that share a key are
