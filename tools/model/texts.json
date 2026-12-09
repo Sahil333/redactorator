@@ -102,6 +102,10 @@
       "text": "Sunita\u00a0Rao\u200bKapoor, soft\u00adhyphen, mark\ufeffhere, joiner क्\u200dष and non-joiner क्\u200cष"
     },
     {
+      "name": "python-spaces-and-letter-case",
+      "text": "Write to \u212aelvin.Moss@example.org or ſupport@İstanbul-example.net, follow @ſam_\u212aoh and httpſ://example.com/ſam, then WWW.Example.org/Ilkın\ufeff now.\nAna\u001cBorges\u001dCyril\u001eDunn\u001fEmeka\u0085Farah\u2028Gita\u3000Hugo\u1680Ines İlker ışık"
+    },
+    {
       "name": "ends-with-full-stop",
       "text": "Lives on Elm Rd."
     },
