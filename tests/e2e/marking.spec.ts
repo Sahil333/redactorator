@@ -62,7 +62,7 @@ test("moving through the type list with the arrow keys keeps the chosen type in 
   await selectText(page, 1, janeRoe);
   const list = page.getByRole("listbox", { name: "Types" });
 
-  // From Redacted down to Photo, the last of the general types, below the list's fold.
+  // From Redacted down to Photo, a general type below the list's fold.
   await pressUntilSelected(page, "ArrowDown", list.getByRole("option", { name: "Photo", exact: true }));
   await expect(list.getByRole("option", { name: "Photo", exact: true })).toBeInViewport();
 
@@ -76,8 +76,28 @@ test("moving through the type list with the arrow keys keeps the chosen type in 
   await expect(list.getByRole("group", { name: "India" }).getByText("India", { exact: true })).toBeInViewport();
 });
 
-// The schema's 14 general types, Redacted first, then each pack's new identifiers under the pack's name.
-const generalTypes = ["Redacted", "Person", "Address", "Email", "Phone", "Date of birth", "Government ID", "Financial account", "Payment card", "IP address", "Credential", "URL", "Signature", "Photo"];
+// The schema's 19 general types, Redacted first, then each pack's new identifiers under the pack's name.
+const generalTypes = [
+  "Redacted",
+  "Person",
+  "Address",
+  "Email",
+  "Phone",
+  "Date of birth",
+  "Government ID",
+  "Financial account",
+  "Payment card",
+  "IP address",
+  "Credential",
+  "URL",
+  "Signature",
+  "Photo",
+  "Company",
+  "Tax ID",
+  "Passport",
+  "Driving Licence",
+  "Account ID",
+];
 const packGroups: readonly (readonly [string, number, string])[] = [
   ["Used everywhere", 1, "IBAN"],
   ["United States", 11, "SSN"],
@@ -145,16 +165,11 @@ test("typing in the type picker filters across the groups", async ({ page }) => 
 
   await picker(page).fill("passport");
   await expectGroups(list, ["United States", "United Kingdom", "India", "Canada", "Australia"]);
-  await expect(list.getByRole("option")).toHaveText([
-    "Passport number (US)",
-    "Passport number (UK)",
-    "Passport number (India)",
-    "Passport number (Canada)",
-    "Passport number (Australia)",
-    "Add “passport” as a new type",
-  ]);
-  await expect(list.getByRole("option", { name: "Passport number (US)", selected: true })).toBeVisible();
+  // The general type Passport first; no "Add" row, since the typed name is a built-in type's.
+  await expect(list.getByRole("option")).toHaveText(["Passport", "Passport number (US)", "Passport number (UK)", "Passport number (India)", "Passport number (Canada)", "Passport number (Australia)"]);
+  await expect(list.getByRole("option", { name: "Passport", exact: true, selected: true })).toBeVisible();
 
+  await picker(page).press("ArrowDown");
   await picker(page).press("ArrowDown");
   await expect(list.getByRole("option", { name: "Passport number (UK)", selected: true })).toBeVisible();
   await picker(page).press("Enter");

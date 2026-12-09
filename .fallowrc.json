@@ -18,7 +18,14 @@
     // files it makes that nothing imports yet, and takes off those its own code now imports. The
     // list is gone when the later of S5 and A3 has merged.
     {
-      "files": ["engine/model-protocol/messages.ts", "engine/model-protocol/parse.ts"],
+      "files": [
+        "engine/model-protocol/messages.ts",
+        "engine/model-protocol/parse.ts",
+        "engine/model/modelSpec.ts",
+        "engine/model/kinds.ts",
+        "engine/model/modelFiles.ts",
+        "engine/core/detect-client/modelClient.ts"
+      ],
       "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
     }
   ],

@@ -34,7 +34,7 @@ a worker channel through `ports.ts`.
   - [stored](./stored/README.md): projects, their tables of stand-ins and settings as kept in a Store.
   - [formats](./formats/README.md): versioned JSON encoders and parsers for the stored files.
   - [pdf-client](./pdf-client/README.md): the engine-side client for the PDF worker.
-  - [detect-client](./detect-client/README.md): the engine-side client for Auto mode's detection worker.
+  - [detect-client](./detect-client/README.md): the engine-side clients for Auto mode's detection and model workers, and the page loop they share.
   - [restore-client](./restore-client/README.md): the engine-side client for the restore worker, which restores an AI's PDF.
 
 ## Invariants

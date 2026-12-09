@@ -5,13 +5,14 @@ import type { PackId, RunRecord } from "../../model/detection";
 import type { Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
 import type { WorkerChannel } from "../ports";
+import { pageLoop, type LoopEnd, type Page, type PageLoop } from "./pageLoop";
 
 /** The engine-side client for the detection worker, which belongs to one Session. */
 export interface DetectionClient {
   /** Loads the packs and searches the pages one at a time; resolves when the run ends. */
   run(input: {
     readonly packs: readonly PackId[];
-    readonly pages: readonly { readonly index: PageIndex; readonly chars: readonly string[] }[];
+    readonly pages: readonly Page[];
     onPage(result: { readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }): void;
   }): Promise<Pick<RunRecord, "ended" | "code" | "packs">>;
   /** Ends the worker; a run in progress resolves as "stopped". */
@@ -27,74 +28,75 @@ interface Started {
   answered: boolean;
 }
 
-/** The run in progress: the pages it searches, the next one to search, and the packs once loaded. */
+/** The run in progress, and once the worker has loaded the packs: them, and the loop over the pages. */
 interface Current {
   readonly run: RunNumber;
   readonly input: RunInput;
   readonly settle: (end: RunEnd) => void;
-  next: number;
-  packs?: readonly LoadedPack[];
+  loaded?: { readonly packs: readonly LoadedPack[]; readonly loop: PageLoop<DetectReply> };
 }
 
 const sameIds = (loaded: readonly LoadedPack[], asked: readonly PackId[]) =>
   loaded.length === asked.length && loaded.every(({ id }, index) => id === asked[index]);
 
+const endOf = (how: LoopEnd, packs: readonly LoadedPack[]): RunEnd =>
+  how === "finished" || how === "stopped" ? { ended: how, packs } : { ended: "failed", code: how, packs };
+
 /**
  * The detection client over the workers `start` makes. It starts one at the first run and keeps
  * it for later runs. It ends it on `stop` and on any failure; the next run then starts another.
- * The core sends one page and waits for its answer, with no time limit: a page that never
- * answers keeps the run going until `stop`.
+ * Once the packs are loaded, the page loop sends the pages one at a time.
  */
 export function detectionClient(start: () => WorkerChannel): DetectionClient {
   let worker: Started | undefined;
   let current: Current | undefined;
   let runs = 0;
 
-  function finish(end: RunEnd): void {
-    const run = current;
-    current = undefined;
-    run?.settle(end);
-  }
-
   function endWorker(): void {
     worker?.channel.terminate();
     worker = undefined;
   }
 
-  function fail(code: DetectionErrorCode): void {
-    const packs = current?.packs ?? [];
+  /** Ends the run in progress, and the worker. A run searching its pages ends through its loop. */
+  function end(how: "stopped" | DetectionErrorCode): void {
+    const run = current;
+    current = undefined;
     endWorker();
-    finish({ ended: "failed", code, packs });
+    if (run?.loaded === undefined) run?.settle(endOf(how, []));
+    else if (how === "stopped") run.loaded.loop.stop();
+    else run.loaded.loop.fail(how);
   }
 
-  /** Asks for the next page, or ends the run when every page has answered. */
-  function searchNext(run: Current, channel: WorkerChannel): void {
-    const page = run.input.pages[run.next];
-    if (page === undefined) finish({ ended: "finished", packs: run.packs ?? [] });
-    else channel.post({ type: "page", run: run.run, page: page.index, chars: page.chars });
+  /** Searches the pages with the packs the worker loaded. A run that ends there ends the worker too, unless it finished. */
+  function load(run: Current, channel: WorkerChannel, packs: readonly LoadedPack[]): void {
+    const loop = pageLoop<DetectReply, Extract<DetectReply, { type: "hits" }>>({
+      pages: run.input.pages,
+      send: (page) => channel.post({ type: "page", run: run.run, page: page.index, chars: page.chars }),
+      answerOf: (reply, page) => (reply.type === "hits" && reply.page === page.index ? reply : undefined),
+      onPage: (page, { hits, errors }) => run.input.onPage({ page: page.index, hits, errors }),
+    });
+    run.loaded = { packs, loop };
+    void loop.done.then((how) => {
+      if (current === run) {
+        current = undefined;
+        if (how !== "finished") endWorker();
+      }
+      run.settle(endOf(how, packs));
+    });
   }
 
   /** A reply of the run in progress. Anything but the answer it waits for is the worker's fault. */
   function answer(run: Current, channel: WorkerChannel, reply: DetectReply): void {
-    const page = run.input.pages[run.next];
-    if (run.packs === undefined && reply.type === "failed") {
-      fail(reply.code);
-    } else if (run.packs === undefined && reply.type === "ready" && sameIds(reply.packs, run.input.packs)) {
-      run.packs = reply.packs;
-      searchNext(run, channel);
-    } else if (run.packs !== undefined && reply.type === "hits" && page !== undefined && reply.page === page.index && reply.hits.every((hit) => hit.page === page.index && hit.end <= page.chars.length)) {
-      run.next++;
-      run.input.onPage({ page: reply.page, hits: reply.hits, errors: reply.errors });
-      searchNext(run, channel);
-    } else {
-      fail("detector-failed");
-    }
+    if (run.loaded !== undefined) run.loaded.loop.reply(reply);
+    else if (reply.type === "failed") end(reply.code);
+    else if (reply.type === "ready" && sameIds(reply.packs, run.input.packs)) load(run, channel, reply.packs);
+    else end("detector-failed");
   }
 
   function received(started: Started, data: unknown): void {
     const reply = parseDetectReply(data);
     if (reply === undefined) {
-      fail("detector-failed");
+      end("detector-failed");
       return;
     }
     started.answered = true;
@@ -115,18 +117,14 @@ export function detectionClient(start: () => WorkerChannel): DetectionClient {
       if (worker === started) then();
     };
     channel.onMessage((data) => ifCurrent(() => received(started, data))());
-    channel.onMessageError(ifCurrent(() => fail("detector-failed")));
+    channel.onMessageError(ifCurrent(() => end("detector-failed")));
     // A worker that fails before it ever answered could not start: its script did not load or run.
-    channel.onError(ifCurrent(() => fail(started.answered ? "detector-failed" : "detector-not-started")));
+    channel.onError(ifCurrent(() => end(started.answered ? "detector-failed" : "detector-not-started")));
     worker = started;
     return started;
   }
 
-  function stop(): void {
-    const packs = current?.packs ?? [];
-    endWorker();
-    finish({ ended: "stopped", packs });
-  }
+  const stop = () => end("stopped");
 
   return {
     run(input) {
@@ -140,7 +138,7 @@ export function detectionClient(start: () => WorkerChannel): DetectionClient {
           return;
         }
         runs = run;
-        current = { run, input, settle, next: 0 };
+        current = { run, input, settle };
         started.channel.post({ type: "load", run, packs: input.packs });
       });
     },

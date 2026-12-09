@@ -3,10 +3,11 @@ import { modelStageErrorCodes } from "../model/errors";
 import { parseHit } from "../model/findings";
 import { isPageIndex } from "../model/geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "../model/guards";
-import { isMarkType, type MarkType } from "../model/markTypes";
+import { isMarkType } from "../model/markTypes";
+import type { KindId } from "../model/modelSpec";
 import type { ModelReply, ModelRequest } from "./messages";
 
-const kindOf = (value: unknown): MarkType | undefined => (isText(value) && isMarkType(value) ? value : undefined);
+const parseKind = (value: unknown): KindId | undefined => (isText(value) && isMarkType(value) ? value : undefined);
 
 const isChars = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every(isText);
 
@@ -17,7 +18,7 @@ export function parseModelRequest(data: unknown): ModelRequest | undefined {
   const { run } = data;
   switch (data.type) {
     case "load": {
-      const kinds = parseAll(data.kinds, kindOf);
+      const kinds = parseAll(data.kinds, parseKind);
       return kinds && { type: "load", run, kinds };
     }
     case "page":

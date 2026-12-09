@@ -27,14 +27,14 @@ describe("the code table", () => {
   const types = [...schema.$defs.generalType.oneOf, ...schema.$defs.identifierType.oneOf].map((type) => type.const);
 
   test("gives every type of the schema but Redacted a code, and no other", () => {
-    expect(types).toHaveLength(73);
+    expect(types).toHaveLength(78);
     expect(types.filter((type) => !builtInCodes.has(type))).toEqual(["other"]);
     expect([...builtInCodes.keys()].filter((type) => !types.includes(type))).toEqual([]);
   });
 
   test("gives no two types one code, and each code has the form", () => {
     const codes = [...builtInCodes.values()];
-    expect(new Set(codes).size).toBe(72);
+    expect(new Set(codes).size).toBe(77);
     for (const code of codes) {
       expect(code).toMatch(/^[A-Z]{2,16}$/);
       expect(code).not.toMatch(/^TYPE[A-Z]+$/);
