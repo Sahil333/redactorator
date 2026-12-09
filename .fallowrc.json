@@ -25,7 +25,10 @@
         "engine/model/modelFiles.ts",
         "engine/core/detect-client/modelClient.ts",
         "engine/core/formats/modelFindings.ts",
-        "engine/core/stored/modelFindings.ts"
+        "engine/core/stored/modelFindings.ts",
+        "engine/detect-model/adapters/gliner2/words.ts",
+        "engine/detect-model/adapters/gliner2/prompt.ts",
+        "engine/detect-model/adapters/gliner2/tokens.ts"
       ],
       "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
     }
