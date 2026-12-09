@@ -10,13 +10,15 @@ export type Tokenize = (part: string) => number[];
 // loses it; Python's tokenizer strips Unicode's White_Space, which does not. Every White_Space
 // character is a space to the word splitter, so no part of the input starts or ends with one, and
 // the step changes nothing in Python: without it, the two agree (decided by the owner, 9 Dec).
+const isStrip = (step: unknown) => isRecord(step) && step.type === "Strip";
+
 function withoutStrip(tokenizerJson: object): object {
-  if (!isRecord(tokenizerJson) || !isRecord(tokenizerJson.normalizer) || !Array.isArray(tokenizerJson.normalizer.normalizers)) return tokenizerJson;
-  const normalizers: unknown[] = tokenizerJson.normalizer.normalizers;
-  return {
-    ...tokenizerJson,
-    normalizer: { ...tokenizerJson.normalizer, normalizers: normalizers.filter((step) => !isRecord(step) || step.type !== "Strip") },
-  };
+  if (!isRecord(tokenizerJson)) return tokenizerJson;
+  const { normalizer } = tokenizerJson;
+  if (isStrip(normalizer)) return { ...tokenizerJson, normalizer: null };
+  if (!isRecord(normalizer) || !Array.isArray(normalizer.normalizers)) return tokenizerJson;
+  const steps: unknown[] = normalizer.normalizers;
+  return { ...tokenizerJson, normalizer: { ...normalizer, normalizers: steps.filter((step) => !isStrip(step)) } };
 }
 
 export function tokenizer(tokenizerJson: object, tokenizerConfig: object): Tokenize {
