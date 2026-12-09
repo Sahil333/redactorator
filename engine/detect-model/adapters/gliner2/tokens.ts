@@ -12,8 +12,7 @@ export type Tokenize = (part: string) => number[];
 // the step changes nothing in Python: without it, the two agree (decided by the owner, 9 Dec).
 const isStrip = (step: unknown) => isRecord(step) && step.type === "Strip";
 
-function withoutStrip(tokenizerJson: object): object {
-  if (!isRecord(tokenizerJson)) return tokenizerJson;
+function withoutStrip(tokenizerJson: Record<string, unknown>): object {
   const { normalizer } = tokenizerJson;
   if (isStrip(normalizer)) return { ...tokenizerJson, normalizer: null };
   if (!isRecord(normalizer) || !Array.isArray(normalizer.normalizers)) return tokenizerJson;
@@ -21,7 +20,7 @@ function withoutStrip(tokenizerJson: object): object {
   return { ...tokenizerJson, normalizer: { ...normalizer, normalizers: steps.filter((step) => !isStrip(step)) } };
 }
 
-export function tokenizer(tokenizerJson: object, tokenizerConfig: object): Tokenize {
+export function tokenizer(tokenizerJson: Record<string, unknown>, tokenizerConfig: object): Tokenize {
   const library = new Tokenizer(withoutStrip(tokenizerJson), tokenizerConfig);
   return (part) => library.encode(part, { add_special_tokens: false }).ids;
 }

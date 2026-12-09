@@ -16,7 +16,7 @@ const tokenizerConfigSha256 = "233beed1f1095cccfc7907cde31a8d90a0c6aa4fdfaf6493f
 const bytes = (name: string) => readFileSync(new URL(name, import.meta.url));
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
-function json(name: string): object {
+function json(name: string): Record<string, unknown> {
   const value: unknown = JSON.parse(bytes(name).toString("utf8"));
   if (!isRecord(value)) throw new Error(`${name} does not hold a JSON object`);
   return value;
@@ -44,8 +44,8 @@ function parseText(value: unknown) {
   return parsed && { name: value.name, text: value.text, words: parsed };
 }
 
-function parseReference(value: object) {
-  if (!isRecord(value) || !isTexts(value.labels) || !isRecord(value.tokenizer)) return undefined;
+function parseReference(value: Record<string, unknown>) {
+  if (!isTexts(value.labels) || !isRecord(value.tokenizer)) return undefined;
   const { size, sha256: hash } = value.tokenizer;
   const texts = parseAll(value.texts, parseText);
   if (!isOffset(size) || !isText(hash) || !isRecord(value.prompt) || !isIds(value.prompt.ids) || texts === undefined) return undefined;
