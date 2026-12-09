@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Page, type Route } from "@playwright/
 import type { ReaderTag } from "../../engine/model/document";
 import type { DetectReply, DetectRequest } from "../../engine/detect-protocol/messages";
 import type { ModelFiles } from "../../engine/fetch-protocol/messages";
+import { modelSpec } from "../../engine/model/modelSpec";
 import { READER_TAG, type PdfError, type PdfReply, type PdfRequest } from "../../engine/pdf-protocol/messages";
 
 /** A message as it crosses the wire: the same shape, with plain numbers for branded ones. */
@@ -635,6 +636,24 @@ export async function fakeModelFiles(page: Page, files: readonly (readonly numbe
       for (const go of held.splice(0)) go();
     },
   };
+}
+
+/**
+ * Refuses every request in `context` for a piece of the real model, which the preview server
+ * serves from the data folder when it is there, and gives the addresses refused. A test's
+ * `fakeModelFiles` answers its own pieces first, so only a download that fell through to the
+ * real list is refused.
+ */
+export async function refuseRealModel(context: BrowserContext): Promise<() => string[]> {
+  const folders = new Set(modelSpec.files.map(({ sha256 }) => sha256));
+  const refused: string[] = [];
+  await context.route("**/models/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (!folders.has(pathname.split("/")[2] ?? "")) return route.fallback();
+    refused.push(pathname);
+    return route.abort();
+  });
+  return () => [...refused];
 }
 
 /** From the download worker's next start, every write it makes fails as a full disk's does. */

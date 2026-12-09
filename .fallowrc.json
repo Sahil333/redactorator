@@ -27,7 +27,9 @@
         "engine/core/stored/modelFindings.ts",
         "engine/detect-model/adapters/gliner2/words.ts",
         "engine/detect-model/adapters/gliner2/prompt.ts",
-        "engine/detect-model/adapters/gliner2/tokens.ts"
+        "engine/detect-model/adapters/gliner2/tensors.ts",
+        "engine/detect-model/adapters/gliner2/decode.ts",
+        "engine/detect-model/adapters/gliner2/gliner2.ts"
       ],
       "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
     }

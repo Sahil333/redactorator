@@ -196,7 +196,8 @@ temporary exemption.
   `ModelFile`, `ModelSpec`, and `modelSpec`, the one spec: GLiNER2-PII, its 43
   labels in the order they are asked, its 14 kinds with their mark types,
   thresholds and defaults, the join of Address, the strong score and the window
-  size. Its `files` and `selfTest` are empty until slices A2 and A3 fill them.
+  size. Its `files` are the ones `tools/model/publish.py` printed for the
+  published model (slice A2); its `selfTest` is empty until slice A3 fills it.
 - `kinds.ts`: `kindsOn(spec, switched)`, the ids of the kinds that are on, in
   the spec's order, each by its switch or else its default; `kindOf(spec,
   label)`, the kind a label belongs to, undefined for a label asked and never
