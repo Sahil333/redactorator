@@ -243,9 +243,10 @@ function parseKinds(value: unknown): Settings["kinds"] | undefined {
   if (!isRecord(value) || Array.isArray(value)) return undefined;
   const kinds: Partial<Record<KindId, boolean>> = {};
   for (const [id, on] of Object.entries(value)) {
-    if (typeof on !== "boolean") return undefined;
     const kind = oneOf(kindIds, id);
-    if (kind !== undefined) kinds[kind] = on;
+    if (kind === undefined) continue;
+    if (typeof on !== "boolean") return undefined;
+    kinds[kind] = on;
   }
   return kinds;
 }

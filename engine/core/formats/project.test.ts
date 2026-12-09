@@ -168,7 +168,7 @@ describe("parseSettings", () => {
 
   test("drops a kind that names no kind of the model, and calls a file with another value damaged", () => {
     const stored = (auto: unknown, kinds: unknown) => JSON.stringify({ format: "redactorator-settings", version: 1, appearance, customTypes: [], auto, kinds });
-    expect(parseSettings(stored("patterns", { person: false, "no-such-kind": true }))).toMatchObject({ kinds: { person: false } });
+    expect(parseSettings(stored("patterns", { person: false, "no-such-kind": true, "another-kind": "auto" }))).toMatchObject({ kinds: { person: false } });
     expect(parseSettings(stored("model-only", {}))).toBe("damaged");
     expect(parseSettings(stored("patterns", { person: "off" }))).toBe("damaged");
     expect(parseSettings(stored("patterns", ["person"]))).toBe("damaged");
