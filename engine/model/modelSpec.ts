@@ -74,9 +74,9 @@ const labels = [
   "company",
 ] as const;
 
-// Each kind's labels are typed from the labels asked, so a label renamed in one list and not the
-// other fails the typecheck. The labels for secrets and dates are asked and never shown: no kind
-// holds them.
+// Each kind's labels, and the join's, are typed from the labels asked, so a label renamed in one
+// list and not the other fails the typecheck. The labels for secrets and dates are asked and never
+// shown: no kind holds them.
 const kinds = [
   { id: "person", name: "Person", labels: ["person", "full_name", "first_name", "middle_name", "last_name"], threshold: 0.5, onByDefault: true },
   { id: "address", name: "Address", labels: ["address", "street_address", "city", "state_or_region", "postal_code", "country"], threshold: 0.5, onByDefault: true },
@@ -108,7 +108,7 @@ export const modelSpec: ModelSpec = {
   stallSeconds: 60,
   labels,
   kinds,
-  join: { kind: "address", onlyJoined: ["country"] },
+  join: { kind: "address", onlyJoined: ["country"] satisfies (typeof labels)[number][] },
   strongFrom: 0.9,
   windowTokens: 2048,
   selfTest: { text: "", spans: [] },
