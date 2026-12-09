@@ -22,3 +22,8 @@ export type ModelStageErrorCode = (typeof modelStageErrorCodes)[number];
 export const detectionErrorCodes = ["detector-not-started", "recognizer-failed", "detector-failed", ...modelStageErrorCodes] as const;
 
 export type DetectionErrorCode = (typeof detectionErrorCodes)[number];
+
+/** Why the model's download failed (docs/designs/model-stage.md, Technical Plan, section 11). */
+const downloadErrorCodes = ["fetch-failed", "hash-mismatch", "storage-full", "storage-failed"] as const;
+
+export type DownloadErrorCode = (typeof downloadErrorCodes)[number];

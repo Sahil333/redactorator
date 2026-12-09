@@ -46,11 +46,11 @@ export interface OpenSession {
 
 /**
  * What the engine root gives a Session: the state, the root dispatcher, which drops a change once
- * its Session is no longer the open one, the PDF worker, the detection worker, the restore worker,
- * intake, and the Library's custom types.
+ * its Session is no longer the open one, the model's state, the PDF worker, the detection worker,
+ * the restore worker, intake, and the Library's custom types.
  */
 export interface SessionHost {
-  state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly session: OpenSession | undefined };
+  state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly model: EngineState["model"]; readonly session: OpenSession | undefined };
   dispatch(from: Session, change: SessionChange, ...effects: (() => void)[]): void;
   readonly client: PdfClient;
   readonly detection: DetectionClient;
@@ -95,8 +95,8 @@ export function openSession(
   const { store, folder } = opening;
   /** The gate's view of this Session, or undefined once it is closed. */
   function view(): SessionView | undefined {
-    const { worker, settings, session: open } = host.state();
-    return open?.session === session ? { worker, settings, parts: open.parts } : undefined;
+    const { worker, settings, model, session: open } = host.state();
+    return open?.session === session ? { worker, settings, model, parts: open.parts } : undefined;
   }
   /** This Session as it is now, if `command` may run. */
   function allowed(command: Parameters<typeof gate>[1], document?: DocumentId, stage?: Stage): Result<SessionView> {

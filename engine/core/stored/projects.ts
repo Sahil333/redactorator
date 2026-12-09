@@ -6,6 +6,7 @@ import { isReaderTag, type PageText, type PlacedImage, type Reading, type Reader
 import type { PageIndex } from "../../model/geometry";
 import { isPageIndex } from "../../model/geometry";
 import type { Mark } from "../../model/marks";
+import { modelsFolder } from "../../model/modelFiles";
 import { migratePieces } from "../../model/textAnchor";
 import {
   imagesJson,
@@ -251,9 +252,12 @@ export async function readImages(store: Store, folder: string, tag: ReaderTag, d
 export const readWorking = (store: Store, folder: string, tag: ReaderTag, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> =>
   store.read(workingFile(folder, tag, document.id));
 
-/** Runs `fill` on a new folder named `name`, made unique, and removes the folder again if it fails part way. */
+/**
+ * Runs `fill` on a new folder named `name`, made unique, and removes the folder again if it fails
+ * part way. Never `.redactorator`, nor the folder the model is kept in.
+ */
 async function intoNewFolder<T>(store: Store, name: string, fill: (folder: string) => Promise<T>): Promise<T> {
-  const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS]);
+  const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS, modelsFolder]);
   try {
     return await fill(folder);
   } catch (error) {

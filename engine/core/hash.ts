@@ -1,5 +1,2 @@
-/** The SHA-256 of `bytes`, as 64 hex digits. */
-export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+// `sha256` moved to engine/storage, so the workers can use it too (docs/designs/model-stage.md, decision T21).
+export { sha256 } from "../storage/hash";

@@ -1,11 +1,22 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Result } from "../engine/api/errors";
+import type { ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
+import { DownloadModelDialog } from "./DownloadModelDialog";
 import { lockText } from "./errors";
 import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
 
-/** What the Auto mode controls need: the project's profile, how to set it, and the runs. */
+/** The model of Auto mode's model stage, as the Auto button shows it and its download question acts on it. */
+export interface ModelControls {
+  readonly state: ModelState;
+  /** Agrees to the download and starts it. */
+  readonly onDownload: () => void;
+  /** Sets Auto to run the pattern stage alone. */
+  readonly onPatternsOnly: () => void;
+}
+
+/** What the Auto mode controls need: the project's profile, how to set it, the runs, and the model. */
 export interface Auto {
   /** Undefined until the user chooses. */
   readonly profile: Profile | undefined;
@@ -13,6 +24,7 @@ export interface Auto {
   readonly findings: Findings;
   /** While the cleaned pages show, or another kind of tab is in front of the document, no run starts from here; Stop still ends one under way. */
   readonly off: boolean;
+  readonly model: ModelControls;
 }
 
 /**
@@ -20,7 +32,7 @@ export interface Auto {
  * opens their popover. The first run on a project with no profile opens the popover, whose Save
  * then stores the choice and starts the run.
  */
-export function AutoControls({ profile, onSetProfile, findings, off }: Auto) {
+export function AutoControls({ profile, onSetProfile, findings, off, model }: Auto) {
   const popoverId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
@@ -34,7 +46,7 @@ export function AutoControls({ profile, onSetProfile, findings, off }: Auto) {
 
   return (
     <div className="flex items-center gap-2">
-      <AutoButton findings={findings} off={off} />
+      <AutoButton findings={findings} off={off} model={model} />
       <button
         ref={chipRef}
         type="button"
@@ -73,17 +85,68 @@ const icons = {
   stop: "M6.5 5h7A1.5 1.5 0 0 1 15 6.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 13.5v-7A1.5 1.5 0 0 1 6.5 5Z",
 } as const;
 
+/** The download question, once a press of Auto has opened it; "Use patterns only" then runs the pattern stage. */
+function useDownloadQuestion(model: ModelControls, run: () => void) {
+  const [asking, setAsking] = useState(false);
+  const dialog = asking && (
+    <DownloadModelDialog
+      failed={model.state.is === "failed" ? model.state.code : undefined}
+      onDownload={model.onDownload}
+      onPatternsOnly={() => {
+        model.onPatternsOnly();
+        run();
+      }}
+      onClose={() => setAsking(false)}
+    />
+  );
+  return { ask: () => setAsking(true), dialog };
+}
+
+/** The Auto button while the model downloads: disabled, with the progress as text on a bar. */
+function DownloadingButton({ done, of }: { readonly done: number; readonly of: number }) {
+  const percent = of === 0 ? 0 : Math.floor((done / of) * 100);
+  return (
+    <button type="button" disabled className="relative overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass tabular-nums">
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-pass/20" style={{ width: `${percent}%` }} />
+      <span className="relative">Downloading {percent}%</span>
+    </button>
+  );
+}
+
+/** The Auto button's word: "Download failed" after a failed download; else Auto, or Stop during a run, in one cell as wide as the wider of them. */
+function AutoWord({ idle, failed }: { readonly idle: boolean; readonly failed: boolean }) {
+  if (idle && failed) return <span>Download failed</span>;
+  return (
+    <span className="grid">
+      <span className={`[grid-area:1/1] ${idle ? "" : "invisible"}`}>Auto</span>
+      <span className={`[grid-area:1/1] ${idle ? "invisible" : ""}`}>Stop</span>
+    </span>
+  );
+}
+
 /**
  * Auto, or during a run on the document Stop, in one button of one size, so nothing beside it
  * moves. A line along its bottom edge grows with the pages searched; the notification area says
  * which page. During a run on another document it is Auto, disabled, and says where the run is.
+ * While the settings ask for the model (docs/designs/model-stage.md, Technical Plan, section 13):
+ * while it is not stored a press asks whether to download it; while it downloads the button is
+ * disabled and shows the progress; after a download failed it says so, and a press offers to
+ * download again.
  */
-function AutoButton({ findings, off }: { readonly findings: Findings; readonly off: boolean }) {
+function AutoButton({ findings, off, model }: { readonly findings: Findings; readonly off: boolean; readonly model: ModelControls }) {
+  const idle = findings.lock?.kind !== "running";
+  if (idle && findings.here?.can.run === "model-downloading" && model.state.is === "downloading") return <DownloadingButton done={model.state.done} of={model.state.of} />;
+  return <RunButton findings={findings} off={off} model={model} idle={idle} />;
+}
+
+function RunButton({ findings, off, model, idle }: { readonly findings: Findings; readonly off: boolean; readonly model: ModelControls; readonly idle: boolean }) {
   const { here, running } = findings;
   const ref = useRef<HTMLButtonElement>(null);
-  const idle = findings.lock?.kind !== "running";
-
-  const disabled = idle && (off || here?.can.run !== true);
+  const question = useDownloadQuestion(model, findings.run);
+  const run = here?.can.run;
+  // Refusals a press answers with the download question.
+  const asks = run === "model-absent" || run === "model-failed";
+  const disabled = idle && (off || (run !== true && !asks));
 
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);
@@ -99,23 +162,22 @@ function AutoButton({ findings, off }: { readonly findings: Findings; readonly o
 
   const searched = idle || running === undefined ? 0 : (running.page - 1) / running.pages;
   return (
-    <button
-      ref={ref}
-      type="button"
-      aria-description={idle ? lockText("auto", findings.lock) : undefined}
-      disabled={disabled}
-      onClick={idle ? () => findings.run() : findings.stop}
-      className="relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
-    >
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
-        <path d={icons[idle ? "auto" : "stop"]} />
-      </svg>
-      {/* Both words take the same cell, the hidden one keeping the button as wide as the wider of them. */}
-      <span className="grid">
-        <span className={`[grid-area:1/1] ${idle ? "" : "invisible"}`}>Auto</span>
-        <span className={`[grid-area:1/1] ${idle ? "invisible" : ""}`}>Stop</span>
-      </span>
-      {!idle && <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${searched * 100}%` }} />}
-    </button>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-description={idle ? lockText("auto", findings.lock) : undefined}
+        disabled={disabled}
+        onClick={idle ? () => (asks ? question.ask() : findings.run()) : findings.stop}
+        className="relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
+      >
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
+          <path d={icons[idle ? "auto" : "stop"]} />
+        </svg>
+        <AutoWord idle={idle} failed={run === "model-failed"} />
+        {!idle && <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${searched * 100}%` }} />}
+      </button>
+      {question.dialog}
+    </>
   );
 }

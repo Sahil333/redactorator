@@ -14,6 +14,7 @@ import type { Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
+import type { ModelControls } from "./AutoControls";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
@@ -48,6 +49,7 @@ interface ProjectViewProps {
   readonly failure: ReturnType<typeof useEngineError>;
   readonly settings: Settings;
   readonly onAppearance: (appearance: Appearance) => void;
+  readonly model: ModelControls;
   readonly labelling: boolean;
   /** Why something outside this project failed, such as saving the settings. */
   readonly problem: string | undefined;
@@ -469,7 +471,7 @@ export function ProjectView(props: ProjectViewProps) {
         onAdd={adder.add}
         history={history}
         editing={editing}
-        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff }}
+        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
         mode={props.opened.mode}

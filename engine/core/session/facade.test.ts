@@ -89,7 +89,7 @@ function sessionOver(
 ) {
   let open: OpenSession | undefined;
   const host: SessionHost = {
-    state: () => ({ worker: { status: "ready" }, settings: defaultSettings, session: open }),
+    state: () => ({ worker: { status: "ready" }, settings: { ...defaultSettings, auto: "patterns" }, model: { is: "absent", agreed: false }, session: open }),
     dispatch: (_from, change, ...effects) => {
       if (open !== undefined) open = { ...open, parts: reduce(open.parts, change) };
       for (const effect of effects) effect();

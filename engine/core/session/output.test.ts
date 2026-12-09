@@ -12,7 +12,7 @@ const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file
 /** The Session's published state after `changes`, with the PDF worker ready. */
 function after(project: Project, changes: readonly SessionChange[]) {
   const parts = changes.reduce(session, firstParts(project, emptyTable));
-  return sessionState({ worker: { status: "ready" }, settings: defaultSettings, parts }, "folder");
+  return sessionState({ worker: { status: "ready" }, settings: { ...defaultSettings, auto: "patterns" }, model: { is: "absent", agreed: false }, parts }, "folder");
 }
 
 describe("the output", () => {

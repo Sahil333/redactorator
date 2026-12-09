@@ -1,9 +1,11 @@
 // Fakes for failure and timing cases only: at the PDF worker's wire, the detection worker's, and
 // the browser's file writes. Each is named by what it does and checks itself: the `fakes` fixture (coverage.ts)
 // fails a test whose fake never acted, and a hold fails when it is released holding nothing.
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { expect, type BrowserContext, type Page, type Route } from "@playwright/test";
 import type { ReaderTag } from "../../engine/model/document";
 import type { DetectReply, DetectRequest } from "../../engine/detect-protocol/messages";
+import type { ModelFiles } from "../../engine/fetch-protocol/messages";
 import { READER_TAG, type PdfError, type PdfReply, type PdfRequest } from "../../engine/pdf-protocol/messages";
 
 /** A message as it crosses the wire: the same shape, with plain numbers for branded ones. */
@@ -540,6 +542,114 @@ export async function fakeDetection<A extends unknown[]>(page: Page, fake: (scop
   await page.route("**/assets/detectWorker-*.js", async (route) => {
     detection.served = true;
     await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body: detection.script });
+  });
+}
+
+/**
+ * How a fake piece of the model is served: whole; cut short, half its bytes; never, until the
+ * download worker's stall time has passed; with its first byte changed; or whole once `release`
+ * is called.
+ */
+export type Serving = "whole" | "cut" | "stall" | "wrong-byte" | "held";
+
+/** A fake model's files, as `fakeModelFiles` lists and serves them. */
+export interface FakeModel {
+  /** The `model-files.json` it serves. */
+  readonly files: ModelFiles;
+  /** Each piece's bytes, by its stored path. */
+  readonly bytes: ReadonlyMap<string, Uint8Array>;
+  /** Every request for a piece so far, by its address. */
+  readonly requested: () => string[];
+  /** From now on, serves piece `at` of file `file` as `serving`. */
+  serve(file: number, at: number, serving: Serving): void;
+  /** Lets every held piece go: each is served whole. */
+  release(): Promise<void>;
+}
+
+/** A fake piece's bytes: `size` of them, made from `seed`, so every piece differs. */
+const pieceBytes = (seed: number, size: number) => Uint8Array.from({ length: size }, (_, at) => (seed * 31 + at * 7) % 256);
+
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+/** The fake's stall time: short, so a test sees a stall. */
+const stallSeconds = 2;
+
+/**
+ * Replaces `model-files.json` with one that lists the pieces of `files`, each given as the size
+ * of each of its pieces, and serves each piece as its `Serving` says, at first whole. A file's
+ * pieces differ from those of every other fake made with another `seed`.
+ */
+export async function fakeModelFiles(page: Page, files: readonly (readonly number[])[], seed = 1): Promise<FakeModel> {
+  const fakes = await fakesOf(page);
+  fakes.expected.add("fakeModelFiles");
+  const bytes = new Map<string, Uint8Array>();
+  const byAddress = new Map<string, Uint8Array>();
+  const servings = new Map<string, Serving>();
+  const listed = files.map((sizes, file) => {
+    const pieces = sizes.map((size, at) => pieceBytes(seed * 100 + file * 10 + at, size));
+    const hash = sha256(Buffer.concat(pieces));
+    return {
+      marker: `models/${hash}/stored`,
+      pieces: pieces.map((piece, at) => {
+        const listedPiece = { address: `/models/${hash}/${at}`, size: piece.length, sha256: sha256(piece), path: `models/${hash}/${at}` };
+        bytes.set(listedPiece.path, piece);
+        byAddress.set(listedPiece.address, piece);
+        servings.set(listedPiece.address, "whole");
+        return listedPiece;
+      }),
+    };
+  });
+  const model: ModelFiles = { stallSeconds, folder: "models", agreed: "models/agreed", files: listed };
+  const requested: string[] = [];
+  const held: (() => void)[] = [];
+
+  async function servePiece(route: Route): Promise<void> {
+    const { pathname } = new URL(route.request().url());
+    requested.push(pathname);
+    const whole = byAddress.get(pathname) ?? new Uint8Array();
+    const serving = servings.get(pathname);
+    if (serving === "stall") await new Promise((resolve) => setTimeout(resolve, (stallSeconds + 2) * 1000));
+    if (serving === "held") await new Promise<void>((resolve) => held.push(resolve));
+    const body = serving === "cut" ? whole.slice(0, whole.length / 2) : serving === "wrong-byte" ? Uint8Array.from(whole, (byte, at) => (at === 0 ? byte ^ 1 : byte)) : whole;
+    // A stalled request was given up by the download worker before this answer.
+    await route.fulfill({ contentType: "application/octet-stream", body: Buffer.from(body) }).catch(() => undefined);
+  }
+
+  await page.route("**/model-files.json", async (route) => {
+    fakes.acted.set("fakeModelFiles", (fakes.acted.get("fakeModelFiles") ?? 0) + 1);
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(model) });
+  });
+  await page.route("**/models/**", servePiece);
+  return {
+    files: model,
+    bytes,
+    requested: () => [...requested],
+    serve: (file, at, serving) => {
+      const address = listed[file]?.pieces[at]?.address;
+      if (address === undefined) throw new Error(`The fake model has no piece ${at} in file ${file}`);
+      servings.set(address, serving);
+    },
+    release: async () => {
+      await expect.poll(() => held.length, { message: "fakeModelFiles was released holding no piece" }).toBeGreaterThan(0);
+      for (const address of servings.keys()) if (servings.get(address) === "held") servings.set(address, "whole");
+      for (const go of held.splice(0)) go();
+    },
+  };
+}
+
+/** From the download worker's next start, every write it makes fails as a full disk's does. */
+export async function fillDiskForDownload(page: Page): Promise<void> {
+  const fakes = await fakesOf(page);
+  fakes.expected.add("fillDiskForDownload");
+  const prelude = sourceOf((_: unknown, acted) => {
+    FileSystemFileHandle.prototype.createWritable = async function () {
+      acted("fillDiskForDownload");
+      throw new DOMException("The disk is full", "QuotaExceededError");
+    };
+  });
+  await page.route("**/assets/fetchWorker-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${prelude}\n${await response.text()}` });
   });
 }
 

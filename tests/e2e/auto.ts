@@ -5,6 +5,7 @@ import { packNames, type PackId } from "../../engine/model/detection";
 import { isRecord, isText, parseAll } from "../../engine/model/guards";
 import { keyOf } from "../../engine/model/match";
 import { fixturePath } from "./app";
+import type { FakeModel } from "./fakes";
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
 export const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
@@ -75,4 +76,29 @@ export async function recordNotifications(page: Page): Promise<() => Promise<str
     const seen: unknown = await page.evaluate(() => Reflect.get(globalThis, "notificationTexts"));
     return Array.isArray(seen) ? seen.filter((text) => typeof text === "string") : [];
   };
+}
+
+/**
+ * Writes `model`'s pieces, each of its files' markers and the agreement to its download into the
+ * browser's private storage before the app starts, from a static file of the app's own address, so
+ * the model counts as stored (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
+ */
+export async function storedModel(page: Page, model: FakeModel): Promise<void> {
+  const files = [
+    ...[...model.bytes].map(([path, bytes]) => ({ path, bytes: [...bytes] })),
+    ...model.files.files.map(({ marker }) => ({ path: marker, bytes: [] })),
+    { path: model.files.agreed, bytes: [] },
+  ];
+  await page.goto("/favicon.svg");
+  await page.evaluate(async (files) => {
+    for (const { path, bytes } of files) {
+      const names = path.split("/");
+      const name = names.pop() ?? "";
+      let folder = await navigator.storage.getDirectory();
+      for (const each of names) folder = await folder.getDirectoryHandle(each, { create: true });
+      const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(Uint8Array.from(bytes));
+      await writable.close();
+    }
+  }, files);
 }

@@ -195,6 +195,11 @@ export function App() {
         failure={failure}
         settings={state.library.settings}
         onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
+        model={{
+          state: state.model,
+          onDownload: () => facade?.model.download(),
+          onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
+        }}
         labelling={labelling}
         problem={problem.shown(state)}
         problemUnreadable={problem.shows(state, "stand-ins-unreadable")}

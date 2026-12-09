@@ -1,0 +1,243 @@
+// The model's download (docs/designs/model-stage.md, CUJ 1, 14 and 17; Technical Plan, sections 11
+// and 13): the question and both answers, the button while the model downloads and after it failed,
+// and what is stored. The real download worker fetches a fake model's small pieces.
+import { expect, type Page } from "@playwright/test";
+import { firstProject, fixturePath, openApp, openPdf, standInForFolderPicker, storedNames, storedNamesIn, storedText } from "./app";
+import { chooseProfile, findingRows, findingsPanel, runButton, storedModel } from "./auto";
+import { test } from "./coverage";
+import { fakeModelFiles, fillDiskForDownload, type FakeModel } from "./fakes";
+
+const cardPdf = fixturePath("fixtures/auto-card.pdf");
+
+const question = (page: Page) => page.getByRole("dialog", { name: "Download the model?" });
+const downloading = (page: Page, percent: number) => page.getByRole("banner").getByRole("button", { name: `Downloading ${percent}%`, exact: true });
+const failedButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Download failed", exact: true });
+const notDownloaded = (page: Page) => page.getByRole("dialog", { name: "The model could not be downloaded." });
+
+/** Every piece's address, in the order listed. */
+const addresses = (model: FakeModel) => model.files.files.flatMap(({ pieces }) => pieces.map(({ address }) => address));
+
+/** The folder of each of `model`'s files under `models/`, by its whole-file hash. */
+const fileFolders = (model: FakeModel) => model.files.files.map(({ marker }) => marker.split("/")[1] ?? "");
+
+/** Opens a project of the card PDF with the patterns chosen, with what Auto runs left as the browser holds it. */
+async function cardProject(page: Page): Promise<void> {
+  await openApp(page, "/", { auto: "untouched" });
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+}
+
+/** Presses Auto and answers the download question with Download. */
+async function download(page: Page): Promise<void> {
+  await runButton(page).click();
+  await question(page).getByRole("button", { name: "Download", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+}
+
+/** Counts each call the page makes to ask the browser to keep the site's storage. */
+async function countKeepStorage(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const persist = navigator.storage.persist.bind(navigator.storage);
+    Reflect.set(globalThis, "keepStorageCalls", 0);
+    navigator.storage.persist = () => {
+      Reflect.set(globalThis, "keepStorageCalls", Number(Reflect.get(globalThis, "keepStorageCalls")) + 1);
+      return persist();
+    };
+  });
+  return () => page.evaluate(() => Number(Reflect.get(globalThis, "keepStorageCalls")));
+}
+
+test("the first press of Auto asks to download the model; Cancel runs nothing, and Use patterns only sets Patterns only and runs the patterns", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  await cardProject(page);
+
+  await runButton(page).click();
+  await expect(question(page)).toContainText("For that it needs a model: a download of about 665 MB, kept in this browser.");
+  await expect(question(page)).toContainText("Your documents are not sent anywhere.");
+  await expect(question(page)).toContainText("You can change this in Settings.");
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toHaveCount(0);
+
+  await runButton(page).click();
+  await question(page).getByRole("button", { name: "Use patterns only" }).click();
+
+  await expect(question(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(1);
+  expect(JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}")).toMatchObject({ auto: "patterns" });
+  expect(model.requested()).toEqual([]);
+  expect(await storedNames(page)).not.toContain("models");
+});
+
+test("Download keeps the site's storage and downloads in the background: Auto shows the progress, hand marking goes on, and once stored Auto runs", async ({ page }) => {
+  const keepStorageCalls = await countKeepStorage(page);
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  model.serve(0, 1, "held");
+  await cardProject(page);
+  const asked = await keepStorageCalls();
+
+  await download(page);
+
+  await expect(downloading(page, 33)).toBeDisabled();
+  expect(await keepStorageCalls()).toBe(asked + 1);
+  await expect(page.getByRole("button", { name: "Select text" })).toBeEnabled();
+  await model.release();
+  await expect(runButton(page)).toBeEnabled();
+  // Nothing ran on the document; the user presses Auto again.
+  await expect(findingsPanel(page)).toHaveCount(0);
+  expect(model.requested()).toEqual(addresses(model));
+  const [first = "", second = ""] = fileFolders(model);
+  expect(await storedNamesIn(page, "models")).toEqual([first, second, "agreed"].sort());
+  expect(await storedNamesIn(page, `models/${first}`)).toEqual(["0", "1", "stored"]);
+  expect(await storedNamesIn(page, `models/${second}`)).toEqual(["0", "stored"]);
+
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(1);
+});
+
+test("a piece with a wrong hash fails the download and is not stored; Download again fetches it again, and only it", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  model.serve(0, 1, "wrong-byte");
+  await cardProject(page);
+
+  await download(page);
+
+  await expect(failedButton(page)).toBeEnabled();
+  const [first = ""] = fileFolders(model);
+  expect(await storedNamesIn(page, `models/${first}`)).toEqual(["0"]);
+  await failedButton(page).click();
+  await expect(notDownloaded(page)).toContainText("To run Auto without the model, choose “Patterns only” in Settings.");
+  model.serve(0, 1, "whole");
+  await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
+
+  await expect(runButton(page)).toBeEnabled();
+  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
+  expect(model.requested()).toEqual([piece0, piece1, piece1, piece2]);
+});
+
+test("a connection cut short fails the download; Download again fetches only the pieces not stored", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  model.serve(1, 0, "cut");
+  await cardProject(page);
+
+  await download(page);
+  await failedButton(page).click();
+  model.serve(1, 0, "whole");
+  await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
+
+  await expect(runButton(page)).toBeEnabled();
+  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
+  expect(model.requested()).toEqual([piece0, piece1, piece2, piece2]);
+});
+
+test("a piece that receives nothing for the stall time fails the download, which then goes on from it", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  model.serve(0, 0, "stall");
+  await cardProject(page);
+
+  await download(page);
+
+  await expect(failedButton(page)).toBeEnabled({ timeout: 10_000 });
+  model.serve(0, 0, "whole");
+  await failedButton(page).click();
+  await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
+  await expect(runButton(page)).toBeEnabled();
+});
+
+test("a download the disk has no room for says how much room the model needs", async ({ page }) => {
+  await fillDiskForDownload(page);
+  await fakeModelFiles(page, [[1000]]);
+  await cardProject(page);
+
+  await download(page);
+  await failedButton(page).click();
+
+  const full = page.getByRole("dialog", { name: "There is not enough space to keep the model." });
+  await expect(full).toContainText("It needs about 665 MB free. Free some space, then download again.");
+  await expect(full).toContainText("To run Auto without the model, choose “Patterns only” in Settings.");
+});
+
+test("after a reload during the download, it goes on by itself from the first piece not stored", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  model.serve(0, 1, "held");
+  await cardProject(page);
+  await download(page);
+  await expect(downloading(page, 33)).toBeDisabled();
+
+  model.serve(0, 1, "whole");
+  await page.reload();
+
+  await expect(runButton(page)).toBeEnabled();
+  await expect(question(page)).toHaveCount(0);
+  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
+  expect(model.requested()).toEqual([piece0, piece1, piece1, piece2]);
+});
+
+test("a new list of the model's files downloads without asking, and the older model's folder is deleted once the new one is stored", async ({ page }) => {
+  const older = await fakeModelFiles(page, [[1000]], 1);
+  const newer = await fakeModelFiles(page, [[1000], [1000]], 2);
+  await storedModel(page, older);
+
+  await cardProject(page);
+
+  await expect(runButton(page)).toBeEnabled();
+  await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
+  expect(newer.requested()).toEqual(addresses(newer));
+  expect(older.requested()).toEqual([]);
+});
+
+test("with Patterns only chosen, an agreed model that is not stored does not download by itself", async ({ page }) => {
+  const older = await fakeModelFiles(page, [[1000]], 1);
+  const newer = await fakeModelFiles(page, [[1000]], 2);
+  await storedModel(page, older);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+
+  await runButton(page).click();
+
+  await expect(findingRows(page)).toHaveCount(1);
+  expect(newer.requested()).toEqual([]);
+  expect(await storedNamesIn(page, "models")).toEqual([...fileFolders(older), "agreed"].sort());
+});
+
+test("asking whether the model is stored writes nothing into the browser's storage", async ({ page }) => {
+  await fakeModelFiles(page, [[1000]]);
+  await cardProject(page);
+
+  await runButton(page).click();
+
+  await expect(question(page)).toBeVisible();
+  expect(await storedNames(page)).not.toContain("models");
+});
+
+test("the agreement stays in the browser: the projects folder opened where the model is not kept asks again", async ({ page }) => {
+  await standInForFolderPicker(page, "Picked");
+  await fakeModelFiles(page, [[1000]]);
+  await cardProject(page);
+  await download(page);
+  await expect(runButton(page)).toBeEnabled();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await page.getByRole("region", { name: "Keep your projects in a folder on this computer" }).getByRole("button", { name: "Choose a folder for projects" }).click();
+  await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
+
+  // Another browser has the projects folder and not the model.
+  await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry("models", { recursive: true }));
+  await page.reload();
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
+  await runButton(page).click();
+
+  await expect(question(page)).toBeVisible();
+  expect(await storedNamesIn(page, "Picked")).not.toContain("models");
+});
+
+test("the folder the model is kept in is not listed as a project", async ({ page }) => {
+  await storedModel(page, await fakeModelFiles(page, [[1000]]));
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+
+  await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeVisible();
+  await expect(page.getByText("A project that can't be read")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("models");
+});

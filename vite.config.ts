@@ -1,9 +1,18 @@
-import { relative } from "node:path";
+import { createReadStream, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { createInstrumenter } from "istanbul-lib-instrument";
-import { defaultClientConditions, defineConfig, type Plugin } from "vite";
+import { defaultClientConditions, defineConfig, type Connect, type Plugin } from "vite";
+import type { ModelFiles } from "./engine/fetch-protocol/messages";
+import { agreedMarker, modelsFolder, storedMarker, storedPath } from "./engine/model/modelFiles";
+import { modelSpec } from "./engine/model/modelSpec";
+
+// The host the model's pieces are fetched from, when the spec names one other than our own
+// origin (docs/designs/model-stage.md, Technical Plan, section 11). In this phase it does not.
+const modelHost = URL.canParse(modelSpec.base) ? new URL(modelSpec.base).origin : undefined;
 
 // Scripts, workers, fonts and connections come only from our own origin; WebAssembly
 // needs 'wasm-unsafe-eval'. Sent as a header so the engine worker gets it too:
@@ -12,7 +21,7 @@ const contentSecurityPolicy = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self'",
-  "connect-src 'self'",
+  modelHost === undefined ? "connect-src 'self'" : `connect-src 'self' ${modelHost}`,
   "img-src 'self'",
   "font-src 'self'",
   "style-src 'self'",
@@ -48,9 +57,66 @@ function instrument(): Plugin {
   };
 }
 
+/**
+ * `model-files.json`: what the download worker knows of the model, made from the spec, which the
+ * worker's zone may not import. Each file's pieces are at `<base><file's hash>/<piece number>`.
+ */
+const modelFiles: ModelFiles = {
+  stallSeconds: modelSpec.stallSeconds,
+  folder: modelsFolder,
+  agreed: agreedMarker,
+  files: modelSpec.files.map((file) => ({
+    marker: storedMarker(file),
+    pieces: file.pieces.map(({ size, sha256 }, piece) => ({ address: `${modelSpec.base}${file.sha256}/${piece}`, size, sha256, path: storedPath(file, piece) })),
+  })),
+};
+
+// The data folder, outside the repository, whose models/published/ holds the published pieces.
+const published = join(process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6"), "models", "published");
+
+/** The published file a request's address names, if there is one; never one outside `published`. */
+function publishedFile(address = "/"): { readonly path: string; readonly size: number } | undefined {
+  // The URL parser resolves dot segments, so the path stays under `published`; the check holds it there all the same.
+  const path = join(published, new URL(address, "http://pieces").pathname);
+  const file = path.startsWith(`${published}${sep}`) ? statSync(path, { throwIfNoEntry: false }) : undefined;
+  return file?.isFile() === true ? { path, size: file.size } : undefined;
+}
+
+/** Serves `/models/` from the published pieces, and "not found" for anything else there, as when the data folder is absent. */
+const servePieces: Connect.NextHandleFunction = (request, response) => {
+  const file = request.method === "GET" ? publishedFile(request.url) : undefined;
+  if (file === undefined) {
+    response.statusCode = 404;
+    response.end();
+    return;
+  }
+  response.setHeader("Content-Type", "application/octet-stream");
+  response.setHeader("Content-Length", file.size);
+  createReadStream(file.path).pipe(response);
+};
+
+function modelPieces(): Plugin {
+  return {
+    name: "model-files",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "model-files.json", source: JSON.stringify(modelFiles) });
+    },
+    configureServer(server) {
+      server.middlewares.use("/model-files.json", (_request, response) => {
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify(modelFiles));
+      });
+      server.middlewares.use("/models", servePieces);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use("/models", servePieces);
+    },
+  };
+}
+
 export default defineConfig({
   root: "app",
-  plugins: [react(), tailwindcss(), ...(coverage ? [instrument()] : [])],
+  plugins: [react(), tailwindcss(), modelPieces(), ...(coverage ? [instrument()] : [])],
   build: { outDir: coverage ? "../dist-coverage" : "../dist", emptyOutDir: true, target: "esnext" },
   worker: { format: "es", plugins: () => (coverage ? [instrument()] : []) },
   // The dev server tags a file under node_modules with a hash of the lockfile and tells the

@@ -31,3 +31,9 @@ export function startModelWorker(): WorkerChannel {
   // fallow-ignore-next-line boundary-violation
   return channelOf(new Worker(new URL("../detect-model/modelWorker.ts", import.meta.url), { type: "module" }));
 }
+
+/** Starts the download worker, a Web Worker that fetches and stores the model's pieces, and gives the channel to it. */
+export function startFetchWorker(): WorkerChannel {
+  // fallow-ignore-next-line boundary-violation
+  return channelOf(new Worker(new URL("../fetch/fetchWorker.ts", import.meta.url), { type: "module" }));
+}

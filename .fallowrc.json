@@ -22,7 +22,6 @@
         "engine/model-protocol/messages.ts",
         "engine/model-protocol/parse.ts",
         "engine/model/kinds.ts",
-        "engine/model/modelFiles.ts",
         "engine/core/detect-client/modelClient.ts",
         "engine/core/formats/modelFindings.ts",
         "engine/core/stored/modelFindings.ts",
@@ -40,6 +39,9 @@
     "zones": [
       { "name": "model", "patterns": ["engine/model/**"] },
       { "name": "storage", "patterns": ["engine/storage/**"] },
+      { "name": "browser-store", "patterns": ["engine/browser-store/**"] },
+      { "name": "fetch-protocol", "patterns": ["engine/fetch-protocol/**"] },
+      { "name": "fetch", "patterns": ["engine/fetch/**"] },
       { "name": "pdf-protocol", "patterns": ["engine/pdf-protocol/**"] },
       { "name": "detect-protocol", "patterns": ["engine/detect-protocol/**"] },
       { "name": "model-protocol", "patterns": ["engine/model-protocol/**"] },
@@ -62,11 +64,15 @@
     "rules": [
       { "from": "model", "allow": [] },
       { "from": "storage", "allow": [] },
+      { "from": "browser-store", "allow": ["storage"] },
+      // The download worker may not import `model`, where a page's, a finding's and the settings' types live.
+      { "from": "fetch-protocol", "allow": [] },
+      { "from": "fetch", "allow": ["fetch-protocol", "storage", "browser-store"] },
       { "from": "pdf-protocol", "allow": ["model"] },
       { "from": "detect-protocol", "allow": ["model"] },
       { "from": "model-protocol", "allow": ["model"] },
       { "from": "api", "allow": ["model", "storage"] },
-      { "from": "core", "allow": ["model", "storage", "api", "pdf-protocol", "detect-protocol", "model-protocol"] },
+      { "from": "core", "allow": ["model", "storage", "api", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol"] },
       { "from": "pdf-apply", "allow": ["model", "pdf-protocol", "pdf", "pdf-write"] },
       { "from": "pdf-write", "allow": ["model", "pdf"] },
       { "from": "pdf-prepare-file", "allow": ["model", "pdf-protocol", "pdf", "pdf-prepare"] },
@@ -75,10 +81,11 @@
       { "from": "pdf-restore", "allow": ["model", "pdf"] },
       { "from": "pdf", "allow": ["model", "pdf-protocol", "pdf-apply", "pdf-prepare-file", "pdf-restore-file"] },
       { "from": "detect", "allow": ["model", "detect-protocol"] },
-      { "from": "detect-model", "allow": ["model", "model-protocol"] },
-      { "from": "host-browser", "allow": ["model", "storage", "pdf-protocol", "api", "core"] },
-      { "from": "app", "allow": ["model", "storage", "api", "host-browser"] },
-      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app"] },
+      { "from": "detect-model", "allow": ["model", "model-protocol", "storage", "browser-store"] },
+      { "from": "host-browser", "allow": ["model", "storage", "pdf-protocol", "api", "core", "browser-store"] },
+      // `app` reaches `browser-store` only through what `host-browser/stores.ts` exports again.
+      { "from": "app", "allow": ["model", "storage", "api", "host-browser", "browser-store"] },
+      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app"] },
       { "from": "tools", "allow": ["model", "detect"] }
     ]
   }
