@@ -41,7 +41,7 @@ threads. No model can be loaded yet, so it then answers `failed` with
     library's order: the entity prompt, each label after an `[E]`, then
     `[SEP_TEXT]` and the words.
   - `tokens.ts`: `tokenizer(tokenizerJson, tokenizerConfig)`, which gives a
-    function from one part of the input to its tokens (id and piece). The one
+    function from one part of the input to its token ids. The one
     place `@huggingface/tokenizers` 0.2.0 is called; it is given the parsed
     files and fetches nothing. It drops the `Strip` step from
     `tokenizer.json`'s normaliser: the library strips JavaScript's whitespace,

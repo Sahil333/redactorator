@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { isOffset, isRecord, isText, parseAll } from "../../../model/guards";
 import { modelSpec } from "../../../model/modelSpec";
 import { layout } from "./prompt";
-import { tokenizer, type Token } from "./tokens";
+import { tokenizer } from "./tokens";
 import { words } from "./words";
 
 // The SHA-256 that tools/model/publish.py published tokenizer_config.json under (pull request 115).
@@ -22,29 +22,20 @@ function json(name: string): object {
   return value;
 }
 
-interface Tokens {
-  readonly tokens: readonly string[];
-  readonly ids: readonly number[];
-}
-
-interface ReferenceWord extends Tokens {
+// The reference also holds each token's piece, for a reader; the ids are what the model is given.
+interface ReferenceWord {
   readonly text: string;
   readonly start: number;
   readonly end: number;
+  readonly ids: readonly number[];
 }
 
 const isTexts = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every(isText);
 const isIds = (value: unknown): value is readonly number[] => Array.isArray(value) && value.every(isOffset);
 
-function parseTokens(value: unknown): Tokens | undefined {
-  if (!isRecord(value) || !isTexts(value.tokens) || !isIds(value.ids)) return undefined;
-  return { tokens: value.tokens, ids: value.ids };
-}
-
 function parseWord(value: unknown): ReferenceWord | undefined {
-  const tokens = parseTokens(value);
-  if (tokens === undefined || !isRecord(value) || !isText(value.text) || !isOffset(value.start) || !isOffset(value.end)) return undefined;
-  return { text: value.text, start: value.start, end: value.end, ...tokens };
+  if (!isRecord(value) || !isText(value.text) || !isOffset(value.start) || !isOffset(value.end) || !isIds(value.ids)) return undefined;
+  return { text: value.text, start: value.start, end: value.end, ids: value.ids };
 }
 
 function parseText(value: unknown) {
@@ -56,17 +47,14 @@ function parseText(value: unknown) {
 function parseReference(value: object) {
   if (!isRecord(value) || !isTexts(value.labels) || !isRecord(value.tokenizer)) return undefined;
   const { size, sha256: hash } = value.tokenizer;
-  const prompt = parseTokens(value.prompt);
   const texts = parseAll(value.texts, parseText);
-  if (!isOffset(size) || !isText(hash) || prompt === undefined || texts === undefined) return undefined;
-  return { labels: value.labels, tokenizer: { size, sha256: hash }, prompt, texts };
+  if (!isOffset(size) || !isText(hash) || !isRecord(value.prompt) || !isIds(value.prompt.ids) || texts === undefined) return undefined;
+  return { labels: value.labels, tokenizer: { size, sha256: hash }, promptIds: value.prompt.ids, texts };
 }
 
 const reference = parseReference(json("parity.fixture.json"));
 if (reference === undefined) throw new Error("parity.fixture.json is not a file tools/model/reference.py wrote: make it again");
 const tokenize = tokenizer(json("fixtures/tokenizer.json"), json("fixtures/tokenizer_config.json"));
-
-const asReference = (tokens: readonly Token[]): Tokens => ({ tokens: tokens.map(({ piece }) => piece), ids: tokens.map(({ id }) => id) });
 
 test("the tokenizer files are the ones the references were made with", () => {
   const tokenizerJson = bytes("fixtures/tokenizer.json");
@@ -76,8 +64,7 @@ test("the tokenizer files are the ones the references were made with", () => {
 
 test("the prompt asks the spec's labels, in its order, and gives the library's tokens", () => {
   expect(modelSpec.labels).toStrictEqual(reference.labels);
-  const prompt = layout(modelSpec.labels, []).flatMap(tokenize);
-  expect(asReference(prompt)).toStrictEqual(reference.prompt);
+  expect(layout(modelSpec.labels, []).flatMap(tokenize)).toStrictEqual(reference.promptIds);
 });
 
 describe.each(reference.texts)("$name", ({ text, words: expected }) => {
@@ -87,6 +74,6 @@ describe.each(reference.texts)("$name", ({ text, words: expected }) => {
 
   // Each of the library's words, so that a word the splitter got wrong does not hide its tokens.
   test("tokens", () => {
-    expect(expected.map(({ text: word }) => asReference(tokenize(word)))).toStrictEqual(expected.map(({ tokens, ids }) => ({ tokens, ids })));
+    expect(expected.map(({ text: word }) => tokenize(word))).toStrictEqual(expected.map(({ ids }) => ids));
   });
 });

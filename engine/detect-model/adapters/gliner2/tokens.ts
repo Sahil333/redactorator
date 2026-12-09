@@ -3,14 +3,8 @@
 import { Tokenizer } from "@huggingface/tokenizers";
 import { isRecord } from "../../../model/guards";
 
-export interface Token {
-  readonly id: number;
-  /** The vocabulary's piece for `id`: `[UNK]` for a piece the vocabulary lacks. */
-  readonly piece: string;
-}
-
-/** The tokens of one part of the input, as the library's `tokenizer.tokenize` and `convert_tokens_to_ids` give them. */
-export type Tokenize = (part: string) => Token[];
+/** The token ids of one part of the input, as the library's `tokenizer.tokenize` and `convert_tokens_to_ids` give them. */
+export type Tokenize = (part: string) => number[];
 
 // The library strips with JavaScript's whitespace, which holds U+FEFF, so a word that ends in it
 // loses it; Python's tokenizer strips Unicode's White_Space, which does not. Every White_Space
@@ -27,6 +21,5 @@ function withoutStrip(tokenizerJson: object): object {
 
 export function tokenizer(tokenizerJson: object, tokenizerConfig: object): Tokenize {
   const library = new Tokenizer(withoutStrip(tokenizerJson), tokenizerConfig);
-  return (part) =>
-    library.encode(part, { add_special_tokens: false }).ids.map((id) => ({ id, piece: library.id_to_token(id) ?? "" }));
+  return (part) => library.encode(part, { add_special_tokens: false }).ids;
 }
