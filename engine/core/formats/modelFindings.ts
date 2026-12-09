@@ -68,7 +68,8 @@ export function parseModelHits(text: string): ModelHits | undefined {
   const threads = parseThreads(data.threads);
   const ended = parseEnded(data.ended);
   const code = parseCode(data.code);
-  const optionals = absentOrRead(data.threads, threads) && absentOrRead(data.ended, ended) && absentOrRead(data.code, code);
+  // A code says why the stage ended, so it comes only with an ending.
+  const optionals = absentOrRead(data.threads, threads) && absentOrRead(data.ended, ended) && absentOrRead(data.code, code) && (code === undefined || ended !== undefined);
   if (!isName(run) || !isName(specId) || !isOffset(pages) || !isOffset(dropped) || !owned || !read || !hits || !optionals) return undefined;
   return {
     run,

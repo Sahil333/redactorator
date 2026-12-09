@@ -32,6 +32,7 @@ function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message 
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
+  readonly document: DocumentId | undefined;
   readonly findings: Findings;
   /** The PDF worker's error while a document's pages show, such as a refused cleaned file; dismissing it puts away the refusal's highlight too. */
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
@@ -91,12 +92,20 @@ function problemMessage(problem: string | undefined, occurrence: number, again: 
   return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, ofDocument: false };
 }
 
+/**
+ * Why Auto mode's lock disables the open document's controls, as one line. A line put away shows
+ * again with the next lock, and on another document.
+ */
+function useLockMessage(document: DocumentId | undefined, lock: Findings["lock"]): Message | undefined {
+  const text = lockLine(lock);
+  const occurrence = useOccurrence(`${document ?? ""} ${text ?? ""}`);
+  return text === undefined ? undefined : { id: `lock-${occurrence}`, tone: "info", text, ofDocument: true };
+}
+
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
+export function useMessages({ document, findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
   const runs = useOccurrence(findings.running === undefined);
-  // Why Auto mode's lock disables the open document's controls, as one line; a dismissed line shows again with the next lock.
-  const lockText = lockLine(findings.lock);
-  const locks = useOccurrence(lockText);
+  const lock = useLockMessage(document, findings.lock);
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
@@ -105,7 +114,7 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
     runMessage(findings, runs),
-    lockText === undefined ? undefined : { id: `lock-${locks}`, tone: "info", text: lockText, ofDocument: true },
+    lock,
     droppedMessage(findings),
     errorMessage(error),
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,

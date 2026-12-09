@@ -198,7 +198,9 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     change({ type: "findingsApplied", document, stage, run: open.run, values, marks, replaces, rejected });
     // Until the project holds the marks and rejected values, the stored review is what keeps them.
     // A later run may have opened a review of its own on the document while the save was written.
-    if ((await flush()) && view()?.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
+    const saved = await flush();
+    const after = view();
+    if (saved && after !== undefined && after.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
     return { ok: true, value: { values, marks: marks.length } };
   }
 

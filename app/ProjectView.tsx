@@ -213,7 +213,6 @@ function useEditing(
     tool,
     onTool: setTool,
     markingOff: away || cleaned.shown || lock?.kind === "running" || lock?.kind === "review",
-    lock,
     away,
     busy,
     cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
@@ -334,6 +333,7 @@ function useProjectMessages(
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { output } = opened;
   const messages = useMessages({
+    document: activeDocument?.id,
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",

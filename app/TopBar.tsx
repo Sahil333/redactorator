@@ -24,8 +24,6 @@ export interface Editing {
   readonly onTool: (tool: Tool) => void;
   /** While a run is going on the document or a findings review is open on it, its cleaned pages show, or another kind of tab is in front, hand marking is off. */
   readonly markingOff: boolean;
-  /** What holds Auto mode's lock over the document: hand marking, undo and Approve say why it disables them. */
-  readonly lock: Lock | undefined;
   /** Another kind of tab is in front of the document: its eye, Download and Approve are dimmed. */
   readonly away: boolean;
   /** A new mark waits for its type, or the engine is at work: nothing can be applied or exported. */
@@ -92,7 +90,7 @@ interface TopBarProps {
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
 
-function ToolPicker({ tool, onTool, markingOff, lock }: Pick<Editing, "tool" | "onTool" | "markingOff" | "lock">) {
+function ToolPicker({ tool, onTool, markingOff, lock }: Pick<Editing, "tool" | "onTool" | "markingOff"> & { readonly lock: Lock | undefined }) {
   const why = lockText("marking", lock);
   return (
     <div role="group" aria-label="Tool" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
@@ -289,12 +287,12 @@ function ExportLabels({ editing }: { readonly editing: Editing }) {
   );
 }
 
-function Approve({ editing }: { readonly editing: Editing }) {
+function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: Lock | undefined }) {
   if (editing.review === "approved") return <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>;
   return (
     <button
       type="button"
-      aria-description={lockText("approve", editing.lock)}
+      aria-description={lockText("approve", lock)}
       disabled={editing.busy || editing.away || !editing.canApprove}
       onClick={editing.onApprove}
       className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
@@ -321,6 +319,7 @@ function Divider() {
  */
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing, restoring } = props;
+  const { lock } = props.auto.findings;
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
@@ -363,8 +362,8 @@ export function TopBar(props: TopBarProps) {
       <Divider />
       <Group>
         <AutoControls {...props.auto} />
-        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} lock={editing.lock} />}
-        {history && <HistoryButtons history={history} lock={props.auto.findings.lock} />}
+        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} lock={lock} />}
+        {history && <HistoryButtons history={history} lock={lock} />}
       </Group>
       <Divider />
       <Group>
@@ -372,7 +371,7 @@ export function TopBar(props: TopBarProps) {
         <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
         {editing && <EyeButton editing={editing} mode={props.mode} />}
         <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
-        {editing && <Approve editing={editing} />}
+        {editing && <Approve editing={editing} lock={lock} />}
         {editing && labelling && <ExportLabels editing={editing} />}
       </Group>
       <Divider />
