@@ -63,21 +63,23 @@ and the facade do that.
     preparation, set by `documentPrepared` and `preparationFailed`.
   - `firstDocuments`, `documents(part, change)`.
 - `detection.ts`
-  - `DetectionPart`: per document, its run of Auto mode and the notice about
-    its last run or its dropped findings review.
+  - `DetectionPart`: per document, its run of Auto mode and, per stage, the
+    notice about its last run or its dropped findings review.
   - `firstDetection`, `detection(part, change)`: `runStarted` sets the run
-    running on page 1; each `pageSearched` moves it to the next page; `runEnded`
-    removes it; `noticeSet` sets the notice, which the next `runStarted` or a
-    `noticeDismissed` clears.
+    running its stage on page 1 and clears every stage's notice; each
+    `pageSearched` of that stage moves it to the next page; `runEnded` sets it
+    idle; `noticeSet` sets a stage's notice, which the next `runStarted` or
+    that stage's `noticeDismissed` clears.
 - `findings.ts`
-  - `FindingsPart`: per document with an open findings review, its
+  - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold
     them, how it ended and pages not searched, the user's changes by finding
     key, and the resolver's findings.
-  - `firstFindings`, `findings(part, change)`: `findingsOpened` opens a
-    findings review, `findingChanged` merges the user's change into the
-    changes of each of its keys, `findingsResolved` replaces its findings, and `findingsApplied`
-    and `findingsClosed` end it.
+  - `firstFindings`, `findings(part, change)`: each change names its stage.
+    `findingsOpened` opens that stage's findings review, `findingChanged`
+    merges the user's change into the changes of each of its keys,
+    `findingsResolved` replaces its findings, and `findingsApplied` and
+    `findingsClosed` end it.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
   - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its

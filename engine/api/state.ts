@@ -1,7 +1,7 @@
 import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
-import type { RunRecord } from "../model/detection";
+import type { RunRecord, Stage } from "../model/detection";
 import type { ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
@@ -121,23 +121,40 @@ export interface StandInRow {
   readonly reach: Reach;
 }
 
-/** A document's run of Auto mode, its findings review, and what the app may do with them now. */
+/**
+ * A stage's open findings review: `run`, its run's id; `ended`: how its stage ended;
+ * `notSearched`: the pages a stage that ended early did not reach.
+ */
+export interface StageReview {
+  readonly run: string;
+  readonly findings: readonly Finding[];
+  readonly ended: RunRecord["ended"];
+  readonly notSearched: readonly PageIndex[];
+}
+
+/** About a stage's last run, when it opened no findings review: it had nothing to offer, it searched no page because of `code`, or its review was dropped. */
+export type RunNotice =
+  | { readonly kind: "nothing-found"; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] }
+  | { readonly kind: "run-failed"; readonly code: ErrorCode }
+  | { readonly kind: "dropped"; readonly reason: DroppedReason };
+
+/** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
-  /** While running: the page being searched, of `pages`. */
-  readonly run: { readonly state: "idle" } | { readonly state: "running"; readonly page: number; readonly pages: number };
-  /**
-   * Present while a findings review is open; `run`: its run's id; `ended`: how its run ended;
-   * `notSearched`: the pages a run that ended early did not reach.
-   */
-  readonly findings?: { readonly run: string; readonly findings: readonly Finding[]; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] };
-  /** About the last run, when it opened no findings review: it had nothing to offer, it searched no page because of `code`, or its review was dropped. */
-  readonly notice?:
-    | { readonly kind: "nothing-found"; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] }
-    | { readonly kind: "run-failed"; readonly code: ErrorCode }
-    | { readonly kind: "dropped"; readonly reason: DroppedReason };
+  /** While running: the stage running, and the page it is on, of `pages`. */
+  readonly run: { readonly state: "idle" } | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number };
+  /** Each stage's open findings review. */
+  readonly reviews: Readonly<Partial<Record<Stage, StageReview>>>;
+  /** Each stage's notice about its last run. */
+  readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /** What undo on this document takes back: an edit, or a confirmed findings review and its counts. Absent when there is nothing to undo. */
   readonly nextUndo?: { readonly kind: "edit" } | { readonly kind: "findings"; readonly values: number; readonly marks: number };
-  readonly can: { readonly run: boolean; readonly stop: boolean; readonly confirm: boolean; readonly close: boolean; readonly dismiss: boolean };
+  readonly can: {
+    readonly run: boolean;
+    readonly stop: boolean;
+    readonly confirm: Readonly<Record<Stage, boolean>>;
+    readonly close: Readonly<Record<Stage, boolean>>;
+    readonly dismiss: Readonly<Record<Stage, boolean>>;
+  };
 }
 
 export interface DocumentStatus {
@@ -163,6 +180,4 @@ export interface ApprovalPlan {
   readonly here: Change;
   /** What preparing the approved document removed, by kind, that no earlier approval of it listed. */
   readonly removed: readonly RemovalKind[];
-  /** The found values of the document's open findings review, ticked or not: they are not marked and stay in the file. */
-  readonly unmarkedFindings: number;
 }

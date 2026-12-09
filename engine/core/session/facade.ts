@@ -5,6 +5,7 @@ import { groundTruth } from "../../model/groundTruth";
 import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../model/marks";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
+import type { Stage } from "../../model/detection";
 import type { DocumentId, Project, Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
@@ -98,10 +99,10 @@ export function openSession(
     return open?.session === session ? { worker, settings, parts: open.parts } : undefined;
   }
   /** This Session as it is now, if `command` may run. */
-  function allowed(command: Parameters<typeof gate>[1], document?: DocumentId): Result<SessionView> {
+  function allowed(command: Parameters<typeof gate>[1], document?: DocumentId, stage?: Stage): Result<SessionView> {
     const now = view();
     if (now === undefined) return closed;
-    const code = gate(now, command, document);
+    const code = gate(now, command, document, stage);
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
   // A record that changes a document's marks from outside its findings review resolves that review again.

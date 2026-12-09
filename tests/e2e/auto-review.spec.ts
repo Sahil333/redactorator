@@ -318,23 +318,25 @@ test("while the undo dialog asks, the undo and redo keys do nothing behind it", 
   await expect(marks(page)).toHaveCount(3);
 });
 
-test("approving with the findings panel open warns of the values not marked, leaves the panel open, and confirming later puts the document back in review", async ({ page }) => {
+test("approving with the findings panel open is refused: Approve is disabled and says why until the findings are accepted", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
+  const why = "This document has findings waiting. Accept or close them before you approve.";
+  const line = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
 
-  await approveButton(page).click();
-  const approval = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(approval).toContainText("1 finding is not marked and stays in the file.");
-  await approval.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
-  await expect(findingRows(page)).toHaveCount(1);
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Approved");
+  await expect(approveButton(page)).toBeDisabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription(why);
+  await expect(notifications(page)).toContainText(line);
 
   await confirmFindings(page, "Accept 1 finding?");
 
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("In review");
+  await expect(approveButton(page)).toBeEnabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription("");
+  await expect(notifications(page)).not.toContainText(line);
+  await approve(page, undefined);
+  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Approved");
   await expect(marks(page)).toHaveCount(1);
 });
 

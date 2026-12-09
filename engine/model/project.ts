@@ -4,6 +4,7 @@ import type { Appearance, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
+import type { KindId } from "./modelSpec";
 
 /** Names one document in a project. */
 export type DocumentId = Brand<string, "DocumentId">;
@@ -77,10 +78,17 @@ export interface Project {
   readonly profile?: Profile;
 }
 
+export const autoRuns = ["patterns", "patterns-and-model"] as const;
+/** What a press of Auto runs: the pattern stage alone, or the model stage after it. */
+type AutoRuns = (typeof autoRuns)[number];
+
 export interface Settings {
   readonly appearance: Appearance;
   /** Mark types the user typed in, by name, offered on every later mark. */
   readonly customTypes: readonly string[];
+  readonly auto: AutoRuns;
+  /** The model's kinds the user switched, on or off; a kind not listed follows the spec. */
+  readonly kinds: Readonly<Partial<Record<KindId, boolean>>>;
 }
 
-export const defaultSettings: Settings = { appearance: { colour: "#000000", label: false }, customTypes: [] };
+export const defaultSettings: Settings = { appearance: { colour: "#000000", label: false }, customTypes: [], auto: "patterns-and-model", kinds: {} };

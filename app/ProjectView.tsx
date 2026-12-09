@@ -25,7 +25,7 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { errorText } from "./errors";
+import { errorText, type Lock } from "./errors";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { useMessages } from "./useMessages";
@@ -188,7 +188,13 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
  */
 function useEditing(
   { session, opened: { project, can, open, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
-  { active, shown, away, tabs }: { readonly active: DocumentId | undefined; readonly shown: DocumentHandle | undefined; readonly away: boolean; readonly tabs: readonly DocumentId[] },
+  { active, shown, away, tabs, lock }: {
+    readonly active: DocumentId | undefined;
+    readonly shown: DocumentHandle | undefined;
+    readonly away: boolean;
+    readonly tabs: readonly DocumentId[];
+    readonly lock: Lock | undefined;
+  },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
 ) {
@@ -206,7 +212,7 @@ function useEditing(
   const editing: Editing = {
     tool,
     onTool: setTool,
-    markingOff: away || cleaned.shown || (active !== undefined && detection.get(active)?.findings !== undefined),
+    markingOff: away || cleaned.shown || lock?.kind === "running" || lock?.kind === "review",
     away,
     busy,
     cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
@@ -327,6 +333,7 @@ function useProjectMessages(
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { output } = opened;
   const messages = useMessages({
+    document: activeDocument?.id,
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
@@ -435,8 +442,8 @@ export function ProjectView(props: ProjectViewProps) {
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away, tabs: tabs.documents }, settings, failure);
-  const findings = useFindings(session, props.opened.detection, active);
+  const findings = useFindings(session, props.opened.detection, active, project.documents);
+  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away, tabs: tabs.documents, lock: findings.lock }, settings, failure);
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);

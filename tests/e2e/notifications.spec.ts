@@ -93,7 +93,8 @@ test("a newer message of the same kind takes the place of the older", async ({ p
   await runAndStop(page);
 
   await runButton(page).click();
-  await expect(messages(page)).toHaveText(["Searching page 1 of 1"]);
+  // The run's progress, and the lock's line (docs/designs/model-stage.md, Technical Plan, section 13).
+  await expect(messages(page)).toHaveText(["Searching page 1 of 1", "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve."]);
   await stopButton(page).click();
 
   await expect(messages(page)).toHaveCount(1);
@@ -187,15 +188,17 @@ test("a run's progress can be dismissed for that run: the run goes on with Stop 
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(messages(page)).toHaveText(["Searching page 1 of 12"]);
+  // The run's progress, and the lock's line (docs/designs/model-stage.md, Technical Plan, section 13).
+  const locked = "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.";
+  await expect(messages(page)).toHaveText(["Searching page 1 of 12", locked]);
 
   await message(page, "Searching page 1 of 12").getByRole("button", { name: "Dismiss" }).click();
 
-  await expect(messages(page)).toHaveCount(0);
+  await expect(messages(page)).toHaveText([locked]);
   // The first page answered, the run searches the second: its line grows, and its message stays put away.
   const line = stopButton(page).locator("span[aria-hidden='true']");
   await expect(line).toHaveAttribute("style", /width: 8\.3/);
-  await expect(messages(page)).toHaveCount(0);
+  await expect(messages(page)).toHaveText([locked]);
   await stopButton(page).click();
   await expect(message(page, "Stopped. Pages 2 to 12 were not searched.")).toHaveCount(1);
 

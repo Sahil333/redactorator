@@ -81,11 +81,12 @@ parts into the published `SessionState`.
   (`gate.ts:addRefused`). `findings.close` is refused only while findings are
   confirmed (`gate.ts:running`).
 - One run at a time in a project: a second run is refused with
-  `busy-detecting`, and so is approving the document a run is on. On a
-  document whose findings review is open, hand marking, undo, redo and a new
-  run are refused with `findings-open`; on one with none open, every
-  `findings` command but `dismissNotice` is refused with `no-findings`
-  (`gate.ts:detecting`).
+  `busy-detecting`. On a document a run is going on, hand marking, undo, redo
+  and approving it are refused with `busy-detecting`; on one with any stage's
+  findings review open, they and a new run are refused with `findings-open`.
+  Every `findings` command but `dismissNotice` is refused with `no-findings`
+  when no review of its stage is open (`gate.ts:detecting`,
+  docs/designs/model-stage.md, Technical Plan, section 8).
 - `detection.run` is refused with `no-profile` when the project has no profile
   and the run names none, and asks the gate again once the stored page texts
   are read (`effects/detect.ts`).

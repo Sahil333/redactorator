@@ -66,7 +66,8 @@ async function chooseFolder(page: Page): Promise<void> {
 
 test("choosing a folder moves the projects into it, where they open with their marks and review states", async ({ page }) => {
   await standInForFolderPicker(page, "Picked");
-  await openApp(page);
+  // The test checks what is in storage, so no settings are stored before the app opens.
+  await openApp(page, "/", { auto: "untouched" });
   await markedProject(page);
   const folder = await projectFolder(page, firstProject);
 
@@ -124,7 +125,8 @@ test("while the projects move into a folder, no project opens until the move end
 
 test("a project renamed before it moves keeps its folder's name", async ({ page }) => {
   await standInForFolderPicker(page, "Picked");
-  await openApp(page);
+  // The test checks what is in storage, so no settings are stored before the app opens.
+  await openApp(page, "/", { auto: "untouched" });
   await markedProject(page);
   const folder = await projectFolder(page, firstProject);
   await page.getByRole("button", { name: `Actions for ${firstProject}` }).click();
@@ -152,7 +154,8 @@ test("after the browser's site data is cleared, opening the projects folder agai
 
 test("a project imported again after site data was cleared isn't doubled when its folder is opened", async ({ page }) => {
   await standInForFolderPicker(page, "Picked");
-  await openApp(page);
+  // The test checks what is in storage, so no settings are stored before the app opens.
+  await openApp(page, "/", { auto: "untouched" });
   await markedProject(page);
   await chooseFolder(page);
   await clearSiteData(page);

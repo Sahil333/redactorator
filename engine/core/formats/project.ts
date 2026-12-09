@@ -7,8 +7,11 @@ import { isPageIndex, parseBox, pointBox } from "../../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
 import type { Mark, MarkTarget, TextPiece } from "../../model/marks";
+import { modelSpec, type KindId } from "../../model/modelSpec";
 import { isFingerprint, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
+  autoRuns,
+  defaultSettings,
   downloadStates,
   isDocumentId,
   reviewStates,
@@ -33,6 +36,8 @@ const PROJECT_VERSION = 3;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 const TEXT_VERSION = 2;
 const IMAGES_VERSION = 1;
+// From Phase 6 settings carry what Auto runs and the model's kinds the user switched; a file
+// without them has the defaults.
 const SETTINGS_VERSION = 1;
 
 /** Why a stored file could not be used. Shown to the user. */
@@ -230,13 +235,31 @@ export function parseImages(text: string, pages: number): PlacedImage[] | Stored
   return images && images.every((image) => image.page < pages) ? images : "damaged";
 }
 
+const kindIds: readonly KindId[] = modelSpec.kinds.map(({ id }) => id);
+
+/** The kinds the user switched, each on or off. An entry that names no kind of the spec is dropped, as from a model since changed. */
+function parseKinds(value: unknown): Settings["kinds"] | undefined {
+  if (value === undefined) return defaultSettings.kinds;
+  if (!isRecord(value) || Array.isArray(value)) return undefined;
+  const kinds: Partial<Record<KindId, boolean>> = {};
+  for (const [id, on] of Object.entries(value)) {
+    const kind = oneOf(kindIds, id);
+    if (kind === undefined) continue;
+    if (typeof on !== "boolean") return undefined;
+    kinds[kind] = on;
+  }
+  return kinds;
+}
+
 export function parseSettings(text: string): Settings | StoredFileProblem {
   const stored = versioned(text, SETTINGS_FORMAT, SETTINGS_VERSION);
   if (typeof stored === "string") return stored;
   const { data } = stored;
   const appearance = parseAppearance(data.appearance);
   const customTypes = parseAll(data.customTypes, (value) => (isText(value) && value.trim() !== "" ? value : undefined));
-  return appearance && customTypes ? { appearance, customTypes } : "damaged";
+  const auto = data.auto === undefined ? defaultSettings.auto : oneOf(autoRuns, data.auto);
+  const kinds = parseKinds(data.kinds);
+  return appearance && customTypes && auto && kinds ? { appearance, customTypes, auto, kinds } : "damaged";
 }
 
 export const settingsJson = (settings: Settings): string =>

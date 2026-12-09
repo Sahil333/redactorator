@@ -21,10 +21,11 @@
       "files": [
         "engine/model-protocol/messages.ts",
         "engine/model-protocol/parse.ts",
-        "engine/model/modelSpec.ts",
         "engine/model/kinds.ts",
         "engine/model/modelFiles.ts",
-        "engine/core/detect-client/modelClient.ts"
+        "engine/core/detect-client/modelClient.ts",
+        "engine/core/formats/modelFindings.ts",
+        "engine/core/stored/modelFindings.ts"
       ],
       "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
     }

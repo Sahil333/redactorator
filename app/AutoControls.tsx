@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { Result } from "../engine/api/errors";
 import type { Profile } from "../engine/model/detection";
+import { lockText } from "./errors";
 import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
 
@@ -73,13 +74,14 @@ const icons = {
 } as const;
 
 /**
- * Auto, or during a run Stop, in one button of one size, so nothing beside it moves. A line along
- * its bottom edge grows with the pages searched; the notification area says which page.
+ * Auto, or during a run on the document Stop, in one button of one size, so nothing beside it
+ * moves. A line along its bottom edge grows with the pages searched; the notification area says
+ * which page. During a run on another document it is Auto, disabled, and says where the run is.
  */
 function AutoButton({ findings, off }: { readonly findings: Findings; readonly off: boolean }) {
   const { here, running } = findings;
   const ref = useRef<HTMLButtonElement>(null);
-  const idle = running === undefined;
+  const idle = findings.lock?.kind !== "running";
 
   const disabled = idle && (off || here?.can.run !== true);
 
@@ -95,11 +97,12 @@ function AutoButton({ findings, off }: { readonly findings: Findings; readonly o
     if (disabled && document.activeElement === ref.current) ref.current?.blur();
   }, [disabled]);
 
-  const searched = running === undefined ? 0 : (running.page - 1) / running.pages;
+  const searched = idle || running === undefined ? 0 : (running.page - 1) / running.pages;
   return (
     <button
       ref={ref}
       type="button"
+      aria-description={idle ? lockText("auto", findings.lock) : undefined}
       disabled={disabled}
       onClick={idle ? () => findings.run() : findings.stop}
       className="relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"

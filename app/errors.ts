@@ -84,3 +84,45 @@ export function errorText(error: EngineError | undefined): string | undefined {
   if (error === undefined) return undefined;
   return error.message ?? sentences[error.code]?.((key) => String(error.data?.[key] ?? ""));
 }
+
+/**
+ * What holds Auto mode's lock over the open document (docs/designs/model-stage.md, Technical Plan,
+ * section 8): a run going on it, a findings review open on it, or a run going on another document,
+ * by its file's name.
+ */
+export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | { readonly kind: "elsewhere"; readonly name: string };
+
+/** The controls the lock disables: hand marking and undo, Approve, and Auto. */
+type LockedControl = "marking" | "approve" | "auto";
+
+/** The message area's line while a findings review is open and no run is going, for every control it disables. */
+const reviewLine = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
+
+const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | undefined>> = {
+  marking: ({ kind }) => {
+    if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.";
+    return kind === "review" ? reviewLine : undefined;
+  },
+  approve: ({ kind }) => {
+    if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.";
+    return kind === "review" ? "This document has findings waiting. Accept or close them before you approve." : undefined;
+  },
+  // During a run on this document, Auto is Stop.
+  auto: (lock) => {
+    if (lock.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
+    return lock.kind === "review" ? "Accept or close the findings first." : undefined;
+  },
+};
+
+/** Why the lock disables `control`, said as its description; undefined when it does not disable it. */
+export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
+
+/**
+ * The one line the message area shows while the lock holds, which covers every control it
+ * disables: one sentence during a run on the document, one with a review open, and Auto's during a
+ * run on another document (the owner's decision of 9 December 2026).
+ */
+export function lockLine(lock: Lock | undefined): string | undefined {
+  if (lock?.kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.";
+  return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
+}

@@ -1,10 +1,12 @@
-import type { DocumentDetection, DocumentStatus, SessionState } from "../../api/state";
+import type { DocumentDetection, DocumentStatus, SessionState, StageReview } from "../../api/state";
+import { stages, type Stage } from "../../model/detection";
 import type { DocumentId, ProjectDocument } from "../../model/project";
 import { newFrom, reachOf } from "../../model/spread";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
+import type { OpenFindings } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
 import { stepsOf } from "./slices/history";
 
@@ -131,18 +133,36 @@ function standInRows(view: SessionView): SessionState["standIns"] {
   });
 }
 
-/** Auto mode on `document`: its run, its findings review, the notice about its last run, and what the gate allows. */
+/** Each stage's value of `of`. */
+const byStage = <T>(of: (stage: Stage) => T): Record<Stage, T> => ({ patterns: of("patterns"), model: of("model") });
+
+/** The published part of each stage's open findings review. */
+function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefined): DocumentDetection["reviews"] {
+  const reviews: Partial<Record<Stage, StageReview>> = {};
+  for (const stage of stages) {
+    const review = open?.[stage];
+    if (review !== undefined) reviews[stage] = { run: review.run, findings: review.findings, ended: review.ended, notSearched: review.notSearched };
+  }
+  return reviews;
+}
+
+/** Auto mode on `document`: its run, each stage's findings review and notice about its last run, and what the gate allows. */
 function documentDetection(view: SessionView, document: DocumentId): DocumentDetection {
-  const { run, notice } = view.parts.detection.get(document) ?? { run: { state: "idle" } };
-  const open = view.parts.findings.get(document);
+  const { run, notices } = view.parts.detection.get(document) ?? { run: { state: "idle" }, notices: {} };
   const nextUndo = stepsOf(view.parts.record, document).pastTags.at(-1);
-  const allows = (command: Parameters<typeof gate>[1]) => gate(view, command, document) === undefined;
+  const allows = (command: Parameters<typeof gate>[1], stage?: Stage) => gate(view, command, document, stage) === undefined;
   return {
     run,
-    ...(open === undefined ? {} : { findings: { run: open.run, findings: open.findings, ended: open.ended, notSearched: open.notSearched } }),
-    ...(notice === undefined ? {} : { notice }),
+    reviews: reviewsOf(view.parts.findings.get(document)),
+    notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
-    can: { run: allows("run"), stop: run.state === "running" && allows("stop"), confirm: allows("confirmFindings"), close: allows("closeFindings"), dismiss: allows("dismissNotice") },
+    can: {
+      run: allows("run"),
+      stop: run.state === "running" && allows("stop"),
+      confirm: byStage((stage) => allows("confirmFindings", stage)),
+      close: byStage((stage) => allows("closeFindings", stage)),
+      dismiss: byStage((stage) => allows("dismissNotice", stage)),
+    },
   };
 }
 

@@ -8,7 +8,8 @@ browser or folder across app versions:
 - a project's `project.json`;
 - each document's text;
 - each document's images;
-- each document's findings review and the record of its last run;
+- each document's findings review and the record of its last run, for each
+  stage;
 - a project's table of stand-ins, `stand-ins.json`;
 - the app's `settings.json`.
 
@@ -30,7 +31,8 @@ write project folders.
   - `parseImages(text, pages)` and `imagesJson(images)`: format
     `redactorator-images`, version 1.
   - `parseSettings(text)` and `settingsJson(settings)`: format
-    `redactorator-settings`, version 1.
+    `redactorator-settings`, version 1. `auto` and `kinds` are read with their
+    defaults when absent, as in a file written before phase 6.
   - `versioned`, `oneOf` and `parseProfile`, which `findings.ts` shares.
 - `findings.ts` (docs/designs/auto-mode.md, Technical Plan, section 5)
   - `parseHits(text)` and `hitsJson(stored)`: format `redactorator-hits`,
@@ -47,6 +49,18 @@ write project folders.
     version 1, a `RunRecord`. It holds no value from the document.
   - Each parser returns undefined for a file it can't use, damaged or newer:
     such a file is left alone.
+- `modelFindings.ts` (docs/designs/model-stage.md, Technical Plan, section 8)
+  - `parseModelHits(text)` and `modelHitsJson(stored)`: format
+    `redactorator-model-hits`, version 1, `ModelHits`: the model stage's run
+    id, spec id, threads, the pattern stage's keys and places (`owned`), the
+    pages read so far and their hits, the spans dropped, and how it ended once
+    it has (docs/designs/model-stage.md, Detailed Implementation Plan, P3). It
+    holds the found values' text. Nothing writes it yet.
+  - `parseModelRun(text)` and `modelRunJson(record)`: format
+    `redactorator-model-run`, version 1, a `ModelRunRecord`. It holds no value
+    from the document. Nothing writes it yet.
+  - Each parser returns undefined for a file it can't use: such a file is
+    left alone.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
   - `parseStandIns(text)` and `standInsJson(table)`: format
@@ -97,9 +111,10 @@ write project folders.
 - `standInsJson` writes each record's and link's fields in a fixed order, with
   no indentation, as `projectJson` does, so the same table is always the same
   bytes (`standIns.ts:standInsJson`).
-- Settings need a valid `appearance` (`parseAppearance`), and custom mark
-  types must be non-blank strings. Otherwise the file is `"damaged"`
-  (`parseSettings`).
+- Settings need a valid `appearance` (`parseAppearance`), custom mark types
+  must be non-blank strings, `auto` one of `autoRuns` and each `kinds` entry
+  on or off. Otherwise the file is `"damaged"`. A `kinds` entry that names no
+  kind of the model spec is dropped (`parseSettings`).
 
 ## Side Effects
 

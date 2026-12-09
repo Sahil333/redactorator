@@ -9,6 +9,7 @@ import type { Tool } from "./marks";
 import { projectName, type ReviewState } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
 import { checkedFile } from "./useCleanedView";
+import { lockText, type Lock } from "./errors";
 import { restoreIcon } from "./RestoreTab";
 
 // A text cursor and a dashed square.
@@ -21,7 +22,7 @@ const tools: readonly { readonly id: Tool; readonly label: string; readonly icon
 export interface Editing {
   readonly tool: Tool;
   readonly onTool: (tool: Tool) => void;
-  /** While the document's findings review is open, its cleaned pages show, or another kind of tab is in front, hand marking is off. */
+  /** While a run is going on the document or a findings review is open on it, its cleaned pages show, or another kind of tab is in front, hand marking is off. */
   readonly markingOff: boolean;
   /** Another kind of tab is in front of the document: its eye, Download and Approve are dimmed. */
   readonly away: boolean;
@@ -89,7 +90,8 @@ interface TopBarProps {
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
 
-function ToolPicker({ tool, onTool, markingOff }: Pick<Editing, "tool" | "onTool" | "markingOff">) {
+function ToolPicker({ tool, onTool, markingOff, lock }: Pick<Editing, "tool" | "onTool" | "markingOff"> & { readonly lock: Lock | undefined }) {
+  const why = lockText("marking", lock);
   return (
     <div role="group" aria-label="Tool" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
       {tools.map((option) => (
@@ -99,6 +101,7 @@ function ToolPicker({ tool, onTool, markingOff }: Pick<Editing, "tool" | "onTool
           aria-label={option.label}
           title={option.label}
           aria-pressed={tool === option.id}
+          aria-description={why}
           disabled={markingOff}
           onClick={() => onTool(option.id)}
           className="grid h-7 w-8 place-items-center rounded text-ink enabled:hover:bg-paper-sunk disabled:opacity-40 aria-pressed:bg-paper-sunk aria-pressed:shadow-[inset_0_0_0_1px_var(--color-field)]"
@@ -168,13 +171,14 @@ const historyIcons = {
   redo: "M12.5 4.5 16 8l-3.5 3.5 M16 8H8.5a4.25 4.25 0 0 0 0 8.5H11",
 } as const;
 
-function HistoryButton({ action, enabled, onClick }: { readonly action: keyof typeof historyIcons; readonly enabled: boolean; readonly onClick: () => void }) {
+function HistoryButton({ action, enabled, onClick, why }: { readonly action: keyof typeof historyIcons; readonly enabled: boolean; readonly onClick: () => void; readonly why?: string | undefined }) {
   const label = action === "undo" ? "Undo" : "Redo";
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
+      aria-description={why}
       disabled={!enabled}
       onClick={onClick}
       className="grid size-8 place-items-center text-ink hover:bg-paper-sunk disabled:cursor-not-allowed disabled:text-field disabled:hover:bg-transparent"
@@ -186,10 +190,10 @@ function HistoryButton({ action, enabled, onClick }: { readonly action: keyof ty
   );
 }
 
-function HistoryButtons({ history }: { readonly history: History }) {
+function HistoryButtons({ history, lock }: { readonly history: History; readonly lock: Lock | undefined }) {
   return (
     <div role="group" aria-label="History" className="flex divide-x divide-rule overflow-hidden rounded-md border border-rule bg-paper-raised">
-      <HistoryButton action="undo" enabled={history.canUndo} onClick={history.onUndo} />
+      <HistoryButton action="undo" enabled={history.canUndo} onClick={history.onUndo} why={lockText("marking", lock)} />
       <HistoryButton action="redo" enabled={history.canRedo} onClick={history.onRedo} />
     </div>
   );
@@ -283,11 +287,12 @@ function ExportLabels({ editing }: { readonly editing: Editing }) {
   );
 }
 
-function Approve({ editing }: { readonly editing: Editing }) {
+function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: Lock | undefined }) {
   if (editing.review === "approved") return <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>;
   return (
     <button
       type="button"
+      aria-description={lockText("approve", lock)}
       disabled={editing.busy || editing.away || !editing.canApprove}
       onClick={editing.onApprove}
       className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
@@ -314,6 +319,7 @@ function Divider() {
  */
 export function TopBar(props: TopBarProps) {
   const { labelling, saveState, history, editing, restoring } = props;
+  const { lock } = props.auto.findings;
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
@@ -356,8 +362,8 @@ export function TopBar(props: TopBarProps) {
       <Divider />
       <Group>
         <AutoControls {...props.auto} />
-        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
-        {history && <HistoryButtons history={history} />}
+        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} lock={lock} />}
+        {history && <HistoryButtons history={history} lock={lock} />}
       </Group>
       <Divider />
       <Group>
@@ -365,7 +371,7 @@ export function TopBar(props: TopBarProps) {
         <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
         {editing && <EyeButton editing={editing} mode={props.mode} />}
         <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
-        {editing && <Approve editing={editing} />}
+        {editing && <Approve editing={editing} lock={lock} />}
         {editing && labelling && <ExportLabels editing={editing} />}
       </Group>
       <Divider />

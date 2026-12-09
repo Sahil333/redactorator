@@ -32,7 +32,7 @@ export type FindingsState =
   | { readonly kind: "open"; readonly run: string; readonly changes: ReadonlyMap<string, FindingChange> }
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
 
-const parsePages = (value: unknown) => parseAll(value, (each) => (isPageIndex(each) ? each : undefined));
+export const parsePages = (value: unknown) => parseAll(value, (each) => (isPageIndex(each) ? each : undefined));
 
 export const hitsJson = (stored: StoredHits): string => JSON.stringify({ format: HITS_FORMAT, version: HITS_VERSION, ...stored });
 
@@ -97,7 +97,7 @@ function parsePack(value: unknown): RunRecord["packs"][number] | undefined {
   return id !== undefined && isText(value.version) ? { id, version: value.version } : undefined;
 }
 
-function parseCounts(value: unknown): RunRecord["hitsPerRule"] | undefined {
+export function parseCounts(value: unknown): RunRecord["hitsPerRule"] | undefined {
   if (!isRecord(value)) return undefined;
   const counts: Record<string, number> = {};
   for (const [rule, count] of Object.entries(value)) {

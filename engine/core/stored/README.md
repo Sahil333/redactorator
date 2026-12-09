@@ -25,6 +25,10 @@ an older build still finds the project as it last saw it
   review's state or the notice left in its place, and the record of its last
   run (docs/designs/auto-mode.md, Technical Plan, section 5). The hits hold
   the found values' text; the run record holds no value.
+- `<folder>/.redactorator/<tag>/findings/<documentId>.model.hits.json`,
+  `.model.state.json` and `.model.run.json`: the same three for the model
+  stage (docs/designs/model-stage.md, Technical Plan, section 8). Nothing
+  writes them yet.
 
 Everything in a tag folder but `project.json` is derived from the original, so
 any of it that is missing or damaged is made again by preparing that document.
@@ -106,6 +110,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     parsed, or undefined when it is missing, can't be read or doesn't parse;
     `readHits` reads the hits file alone. Writes and removals go through the
     Session's save queue (`../session/effects/save.ts`).
+  - `modelFindingsFiles(readerFolder, document)`: the paths of the model
+    stage's three files.
+- `modelFindings.ts`
+  - `readModelFindings(store, readerFolder, document)`: the model stage's
+    three files, read as `StoredModelFindings`. Nothing reads them yet.
 
 ## Invariants
 
