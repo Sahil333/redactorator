@@ -212,7 +212,6 @@ function useEditing(
   const editing: Editing = {
     tool,
     onTool: setTool,
-    // Auto mode's lock: a run going on the document, or a findings review open on it.
     markingOff: away || cleaned.shown || lock?.kind === "running" || lock?.kind === "review",
     lock,
     away,

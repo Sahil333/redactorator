@@ -23,9 +23,6 @@ export type FindingsPart = ReadonlyMap<DocumentId, Readonly<Partial<Record<Stage
 
 export const firstFindings: FindingsPart = new Map();
 
-/** `document`'s open findings review of `stage`, if it has one. */
-export const reviewOf = (part: FindingsPart, document: DocumentId, stage: Stage): OpenFindings | undefined => part.get(document)?.[stage];
-
 /** `part` with `stage`'s review of `document` replaced by `open`, or ended when it is undefined. */
 function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open: OpenFindings | undefined): FindingsPart {
   const { [stage]: _was, ...others } = part.get(document) ?? {};
@@ -48,19 +45,19 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
       return withReview(part, change.document, change.stage, { run, hits, pages, ended, notSearched, changes, findings: resolved });
     }
     case "findingChanged": {
-      const open = reviewOf(part, change.document, change.stage);
+      const open = part.get(change.document)?.[change.stage];
       if (open === undefined) return part;
       const changes = new Map(open.changes);
       for (const key of change.keys) changes.set(key, { ...open.changes.get(key), ...change.change });
       return withReview(part, change.document, change.stage, { ...open, changes });
     }
     case "findingsResolved": {
-      const open = reviewOf(part, change.document, change.stage);
+      const open = part.get(change.document)?.[change.stage];
       return open === undefined ? part : withReview(part, change.document, change.stage, { ...open, findings: change.findings });
     }
     case "findingsApplied":
     case "findingsClosed":
-      return reviewOf(part, change.document, change.stage) === undefined ? part : withReview(part, change.document, change.stage, undefined);
+      return part.get(change.document)?.[change.stage] === undefined ? part : withReview(part, change.document, change.stage, undefined);
     default:
       return part;
   }

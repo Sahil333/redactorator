@@ -17,7 +17,7 @@ import { findingsFiles, modelFindingsFiles, type StoredFindings } from "../../st
 import { recordsIn } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import { reviewOf, type OpenFindings } from "../slices/findings";
+import type { OpenFindings } from "../slices/findings";
 import { storedTexts, workerChars, type ReadingSource } from "./readings";
 import { pagesOf } from "./reprepare";
 
@@ -104,11 +104,10 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
 export function findingsOf({ source, allowed, view, dispatch, change, file, flush, rememberType }: FindingsHost): Session["findings"] & FindingsReview {
   let underWay: Promise<unknown> = Promise.resolve();
   const filesOf = (document: DocumentId, stage: Stage) => (stage === "patterns" ? findingsFiles : modelFindingsFiles)(recordsIn(source.folder, READER_TAG), document);
-  const openReview = (now: SessionView | undefined, document: DocumentId, stage: Stage) => (now === undefined ? undefined : reviewOf(now.parts.findings, document, stage));
 
   /** Stores the open findings review's state: its run, and the user's changes. */
   function storeState(document: DocumentId, stage: Stage) {
-    const open = openReview(view(), document, stage);
+    const open = view()?.parts.findings.get(document)?.[stage];
     if (open !== undefined) file(filesOf(document, stage).state, stateJson({ kind: "open", run: open.run, changes: open.changes }));
   }
 
@@ -140,7 +139,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   ): Result<void> {
     const at = allowed("findings", document, stage);
     if (!at.ok) return at;
-    const open = reviewOf(at.value.parts.findings, document, stage);
+    const open = at.value.parts.findings.get(document)?.[stage];
     const finding = open?.findings.find((each) => each.key === keys[0]);
     const change = open && finding && changeOf({ finding, open });
     if (finding === undefined || change === undefined || !keys.every((key) => open?.findings.some((each) => each.key === key))) return unknownFinding;
@@ -153,7 +152,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   /** Runs the resolver on `document`'s open findings review of `stage`; one with no findings left ends by itself. */
   function resolveAgain(document: DocumentId, stage: Stage) {
     const now = view();
-    const open = openReview(now, document, stage);
+    const open = now?.parts.findings.get(document)?.[stage];
     if (now === undefined || open === undefined) return;
     const findings = findingsIn(now, document, open);
     if (findings.length > 0) {
@@ -176,7 +175,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const texts = record === undefined ? noFindings : await storedTexts(source, record);
     const now = view();
     if (now === undefined) return closed;
-    const open = openReview(now, document, stage);
+    const open = now.parts.findings.get(document)?.[stage];
     const latest = documentIn(now, document);
     if (!texts.ok || open === undefined || latest === undefined) {
       dispatch({ type: "findingsNotApplied", document, stage });
@@ -199,7 +198,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     change({ type: "findingsApplied", document, stage, run: open.run, values, marks, replaces, rejected });
     // Until the project holds the marks and rejected values, the stored review is what keeps them.
     // A later run may have opened a review of its own on the document while the save was written.
-    if ((await flush()) && openReview(view(), document, stage) === undefined) forget(document, stage);
+    if ((await flush()) && view()?.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
     return { ok: true, value: { values, marks: marks.length } };
   }
 
@@ -208,7 +207,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       return changing(document, stage, [key], () => ({ ticked }));
     },
     setAllTicked(document, stage, ticked) {
-      const keys = openReview(view(), document, stage)?.findings.map(({ key }) => key) ?? [];
+      const keys = view()?.parts.findings.get(document)?.[stage]?.findings.map(({ key }) => key) ?? [];
       return changing(document, stage, keys, () => ({ ticked }));
     },
     choose(document, stage, key, type) {

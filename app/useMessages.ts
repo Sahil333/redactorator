@@ -67,7 +67,6 @@ function runMessage({ running, refusal, review, notice }: Findings, run: number)
   return line && notice && { id: occurrenceOf(notice), ...line, ofDocument: true };
 }
 
-
 /** The notice that the open document's findings were dropped, with Run, whose Dismiss removes the stored notice. */
 function droppedMessage({ dropped, notice }: Findings): Message | undefined {
   if (dropped === undefined || notice === undefined) return undefined;

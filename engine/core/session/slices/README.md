@@ -74,8 +74,7 @@ and the facade do that.
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold
     them, how it ended and pages not searched, the user's changes by finding
-    key, and the resolver's findings. `reviewOf(part, document, stage)` reads
-    one.
+    key, and the resolver's findings.
   - `firstFindings`, `findings(part, change)`: each change names its stage.
     `findingsOpened` opens that stage's findings review, `findingChanged`
     merges the user's change into the changes of each of its keys,
