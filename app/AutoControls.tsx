@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { Result } from "../engine/api/errors";
-import type { ModelState } from "../engine/api/state";
+import type { DocumentDetection, ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import { DownloadModelDialog } from "./DownloadModelDialog";
 import { lockText } from "./errors";
@@ -113,9 +113,8 @@ function DownloadingButton({ done, of }: { readonly done: number; readonly of: n
   );
 }
 
-/** The Auto button's word: "Download failed" after a failed download; else Auto, or Stop during a run, in one cell as wide as the wider of them. */
-function AutoWord({ idle, failed }: { readonly idle: boolean; readonly failed: boolean }) {
-  if (idle && failed) return <span>Download failed</span>;
+/** Auto, or Stop during a run, in one cell as wide as the wider of them. */
+function AutoOrStop({ idle }: { readonly idle: boolean }) {
   return (
     <span className="grid">
       <span className={`[grid-area:1/1] ${idle ? "" : "invisible"}`}>Auto</span>
@@ -139,26 +138,40 @@ function AutoButton({ findings, off, model }: { readonly findings: Findings; rea
   return <RunButton findings={findings} off={off} model={model} idle={idle} />;
 }
 
-function RunButton({ findings, off, model, idle }: { readonly findings: Findings; readonly off: boolean; readonly model: ModelControls; readonly idle: boolean }) {
-  const { here, running } = findings;
-  const ref = useRef<HTMLButtonElement>(null);
-  const question = useDownloadQuestion(model, findings.run);
-  const run = here?.can.run;
-  // Refusals a press answers with the download question.
-  const asks = run === "model-absent" || run === "model-failed";
-  const disabled = idle && (off || (run !== true && !asks));
-
+/** Where focus goes as the Auto button changes between Auto and Stop, and as it is disabled. */
+function useButtonFocus(ref: RefObject<HTMLButtonElement | null>, idle: boolean, disabled: boolean) {
   // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
   const wasIdle = useRef(idle);
   useEffect(() => {
     if (wasIdle.current === idle) return;
     wasIdle.current = idle;
     if (document.activeElement === document.body) ref.current?.focus();
-  }, [idle]);
+  }, [ref, idle]);
   // A run that opens a findings review disables the button under focus: focus is let go, so the panel's heading takes it.
   useEffect(() => {
     if (disabled && document.activeElement === ref.current) ref.current?.blur();
-  }, [disabled]);
+  }, [ref, disabled]);
+}
+
+/**
+ * What a press of the Auto button does: stop the run on the document, run, or, while the model is
+ * not stored or its download failed, ask about the download; or nothing, while it is disabled.
+ */
+function pressOf(idle: boolean, off: boolean, run: DocumentDetection["can"]["run"] | undefined): "stop" | "run" | "ask" | "none" {
+  if (!idle) return "stop";
+  if (off) return "none";
+  if (run === true) return "run";
+  return run === "model-absent" || run === "model-failed" ? "ask" : "none";
+}
+
+function RunButton({ findings, off, model, idle }: { readonly findings: Findings; readonly off: boolean; readonly model: ModelControls; readonly idle: boolean }) {
+  const { here, running } = findings;
+  const ref = useRef<HTMLButtonElement>(null);
+  const question = useDownloadQuestion(model, findings.run);
+  const press = pressOf(idle, off, here?.can.run);
+  const actions = { stop: findings.stop, run: () => findings.run(), ask: question.ask, none: undefined };
+
+  useButtonFocus(ref, idle, press === "none");
 
   const searched = idle || running === undefined ? 0 : (running.page - 1) / running.pages;
   return (
@@ -167,14 +180,14 @@ function RunButton({ findings, off, model, idle }: { readonly findings: Findings
         ref={ref}
         type="button"
         aria-description={idle ? lockText("auto", findings.lock) : undefined}
-        disabled={disabled}
-        onClick={idle ? () => (asks ? question.ask() : findings.run()) : findings.stop}
+        disabled={press === "none"}
+        onClick={actions[press]}
         className="relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
           <path d={icons[idle ? "auto" : "stop"]} />
         </svg>
-        <AutoWord idle={idle} failed={run === "model-failed"} />
+        {idle && here?.can.run === "model-failed" ? <span>Download failed</span> : <AutoOrStop idle={idle} />}
         {!idle && <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${searched * 100}%` }} />}
       </button>
       {question.dialog}
