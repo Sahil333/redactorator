@@ -132,7 +132,7 @@ test("a stored model read whole that is not a model is runtime-failed", async ({
 
   const [answer] = await sendModel(page, load);
 
-  // Every piece was read, at its size; the tokenizer and the session could not be made from zeros.
+  // Every piece was read, at its size; then the tokenizer could not be made from zeros.
   expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "runtime-failed", threads: await defaultThreads(page) });
   await endModel(page);
 });

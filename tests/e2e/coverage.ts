@@ -31,8 +31,8 @@ export const test = base.extend<{ coverage: void; fakes: void; realModel: void }
     { auto: true },
   ],
   realModel: [
-    async ({ context }, use) => {
-      const refused = await refuseRealModel(context);
+    async ({ context, baseURL }, use) => {
+      const refused = await refuseRealModel(context, baseURL ?? "");
       await use();
       expect(refused(), "The test asked for pieces of the real model: download a fake one with fakeModelFiles").toEqual([]);
     },

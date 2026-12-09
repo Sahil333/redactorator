@@ -644,13 +644,10 @@ export async function fakeModelFiles(page: Page, files: readonly (readonly numbe
  * `fakeModelFiles` answers its own pieces first, so only a download that fell through to the
  * real list is refused.
  */
-export async function refuseRealModel(context: BrowserContext): Promise<() => string[]> {
+export async function refuseRealModel(context: BrowserContext, appUrl: string): Promise<() => string[]> {
   const folders = new Set(modelSpec.files.map(({ sha256 }) => sha256));
-  // The spec's base, under the requesting page's origin when it names none.
-  const isRealPiece = (url: URL) => {
-    const base = new URL(modelSpec.base, url.origin).href;
-    return url.href.startsWith(base) && folders.has(url.href.slice(base.length).split("/")[0] ?? "");
-  };
+  const base = new URL(modelSpec.base, appUrl).href;
+  const isRealPiece = (url: URL) => url.href.startsWith(base) && folders.has(url.href.slice(base.length).split("/")[0] ?? "");
   const refused: string[] = [];
   await context.route(isRealPiece, async (route) => {
     refused.push(route.request().url());
