@@ -3,9 +3,10 @@
 // tokenizes each part on its own.
 
 const head = ["(", "[P]", "entities", "("];
+const tail = [")", ")", "[SEP_TEXT]"];
 
 export function layout(labels: readonly string[], words: readonly string[]): string[] {
-  return [...head, ...labels.flatMap((label) => ["[E]", label]), ")", ")", "[SEP_TEXT]", ...words];
+  return [...head, ...labels.flatMap((label) => ["[E]", label]), ...tail, ...words];
 }
 
 /**
@@ -17,6 +18,6 @@ export function slots(labels: number): { readonly prompt: number; readonly label
   return {
     prompt: head.indexOf("[P]"),
     labels: Array.from({ length: labels }, (_, label) => head.length + 2 * label),
-    firstWord: head.length + 2 * labels + 3,
+    firstWord: head.length + 2 * labels + tail.length,
   };
 }

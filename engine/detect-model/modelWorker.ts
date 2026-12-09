@@ -37,8 +37,7 @@ async function startRuntime(): Promise<number | undefined> {
 
 /**
  * `file`'s stored pieces, read one at a time straight into one buffer of the file's size, so the
- * file is never held twice. A missing marker or piece is `model-missing`, a piece of the wrong
- * size `model-damaged`.
+ * file is never held twice.
  */
 async function readFile(store: Store, file: ModelFile): Promise<Uint8Array<ArrayBuffer> | ModelStageErrorCode> {
   if ((await store.read(storedMarker(file))) === undefined) return "model-missing";
