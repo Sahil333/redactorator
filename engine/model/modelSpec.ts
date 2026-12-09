@@ -53,10 +53,51 @@ export interface ModelSpec {
   readonly selfTest: { readonly text: string; readonly spans: readonly { readonly label: string; readonly start: number; readonly end: number }[] };
 }
 
+// `LABELS` of `tools/model/library.py`, in that order: the order changes the prompt, and the
+// parity references are made with it.
+const labels = [
+  "person", "full_name", "first_name", "middle_name", "last_name",
+  "date_of_birth",
+  "email",
+  "phone_number",
+  "address", "street_address", "city", "state_or_region", "postal_code", "country",
+  "government_id", "national_id_number", "tax_id", "tax_number",
+  "passport_number",
+  "drivers_license_number", "license_number",
+  "bank_account", "account_number", "iban",
+  "routing_number",
+  "payment_card", "card_number", "card_expiry", "card_cvv",
+  "username", "account_id", "sensitive_account_id",
+  "ip_address",
+  "password", "secret", "api_key", "access_token", "recovery_code",
+  "sensitive_date", "document_date", "expiration_date", "transaction_date",
+  "company",
+] as const;
+
+// Each kind's labels are typed from the labels asked, so a label renamed in one list and not the
+// other fails the typecheck. The labels for secrets and dates are asked and never shown: no kind
+// holds them.
+const kinds = [
+  { id: "person", name: "Person", labels: ["person", "full_name", "first_name", "middle_name", "last_name"], threshold: 0.5, onByDefault: true },
+  { id: "address", name: "Address", labels: ["address", "street_address", "city", "state_or_region", "postal_code", "country"], threshold: 0.5, onByDefault: true },
+  { id: "company", name: "Company", labels: ["company"], threshold: 0.9, onByDefault: true },
+  { id: "tax-id", name: "Tax ID", labels: ["tax_id", "tax_number"], threshold: 0.8, onByDefault: true },
+  { id: "government-id", name: "Government ID", labels: ["government_id", "national_id_number"], threshold: 0.9, onByDefault: false },
+  { id: "passport", name: "Passport", labels: ["passport_number"], threshold: 0.9, onByDefault: false },
+  // The model does not say what kind of licence it found.
+  { id: "driving-licence", name: "Driving Licence", labels: ["drivers_license_number", "license_number"], threshold: 0.9, onByDefault: false },
+  { id: "financial-account", name: "Bank account", labels: ["bank_account", "account_number", "iban", "routing_number"], threshold: 0.9, onByDefault: false },
+  { id: "payment-card", name: "Payment card", labels: ["payment_card", "card_number", "card_expiry", "card_cvv"], threshold: 0.9, onByDefault: false },
+  { id: "date-of-birth", name: "Date of birth", labels: ["date_of_birth"], threshold: 0.9, onByDefault: false },
+  { id: "email", name: "Email", labels: ["email"], threshold: 0.9, onByDefault: false },
+  { id: "phone", name: "Phone", labels: ["phone_number"], threshold: 0.6, onByDefault: false },
+  { id: "ip-address", name: "IP address", labels: ["ip_address"], threshold: 0.9, onByDefault: false },
+  { id: "account-id", name: "Account ID", labels: ["username", "account_id", "sensitive_account_id"], threshold: 0.7, onByDefault: false },
+] satisfies readonly (ModelKind & { readonly labels: readonly (typeof labels)[number][] })[];
+
 /**
- * GLiNER2-PII (`fastino/gliner2-privacy-filter-PII-multi`). Its labels are `LABELS` of
- * `tools/model/library.py`, in that order: the parity references are made with it. `files` and
- * `selfTest` are filled from a run of `tools/model/publish.py` and `reference.py`.
+ * GLiNER2-PII (`fastino/gliner2-privacy-filter-PII-multi`). `files` and `selfTest` are filled from
+ * a run of `tools/model/publish.py` and `reference.py`.
  */
 export const modelSpec: ModelSpec = {
   id: "gliner2-pii",
@@ -65,42 +106,8 @@ export const modelSpec: ModelSpec = {
   base: "/models/",
   files: [],
   stallSeconds: 60,
-  labels: [
-    "person", "full_name", "first_name", "middle_name", "last_name",
-    "date_of_birth",
-    "email",
-    "phone_number",
-    "address", "street_address", "city", "state_or_region", "postal_code", "country",
-    "government_id", "national_id_number", "tax_id", "tax_number",
-    "passport_number",
-    "drivers_license_number", "license_number",
-    "bank_account", "account_number", "iban",
-    "routing_number",
-    "payment_card", "card_number", "card_expiry", "card_cvv",
-    "username", "account_id", "sensitive_account_id",
-    "ip_address",
-    "password", "secret", "api_key", "access_token", "recovery_code",
-    "sensitive_date", "document_date", "expiration_date", "transaction_date",
-    "company",
-  ],
-  // The labels for secrets and dates are asked and never shown: no kind holds them.
-  kinds: [
-    { id: "person", name: "Person", labels: ["person", "full_name", "first_name", "middle_name", "last_name"], threshold: 0.5, onByDefault: true },
-    { id: "address", name: "Address", labels: ["address", "street_address", "city", "state_or_region", "postal_code", "country"], threshold: 0.5, onByDefault: true },
-    { id: "company", name: "Company", labels: ["company"], threshold: 0.9, onByDefault: true },
-    { id: "tax-id", name: "Tax ID", labels: ["tax_id", "tax_number"], threshold: 0.8, onByDefault: true },
-    { id: "government-id", name: "Government ID", labels: ["government_id", "national_id_number"], threshold: 0.9, onByDefault: false },
-    { id: "passport", name: "Passport", labels: ["passport_number"], threshold: 0.9, onByDefault: false },
-    // The model does not say what kind of licence it found.
-    { id: "driving-licence", name: "Driving Licence", labels: ["drivers_license_number", "license_number"], threshold: 0.9, onByDefault: false },
-    { id: "financial-account", name: "Bank account", labels: ["bank_account", "account_number", "iban", "routing_number"], threshold: 0.9, onByDefault: false },
-    { id: "payment-card", name: "Payment card", labels: ["payment_card", "card_number", "card_expiry", "card_cvv"], threshold: 0.9, onByDefault: false },
-    { id: "date-of-birth", name: "Date of birth", labels: ["date_of_birth"], threshold: 0.9, onByDefault: false },
-    { id: "email", name: "Email", labels: ["email"], threshold: 0.9, onByDefault: false },
-    { id: "phone", name: "Phone", labels: ["phone_number"], threshold: 0.6, onByDefault: false },
-    { id: "ip-address", name: "IP address", labels: ["ip_address"], threshold: 0.9, onByDefault: false },
-    { id: "account-id", name: "Account ID", labels: ["username", "account_id", "sensitive_account_id"], threshold: 0.7, onByDefault: false },
-  ],
+  labels,
+  kinds,
   join: { kind: "address", onlyJoined: ["country"] },
   strongFrom: 0.9,
   windowTokens: 2048,
