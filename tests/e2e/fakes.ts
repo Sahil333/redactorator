@@ -47,6 +47,9 @@ interface PageFakes {
 
 const installed = new Map<Page, PageFakes>();
 
+/** The page's embedder policy, which a worker script must also carry or the browser refuses to run it. */
+const workerHeaders = { "Cross-Origin-Embedder-Policy": "require-corp" };
+
 /** Passes on to the test each act a fake reports. */
 function listenToWorker() {
   new BroadcastChannel("fakes").onmessage = ({ data }) => void Reflect.get(globalThis, "fakeActed")(data);
@@ -70,7 +73,7 @@ async function fakeWorker(page: Page, key: string, change: { readonly script: st
     await page.route("**/assets/worker-*.js", async (route) => {
       fakes.served = true;
       if (fakes.worker !== undefined && "script" in fakes.worker) {
-        await route.fulfill({ contentType: "text/javascript", body: fakes.worker.script });
+        await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body: fakes.worker.script });
         return;
       }
       const response = await route.fetch();
@@ -536,7 +539,7 @@ export async function fakeDetection<A extends unknown[]>(page: Page, fake: (scop
   fakes.expected.add("fakeDetection");
   await page.route("**/assets/detectWorker-*.js", async (route) => {
     detection.served = true;
-    await route.fulfill({ contentType: "text/javascript", body: detection.script });
+    await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body: detection.script });
   });
 }
 

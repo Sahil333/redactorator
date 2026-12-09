@@ -1,15 +1,11 @@
 // The messages between the engine core and the detection worker (docs/designs/auto-mode.md,
 // Technical Plan, section 3). A page goes as its characters only: no boxes.
-import type { Brand } from "../model/brand";
-import type { PackId } from "../model/detection";
+import type { PackId, RunNumber } from "../model/detection";
 import type { Hit } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
 
-/** Numbers each run the core starts, starting at 1. Every message names its run, so a reply of an earlier run is ignored. */
-export type RunNumber = Brand<number, "RunNumber">;
-
-export const isRunNumber = (value: unknown): value is RunNumber =>
-  typeof value === "number" && Number.isInteger(value) && value > 0;
+// The run number is shared with the model protocol, so it lives in the model zone.
+export { isRunNumber, type RunNumber } from "../model/detection";
 
 export type DetectRequest =
   | { readonly type: "load"; readonly run: RunNumber; readonly packs: readonly PackId[] }

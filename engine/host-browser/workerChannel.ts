@@ -25,3 +25,9 @@ export function startDetectionWorker(): WorkerChannel {
   // fallow-ignore-next-line boundary-violation
   return channelOf(new Worker(new URL("../detect/detectWorker.ts", import.meta.url), { type: "module" }));
 }
+
+/** Starts a model worker, a Web Worker running the model stage's runtime, and gives the channel to it. */
+export function startModelWorker(): WorkerChannel {
+  // fallow-ignore-next-line boundary-violation
+  return channelOf(new Worker(new URL("../detect-model/modelWorker.ts", import.meta.url), { type: "module" }));
+}

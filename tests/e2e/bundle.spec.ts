@@ -1,13 +1,12 @@
 // Goal G16: the packs ship in the detection worker's script only. The main bundle of the build
-// under test holds no pack text, so no pack reaches the page through an import.
+// under test holds no pack text, so no pack reaches the page through an import. And the model
+// stage's runtime ships as the app's own files (docs/designs/model-stage.md, slice S0).
 import { readdirSync, readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { isRecord } from "../../engine/model/guards";
-import { fixturePath } from "./app";
+import { builtAssets as assets, fixturePath, unhashed } from "./app";
 import { test } from "./coverage";
 
-// The browser tests run against the build vite.config.ts writes: dist-coverage with COVERAGE=1.
-const assets = fixturePath(`${process.env.COVERAGE === "1" ? "dist-coverage" : "dist"}/assets`);
 const generated = fixturePath("engine/detect/packs/generated");
 
 /** Every pattern and source in the compiled packs and lists: text no other part of the app holds. */
@@ -34,4 +33,15 @@ test("the main bundle holds no pack text, and the detection worker's script hold
   const main = scripts.filter((name) => !detectionWorker.includes(name));
   const leaks = main.flatMap((name) => texts.filter((text) => holds(readFileSync(`${assets}/${name}`, "utf8"), text)).map((text) => `${name}: ${text}`));
   expect(leaks).toEqual([]);
+});
+
+test("the model worker is one script that names the runtime's loader and WebAssembly as the app's own files, of the WebAssembly-only build", () => {
+  const files = readdirSync(assets);
+  const modelWorker = files.filter((name) => unhashed(name) === "modelWorker.js");
+  const runtime = files.filter((name) => name.startsWith("ort-"));
+  expect(modelWorker).toHaveLength(1);
+  // No other build of the runtime, such as the one for WebGPU, is in the app.
+  expect(runtime.map(unhashed).sort()).toEqual(["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]);
+  const worker = readFileSync(`${assets}/${modelWorker[0]}`, "utf8");
+  expect(runtime.filter((name) => !worker.includes(`/assets/${name}`))).toEqual([]);
 });

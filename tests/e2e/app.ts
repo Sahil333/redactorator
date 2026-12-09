@@ -8,6 +8,10 @@ export const noPagesPdf = new URL("../../fixtures/no-pages.pdf", import.meta.url
 export const oneWordPdf = new URL("../../fixtures/one-word.pdf", import.meta.url).pathname;
 /** A path under the repository, such as a leak-vector entry's fixture, as a file path. */
 export const fixturePath = (fixture: string) => new URL(`../../${fixture}`, import.meta.url).pathname;
+/** The built app's assets, as vite.config.ts writes them for the browser tests: into dist-coverage with COVERAGE=1. */
+export const builtAssets = fixturePath(`${process.env.COVERAGE === "1" ? "dist-coverage" : "dist"}/assets`);
+/** A built file's name or path without the hash the build adds to it. */
+export const unhashed = (name: string) => name.replace(/-[\w-]{8}(\.\w+)$/, "$1");
 export const imagePdf = new URL("../../fixtures/image.pdf", import.meta.url).pathname;
 export const rotatedCroppedPdf = new URL("../../fixtures/rotated-cropped.pdf", import.meta.url).pathname;
 export const encryptedPdf = new URL("../../fixtures/encrypted.pdf", import.meta.url).pathname;

@@ -3,7 +3,7 @@
 ## Overview
 
 The engine root. `createEngine` builds one engine over a PDF-worker channel, a
-function that starts detection workers, one that starts restore workers, a project lock and the first store. It holds all engine state in one dispatcher
+function that starts detection workers, one that starts model workers, one that starts restore workers, a project lock and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and four parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), and at most one open
@@ -12,9 +12,11 @@ a worker channel through `ports.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; lock: LockPort }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; lock: LockPort }): Engine`
   returns `{ getState, subscribe, library, session }` (the `Engine` facade from
-  `engine/api/facade.ts`).
+  `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
+  (`engine/detect-model`); nothing calls it until the model stage runs in a
+  run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
 - `intake.ts:intake(files, client, onPdf?): Promise<Intake>` returns

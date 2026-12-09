@@ -1,7 +1,14 @@
 // What a run of Auto mode searches with: the packs a profile chooses, and the record a run leaves
 // (docs/designs/auto-mode.md, Technical Plan, sections 3 and 6).
+import type { Brand } from "./brand";
 import type { DetectionErrorCode } from "./errors";
 import type { PageIndex } from "./geometry";
+
+/** Numbers each run the core starts, starting at 1. Every message names its run, so a reply of an earlier run is ignored. */
+export type RunNumber = Brand<number, "RunNumber">;
+
+export const isRunNumber = (value: unknown): value is RunNumber =>
+  typeof value === "number" && Number.isInteger(value) && value > 0;
 
 export const countries = ["us", "uk", "in", "ca", "au"] as const;
 export type Country = (typeof countries)[number];

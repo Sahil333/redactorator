@@ -81,12 +81,14 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
 /**
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
- * and the Library over the first store. No Session is open.
+ * and the Library over the first store. No Session is open. `startModelWorker` starts the model
+ * stage's worker; nothing uses it until the model stage runs in a run.
  */
 export function createEngine(
   start: FirstStore & {
     readonly worker: WorkerChannel;
     readonly startDetectionWorker: () => WorkerChannel;
+    readonly startModelWorker: () => WorkerChannel;
     readonly startRestoreWorker: () => WorkerChannel;
     readonly lock: LockPort;
   },

@@ -61,8 +61,14 @@ available are the ones declared in `engine/globals.ts`.
   `drawing-under-value`, `stand-in-missing`.
 - `RestoreErrorCode`: `restore-failed`, why an AI's PDF could not be restored
   (`restoreErrorCodes`).
+- `ModelStageErrorCode`: `model-missing`, `model-damaged`, `runtime-failed`,
+  `self-test-failed`, `inference-failed`, why a model stage ended as failed
+  (`modelStageErrorCodes`; docs/designs/model-stage.md, Technical Plan,
+  section 5). Declared here once; the model protocol imports it.
 - `DetectionErrorCode`: `detector-not-started`, `recognizer-failed`,
-  `detector-failed`, why a run of Auto mode ended as failed.
+  `detector-failed` and the five model-stage codes, why a run of Auto mode
+  ended as failed. A stored run file's code is read against
+  `detectionErrorCodes`.
 
 ### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `findingMarks.ts`)
 
@@ -71,11 +77,16 @@ resolver.
 
 - `findings.ts`: `EvidenceKind`, `EvidenceLevel`, `Evidence`, `Hit`,
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
-  changed in an open findings review.
+  changed in an open findings review. `parseHit(value: unknown): Hit | undefined`
+  reads a hit, with its evidence, from a worker's reply or a stored file; both
+  worker protocols and the stored hits use it.
 - `detection.ts`: `Country` and `countries`, `Industry` and `industries`,
   `PackId`, `packOrder` (which breaks a tie between two identifiers with equal
   evidence), `packNames`, `Profile`, `profilePacks(profile)` (the packs a run
-  loads, `universal` always first), and `RunRecord`.
+  loads, `universal` always first), and `RunRecord`. `RunNumber` and
+  `isRunNumber`: the number of each run the core starts, from 1, which every
+  message of both worker protocols names; the guard accepts only a positive
+  integer.
 - `identifiers.ts`: `identifierPacks`, each of the 65 identifier type ids and
   its pack.
 - `edges.ts`: moved edges (docs/designs/auto-mode-polish.md, "Piece 1: the

@@ -9,7 +9,18 @@
   // CRAP scores rest on fallow's estimate for untested code. Their cyclomatic and cognitive limits
   // still hold.
   "overrides": [
-    { "files": ["tools/**"], "rules": { "complexity-crap": "warn" } }
+    { "files": ["tools/**"], "rules": { "complexity-crap": "warn" } },
+    // The model stage's exemptions (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
+    // To stay: the browser tests replace the model worker with a fake past its probe, so they never
+    // reach its pipeline; unit tests cover it. Its other limits still hold.
+    { "files": ["engine/detect-model/**"], "rules": { "complexity-crap": "warn" } },
+    // Until the app imports them: files a slice adds for a later slice to use. Each slice lists the
+    // files it makes that nothing imports yet, and takes off those its own code now imports. The
+    // list is gone when the later of S5 and A3 has merged.
+    {
+      "files": ["engine/model-protocol/messages.ts", "engine/model-protocol/parse.ts"],
+      "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
+    }
   ],
   "boundaries": {
     // index.html at the root is the landing page of the product's site. It is not part of the app,
@@ -20,6 +31,7 @@
       { "name": "storage", "patterns": ["engine/storage/**"] },
       { "name": "pdf-protocol", "patterns": ["engine/pdf-protocol/**"] },
       { "name": "detect-protocol", "patterns": ["engine/detect-protocol/**"] },
+      { "name": "model-protocol", "patterns": ["engine/model-protocol/**"] },
       { "name": "api", "patterns": ["engine/api/**"] },
       { "name": "core", "patterns": ["engine/core/**"] },
       { "name": "pdf-apply", "patterns": ["engine/pdf/apply.ts"] },
@@ -30,6 +42,7 @@
       { "name": "pdf-restore", "patterns": ["engine/pdf/restore/**"] },
       { "name": "pdf", "patterns": ["engine/pdf/**"] },
       { "name": "detect", "patterns": ["engine/detect/**"] },
+      { "name": "detect-model", "patterns": ["engine/detect-model/**"] },
       { "name": "host-browser", "patterns": ["engine/host-browser/**"] },
       { "name": "app", "patterns": ["app/**"] },
       { "name": "tests", "patterns": ["tests/**"] },
@@ -40,8 +53,9 @@
       { "from": "storage", "allow": [] },
       { "from": "pdf-protocol", "allow": ["model"] },
       { "from": "detect-protocol", "allow": ["model"] },
+      { "from": "model-protocol", "allow": ["model"] },
       { "from": "api", "allow": ["model", "storage"] },
-      { "from": "core", "allow": ["model", "storage", "api", "pdf-protocol", "detect-protocol"] },
+      { "from": "core", "allow": ["model", "storage", "api", "pdf-protocol", "detect-protocol", "model-protocol"] },
       { "from": "pdf-apply", "allow": ["model", "pdf-protocol", "pdf", "pdf-write"] },
       { "from": "pdf-write", "allow": ["model", "pdf"] },
       { "from": "pdf-prepare-file", "allow": ["model", "pdf-protocol", "pdf", "pdf-prepare"] },
@@ -50,9 +64,10 @@
       { "from": "pdf-restore", "allow": ["model", "pdf"] },
       { "from": "pdf", "allow": ["model", "pdf-protocol", "pdf-apply", "pdf-prepare-file", "pdf-restore-file"] },
       { "from": "detect", "allow": ["model", "detect-protocol"] },
+      { "from": "detect-model", "allow": ["model", "model-protocol"] },
       { "from": "host-browser", "allow": ["model", "storage", "pdf-protocol", "api", "core"] },
       { "from": "app", "allow": ["model", "storage", "api", "host-browser"] },
-      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app"] },
+      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app"] },
       { "from": "tools", "allow": ["model", "detect"] }
     ]
   }

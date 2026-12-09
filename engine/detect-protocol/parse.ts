@@ -1,8 +1,11 @@
-import { packOrder, type PackId } from "../model/detection";
-import { evidenceLevels, plainEvidenceKinds, type Evidence, type Hit } from "../model/findings";
+import { isRunNumber, packOrder, type PackId } from "../model/detection";
+import { parseHit } from "../model/findings";
 import { isPageIndex } from "../model/geometry";
-import { isName, isOffset, isRecord, isText, parseAll } from "../model/guards";
-import { isRunNumber, type DetectReply, type DetectRequest, type LoadedPack } from "./messages";
+import { isOffset, isRecord, isText, parseAll } from "../model/guards";
+import type { DetectReply, DetectRequest, LoadedPack } from "./messages";
+
+// The parser of a hit is shared with the model protocol, so it lives in the model zone.
+export { parseHit } from "../model/findings";
 
 const packIdOf = (value: unknown): PackId | undefined => packOrder.find((id) => id === value);
 
@@ -21,27 +24,6 @@ export function parseDetectRequest(data: unknown): DetectRequest | undefined {
     default:
       return undefined;
   }
-}
-
-function parseEvidence(value: unknown): Evidence | undefined {
-  if (!isRecord(value)) return undefined;
-  const level = evidenceLevels.find((known) => known === value.level);
-  if (level === undefined) return undefined;
-  const { kind, label, distance, list, companion } = value;
-  if (kind === "label") return isName(label) && (distance === undefined || isOffset(distance)) ? { kind, level, label, ...(distance !== undefined && { distance }) } : undefined;
-  if (kind === "list") return isName(list) ? { kind, level, list } : undefined;
-  if (kind === "companion") return isName(companion) ? { kind, level, companion } : undefined;
-  const plain = plainEvidenceKinds.find((known) => known === kind);
-  return plain && { kind: plain, level };
-}
-
-export function parseHit(value: unknown): Hit | undefined {
-  if (!isRecord(value)) return undefined;
-  const { page, start, end, text, identifier, rule, recognizer } = value;
-  const evidence = parseAll(value.evidence, parseEvidence);
-  return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end && isText(text) && isName(identifier) && evidence && isName(rule) && isName(recognizer)
-    ? { page, start, end, text, identifier, evidence, rule, recognizer }
-    : undefined;
 }
 
 export function parseLoadedPack(value: unknown): LoadedPack | undefined {
