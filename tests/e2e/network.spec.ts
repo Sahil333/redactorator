@@ -1,8 +1,8 @@
-import { expect } from "@playwright/test";
+import { expect, type Request } from "@playwright/test";
 import { test } from "./coverage";
 import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
-import { chooseProfile, findingRows, runButton } from "./auto";
-import { connectionsMade } from "./fakes";
+import { chooseProfile, findingRows, runButton, storedModel } from "./auto";
+import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
@@ -131,4 +131,50 @@ test("a restore of a reply that holds a remote image and a link sends no request
   // An image of another site, put on the page here, does show as tried.
   await page.evaluate(() => document.body.append(Object.assign(document.createElement("img"), { src: "https://example.com/control.png" })));
   await expect.poll(tried).toEqual(["https://example.com/control.png"]);
+});
+
+/** What a request for one of the model's pieces carries beyond its address. */
+async function carried(request: Request) {
+  const headers = await request.allHeaders();
+  return { method: request.method(), body: request.postDataBuffer(), query: new URL(request.url()).search, cookie: headers.cookie, referrer: headers.referer };
+}
+
+test("a download's requests are each a plain GET for a piece model-files.json lists, with no body, cookie, query or referrer, and none goes to another origin", async ({ page, context, baseURL }) => {
+  const appOrigin = new URL(baseURL ?? "").origin;
+  // The page's own requests carry this cookie; a request for a piece must not.
+  await context.addCookies([{ name: "kept", value: "by-the-browser", url: appOrigin }]);
+  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+  const requests: Request[] = [];
+  context.on("request", (request) => requests.push(request));
+  await openApp(page, "/", { auto: "untouched" });
+  await openPdf(page, fixturePath("fixtures/auto-card.pdf"));
+  await chooseProfile(page, []);
+
+  await runButton(page).click();
+  await page.getByRole("dialog", { name: "Download the model?" }).getByRole("button", { name: "Download", exact: true }).click();
+  await expect(runButton(page)).toBeEnabled();
+
+  expect(requests.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
+  const pieces = requests.filter((request) => new URL(request.url()).pathname.startsWith("/models/"));
+  expect(pieces.map((request) => new URL(request.url()).pathname)).toEqual(model.files.files.flatMap((file) => file.pieces.map(({ address }) => address)));
+  for (const piece of pieces) expect(await carried(piece)).toEqual({ method: "GET", body: null, query: "", cookie: undefined, referrer: undefined });
+  // The cookie is there to be sent: the page's own document carries it.
+  const opened = requests.find((request) => request.resourceType() === "document");
+  expect((await opened?.allHeaders())?.cookie).toBe("kept=by-the-browser");
+});
+
+test("a run with the model stored asks for no piece, and every request stays on the app's origin", async ({ page, context, baseURL }) => {
+  const model = await fakeModelFiles(page, [[1000]]);
+  await storedModel(page, model);
+  await openApp(page, "/", { auto: "untouched" });
+  await openPdf(page, fixturePath("fixtures/auto-card.pdf"));
+  await chooseProfile(page, []);
+  const requested: string[] = [];
+  context.on("request", (request) => requested.push(request.url()));
+
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(1);
+
+  expect(model.requested()).toEqual([]);
+  expect(requested.filter((url) => new URL(url).origin !== new URL(baseURL ?? "").origin)).toEqual([]);
 });

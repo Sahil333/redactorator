@@ -71,12 +71,12 @@ function runningIn(detection: SessionState["detection"]): Findings["running"] {
   return undefined;
 }
 
-/** What holds the lock over the open document: its run, any of its findings reviews, or a run on another of `documents`. */
+/** What holds the lock over the open document: its run, any of its findings reviews, a run on another of `documents`, or the model being looked for. */
 function lockOf(here: DocumentDetection | undefined, running: Findings["running"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Lock | undefined {
   if (running !== undefined && running.document === active) return { kind: "running" };
   if (here !== undefined && Object.keys(here.reviews).length > 0) return { kind: "review" };
-  if (running === undefined) return undefined;
-  return { kind: "elsewhere", name: documents.find(({ id }) => id === running.document)?.file ?? "" };
+  if (running !== undefined) return { kind: "elsewhere", name: documents.find(({ id }) => id === running.document)?.file ?? "" };
+  return here?.can.run === "model-checking" ? { kind: "checking" } : undefined;
 }
 
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */

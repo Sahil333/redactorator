@@ -2,7 +2,7 @@ import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
 import type { RunRecord, Stage } from "../model/detection";
-import type { ReaderErrorCode } from "../model/errors";
+import type { DownloadErrorCode, ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
 import type { MarkType } from "../model/markTypes";
@@ -17,9 +17,24 @@ export interface EngineState {
   /** What went wrong and still matters, oldest first. */
   readonly problems: readonly Problem[];
   readonly library: LibraryState;
+  /** The model of Auto mode's model stage, as this browser keeps it. */
+  readonly model: ModelState;
   /** Set while a project is open. */
   readonly session?: SessionState;
 }
+
+/**
+ * The model, as this browser keeps it (docs/designs/model-stage.md, Technical Plan, section 11):
+ * being looked for; not stored, and whether the user has agreed to its download; downloading,
+ * `done` bytes of `of`; stored and checked; or its download failed, with the HTTP status of a
+ * fetch that had one.
+ */
+export type ModelState =
+  | { readonly is: "checking" }
+  | { readonly is: "absent"; readonly agreed: boolean }
+  | { readonly is: "downloading"; readonly done: number; readonly of: number }
+  | { readonly is: "ready" }
+  | { readonly is: "failed"; readonly code: DownloadErrorCode; readonly status?: number };
 
 export interface Problem {
   readonly error: EngineError;
@@ -149,7 +164,8 @@ export interface DocumentDetection {
   /** What undo on this document takes back: an edit, or a confirmed findings review and its counts. Absent when there is nothing to undo. */
   readonly nextUndo?: { readonly kind: "edit" } | { readonly kind: "findings"; readonly values: number; readonly marks: number };
   readonly can: {
-    readonly run: boolean;
+    /** True, or why a run is refused. */
+    readonly run: true | ErrorCode;
     readonly stop: boolean;
     readonly confirm: Readonly<Record<Stage, boolean>>;
     readonly close: Readonly<Record<Stage, boolean>>;

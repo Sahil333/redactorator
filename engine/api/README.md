@@ -28,6 +28,12 @@ limit this folder to importing [engine/model](../model/README.md) and
     folder. `switchTo` resolves to the `leftBehind` project names, which stay
     because they are open in another tab.
   - `settings`: `update`
+- `Engine.model` (`ModelStore`): the model of Auto mode's model stage, as this
+  browser keeps it (docs/designs/model-stage.md, Technical Plan, section 11).
+  `download()` records the user's agreement and starts the download from where
+  it stopped, only while the model is absent or its download failed.
+  `remove()` deletes the stored model and the agreement, and is refused with
+  `model-in-use` while the model downloads.
 - `Session` is one open, locked project. It has these groups:
   - `marks`: `add`, `retype`, `remove`, `keepHere`
   - `history`: `undo` and `redo`, per document
@@ -78,8 +84,11 @@ limit this folder to importing [engine/model](../model/README.md) and
 
 ### `state.ts`
 
-- `EngineState` holds `revision`, `worker` status, `problems`, `library` and an
-  optional `session`.
+- `EngineState` holds `revision`, `worker` status, `problems`, `library`,
+  `model` and an optional `session`.
+- `ModelState`: `checking`; `absent`, with whether the user `agreed`;
+  `downloading`, `done` bytes of `of`; `ready`; or `failed`, with a
+  `DownloadErrorCode` and the HTTP `status` of a fetch that had one.
 - `LibraryState` holds `place` (`none`, `browser`, or `folder` with a name),
   `phase` (`none | loading | ready | moving | opening`), `projects` (undefined
   until the first list lands), `settings`, `creating` (while files are made

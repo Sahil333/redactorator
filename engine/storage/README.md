@@ -5,8 +5,9 @@
 The storage port. The engine reaches project storage only through the `Store`
 interface, so another backend can take the place of the current one: a folder
 on the user's disk, another browser's storage, or a cloud (`store.ts` header
-comment). The folder holds only the interface. The browser implementation is
-`folderStore` in [engine/host-browser](../host-browser/README.md).
+comment). The folder holds the interface and `sha256`, which the core and the
+workers share. The browser implementation is `folderStore` in
+[engine/browser-store](../browser-store/README.md).
 
 The fallow boundary rules in `.fallowrc.json` (`{ "from": "storage", "allow": [] }`)
 forbid this folder from importing any other engine zone.
@@ -19,6 +20,10 @@ forbid this folder from importing any other engine zone.
   - `folders(path)` and `files(path)` resolve to the names directly inside `path`.
     The root is `""`.
   - `remove(path)` removes a file, or a folder with everything in it.
+- `sha256(bytes)` (`hash.ts`) resolves to the SHA-256 of `bytes` as 64 lowercase
+  hex digits, through `crypto.subtle.digest`. It moved here from
+  `engine/core/hash.ts`, which exports it again, so the download worker hashes
+  with the same code (docs/designs/model-stage.md, decision T21).
 
 ## Invariants
 
@@ -33,7 +38,7 @@ These are contracts for every implementation (`store.ts:Store`).
 
 ## Side Effects
 
-- None at runtime. The folder exports only an interface.
+- None. `sha256` reads its argument only.
 
 ## Verification
 

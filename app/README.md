@@ -38,6 +38,17 @@ as its description for a screen reader, and the message area shows one line
 that covers every control the lock disables (`errors.ts:lockLine`). Nothing is added to the
 top bar. The panel still shows the pattern stage alone.
 
+The model's download (docs/designs/model-stage.md, Technical Plan, sections 11
+and 13): while the settings ask for the model, the Auto button follows the
+engine's reason in `can.run` and the model's state. While the model is looked
+for it is disabled, with "Checking for the model." as its description and the
+message area's line (the lock's `checking` kind). While the model is not
+stored, a press opens the download question (`DownloadModelDialog`). While it
+downloads, the button is disabled and reads "Downloading 43%" as text on a
+bar of the same width. After a download failed it reads "Download failed",
+and a press offers to download again. A run on the document, one elsewhere or
+an open review still decides the button first.
+
 ## Interface
 
 ### Entry and shell
@@ -61,7 +72,8 @@ top bar. The panel still shows the pattern stage alone.
   project's profile.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
   projects folder and its store. Return `{waiting, chooseFolder, reopenFolder,
-  pickProjectToImport}`.
+  pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
+  storage, for projects kept in the browser and for the model.
 - `rememberedFolder`, `rememberFolder`, `pickFolder`, `stillThere`
   (projectsFolder.ts): read and store the folder handle in IndexedDB, wrap
   `showDirectoryPicker`, and check the folder still exists.
@@ -142,7 +154,13 @@ top bar. The panel still shows the pattern stage alone.
   with the pages searched, and the chip that names the patterns ("US, UK +3",
   or "Universal only") and opens their popover. The first run on a project with
   no profile is refused with `no-profile`, and the popover opens; its Save then
-  stores the choice and starts the run.
+  stores the choice and starts the run. `ModelControls`: the model's state, and
+  what the download question's answers do.
+- `DownloadModelDialog` (DownloadModelDialog.tsx): built on `AskDialog`. With
+  the model never asked for, it asks "Download the model?"; "Download" asks the
+  browser to keep the site's storage (`keepStorage`) and starts the download,
+  and "Use patterns only" sets `auto` to `"patterns"` and runs the pattern
+  stage. After a failed download it says why, with "Download again".
 - `chipText`, `PatternsPopover`, `PatternsSection` (Patterns.tsx): the
   countries and industries Auto mode looks for. The popover has Save, which
   stores the choice with `profile.set`, and "Run once with these", which runs
@@ -300,7 +318,8 @@ top bar. The panel still shows the pattern stage alone.
 - `errorText`, `notPlainText`, `RestoreRefusal`, `restoreRefusalText`
   (errors.ts): the sentence the user sees for an `EngineError`; and why a
   restore opened no tab, the engine's refusal or a chosen file that is not
-  UTF-8 (`not-plain-text`), with its sentence.
+  UTF-8 (`not-plain-text`), with its sentence. `downloadQuestion` and
+  `downloadFailedText`: the download's sentences.
 - Engine hooks: `useEngineState`, `useEngineError`, `useProblem`,
   `engineStatus`, `useDocumentInEngine`, `useUndoKeys`.
 

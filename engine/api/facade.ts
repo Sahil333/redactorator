@@ -19,6 +19,15 @@ export interface Engine {
   readonly library: Library;
   /** The open Session, if any. */
   session(): Session | undefined;
+  readonly model: ModelStore;
+}
+
+/** The model of Auto mode's model stage, as this browser keeps it; its state is `EngineState.model`. */
+export interface ModelStore {
+  /** Records the user's agreement and starts the download, from where it stopped; nothing while the model is stored or downloading. */
+  download(): void;
+  /** Deletes the stored model and the agreement. Refused with `model-in-use` while the model downloads. */
+  remove(): Result<void>;
 }
 
 export interface Library {

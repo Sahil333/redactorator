@@ -69,6 +69,11 @@ available are the ones declared in `engine/globals.ts`.
   `detector-failed` and the five model-stage codes, why a run of Auto mode
   ended as failed. A stored run file's code is read against
   `detectionErrorCodes`.
+- `DownloadErrorCode`: `fetch-failed`, `hash-mismatch`, `storage-full`,
+  `storage-failed`, why the model's download failed (`downloadErrorCodes`;
+  docs/designs/model-stage.md, Technical Plan, section 11). The download
+  protocol declares the same list for itself; `engine/core/model-store`
+  checks that the two agree.
 
 ### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `findingMarks.ts`)
 
@@ -197,9 +202,11 @@ temporary exemption.
   label)`, the kind a label belongs to, undefined for a label asked and never
   shown.
 - `modelFiles.ts`: where the model is kept in the browser's private file
-  system: `storedPath(file, piece)` (`models/<file's SHA-256>/<piece>`, pieces
+  system: `modelsFolder` (`models`), which no project's folder may take,
+  `storedPath(file, piece)` (`models/<file's SHA-256>/<piece>`, pieces
   numbered from 0), `storedMarker(file)` (`models/<file's SHA-256>/stored`)
-  and `agreedMarker` (`models/agreed`).
+  and `agreedMarker` (`models/agreed`). `vite.config.ts` writes them into
+  `model-files.json` for the download worker.
 
 ### Stand-ins (`standIns.ts`, `stretches.ts`)
 

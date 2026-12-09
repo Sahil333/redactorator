@@ -61,7 +61,7 @@ async function opened(store: Store) {
   let current: { problems: readonly Problem[]; session: OpenSession | undefined; revision: number } = { problems: [], session: undefined, revision: 0 };
   const worker: EngineState["worker"] = { status: "ready" };
   const session: SessionHost = {
-    state: () => ({ worker, settings: defaultSettings, session: current.session }),
+    state: () => ({ worker, settings: { ...defaultSettings, auto: "patterns" }, model: { is: "absent", agreed: false }, session: current.session }),
     dispatch: (from, change, ...effects) => {
       const open = current.session;
       if (open?.session === from) current = { ...current, session: { ...open, parts: reduceSession(open.parts, change) } };

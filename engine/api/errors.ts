@@ -83,7 +83,13 @@ export type ErrorCode =
   | "no-findings"
   | "unknown-finding"
   | "no-profile"
-  | "findings-dropped";
+  | "findings-dropped"
+  // A run that needs the model, refused for the model's state; and the model's removal, refused while it is in use.
+  | "model-checking"
+  | "model-absent"
+  | "model-downloading"
+  | "model-failed"
+  | "model-in-use";
 
 export interface EngineError {
   readonly code: ErrorCode;

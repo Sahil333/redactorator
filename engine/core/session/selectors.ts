@@ -157,7 +157,7 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
     notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
     can: {
-      run: allows("run"),
+      run: gate(view, "run", document) ?? true,
       stop: run.state === "running" && allows("stop"),
       confirm: byStage((stage) => allows("confirmFindings", stage)),
       close: byStage((stage) => allows("closeFindings", stage)),

@@ -1,5 +1,6 @@
 // The sentence a user sees for each error code the app shows.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
+import type { DownloadErrorCode } from "../engine/model/errors";
 
 // Refusals name a 0-based page; people count pages from 1.
 const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
@@ -88,9 +89,10 @@ export function errorText(error: EngineError | undefined): string | undefined {
 /**
  * What holds Auto mode's lock over the open document (docs/designs/model-stage.md, Technical Plan,
  * section 8): a run going on it, a findings review open on it, or a run going on another document,
- * by its file's name.
+ * by its file's name. Or, with none of those, what disables Auto alone: the model being looked for
+ * (section 13).
  */
-export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | { readonly kind: "elsewhere"; readonly name: string };
+export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
 
 /** The controls the lock disables: hand marking and undo, Approve, and Auto. */
 type LockedControl = "marking" | "approve" | "auto";
@@ -110,6 +112,7 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
   // During a run on this document, Auto is Stop.
   auto: (lock) => {
     if (lock.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
+    if (lock.kind === "checking") return "Checking for the model.";
     return lock.kind === "review" ? "Accept or close the findings first." : undefined;
   },
 };
@@ -125,4 +128,21 @@ export const lockText = (control: LockedControl, lock: Lock | undefined): string
 export function lockLine(lock: Lock | undefined): string | undefined {
   if (lock?.kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.";
   return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
+}
+
+const modelSize = "about 665 MB";
+
+/** The download question's words (docs/designs/model-stage.md, Detailed Implementation Plan, P4). */
+export const downloadQuestion = {
+  title: "Download the model?",
+  text: `Auto can also find names, addresses and company names. For that it needs a model: a download of ${modelSize}, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere.`,
+  underPatternsOnly: "You can change this in Settings.",
+};
+
+const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
+
+/** What pressing Auto says after the download failed with `code`: its first sentence, as the title, and the rest. */
+export function downloadFailedText(code: DownloadErrorCode): { readonly title: string; readonly text: string } {
+  if (code === "storage-full") return { title: "There is not enough space to keep the model.", text: `It needs ${modelSize} free. Free some space, then download again. ${withoutTheModel}` };
+  return { title: "The model could not be downloaded.", text: withoutTheModel };
 }

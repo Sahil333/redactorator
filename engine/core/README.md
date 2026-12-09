@@ -3,17 +3,17 @@
 ## Overview
 
 The engine root. `createEngine` builds one engine over a PDF-worker channel, a
-function that starts detection workers, one that starts model workers, one that starts restore workers, a project lock and the first store. It holds all engine state in one dispatcher
+function that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
-counter and four parts: the worker's status, the problems still shown, the
-Library (the project list, settings and the store), and at most one open
-Session (a project held open for editing). The core never names a platform API. It asks its host for a lock and
+counter and five parts: the worker's status, the problems still shown, the
+Library (the project list, settings and the store), the model's state, and at
+most one open Session (a project held open for editing). The core never names a platform API. It asks its host for a lock and
 a worker channel through `ports.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; lock: LockPort }): Engine`
-  returns `{ getState, subscribe, library, session }` (the `Engine` facade from
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; lock: LockPort }): Engine`
+  returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`); nothing calls it until the model stage runs in a
   run (docs/designs/model-stage.md).
@@ -36,6 +36,8 @@ a worker channel through `ports.ts`.
   - [pdf-client](./pdf-client/README.md): the engine-side client for the PDF worker.
   - [detect-client](./detect-client/README.md): the engine-side clients for Auto mode's detection and model workers, and the page loop they share.
   - [restore-client](./restore-client/README.md): the engine-side client for the restore worker, which restores an AI's PDF.
+  - [model-store](./model-store/README.md): the model's state at the root, and the client of the download worker.
+- `hash.ts` exports again `sha256`, which moved to `engine/storage`.
 
 ## Invariants
 
@@ -65,10 +67,14 @@ a worker channel through `ports.ts`.
   PDF is refused with `not-pdf`, one that cannot be read with
   `unreadable-file`, and one the worker's preparation refuses with the
   worker's own error. Every added file gets a new `newDocumentId()`, its
-  SHA-256 (`hash.ts:sha256`) and what preparation made of it; intake stores
+  SHA-256 (`storage/hash.ts:sha256`) and what preparation made of it; intake stores
   nothing.
 - `.fallowrc.json`: the `core` zone may import only `model`, `storage`, `api`,
-  `pdf-protocol` and `detect-protocol`.
+  `pdf-protocol`, `detect-protocol`, `model-protocol` and `fetch-protocol`.
+- The model's download starts by itself, with no question, once the stored
+  settings have been read and whenever they or the model's state change, when
+  the model is absent, the user has agreed, and `auto` asks for the model
+  (`createEngine.ts`, `model-store/slice.ts:startsByItself`).
 
 ## Side Effects
 
@@ -77,13 +83,17 @@ a worker channel through `ports.ts`.
   dispatched as `workerChanged`.
 - Builds the detection client over `start.startDetectionWorker` and gives it
   to every Session (`createEngine.ts`). It starts no worker until a run.
+- Builds the model-store client over `start.startFetchWorker`, which starts the
+  download worker at once and asks it whether the model is stored
+  (`createEngine.ts`, `modelStoreClient`).
 - Builds the restore client over `start.startRestoreWorker` and gives it to every
   Session (`createEngine.ts`). It starts no worker until a PDF is restored, and its
   worker's status is not the engine's `worker`.
 - Reads the bytes of chosen files, and hashes them with `crypto.subtle.digest`
-  (`intake.ts:sha256`).
+  (`storage/hash.ts:sha256`).
 - Store I/O, project locks and worker requests happen in the subdirectories'
-  effects. No file in this folder makes a network request.
+  effects. No file in this folder makes a network request: the download
+  worker does, and the core sends it a step's name only.
 
 ## Verification
 

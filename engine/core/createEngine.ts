@@ -7,6 +7,8 @@ import type { LibraryChange } from "./library/changes";
 import { createLibrary, type FirstStore } from "./library/facade";
 import { can } from "./library/gate";
 import { firstLibrary, library, type LibraryParts } from "./library/slices";
+import { modelStoreClient } from "./model-store/client";
+import { firstModel, model, startsByItself, type ModelChange, type ModelPart } from "./model-store/slice";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
 import type { LockPort, WorkerChannel } from "./ports";
 import { restoreClient } from "./restore-client/client";
@@ -22,12 +24,14 @@ interface Root {
   readonly worker: EngineState["worker"];
   readonly problems: readonly Problem[];
   readonly library: LibraryParts;
+  readonly model: ModelPart;
   readonly session: OpenSession | undefined;
 }
 
 type Change =
   | LibraryChange
   | { readonly type: "workerChanged"; readonly worker: EngineState["worker"] }
+  | { readonly type: "model"; readonly change: ModelChange }
   /** A change to the Session `from`'s part of the state. */
   | { readonly type: "session"; readonly from: Session; readonly change: SessionChange };
 
@@ -45,6 +49,7 @@ function reduceSession(root: Root, { from, change }: Extract<Change, { readonly 
 function reduce(root: Root, change: Change): Root {
   const revision = root.revision + 1;
   if (change.type === "session") return reduceSession(root, change, revision);
+  if (change.type === "model") return { ...root, revision, model: model(root.model, change) };
   const next =
     change.type === "workerChanged"
       ? { ...root, worker: change.worker }
@@ -52,9 +57,11 @@ function reduce(root: Root, change: Change): Root {
           ...root,
           problems: problems(root.problems, change, revision),
           library: library(root.library, change),
+          model: model(root.model, change),
           session: change.type === "opened" ? change.session : change.type === "closed" ? undefined : root.session,
         };
-  const same = next.worker === root.worker && next.problems === root.problems && next.library === root.library && next.session === root.session;
+  const same =
+    next.worker === root.worker && next.problems === root.problems && next.library === root.library && next.model === root.model && next.session === root.session;
   return same ? root : { ...next, revision };
 }
 
@@ -72,7 +79,10 @@ function publish(root: Root): EngineState {
       can: can(root),
       ...(list.projects === undefined ? {} : { projects: list.projects }),
     },
-    ...(root.session === undefined ? {} : { session: sessionState({ worker: root.worker, settings: settings.settings, parts: root.session.parts }, root.session.folder) }),
+    model: root.model.state,
+    ...(root.session === undefined
+      ? {}
+      : { session: sessionState({ worker: root.worker, settings: settings.settings, model: root.model.state, parts: root.session.parts }, root.session.folder) }),
   };
 }
 
@@ -81,8 +91,9 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
 /**
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
- * and the Library over the first store. No Session is open. `startModelWorker` starts the model
- * stage's worker; nothing uses it until the model stage runs in a run.
+ * the model-store client over the download worker `startFetchWorker` makes, and the Library over
+ * the first store. No Session is open. `startModelWorker` starts the model stage's worker; nothing
+ * uses it until the model stage runs in a run.
  */
 export function createEngine(
   start: FirstStore & {
@@ -90,17 +101,27 @@ export function createEngine(
     readonly startDetectionWorker: () => WorkerChannel;
     readonly startModelWorker: () => WorkerChannel;
     readonly startRestoreWorker: () => WorkerChannel;
+    readonly startFetchWorker: () => WorkerChannel;
     readonly lock: LockPort;
   },
 ): Engine {
   const client = pdfClient(start.worker);
-  const root: Root = { revision: 0, worker: { status: "starting" }, problems: [], library: firstLibrary, session: undefined };
+  const root: Root = { revision: 0, worker: { status: "starting" }, problems: [], library: firstLibrary, model: firstModel, session: undefined };
   const dispatcher = createDispatcher(root, reduce);
+  const models = modelStoreClient(start.startFetchWorker, {
+    state: () => dispatcher.getState().model.state,
+    dispatch: (change) => dispatcher.dispatch({ type: "model", change }),
+  });
+  // Once the stored settings have been read, and whenever they or the model's state change.
+  dispatcher.subscribe(() => {
+    const { model: part, library } = dispatcher.getState();
+    if (startsByItself(part, library.settings.settings)) models.download(false);
+  });
   const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, onPdf);
   const session: SessionHost = {
     state() {
-      const { worker, library, session: open } = dispatcher.getState();
-      return { worker, settings: library.settings.settings, session: open };
+      const { worker, library, model: part, session: open } = dispatcher.getState();
+      return { worker, settings: library.settings.settings, model: part.state, session: open };
     },
     dispatch: (from, change, ...effects) => dispatcher.dispatch({ type: "session", from, change }, ...effects),
     client,
@@ -129,5 +150,9 @@ export function createEngine(
     subscribe: dispatcher.subscribe,
     library: facade,
     session: () => dispatcher.getState().session?.session,
+    model: {
+      download: () => models.download(true),
+      remove: models.remove,
+    },
   };
 }

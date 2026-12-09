@@ -4,10 +4,11 @@ import type { Stage } from "../../model/detection";
 import type { DocumentId, Settings } from "../../model/project";
 import type { SessionParts } from "./slices";
 
-/** What the Session's gate and selectors read: the PDF worker's status, the settings and the open Session's state. */
+/** What the Session's gate and selectors read: the PDF worker's status, the settings, the model's state and the open Session's state. */
 export interface SessionView {
   readonly worker: EngineState["worker"];
   readonly settings: Settings;
+  readonly model: EngineState["model"];
   readonly parts: SessionParts;
 }
 
@@ -116,6 +117,18 @@ function detecting(
   return !open && needsFindings.has(command) ? "no-findings" : undefined;
 }
 
+/** Why a run is refused for the model's state, when the settings ask for the model (docs/designs/model-stage.md, Technical Plan, section 13). */
+const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready">, ErrorCode>> = {
+  checking: "model-checking",
+  absent: "model-absent",
+  downloading: "model-downloading",
+  failed: "model-failed",
+};
+
+function needsModel({ settings, model }: SessionView, command: SessionCommand): ErrorCode | undefined {
+  return command === "run" && settings.auto === "patterns-and-model" && model.is !== "ready" ? modelRefusals[model.is] : undefined;
+}
+
 /** Why `command` on `document` is refused before its prepared files are read, or because preparing it failed. */
 function preparing({ documents }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
@@ -154,7 +167,8 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
 }
 
 /** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review it acts on. */
-export function gate({ worker, parts }: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
+export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
+  const { worker, parts } = view;
   if (parts.operation.closing) return "session-closed";
   if (document !== undefined && !parts.record.present.project.documents.some(({ id }) => id === document)) return "unknown-document";
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
@@ -168,6 +182,8 @@ export function gate({ worker, parts }: SessionView, command: SessionCommand, do
   if (detected !== undefined) return detected;
   const table = needsTable(parts, command);
   if (table !== undefined) return table;
+  const model = needsModel(view, command);
+  if (model !== undefined) return model;
   if (waitsForWorker(worker, command)) return "worker-not-ready";
   if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";
   return undefined;

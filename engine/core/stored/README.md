@@ -122,8 +122,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   Windows or macOS refuse, and control characters, become `-`. Leading and
   trailing dots and spaces are trimmed, and names are cut to 120 characters
   (`safeName`). A name already taken gets ` (2)`, ` (3)` and so on, compared
-  without regard to case (`unique`). The records folder name is always treated
-  as taken.
+  without regard to case (`unique`). The records folder's name, and `models`,
+  where the model is kept (`engine/model/modelFiles.ts:modelsFolder`), are
+  always treated as taken.
 - A folder the app makes for a project, new, duplicated or imported, is named
   by the project's id. No rename moves a folder, and no code reads a project
   from its folder's name; folders made by earlier builds keep their names.

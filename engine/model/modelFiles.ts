@@ -3,14 +3,14 @@
 // them. Each marker is an empty file.
 import type { ModelFile } from "./modelSpec";
 
-// Never under `.redactorator/`, which moving the projects to another folder removes.
-const folder = "models";
+/** The folder every stored file of the model is in. Never under `.redactorator/`, which moving the projects to another folder removes. */
+export const modelsFolder = "models";
 
 /** A stored piece of `file`, numbered from 0, in the folder its whole-file hash names. */
-export const storedPath = (file: ModelFile, piece: number): string => `${folder}/${file.sha256}/${piece}`;
+export const storedPath = (file: ModelFile, piece: number): string => `${modelsFolder}/${file.sha256}/${piece}`;
 
 /** The marker that says every piece of `file` is stored. */
-export const storedMarker = (file: ModelFile): string => `${folder}/${file.sha256}/stored`;
+export const storedMarker = (file: ModelFile): string => `${modelsFolder}/${file.sha256}/stored`;
 
 /** The marker of the user's agreement to the download. */
-export const agreedMarker = `${folder}/agreed`;
+export const agreedMarker = `${modelsFolder}/agreed`;

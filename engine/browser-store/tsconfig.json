@@ -1,0 +1,5 @@
+// The browser's own interfaces, the File System Access API and `navigator.storage`, from the DOM
+// library, which also types a folder's `entries()`. The download worker's configuration, which
+// compiles this file too, names the worker form of it. No `globals.ts`: the DOM library declares
+// what it declares.
+{ "extends": "../tsconfig.base.json", "compilerOptions": { "lib": ["ES2024", "DOM"] }, "files": [], "include": ["."] }

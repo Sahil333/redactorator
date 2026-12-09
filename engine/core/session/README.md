@@ -35,8 +35,8 @@ parts into the published `SessionState`.
 - `gate.ts`
   - `gate(view, command, document?)`: the `ErrorCode` a command is refused
     with now, or `undefined`.
-  - `SessionView`: `worker`, `settings` and `parts`, as the gate and selectors
-    read them.
+  - `SessionView`: `worker`, `settings`, `model` (the model's state) and
+    `parts`, as the gate and selectors read them.
 - `selectors.ts`
   - `sessionState(view, folder)`: the Session's part of the published state,
     including `can`, `reach`, `newFrom`, the Stand-ins tab's rows
@@ -62,7 +62,8 @@ parts into the published `SessionState`.
   reader error code), approval, another running operation, Auto mode (a run or
   a findings review), an unreadable table of stand-ins for an apply in
   Pseudonymise, for `restore.text` and `restore.pdf`, and for `standIns.link`
-  and `standIns.split` (`stand-ins-unreadable`),
+  and `standIns.split` (`stand-ins-unreadable`), the model's state for a run
+  the settings ask the model for,
   the PDF worker's status (`worker-not-ready`), and an apply with nothing open
   (`stale-handle`) (`gate.ts:gate`). A restore reads the table only, so nothing
   else refuses it; `restore.page` is a query. A link or a split changes the
@@ -87,6 +88,11 @@ parts into the published `SessionState`.
   Every `findings` command but `dismissNotice` is refused with `no-findings`
   when no review of its stage is open (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8).
+- When the setting `auto` is `"patterns-and-model"`, a run is refused while
+  the model is not `ready`: `model-checking`, `model-absent`,
+  `model-downloading` or `model-failed`, by its state (`gate.ts:needsModel`,
+  docs/designs/model-stage.md, Technical Plan, section 13). A document's
+  `can.run` is `true` or the code its run is refused with.
 - `detection.run` is refused with `no-profile` when the project has no profile
   and the run names none, and asks the gate again once the stored page texts
   are read (`effects/detect.ts`).

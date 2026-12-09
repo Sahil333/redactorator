@@ -64,6 +64,12 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   The build emits ONNX Runtime Web's loader and `.wasm` as the app's own files,
   through the `onnxruntime-web-use-extern-wasm` condition and the model
   worker's `?url` imports.
+  A plugin emits `model-files.json` from the model's spec
+  (`engine/model/modelSpec.ts`): the stall time and each piece's address,
+  size, hash and stored path, which the download worker reads. The preview and
+  dev servers serve `/models/` from `models/published/` in the data folder
+  (`REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`), and answer
+  "not found" there when the folder is absent.
   Both the build and the dev server take `mupdf` from `vendor/mupdf/package/dist`,
   not `node_modules`: the dev server tells the browser to keep a file under
   `node_modules` for a year, under a tag that a new vendored build leaves as it
@@ -93,10 +99,15 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 ## Global Invariants
 
-- No outbound request with document data: no file in `app/` or `engine/`
-  calls `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource`.
-  The only requests are for the app's own bundled files, such as the font
-  `app/main.tsx` imports. The CSP above limits connections to `'self'`.
+- No outbound request with document data: only `engine/fetch/fetchWorker.ts`
+  calls `fetch`, to download the model's pieces, and it is never sent anything
+  from a document. No file in `app/` or `engine/` calls `XMLHttpRequest`,
+  `sendBeacon`, `WebSocket` or `EventSource`. The other requests are for the
+  app's own bundled files, such as the font `app/main.tsx` imports. Each
+  request for a piece is a `GET` with no body, cookie, query or referrer, to an
+  address `model-files.json` lists (docs/designs/model-stage.md, Technical Plan,
+  section 11). The CSP above limits connections to `'self'`, and adds the host
+  of the spec's `base` only when that is not the app's own.
 - Every PDF is prepared once, when it is added and again only when the reader
   tag (`engine/pdf-protocol/messages.ts:READER_TAG`) changes, into a working
   copy that keeps only what a reader sees on screen or in print
