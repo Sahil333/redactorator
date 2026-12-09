@@ -43,7 +43,10 @@ threads. No model can be loaded yet, so it then answers `failed` with
   - `tokens.ts`: `tokenizer(tokenizerJson, tokenizerConfig)`, which gives a
     function from one part of the input to its tokens (id and piece). The one
     place `@huggingface/tokenizers` 0.2.0 is called; it is given the parsed
-    files and fetches nothing.
+    files and fetches nothing. It drops the `Strip` step from
+    `tokenizer.json`'s normaliser: the library strips JavaScript's whitespace,
+    which holds U+FEFF, where Python strips Unicode's White_Space, and no part
+    of the input starts or ends with a White_Space character.
 
 ## Invariants
 
@@ -73,7 +76,9 @@ threads. No model can be loaded yet, so it then answers `failed` with
 - **Python's `\w`.** `words.ts` matches the library's pattern with `\p{L}`,
   `\p{N}` and `\p{M}`, which give Python 3.12's word characters on every
   character Unicode 15.0 assigns. Characters assigned since then are word
-  characters to JavaScript and not to Python 3.12. Python's `\s` and its
+  characters to JavaScript and not to Python 3.12; the owner accepted that gap
+  on 9 December, and it grows as browsers move to newer Unicode versions
+  (design, Risks and Mitigations). Python's `\s` and its
   case-insensitive `[a-z]` are spelled out, since JavaScript's differ.
 
 ## Side Effects
