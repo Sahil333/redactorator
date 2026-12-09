@@ -172,6 +172,27 @@ resolver.
   takes the place of, those with the same letters on a page it shares (CUJ 7),
   for a hand mark and for a confirmed findings review alike.
 
+### The model stage's model (`modelSpec.ts`, `kinds.ts`, `modelFiles.ts`)
+
+docs/designs/model-stage.md, Technical Plan, sections 3, 4 and 11, and
+Detailed Implementation Plan, P3. Nothing in the app reads these until slice
+S5 of that design; `.fallowrc.json` lists them under the model stage's
+temporary exemption.
+
+- `modelSpec.ts`: `KindId` (a mark type's id), `ModelKind`, `ModelPiece`,
+  `ModelFile`, `ModelSpec`, and `modelSpec`, the one spec: GLiNER2-PII, its 43
+  labels in the order they are asked, its 14 kinds with their mark types,
+  thresholds and defaults, the join of Address, the strong score and the window
+  size. Its `files` and `selfTest` are empty until slices A2 and A3 fill them.
+- `kinds.ts`: `kindsOn(spec, switched)`, the ids of the kinds that are on, in
+  the spec's order, each by its switch or else its default; `kindOf(spec,
+  label)`, the kind a label belongs to, undefined for a label asked and never
+  shown.
+- `modelFiles.ts`: where the model is kept in the browser's private file
+  system: `storedPath(file, piece)` (`models/<file's SHA-256>/<piece>`, pieces
+  numbered from 0), `storedMarker(file)` (`models/<file's SHA-256>/stored`)
+  and `agreedMarker` (`models/agreed`).
+
 ### Stand-ins (`standIns.ts`, `stretches.ts`)
 
 docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5.
@@ -179,8 +200,8 @@ docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5.
 - `standIns.ts`
   - `StandIn`, `parseStandIn(text)` and `isStandIn`: the form `CODE_n`, a code
     of two to sixteen letters A to Z and a number with no leading zero.
-  - `builtInCodes`: the code of each of the 72 built-in types but Redacted
-    (`other`).
+  - `builtInCodes`: the code of each of the 77 built-in types but Redacted
+    (`other`). A code never changes once a build has shipped it.
   - `Identity` (`type`, `key`), `StandInRecord`, `StandInLink`,
     `StandInTable` (`given`, `links`) and `emptyTable`.
   - What a table works out: `writtenWith(table, value)`, `spellings(table,
@@ -396,6 +417,12 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   entity, and each box mark is its own entity (`groundTruth.ts:groundTruth`).
 - The docstring of `markName` says the marked text it returns is shown only in
   the marks list and never sent anywhere (`marks.ts:markName`).
+- The spec's `labels` are `LABELS` of `tools/model/library.py`, in that
+  order: the order changes the model's prompt, and the parity references are
+  made with it. A label belongs to at most one kind, and every kind's id is a
+  built-in mark type (`modelSpec.ts:modelSpec`).
+- New built-in types go after the existing ones in the schema, so no type
+  changes its place in `typeOrder` (`dataset/ground-truth.schema.json`).
 
 ## Side Effects
 

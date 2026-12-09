@@ -86,7 +86,7 @@
       "anyOf": [{ "$ref": "#/$defs/generalType" }, { "$ref": "#/$defs/identifierType" }]
     },
     "generalType": {
-      "description": "DET-1's entity types, plus the three a drawn box needs. Six are also identifiers Auto mode finds. The app lists each title in this order.",
+      "description": "DET-1's entity types, the three a drawn box needs, then the five the model stage of Auto mode finds. Six are also identifiers the pattern stage finds. New types go at the end. The app lists each title in this order.",
       "oneOf": [
         { "const": "other", "title": "Redacted" },
         { "const": "person", "title": "Person" },
@@ -101,7 +101,12 @@
         { "const": "credential", "title": "Credential" },
         { "const": "url", "title": "URL" },
         { "const": "signature", "title": "Signature" },
-        { "const": "photo", "title": "Photo" }
+        { "const": "photo", "title": "Photo" },
+        { "const": "company", "title": "Company" },
+        { "const": "tax-id", "title": "Tax ID" },
+        { "const": "passport", "title": "Passport" },
+        { "const": "driving-licence", "title": "Driving Licence" },
+        { "const": "account-id", "title": "Account ID" }
       ]
     },
     "identifierType": {

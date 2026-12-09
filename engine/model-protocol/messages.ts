@@ -5,11 +5,11 @@ import type { RunNumber } from "../model/detection";
 import type { ModelStageErrorCode } from "../model/errors";
 import type { Hit } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
-import type { MarkType } from "../model/markTypes";
+import type { KindId } from "../model/modelSpec";
 
 export type ModelRequest =
   /** `kinds`: the ids of the kinds that are switched on. */
-  | { readonly type: "load"; readonly run: RunNumber; readonly kinds: readonly MarkType[] }
+  | { readonly type: "load"; readonly run: RunNumber; readonly kinds: readonly KindId[] }
   | { readonly type: "page"; readonly run: RunNumber; readonly page: PageIndex; readonly chars: readonly string[] };
 
 export type ModelReply =
