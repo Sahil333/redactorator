@@ -80,7 +80,7 @@ export interface Project {
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;
 /** What a press of Auto runs: the pattern stage alone, or the model stage after it. */
-export type AutoRuns = (typeof autoRuns)[number];
+type AutoRuns = (typeof autoRuns)[number];
 
 export interface Settings {
   readonly appearance: Appearance;

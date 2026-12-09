@@ -309,7 +309,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   Nothing sets a document's `download` any more; a project keeps the value it
   was read with.
 - `ProjectDocument`, `HiddenValue`, `Project`, `Settings`, `defaultSettings`.
-  `Settings.auto` (`autoRuns` / `AutoRuns`) is what a press of Auto runs,
+  `Settings.auto` (one of `autoRuns`) is what a press of Auto runs,
   `"patterns-and-model"` by default; `Settings.kinds` holds the model's kinds
   the user switched on or off, none by default.
   A project's optional `profile` is what Auto mode looks for; a document's
