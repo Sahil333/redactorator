@@ -7,6 +7,7 @@ import { detectionErrorCodes, type DetectionErrorCode } from "../../model/errors
 import { parseHit, type FindingPlace, type Hit } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, parseAll } from "../../model/guards";
+import type { Owned } from "../../model/resolver";
 import { parseCounts, parsePages } from "./findings";
 import { oneOf, versioned } from "./project";
 
@@ -26,7 +27,7 @@ export interface ModelHits {
   /** Absent while, or when, the runtime never started. */
   readonly threads?: number;
   /** The values the pattern stage found in this run: their keys and places, which the model stage leaves out. */
-  readonly owned: { readonly keys: readonly string[]; readonly places: readonly FindingPlace[] };
+  readonly owned: Owned;
   readonly pages: number;
   readonly read: readonly PageIndex[];
   readonly hits: readonly Hit[];
@@ -48,7 +49,7 @@ function parsePlace(value: unknown): FindingPlace | undefined {
   return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end ? { page, start, end } : undefined;
 }
 
-function parseOwned(value: unknown): ModelHits["owned"] | undefined {
+function parseOwned(value: unknown): Owned | undefined {
   if (!isRecord(value)) return undefined;
   const keys = parseAll(value.keys, (key) => (isName(key) ? key : undefined));
   const places = parseAll(value.places, parsePlace);
