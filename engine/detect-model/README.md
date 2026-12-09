@@ -128,7 +128,10 @@ A3, so it then answers `failed` with `self-test-failed` and the thread count.
   sends `load`, and expects `failed` with `model-missing` and the default
   thread count; it counts the thread workers and checks every request is to
   the app's address. More tests there: a stored marker with no pieces gives
-  `model-missing`, a stored piece of the wrong size `model-damaged`; a `.wasm`
+  `model-missing`, a stored piece of the wrong size `model-damaged`, and every
+  piece stored at its size but filled with zeros `runtime-failed`, which shows
+  the worker read each file whole and then tried to make the tokenizer and
+  the session; a `.wasm`
   that is not WebAssembly gives `runtime-failed` with no thread count, and a
   `page` message is refused with an error while a `load` after it is still
   answered. No browser test loads the real model: `pnpm test` never reads the

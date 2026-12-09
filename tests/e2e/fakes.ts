@@ -646,12 +646,15 @@ export async function fakeModelFiles(page: Page, files: readonly (readonly numbe
  */
 export async function refuseRealModel(context: BrowserContext): Promise<() => string[]> {
   const folders = new Set(modelSpec.files.map(({ sha256 }) => sha256));
+  // The spec's base, under the requesting page's origin when it names none.
+  const isRealPiece = (url: URL) => {
+    const base = new URL(modelSpec.base, url.origin).href;
+    return url.href.startsWith(base) && folders.has(url.href.slice(base.length).split("/")[0] ?? "");
+  };
   const refused: string[] = [];
-  await context.route("**/models/**", async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (!folders.has(pathname.split("/")[2] ?? "")) return route.fallback();
-    refused.push(pathname);
-    return route.abort();
+  await context.route(isRealPiece, async (route) => {
+    refused.push(route.request().url());
+    await route.abort();
   });
   return () => [...refused];
 }

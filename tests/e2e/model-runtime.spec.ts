@@ -42,17 +42,20 @@ async function sendModel(page: Page, ...messages: readonly unknown[]): Promise<u
   return page.evaluate(startModel, { url: `/assets/${scripts[0]}`, messages });
 }
 
+/** A file to store: its bytes, or a size it is filled to with zeros. */
+type StoredFile = { readonly path: string; readonly bytes: readonly number[] } | { readonly path: string; readonly zeros: number };
+
 /** Writes each file into the browser's private storage before the app opens, from a static file of the app's own address. */
-async function storeFiles(page: Page, files: readonly { readonly path: string; readonly bytes: readonly number[] }[]): Promise<void> {
+async function storeFiles(page: Page, files: readonly StoredFile[]): Promise<void> {
   await page.goto("/favicon.svg");
   await page.evaluate(async (files) => {
-    for (const { path, bytes } of files) {
-      const names = path.split("/");
+    for (const file of files) {
+      const names = file.path.split("/");
       const name = names.pop() ?? "";
       let folder = await navigator.storage.getDirectory();
       for (const each of names) folder = await folder.getDirectoryHandle(each, { create: true });
       const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
-      await writable.write(Uint8Array.from(bytes));
+      await ("zeros" in file ? writable.truncate(file.zeros) : writable.write(Uint8Array.from(file.bytes)));
       await writable.close();
     }
   }, files);
@@ -119,6 +122,19 @@ test("a stored piece of the wrong size is damaged", async ({ page }) => {
   const [answer] = await sendModel(page, load);
 
   expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "model-damaged", threads: await defaultThreads(page) });
+  await endModel(page);
+});
+
+test("a stored model read whole that is not a model is runtime-failed", async ({ page }) => {
+  await storeFiles(
+    page,
+    modelSpec.files.flatMap((file) => [{ path: storedMarker(file), bytes: [] }, ...file.pieces.map(({ size }, piece) => ({ path: storedPath(file, piece), zeros: size }))]),
+  );
+
+  const [answer] = await sendModel(page, load);
+
+  // Every piece was read, at its size; the tokenizer and the session could not be made from zeros.
+  expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "runtime-failed", threads: await defaultThreads(page) });
   await endModel(page);
 });
 

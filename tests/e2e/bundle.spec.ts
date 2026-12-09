@@ -58,7 +58,7 @@ test("the build has one download worker script, and a model-files.json the downl
     agreed: "models/agreed",
     files: modelSpec.files.map((file) => ({
       marker: storedMarker(file),
-      pieces: file.pieces.map(({ size, sha256 }, piece) => ({ address: `/models/${file.sha256}/${piece}`, size, sha256, path: storedPath(file, piece) })),
+      pieces: file.pieces.map(({ size, sha256 }, piece) => ({ address: `${modelSpec.base}${file.sha256}/${piece}`, size, sha256, path: storedPath(file, piece) })),
     })),
   });
 });
