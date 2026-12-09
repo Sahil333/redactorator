@@ -1,6 +1,7 @@
 // A document's findings files in a reader folder: the hits of its open findings review, that
 // review's state, and the record of its last run (docs/designs/auto-mode.md, Technical Plan,
-// section 5). Their positions belong to the reader that made them, so they live in its folder.
+// section 5); and the same three of its model stage (docs/designs/model-stage.md, Technical
+// Plan, section 8). Their positions belong to the reader that made them, so they live in its folder.
 import type { RunRecord } from "../../model/detection";
 import type { DocumentId } from "../../model/project";
 import type { Store } from "../../storage/store";
@@ -14,6 +15,12 @@ export function findingsFiles(readerFolder: string, document: DocumentId) {
   return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;
 }
 
+/** The paths of `document`'s model stage files in `readerFolder`: its hits, its review's state and its run record. */
+export function modelFindingsFiles(readerFolder: string, document: DocumentId) {
+  const at = `${readerFolder}/findings/${document}.model`;
+  return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;
+}
+
 /** A document's findings files as this build reads them; each is undefined when it is missing, or this build can't read it. */
 export interface StoredFindings {
   readonly hits: StoredHits | undefined;
@@ -22,7 +29,7 @@ export interface StoredFindings {
 }
 
 /** The file at `path` parsed, or undefined when it is missing, can't be read, or doesn't parse. Such a file is left alone. */
-async function readParsed<T>(store: Store, path: string, parse: (text: string) => T | undefined): Promise<T | undefined> {
+export async function readParsed<T>(store: Store, path: string, parse: (text: string) => T | undefined): Promise<T | undefined> {
   try {
     const file = await store.read(path);
     return file === undefined ? undefined : parse(decoder.decode(file));

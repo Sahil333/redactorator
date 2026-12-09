@@ -1,5 +1,10 @@
 # Phase 4: Auto mode
 
+> **Replaced in part.** The rules listed in the last table of section 15 of
+> [`model-stage.md`](model-stage.md) ("The phase 4 rules this design
+> replaces") are replaced by that design. Where this document and that table
+> disagree, that design holds.
+
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two
     design reviews, and once more that day when the author allowed marks to

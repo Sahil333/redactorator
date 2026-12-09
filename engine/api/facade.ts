@@ -1,5 +1,5 @@
 import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
-import type { Profile } from "../model/detection";
+import type { Profile, Stage } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
@@ -115,24 +115,24 @@ export interface Session {
     /** Ends the run; the pages already searched keep their hits. */
     stop(document: DocumentId): Result<void>;
   };
-  /** A document's open findings review; a finding is named by its key. */
+  /** A document's open findings review of one stage; a finding is named by its key. */
   readonly findings: {
-    setTicked(document: DocumentId, key: string, ticked: boolean): Result<void>;
+    setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
     /** Ticks, or unticks, every finding. */
-    setAllTicked(document: DocumentId, ticked: boolean): Result<void>;
+    setAllTicked(document: DocumentId, stage: Stage, ticked: boolean): Result<void>;
     /** Types the finding's marks as `type`: one of its candidates, or any type. */
-    choose(document: DocumentId, key: string, type: MarkType): Result<void>;
+    choose(document: DocumentId, stage: Stage, key: string, type: MarkType): Result<void>;
     /**
      * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
      */
-    setEdges(document: DocumentId, key: string, place: number, start: number, end: number): Result<void>;
-    /** Makes the marks and the rejected values, and ends the findings review. The app asks first. */
-    confirm(document: DocumentId): Promise<Result<{ readonly values: number; readonly marks: number }>>;
-    /** Ends the findings review and keeps nothing. The app asks first. */
-    close(document: DocumentId): Promise<Result<void>>;
-    /** Removes the document's stored notice. */
-    dismissNotice(document: DocumentId): Result<void>;
+    setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number): Result<void>;
+    /** Makes the marks and the rejected values, and ends the stage's findings review. The app asks first. */
+    confirm(document: DocumentId, stage: Stage): Promise<Result<{ readonly values: number; readonly marks: number }>>;
+    /** Ends the stage's findings review and keeps nothing. The app asks first. */
+    close(document: DocumentId, stage: Stage): Promise<Result<void>>;
+    /** Removes the stage's stored notice on the document. */
+    dismissNotice(document: DocumentId, stage: Stage): Result<void>;
   };
   /** What Auto mode looks for in the project. Not undone; no document goes back to review. */
   readonly profile: { set(profile: Profile): Result<void> };
@@ -204,7 +204,7 @@ export type TargetInput =
   | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box };
 
 /** The settings the user edits directly. */
-export type SettingsChange = Partial<Pick<Settings, "appearance">>;
+export type SettingsChange = Partial<Pick<Settings, "appearance" | "auto" | "kinds">>;
 
 /** A file the user chose: the app wraps a browser File, a script a path. */
 export interface IncomingFile {

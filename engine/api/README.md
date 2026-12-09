@@ -41,8 +41,9 @@ limit this folder to importing [engine/model](../model/README.md) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
     read
-  - `findings`: `setTicked`, `choose`, `setEdges`, `confirm`, `close` and
-    `dismissNotice`, per document and finding key: its findings review
+  - `findings`: `setTicked`, `setAllTicked`, `choose`, `setEdges`, `confirm`,
+    `close` and `dismissNotice`, per document, stage (`"patterns"` or
+    `"model"`) and finding key: that stage's findings review
   - `profile`: `set`, the countries and industries Auto mode looks for
   - `project`: `rename`, the open project's name, saved with the next save.
     The Library's `rename` refuses the open project (`open-here`), since the
@@ -72,7 +73,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   `boolean`, not a `Result`: `true` when every change so far was written
   (`facade.ts:Session.flush`).
 - `TargetInput` is the text pieces from `selectionPieces`, or a drawn box.
-- `SettingsChange` is a partial `appearance`.
+- `SettingsChange` is a partial `appearance`, `auto` and `kinds`.
 - `IncomingFile` has `name`, `path`, `type` and `read()`.
 
 ### `state.ts`
@@ -102,13 +103,15 @@ limit this folder to importing [engine/model](../model/README.md) and
   `SessionState.standIns` holds the rows in Pseudonymise, in the order the
   stand-ins were given, none in Redact, and `"unreadable"` in both modes while
   the table can't be read.
-- `DocumentDetection`: a document's `run` (`idle`, or `running` with the page
-  being searched of how many), its open findings review's `findings` and the
-  pages not searched, a `notice` about its last run or its dropped findings
-  review, `nextUndo` (an edit, or a confirmed findings review with its
-  counts), and `can` (`run`, `stop`, `confirm`, `close`, `dismiss`).
-- `DocumentHandle` and `ApprovalPlan`, which counts `unmarkedFindings`: the
-  found values of the document's open findings review, which stay in the file.
+- `DocumentDetection`: a document's `run` (`idle`, or `running` with the stage
+  running and the page being searched of how many), `reviews`, each stage's
+  open findings review (`StageReview`: its run, findings, how it ended and the
+  pages not searched), `notices`, each stage's `RunNotice` about its last run
+  or its dropped findings review, `nextUndo` (an edit, or a confirmed findings
+  review with its counts), and `can` (`run`, `stop`, and `confirm`, `close`
+  and `dismiss` per stage) (docs/designs/model-stage.md, Technical Plan,
+  section 8).
+- `DocumentHandle` and `ApprovalPlan`.
 
 ### `errors.ts`
 

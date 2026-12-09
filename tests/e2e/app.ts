@@ -130,8 +130,47 @@ export async function show(page: Page, file: string): Promise<void> {
   await expect(page.getByRole("tab", { selected: true })).toHaveText(new RegExp(literally(file)));
 }
 
-/** Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home screen. */
-export async function openApp(page: Page, path = "/"): Promise<void> {
+/**
+ * A complete settings file in which Auto runs the pattern stage alone, with every other setting
+ * at its default (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
+ */
+const patternsOnly = JSON.stringify({
+  format: "redactorator-settings",
+  version: 1,
+  appearance: { colour: "#000000", label: false },
+  customTypes: [],
+  auto: "patterns",
+  kinds: {},
+});
+
+/**
+ * Writes the settings in which Auto runs the pattern stage alone into the browser's private
+ * storage, from a static file of the app's own address so that no script of the app runs first;
+ * a settings file already there is left as it is, so a test that opens the app again keeps what it stored.
+ */
+async function storePatternsOnly(page: Page): Promise<void> {
+  await page.goto("/favicon.svg");
+  await page.evaluate(async (settings) => {
+    const records = await (await navigator.storage.getDirectory()).getDirectoryHandle(".redactorator", { create: true });
+    try {
+      await records.getFileHandle("settings.json");
+      return;
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+    }
+    const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
+    await writable.write(settings);
+    await writable.close();
+  }, patternsOnly);
+}
+
+/**
+ * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
+ * screen. First it stores the setting that Auto runs the pattern stage alone, unless `auto` is
+ * "untouched", for a test that checks what is in storage: then nothing is written.
+ */
+export async function openApp(page: Page, path = "/", { auto = "patterns" }: { readonly auto?: "patterns" | "untouched" } = {}): Promise<void> {
+  if (auto === "patterns") await storePatternsOnly(page);
   await page.goto(path);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 }

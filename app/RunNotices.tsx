@@ -1,8 +1,8 @@
-import type { DocumentDetection } from "../engine/api/state";
+import type { RunNotice, StageReview } from "../engine/api/state";
 import { errorText } from "./errors";
 
 /** How a run ended, and the pages it did not search. */
-type RunEnd = Pick<NonNullable<DocumentDetection["findings"]>, "ended" | "notSearched">;
+type RunEnd = Pick<StageReview, "ended" | "notSearched">;
 
 /**
  * "Stopped. Pages 12 to 100 were not searched." or, for a run a failure ended, "The run ended
@@ -16,9 +16,9 @@ function notSearchedLine({ ended, notSearched }: RunEnd): string | undefined {
   return `${how} Pages ${first + 1} to ${last + 1} were not searched.`;
 }
 
-/** The open document's line about its last run, while no findings review shows its own: what it says, and whether it reports success. */
-export function runLine({ findings, notice }: DocumentDetection): { readonly text: string; readonly tone: "success" | "info" | "failure" } | undefined {
-  if (findings !== undefined) return undefined;
+/** The open document's line about its last run, from its notice, while no findings review shows its own: what it says, and whether it reports success. */
+export function runLine(review: StageReview | undefined, notice: RunNotice | undefined): { readonly text: string; readonly tone: "success" | "info" | "failure" } | undefined {
+  if (review !== undefined) return undefined;
   switch (notice?.kind) {
     case "nothing-found": {
       const notSearched = notSearchedLine(notice);

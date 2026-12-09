@@ -1,15 +1,18 @@
 import { useState } from "react";
 import type { Session } from "../engine/api/facade";
-import type { DocumentDetection, SessionState } from "../engine/api/state";
+import type { DocumentDetection, RunNotice, SessionState, StageReview } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
-import type { Profile } from "../engine/model/detection";
+import type { Profile, Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
-import type { DocumentId } from "../engine/model/project";
-import { errorText } from "./errors";
+import type { DocumentId, ProjectDocument } from "../engine/model/project";
+import { errorText, type Lock } from "./errors";
+
+/** The stage the findings panel shows. The model stage's panel comes with the model stage. */
+const shownStage: Stage = "patterns";
 
 /** The open document's findings review, and what the findings panel does with it. */
-export interface OpenReview extends NonNullable<DocumentDetection["findings"]> {
+export interface OpenReview extends StageReview {
   readonly canConfirm: boolean;
   readonly canClose: boolean;
   readonly setTicked: (key: string, ticked: boolean) => void;
@@ -47,6 +50,10 @@ export interface Findings {
   readonly running: { readonly document: DocumentId; readonly page: number; readonly pages: number } | undefined;
   /** The open document's findings review; undefined while none is open. */
   readonly review: OpenReview | undefined;
+  /** The open document's notice about its last run; undefined while it has none. */
+  readonly notice: RunNotice | undefined;
+  /** What holds Auto mode's lock over the open document; undefined while nothing does. */
+  readonly lock: Lock | undefined;
   /** The open document's notice of a dropped findings review; undefined while it has none. */
   readonly dropped: DroppedNotice | undefined;
   /** Why the open document's last Run, Confirm or Close was refused; a new object for each refusal. */
@@ -64,8 +71,16 @@ function runningIn(detection: SessionState["detection"]): Findings["running"] {
   return undefined;
 }
 
-/** Reads Auto mode's state for the open document `active`, and wraps the Session's commands. */
-export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined): Findings {
+/** What holds the lock over the open document: its run, any of its findings reviews, or a run on another of `documents`. */
+function lockOf(here: DocumentDetection | undefined, running: Findings["running"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Lock | undefined {
+  if (running !== undefined && running.document === active) return { kind: "running" };
+  if (here !== undefined && Object.keys(here.reviews).length > 0) return { kind: "review" };
+  if (running === undefined) return undefined;
+  return { kind: "elsewhere", name: documents.find(({ id }) => id === running.document)?.file ?? "" };
+}
+
+/** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
+export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Findings {
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
   const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly run: string; readonly key: string; readonly count: number } | undefined>(undefined);
@@ -89,28 +104,28 @@ export function useFindings(session: Session, detection: SessionState["detection
     });
   }
 
-  /** Runs `command` on the open document, after clearing the last refusal. */
-  function ending(command: (document: DocumentId) => Promise<Result<unknown>>) {
+  /** Runs `command` on the open document's review, after clearing the last refusal. */
+  function ending(command: (document: DocumentId, stage: Stage) => Promise<Result<unknown>>) {
     if (active === undefined) return;
     setRefused(undefined);
-    void command(active).then((result) => {
+    void command(active, shownStage).then((result) => {
       if (!result.ok) refusedOn(active, result.error);
     });
   }
 
-  const open = here?.findings;
+  const open = here?.reviews[shownStage];
   // A selection belongs to its findings review.
   const selectedKey = selection?.document === active && selection?.run === open?.run ? selection?.key : undefined;
   const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key }) => key === selectedKey);
   const review: OpenReview | undefined = open && {
     ...open,
-    canConfirm: here.can.confirm,
-    canClose: here.can.close,
+    canConfirm: here.can.confirm[shownStage],
+    canClose: here.can.close[shownStage],
     setTicked: (key, ticked) => {
-      if (active !== undefined) session.findings.setTicked(active, key, ticked);
+      if (active !== undefined) session.findings.setTicked(active, shownStage, key, ticked);
     },
     setAllTicked: (ticked) => {
-      if (active !== undefined) session.findings.setAllTicked(active, ticked);
+      if (active !== undefined) session.findings.setAllTicked(active, shownStage, ticked);
     },
     selected,
     selections: selection?.count ?? 0,
@@ -118,25 +133,25 @@ export function useFindings(session: Session, detection: SessionState["detection
       if (active !== undefined) setSelection((was) => ({ document: active, run: open.run, key, count: (was?.count ?? 0) + 1 }));
     },
     choose: (key, type) => {
-      if (active !== undefined) session.findings.choose(active, key, type);
+      if (active !== undefined) session.findings.choose(active, shownStage, key, type);
     },
     setEdges: (key, place, start, end) => {
-      if (active !== undefined) session.findings.setEdges(active, key, place, start, end);
+      if (active !== undefined) session.findings.setEdges(active, shownStage, key, place, start, end);
     },
     confirm: () => ending(session.findings.confirm),
     close: () => ending(session.findings.close),
   };
 
-  const notice = here?.notice;
+  const notice = here?.notices[shownStage];
   const dropped: DroppedNotice | undefined =
     notice?.kind === "dropped"
       ? {
           reason: notice.reason,
           canRun: here?.can.run === true,
-          canDismiss: here?.can.dismiss === true,
+          canDismiss: here?.can.dismiss[shownStage] === true,
           onRun: () => run(),
           onDismiss: () => {
-            if (active !== undefined) session.findings.dismissNotice(active);
+            if (active !== undefined) session.findings.dismissNotice(active, shownStage);
           },
         }
       : undefined;
@@ -145,6 +160,8 @@ export function useFindings(session: Session, detection: SessionState["detection
     here,
     running,
     review,
+    notice,
+    lock: lockOf(here, running, active, documents),
     dropped,
     refusal: refused?.document === active ? refused : undefined,
     asking,

@@ -2394,6 +2394,8 @@ from whether a run is going or a review is open.
 | Approve, a review open | This document has findings waiting. Accept or close them before you approve. |
 | Auto, a run going on another document | Auto is running on <name>. Wait for it to finish, or stop it there. |
 | Auto, a review open | Accept or close the findings first. |
+| Message area, a run going on the document (one line for every control the lock disables; owner, 9 Dec) | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve. |
+| Message area, a review open and no run going (one line for every control the lock disables, and the description of hand marking and undo; owner, 9 Dec) | This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again. |
 | Dot, pattern stage | "Pattern findings: searching page 3 of 30"; "Pattern findings: 9 to review"; "Pattern findings: accepted"; "Pattern findings: closed"; "Pattern findings: nothing found" |
 | Dot, model stage | "Model findings: waiting"; "Model findings: reading page 12 of 30"; "Model findings: 14 to review"; "Model findings: accepted"; "Model findings: closed"; "Model findings: nothing found" |
 | Model stage ready (status message) | Model findings are ready: 14 to review. |

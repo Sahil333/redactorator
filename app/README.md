@@ -29,6 +29,15 @@ unticks, picks another type or moves an edge, and confirms; the engine then
 turns the ticked found values into marks. Which identifiers each choice adds
 is listed in [engine/detect/README.md](../engine/detect/README.md).
 
+Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and
+13): while a run is going on the open document, or a findings review is open
+on it, hand marking and undo are off and Approve is disabled; Auto is Stop on
+the run's document, and disabled on every other while the run goes. Each
+control the lock disables carries the lock's sentence (`errors.ts:lockText`)
+as its description for a screen reader, and the message area shows one line
+that covers every control the lock disables (`errors.ts:lockLine`). Nothing is added to the
+top bar. The panel still shows the pattern stage alone.
+
 ## Interface
 
 ### Entry and shell

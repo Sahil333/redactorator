@@ -1,5 +1,6 @@
 import type { ErrorCode } from "../../api/errors";
 import type { EngineState, SessionState } from "../../api/state";
+import type { Stage } from "../../model/detection";
 import type { DocumentId, Settings } from "../../model/project";
 import type { SessionParts } from "./slices";
 
@@ -82,9 +83,13 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
  * (`documents.add` with its own code), so the plan always lands on the record it was made from.
  */
 const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "confirmFindings", "closeFindings", "profile"]);
-/** Refused on a document whose findings review is open: hand marking, undo and redo, and a new run. */
-const waitsForFindings = new Set<SessionCommand>(["add", "mark", "history", "run"]);
-/** Refused on a document with no findings review open. */
+/**
+ * Refused on a document while a run is going on it, or while any stage's findings review is open
+ * on it: hand marking, undo and redo, a new run, and approval (docs/designs/model-stage.md,
+ * Technical Plan, section 8).
+ */
+const lockedByRun = new Set<SessionCommand>(["add", "mark", "history", "run", "approve"]);
+/** Refused on a document with no findings review of the command's stage open. */
 const needsFindings = new Set<SessionCommand>(["findings", "confirmFindings", "closeFindings"]);
 
 /** Why `command` is refused while approval works out what spreads, or waits for its heads-up. */
@@ -95,14 +100,19 @@ function approving({ operation }: SessionView["parts"]["operation"], command: Se
   return waitsForApproval.has(command) || (command === "open" && operation === "planning") ? "busy-approving" : undefined;
 }
 
-/** Why `command` on `document` is refused by a run of Auto mode or by a findings review, open or not. */
-function detecting({ detection, findings }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+/** Why `command` on `document` is refused by a run of Auto mode or by a findings review of `stage`, or of any stage, open or not. */
+function detecting(
+  { detection, findings }: SessionView["parts"],
+  command: SessionCommand,
+  document: DocumentId | undefined,
+  stage: Stage | undefined,
+): ErrorCode | undefined {
   const isRunning = (id: DocumentId) => detection.get(id)?.run.state === "running";
   if (command === "run" && [...detection.keys()].some(isRunning)) return "busy-detecting";
   if (document === undefined) return undefined;
-  if (command === "approve" && isRunning(document)) return "busy-detecting";
-  const open = findings.has(document);
-  if (open && waitsForFindings.has(command)) return "findings-open";
+  if (lockedByRun.has(command) && isRunning(document)) return "busy-detecting";
+  if (lockedByRun.has(command) && findings.has(document)) return "findings-open";
+  const open = stage !== undefined && findings.get(document)?.[stage] !== undefined;
   return !open && needsFindings.has(command) ? "no-findings" : undefined;
 }
 
@@ -143,8 +153,8 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
   return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
 }
 
-/** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on. */
-export function gate({ worker, parts }: SessionView, command: SessionCommand, document?: DocumentId): ErrorCode | undefined {
+/** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review it acts on. */
+export function gate({ worker, parts }: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   if (parts.operation.closing) return "session-closed";
   if (document !== undefined && !parts.record.present.project.documents.some(({ id }) => id === document)) return "unknown-document";
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
@@ -154,7 +164,7 @@ export function gate({ worker, parts }: SessionView, command: SessionCommand, do
   if (approval !== undefined) return approval;
   const busyWith = running(command, parts.operation.operation);
   if (busyWith !== undefined) return busyWith;
-  const detected = detecting(parts, command, document);
+  const detected = detecting(parts, command, document, stage);
   if (detected !== undefined) return detected;
   const table = needsTable(parts, command);
   if (table !== undefined) return table;

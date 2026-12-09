@@ -198,7 +198,7 @@ test("a chosen folder becomes a project, and files that cannot be added are list
 });
 
 test("when no chosen file can be added, no project is made", async ({ page }) => {
-  await openApp(page);
+  await openApp(page, "/", { auto: "untouched" });
   await openPdf(page, encryptedPdf);
 
   await expect(page.getByRole("region", { name: "1 file not added" })).toContainText("encrypted.pdf");
@@ -209,7 +209,7 @@ test("when no chosen file can be added, no project is made", async ({ page }) =>
 test("files that cannot be saved as a new project say so, still list those that were not added, and leave no project", async ({ page }) => {
   const notes = join(await mkdtemp(join(tmpdir(), "notes-")), "notes.txt");
   await writeFile(notes, "not a document");
-  await openApp(page);
+  await openApp(page, "/", { auto: "untouched" });
   await failWrites(page);
 
   await page.getByLabel("Choose PDFs").setInputFiles([oneWordPdf, notes]);

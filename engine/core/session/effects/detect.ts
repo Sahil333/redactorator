@@ -55,7 +55,9 @@ export function detectionOf({ source, allowed, dispatch, client, findings }: Det
 
   async function search(document: DocumentId, profile: Profile, pages: Pages): Promise<void> {
     const run = crypto.randomUUID();
-    dispatch({ type: "runStarted", document, run, pages: pages.length });
+    // Until the model stage arrives, a run has the pattern stage alone.
+    const stage = "patterns";
+    dispatch({ type: "runStarted", document, stage, run, pages: pages.length });
     findings.started(document);
     const hits: Hit[] = [];
     const searched = new Set<PageIndex>();
@@ -70,14 +72,14 @@ export function detectionOf({ source, allowed, dispatch, client, findings }: Det
           for (const each of page.hits) hits.push(each);
           errors += page.errors;
           searched.add(page.page);
-          dispatch({ type: "pageSearched", document, ...page });
+          dispatch({ type: "pageSearched", document, stage, ...page });
         },
       })
       .catch(() => failed);
     answering = false;
     const notSearched = pages.flatMap(({ index }) => (searched.has(index) ? [] : [index]));
     const record: RunRecord = { run, ...result, profile, pages: pages.length, notSearched, hitsPerRule: hitsPerRule(hits), errors };
-    dispatch({ type: "runEnded", document, record });
+    dispatch({ type: "runEnded", document, stage, record });
     findings.ended(document, record, hits, pages);
   }
 

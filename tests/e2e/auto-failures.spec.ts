@@ -107,6 +107,11 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
   await expect(box).toHaveCSS("background-color", "rgb(246, 225, 221)");
   await expect(panel).not.toContainText("Stopped.");
   await expect(notifications(page)).not.toContainText("Auto mode stopped because of an error.");
+  // Approval waits until the review is closed.
+  await expect(approveButton(page)).toBeDisabled();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
 });
 
@@ -145,5 +150,10 @@ test("a worker that answers 11 pages and then nothing counts on page 12 until St
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await expect(box).toBeVisible();
   await expect(shown).not.toContainText("Searching page");
+  // Approval waits until the review is accepted.
+  await expect(approveButton(page)).toBeDisabled();
+  await panel.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("dialog", { name: "Accept 1 finding?" }).getByRole("button", { name: "Accept" }).click();
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
 });

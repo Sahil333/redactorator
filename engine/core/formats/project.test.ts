@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import { readerTag, type PageText, type PlacedImage } from "../../model/document";
 import { isPageIndex, pointBox } from "../../model/geometry";
 import type { ImageAnchor } from "../../model/images";
-import type { Project } from "../../model/project";
-import { imagesJson, parseImages, parseProject, parseTexts, projectJson, textsJson } from "./project";
+import { defaultSettings, type Project, type Settings } from "../../model/project";
+import { imagesJson, parseImages, parseProject, parseSettings, parseTexts, projectJson, settingsJson, textsJson } from "./project";
 
 const box = pointBox(72, 99.123, 98.456, 115.6);
 if (box === undefined) throw new Error("No box");
@@ -149,5 +149,28 @@ describe("parseImages", () => {
 
   test("calls a file damaged when an image is on a page the document doesn't have", () => {
     expect(parseImages(imagesJson(images), 0)).toBe("damaged");
+  });
+});
+
+describe("parseSettings", () => {
+  const appearance = { colour: "#ffffff", label: true };
+
+  test("reads a file from before phase 6, without what Auto runs or kinds, with their defaults", () => {
+    const before = JSON.stringify({ format: "redactorator-settings", version: 1, appearance, customTypes: ["Client"] });
+    expect(parseSettings(before)).toEqual({ appearance, customTypes: ["Client"], auto: "patterns-and-model", kinds: {} });
+    expect(defaultSettings).toMatchObject({ auto: "patterns-and-model", kinds: {} });
+  });
+
+  test("reads back what Auto runs and the kinds switched", () => {
+    const settings: Settings = { appearance, customTypes: [], auto: "patterns", kinds: { company: false, email: true } };
+    expect(parseSettings(settingsJson(settings))).toEqual(settings);
+  });
+
+  test("drops a kind that names no kind of the model, and calls a file with another value damaged", () => {
+    const stored = (auto: unknown, kinds: unknown) => JSON.stringify({ format: "redactorator-settings", version: 1, appearance, customTypes: [], auto, kinds });
+    expect(parseSettings(stored("patterns", { person: false, "no-such-kind": true }))).toMatchObject({ kinds: { person: false } });
+    expect(parseSettings(stored("model-only", {}))).toBe("damaged");
+    expect(parseSettings(stored("patterns", { person: "off" }))).toBe("damaged");
+    expect(parseSettings(stored("patterns", ["person"]))).toBe("damaged");
   });
 });

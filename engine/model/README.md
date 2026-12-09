@@ -83,7 +83,11 @@ resolver.
 - `detection.ts`: `Country` and `countries`, `Industry` and `industries`,
   `PackId`, `packOrder` (which breaks a tie between two identifiers with equal
   evidence), `packNames`, `Profile`, `profilePacks(profile)` (the packs a run
-  loads, `universal` always first), and `RunRecord`. `RunNumber` and
+  loads, `universal` always first), and `RunRecord`. `stages` / `Stage`
+  (`"patterns"`, `"model"`): the two stages of a run, in the order they run;
+  `ModelRunRecord`: what a model stage did, kept after its review ends, with no
+  text from the document (docs/designs/model-stage.md, Technical Plan,
+  section 8). `RunNumber` and
   `isRunNumber`: the number of each run the core starts, from 1, which every
   message of both worker protocols names; the guard accepts only a positive
   integer.
@@ -305,6 +309,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   Nothing sets a document's `download` any more; a project keeps the value it
   was read with.
 - `ProjectDocument`, `HiddenValue`, `Project`, `Settings`, `defaultSettings`.
+  `Settings.auto` (`autoRuns` / `AutoRuns`) is what a press of Auto runs,
+  `"patterns-and-model"` by default; `Settings.kinds` holds the model's kinds
+  the user switched on or off, none by default.
   A project's optional `profile` is what Auto mode looks for; a document's
   `rejected` holds the keys of values Auto mode does not offer again there.
 

@@ -63,3 +63,24 @@ export interface RunRecord {
   /** How many values met an error in a check. */
   readonly errors: number;
 }
+
+/** The two stages of a run of Auto mode, in the order they run (docs/designs/model-stage.md, Technical Plan, section 2). */
+export const stages = ["patterns", "model"] as const;
+export type Stage = (typeof stages)[number];
+
+/** What one model stage did, kept after its findings review ends. It holds no text from the document. */
+export interface ModelRunRecord {
+  /** The run's id, which its pattern stage shares. */
+  readonly run: string;
+  readonly ended: (typeof runEndings)[number];
+  readonly code?: DetectionErrorCode;
+  /** The id of the model spec it ran with. */
+  readonly specId: string;
+  /** The runtime's threads; absent when the runtime never started. */
+  readonly threads?: number;
+  readonly pages: number;
+  readonly notRead: readonly PageIndex[];
+  readonly hitsPerLabel: Readonly<Record<string, number>>;
+  /** How many spans the worker's guards dropped. */
+  readonly dropped: number;
+}

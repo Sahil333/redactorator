@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { errorText } from "./errors";
+import { errorText, lockLine } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { runLine } from "./RunNotices";
@@ -60,18 +60,19 @@ interface Sources {
  * The run in progress, or the open document's last refusal of a run, confirm or close, or its line
  * about the last run. `run` counts the runs, so a dismissed progress line shows again with the next.
  */
-function runMessage({ running, refusal, here }: Findings, run: number): Message | undefined {
+function runMessage({ running, refusal, review, notice }: Findings, run: number): Message | undefined {
   if (running !== undefined) return { id: `running-${run}`, tone: "progress", text: `Searching page ${running.page} of ${running.pages}`, ofDocument: false };
   if (refusal !== undefined) return { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true };
-  const line = here && runLine(here);
-  return line && here?.notice && { id: occurrenceOf(here.notice), ...line, ofDocument: true };
+  const line = runLine(review, notice);
+  return line && notice && { id: occurrenceOf(notice), ...line, ofDocument: true };
 }
 
+
 /** The notice that the open document's findings were dropped, with Run, whose Dismiss removes the stored notice. */
-function droppedMessage({ dropped, here }: Findings): Message | undefined {
-  if (dropped === undefined || here?.notice === undefined) return undefined;
+function droppedMessage({ dropped, notice }: Findings): Message | undefined {
+  if (dropped === undefined || notice === undefined) return undefined;
   return {
-    id: occurrenceOf(here.notice),
+    id: occurrenceOf(notice),
     tone: "info",
     text: droppedSentences[dropped.reason],
     ofDocument: true,
@@ -94,6 +95,9 @@ function problemMessage(problem: string | undefined, occurrence: number, again: 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
 export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
   const runs = useOccurrence(findings.running === undefined);
+  // Why Auto mode's lock disables the open document's controls, as one line; a dismissed line shows again with the next lock.
+  const lockText = lockLine(findings.lock);
+  const locks = useOccurrence(lockText);
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
@@ -102,6 +106,7 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
     runMessage(findings, runs),
+    lockText === undefined ? undefined : { id: `lock-${locks}`, tone: "info", text: lockText, ofDocument: true },
     droppedMessage(findings),
     errorMessage(error),
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,

@@ -1,5 +1,5 @@
-import type { ApprovalPlan, DocumentDetection, DocumentHandle } from "../../api/state";
-import type { Profile, RunRecord } from "../../model/detection";
+import type { ApprovalPlan, DocumentHandle, RunNotice } from "../../api/state";
+import type { ModelRunRecord, Profile, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
 import type { ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
@@ -98,19 +98,24 @@ export type SessionChange =
    * undone, nor counted. `workingChanged`: its working copy or removed kinds differ from those stored.
    */
   | { readonly type: "reanchored"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly workingChanged: boolean }
-  /** A run of Auto mode began on `document`: `run`, its id; `pages`, how many it searches. */
-  | { readonly type: "runStarted"; readonly document: DocumentId; readonly run: string; readonly pages: number }
-  /** One page of the run answered. */
-  | { readonly type: "pageSearched"; readonly document: DocumentId; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
-  /** The run ended, finished, stopped or failed: what it did. */
-  | { readonly type: "runEnded"; readonly document: DocumentId; readonly record: RunRecord }
+  /** A run of Auto mode began on `document` with `stage`: `run`, its id; `pages`, how many it searches. */
+  | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number }
+  /** One page of the stage running answered. */
+  | { readonly type: "pageSearched"; readonly document: DocumentId; readonly stage: Stage; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
+  /** The stage running ended, finished, stopped or failed: what it did. */
+  | ({ readonly type: "runEnded"; readonly document: DocumentId } & (
+      | { readonly stage: "patterns"; readonly record: RunRecord }
+      | { readonly stage: "model"; readonly record: ModelRunRecord }
+    ))
   /**
-   * A findings review opened on an ended run's hits, or on those stored, with the characters of
-   * the pages that hold them, the user's stored changes by finding key and the resolver's findings.
+   * A stage's findings review opened on its ended run's hits, or on those stored, with the
+   * characters of the pages that hold them, the user's stored changes by finding key and the
+   * resolver's findings.
    */
   | {
       readonly type: "findingsOpened";
       readonly document: DocumentId;
+      readonly stage: Stage;
       readonly run: string;
       readonly hits: readonly Hit[];
       readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
@@ -119,31 +124,33 @@ export type SessionChange =
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
     }
-  /** The user made one change to each finding of `keys`: one, or all of them for a tick of every finding. */
-  | { readonly type: "findingChanged"; readonly document: DocumentId; readonly keys: readonly string[]; readonly change: FindingChange }
-  /** The resolver's findings for the open findings review. */
-  | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly findings: readonly Finding[] }
-  /** Confirming the findings review began: the operation `marking`. */
-  | { readonly type: "findingsApplying"; readonly document: DocumentId }
+  /** The user made one change to each finding of `keys` in a stage's review: one, or all of them for a tick of every finding. */
+  | { readonly type: "findingChanged"; readonly document: DocumentId; readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }
+  /** The resolver's findings for a stage's open findings review. */
+  | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
+  /** Confirming a stage's findings review began: the operation `marking`. */
+  | { readonly type: "findingsApplying"; readonly document: DocumentId; readonly stage: Stage }
   /**
    * The confirmed findings review's marks, made for `values` ticked values, the lost marks they
-   * take the place of, and the keys of the values the user unticked. With marks it is one edit,
-   * and one undo step.
+   * take the place of, and the keys of the values the user unticked; `run`, the id of the run the
+   * review came from. With marks it is one edit, and one undo step.
    */
   | {
       readonly type: "findingsApplied";
       readonly document: DocumentId;
+      readonly stage: Stage;
+      readonly run: string;
       readonly values: number;
       readonly marks: readonly Mark[];
       readonly replaces: readonly Mark["id"][];
       readonly rejected: readonly string[];
     }
-  /** Confirming the findings review ended with nothing marked or rejected. */
-  | { readonly type: "findingsNotApplied"; readonly document: DocumentId }
-  /** The findings review ended without marking: closed, dropped, or every found value marked. */
-  | { readonly type: "findingsClosed"; readonly document: DocumentId }
-  | { readonly type: "noticeSet"; readonly document: DocumentId; readonly notice: NonNullable<DocumentDetection["notice"]> }
-  | { readonly type: "noticeDismissed"; readonly document: DocumentId }
+  /** Confirming a stage's findings review ended with nothing marked or rejected. */
+  | { readonly type: "findingsNotApplied"; readonly document: DocumentId; readonly stage: Stage }
+  /** A stage's findings review ended without marking: closed, dropped, or every found value marked. */
+  | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stage: Stage }
+  | { readonly type: "noticeSet"; readonly document: DocumentId; readonly stage: Stage; readonly notice: RunNotice }
+  | { readonly type: "noticeDismissed"; readonly document: DocumentId; readonly stage: Stage }
   /** The project's profile. Not an edit: not undone, and no document goes back to review. */
   | { readonly type: "profileSet"; readonly profile: Profile }
   /** The project's name. Not an edit, as `profileSet`. */
