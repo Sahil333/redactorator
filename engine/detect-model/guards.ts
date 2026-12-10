@@ -4,14 +4,14 @@
 import { charRange, type TextView } from "../model/textView";
 import type { Span } from "./adapters/gliner2/decode";
 
-const letterOrDigit = /^[\p{L}\p{N}]$/u;
+const letterOrDigit = /[\p{L}\p{N}]/u;
 
 const isLetterOrDigit = (codePoint: string | undefined) => codePoint !== undefined && letterOrDigit.test(codePoint);
 
 /** Whether the edge before `chars[edge]` splits a word: the character on each side of it is a letter or a digit. */
 const splitsWord = (chars: readonly string[], edge: number) => isLetterOrDigit([...(chars[edge - 1] ?? "")].at(-1)) && isLetterOrDigit([...(chars[edge] ?? "")][0]);
 
-const holdsLetterOrDigit = (chars: readonly string[]) => chars.some((char) => /[\p{L}\p{N}]/u.test(char));
+const holdsLetterOrDigit = (chars: readonly string[]) => chars.some((char) => letterOrDigit.test(char));
 
 /**
  * The spans of `view`, a view of the page's `chars`, with their start and end as indexes of

@@ -213,6 +213,16 @@ describe("guards", () => {
     expect(await model.page("Posted by @jos today.")).toMatchObject({ type: "hits", hits: [{ text: "@jos" }], dropped: 0 });
   });
 
+  test("a span that ends where a window cut a word longer than a window is dropped and counted", async () => {
+    const text = "abcdefghij".repeat(1500);
+    const [first] = windows(text, { labels: modelSpec.labels, tokenize }, limit);
+    const model = worker([{ label: "username", text: text.slice(0, first?.end), score: 0.95 }]);
+    await model.load(["account-id"]);
+
+    expect(first?.end).toBeLessThan(text.length);
+    expect(await model.page(text)).toMatchObject({ type: "hits", hits: [], dropped: 1 });
+  });
+
   test("a span that holds no letter or digit is dropped and counted", async () => {
     const model = worker([{ label: "account_id", text: "#-#", score: 0.95 }]);
     await model.load(["account-id"]);
@@ -348,6 +358,10 @@ describe("loading", () => {
     expect(text).toMatch(/[À-ſ]/u);
     expect(text).toMatch(/\p{Script=Devanagari}/u);
     expect(spans.length).toBeGreaterThan(0);
+  });
+
+  test("the self-test ignores spans it does not expect", async () => {
+    expect(await worker([{ label: "email", text: "Leeds", score: 0.95 }]).load()).toMatchObject({ type: "ready" });
   });
 
   test("the self-test fails when an expected span is missing", async () => {
