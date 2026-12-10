@@ -88,8 +88,9 @@ parts into the published `SessionState`.
   Every `findings` command but `dismissNotice` is refused with `no-findings`
   when no review of its stage is open (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8).
-- When the setting `auto` is `"patterns-and-model"`, a run is refused while
-  the model is not `ready`: `model-checking`, `model-absent`,
+- When the setting `auto` is `"patterns-and-model"` and at least one kind is
+  on (`model/kinds.ts:modelKinds`; with none on a run has the pattern stage
+  alone, T27), a run is refused while the model is not `ready`: `model-checking`, `model-absent`,
   `model-downloading` or `model-failed`, by its state (`gate.ts:needsModel`,
   docs/designs/model-stage.md, Technical Plan, section 13). A document's
   `can.run` is `true` or the code its run is refused with.

@@ -4,7 +4,7 @@ import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord
 import type { DetectionErrorCode } from "../../../model/errors";
 import type { Hit } from "../../../model/findings";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
-import { kindsOn } from "../../../model/kinds";
+import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
@@ -200,7 +200,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       if (!again.ok) return again;
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
-      const kinds = settings.auto === "patterns-and-model" ? kindsOn(modelSpec, settings.kinds) : undefined;
+      const kinds = modelKinds(modelSpec, settings);
       underWay = search(document, chosen, pages.value, kinds);
       return done;
     },

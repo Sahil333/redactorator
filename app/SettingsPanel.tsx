@@ -4,11 +4,12 @@ import type { SettingsChange } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import type { Appearance } from "../engine/model/document";
+import { kindsOn } from "../engine/model/kinds";
 import { modelSpec } from "../engine/model/modelSpec";
 import type { Settings } from "../engine/model/project";
 import { AskDialog } from "./AskDialog";
 import type { ModelControls } from "./AutoControls";
-import { modelInUse, modelMegabytes } from "./errors";
+import { modelMegabytes, removeRefusals } from "./errors";
 import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
@@ -285,6 +286,7 @@ function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly mo
           </Fragment>
         ))}
       </fieldset>
+      {kindsOn(modelSpec, auto.kinds).length === 0 && <p className="mt-3">No kind is switched on, so Auto runs patterns only.</p>}
       <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download.</p>
       <RemoveModel state={model.state} inUse={auto.modelInUse} onRemove={model.onRemove} />
     </>
@@ -315,23 +317,23 @@ function RemoveModel({ state, inUse, onRemove }: { readonly state: ModelState; r
     setAsking(true);
   };
   const closeQuestion = () => setAsking(false);
-  const busy = inUse || state.is === "downloading";
-  const disabled = busy || !stored(state);
+  const reason = inUse ? removeRefusals.inUse : state.is === "downloading" ? removeRefusals.downloading : undefined;
+  const disabled = reason !== undefined || !stored(state);
   return (
     <div className="mt-5 flex flex-col items-start gap-1.5 border-t border-rule pt-4">
       <button
         ref={buttonRef}
         type="button"
         aria-disabled={disabled}
-        aria-describedby={busy ? reasonId : undefined}
+        aria-describedby={reason === undefined ? undefined : reasonId}
         onClick={disabled ? undefined : ask}
         className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
       >
         Remove the model ({modelMegabytes})
       </button>
-      {busy && (
+      {reason !== undefined && (
         <p id={reasonId} className="text-ink-muted">
-          {modelInUse}
+          {reason}
         </p>
       )}
       {asking && (

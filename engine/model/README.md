@@ -205,7 +205,9 @@ Detailed Implementation Plan, P3.
   wrote: the spans of that text that scored 0.8 or more. It is the only text the
   spec holds.
 - `kinds.ts`: `kindsOn(spec, switched)`, the ids of the kinds that are on, in
-  the spec's order, each by its switch or else its default; `kindOf(spec,
+  the spec's order, each by its switch or else its default; `modelKinds(spec,
+  settings)`, the kinds a run's model stage looks for, or undefined when the
+  run has no model stage: "patterns only" is chosen, or no kind is on (T27); `kindOf(spec,
   label)`, the kind a label belongs to, undefined for a label asked and never
   shown.
 - `modelFiles.ts`: where the model is kept in the browser's private file

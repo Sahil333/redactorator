@@ -91,7 +91,8 @@ records that the [slices](../slices/README.md) reduce.
     call names a profile, then reads the document's stored page texts: missing
     or damaged ones start the update and refuse with `busy-updating`, and with
     the original gone too it refuses with `original-missing`. It asks the gate
-    again and reads the settings `auto` and `kinds` once, then dispatches
+    again and reads the settings `auto` and `kinds` once (`modelKinds`: with
+    no kind on, the run has the pattern stage alone, T27), then dispatches
     `runStarted` with the run's stages, sends the pages through
     `DetectionClient.run`, dispatches `pageSearched` as each answers and
     `runEnded` with the pattern stage's record, and hands the stage to

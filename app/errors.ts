@@ -141,8 +141,11 @@ export const downloadQuestion = {
   underPatternsOnly: "You can change this in Settings.",
 };
 
-/** Why "Remove the model" is disabled while the model downloads, or a run that has a model stage is going. */
-export const modelInUse = "The model is in use. Remove it when Auto has finished.";
+/** Why "Remove the model" is disabled: a run that has a model stage is going, or the model downloads (owner, 10 December 2026). */
+export const removeRefusals = {
+  inUse: "The model is in use. Remove it when Auto has finished.",
+  downloading: "The model is downloading. Remove it when the download has finished.",
+};
 
 export const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
 
