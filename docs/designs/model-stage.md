@@ -1026,6 +1026,10 @@ one per project.
 *   **Declining the download,** with the button "Use patterns only", sets
     `auto` to `"patterns"`, and that press runs the pattern stage (author,
     8 Dec).
+*   **No kind switched on.** With "patterns and the model" and no kind on,
+    a run has the pattern stage alone, and needs no model: it is not
+    refused for the model's state, asks nothing and starts no download
+    (T27).
 *   **The settings the app may change** widen to `auto` and `kinds`.
 *   **The agreement to the download is not a setting.** It is kept in the
     browser's private storage, beside the model (section 11), as the empty
@@ -1338,6 +1342,8 @@ On a document itself, whatever the rows above say:
 | T24 | The pieces are read straight into one buffer at load; the model worker starts only after the pattern stage's files are written | this design, after the second review |
 | T25 | Why a control is disabled is its description for a screen reader and one visible line in the message area; nothing is added to the top bar | author, 8 Dec, after the third review |
 | T26 | A slice's file table is the expected list, not a limit: a slice changes another file when `pnpm test` needs it and names it in its pull request | author, 8 Dec, after the third review |
+| T27 | With "patterns and the model" chosen and no kind switched on, a press of Auto runs the pattern stage alone: no model stage, no model worker, no dots. The section "Auto" says so in one line while no kind is on. A press in that state, with no model stored, does not ask about the download and downloads nothing, and the download does not start by itself, since such a run cannot use the model | author, 10 Dec, during slice S7 (option c). The last sentence is a reading by the planning session, not the author's |
+| T28 | "Remove the model" while the model downloads has a sentence of its own. During a run that has a model stage it keeps "The model is in use…". While nothing is stored it is disabled with no sentence | author, 10 Dec, during slice S7 |
 
 "This design" in the last column is a choice Claude proposed in a section
 the author then approved. Four more were proposals until the author
@@ -2415,7 +2421,8 @@ from whether a run is going or a review is open.
 | Undo dialog, one stage | Undo Auto's marks? Model findings: 1 mark for 1 value. |
 | Documents list, marks | "Auto is running" and "Findings to review" |
 | Settings, the section | Auto, the third tab, after Patterns. "What Auto runs": "Patterns only" or "Patterns and the model". "What the model looks for": one switch per kind. "A change takes effect the next time you press Auto. Choosing the model again may start its download." |
-| Settings, removing the model | Button: "Remove the model (665 MB)". Question: Remove the model from this browser? Auto will ask before it downloads it again. While it cannot be removed: "The model is in use. Remove it when Auto has finished." |
+| Settings, no kind switched on (T27) | No kind is switched on, so Auto runs patterns only. |
+| Settings, removing the model | Button: "Remove the model (665 MB)". Question: Remove the model from this browser? Auto will ask before it downloads it again. While it cannot be removed: during a run that has a model stage, "The model is in use. Remove it when Auto has finished."; while the model downloads, "The model is downloading. Remove it when the download has finished." (T28). While nothing is stored it is disabled with no sentence |
 
 ### P5. Target files, by slice
 

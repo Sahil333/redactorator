@@ -183,12 +183,13 @@ an open review still decides the button first.
   Technical Plan, section 13) sets `auto`, "Patterns only" or "Patterns and
   the model", and `kinds`, with a switch per kind of the model in the spec's
   order; a run reads both when Auto is pressed, so a change takes effect at the
-  next press. Choosing the model again starts its download when the user agreed
-  to it before: the engine decides that. "Remove the model (665 MB)" asks, then
-  calls `model.remove`. It is disabled while nothing is stored, and, with "The
-  model is in use. Remove it when Auto has finished." as its description and a
-  line under it, while the model downloads or a run that has a model stage
-  goes; it stays focusable then, so the reason can be reached.
+  next press. While no kind is on, one line says that Auto runs patterns only,
+  which is what a press then does (T27). Choosing the model again starts its
+  download when the user agreed to it before: the engine decides that. "Remove the model (665 MB)" asks, then
+  calls `model.remove`. It is disabled while nothing is stored, with no
+  reason; and, with a reason as its description and a line under it
+  (`errors.ts:removeRefusals`), while a run that has a model stage goes or the
+  model downloads (T28). It stays focusable, so the reason can be reached.
 - `Notifications`, `Message`, `occurrenceOf`, `useOccurrence`
   (Notifications.tsx): the one notification area, at the bottom-right of the
   pages. A success goes by itself after about six seconds, unless the pointer

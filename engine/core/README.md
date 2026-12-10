@@ -74,7 +74,8 @@ a worker channel through `ports.ts`.
 - The model's download starts by itself, with no question, once the stored
   settings have been read and whenever they or the model's state change, when
   the model is absent, the user has agreed, and `auto` asks for the model
-  (`createEngine.ts`, `model-store/slice.ts:startsByItself`).
+  with at least one kind on (`createEngine.ts`,
+  `model-store/slice.ts:startsByItself`).
 
 ## Side Effects
 

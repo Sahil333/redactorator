@@ -2,6 +2,8 @@
 // (docs/designs/model-stage.md, Technical Plan, section 11).
 import type { ModelState } from "../../api/state";
 import type { DownloadErrorCode } from "../../model/errors";
+import { modelKinds } from "../../model/kinds";
+import { modelSpec } from "../../model/modelSpec";
 import type { Settings } from "../../model/project";
 import type { LibraryChange } from "../library/changes";
 
@@ -52,7 +54,8 @@ export function model(part: ModelPart, change: { readonly type: "model"; readonl
 
 /**
  * Whether the download starts by itself, with no question: the model is absent, the user agreed
- * before, and the stored settings, once read, ask for the model (D55).
+ * before, and the stored settings, once read, ask for the model with at least one kind on (D55;
+ * with no kind on, a run needs no model: owner, 10 December 2026).
  */
 export const startsByItself = ({ state, settingsRead }: ModelPart, settings: Settings): boolean =>
-  settingsRead && state.is === "absent" && state.agreed && settings.auto === "patterns-and-model";
+  settingsRead && state.is === "absent" && state.agreed && modelKinds(modelSpec, settings) !== undefined;

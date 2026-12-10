@@ -16,6 +16,8 @@ const question = (page: Page) => page.getByRole("dialog", { name: "Download the 
 const removeQuestion = (page: Page) => page.getByRole("dialog", { name: "Remove the model from this browser?" });
 const removeButton = (settings: Locator) => settings.getByRole("button", { name: "Remove the model (665 MB)", exact: true });
 const inUse = "The model is in use. Remove it when Auto has finished.";
+const downloadingNow = "The model is downloading. Remove it when the download has finished.";
+const noKindOn = "No kind is switched on, so Auto runs patterns only.";
 
 /** The stored settings, as JSON. */
 const storedSettings = async (page: Page): Promise<unknown> => JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}");
@@ -23,15 +25,20 @@ const storedSettings = async (page: Page): Promise<unknown> => JSON.parse((await
 /** The folder of each of `model`'s files under `models/`, by its whole-file hash. */
 const fileFolders = (model: FakeModel) => model.files.files.map(({ marker }) => marker.split("/")[1] ?? "");
 
-/** Switches the kind named `name` in the section "Auto", and closes the settings. */
-async function switchKind(page: Page, name: string, on: boolean): Promise<void> {
+/** Switches each kind named in `names` in the section "Auto" to `on`, and closes the settings. */
+async function switchKinds(page: Page, names: readonly string[], on: boolean): Promise<void> {
   const settings = await openSettings(page, "Auto");
-  const kind = settings.getByRole("switch", { name, exact: true });
-  await kind.click();
-  await expect(kind).toHaveAttribute("aria-checked", String(on));
+  for (const name of names) {
+    const kind = settings.getByRole("switch", { name, exact: true });
+    await kind.click();
+    await expect(kind).toHaveAttribute("aria-checked", String(on));
+  }
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
 }
+
+/** The names of the kinds on by default. */
+const onByDefault = modelSpec.kinds.filter((kind) => kind.onByDefault).map((kind) => kind.name);
 
 /** Chooses what Auto runs in the section "Auto", and closes the settings. */
 async function chooseRuns(page: Page, runs: "Patterns only" | "Patterns and the model"): Promise<void> {
@@ -102,8 +109,8 @@ test("a kind switched on reaches the model at the next press of Auto, and is kep
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
 
-  await switchKind(page, "Phone", true);
-  await switchKind(page, "Company", false);
+  await switchKinds(page, ["Phone"], true);
+  await switchKinds(page, ["Company"], false);
   await runButton(page).click();
 
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName(/^Model findings: /);
@@ -122,7 +129,7 @@ test("a switch during a run does not change that run; the next press of Auto, on
   await runButton(page).click();
   await expect(stopButton(page)).toBeVisible();
 
-  await switchKind(page, "Phone", true);
+  await switchKinds(page, ["Phone"], true);
   await releasePatterns(page);
 
   await expect(inExplorer(page, "auto-card.pdf")).not.toHaveAccessibleName(/Auto is running$/);
@@ -130,6 +137,46 @@ test("a switch during a run does not change that run; the next press of Auto, on
   await show(page, "one-word.pdf");
   await runButton(page).click();
   await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, {}), kindsOn(modelSpec, { phone: true })]);
+});
+
+test("with every kind switched off, the section says so, and a press of Auto runs the pattern stage alone: no model worker and no dots", async ({ page }) => {
+  const workers: string[] = [];
+  page.on("worker", (worker) => workers.push(worker.url()));
+  await openWithStoredModel(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  const settings = await openSettings(page, "Auto");
+  await expect(settings).not.toContainText(noKindOn);
+
+  await page.keyboard.press("Escape");
+  await switchKinds(page, onByDefault, false);
+  await expect(await openSettings(page, "Auto")).toContainText(noKindOn);
+  await page.keyboard.press("Escape");
+  await runButton(page).click();
+
+  await expect(findingRows(page)).toHaveCount(1);
+  await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
+  await expect(findingsPanel(page).getByRole("group", { name: "Stages" })).toHaveCount(0);
+  expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
+});
+
+test("with every kind switched off and no model stored, a press of Auto asks nothing and downloads nothing; a kind switched on again asks", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000]]);
+  await openApp(page, "/", { auto: "model" });
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await switchKinds(page, onByDefault, false);
+
+  await runButton(page).click();
+
+  await expect(findingRows(page)).toHaveCount(1);
+  await expect(question(page)).toHaveCount(0);
+  expect(model.requested()).toEqual([]);
+  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close", exact: true }).click();
+  await switchKinds(page, ["Person"], true);
+  await runButton(page).click();
+  await expect(question(page)).toBeVisible();
 });
 
 test("Patterns only, chosen in the panel, is kept, and the next press of Auto runs the pattern stage alone", async ({ page }) => {
@@ -167,6 +214,24 @@ test("with the user agreed and no model stored, choosing Patterns and the model 
   await expect(question(page)).toHaveCount(0);
   expect(newer.requested()).toEqual(newer.files.files.flatMap(({ pieces }) => pieces.map(({ address }) => address)));
   await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
+});
+
+test("with the user agreed and no model stored, the download does not start by itself while no kind is on, and starts once one is switched on", async ({ page }) => {
+  const older = await fakeModelFiles(page, [[1000]], 1);
+  const newer = await fakeModelFiles(page, [[1000]], 2);
+  await storedModel(page, older);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await switchKinds(page, onByDefault, false);
+
+  await chooseRuns(page, "Patterns and the model");
+
+  await expect(runButton(page)).toBeEnabled();
+  expect(newer.requested()).toEqual([]);
+  await switchKinds(page, ["Person"], true);
+  await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
+  await expect(question(page)).toHaveCount(0);
 });
 
 test("with the user not agreed, choosing Patterns and the model downloads nothing; the next press of Auto asks", async ({ page }) => {
@@ -246,6 +311,7 @@ test("with nothing stored, Remove the model is disabled", async ({ page }) => {
 
   await expect(removeButton(settings)).toBeDisabled();
   await expect(settings).not.toContainText(inUse);
+  await expect(settings).not.toContainText(downloadingNow);
 });
 
 test("while the model downloads, Remove the model is disabled and says why", async ({ page }) => {
@@ -261,13 +327,13 @@ test("while the model downloads, Remove the model is disabled and says why", asy
   const settings = await openSettings(page, "Auto");
 
   await expect(removeButton(settings)).toBeDisabled();
-  await expect(removeButton(settings)).toHaveAccessibleDescription(inUse);
-  await expect(settings).toContainText(inUse);
+  await expect(removeButton(settings)).toHaveAccessibleDescription(downloadingNow);
+  await expect(settings).toContainText(downloadingNow);
   await removeButton(settings).click({ force: true });
   await expect(removeQuestion(page)).toHaveCount(0);
   await model.release();
   await expect(removeButton(settings)).toBeEnabled();
-  await expect(settings).not.toContainText(inUse);
+  await expect(settings).not.toContainText(downloadingNow);
 });
 
 test("for the whole of a run that has a model stage, the pattern stage included, Remove the model is disabled and says why, and the engine refuses it", async ({ page }) => {

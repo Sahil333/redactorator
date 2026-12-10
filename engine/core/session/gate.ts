@@ -1,6 +1,8 @@
 import type { ErrorCode } from "../../api/errors";
 import type { EngineState, SessionState } from "../../api/state";
 import type { Stage } from "../../model/detection";
+import { modelKinds } from "../../model/kinds";
+import { modelSpec } from "../../model/modelSpec";
 import type { DocumentId, Settings } from "../../model/project";
 import type { SessionParts } from "./slices";
 
@@ -117,7 +119,7 @@ function detecting(
   return !open && needsFindings.has(command) ? "no-findings" : undefined;
 }
 
-/** Why a run is refused for the model's state, when the settings ask for the model (docs/designs/model-stage.md, Technical Plan, section 13). */
+/** Why a run is refused for the model's state, when the settings ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */
 const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready">, ErrorCode>> = {
   checking: "model-checking",
   absent: "model-absent",
@@ -126,7 +128,7 @@ const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready"
 };
 
 function needsModel({ settings, model }: SessionView, command: SessionCommand): ErrorCode | undefined {
-  return command === "run" && settings.auto === "patterns-and-model" && model.is !== "ready" ? modelRefusals[model.is] : undefined;
+  return command === "run" && modelKinds(modelSpec, settings) !== undefined && model.is !== "ready" ? modelRefusals[model.is] : undefined;
 }
 
 /** Why `command` on `document` is refused before its prepared files are read, or because preparing it failed. */
