@@ -3,9 +3,12 @@
 import type { KindId, ModelKind, ModelSpec } from "./modelSpec";
 import type { Settings } from "./project";
 
-/** The ids of the kinds that are on, in the spec's order: each by its switch, or by its default when it has none. */
+/** Whether `kind` is on: by its switch, or by its default when it has none. */
+export const isOn = (kind: ModelKind, switched: Partial<Record<KindId, boolean>>): boolean => switched[kind.id] ?? kind.onByDefault;
+
+/** The ids of the kinds that are on, in the spec's order. */
 export const kindsOn = (spec: ModelSpec, switched: Partial<Record<KindId, boolean>>): KindId[] =>
-  spec.kinds.filter((kind) => switched[kind.id] ?? kind.onByDefault).map((kind) => kind.id);
+  spec.kinds.filter((kind) => isOn(kind, switched)).map((kind) => kind.id);
 
 /**
  * The kinds a run's model stage looks for, from the settings as Auto is pressed; undefined when the

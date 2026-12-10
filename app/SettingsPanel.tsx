@@ -4,7 +4,7 @@ import type { SettingsChange } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import type { Appearance } from "../engine/model/document";
-import { kindsOn } from "../engine/model/kinds";
+import { isOn, kindsOn } from "../engine/model/kinds";
 import { modelSpec } from "../engine/model/modelSpec";
 import type { Settings } from "../engine/model/project";
 import { AskDialog } from "./AskDialog";
@@ -280,7 +280,7 @@ function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly mo
             <label htmlFor={`${kindsId}-${kind.id}`}>{kind.name}</label>
             <Switch
               id={`${kindsId}-${kind.id}`}
-              on={auto.kinds[kind.id] ?? kind.onByDefault}
+              on={isOn(kind, auto.kinds)}
               onSwitch={(on) => auto.onChange({ kinds: { ...auto.kinds, [kind.id]: on } })}
             />
           </Fragment>

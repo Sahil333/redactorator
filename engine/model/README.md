@@ -204,8 +204,9 @@ Detailed Implementation Plan, P3.
   adapter must return for it, is `selfTest` of the file `tools/model/reference.py`
   wrote: the spans of that text that scored 0.8 or more. It is the only text the
   spec holds.
-- `kinds.ts`: `kindsOn(spec, switched)`, the ids of the kinds that are on, in
-  the spec's order, each by its switch or else its default; `modelKinds(spec,
+- `kinds.ts`: `isOn(kind, switched)`, whether a kind is on, by its switch or
+  else its default; `kindsOn(spec, switched)`, the ids of the kinds that are
+  on, in the spec's order; `modelKinds(spec,
   settings)`, the kinds a run's model stage looks for, or undefined when the
   run has no model stage: "patterns only" is chosen, or no kind is on (T27); `kindOf(spec,
   label)`, the kind a label belongs to, undefined for a label asked and never

@@ -216,6 +216,24 @@ test("with the user agreed and no model stored, choosing Patterns and the model 
   await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
 });
 
+test("with the user agreed and no model stored, the download does not start by itself while no kind is on, and starts once one is switched on", async ({ page }) => {
+  const older = await fakeModelFiles(page, [[1000]], 1);
+  const newer = await fakeModelFiles(page, [[1000]], 2);
+  await storedModel(page, older);
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await switchKinds(page, onByDefault, false);
+
+  await chooseRuns(page, "Patterns and the model");
+
+  await expect(runButton(page)).toBeEnabled();
+  expect(newer.requested()).toEqual([]);
+  await switchKinds(page, ["Person"], true);
+  await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
+  await expect(question(page)).toHaveCount(0);
+});
+
 test("with the user not agreed, choosing Patterns and the model downloads nothing; the next press of Auto asks", async ({ page }) => {
   const model = await fakeModelFiles(page, [[1000]]);
   await openApp(page);
