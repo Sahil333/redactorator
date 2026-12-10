@@ -92,6 +92,9 @@ resolver.
   evidence), `packNames`, `Profile`, `profilePacks(profile)` (the packs a run
   loads, `universal` always first), and `RunRecord`. `stages` / `Stage`
   (`"patterns"`, `"model"`): the two stages of a run, in the order they run;
+  `modelStageRunning(documents)`: whether a run that has a model stage is
+  going on any of them, when the model cannot be removed (T23); the core's
+  model-store client and the settings panel both ask it;
   `ModelRunRecord`: what a model stage did, kept after its review ends, with no
   text from the document (docs/designs/model-stage.md, Technical Plan,
   section 8). `RunNumber` and

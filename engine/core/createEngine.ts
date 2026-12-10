@@ -1,5 +1,6 @@
 import type { Engine, IncomingFile, Session } from "../api/facade";
 import type { EngineState, Problem } from "../api/state";
+import { modelStageRunning } from "../model/detection";
 import { detectionClient } from "./detect-client/client";
 import { modelClient } from "./detect-client/modelClient";
 import { createDispatcher } from "./dispatcher";
@@ -111,7 +112,7 @@ export function createEngine(
   const models = modelStoreClient(start.startFetchWorker, {
     state: () => dispatcher.getState().model.state,
     dispatch: (change) => dispatcher.dispatch({ type: "model", change }),
-    inUse: () => [...(dispatcher.getState().session?.parts.detection.values() ?? [])].some(({ run }) => run.state === "running" && run.stages.includes("model")),
+    inUse: () => modelStageRunning(dispatcher.getState().session?.parts.detection.values() ?? []),
   });
   // Once the stored settings have been read, and whenever they or the model's state change.
   dispatcher.subscribe(() => {

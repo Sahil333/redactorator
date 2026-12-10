@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
@@ -50,7 +51,6 @@ interface ProjectViewProps {
   readonly failure: ReturnType<typeof useEngineError>;
   readonly settings: Settings;
   readonly onAppearance: (appearance: Appearance) => void;
-  /** Changes what Auto runs, or what the model looks for. */
   readonly onAutoSettings: AutoSettings["onChange"];
   readonly model: ModelControls;
   readonly labelling: boolean;
@@ -117,10 +117,6 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
     },
   };
 }
-
-/** Whether a run that has a model stage is going on any document: the model cannot be removed then. */
-const modelStageRunning = (detection: SessionState["detection"]): boolean =>
-  [...detection.values()].some(({ run }) => run.state === "running" && run.stages.includes("model"));
 
 const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
 
@@ -480,7 +476,7 @@ export function ProjectView(props: ProjectViewProps) {
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
-        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection) }}
+        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection.values()) }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}
