@@ -18,8 +18,9 @@ function reasonText(evidence: Evidence, name: string): string {
       return `near a ${markTypeLabel(evidence.companion)}`;
     case "format":
       return `has the format of a ${name}`;
+    // A model's strong finding is `labelled` (docs/designs/model-stage.md, Technical Plan, section 5).
     case "model":
-      return "found by a model";
+      return evidence.level === "labelled" ? "found by the model, strong match" : "found by the model";
   }
 }
 
@@ -44,6 +45,12 @@ function reasonsText(finding: Finding, name: string): string {
 
 const another = "another";
 
+/** What a model row's type control says it is for (docs/designs/model-stage.md, P4). */
+const modelTypeHint = "If the type is wrong, change it here. Unticking the row means this value is not offered again in this document.";
+
+/** Whether the model found the finding. */
+const byModel = (finding: Finding) => finding.reasons.some(({ kind }) => kind === "model");
+
 interface CandidatePickerProps {
   readonly id: string;
   readonly finding: Finding;
@@ -61,6 +68,7 @@ function CandidatePicker({ id, finding, onChoose, onAnother }: CandidatePickerPr
     <select
       id={id}
       aria-label={`Type of ${finding.text}`}
+      aria-description={byModel(finding) ? modelTypeHint : undefined}
       value={finding.type}
       onPointerDown={() => setByPointer(true)}
       onKeyDown={() => setByPointer(false)}
@@ -152,6 +160,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
             <button
               type="button"
               aria-label={`Change the type of ${finding.text}`}
+              aria-description={byModel(finding) ? modelTypeHint : undefined}
               title="Change the type"
               onClick={() => setPicking(true)}
               className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"

@@ -6,7 +6,10 @@ import { expect, type BrowserContext, type Page, type Route } from "@playwright/
 import type { ReaderTag } from "../../engine/model/document";
 import type { DetectReply, DetectRequest } from "../../engine/detect-protocol/messages";
 import type { ModelFiles } from "../../engine/fetch-protocol/messages";
+import type { ModelStageErrorCode } from "../../engine/model/errors";
+import type { Hit } from "../../engine/model/findings";
 import { modelSpec } from "../../engine/model/modelSpec";
+import type { ModelReply, ModelRequest } from "../../engine/model-protocol/messages";
 import { READER_TAG, type PdfError, type PdfReply, type PdfRequest } from "../../engine/pdf-protocol/messages";
 
 /** A message as it crosses the wire: the same shape, with plain numbers for branded ones. */
@@ -39,6 +42,8 @@ function sourceOf<S, A extends unknown[]>(fake: (scope: S, acted: Acted, ...args
 interface PageFakes {
   /** How many times each fake acted, by key. */
   readonly acted: Map<string, number>;
+  /** Every act, in the order the page heard of them. */
+  readonly log: string[];
   /** The fakes that must have acted by the end of the test. */
   readonly expected: Set<string>;
   /** The PDF worker's script: replaced, or the real one with preludes run before it. */
@@ -46,6 +51,8 @@ interface PageFakes {
   served: boolean;
   /** The detection worker's script, replaced by `fakeDetection`. */
   detection: { readonly script: string; served: boolean } | undefined;
+  /** The model worker's script, replaced by `fakeModel`: how many times it was served. */
+  model: { readonly script: string; served: number } | undefined;
 }
 
 const installed = new Map<Page, PageFakes>();
@@ -61,9 +68,12 @@ function listenToWorker() {
 async function fakesOf(page: Page): Promise<PageFakes> {
   const known = installed.get(page);
   if (known !== undefined) return known;
-  const fakes: PageFakes = { acted: new Map(), expected: new Set(), worker: undefined, served: false, detection: undefined };
+  const fakes: PageFakes = { acted: new Map(), log: [], expected: new Set(), worker: undefined, served: false, detection: undefined, model: undefined };
   installed.set(page, fakes);
-  await page.exposeFunction("fakeActed", (key: string) => fakes.acted.set(key, (fakes.acted.get(key) ?? 0) + 1));
+  await page.exposeFunction("fakeActed", (key: string) => {
+    fakes.acted.set(key, (fakes.acted.get(key) ?? 0) + 1);
+    fakes.log.push(key);
+  });
   await page.addInitScript(listenToWorker);
   if (page.url().startsWith("http")) await page.evaluate(listenToWorker);
   return fakes;
@@ -546,6 +556,156 @@ export async function fakeDetection<A extends unknown[]>(page: Page, fake: (scop
   });
 }
 
+/** A value the fake model finds on a page: its text, found where it first appears there; its kind's mark type; the model's label; whether it is strong. */
+export interface FakeModelHit {
+  readonly text: string;
+  readonly identifier: string;
+  readonly label: string;
+  readonly strong?: boolean;
+}
+
+/**
+ * What the fake model worker does at a step: answer; wait for `releaseModel` and then answer;
+ * fail with a code; die, as a worker whose script throws; or, for a page, answer with a hit that
+ * lies outside it.
+ */
+export type FakeModelStep = "answer" | "hold" | "die" | "outside" | { readonly failed: ModelStageErrorCode };
+
+/** How the fake model worker answers the model protocol. */
+export interface FakeModelPlan {
+  /** What `load` gets; by default "answer", which is `ready`. */
+  readonly load?: FakeModelStep;
+  /** What a page gets, by its index; by default "answer". */
+  readonly pages?: Readonly<Record<number, FakeModelStep>>;
+  /** The values found on each page, by its index. */
+  readonly hits?: Readonly<Record<number, readonly FakeModelHit[]>>;
+  /** The spans the guards dropped on each page that answers. */
+  readonly dropped?: number;
+  readonly specId: string;
+}
+
+/** The model worker's global scope, as the fake running in it sees it. */
+interface ModelWorkerScope {
+  postMessage: (message: Wire<ModelReply>) => void;
+  addEventListener(type: "message", listener: (event: MessageEvent<Wire<ModelRequest>>) => void): void;
+}
+
+/**
+ * The fake model worker. As it starts it reports the findings files in private storage, so a test
+ * sees what was written before it ran; it reports each `load` with its kinds.
+ */
+function modelWorker(scope: ModelWorkerScope, acted: Acted, plan: FakeModelPlan) {
+  /** Every findings file in private storage, by its path. */
+  async function findingsFiles(folder: FileSystemDirectoryHandle, path: string): Promise<string[]> {
+    const found: string[] = [];
+    for await (const [name, entry] of folder.entries()) {
+      const at = `${path}/${name}`;
+      if (entry instanceof FileSystemDirectoryHandle) found.push(...(await findingsFiles(entry, at)));
+      else if (path.endsWith("/findings")) found.push(at);
+    }
+    return found;
+  }
+  let releases: (() => void)[] = [];
+  new BroadcastChannel("fakeModel").onmessage = () => {
+    for (const go of releases) go();
+    releases = [];
+  };
+  const started = navigator.storage
+    .getDirectory()
+    .then((root) => findingsFiles(root, ""))
+    .then((files) => acted(`fakeModel started ${JSON.stringify(files.sort())}`));
+
+  /** Answers as `step` says, with `answer` for "answer". */
+  async function stepped(step: FakeModelStep, run: number, answer: () => Wire<ModelReply>): Promise<void> {
+    if (step === "hold") {
+      acted("fakeModel held");
+      await new Promise<void>((resolve) => releases.push(resolve));
+    }
+    if (step === "die") {
+      setTimeout(() => {
+        throw new Error("The fake model worker dies");
+      });
+      return;
+    }
+    if (typeof step === "object") {
+      scope.postMessage({ type: "failed", run, code: step.failed, threads: 4 });
+      return;
+    }
+    scope.postMessage(answer());
+  }
+
+  /** The hits of page `page`, each where its text first appears in `chars`. */
+  function hitsOn(page: number, chars: readonly string[]): Wire<Hit>[] {
+    return (plan.hits?.[page] ?? []).flatMap(({ text, identifier, label, strong }): Wire<Hit>[] => {
+      for (let start = 0; start < chars.length; start++) {
+        let end = start;
+        let read = "";
+        while (end < chars.length && read.length < text.length) read += chars[end++];
+        if (read === text) {
+          return [{ page, start, end, text, identifier, evidence: [{ kind: "model", level: strong === true ? "labelled" : "format" }], rule: label, recognizer: `model:${plan.specId}` }];
+        }
+      }
+      return [];
+    });
+  }
+
+  scope.addEventListener("message", ({ data }) => {
+    void started.then(() => {
+      if (data.type === "load") {
+        acted(`fakeModel load ${JSON.stringify(data.kinds)}`);
+        return stepped(plan.load ?? "answer", data.run, () => ({ type: "ready", run: data.run, specId: plan.specId, threads: 4 }));
+      }
+      const step = plan.pages?.[data.page] ?? "answer";
+      const outside: Wire<Hit> = { page: data.page, start: 0, end: data.chars.length + 1, text: "x", identifier: "person", evidence: [{ kind: "model", level: "format" }], rule: "person", recognizer: `model:${plan.specId}` };
+      const hits = step === "outside" ? [outside] : hitsOn(data.page, data.chars);
+      return stepped(step === "outside" ? "answer" : step, data.run, () => ({ type: "hits", run: data.run, page: data.page, hits, dropped: plan.dropped ?? 0 }));
+    });
+  });
+}
+
+/** What a test reads of the fake model worker. */
+export interface ModelFake {
+  /** How many model workers were started. */
+  readonly started: () => number;
+  /** The findings files each model worker found in private storage as it started, in the order they started. */
+  readonly filesAtStart: () => string[][];
+  /** The kinds of each `load`, in order. */
+  readonly loads: () => string[][];
+  /** Answers every step the fake holds. */
+  release(): Promise<void>;
+}
+
+/**
+ * Serves a fake in place of the model worker's script, answering the model protocol as `plan`
+ * says, with its embedder header (docs/designs/model-stage.md, Technical Plan, section 14).
+ */
+export async function fakeModel(page: Page, plan: FakeModelPlan): Promise<ModelFake> {
+  const fakes = await fakesOf(page);
+  if (fakes.model !== undefined) throw new Error("The model worker is already faked");
+  const model = { script: `(${String(modelWorker)})(globalThis, ${String(acted)}, ${JSON.stringify(plan)});`, served: 0 };
+  fakes.model = model;
+  await page.route("**/assets/modelWorker*.js", async (route) => {
+    model.served += 1;
+    await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body: model.script });
+  });
+  const reported = (report: string) => fakes.log.filter((key) => key.startsWith(`fakeModel ${report} `)).map((key) => key.slice(`fakeModel ${report} `.length));
+  const texts = (json: string) => {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((each) => typeof each === "string") : [];
+  };
+  let released = 0;
+  return {
+    started: () => model.served,
+    filesAtStart: () => reported("started").map(texts),
+    loads: () => reported("load").map(texts),
+    release: async () => {
+      released += 1;
+      await expect.poll(() => fakes.log.filter((key) => key === "fakeModel held").length, { message: "fakeModel was released holding nothing" }).toBeGreaterThanOrEqual(released);
+      await page.evaluate(() => new BroadcastChannel("fakeModel").postMessage("release"));
+    },
+  };
+}
+
 /**
  * How a fake piece of the model is served: whole; cut short, half its bytes; never, until the
  * download worker's stall time has passed; with its first byte changed; or whole once `release`
@@ -656,6 +816,26 @@ export async function refuseRealModel(context: BrowserContext, appUrl: string): 
   return () => [...refused];
 }
 
+/** Runs `prelude` in the download worker from its next start, before its own script. */
+async function beforeFetchWorker(page: Page, prelude: string): Promise<void> {
+  await page.route("**/assets/fetchWorker-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${prelude}\n${await response.text()}` });
+  });
+}
+
+/** Counts, from the download worker's next start, the stored model's checks it is asked for; the returned function reads the count. */
+export async function countModelChecks(page: Page): Promise<() => number> {
+  const fakes = await fakesOf(page);
+  const prelude = sourceOf((scope: { addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void }, acted) => {
+    scope.addEventListener("message", ({ data }) => {
+      if (typeof data === "object" && data !== null && Reflect.get(data, "type") === "check") acted("countModelChecks");
+    });
+  });
+  await beforeFetchWorker(page, prelude);
+  return () => fakes.acted.get("countModelChecks") ?? 0;
+}
+
 /** From the download worker's next start, every write it makes fails as a full disk's does. */
 export async function fillDiskForDownload(page: Page): Promise<void> {
   const fakes = await fakesOf(page);
@@ -666,10 +846,7 @@ export async function fillDiskForDownload(page: Page): Promise<void> {
       throw new DOMException("The disk is full", "QuotaExceededError");
     };
   });
-  await page.route("**/assets/fetchWorker-*.js", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${prelude}\n${await response.text()}` });
-  });
+  await beforeFetchWorker(page, prelude);
 }
 
 /** Fails the test if a fake on one of `context`'s pages changed no worker script, or never acted. */
@@ -680,6 +857,7 @@ export async function checkFakes(context: BrowserContext): Promise<void> {
     installed.delete(page);
     if (fakes.worker !== undefined && !fakes.served) problems.push("a fake of the PDF worker served no worker script");
     if (fakes.detection?.served === false) problems.push("the fake detection worker was never served");
+    if (fakes.model?.served === 0) problems.push("the fake model worker was never served");
     const missing = () => [...fakes.expected].filter((key) => !fakes.acted.has(key));
     // A fake in the worker reports through the page, so its word can come a moment after the act.
     await expect.poll(() => missing(), { timeout: 2000 }).toEqual([]).catch(() => undefined);

@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -32,5 +35,22 @@ test("the dev server makes the browser check MuPDF's files on every load", async
   for (const response of [library, glue]) {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-cache");
+  }
+});
+
+// The dependency scan starts from the app's pages and does not follow a worker's entry. Found only
+// when the model worker first asked for it, the runtime was bundled again and the page reloaded, in
+// the middle of a run. A server with no cache of its own knows it from the start.
+test("the dev server bundles the model's runtime as it starts, not when the model worker first asks for it", async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), "vite-cache-"));
+  const fresh = await createServer({ configFile: `${repo}vite.config.ts`, logLevel: "silent", cacheDir, server: { host: "127.0.0.1", port: 0 } });
+  try {
+    await fresh.listen();
+    const optimizer = fresh.environments.client.depsOptimizer;
+    await optimizer?.scanProcessing;
+    expect(Object.keys(optimizer?.metadata.discovered ?? {})).toContain("onnxruntime-web/wasm");
+  } finally {
+    await fresh.close();
+    await rm(cacheDir, { recursive: true, force: true });
   }
 });

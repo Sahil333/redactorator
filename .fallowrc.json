@@ -19,12 +19,7 @@
     // list is gone when the later of S5 and A3 has merged.
     {
       "files": [
-        "engine/model-protocol/messages.ts",
-        "engine/model-protocol/parse.ts",
         "engine/model/kinds.ts",
-        "engine/core/detect-client/modelClient.ts",
-        "engine/core/formats/modelFindings.ts",
-        "engine/core/stored/modelFindings.ts",
         "engine/detect-model/adapters/gliner2/words.ts",
         "engine/detect-model/adapters/gliner2/prompt.ts",
         "engine/detect-model/adapters/gliner2/tensors.ts",

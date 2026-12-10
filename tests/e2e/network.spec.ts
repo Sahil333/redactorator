@@ -1,7 +1,7 @@
 import { expect, type Request } from "@playwright/test";
 import { test } from "./coverage";
 import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
-import { chooseProfile, findingRows, runButton, storedModel } from "./auto";
+import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
 
@@ -174,6 +174,8 @@ test("a run with the model stored asks for no piece, and every request stays on 
 
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(1);
+  // The run has the model stage too, in the real model worker; every request it makes counts.
+  await realModelStageEnded(page);
 
   expect(model.requested()).toEqual([]);
   expect(requested.filter((url) => new URL(url).origin !== new URL(baseURL ?? "").origin)).toEqual([]);

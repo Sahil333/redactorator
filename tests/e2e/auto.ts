@@ -4,8 +4,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { packNames, type PackId } from "../../engine/model/detection";
 import { isRecord, isText, parseAll } from "../../engine/model/guards";
 import { keyOf } from "../../engine/model/match";
-import { fixturePath } from "./app";
-import type { FakeModel } from "./fakes";
+import { modelSpec } from "../../engine/model/modelSpec";
+import { firstProject, fixturePath, openApp, projectFile, projectFolder } from "./app";
+import { fakeModel, fakeModelFiles, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
 export const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
@@ -101,4 +102,55 @@ export async function storedModel(page: Page, model: FakeModel): Promise<void> {
       await writable.close();
     }
   }, files);
+}
+
+/** Serves a fake model whose pieces count as stored, then opens the app with Auto running both stages. */
+export async function openWithStoredModel(page: Page): Promise<void> {
+  await storedModel(page, await fakeModelFiles(page, [[8]]));
+  await openApp(page, "/", { auto: "model" });
+}
+
+/** As `openWithStoredModel`, with the fake model worker that answers as `plan` says. */
+export async function openWithModel(page: Page, plan: Omit<FakeModelPlan, "specId"> = {}): Promise<ModelFake> {
+  const model = await fakeModel(page, { ...plan, specId: modelSpec.id });
+  await openWithStoredModel(page);
+  return model;
+}
+
+/**
+ * Waits until a model stage run in the real model worker has ended, and with it the worker and its
+ * runtime's threads: that worker cannot load a model yet, so the stage ends as `model-missing`.
+ * A test that runs it waits for this before it ends, since a worker's threads still running then
+ * break the counting of coverage.
+ */
+export async function realModelStageEnded(page: Page): Promise<void> {
+  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(/^Model findings: The stored model was incomplete or damaged/);
+  await expect.poll(() => page.workers().filter((worker) => /modelWorker|ort-wasm/.test(worker.url())).length).toBe(0);
+}
+
+/** The findings panel's dots, one per stage. */
+export const stageDots = (page: Page): Locator => findingsPanel(page).getByRole("group", { name: "Stages" }).getByRole("button");
+
+/** The dot of `stage`, by the start of its name. */
+export const stageDot = (page: Page, stage: "Pattern findings" | "Model findings"): Locator => stageDots(page).and(page.getByRole("button", { name: new RegExp(`^${stage}: `) }));
+
+/** A fake model's hit on "Statement", a word of auto-card.pdf and of each page of auto-pages.pdf. */
+export const statement: FakeModelHit = { text: "Statement", identifier: "company", label: "company", strong: true };
+
+/** A document's findings file in the first project's reader folder. */
+export const findingsFile = async (page: Page, document: string, file: string) => `${await projectFolder(page, firstProject)}/.redactorator/pdf-3/findings/${document}.${file}.json`;
+
+export const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
+
+/** The number of marks stored for the first project's first document. */
+export async function marksStored(page: Page): Promise<number> {
+  const documents = field(await projectFile(page, firstProject), "documents");
+  const marks = Array.isArray(documents) ? field(documents[0], "marks") : undefined;
+  return Array.isArray(marks) ? marks.length : -1;
+}
+
+/** Accepts the review in front, after its dialog. */
+export async function accept(page: Page, findings: number): Promise<void> {
+  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("dialog", { name: `Accept ${findings} finding${findings === 1 ? "" : "s"}?` }).getByRole("button", { name: "Accept" }).click();
 }

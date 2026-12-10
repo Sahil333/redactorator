@@ -15,8 +15,8 @@ a worker channel through `ports.ts`.
 - `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; lock: LockPort }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
-  (`engine/detect-model`); nothing calls it until the model stage runs in a
-  run (docs/designs/model-stage.md).
+  (`engine/detect-model`), which the model client starts for each model stage
+  of a run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
 - `intake.ts:intake(files, client, onPdf?): Promise<Intake>` returns
@@ -83,6 +83,10 @@ a worker channel through `ports.ts`.
   dispatched as `workerChanged`.
 - Builds the detection client over `start.startDetectionWorker` and gives it
   to every Session (`createEngine.ts`). It starts no worker until a run.
+- Builds the model client over `start.startModelWorker` and gives it to every
+  Session, with `checkModel`, which asks the model-store client to check the
+  stored pieces after a model stage found the stored model at fault
+  (`createEngine.ts`). It starts a worker for each model stage only.
 - Builds the model-store client over `start.startFetchWorker`, which starts the
   download worker at once and asks it whether the model is stored
   (`createEngine.ts`, `modelStoreClient`).

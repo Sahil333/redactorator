@@ -36,7 +36,16 @@ the run's document, and disabled on every other while the run goes. Each
 control the lock disables carries the lock's sentence (`errors.ts:lockText`)
 as its description for a screen reader, and the message area shows one line
 that covers every control the lock disables (`errors.ts:lockLine`). Nothing is added to the
-top bar. The panel still shows the pattern stage alone.
+top bar.
+
+The model stage (docs/designs/model-stage.md, Technical Plan, section 13): the
+findings panel shows while any stage's review is open, or while a run that has
+a model stage goes on the document; a run of the pattern stage alone shows it
+only once its review opens. With the model stage it has a dot per stage under
+the list (`StageDots`), and the stage in front, held per document, changes only
+when the user presses a dot. The model's findings opening is a status message,
+"Model findings are ready: 14 to review.", and the progress line names the
+stage running.
 
 The model's download (docs/designs/model-stage.md, Technical Plan, sections 11
 and 13): while the settings ask for the model, the Auto button follows the
@@ -180,25 +189,31 @@ an open review still decides the button first.
   with older ones folded into "{n} more". The list is a live region; a
   failure's text is an alert.
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
-  the run in progress, the open document's run line or refusal, its dropped
-  findings with Run, the PDF worker's error (a refused cleaned file), "Making
+  the run in progress, which names the stage ("Searching page 3 of 30", "The
+  model is reading page 12 of 30", "The model is starting"), the open
+  document's line per stage or its refusal, its dropped findings with Run, one
+  for each sentence (a model stage cut off before any page has Dismiss only), "Model findings are ready", the PDF worker's error (a refused cleaned file), "Making
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
   project, and the open document's new marks. A new occurrence comes with a new id.
-- `useFindings`, `Findings`, `OpenReview` (useFindings.ts): reads `detection`
-  from the state for the open document and the project's run in progress, and
-  wraps `detection.run` and `detection.stop`, and for the open findings review
+- `useFindings`, `Findings`, `OpenReview`, `StagePanel` (useFindings.ts):
+  reads `detection` from the state for the open document and the project's
+  run in progress, and wraps `detection.run` and `detection.stop`. It keeps
+  the open document's panel while it shows: the stage in front, and how the
+  user ended each stage's review in it, for its dot. For the review in front
   `findings.setTicked`, `setAllTicked`, `choose`, `setEdges`, `confirm` and `close`, and the
   selected finding whose edge handles the pages show, and for a dropped findings
   review's notice `findings.dismissNotice` (`DroppedNotice`). It keeps the
   sentence for a refused Run, Confirm or Close, and whether the popover must
   ask for a profile first.
-- `FindingsPanel` (FindingsPanel.tsx): the open findings review, in the marks
-  panel's place: a checkbox that ticks or unticks every finding, "Findings"
-  and their count, a warning box for pages a run did not search (yellow when
-  stopped, red when an error ended it), the rows, Close and Accept, which
-  never change their words or size. Each opens its dialog first; the state's
+- `FindingsPanel` (FindingsPanel.tsx): the findings panel, in the marks
+  panel's place. For the stage in front with an open review: a checkbox that
+  ticks or unticks every finding, "Findings" (with the dots, the stage's name)
+  and their count, a warning box for pages a stage did not read (yellow when
+  stopped, red when an error ended it), the rows, the dots, Close and Accept,
+  which never change their words or size. For a stage with no open review,
+  its name and what it is doing. Each opens its dialog first; the state's
   `can.confirm` and `can.close` enable them.
 - `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
   a link that selects it and shows its edge handles, its type: with more than
@@ -206,7 +221,9 @@ an open review still decides the button first.
   "Another type…"), else the type and a pencil, each opening the full
   `TypePicker`. Then its places, why it was found ("Chosen by user" for a type
   no candidate has), and "Edges moved in {a} of {b} places", or "Edges moved"
-  for a value at one place. The row's
+  for a value at one place. A model row says "found by the model", and
+  "strong match" when it is, and its type control's description says that
+  the type can be changed in place of unticking it. The row's
   `data-text`, `data-identifier` and `data-places` give tests the value, its
   identifier id and its number of places.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
@@ -215,11 +232,21 @@ an open review still decides the button first.
   is accepted, closed, or its marks undone, in the design's wording.
   `ProjectView` opens the undo dialog in place of undoing when the state's
   `nextUndo` is a findings review, from the Undo button and from the keys.
-- `runLine`, `NotSearched` (RunNotices.tsx): the lines about a run from the
-  design's wording table, in the notification area and in the panel: "Stopped."
-  or, for a failure, "The run ended early because of an error.", with the
-  pages not searched; for a run that searched no page, the sentence for its
-  code from `errors.ts`.
+- `runLine`, `NotSearched`, `stageNoticeText`, `droppedText` (RunNotices.tsx):
+  the lines about each stage's run from the designs' wording tables, in the
+  notification area and in the panel. The pattern stage's: "Stopped." or, for
+  a failure, "The run ended early because of an error.", with the pages not
+  searched; for a run that searched no page, the sentence for its code from
+  `errors.ts`. The model stage's: "The model did not read pages 12 to 30.",
+  "The model stopped at page 12 and did not read pages 12 to 30.", "The model
+  found nothing more.", and the sentences for a model that could not be used,
+  a stored model that was incomplete or damaged, and a stage cut off before it
+  read a page.
+- `StageDots`, `dotOf` (StageDots.tsx): the panel's dots, each a button of at
+  least 24 pixels named by its stage's state ("Model findings: reading page 12
+  of 30"): hollow while it waits or runs, filled with the count while its
+  review is open, a tick once accepted or closed, a dash when nothing is left
+  to review. The stage in front has a ring and `aria-current`.
 - `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
   projects on Home.
 - `ApproveDialog` (ApproveDialog.tsx): the heads-up shown while an

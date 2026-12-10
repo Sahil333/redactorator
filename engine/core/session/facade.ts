@@ -11,6 +11,7 @@ import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
 import type { DetectionClient } from "../detect-client/client";
+import type { ModelClient } from "../detect-client/modelClient";
 import type { Intake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
 import type { LockHold } from "../ports";
@@ -28,6 +29,7 @@ import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { readFindings, type StoredFindings } from "../stored/findings";
+import { readModelFindings, type StoredModelFindings } from "../stored/modelFindings";
 import { recordsIn } from "../stored/projects";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import { gate, type SessionView } from "./gate";
@@ -47,13 +49,17 @@ export interface OpenSession {
 /**
  * What the engine root gives a Session: the state, the root dispatcher, which drops a change once
  * its Session is no longer the open one, the model's state, the PDF worker, the detection worker,
- * the restore worker, intake, and the Library's custom types.
+ * the model worker and what to do once a model stage found the stored model at fault, the restore
+ * worker, intake, and the Library's custom types.
  */
 export interface SessionHost {
   state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly model: EngineState["model"]; readonly session: OpenSession | undefined };
   dispatch(from: Session, change: SessionChange, ...effects: (() => void)[]): void;
   readonly client: PdfClient;
   readonly detection: DetectionClient;
+  readonly model: ModelClient;
+  /** Has the stored model's pieces checked against their hashes. */
+  checkModel(): void;
   readonly restore: RestoreClient;
   /** Reads chosen files and has the PDF worker prepare them. */
   intake(files: readonly IncomingFile[]): Promise<Intake>;
@@ -131,7 +137,7 @@ export function openSession(
    * Each document's findings files as the Session began, read from its start, so an update that
    * another command starts meanwhile finds them too; kept until the document's marks are placed.
    */
-  const stored = new Map<DocumentId, Promise<StoredFindings>>();
+  const stored = new Map<DocumentId, Promise<{ readonly patterns: StoredFindings; readonly model: StoredModelFindings }>>();
   /** Opens a document's stored findings review, or shows its stored notice, once it is prepared. */
   function prepared(document: DocumentId, texts: readonly PageText[]) {
     const files = stored.get(document);
@@ -167,7 +173,7 @@ export function openSession(
   const adder = adderOf({ ...source, intake: host.intake, allowed, dispatch, change });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
-  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, findings });
+  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel });
   const profile = profileOf({ allowed, change });
 
   /**
@@ -179,7 +185,10 @@ export function openSession(
   async function begin(): Promise<void> {
     let needed = opening.migrated;
     const readerFolder = recordsIn(folder, READER_TAG);
-    for (const { id } of opening.project.documents) stored.set(id, readFindings(store, readerFolder, id));
+    for (const { id } of opening.project.documents) {
+      const both = Promise.all([readFindings(store, readerFolder, id), readModelFindings(store, readerFolder, id)]);
+      stored.set(id, both.then(([patterns, model]) => ({ patterns, model })));
+    }
     for (const document of opening.project.documents) {
       const [files] = await Promise.all([preparedFilesOf(store, folder, document).catch(() => undefined), stored.get(document.id)]);
       const latest = view()?.parts.record.present.project.documents.find(({ id }) => id === document.id);
@@ -280,7 +289,7 @@ export function openSession(
       const at = allowed("close");
       if (!at.ok) return at;
       dispatch({ type: "closeStarted" });
-      // A run is stopped, and its hits lost, as on a reload.
+      // A run is stopped, and its pattern stage's hits lost, as on a reload; a model stage's are on disk already.
       await detection.end();
       // An add, an approval being worked out or a confirm lands first; an approval waiting for its heads-up is cancelled.
       await adder.settled();

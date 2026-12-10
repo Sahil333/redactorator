@@ -1,6 +1,7 @@
 import type { Engine, IncomingFile, Session } from "../api/facade";
 import type { EngineState, Problem } from "../api/state";
 import { detectionClient } from "./detect-client/client";
+import { modelClient } from "./detect-client/modelClient";
 import { createDispatcher } from "./dispatcher";
 import { intake, type OnPdf } from "./intake";
 import type { LibraryChange } from "./library/changes";
@@ -91,9 +92,8 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
 /**
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
- * the model-store client over the download worker `startFetchWorker` makes, and the Library over
- * the first store. No Session is open. `startModelWorker` starts the model stage's worker; nothing
- * uses it until the model stage runs in a run.
+ * the model client over the workers `startModelWorker` makes, the model-store client over the
+ * download worker `startFetchWorker` makes, and the Library over the first store. No Session is open.
  */
 export function createEngine(
   start: FirstStore & {
@@ -111,6 +111,7 @@ export function createEngine(
   const models = modelStoreClient(start.startFetchWorker, {
     state: () => dispatcher.getState().model.state,
     dispatch: (change) => dispatcher.dispatch({ type: "model", change }),
+    inUse: () => [...(dispatcher.getState().session?.parts.detection.values() ?? [])].some(({ run }) => run.state === "running" && run.stages.includes("model")),
   });
   // Once the stored settings have been read, and whenever they or the model's state change.
   dispatcher.subscribe(() => {
@@ -128,6 +129,9 @@ export function createEngine(
     // One client for every Session: one Session is open at a time, and a closing Session stops
     // the client, which ends its worker, so no worker is handed to the next project.
     detection: detectionClient(start.startDetectionWorker),
+    // The model client starts a worker for each model stage and ends it with the stage; a closing Session stops it.
+    model: modelClient(start.startModelWorker),
+    checkModel: () => models.check(),
     // The same for restore: a closing Session stops it, which ends its worker.
     restore: restoreClient(start.startRestoreWorker),
     intake: take,

@@ -1,20 +1,15 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle } from "../engine/api/state";
+import { stages } from "../engine/model/detection";
 import type { DocumentId } from "../engine/model/project";
 import { errorText, lockLine } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
-import { runLine } from "./RunNotices";
+import { droppedSentences, runLine } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
-import type { DroppedNotice, Findings } from "./useFindings";
+import type { Findings, Running } from "./useFindings";
 import { notSavedLine, type RestoredNotice } from "./useRestore";
-
-const droppedSentences: Readonly<Record<DroppedNotice["reason"], string>> = {
-  "reader-changed":
-    "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.",
-  "text-changed": "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.",
-};
 
 /** What a restore's notification says: how many stand-ins it replaced, and that its result is not saved. */
 function restoredText(count: number): string {
@@ -57,28 +52,57 @@ interface Sources {
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
 }
 
-/**
- * The run in progress, or the open document's last refusal of a run, confirm or close, or its line
- * about the last run. `run` counts the runs, so a dismissed progress line shows again with the next.
- */
-function runMessage({ running, refusal, review, notice }: Findings, run: number): Message | undefined {
-  if (running !== undefined) return { id: `running-${run}`, tone: "progress", text: `Searching page ${running.page} of ${running.pages}`, ofDocument: false };
-  if (refusal !== undefined) return { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true };
-  const line = runLine(review, notice);
-  return line && notice && { id: occurrenceOf(notice), ...line, ofDocument: true };
+/** The progress line, which names the stage running (docs/designs/model-stage.md, P4). */
+function progressText({ stage, page, pages }: Running): string {
+  if (stage === "patterns") return `Searching page ${page} of ${pages}`;
+  return page === 0 ? "The model is starting" : `The model is reading page ${page} of ${pages}`;
 }
 
-/** The notice that the open document's findings were dropped, with Run, whose Dismiss removes the stored notice. */
-function droppedMessage({ dropped, notice }: Findings): Message | undefined {
-  if (dropped === undefined || notice === undefined) return undefined;
-  return {
-    id: occurrenceOf(notice),
-    tone: "info",
-    text: droppedSentences[dropped.reason],
-    ofDocument: true,
-    actions: [{ label: "Run", disabled: !dropped.canRun, onClick: dropped.onRun }],
-    onDismiss: dropped.onDismiss,
-  };
+/**
+ * The run in progress, or the open document's last refusal of a run, confirm or close, or its
+ * lines about each stage's last run. `run` counts the runs, so a dismissed progress line shows
+ * again with the next.
+ */
+function runMessages({ running, refusal, here }: Findings, run: number): (Message | undefined)[] {
+  if (running !== undefined) return [{ id: `running-${run}`, tone: "progress", text: progressText(running), ofDocument: false }];
+  if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
+  return stages.map((stage) => {
+    const notice = here?.notices[stage];
+    const line = runLine(stage, here?.reviews[stage], notice);
+    return line && notice && { id: occurrenceOf(notice), ...line, ofDocument: true };
+  });
+}
+
+/**
+ * The notices that the open document's findings were dropped, one for each sentence, with Run
+ * but for a model stage cut off before any page; Dismiss removes the stored notice of every stage
+ * it says.
+ */
+function droppedMessages({ dropped, here }: Findings): Message[] {
+  return [...Map.groupBy(dropped, ({ reason }) => droppedSentences[reason])].flatMap(([text, notices]) => {
+    const [first] = notices;
+    const notice = first && here?.notices[first.stage];
+    if (first === undefined || notice === undefined) return [];
+    return [
+      {
+        id: occurrenceOf(notice),
+        tone: "info",
+        text,
+        ofDocument: true,
+        // A model stage cut off before any page may mean too little memory: no Run beside it invites the same crash (owner, 10 Dec).
+        ...(first.reason !== "interrupted" && { actions: [{ label: "Run", disabled: !first.canRun, onClick: first.onRun }] }),
+        onDismiss: () => {
+          for (const each of notices) each.onDismiss();
+        },
+      },
+    ];
+  });
+}
+
+/** That the model stage's review opened as it ended, said once as a status message, which goes by itself. */
+function readyMessage({ modelReady }: Findings): Message | undefined {
+  const count = modelReady?.findings.length;
+  return modelReady && { id: `model-ready-${modelReady.run}`, tone: "success", text: `Model findings are ready: ${count} to review.`, ofDocument: false };
 }
 
 function errorMessage(error: Sources["error"]): Message | undefined {
@@ -113,9 +137,10 @@ export function useMessages({ document, findings, error, making, mode, checked, 
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
-    runMessage(findings, runs),
+    ...runMessages(findings, runs),
     lock,
-    droppedMessage(findings),
+    ...droppedMessages(findings),
+    readyMessage(findings),
     errorMessage(error),
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.

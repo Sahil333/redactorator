@@ -4,7 +4,7 @@
 // and the message area shows one line for them all; nothing in the top bar moves.
 import { expect, type Page } from "@playwright/test";
 import { approve, approveButton, fixturePath, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, saved, show } from "./app";
-import { chooseProfile, findingsPanel, runButton, stopButton } from "./auto";
+import { chooseProfile, findingsPanel, openWithModel, runButton, stageDot, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -137,4 +137,38 @@ test("during a run on another document, Auto is disabled here and names that doc
   await expect(marks(page)).toHaveCount(1);
   await expect(approveButton(page)).toHaveAccessibleDescription("");
   await approve(page, undefined);
+});
+
+test("while the model reads after the pattern stage was accepted, the lock holds, with the sentences of a run going and one line in the message area", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [{ text: "Statement", identifier: "company", label: "company", strong: true }] } });
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await saved(page);
+  const idle = await placesOf(page);
+  await runButton(page).click();
+  const panel = findingsPanel(page);
+  await panel.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("dialog", { name: "Accept 1 finding?" }).getByRole("button", { name: "Accept" }).click();
+
+  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: accepted");
+  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 1 of 1");
+  for (const name of ["Select text", "Draw box"] as const) {
+    await expect(tool(page, name)).toBeDisabled();
+    await expect(tool(page, name)).toHaveAccessibleDescription(duringRun.marking);
+  }
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(undoButton(page)).toHaveAccessibleDescription(duringRun.marking);
+  await expect(approveButton(page)).toBeDisabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription(duringRun.approve);
+  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^(Auto is running|This document has findings waiting)/ })).toHaveText([duringRun.line]);
+  await expect(notifications(page)).toContainText("The model is reading page 1 of 1");
+  expect(await placesOf(page)).toEqual(idle);
+
+  await model.release();
+
+  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(tool(page, "Select text")).toHaveAccessibleDescription(withReview.line);
+  await expect(approveButton(page)).toHaveAccessibleDescription(withReview.approve);
+  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^This document has findings waiting/ })).toHaveText([withReview.line]);
+  expect(await placesOf(page)).toEqual(idle);
 });

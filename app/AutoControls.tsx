@@ -125,8 +125,9 @@ function AutoOrStop({ idle }: { readonly idle: boolean }) {
 
 /**
  * Auto, or during a run on the document Stop, in one button of one size, so nothing beside it
- * moves. A line along its bottom edge grows with the pages searched; the notification area says
- * which page. During a run on another document it is Auto, disabled, and says where the run is.
+ * moves. A line along its bottom edge grows with the pages the stage running has read; the
+ * notification area says which stage, and which page. During a run on another document it is
+ * Auto, disabled, and says where the run is.
  * While the settings ask for the model (docs/designs/model-stage.md, Technical Plan, section 13):
  * while it is not stored a press asks whether to download it; while it downloads the button is
  * disabled and shows the progress; after a download failed it says so, and a press offers to
@@ -173,7 +174,8 @@ function RunButton({ findings, off, model, idle }: { readonly findings: Findings
 
   useButtonFocus(ref, idle, press === "none");
 
-  const searched = idle || running === undefined ? 0 : (running.page - 1) / running.pages;
+  // The stage running's pages read so far; none while the model starts.
+  const searched = idle || running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
   return (
     <>
       <button

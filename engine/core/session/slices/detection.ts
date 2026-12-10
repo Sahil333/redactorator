@@ -19,29 +19,43 @@ function withoutNotice(part: DetectionPart, document: DocumentId, stage: Stage):
   return next;
 }
 
+/** `part` with the run on `document`, while `stage` runs there, on the page `pageOf` gives. */
+function onPage(part: DetectionPart, document: DocumentId, stage: Stage, pageOf: (pages: number) => number): DetectionPart {
+  const entry = part.get(document);
+  if (entry?.run.state !== "running" || entry.run.stage !== stage) return part;
+  return new Map(part).set(document, { ...entry, run: { ...entry.run, page: pageOf(entry.run.pages) } });
+}
+
+/** `part` once `change`'s stage ended: the run goes idle, or passes to the model stage, which starts before its first page. */
+function stageEnded(part: DetectionPart, change: Extract<SessionChange, { readonly type: "runEnded" }>): DetectionPart {
+  const entry = part.get(change.document);
+  if (entry === undefined) return part;
+  if (change.stage === "patterns" && change.next === "model" && entry.run.state === "running") {
+    return new Map(part).set(change.document, { ...entry, run: { ...entry.run, stage: "model", page: 0 } });
+  }
+  const next = new Map(part);
+  if (Object.keys(entry.notices).length === 0) next.delete(change.document);
+  else next.set(change.document, { ...entry, run: { state: "idle" } });
+  return next;
+}
+
 /**
- * Runs of Auto mode: the stage running and the page it is on, counted from 1, and the notice per
- * stage that a stage which opened no findings review leaves, or a dropped findings review. A new
- * run clears every stage's notice; dismissing one clears that stage's.
+ * Runs of Auto mode: the stage running and the page it is on, counted from 1 (0 while the model
+ * stage starts), and the notice per stage that a stage which opened no findings review leaves, or
+ * a dropped findings review. A new run clears every stage's notice; dismissing one clears that
+ * stage's. A pattern stage the model stage follows hands the run on to it.
  */
 export function detection(part: DetectionPart, change: SessionChange): DetectionPart {
   switch (change.type) {
     case "runStarted":
-      return new Map(part).set(change.document, { run: { state: "running", stage: change.stage, page: 1, pages: change.pages }, notices: {} });
-    case "pageSearched": {
-      const entry = part.get(change.document);
-      if (entry?.run.state !== "running" || entry.run.stage !== change.stage) return part;
+      return new Map(part).set(change.document, { run: { state: "running", stage: change.stage, page: 1, pages: change.pages, stages: change.stages }, notices: {} });
+    case "modelLoaded":
+      return onPage(part, change.document, "model", () => 1);
+    case "pageSearched":
       // Pages are searched one at a time, in order: the next is being searched now.
-      return new Map(part).set(change.document, { ...entry, run: { ...entry.run, page: Math.min(change.page + 2, entry.run.pages) } });
-    }
-    case "runEnded": {
-      const entry = part.get(change.document);
-      if (entry === undefined) return part;
-      const next = new Map(part);
-      if (Object.keys(entry.notices).length === 0) next.delete(change.document);
-      else next.set(change.document, { ...entry, run: { state: "idle" } });
-      return next;
-    }
+      return onPage(part, change.document, change.stage, (pages) => Math.min(change.page + 2, pages));
+    case "runEnded":
+      return stageEnded(part, change);
     case "noticeDismissed":
       return withoutNotice(part, change.document, change.stage);
     case "noticeSet": {

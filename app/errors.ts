@@ -139,7 +139,7 @@ export const downloadQuestion = {
   underPatternsOnly: "You can change this in Settings.",
 };
 
-const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
+export const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
 
 /** What pressing Auto says after the download failed with `code`: its first sentence, as the title, and the rest. */
 export function downloadFailedText(code: DownloadErrorCode): { readonly title: string; readonly text: string } {

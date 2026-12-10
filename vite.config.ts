@@ -132,6 +132,11 @@ export default defineConfig({
     conditions: [...defaultClientConditions, "onnxruntime-web-use-extern-wasm"],
   },
   server: { headers: isolation },
+  // The dev server's dependency scan starts from the app's pages and does not follow a worker's
+  // entry, so it found the runtime only when the model worker first asked for it: it then bundled
+  // its dependencies again and reloaded the page, in the middle of a run, and the worker's import
+  // of the old bundle failed. Bundled at the start, nothing changes when the worker starts.
+  optimizeDeps: { include: ["onnxruntime-web/wasm"] },
   preview: {
     host: "127.0.0.1",
     port: 4173,

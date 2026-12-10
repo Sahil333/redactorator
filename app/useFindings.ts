@@ -2,17 +2,16 @@ import { useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState, StageReview } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
-import type { Profile, Stage } from "../engine/model/detection";
+import { stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { errorText, type Lock } from "./errors";
+import { dotOf, type Dot, type Ended } from "./StageDots";
 
-/** The stage the findings panel shows. The model stage's panel comes with the model stage. */
-const shownStage: Stage = "patterns";
-
-/** The open document's findings review, and what the findings panel does with it. */
+/** A stage's open findings review on the open document, and what the findings panel does with it. */
 export interface OpenReview extends StageReview {
+  readonly stage: Stage;
   readonly canConfirm: boolean;
   readonly canClose: boolean;
   readonly setTicked: (key: string, ticked: boolean) => void;
@@ -33,8 +32,20 @@ export interface OpenReview extends StageReview {
   readonly close: () => void;
 }
 
-/** The open document's notice that its findings review was dropped, with Run and Dismiss. */
+/**
+ * The findings panel of the open document: the stage in front, and its review when it has one
+ * open; and the dot of each stage it shows, none for a run of the pattern stage alone.
+ */
+export interface StagePanel {
+  readonly dots: readonly Dot[];
+  readonly front: Dot;
+  readonly review: OpenReview | undefined;
+  readonly onFront: (stage: Stage) => void;
+}
+
+/** The open document's notice that a stage's findings review was dropped, with Run and Dismiss. */
 export interface DroppedNotice {
+  readonly stage: Stage;
   readonly reason: DroppedReason;
   readonly canRun: boolean;
   readonly canDismiss: boolean;
@@ -42,20 +53,29 @@ export interface DroppedNotice {
   readonly onDismiss: () => void;
 }
 
-/** Auto mode as the app shows it: the open document's run and findings review, and the project's run in progress. */
+/** The run in progress in the project, on whichever document: the stage running and its page, 0 while the model starts. */
+export interface Running {
+  readonly document: DocumentId;
+  readonly stage: Stage;
+  readonly page: number;
+  readonly pages: number;
+}
+
+/** Auto mode as the app shows it: the open document's run and findings reviews, and the project's run in progress. */
 export interface Findings {
   /** The open document's; undefined while none is open. */
   readonly here: DocumentDetection | undefined;
-  /** The run in progress in the project, on whichever document. */
-  readonly running: { readonly document: DocumentId; readonly page: number; readonly pages: number } | undefined;
-  /** The open document's findings review; undefined while none is open. */
+  readonly running: Running | undefined;
+  /** The open document's findings panel; undefined while it shows none. */
+  readonly panel: StagePanel | undefined;
+  /** The review in front in the panel; undefined while it has none. */
   readonly review: OpenReview | undefined;
-  /** The open document's notice about its last run; undefined while it has none. */
-  readonly notice: RunNotice | undefined;
   /** What holds Auto mode's lock over the open document; undefined while nothing does. */
   readonly lock: Lock | undefined;
-  /** The open document's notice of a dropped findings review; undefined while it has none. */
-  readonly dropped: DroppedNotice | undefined;
+  /** The open document's notices of dropped findings reviews. */
+  readonly dropped: readonly DroppedNotice[];
+  /** The model stage's findings review that opened as the model stage ended on the open document, until another run starts. */
+  readonly modelReady: StageReview | undefined;
   /** Why the open document's last Run, Confirm or Close was refused; a new object for each refusal. */
   readonly refusal: { readonly text: string } | undefined;
   /** The first Run on a project with no profile: the patterns popover asks for one, then the run starts. */
@@ -66,17 +86,80 @@ export interface Findings {
   readonly stop: () => void;
 }
 
-function runningIn(detection: SessionState["detection"]): Findings["running"] {
-  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages };
+function runningIn(detection: SessionState["detection"]): Running | undefined {
+  for (const [document, { run }] of detection) if (run.state === "running") return { document, stage: run.stage, page: run.page, pages: run.pages };
   return undefined;
 }
 
 /** What holds the lock over the open document: its run, any of its findings reviews, a run on another of `documents`, or the model being looked for. */
-function lockOf(here: DocumentDetection | undefined, running: Findings["running"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Lock | undefined {
+function lockOf(here: DocumentDetection | undefined, running: Running | undefined, active: DocumentId | undefined, documents: readonly ProjectDocument[]): Lock | undefined {
   if (running !== undefined && running.document === active) return { kind: "running" };
   if (here !== undefined && Object.keys(here.reviews).length > 0) return { kind: "review" };
   if (running !== undefined) return { kind: "elsewhere", name: documents.find(({ id }) => id === running.document)?.file ?? "" };
   return here?.can.run === "model-checking" ? { kind: "checking" } : undefined;
+}
+
+/**
+ * What the panel of one document keeps while it shows: the stage in front, which changes only
+ * when the user picks another, and how each stage's review the user ended in it ended.
+ */
+interface PanelMemory {
+  readonly document: DocumentId;
+  readonly front: Stage;
+  readonly ended: Readonly<Partial<Record<Stage, Ended>>>;
+}
+
+/**
+ * The stages the panel shows a dot for: while a run goes, the run's; after it, those that have a
+ * review, a notice, or a review ended in the panel. None while the pattern stage is all there is.
+ */
+function shownStages(here: DocumentDetection, ended: PanelMemory["ended"]): readonly Stage[] {
+  if (here.run.state === "running") return here.run.stages.includes("model") ? here.run.stages : [];
+  const shown = stages.filter((stage) => here.reviews[stage] !== undefined || here.notices[stage] !== undefined || ended[stage] !== undefined);
+  return shown.includes("model") ? shown : [];
+}
+
+/** Whether the open document shows its findings panel: while any stage's review is open, or while a run that has a model stage goes on it. */
+const showsPanel = (here: DocumentDetection | undefined): here is DocumentDetection =>
+  here !== undefined && (Object.keys(here.reviews).length > 0 || (here.run.state === "running" && here.run.stages.includes("model")));
+
+/**
+ * The panel's memory for `active`: made when its panel shows, with the first stage that has a
+ * review in front, and let go when it no longer shows; kept while another document is open.
+ */
+function usePanelMemory(active: DocumentId | undefined, here: DocumentDetection | undefined) {
+  const [memories, setMemories] = useState<ReadonlyMap<DocumentId, PanelMemory>>(() => new Map());
+  const shown = showsPanel(here);
+  const memory = active === undefined ? undefined : memories.get(active);
+  if (active !== undefined && shown && memory === undefined) {
+    const front = stages.find((stage) => here.reviews[stage] !== undefined) ?? "patterns";
+    const made: PanelMemory = { document: active, front, ended: {} };
+    setMemories(new Map(memories).set(active, made));
+    return { memory: made, setMemories };
+  }
+  if (active !== undefined && !shown && memory !== undefined) {
+    const next = new Map(memories);
+    next.delete(active);
+    setMemories(next);
+    return { memory: undefined, setMemories };
+  }
+  return { memory, setMemories };
+}
+
+/**
+ * The model stage's review that opened as its stage ended on a document, seen as the run there
+ * gave way to it; not one reopened from storage. Its document and run.
+ */
+function useModelReady(detection: SessionState["detection"], running: Running | undefined): { readonly document: DocumentId; readonly run: string } | undefined {
+  const reading = running?.stage === "model" ? running.document : undefined;
+  const [was, setWas] = useState(reading);
+  const [ready, setReady] = useState<{ readonly document: DocumentId; readonly run: string } | undefined>(undefined);
+  if (was !== reading) {
+    setWas(reading);
+    const review = was === undefined ? undefined : detection.get(was)?.reviews.model;
+    if (was !== undefined && review !== undefined) setReady({ document: was, run: review.run });
+  }
+  return ready;
 }
 
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
@@ -85,8 +168,9 @@ export function useFindings(session: Session, detection: SessionState["detection
   const [asking, setAsking] = useState(false);
   const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly run: string; readonly key: string; readonly count: number } | undefined>(undefined);
   const running = runningIn(detection);
-
   const here = active === undefined ? undefined : detection.get(active);
+  const { memory, setMemories } = usePanelMemory(active, here);
+  const modelReady = useModelReady(detection, running);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
   function refusedOn(document: DocumentId, error: EngineError) {
@@ -104,65 +188,83 @@ export function useFindings(session: Session, detection: SessionState["detection
     });
   }
 
-  /** Runs `command` on the open document's review, after clearing the last refusal. */
-  function ending(command: (document: DocumentId, stage: Stage) => Promise<Result<unknown>>) {
-    if (active === undefined) return;
-    setRefused(undefined);
-    void command(active, shownStage).then((result) => {
-      if (!result.ok) refusedOn(active, result.error);
+  /** Changes the panel's memory of `document`, while its panel shows. */
+  function remember(document: DocumentId, change: (memory: PanelMemory) => PanelMemory) {
+    setMemories((memories) => {
+      const known = memories.get(document);
+      return known === undefined ? memories : new Map(memories).set(document, change(known));
     });
   }
 
-  const open = here?.reviews[shownStage];
-  // A selection belongs to its findings review.
-  const selectedKey = selection?.document === active && selection?.run === open?.run ? selection?.key : undefined;
-  const selected = selectedKey === undefined ? undefined : open?.findings.find(({ key }) => key === selectedKey);
-  const review: OpenReview | undefined = open && {
-    ...open,
-    canConfirm: here.can.confirm[shownStage],
-    canClose: here.can.close[shownStage],
-    setTicked: (key, ticked) => {
-      if (active !== undefined) session.findings.setTicked(active, shownStage, key, ticked);
-    },
-    setAllTicked: (ticked) => {
-      if (active !== undefined) session.findings.setAllTicked(active, shownStage, ticked);
-    },
-    selected,
-    selections: selection?.count ?? 0,
-    select: (key) => {
-      if (active !== undefined) setSelection((was) => ({ document: active, run: open.run, key, count: (was?.count ?? 0) + 1 }));
-    },
-    choose: (key, type) => {
-      if (active !== undefined) session.findings.choose(active, shownStage, key, type);
-    },
-    setEdges: (key, place, start, end) => {
-      if (active !== undefined) session.findings.setEdges(active, shownStage, key, place, start, end);
-    },
-    confirm: () => ending(session.findings.confirm),
-    close: () => ending(session.findings.close),
-  };
+  /** Runs `command` on the open document's review of `stage`, after clearing the last refusal; the panel remembers how it ended. */
+  function ending(stage: Stage, how: Ended, command: (document: DocumentId, stage: Stage) => Promise<Result<unknown>>) {
+    if (active === undefined) return;
+    const document = active;
+    setRefused(undefined);
+    void command(document, stage).then((result) => {
+      if (!result.ok) refusedOn(document, result.error);
+      else remember(document, (known) => ({ ...known, ended: { ...known.ended, [stage]: how } }));
+    });
+  }
 
-  const notice = here?.notices[shownStage];
-  const dropped: DroppedNotice | undefined =
-    notice?.kind === "dropped"
+  function reviewOf(stage: Stage): OpenReview | undefined {
+    const open = here?.reviews[stage];
+    if (open === undefined || active === undefined) return undefined;
+    const document = active;
+    // A selection belongs to its findings review.
+    const selectedKey = selection?.document === document && selection.run === open.run ? selection.key : undefined;
+    return {
+      ...open,
+      stage,
+      canConfirm: here?.can.confirm[stage] === true,
+      canClose: here?.can.close[stage] === true,
+      setTicked: (key, ticked) => session.findings.setTicked(document, stage, key, ticked),
+      setAllTicked: (ticked) => session.findings.setAllTicked(document, stage, ticked),
+      selected: selectedKey === undefined ? undefined : open.findings.find(({ key }) => key === selectedKey),
+      selections: selection?.count ?? 0,
+      select: (key) => setSelection((was) => ({ document, run: open.run, key, count: (was?.count ?? 0) + 1 })),
+      choose: (key, type) => session.findings.choose(document, stage, key, type),
+      setEdges: (key, place, start, end) => session.findings.setEdges(document, stage, key, place, start, end),
+      confirm: () => ending(stage, "accepted", session.findings.confirm),
+      close: () => ending(stage, "closed", session.findings.close),
+    };
+  }
+
+  const panel: StagePanel | undefined =
+    showsPanel(here) && memory !== undefined
       ? {
-          reason: notice.reason,
-          canRun: here?.can.run === true,
-          canDismiss: here?.can.dismiss[shownStage] === true,
-          onRun: () => run(),
-          onDismiss: () => {
-            if (active !== undefined) session.findings.dismissNotice(active, shownStage);
-          },
+          dots: shownStages(here, memory.ended).map((stage) => dotOf(stage, here, memory.ended[stage])),
+          front: dotOf(memory.front, here, memory.ended[memory.front]),
+          review: reviewOf(memory.front),
+          onFront: (stage) => remember(memory.document, (known) => ({ ...known, front: stage })),
         }
       : undefined;
+
+  const dropped = stages.flatMap((stage): DroppedNotice[] => {
+    const notice: RunNotice | undefined = here?.notices[stage];
+    if (notice?.kind !== "dropped") return [];
+    return [
+      {
+        stage,
+        reason: notice.reason,
+        canRun: here?.can.run === true,
+        canDismiss: here?.can.dismiss[stage] === true,
+        onRun: () => run(),
+        onDismiss: () => {
+          if (active !== undefined) session.findings.dismissNotice(active, stage);
+        },
+      },
+    ];
+  });
 
   return {
     here,
     running,
-    review,
-    notice,
+    panel,
+    review: panel?.review,
     lock: lockOf(here, running, active, documents),
     dropped,
+    modelReady: modelReady?.document === active && here?.reviews.model?.run === modelReady?.run ? here?.reviews.model : undefined,
     refusal: refused?.document === active ? refused : undefined,
     asking,
     run,

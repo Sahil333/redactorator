@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { Settings } from "../../engine/model/project";
 
 export const twoPagePdf = new URL("../../fixtures/two-pages.pdf", import.meta.url).pathname;
 export const noPagesPdf = new URL("../../fixtures/no-pages.pdf", import.meta.url).pathname;
@@ -131,24 +132,18 @@ export async function show(page: Page, file: string): Promise<void> {
 }
 
 /**
- * A complete settings file in which Auto runs the pattern stage alone, with every other setting
- * at its default (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
+ * A complete settings file in which Auto runs `auto`, with every other setting at its default
+ * (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
  */
-const patternsOnly = JSON.stringify({
-  format: "redactorator-settings",
-  version: 1,
-  appearance: { colour: "#000000", label: false },
-  customTypes: [],
-  auto: "patterns",
-  kinds: {},
-});
+const settingsWith = (auto: Settings["auto"]) =>
+  JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds: {} });
 
 /**
- * Writes the settings in which Auto runs the pattern stage alone into the browser's private
- * storage, from a static file of the app's own address so that no script of the app runs first;
- * a settings file already there is left as it is, so a test that opens the app again keeps what it stored.
+ * Writes the settings in which Auto runs `auto` into the browser's private storage, from a static
+ * file of the app's own address so that no script of the app runs first; a settings file already
+ * there is left as it is, so a test that opens the app again keeps what it stored.
  */
-async function storePatternsOnly(page: Page): Promise<void> {
+async function storeAuto(page: Page, auto: Settings["auto"]): Promise<void> {
   await page.goto("/favicon.svg");
   await page.evaluate(async (settings) => {
     const records = await (await navigator.storage.getDirectory()).getDirectoryHandle(".redactorator", { create: true });
@@ -161,16 +156,17 @@ async function storePatternsOnly(page: Page): Promise<void> {
     const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
     await writable.write(settings);
     await writable.close();
-  }, patternsOnly);
+  }, settingsWith(auto));
 }
 
 /**
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
- * screen. First it stores the setting that Auto runs the pattern stage alone, unless `auto` is
- * "untouched", for a test that checks what is in storage: then nothing is written.
+ * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
+ * "model" both stages; unless `auto` is "untouched", for a test that checks what is in storage:
+ * then nothing is written.
  */
-export async function openApp(page: Page, path = "/", { auto = "patterns" }: { readonly auto?: "patterns" | "untouched" } = {}): Promise<void> {
-  if (auto === "patterns") await storePatternsOnly(page);
+export async function openApp(page: Page, path = "/", { auto = "patterns" }: { readonly auto?: "patterns" | "model" | "untouched" } = {}): Promise<void> {
+  if (auto !== "untouched") await storeAuto(page, auto === "model" ? "patterns-and-model" : "patterns");
   await page.goto(path);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 }

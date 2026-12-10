@@ -234,7 +234,7 @@ test("hits no regular expression made, with edges inside words, are listed stron
     { text: "ne 20", identifier: "date-of-birth", places: 1 },
     { text: "ement f", identifier: "person", places: 1 },
   ]);
-  await expect(rowOf(page, "ement f")).toContainText("found by a model");
+  await expect(rowOf(page, "ement f")).toContainText("found by the model");
 
   await confirmFindings(page, "Accept 3 findings?");
 

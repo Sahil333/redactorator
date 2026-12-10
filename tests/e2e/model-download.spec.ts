@@ -3,7 +3,7 @@
 // and what is stored. The real download worker fetches a fake model's small pieces.
 import { expect, type Page, type Route } from "@playwright/test";
 import { firstProject, fixturePath, openApp, openPdf, standInForFolderPicker, storedNames, storedNamesIn, storedText } from "./app";
-import { chooseProfile, findingRows, findingsPanel, runButton, storedModel } from "./auto";
+import { chooseProfile, findingRows, findingsPanel, realModelStageEnded, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
 import { fakeModelFiles, fillDiskForDownload, type FakeModel } from "./fakes";
 
@@ -93,6 +93,8 @@ test("Download keeps the site's storage and downloads in the background: Auto sh
 
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(1);
+  // The run has the model stage too, in the real model worker.
+  await realModelStageEnded(page);
 });
 
 test("a piece with a wrong hash fails the download and is not stored; Download again fetches it again, and only it", async ({ page }) => {

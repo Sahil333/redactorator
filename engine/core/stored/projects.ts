@@ -30,7 +30,8 @@ import {
 import type { LockPort } from "../ports";
 import type { Store } from "../../storage/store";
 import { stateJson } from "../formats/findings";
-import { findingsFiles, readHits } from "./findings";
+import { findingsFiles, modelFindingsFiles, readHits } from "./findings";
+import { readModelHits } from "./modelFindings";
 
 const RECORDS = ".redactorator";
 const SETTINGS_FILE = `${RECORDS}/settings.json`;
@@ -168,8 +169,8 @@ async function oldTexts(store: Store, folder: string, source: ProjectSource, doc
  * Copies the project read from an older `source` into this build's tag folder, with each text
  * piece's letters filled from the older build's stored text (`migratePieces`). The older files
  * are left as they are. No findings file is copied, since its positions belong to the older
- * reader: a document whose older folder holds a readable hits file gets a state file of kind
- * `dropped` instead, the notice the user sees on opening it. No run starts.
+ * reader: a document whose older folder holds a readable hits file, of either stage, gets a state
+ * file of kind `dropped` for that stage instead, the notice the user sees on opening it. No run starts.
  */
 export async function migrateToTag(store: Store, { folder, project, source }: ReadProject, tag: ReaderTag): Promise<ReadProject> {
   const documents = await Promise.all(
@@ -179,9 +180,10 @@ export async function migrateToTag(store: Store, { folder, project, source }: Re
       return { ...document, marks };
     }),
   );
+  const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
   for (const { id } of project.documents) {
-    if ((await readHits(store, recordsIn(folder, source), id)) !== undefined)
-      await store.write(findingsFiles(recordsIn(folder, tag), id).state, stateJson({ kind: "dropped", reason: "reader-changed" }));
+    if ((await readHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(findingsFiles(recordsIn(folder, tag), id).state, dropped);
+    if ((await readModelHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(modelFindingsFiles(recordsIn(folder, tag), id).state, dropped);
   }
   const migrated = { folder, project: { ...project, documents } };
   await saveProject(store, migrated, tag);
