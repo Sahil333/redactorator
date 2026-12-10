@@ -195,10 +195,12 @@ export function App() {
         failure={failure}
         settings={state.library.settings}
         onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
+        onAutoSettings={(change) => facade?.library.settings.update(change)}
         model={{
           state: state.model,
           onDownload: () => facade?.model.download(),
           onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
+          onRemove: () => facade?.model.remove(),
         }}
         labelling={labelling}
         problem={problem.shown(state)}

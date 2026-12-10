@@ -7,13 +7,15 @@ import { lockText } from "./errors";
 import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
 
-/** The model of Auto mode's model stage, as the Auto button shows it and its download question acts on it. */
+/** The model of Auto mode's model stage, as the Auto button shows it, its download question acts on it and Settings removes it. */
 export interface ModelControls {
   readonly state: ModelState;
   /** Agrees to the download and starts it. */
   readonly onDownload: () => void;
   /** Sets Auto to run the pattern stage alone. */
   readonly onPatternsOnly: () => void;
+  /** Deletes the stored model and the agreement, from Settings. */
+  readonly onRemove: () => void;
 }
 
 /** What the Auto mode controls need: the project's profile, how to set it, the runs, and the model. */

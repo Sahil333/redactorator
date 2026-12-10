@@ -15,6 +15,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
+import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
@@ -49,6 +50,8 @@ interface ProjectViewProps {
   readonly failure: ReturnType<typeof useEngineError>;
   readonly settings: Settings;
   readonly onAppearance: (appearance: Appearance) => void;
+  /** Changes what Auto runs, or what the model looks for. */
+  readonly onAutoSettings: AutoSettings["onChange"];
   readonly model: ModelControls;
   readonly labelling: boolean;
   /** Why something outside this project failed, such as saving the settings. */
@@ -114,6 +117,10 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
     },
   };
 }
+
+/** Whether a run that has a model stage is going on any document: the model cannot be removed then. */
+const modelInUse = (detection: SessionState["detection"]): boolean =>
+  [...detection.values()].some(({ run }) => run.state === "running" && run.stages.includes("model"));
 
 const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
 
@@ -473,6 +480,7 @@ export function ProjectView(props: ProjectViewProps) {
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
+        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelInUse(props.opened.detection) }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}

@@ -1,7 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Result } from "../engine/api/errors";
+import type { SettingsChange } from "../engine/api/facade";
+import type { ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import type { Appearance } from "../engine/model/document";
+import { modelSpec } from "../engine/model/modelSpec";
+import type { Settings } from "../engine/model/project";
+import { AskDialog } from "./AskDialog";
+import type { ModelControls } from "./AutoControls";
+import { modelInUse, modelMegabytes } from "./errors";
 import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
@@ -10,9 +17,20 @@ interface SettingsPanelProps {
   readonly onAppearance?: (appearance: Appearance) => void;
   readonly profile: Profile | undefined;
   readonly onSetProfile: (profile: Profile) => Result<void>;
+  readonly auto: AutoSettings;
+  readonly model: ModelControls;
 }
 
-const sections = ["Appearance", "Patterns"] as const;
+/** What Auto runs and what the model looks for, as the settings hold them, and how to change them. */
+export interface AutoSettings {
+  readonly runs: Settings["auto"];
+  readonly kinds: Settings["kinds"];
+  readonly onChange: (change: Pick<SettingsChange, "auto" | "kinds">) => void;
+  /** Whether a run that has a model stage is going, during which the model cannot be removed. */
+  readonly modelInUse: boolean;
+}
+
+const sections = ["Appearance", "Patterns", "Auto"] as const;
 type Section = (typeof sections)[number];
 
 const gear =
@@ -105,11 +123,11 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
           className="relative flex min-h-0 flex-col overflow-y-auto px-5 pt-4 pb-5"
         >
           <h3 className="mb-3 font-display font-semibold text-base">{section}</h3>
-          {section === "Appearance" ? (
+          {section === "Appearance" && (
             <AppearanceSection appearance={settings.appearance} {...(settings.onAppearance && { onAppearance: settings.onAppearance })} />
-          ) : (
-            <PatternsSection profile={settings.profile} onSetProfile={settings.onSetProfile} />
           )}
+          {section === "Patterns" && <PatternsSection profile={settings.profile} onSetProfile={settings.onSetProfile} />}
+          {section === "Auto" && <AutoSection auto={settings.auto} model={settings.model} />}
           {/* Last in the panel, so Tab from the menu reaches the section first. */}
           <button
             type="button"
@@ -197,20 +215,146 @@ function AppearanceSection({ appearance, onAppearance }: Pick<SettingsPanelProps
         <span>Colour</span>
         <ColourChoice colour={appearance.colour} onColour={(colour) => set({ colour })} />
         <label htmlFor={printId}>Print type in the redaction box</label>
-        <button
-          id={printId}
-          type="button"
-          role="switch"
-          aria-checked={appearance.label}
-          onClick={() => set({ label: !appearance.label })}
-          className="group relative h-5 w-9 shrink-0 justify-self-end rounded-full border border-field bg-paper-sunk aria-checked:border-accent aria-checked:bg-accent disabled:cursor-not-allowed"
-        >
-          <span
-            aria-hidden="true"
-            className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-white motion-reduce:transition-none"
-          />
-        </button>
+        <Switch id={printId} on={appearance.label} onSwitch={(label) => set({ label })} />
       </fieldset>
     </>
+  );
+}
+
+/** A switch, named by the label that points at `id`, in a click area 24 pixels high. */
+function Switch({ id, on, onSwitch }: { readonly id: string; readonly on: boolean; readonly onSwitch: (on: boolean) => void }) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onSwitch(!on)}
+      className="group grid h-6 w-10 shrink-0 place-items-center justify-self-end rounded-full disabled:cursor-not-allowed"
+    >
+      <span
+        aria-hidden="true"
+        className="relative h-5 w-9 rounded-full border border-field bg-paper-sunk group-aria-checked:border-accent group-aria-checked:bg-accent"
+      >
+        <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-white motion-reduce:transition-none" />
+      </span>
+    </button>
+  );
+}
+
+const runChoices: readonly { readonly runs: Settings["auto"]; readonly label: string }[] = [
+  { runs: "patterns", label: "Patterns only" },
+  { runs: "patterns-and-model", label: "Patterns and the model" },
+];
+
+/**
+ * What Auto runs, a switch per kind of the model's in the spec's order, and "Remove the model"
+ * (docs/designs/model-stage.md, Technical Plan, section 13, and P4). A change takes effect at the
+ * next press of Auto: a run reads the settings once, when it starts. Choosing the model again
+ * starts its download when the user agreed to it before; the engine decides that.
+ */
+function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly model: ModelControls }) {
+  const kindsId = useId();
+  return (
+    <>
+      <h4 className="mb-2 text-xs font-semibold text-ink-muted">What Auto runs</h4>
+      <div role="radiogroup" aria-label="What Auto runs" className="mb-5 flex flex-col gap-1.5">
+        {runChoices.map((choice) => (
+          <label key={choice.runs} className="flex min-h-6 cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              name="auto-runs"
+              checked={auto.runs === choice.runs}
+              onChange={() => auto.onChange({ auto: choice.runs })}
+              className="size-4 accent-accent"
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      <h4 className="mb-2 text-xs font-semibold text-ink-muted">What the model looks for</h4>
+      <fieldset aria-label="What the model looks for" className="mr-4 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
+        {modelSpec.kinds.map((kind) => (
+          <KindSwitch
+            key={kind.id}
+            id={`${kindsId}-${kind.id}`}
+            name={kind.name}
+            on={auto.kinds[kind.id] ?? kind.onByDefault}
+            onSwitch={(on) => auto.onChange({ kinds: { ...auto.kinds, [kind.id]: on } })}
+          />
+        ))}
+      </fieldset>
+      <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download.</p>
+      <RemoveModel state={model.state} inUse={auto.modelInUse} onRemove={model.onRemove} />
+    </>
+  );
+}
+
+function KindSwitch({ id, name, on, onSwitch }: { readonly id: string; readonly name: string; readonly on: boolean; readonly onSwitch: (on: boolean) => void }) {
+  return (
+    <>
+      <label htmlFor={id}>{name}</label>
+      <Switch id={id} on={on} onSwitch={onSwitch} />
+    </>
+  );
+}
+
+/** Whether something of the model is stored to remove: its pieces, or the agreement to download it. */
+const stored = (state: ModelState): boolean => state.is === "ready" || state.is === "failed" || (state.is === "absent" && state.agreed);
+
+/**
+ * "Remove the model", which asks first (CUJ 19). It stays focusable while disabled, so that the
+ * reason, its description and a line under it, can be reached: while the model downloads or a run
+ * that has a model stage is going (T23, T25). With nothing stored it is disabled with no reason.
+ */
+function RemoveModel({ state, inUse, onRemove }: { readonly state: ModelState; readonly inUse: boolean; readonly onRemove: () => void }) {
+  const reasonId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  // The question goes from the page as it closes, so focus is given back to the button once it has gone.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asking || !asked.current) return;
+    asked.current = false;
+    buttonRef.current?.focus();
+  }, [asking]);
+  const ask = () => {
+    asked.current = true;
+    setAsking(true);
+  };
+  const closeQuestion = () => setAsking(false);
+  const busy = inUse || state.is === "downloading";
+  const disabled = busy || !stored(state);
+  return (
+    <div className="mt-5 flex flex-col items-start gap-1.5 border-t border-rule pt-4">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-disabled={disabled}
+        aria-describedby={busy ? reasonId : undefined}
+        onClick={disabled ? undefined : ask}
+        className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+      >
+        Remove the model ({modelMegabytes})
+      </button>
+      {busy && (
+        <p id={reasonId} className="text-ink-muted">
+          {modelInUse}
+        </p>
+      )}
+      {asking && (
+        <AskDialog
+          title="Remove the model from this browser?"
+          action="Remove"
+          onAgree={() => {
+            closeQuestion();
+            onRemove();
+          }}
+          onCancel={closeQuestion}
+        >
+          <p>Auto will ask before it downloads it again.</p>
+        </AskDialog>
+      )}
+    </div>
   );
 }
