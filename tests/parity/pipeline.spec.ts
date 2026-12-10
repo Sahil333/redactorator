@@ -11,12 +11,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { parseModelHits, parseModelRun } from "../../engine/core/formats/modelFindings";
 import type { PackId } from "../../engine/model/detection";
 import type { FindingChange, FindingPlace } from "../../engine/model/findings";
-import type { PageIndex } from "../../engine/model/geometry";
+import { isPageIndex, type PageIndex } from "../../engine/model/geometry";
 import { isName, isOffset, isRecord, parseAll } from "../../engine/model/guards";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { resolve } from "../../engine/model/resolver";
-import { addDocuments, documentId, firstProject, openApp, openPdf, show, storedText } from "../e2e/app";
+import { addDocuments, documentId, firstProject, openApp, openPdf, saved, show, storedText } from "../e2e/app";
 import { choiceOf, chooseProfile, findingsFile, runButton, stageDot } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
@@ -30,7 +30,7 @@ const packs: readonly PackId[] = ["universal", "us", "in", "finance"];
 /** One model finding at one place: what the comparison of TP 14 compares. */
 interface Row {
   readonly document: string;
-  readonly page: number;
+  readonly page: PageIndex;
   readonly type: string;
   readonly start: number;
   readonly end: number;
@@ -45,7 +45,7 @@ function parseRow(line: string, at: number): Row {
   const value: unknown = JSON.parse(line);
   if (isRecord(value)) {
     const { document, page, type, start, end } = value;
-    if (isName(document) && isOffset(page) && typeof type === "string" && kindsRun.includes(type) && isOffset(start) && isOffset(end) && start < end) return { document, page, type, start, end };
+    if (isName(document) && isPageIndex(page) && typeof type === "string" && kindsRun.includes(type) && isOffset(start) && isOffset(end) && start < end) return { document, page, type, start, end };
   }
   throw new Error(`${rowsFile}, line ${at + 1}, is not a row of a kind on by default`);
 }
@@ -53,7 +53,6 @@ function parseRow(line: string, at: number): Row {
 const spikeRows = existsSync(rowsFile) ? (await readFile(rowsFile, "utf8")).split("\n").filter((line) => line !== "").map(parseRow) : [];
 const documents = [...new Set(spikeRows.map(({ document }) => document))].sort();
 
-/** What the run needs from the data folder and does not find there. */
 function missingFromData(): string[] {
   if (documents.length === 0) return [`${rowsFile}, with at least one row`];
   const pieces = modelSpec.files.flatMap((file) => file.pieces.map((_, piece) => join(data, "models", "published", file.sha256, String(piece))));
@@ -72,7 +71,7 @@ const parseDotName = (value: unknown): DotName | undefined =>
 /** Records, from now on, each name the model stage's dot takes; `takeDotNames` gives those since its last call. */
 async function recordDotNames(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const seen: { at: number; name: string }[] = [];
+    const seen: DotName[] = [];
     Reflect.set(globalThis, "modelDotNames", seen);
     new MutationObserver(() => {
       const name = document.querySelector('[aria-label="Stages"] [aria-label^="Model findings: "]')?.getAttribute("aria-label");
@@ -100,12 +99,15 @@ interface Timing {
   readonly loadSeconds: number;
 }
 
+/** A name of the model stage's dot once the stage has ended, however it ended. */
+const ended = /^Model findings: (?!waiting$|starting$|reading page )/;
+
 function timingOf(document: string, pages: number, pressed: number, names: readonly DotName[]): Timing {
   const starting = names.find(({ name }) => name === "Model findings: starting")?.at;
   const reading = names.find(({ name }) => name.startsWith("Model findings: reading page 1 of "))?.at;
-  const ended = names.findLast(({ name }) => !/^Model findings: (waiting|starting|reading page )/.test(name))?.at;
-  if (starting === undefined || reading === undefined || ended === undefined) throw new Error(`${document}: the model stage's dot did not show its start, its first page and its end`);
-  return { document, pages, seconds: (ended - pressed) / 1000, loadSeconds: (reading - starting) / 1000 };
+  const end = names.findLast(({ name }) => ended.test(name))?.at;
+  if (starting === undefined || reading === undefined || end === undefined) throw new Error(`${document}: the model stage's dot did not show its start, its first page and its end`);
+  return { document, pages, seconds: (end - pressed) / 1000, loadSeconds: (reading - starting) / 1000 };
 }
 
 /**
@@ -117,7 +119,7 @@ interface StageRecord {
   readonly document: string;
   readonly dropped: number;
   readonly owned?: readonly FindingPlace[];
-  readonly hits?: readonly { readonly page: number; readonly start: number; readonly end: number; readonly type: string; readonly label: string }[];
+  readonly hits?: readonly { readonly page: PageIndex; readonly start: number; readonly end: number; readonly type: string; readonly label: string }[];
 }
 
 /**
@@ -132,7 +134,9 @@ async function runDocument(page: Page, document: string): Promise<{ readonly row
   await takeDotNames(page);
   const pressed = Date.now();
   await runButton(page).click();
-  await expect.poll(() => storedText(page, runFile), { timeout: 15 * 60_000, intervals: [500] }).toBeDefined();
+  // The stage's files are written through a queue: they are read once its end is shown and saved.
+  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(ended, { timeout: 15 * 60_000 });
+  await saved(page);
   const record = parseModelRun((await storedText(page, runFile)) ?? "");
   expect(record && { ended: record.ended, code: record.code, notRead: record.notRead }, `${document}: the model stage did not read every page`).toEqual({ ended: "finished", code: undefined, notRead: [] });
   const pages = record?.pages ?? 0;
@@ -264,6 +268,8 @@ for (const [index, document] of documents.entries()) {
 
 test.afterAll(async () => {
   const ran = new Set(timings.map(({ document }) => document));
+  // A run in which no document ran leaves the last run's list as it was.
+  if (ran.size === 0) return;
   const compared = compare(
     appRows,
     spikeRows.filter(({ document }) => ran.has(document)),

@@ -17,7 +17,7 @@ variable `REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`. The run 
 | Path | What | Made by |
 | --- | --- | --- |
 | `models/published/` | The model's published pieces, which the preview server serves at `/models/` | `tools/model/publish.py`; see `tools/model/README.md` |
-| `runs/settled-rows.jsonl` | The spike's rows: one JSON object a line, `{"document", "page", "type", "start", "end"}`, for the four kinds on by default, after every rule and the pattern filter | The spike's tools, below |
+| `runs/settled-rows.jsonl` | The spike's rows: one JSON object a line, `{"document", "page", "type", "start", "end"}`, the page an index from 0, for the four kinds on by default, after every rule and the pattern filter | The spike's tools, below |
 | `filled/<document>.pdf` | Each document the rows file names | The spike's tools, below |
 
 The spec fails at its first test, naming each path, when one of these is missing. The documents
@@ -106,7 +106,7 @@ with rows of one side only is "only in the app" or "only in the spike"; one with
 Into `runs/parity/` in the data folder:
 
 - `differences.json`: the counts, by mark type too, and every place that differs, each with its
-  document, page, and each side's rows there (type, start, end). No text from a document.
+  document, page (an index from 0), and each side's rows there (type, start, end). No text from a document.
 - `app-rows.jsonl`: the app's rows, in the rows file's format.
 - `app-hits.jsonl`: for each document, what its model stage stored, without the text of a value:
   the spans the guards dropped, the pattern stage's places, and the hits with their labels, from
