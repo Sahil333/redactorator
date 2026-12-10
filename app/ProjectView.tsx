@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
@@ -15,6 +16,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
+import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
@@ -49,6 +51,7 @@ interface ProjectViewProps {
   readonly failure: ReturnType<typeof useEngineError>;
   readonly settings: Settings;
   readonly onAppearance: (appearance: Appearance) => void;
+  readonly onAutoSettings: AutoSettings["onChange"];
   readonly model: ModelControls;
   readonly labelling: boolean;
   /** Why something outside this project failed, such as saving the settings. */
@@ -473,6 +476,7 @@ export function ProjectView(props: ProjectViewProps) {
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
+        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection.values()) }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}

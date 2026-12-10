@@ -178,8 +178,17 @@ an open review still decides the button first.
   stores a change at once. A refusal shows its sentence in either.
 - `SettingsPanel` (SettingsPanel.tsx): the settings button and the panel it
   opens in the middle of the window: Appearance (box colour, and a checkbox
-  that sets `appearance.label` to print the type in each box) and Patterns,
-  as tabs in a menu on the left.
+  that sets `appearance.label` to print the type in each box), Patterns and
+  Auto, as tabs in a menu on the left. Auto (docs/designs/model-stage.md,
+  Technical Plan, section 13) sets `auto`, "Patterns only" or "Patterns and
+  the model", and `kinds`, with a switch per kind of the model in the spec's
+  order; a run reads both when Auto is pressed, so a change takes effect at the
+  next press. Choosing the model again starts its download when the user agreed
+  to it before: the engine decides that. "Remove the model (665 MB)" asks, then
+  calls `model.remove`. It is disabled while nothing is stored, and, with "The
+  model is in use. Remove it when Auto has finished." as its description and a
+  line under it, while the model downloads or a run that has a model stage
+  goes; it stays focusable then, so the reason can be reached.
 - `Notifications`, `Message`, `occurrenceOf`, `useOccurrence`
   (Notifications.tsx): the one notification area, at the bottom-right of the
   pages. A success goes by itself after about six seconds, unless the pointer
@@ -531,7 +540,8 @@ an open review still decides the button first.
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,
   `remove`, plus `folders.check`, `folders.importFrom`, `folders.switchTo` and
-  `settings.update`. The viewer
+  `settings.update`. The model: `model.download` and `model.remove`
+  (`App.tsx`). The viewer
   only reads: `viewer.open`, `render`, `pageText`, `images`.
 - File System Access: `showDirectoryPicker` with ids `redactorator-projects`
   (readwrite) and `redactorator-import` (read); `queryPermission` and

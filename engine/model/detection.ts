@@ -68,6 +68,13 @@ export interface RunRecord {
 export const stages = ["patterns", "model"] as const;
 export type Stage = (typeof stages)[number];
 
+/**
+ * Whether a run that has a model stage is going on any of the documents whose runs these are:
+ * the model cannot be removed then (docs/designs/model-stage.md, T23).
+ */
+export const modelStageRunning = (documents: Iterable<{ readonly run: { readonly state: "idle" } | { readonly state: "running"; readonly stages: readonly Stage[] } }>): boolean =>
+  [...documents].some(({ run }) => run.state === "running" && run.stages.includes("model"));
+
 /** What one model stage did, kept after its findings review ends. It holds no text from the document. */
 export interface ModelRunRecord {
   /** The run's id, which its pattern stage shares. */

@@ -192,7 +192,7 @@ test("the settings panel opens in the middle of the window with Appearance and P
   await page.keyboard.press("Enter");
 
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Patterns"]);
+  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Patterns", "Auto"]);
   const appearance = settings.getByRole("tab", { name: "Appearance" });
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");

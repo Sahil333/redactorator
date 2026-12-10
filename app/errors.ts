@@ -1,6 +1,7 @@
 // The sentence a user sees for each error code the app shows.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
 import type { DownloadErrorCode } from "../engine/model/errors";
+import { modelSpec } from "../engine/model/modelSpec";
 
 // Refusals name a 0-based page; people count pages from 1.
 const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
@@ -130,7 +131,8 @@ export function lockLine(lock: Lock | undefined): string | undefined {
   return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
 }
 
-const modelSize = "about 665 MB";
+export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
+const modelSize = `about ${modelMegabytes}`;
 
 /** The download question's words (docs/designs/model-stage.md, Detailed Implementation Plan, P4). */
 export const downloadQuestion = {
@@ -138,6 +140,9 @@ export const downloadQuestion = {
   text: `Auto can also find names, addresses and company names. For that it needs a model: a download of ${modelSize}, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere.`,
   underPatternsOnly: "You can change this in Settings.",
 };
+
+/** Why "Remove the model" is disabled while the model downloads, or a run that has a model stage is going. */
+export const modelInUse = "The model is in use. Remove it when Auto has finished.";
 
 export const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
 
