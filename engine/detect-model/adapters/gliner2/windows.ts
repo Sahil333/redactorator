@@ -17,7 +17,7 @@ export interface Window {
 }
 
 /** What counting a window's tokens needs of the model. */
-export interface Counted {
+interface Counted {
   readonly labels: readonly string[];
   readonly tokenize: Tokenize;
 }
