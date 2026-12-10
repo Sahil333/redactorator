@@ -216,6 +216,27 @@ test("Remove the model asks first; then the stored model and the agreement are g
   await expect(question(page)).toBeVisible();
 });
 
+test("after a failed download, Remove the model removes the pieces stored and the agreement, and the next press of Auto asks about the download again", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1000, 1000]]);
+  model.serve(0, 1, "cut");
+  await openApp(page, "/", { auto: "model" });
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await question(page).getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Download failed", exact: true })).toBeVisible();
+  const settings = await openSettings(page, "Auto");
+
+  await removeButton(settings).click();
+  await removeQuestion(page).getByRole("button", { name: "Remove", exact: true }).click();
+
+  await expect.poll(() => storedNames(page)).not.toContain("models");
+  await expect(removeButton(settings)).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await runButton(page).click();
+  await expect(question(page)).toBeVisible();
+});
+
 test("with nothing stored, Remove the model is disabled", async ({ page }) => {
   await fakeModelFiles(page, [[1000]]);
   await openApp(page);
@@ -258,11 +279,8 @@ test("for the whole of a run that has a model stage, the pattern stage included,
   const settings = await openSettings(page, "Auto");
   await removeButton(settings).click();
   await expect(removeQuestion(page)).toBeVisible();
-  await page.evaluate(() => {
-    const auto = [...document.querySelectorAll("header button")].find((button) => button.textContent.trim() === "AutoStop");
-    if (!(auto instanceof HTMLButtonElement)) throw new Error("No Auto button");
-    auto.click();
-  });
+  // The settings make the top bar inert, so the press is a script's.
+  await runButton(page).dispatchEvent("click");
 
   await removeQuestion(page).getByRole("button", { name: "Remove", exact: true }).click();
 

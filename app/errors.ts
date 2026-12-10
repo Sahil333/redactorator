@@ -131,7 +131,6 @@ export function lockLine(lock: Lock | undefined): string | undefined {
   return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
 }
 
-/** The model's size, from the spec's files. */
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
 const modelSize = `about ${modelMegabytes}`;
 

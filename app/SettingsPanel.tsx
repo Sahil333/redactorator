@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Result } from "../engine/api/errors";
 import type { SettingsChange } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
@@ -275,26 +275,18 @@ function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly mo
       <h4 className="mb-2 text-xs font-semibold text-ink-muted">What the model looks for</h4>
       <fieldset aria-label="What the model looks for" className="mr-4 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
         {modelSpec.kinds.map((kind) => (
-          <KindSwitch
-            key={kind.id}
-            id={`${kindsId}-${kind.id}`}
-            name={kind.name}
-            on={auto.kinds[kind.id] ?? kind.onByDefault}
-            onSwitch={(on) => auto.onChange({ kinds: { ...auto.kinds, [kind.id]: on } })}
-          />
+          <Fragment key={kind.id}>
+            <label htmlFor={`${kindsId}-${kind.id}`}>{kind.name}</label>
+            <Switch
+              id={`${kindsId}-${kind.id}`}
+              on={auto.kinds[kind.id] ?? kind.onByDefault}
+              onSwitch={(on) => auto.onChange({ kinds: { ...auto.kinds, [kind.id]: on } })}
+            />
+          </Fragment>
         ))}
       </fieldset>
       <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download.</p>
       <RemoveModel state={model.state} inUse={auto.modelInUse} onRemove={model.onRemove} />
-    </>
-  );
-}
-
-function KindSwitch({ id, name, on, onSwitch }: { readonly id: string; readonly name: string; readonly on: boolean; readonly onSwitch: (on: boolean) => void }) {
-  return (
-    <>
-      <label htmlFor={id}>{name}</label>
-      <Switch id={id} on={on} onSwitch={onSwitch} />
     </>
   );
 }

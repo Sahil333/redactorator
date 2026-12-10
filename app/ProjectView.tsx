@@ -119,7 +119,7 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
 }
 
 /** Whether a run that has a model stage is going on any document: the model cannot be removed then. */
-const modelInUse = (detection: SessionState["detection"]): boolean =>
+const modelStageRunning = (detection: SessionState["detection"]): boolean =>
   [...detection.values()].some(({ run }) => run.state === "running" && run.stages.includes("model"));
 
 const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
@@ -480,7 +480,7 @@ export function ProjectView(props: ProjectViewProps) {
         auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
-        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelInUse(props.opened.detection) }}
+        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection) }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}
