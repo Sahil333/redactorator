@@ -117,7 +117,7 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
 
 const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
 
-/** An undo that would remove the marks a confirmed findings review made, waiting for its dialog. */
+/** An undo that would remove the marks a run's Accepts made, waiting for its dialog. */
 type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
 
 /**
@@ -145,8 +145,7 @@ function useFindingsUndo(session: Session) {
   const [undoing, setUndoing] = useState<FindingsUndo | undefined>(undefined);
   const dialog = undoing && (
     <UndoFindingsDialog
-      values={undoing.values}
-      marks={undoing.marks}
+      stages={undoing.stages}
       onUndo={() => {
         setUndoing(undefined);
         session.history.undo(undoing.document);
@@ -485,7 +484,9 @@ export function ProjectView(props: ProjectViewProps) {
       <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
-        {panels.documents && <Explorer documents={project.documents} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open} />}
+        {panels.documents && (
+          <Explorer documents={project.documents} detection={props.opened.detection} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open} />
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
           <DocumentTabs
