@@ -184,8 +184,8 @@ an open review still decides the button first.
   the model", and `kinds`, with a switch per kind of the model in the spec's
   order; a run reads both when Auto is pressed, so a change takes effect at the
   next press. While no kind is on, one line says that Auto runs patterns only,
-  which is what a press then does (T27). Choosing the model again starts its download when the user agreed
-  to it before: the engine decides that. "Remove the model (665 MB)" asks, then
+  which is what a press then does (T27). Choosing the model again starts its
+  download when the user agreed to it before: the engine decides that. "Remove the model (665 MB)" asks, then
   calls `model.remove`. It is disabled while nothing is stored, with no
   reason; and, with a reason as its description and a line under it
   (`errors.ts:removeRefusals`), while a run that has a model stage goes or the

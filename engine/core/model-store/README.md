@@ -44,7 +44,8 @@ outlives a project; and the client of the download worker
   settings have been read (settings that could not be read, damaged or a
   newer build's, never count) and whenever they or the model's state change: when
   the model is `absent`, the user agreed, `auto` is
-  `"patterns-and-model"` and at least one kind is on (`modelKinds`; T27). `createEngine` checks it after every change.
+  `"patterns-and-model"` and at least one kind is on (`modelKinds`; T27).
+  `createEngine` checks it after every change.
 - **The codes are one list.** A `FetchErrorCode` is shown as a
   `DownloadErrorCode` (`engine/model/errors.ts`); a code in one list and not the
   other fails the typecheck in `client.ts`.
