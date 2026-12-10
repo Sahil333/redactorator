@@ -1,9 +1,12 @@
 // Slice S0 of the model stage (docs/designs/model-stage.md, Technical Plan, section 14, and goal
 // G26): the built model worker starts ONNX Runtime Web in a module worker, under the preview
 // server's security policy and its two isolation headers, with its threads. Nothing is stored, so
-// once the runtime has started the worker answers that the model is missing.
+// once the runtime has started the worker answers that the model is missing. And, from slice A2,
+// a stored model it cannot read whole is missing or damaged.
 import { readdirSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { storedMarker, storedPath } from "../../engine/model/modelFiles";
+import { modelSpec } from "../../engine/model/modelSpec";
 import { parseModelReply } from "../../engine/model-protocol/parse";
 import { builtAssets, openApp, unhashed } from "./app";
 import { test } from "./coverage";
@@ -39,6 +42,33 @@ async function sendModel(page: Page, ...messages: readonly unknown[]): Promise<u
   return page.evaluate(startModel, { url: `/assets/${scripts[0]}`, messages });
 }
 
+/** A file to store: its bytes, or a size it is filled to with zeros. */
+type StoredFile = { readonly path: string; readonly bytes: readonly number[] } | { readonly path: string; readonly zeros: number };
+
+/** Writes each file into the browser's private storage before the app opens, from a static file of the app's own address. */
+async function storeFiles(page: Page, files: readonly StoredFile[]): Promise<void> {
+  await page.goto("/favicon.svg");
+  await page.evaluate(async (files) => {
+    for (const file of files) {
+      const names = file.path.split("/");
+      const name = names.pop() ?? "";
+      let folder = await navigator.storage.getDirectory();
+      for (const each of names) folder = await folder.getDirectoryHandle(each, { create: true });
+      const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
+      await ("zeros" in file ? writable.truncate(file.zeros) : writable.write(Uint8Array.from(file.bytes)));
+      await writable.close();
+    }
+  }, files);
+}
+
+function modelFile() {
+  const file = modelSpec.files.find(({ name }) => name === "model.onnx");
+  if (file === undefined) throw new Error("The spec lists no model.onnx");
+  return file;
+}
+
+const defaultThreads = (page: Page) => page.evaluate(() => Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)));
+
 /** The runtime's thread workers: workers running its loader. */
 const threadWorkers = (page: Page) => page.workers().filter((worker) => unhashed(new URL(worker.url()).pathname) === "/assets/ort-wasm-simd-threaded.mjs");
 
@@ -58,7 +88,7 @@ test("the model worker starts the runtime with its threads, then says the model 
   const [answer] = await sendModel(page, load);
 
   // `runtime-failed` here means the runtime did not start, or not with its threads.
-  const threads = await page.evaluate(() => Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)));
+  const threads = await defaultThreads(page);
   expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "model-missing", threads });
   // One thread is the model worker; each other is a worker started from the app's own address under `worker-src 'self'`.
   const appOrigin = new URL(baseURL ?? "").origin;
@@ -70,6 +100,40 @@ test("the model worker starts the runtime with its threads, then says the model 
     expect.arrayContaining(["/assets/modelWorker.js", "/assets/ort-wasm-simd-threaded.mjs", "/assets/ort-wasm-simd-threaded.wasm"]),
   );
 
+  await endModel(page);
+});
+
+test("a model file whose marker is stored but not its pieces is missing", async ({ page }) => {
+  await storeFiles(page, [{ path: storedMarker(modelFile()), bytes: [] }]);
+
+  const [answer] = await sendModel(page, load);
+
+  expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "model-missing", threads: await defaultThreads(page) });
+  await endModel(page);
+});
+
+test("a stored piece of the wrong size is damaged", async ({ page }) => {
+  await storeFiles(page, [
+    { path: storedMarker(modelFile()), bytes: [] },
+    { path: storedPath(modelFile(), 0), bytes: [1, 2, 3] },
+  ]);
+
+  const [answer] = await sendModel(page, load);
+
+  expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "model-damaged", threads: await defaultThreads(page) });
+  await endModel(page);
+});
+
+test("a stored model read whole that is not a model is runtime-failed", async ({ page }) => {
+  await storeFiles(
+    page,
+    modelSpec.files.flatMap((file) => [{ path: storedMarker(file), bytes: [] }, ...file.pieces.map(({ size }, piece) => ({ path: storedPath(file, piece), zeros: size }))]),
+  );
+
+  const [answer] = await sendModel(page, load);
+
+  // Every piece was read, at its size; then the tokenizer could not be made from zeros.
+  expect(parseModelReply(answer) ?? answer).toEqual({ type: "failed", run: 1, code: "runtime-failed", threads: await defaultThreads(page) });
   await endModel(page);
 });
 

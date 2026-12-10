@@ -1276,7 +1276,10 @@ On a document itself, whatever the rows above say:
         Runtime Web under Node, with the model file from the data folder,
         and compares: the same label, start and end; a score within 0.01. A
         reference span within 0.02 of the floor of 0.5 is left out on both
-        sides. The test runs only when the variable `PARITY` is set, which
+        sides. The text longer than a window is left out of this tier: the
+        library reads it as one input and the adapter cuts it into windows,
+        so their spans cannot match. Its words, positions, tokens and
+        tensors are compared in the first tier (owner, 9 December). The test runs only when the variable `PARITY` is set, which
         `pnpm parity` does, so `pnpm test` never loads the model.
     3.  *The whole pipeline,* on demand. The built app over the 106 synthetic
         documents, with the real download and the real worker; its model

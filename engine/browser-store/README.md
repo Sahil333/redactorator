@@ -7,7 +7,7 @@ the File System Access API: the site's private storage, or a folder the user
 picked. It moved here, unedited, from `engine/host-browser/stores.ts`, so the
 workers can use it as the page does (docs/designs/model-stage.md, decision
 T21). The download worker (`engine/fetch`) writes the model's pieces with it;
-the model worker will read them with it. `engine/host-browser/stores.ts`
+the model worker reads them with it. `engine/host-browser/stores.ts`
 exports it again for the app.
 
 The fallow boundary rules in `.fallowrc.json` let this folder import only
@@ -40,8 +40,8 @@ The fallow boundary rules in `.fallowrc.json` let this folder import only
   which types the File System Access API and a folder's `entries()`, and
   without `engine/globals.ts`, whose globals that library declares. The
   download worker's `fetch/tsconfig.worker.json` compiles it with the
-  `WebWorker` library, the worker form of the same. The model worker's
-  configuration will need the same when it imports this folder.
+  `WebWorker` library, the worker form of the same, and so does the model
+  worker's `detect-model/tsconfig.worker.json`.
 
 ## Side Effects
 

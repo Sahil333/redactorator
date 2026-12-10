@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { parseModelFiles } from "../../engine/fetch-protocol/parse";
 import { isRecord } from "../../engine/model/guards";
+import { storedMarker, storedPath } from "../../engine/model/modelFiles";
+import { modelSpec } from "../../engine/model/modelSpec";
 import { builtAssets as assets, fixturePath, unhashed } from "./app";
 import { test } from "./coverage";
 
@@ -50,6 +52,13 @@ test("the model worker is one script that names the runtime's loader and WebAsse
 test("the build has one download worker script, and a model-files.json the download worker can read, made from the spec", () => {
   expect(readdirSync(assets).filter((name) => unhashed(name) === "fetchWorker.js")).toHaveLength(1);
   const listed = parseModelFiles(JSON.parse(readFileSync(`${assets}/../model-files.json`, "utf8")));
-  // The spec lists no file until the real model arrives (docs/designs/model-stage.md, slice A2).
-  expect(listed).toEqual({ stallSeconds: 60, folder: "models", agreed: "models/agreed", files: [] });
+  expect(listed).toEqual({
+    stallSeconds: 60,
+    folder: "models",
+    agreed: "models/agreed",
+    files: modelSpec.files.map((file) => ({
+      marker: storedMarker(file),
+      pieces: file.pieces.map(({ size, sha256 }, piece) => ({ address: `${modelSpec.base}${file.sha256}/${piece}`, size, sha256, path: storedPath(file, piece) })),
+    })),
+  });
 });
