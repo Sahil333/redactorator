@@ -154,7 +154,7 @@ export type RunNotice =
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
 
 /** What a stage's Accept marked: `values` ticked values, in `marks` marks. */
-export interface StageCounts {
+interface StageCounts {
   readonly values: number;
   readonly marks: number;
 }
