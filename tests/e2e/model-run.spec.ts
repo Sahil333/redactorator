@@ -141,5 +141,6 @@ test("with “patterns only”, a run has the pattern stage alone: no model work
   await expect(findingRows(page)).toHaveCount(1);
   await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
   await expect(stageDots(page)).toHaveCount(0);
+  await expect(inExplorer(page, "auto-card.pdf")).toHaveAccessibleName(/Findings to review$/);
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
