@@ -10,11 +10,9 @@ an untrusted `postMessage` payload into a typed message or `undefined`. The code
 is pure, with no state. It is shaped like `engine/detect-protocol`, and shares
 the run number and the hit parser with it through `engine/model`.
 
-Importers: `engine/detect-model/modelWorker.ts`,
-`engine/core/detect-client/modelClient.ts` and
-`tests/e2e/model-runtime.spec.ts`. Nothing in the app calls the model client
-until slice S5; until then `.fallowrc.json` lists both files under the model
-stage's temporary exemption (P2).
+Importers: `engine/detect-model/modelWorker.ts` and `handler.ts`,
+`engine/core/detect-client/modelClient.ts`, `tests/e2e/model-runtime.spec.ts`
+and `engine/detect-model/pipeline.test.ts`.
 
 ## Interface
 

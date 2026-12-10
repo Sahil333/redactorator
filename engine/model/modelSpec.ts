@@ -219,5 +219,21 @@ export const modelSpec: ModelSpec = {
   join: { kind: "address", onlyJoined: ["country"] satisfies (typeof labels)[number][] },
   strongFrom: 0.9,
   windowTokens: 2048,
-  selfTest: { text: "", spans: [] },
+  selfTest: {
+    text: "Patient: Ana Lucía Ferreira, ﬁled by राजेश कुमार at 14 Orchard Lane, Leeds LS6 2QT.",
+    spans: [
+      { label: "first_name", start: 9, end: 12 },
+      { label: "full_name", start: 9, end: 27 },
+      { label: "person", start: 9, end: 27 },
+      { label: "middle_name", start: 13, end: 18 },
+      { label: "last_name", start: 19, end: 27 },
+      { label: "first_name", start: 37, end: 42 },
+      { label: "full_name", start: 37, end: 48 },
+      { label: "person", start: 37, end: 48 },
+      { label: "last_name", start: 43, end: 48 },
+      { label: "street_address", start: 52, end: 67 },
+      { label: "city", start: 69, end: 74 },
+      { label: "postal_code", start: 75, end: 82 },
+    ],
+  },
 };

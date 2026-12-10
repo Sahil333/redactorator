@@ -1,9 +1,10 @@
 // The GLiNER2 adapter, ported from `gliner2` 2.2.0, the entity path only (docs/designs/model-stage.md,
-// Technical Plan, section 6): steps 2 to 10 for one window. Cutting a page into windows, step 1,
-// is not here yet.
+// Technical Plan, section 6): a page's string cut into windows (step 1), and each window read
+// (steps 2 to 10).
 import { decode, type GraphOutputs, type Span } from "./decode";
 import { graphInputs, type GraphInputs } from "./tensors";
 import type { Tokenize } from "./tokens";
+import { windows } from "./windows";
 import { words } from "./words";
 
 /** The loaded model, as the adapter uses it. */
@@ -20,4 +21,16 @@ export async function readWindow(model: Gliner2, text: string): Promise<Span[]> 
   const read = words(text);
   const outputs = await model.run(graphInputs(model.labels, read.map(({ text: word }) => word), model.tokenize));
   return decode(model.labels, read, outputs);
+}
+
+/**
+ * The spans of a page's string, with their start and end in it: each window of up to
+ * `windowTokens` tokens read in turn. Throws when a window's answer cannot be used.
+ */
+export async function readPage(model: Gliner2, text: string, windowTokens: number): Promise<Span[]> {
+  const spans: Span[] = [];
+  for (const { start, end } of windows(text, model, windowTokens)) {
+    for (const span of await readWindow(model, text.slice(start, end))) spans.push({ ...span, start: span.start + start, end: span.end + start });
+  }
+  return spans;
 }
