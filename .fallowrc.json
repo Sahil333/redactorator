@@ -13,21 +13,7 @@
     // The model stage's exemptions (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
     // To stay: the browser tests replace the model worker with a fake past its probe, so they never
     // reach its pipeline; unit tests cover it. Its other limits still hold.
-    { "files": ["engine/detect-model/**"], "rules": { "complexity-crap": "warn" } },
-    // Until the app imports them: files a slice adds for a later slice to use. Each slice lists the
-    // files it makes that nothing imports yet, and takes off those its own code now imports. The
-    // list is gone when the later of S5 and A3 has merged.
-    {
-      "files": [
-        "engine/model/kinds.ts",
-        "engine/detect-model/adapters/gliner2/words.ts",
-        "engine/detect-model/adapters/gliner2/prompt.ts",
-        "engine/detect-model/adapters/gliner2/tensors.ts",
-        "engine/detect-model/adapters/gliner2/decode.ts",
-        "engine/detect-model/adapters/gliner2/gliner2.ts"
-      ],
-      "rules": { "unused-files": "warn", "unused-exports": "warn", "complexity-crap": "warn" }
-    }
+    { "files": ["engine/detect-model/**"], "rules": { "complexity-crap": "warn" } }
   ],
   "boundaries": {
     // index.html at the root is the landing page of the product's site. It is not part of the app,

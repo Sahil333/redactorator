@@ -190,16 +190,17 @@ resolver.
 ### The model stage's model (`modelSpec.ts`, `kinds.ts`, `modelFiles.ts`)
 
 docs/designs/model-stage.md, Technical Plan, sections 3, 4 and 11, and
-Detailed Implementation Plan, P3. Nothing in the app reads these until slice
-S5 of that design; `.fallowrc.json` lists them under the model stage's
-temporary exemption.
+Detailed Implementation Plan, P3.
 
 - `modelSpec.ts`: `KindId` (a mark type's id), `ModelKind`, `ModelPiece`,
   `ModelFile`, `ModelSpec`, and `modelSpec`, the one spec: GLiNER2-PII, its 43
   labels in the order they are asked, its 14 kinds with their mark types,
   thresholds and defaults, the join of Address, the strong score and the window
   size. Its `files` are the ones `tools/model/publish.py` printed for the
-  published model (slice A2); its `selfTest` is empty until slice A3 fills it.
+  published model (slice A2); its `selfTest`, a made-up text and the spans the
+  adapter must return for it, is `selfTest` of the file `tools/model/reference.py`
+  wrote: the spans of that text that scored 0.8 or more. It is the only text the
+  spec holds.
 - `kinds.ts`: `kindsOn(spec, switched)`, the ids of the kinds that are on, in
   the spec's order, each by its switch or else its default; `kindOf(spec,
   label)`, the kind a label belongs to, undefined for a label asked and never
