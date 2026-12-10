@@ -5,7 +5,7 @@
 import { expect, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { documentId, firstProject, fixturePath, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
+import { documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
 import { chooseProfile, field, findingRows, findingsFile, findingsPanel, openWithModel, openWithStoredModel, recordNotifications, runButton, stageDot, stageDots, statement, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -103,7 +103,7 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
-test("the run goes on while another document is open: there Auto is dimmed and names the document, and marking by hand works", async ({ page }) => {
+test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, and the documents list marks the run and then its review", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf, oneWordPdf);
   await chooseProfile(page, []);
@@ -117,10 +117,14 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await expect(runButton(page)).toBeDisabled();
   await expect(runButton(page)).toHaveAccessibleDescription(why);
   await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Auto is running$/);
+  await expect(inExplorer(page, "one-word.pdf")).not.toContainText(/Auto is running|Findings to review/);
   await markText(page, 1, janeRoe, "Person");
   await expect(marks(page)).toHaveCount(1);
   await model.release();
 
+  await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Findings to review$/);
+  await expect(inExplorer(page, "auto-pages.pdf")).not.toContainText("Auto is running");
   await show(page, "auto-pages.pdf");
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
 });

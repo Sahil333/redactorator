@@ -27,7 +27,8 @@ and the facade do that.
     map of `past` and `future` `Edits` snapshots, with `pastTags` and
     `futureTags` beside them: each snapshot's `StepTag` at the same place.
   - `StepTag`: what a step undoes, `{ kind: "edit" }` or
-    `{ kind: "findings", values, marks }` (the published `nextUndo`).
+    `{ kind: "findings", run, stages }`, the run's id and each accepted
+    stage's `values` and `marks` (the published `nextUndo`).
   - `history(inner, undoable)`: wraps a slice with per-document undo and redo;
     `undoable` names the document an undoable change changes and its tag.
   - `withNoHistory(present)`, `stepsOf(part, document)`.
@@ -99,16 +100,15 @@ and the facade do that.
 - Slices are pure. `index.ts:session`, `operation.ts:operation` and
   `viewer.ts:viewer` return their input part when the change does not affect
   it. `history.ts:history` does so only for a change that is neither undoable
-  nor `approved`: an undoable change always records a snapshot and returns a
-  new part, even when the wrapped slice changed nothing, and `approved` always
-  returns a new part.
+  nor `approved`: an undoable change always returns a new part, even when the
+  wrapped slice changed nothing, and `approved` always returns a new part.
 - `markAdded` and `findingsApplied` also drop the lost marks they `replace`,
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7).
 - Only `markAdded`, `markRetyped`, `markRemoved` and `keptHere`, tagged
-  `edit`, and `findingsApplied` with marks, tagged `findings` with its counts,
-  are undoable (`index.ts:isUndoable`). `linked` is labelling data, and
+  `edit`, and `findingsApplied` with marks, tagged `findings` with its run's
+  id and its stage's counts, are undoable (`index.ts:isUndoable`). `linked` is labelling data, and
   `findingsApplied` with no marks only adds rejected values: neither is undone,
   counts as an edit or changes the document's review state (`marks.ts:edited`,
   `marks.ts:withEdits` with `kind: "note"`).
@@ -117,7 +117,13 @@ and the facade do that.
   rejected values stay rejected (`marks.ts:withEdits`).
 - An undoable change records a snapshot of the document's `marks` and `shown`
   before it, clears that document's redo, and keeps at most `HISTORY_LIMIT`
-  (100) snapshots per document (`history.ts:history`).
+  (100) snapshots per document (`history.ts:history`). One exception: a
+  `findingsApplied` whose run's id is the top step's records no snapshot. The
+  top step keeps its snapshot, from before the run's first Accept, and its tag
+  gains this stage's counts, so one undo takes back both stages
+  (`history.ts:joined`; docs/designs/model-stage.md, Technical Plan, section
+  9). A reload or an approval that changed the document empties its steps
+  first, and the second Accept then has a step of its own.
 - Undo and redo reach the wrapped slice only as a `restored` change
   (`history.ts:step`). Restoring keeps each mark's current `linkId`
   (`marks.ts:restored`).

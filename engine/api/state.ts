@@ -153,6 +153,12 @@ export type RunNotice =
   | { readonly kind: "run-failed"; readonly code: ErrorCode }
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
 
+/** What a stage's Accept marked: `values` ticked values, in `marks` marks. */
+export interface StageCounts {
+  readonly values: number;
+  readonly marks: number;
+}
+
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
   /**
@@ -166,8 +172,14 @@ export interface DocumentDetection {
   readonly reviews: Readonly<Partial<Record<Stage, StageReview>>>;
   /** Each stage's notice about its last run. */
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
-  /** What undo on this document takes back: an edit, or a confirmed findings review and its counts. Absent when there is nothing to undo. */
-  readonly nextUndo?: { readonly kind: "edit" } | { readonly kind: "findings"; readonly values: number; readonly marks: number };
+  /**
+   * What undo on this document takes back: an edit, or the Accepts of run `run`, with each
+   * accepted stage's counts: one undo step holds every Accept of a run that made marks, unless
+   * a reload or an approval came between them. Absent when there is nothing to undo.
+   */
+  readonly nextUndo?:
+    | { readonly kind: "edit" }
+    | { readonly kind: "findings"; readonly run: string; readonly stages: Readonly<Partial<Record<Stage, StageCounts>>> };
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;
