@@ -275,8 +275,9 @@ test("one undo, after a dialog, removes every mark the confirm made; the rejecte
   await expect(marks(page)).toHaveCount(2);
 
   const undo = page.getByRole("button", { name: "Undo" });
-  const asking = page.getByRole("dialog", { name: "Remove the 2 marks Auto mode made for 2 findings?" });
+  const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
   await undo.click();
+  await expect(asking).toContainText("Pattern findings: 2 marks for 2 values.");
   await asking.getByRole("button", { name: "Cancel" }).click();
   await expect(asking).toHaveCount(0);
   await expect(marks(page)).toHaveCount(2);
@@ -308,8 +309,8 @@ test("while the undo dialog asks, the undo and redo keys do nothing behind it", 
   await expect(marks(page)).toHaveCount(3);
 
   await page.keyboard.press("ControlOrMeta+z");
-  const asking = page.getByRole("dialog", { name: "Remove the 3 marks Auto mode made for 3 findings?" });
-  await expect(asking).toBeVisible();
+  const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
+  await expect(asking).toContainText("Pattern findings: 3 marks for 3 values.");
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await asking.getByRole("button", { name: "Remove marks" }).click();
 
@@ -485,7 +486,7 @@ test("once Confirm or Close takes the findings panel away, focus is on the marks
   await expect(marksHeading).toBeFocused();
 
   await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("dialog", { name: "Remove the 3 marks Auto mode made for 3 findings?" }).getByRole("button", { name: "Remove marks" }).click();
+  await page.getByRole("dialog", { name: "Undo Auto's marks?" }).getByRole("button", { name: "Remove marks" }).click();
   await runAuto(page, 3);
   await findingsPanel(page).getByRole("button", { name: "Close" }).focus();
   await page.keyboard.press("Enter");

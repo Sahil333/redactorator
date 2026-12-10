@@ -229,9 +229,11 @@ an open review still decides the button first.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
   asks one question, with Cancel first. `ConfirmFindingsDialog`,
   `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
-  is accepted, closed, or its marks undone, in the design's wording.
-  `ProjectView` opens the undo dialog in place of undoing when the state's
-  `nextUndo` is a findings review, from the Undo button and from the keys.
+  is accepted, closed, or its marks undone, in the design's wording. The undo
+  dialog, "Undo Auto's marks?", has a line per stage its step holds, such as
+  "Pattern findings: 12 marks for 9 values.". `ProjectView` opens it in place
+  of undoing when the state's `nextUndo` is a run's Accepts, from the Undo
+  button and from the keys.
 - `runLine`, `NotSearched`, `stageNoticeText`, `droppedText` (RunNotices.tsx):
   the lines about each stage's run from the designs' wording tables, in the
   notification area and in the panel. The pattern stage's: "Stopped." or, for
@@ -260,7 +262,10 @@ an open review still decides the button first.
   notification area; and the ground-truth label form.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`, `Tab`,
   `tabKey`: the tab row and the document list, where each PDF being added
-  shows at once with "Preparing…". A tab is one of three kinds: a document,
+  shows at once with "Preparing…". The list marks a document with a run
+  going, "Auto is running" with a spinner, or else with a stage's review
+  waiting, "Findings to review" with a dot; the words are in the document's
+  button, so they are part of its name. A tab is one of three kinds: a document,
   the Stand-ins tab, or a restore result. The Stand-ins tab is pinned first
   while the mode is Pseudonymise and has no close button; set to Redact, it
   goes and the document tab behind it shows. Only document tabs are

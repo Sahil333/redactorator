@@ -117,10 +117,10 @@ limit this folder to importing [engine/model](../model/README.md) and
   starts, and the run's `stages`), `reviews`, each stage's
   open findings review (`StageReview`: its run, findings, how it ended and the
   pages not searched), `notices`, each stage's `RunNotice` about its last run
-  or its dropped findings review, `nextUndo` (an edit, or a confirmed findings
-  review with its counts), and `can` (`run`, `stop`, and `confirm`, `close`
-  and `dismiss` per stage) (docs/designs/model-stage.md, Technical Plan,
-  section 8).
+  or its dropped findings review, `nextUndo` (an edit, or a run's Accepts:
+  the run's id and `StageCounts` per accepted stage), and `can` (`run`,
+  `stop`, and `confirm`, `close` and `dismiss` per stage)
+  (docs/designs/model-stage.md, Technical Plan, sections 8 and 9).
 - `DocumentHandle` and `ApprovalPlan`.
 
 ### `errors.ts`

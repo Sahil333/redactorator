@@ -1,3 +1,4 @@
+import type { DocumentDetection, SessionState } from "../engine/api/state";
 import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
 
@@ -9,8 +10,32 @@ const reviewChip: Record<ReviewState, string> = {
   approved: "border-pass/40 bg-pass-wash text-pass",
 };
 
+/**
+ * Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run
+ * going on it, or else a stage's review waiting; none when neither is.
+ */
+function AutoMark({ detection }: { readonly detection: DocumentDetection | undefined }) {
+  if (detection?.run.state === "running") {
+    return (
+      <span className="flex items-center gap-1 text-xs text-accent">
+        <Spinner />
+        Auto is running
+      </span>
+    );
+  }
+  if (detection === undefined || Object.keys(detection.reviews).length === 0) return null;
+  return (
+    <span className="flex items-center gap-1 text-xs text-accent">
+      <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+      Findings to review
+    </span>
+  );
+}
+
 interface ExplorerProps {
   readonly documents: readonly ProjectDocument[];
+  /** Auto mode on each document, for its mark. */
+  readonly detection: SessionState["detection"];
   /** The PDFs being added, by name, each shown until it joins the project or is refused. */
   readonly adding: readonly string[];
   readonly active: DocumentId | undefined;
@@ -20,7 +45,7 @@ interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab. */
-export function Explorer({ documents, adding, active, canOpen, onOpen }: ExplorerProps) {
+export function Explorer({ documents, detection, adding, active, canOpen, onOpen }: ExplorerProps) {
   return (
     <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
@@ -42,6 +67,7 @@ export function Explorer({ documents, adding, active, canOpen, onOpen }: Explore
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
               </span>
               <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
+              <AutoMark detection={detection.get(document.id)} />
             </button>
           </li>
         ))}
