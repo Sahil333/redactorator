@@ -31,6 +31,9 @@ It is built with `hono` and `@hono/node-server`, and imports nothing from the ap
 
 Every response, a `304` too, carries the security headers.
 
+The first row holds only while every file under `assets/` is named by its content. Vite names what
+it builds that way, but copies `app/public/` as it is, so nothing goes in `app/public/assets/`.
+
 ## Settings
 
 | Setting | Meaning |
