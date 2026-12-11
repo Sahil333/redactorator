@@ -124,7 +124,10 @@ export interface Session {
     /** Ends the run; the pages already searched keep their hits. */
     stop(document: DocumentId): Result<void>;
   };
-  /** A document's open findings review of one stage; a finding is named by its key. */
+  /**
+   * A document's open findings reviews, one per stage; a finding is named by its key and its
+   * stage's review. Accept and Close act on every stage's review together.
+   */
   readonly findings: {
     setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
     /** Ticks, or unticks, every finding. */
@@ -136,10 +139,14 @@ export interface Session {
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
      */
     setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number): Result<void>;
-    /** Makes the marks and the rejected values, and ends the stage's findings review. The app asks first. */
-    confirm(document: DocumentId, stage: Stage): Promise<Result<{ readonly values: number; readonly marks: number }>>;
-    /** Ends the stage's findings review and keeps nothing. The app asks first. */
-    close(document: DocumentId, stage: Stage): Promise<Result<void>>;
+    /**
+     * Makes the marks and the rejected values of every open findings review of the document, in
+     * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is
+     * going on the document. The app asks first.
+     */
+    confirm(document: DocumentId): Promise<Result<{ readonly values: number; readonly marks: number }>>;
+    /** Ends every open findings review of the document and keeps nothing. Refused as `confirm` is. The app asks first. */
+    close(document: DocumentId): Promise<Result<void>>;
     /** Removes the stage's stored notice on the document. */
     dismissNotice(document: DocumentId, stage: Stage): Result<void>;
   };

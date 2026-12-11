@@ -80,14 +80,18 @@ parts into the published `SessionState`.
   and `project.rename` are refused while an apply runs, documents are added or findings are
   confirmed (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
   (`gate.ts:addRefused`). `findings.close` is refused only while findings are
-  confirmed (`gate.ts:running`).
+  confirmed (`gate.ts:running`), and with `findings.confirm` while a run is
+  going on its document (below).
 - One run at a time in a project: a second run is refused with
   `busy-detecting`. On a document a run is going on, hand marking, undo, redo
   and approving it are refused with `busy-detecting`; on one with any stage's
   findings review open, they and a new run are refused with `findings-open`.
-  Every `findings` command but `dismissNotice` is refused with `no-findings`
-  when no review of its stage is open (`gate.ts:detecting`,
-  docs/designs/model-stage.md, Technical Plan, section 8).
+  `findings.confirm` and `findings.close`, which act on every stage's review of
+  the document, are refused with `busy-detecting` while a run is going on it,
+  and with `no-findings` when no review is open; `setTicked`, `setAllTicked`,
+  `choose` and `setEdges` with `no-findings` when no review of their stage is
+  open, and are taken during the run (`gate.ts:detecting`,
+  docs/designs/model-stage.md, Technical Plan, section 8, and appendix C).
 - When the setting `auto` is `"patterns-and-model"` and at least one kind is
   on (`model/kinds.ts:modelKinds`; with none on a run has the pattern stage
   alone, T27), a run is refused while the model is not `ready`:
@@ -104,15 +108,18 @@ parts into the published `SessionState`.
   lost. It ends the restore worker too, and every restored PDF it held. A confirm under way lands before the last save (`facade.ts:close`).
 - `findings.confirm` begins the operation `marking` with `findingsApplying`
   before its first wait, then reads the stored page texts and tests every hit
-  against them with `textAnchor.ts:readsAt`. Each way out ends the operation:
-  `findingsApplied` with the marks, the lost marks they replace and the
-  rejected values; or `findingsNotApplied`, after which a hit that no longer
-  reads drops the findings review with the notice `text-changed`, and missing
-  stored texts start the update and leave the review open
+  of every open review against them with `textAnchor.ts:readsAt`. Each way out
+  ends the operation: one `findingsApplied` with the marks of every stage
+  whose hits still read, the pattern stage's first, the lost marks they
+  replace and the rejected values, which ends every review; a review whose
+  hits no longer read is dropped with the notice `text-changed`, and when no
+  review's hits read, `findingsNotApplied` and `findingsClosed` end them all.
+  Missing stored texts start the update and leave every review open
   (`effects/findings.ts:marking`). A fault while the marks are built ends the
-  operation too, and the confirm resolves with `confirm-failed`; it never
-  rejects (`effects/findings.ts:confirm`). The review's stored files are
-  deleted only once the project holding the marks is saved.
+  operation too, with every review left open, and the confirm resolves with
+  `confirm-failed`; it never rejects (`effects/findings.ts:confirm`). The
+  reviews' stored files are deleted only once the project holding the marks
+  is saved.
 - While documents are prepared again for this build, `add`, `mark`, `history`,
   `open`, `apply`, `approve`, `confirm` and `addDocuments`
   and Auto mode's commands are refused with `busy-updating`

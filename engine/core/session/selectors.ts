@@ -141,7 +141,10 @@ function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefi
   const reviews: Partial<Record<Stage, StageReview>> = {};
   for (const stage of stages) {
     const review = open?.[stage];
-    if (review !== undefined) reviews[stage] = { run: review.run, findings: review.findings, ended: review.ended, notSearched: review.notSearched };
+    if (review !== undefined) {
+      const { run, findings, ended, notSearched } = review;
+      reviews[stage] = { run, findings, notSearched, ...(ended !== undefined && { ended }) };
+    }
   }
   return reviews;
 }
@@ -159,8 +162,8 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
     can: {
       run: gate(view, "run", document) ?? true,
       stop: run.state === "running" && allows("stop"),
-      confirm: byStage((stage) => allows("confirmFindings", stage)),
-      close: byStage((stage) => allows("closeFindings", stage)),
+      confirm: allows("confirmFindings"),
+      close: allows("closeFindings"),
       dismiss: byStage((stage) => allows("dismissNotice", stage)),
     },
   };

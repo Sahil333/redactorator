@@ -47,9 +47,11 @@ limit this folder to importing [engine/model](../model/README.md) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
     read
-  - `findings`: `setTicked`, `setAllTicked`, `choose`, `setEdges`, `confirm`,
-    `close` and `dismissNotice`, per document, stage (`"patterns"` or
-    `"model"`) and finding key: that stage's findings review
+  - `findings`: `setTicked`, `setAllTicked`, `choose`, `setEdges` and
+    `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
+    finding key: that stage's findings review; `confirm` and `close`, per
+    document: every stage's review of it together, one change and one undo
+    step, refused while a run is going on it
   - `profile`: `set`, the countries and industries Auto mode looks for
   - `project`: `rename`, the open project's name, saved with the next save.
     The Library's `rename` refuses the open project (`open-here`), since the
@@ -115,12 +117,13 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `DocumentDetection`: a document's `run` (`idle`, or `running` with the stage
   running, the page being searched of how many, 0 while the model stage
   starts, and the run's `stages`), `reviews`, each stage's
-  open findings review (`StageReview`: its run, findings, how it ended and the
-  pages not searched), `notices`, each stage's `RunNotice` about its last run
-  or its dropped findings review, `nextUndo` (an edit, or a run's Accepts:
-  the run's id and `StageCounts` per accepted stage), and `can` (`run`,
-  `stop`, and `confirm`, `close` and `dismiss` per stage)
-  (docs/designs/model-stage.md, Technical Plan, sections 8 and 9).
+  open findings review (`StageReview`: its run, findings, how it ended, absent
+  while the model stage still reads, and the pages not searched), `notices`,
+  each stage's `RunNotice` about its last run or its dropped findings review,
+  `nextUndo` (an edit, or a run's Accept: the run's id, its `values` and its
+  `marks`), and `can` (`run`, `stop`, `confirm` and `close` for every stage's
+  review together, and `dismiss` per stage) (docs/designs/model-stage.md,
+  Technical Plan, sections 8 and 9, and appendix C).
 - `DocumentHandle` and `ApprovalPlan`.
 
 ### `errors.ts`

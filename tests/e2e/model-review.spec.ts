@@ -1,102 +1,126 @@
-// Reviewing the two stages (docs/designs/model-stage.md, Technical Plan, section 13; CUJ 3, 4 and
-// 9): each stage is accepted on its own, in either order; the panel stays while the model reads
-// and never changes the stage in front by itself; a value both stages find is the pattern
-// stage's alone; a model row says what found it and its type can be changed. The model worker is
-// a fake (fakes.ts, fakeModel).
+// One review for a run (docs/designs/model-stage.md, appendix C; CUJ 9): one findings panel with a
+// section per stage, "Patterns" then "Model", each under a header that says where its stage is.
+// The pattern rows appear when their stage ends and the model rows as each page is read, and rows
+// of both can be worked on while the model reads. One Accept and one Close, which wait for the end
+// of the run, act on both sections, and one Accept makes the marks two Accepts made. A value both
+// stages find is the pattern stage's alone; a model row says "strong match" when it is, and its
+// type can be changed. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
-import { documentId, firstProject, fixturePath, notifications, openPdf, saved, storedText, tabTo } from "./app";
-import { accept, announced, chooseProfile, findingOf, findingRows, findingsFile, findingsPanel, marksStored, openWithModel, runButton, stageDot, statement, stopButton } from "./auto";
+import { keyOf } from "../../engine/model/match";
+import { documentId, firstProject, fixturePath, openPdf, projectFile, saved, storedText } from "./app";
+import { accept, chooseProfile, field, findingRows, findingsFile, findingsPanel, marksStored, openWithModel, runButton, section, sectionHeader, sectionRows, statement } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
+const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
 
-// auto-card.pdf's card number, which the pattern stage finds (tests/oracle/make_fixtures.py).
+// auto-card.pdf's card number, which the pattern stage finds, after "Card number " (tests/oracle/make_fixtures.py).
 const card = "4111 1111 1111 1111";
 const reference: FakeModelHit = { text: "Reference", identifier: "person", label: "last_name" };
+// auto-pages.pdf's third page says "Statement page 3".
+const pageThree: FakeModelHit = { text: "page 3", identifier: "person", label: "last_name" };
 
-const heading = (page: Page) => findingsPanel(page).getByRole("heading", { level: 2 });
+const waits = "Auto is still running. Wait for it to finish, or press Stop.";
 
-test("the pattern stage is accepted while the model reads; the panel stays on it, says when the model's findings are ready, and the model stage is accepted after", async ({ page }) => {
-  const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [statement, reference] } });
-  await openPdf(page, cardPdf);
+const acceptButton = (page: Page) => findingsPanel(page).getByRole("button", { name: "Accept", exact: true });
+const closeButton = (page: Page) => findingsPanel(page).getByRole("button", { name: "Close", exact: true });
+
+/** Opens `file` in a new project with a profile of no country or industry. */
+async function openWithProfile(page: Page, file: string): Promise<void> {
+  await openPdf(page, file);
   await chooseProfile(page, []);
+}
+
+/** The first document's field `name`, as last saved. */
+async function storedOfFirst(page: Page, name: string): Promise<unknown> {
+  await saved(page);
+  const documents = field(await projectFile(page, firstProject), "documents");
+  return Array.isArray(documents) ? field(documents[0], name) : undefined;
+}
+
+/** The first document's stored marks: each one's id, type and text. */
+async function marksOfFirst(page: Page): Promise<unknown[]> {
+  const marks = await storedOfFirst(page, "marks");
+  return Array.isArray(marks) ? marks.map((mark) => [field(mark, "id"), field(mark, "type"), field(field(mark, "target"), "text")]) : [];
+}
+
+test("while the model reads, the pattern rows can be worked on and the model rows are added as each page is read, in the order of the document; Accept and Close wait and say why; after the run one Accept marks the ticked rows of both sections", async ({ page }) => {
+  // The strong match on page 3 comes after the row of page 1, which is no strong match.
+  const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [{ ...statement, strong: false }], 2: [{ ...pageThree, strong: true }] } });
+  await openWithProfile(page, pagesPdf);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 1 of 1");
 
-  await accept(page, 1);
-
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: accepted");
-  await expect(heading(page)).toHaveText("Pattern findings");
-  await expect(findingsPanel(page)).toContainText("Pattern findings: accepted");
-  await expect.poll(() => marksStored(page)).toBe(1);
-  await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeDisabled();
-  await expect(stopButton(page)).toBeVisible();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 3");
+  await expect(sectionRows(page, "Model")).toHaveText([/Statement/, /page 3/]);
+  await expect(findingsPanel(page)).toContainText("5 so far");
+  for (const button of [acceptButton(page), closeButton(page)]) {
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription(waits);
+    await expect(button).toHaveAttribute("title", waits);
+  }
+  const firstCard = (await sectionRows(page, "Patterns").first().getAttribute("data-text")) ?? "";
+  await sectionRows(page, "Patterns").first().getByRole("checkbox").uncheck();
+  await sectionRows(page, "Model").filter({ hasText: "page 3" }).getByRole("checkbox").uncheck();
+  await expect(sectionRows(page, "Model").filter({ hasText: "page 3" }).getByRole("checkbox")).not.toBeChecked();
 
   await model.release();
 
-  await expect(announced(page, "Model findings are ready: 2 to review. Auto has finished.")).toHaveCount(1);
-  await expect(notifications(page)).not.toContainText("Model findings are ready");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 2 to review");
-  await expect(heading(page)).toHaveText("Pattern findings");
-  await expect(stageDot(page, "Pattern findings")).toHaveAttribute("aria-current", "true");
-  await stageDot(page, "Model findings").click();
-  await expect(heading(page)).toHaveText("Model findings");
-  await expect(findingRows(page)).toHaveCount(2);
-  await accept(page, 2);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 2");
+  await expect(findingsPanel(page)).toContainText("5 findings");
+  await expect(acceptButton(page)).toBeEnabled();
+  await expect(acceptButton(page)).toHaveAccessibleDescription("");
+  await expect(acceptButton(page)).not.toHaveAttribute("title");
+  await expect(sectionRows(page, "Patterns").first().getByRole("checkbox")).not.toBeChecked();
+  await accept(page, 3);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect.poll(() => marksStored(page)).toBe(3);
-  await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeEnabled();
+  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(firstCard), keyOf("page 3")]);
 });
 
-test("the model stage can be accepted first, and the pattern stage after", async ({ page }) => {
-  await openWithModel(page, { hits: { 0: [statement] } });
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
+test("one Accept makes the marks the two Accepts of each stage made: a model row that partly covers a pattern row is marked beside it, after it", async ({ page }) => {
+  // "number 4111" starts before the card number and ends inside it: neither the same place nor inside, so the model stage keeps it.
+  await openWithModel(page, { hits: { 0: [{ text: "number 4111", identifier: "person", label: "last_name" }] } });
+  await openWithProfile(page, cardPdf);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(sectionRows(page, "Patterns")).toHaveText([new RegExp(card)]);
+  await expect(sectionRows(page, "Model")).toHaveText([/number 4111/]);
 
-  await stageDot(page, "Model findings").click();
-  await accept(page, 1);
+  await accept(page, 2);
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: accepted");
-  await expect.poll(() => marksStored(page)).toBe(1);
-  await stageDot(page, "Pattern findings").click();
-  await expect(findingRows(page)).toHaveCount(1);
-  await accept(page, 1);
-
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect.poll(() => marksStored(page)).toBe(2);
-});
-
-test("a value both stages find is the pattern stage's alone; the model's rows say what found them", async ({ page }) => {
-  await openWithModel(page, { hits: { 0: [{ text: card, identifier: "payment-card", label: "card_number", strong: true }, statement, reference] } });
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
-  await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 2 to review");
-  expect(await findingRows(page).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-text")))).toEqual([card]);
-
-  await stageDot(page, "Model findings").click();
-
-  const rows = findingRows(page);
-  expect(await Promise.all((await rows.all()).map(findingOf))).toEqual([
-    { text: "Statement", identifier: "company", places: 1 },
-    { text: "Reference", identifier: "person", places: 1 },
+  // The pattern stage's Accept marked the card number first, as mark 1; the model stage's Accept then marked its row as mark 2.
+  await expect.poll(() => marksOfFirst(page)).toEqual([
+    [1, "payment-card", card],
+    [2, "person", "number 4111"],
   ]);
-  await expect(rows.nth(0)).toContainText("found by the model, strong match");
-  await expect(rows.nth(1)).toContainText("found by the model");
-  await expect(rows.nth(1)).not.toContainText("strong match");
+  expect(await storedOfFirst(page, "rejected")).toEqual([]);
+});
+
+test("a value both stages find is the pattern stage's alone; a model row says “strong match” when it is, and nothing of the model otherwise", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [{ text: card, identifier: "payment-card", label: "card_number", strong: true }, statement, reference] } });
+  await openWithProfile(page, cardPdf);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 2");
+
+  expect(await sectionRows(page, "Patterns").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-text")))).toEqual([card]);
+  const rows = sectionRows(page, "Model");
+  expect(await rows.evaluateAll((all) => all.map((row) => [row.getAttribute("data-text"), row.getAttribute("data-identifier")]))).toEqual([
+    ["Statement", "company"],
+    ["Reference", "person"],
+  ]);
+  await expect(rows.nth(0)).toContainText("strong match");
+  await expect(findingsPanel(page)).not.toContainText("found by the model");
+  await expect(rows.nth(1)).not.toContainText(/strong match|model/);
+  await expect(findingsPanel(page)).toContainText("3 findings");
 });
 
 test("a model row's type can be changed in place of unticking it, and its type control says so", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [reference] } });
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
+  await openWithProfile(page, cardPdf);
   await runButton(page).click();
-  await stageDot(page, "Model findings").click();
-  const row = findingRows(page).filter({ hasText: "Reference" });
+  const row = sectionRows(page, "Model").filter({ hasText: "Reference" });
   const pencil = row.getByRole("button", { name: "Change the type of Reference" });
 
   await expect(pencil).toHaveAccessibleDescription("If the type is wrong, change it here. Unticking the row means this value is not offered again in this document.");
@@ -109,45 +133,37 @@ test("a model row's type can be changed in place of unticking it, and its type c
   await expect(row).toContainText("Chosen by user");
 });
 
-test("the dots are buttons named by their stage's state, reached and pressed by keyboard; the current one is marked", async ({ page }) => {
-  await openWithModel(page, { hits: { 0: [statement] } });
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
+test("the box that ticks every row acts on both sections", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [statement, reference] } });
+  await openWithProfile(page, cardPdf);
   await runButton(page).click();
-  const modelDot = stageDot(page, "Model findings");
-  await expect(modelDot).toHaveAccessibleName("Model findings: 1 to review");
-  await expect(modelDot).not.toHaveAttribute("aria-current");
-  const size = await modelDot.boundingBox();
-  expect(size?.width).toBeGreaterThanOrEqual(24);
-  expect(size?.height).toBeGreaterThanOrEqual(24);
+  await expect(findingRows(page)).toHaveCount(3);
+  const all = findingsPanel(page).getByRole("checkbox", { name: "All findings" });
+  await expect(all).toBeChecked();
 
-  await tabTo(page, modelDot);
-  await page.keyboard.press("Enter");
+  await all.uncheck();
 
-  await expect(modelDot).toHaveAttribute("aria-current", "true");
-  await expect(modelDot).toBeFocused();
-  await expect(heading(page)).toHaveText("Model findings");
-  await expect(stageDot(page, "Pattern findings")).not.toHaveAttribute("aria-current");
+  for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  await sectionRows(page, "Model").first().getByRole("checkbox").check();
+  await expect(all).toHaveJSProperty("indeterminate", true);
+  await all.click();
+  for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).toBeChecked();
 });
 
-test("the model stage's review is closed on its own: its dot says so, its hits and state files go and its run file stays, and the pattern stage's review stays open", async ({ page }) => {
+test("Close ends both sections: nothing is marked, every stage's hits and state files go and its run file stays", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement] } });
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
+  await openWithProfile(page, cardPdf);
   await runButton(page).click();
-  await stageDot(page, "Model findings").click();
-  await expect(findingRows(page)).toHaveText([/Statement/]);
+  await expect(section(page, "Model")).toContainText("Statement");
   const document = await documentId(page, firstProject, "auto-card.pdf");
 
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
+  await closeButton(page).click();
+  await page.getByRole("dialog", { name: "Close without accepting?" }).getByText("2 findings stay in the file.").waitFor();
   await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: closed");
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 1 to review");
+  await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
   expect(await marksStored(page)).toBe(0);
-  expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();
-  expect(await storedText(page, await findingsFile(page, document, "model.state"))).toBeUndefined();
-  expect(await storedText(page, await findingsFile(page, document, "model.run"))).toBeDefined();
-  expect(await storedText(page, await findingsFile(page, document, "hits"))).toBeDefined();
+  for (const file of ["hits", "state", "model.hits", "model.state"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeUndefined();
+  for (const file of ["run", "model.run"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeDefined();
 });

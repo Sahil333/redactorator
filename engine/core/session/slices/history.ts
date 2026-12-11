@@ -5,17 +5,8 @@ import type { Edits, SessionChange } from "../changes";
 // Undo goes back this many changes per document.
 const HISTORY_LIMIT = 100;
 
-/** What a step undoes: an edit, or the marks a run's Accepts made, with each stage's counts. */
+/** What a step undoes: an edit, or the marks a run's Accept made, with its counts. */
 export type StepTag = NonNullable<DocumentDetection["nextUndo"]>;
-
-/**
- * The top step's tag widened with `tag`'s stage, when both are Accepts of one run
- * (docs/designs/model-stage.md, Technical Plan, section 9); undefined otherwise.
- */
-function joined(top: StepTag | undefined, tag: StepTag): StepTag | undefined {
-  if (top?.kind !== "findings" || tag.kind !== "findings" || top.run !== tag.run) return undefined;
-  return { ...top, stages: { ...top.stages, ...tag.stages } };
-}
 
 /** Each snapshot's tag is at the same place in its list as the snapshot, and moves with it. */
 interface Steps {
@@ -47,11 +38,9 @@ function editsOf(project: Project, id: DocumentId): Edits {
 
 /**
  * Wraps `inner` with per-document undo and redo. `undoable` names the document an undoable record
- * changes, and tags its step. A run's second Accept joins the step of its first, when that step
- * is the top one: the step keeps its snapshot, from before the run, so one undo takes back both.
- * Undo and redo reach `inner` as a `restored` record, which it applies with its own rules. An
- * approval can't be undone, so it ends the history of every document it changed; placing a
- * document's marks again ends its history too.
+ * changes, and tags its step. Undo and redo reach `inner` as a `restored` record, which it applies
+ * with its own rules. An approval can't be undone, so it ends the history of every document it
+ * changed; placing a document's marks again ends its history too.
  */
 export function history<P extends { readonly project: Project }>(
   inner: Slice<P>,
@@ -83,10 +72,9 @@ export function history<P extends { readonly project: Project }>(
     if (undone === undefined) return present === part.present ? part : { ...part, present };
     const { document, tag } = undone;
     const before = stepsOf(part, document);
-    const widened = joined(before.pastTags.at(-1), tag);
     // A new change clears redo.
-    const past = widened === undefined ? [...before.past, editsOf(part.present.project, document)].slice(-HISTORY_LIMIT) : before.past;
-    const pastTags = widened === undefined ? [...before.pastTags, tag].slice(-HISTORY_LIMIT) : [...before.pastTags.slice(0, -1), widened];
+    const past = [...before.past, editsOf(part.present.project, document)].slice(-HISTORY_LIMIT);
+    const pastTags = [...before.pastTags, tag].slice(-HISTORY_LIMIT);
     return { present, steps: new Map(part.steps).set(document, { past, future: [], pastTags, futureTags: [] }) };
   };
 }

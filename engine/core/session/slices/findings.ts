@@ -13,7 +13,8 @@ export interface OpenFindings {
   readonly run: string;
   readonly hits: readonly Hit[];
   readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
-  readonly ended: RunRecord["ended"];
+  /** Absent while the model stage still reads. */
+  readonly ended?: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
   readonly changes: ReadonlyMap<string, FindingChange>;
   readonly findings: readonly Finding[];
@@ -38,14 +39,15 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
- * resolved again as the document's marks change, and ended when confirmed, closed, or nothing is
- * left to offer.
+ * resolved again as the document's marks change, and ended when confirmed or closed, every stage's
+ * together, or when nothing is left to offer.
  */
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
       const { run, hits, pages, ended, notSearched, changes, findings: resolved, owned } = change;
-      return withReview(part, change.document, change.stage, { run, hits, pages, ended, notSearched, changes, findings: resolved, ...(owned !== undefined && { owned }) });
+      const open = { run, hits, pages, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
+      return withReview(part, change.document, change.stage, open);
     }
     case "findingChanged": {
       const open = part.get(change.document)?.[change.stage];
@@ -60,7 +62,7 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
     }
     case "findingsApplied":
     case "findingsClosed":
-      return part.get(change.document)?.[change.stage] === undefined ? part : withReview(part, change.document, change.stage, undefined);
+      return change.stages.reduce((ended, stage) => (ended.get(change.document)?.[stage] === undefined ? ended : withReview(ended, change.document, stage, undefined)), part);
     default:
       return part;
   }

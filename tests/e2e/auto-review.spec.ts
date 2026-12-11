@@ -234,7 +234,9 @@ test("hits no regular expression made, with edges inside words, are listed stron
     { text: "ne 20", identifier: "date-of-birth", places: 1 },
     { text: "ement f", identifier: "person", places: 1 },
   ]);
-  await expect(rowOf(page, "ement f")).toContainText("found by the model");
+  // A model's finding says "strong match" when it is, and nothing of the model otherwise (docs/designs/model-stage.md, appendix C, C-6).
+  await expect(rowOf(page, "ne 20")).toContainText("strong match");
+  await expect(rowOf(page, "ement f")).not.toContainText("model");
 
   await confirmFindings(page, "Accept 3 findings?");
 

@@ -137,13 +137,14 @@ export interface StandInRow {
 }
 
 /**
- * A stage's open findings review: `run`, its run's id; `ended`: how its stage ended;
- * `notSearched`: the pages a stage that ended early did not reach.
+ * A stage's open findings review: `run`, its run's id; `ended`: how its stage ended, absent while
+ * the model stage still reads and its review grows with each page; `notSearched`: the pages a
+ * stage that ended early did not reach.
  */
 export interface StageReview {
   readonly run: string;
   readonly findings: readonly Finding[];
-  readonly ended: RunRecord["ended"];
+  readonly ended?: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
 }
 
@@ -152,12 +153,6 @@ export type RunNotice =
   | { readonly kind: "nothing-found"; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] }
   | { readonly kind: "run-failed"; readonly code: ErrorCode }
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
-
-/** What a stage's Accept marked: `values` ticked values, in `marks` marks. */
-interface StageCounts {
-  readonly values: number;
-  readonly marks: number;
-}
 
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
@@ -173,19 +168,18 @@ export interface DocumentDetection {
   /** Each stage's notice about its last run. */
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /**
-   * What undo on this document takes back: an edit, or the Accepts of run `run`, with each
-   * accepted stage's counts: one undo step holds every Accept of a run that made marks, unless
-   * a reload or an approval came between them. Absent when there is nothing to undo.
+   * What undo on this document takes back: an edit, or the Accept of run `run`, which marked
+   * `values` ticked values of every stage's review in `marks` marks. Absent when there is
+   * nothing to undo.
    */
-  readonly nextUndo?:
-    | { readonly kind: "edit" }
-    | { readonly kind: "findings"; readonly run: string; readonly stages: Readonly<Partial<Record<Stage, StageCounts>>> };
+  readonly nextUndo?: { readonly kind: "edit" } | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number };
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;
     readonly stop: boolean;
-    readonly confirm: Readonly<Record<Stage, boolean>>;
-    readonly close: Readonly<Record<Stage, boolean>>;
+    /** Whether the document's findings reviews, every stage's together, can be accepted, or closed: not while a run is going on it. */
+    readonly confirm: boolean;
+    readonly close: boolean;
     readonly dismiss: Readonly<Record<Stage, boolean>>;
   };
 }

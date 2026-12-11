@@ -174,15 +174,21 @@ export async function openWithModel(page: Page, plan: Omit<FakeModelPlan, "specI
  * break the counting of coverage.
  */
 export async function realModelStageEnded(page: Page): Promise<void> {
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(/^Model findings: The stored model was incomplete or damaged/);
+  await expect(section(page, "Model")).toContainText("The stored model was incomplete or damaged");
   await expect.poll(() => page.workers().filter((worker) => /modelWorker|ort-wasm/.test(worker.url())).length).toBe(0);
 }
 
-/** The findings panel's dots, one per stage. */
-export const stageDots = (page: Page): Locator => findingsPanel(page).getByRole("group", { name: "Stages" }).getByRole("button");
+/** The findings panel's section of `stage`, named by its header, such as "Model · reading page 5 of 12" (docs/designs/model-stage.md, appendix C, C5). */
+export const section = (page: Page, stage: "Patterns" | "Model"): Locator => findingsPanel(page).getByRole("group", { name: new RegExp(`^${stage} · `) });
 
-/** The dot of `stage`, by the start of its name. */
-export const stageDot = (page: Page, stage: "Pattern findings" | "Model findings"): Locator => stageDots(page).and(page.getByRole("button", { name: new RegExp(`^${stage}: `) }));
+/** The header of `stage`'s section, which says where the stage is. */
+export const sectionHeader = (page: Page, stage: "Patterns" | "Model"): Locator => findingsPanel(page).getByRole("heading", { level: 3, name: new RegExp(`^${stage} · `) });
+
+/** The headers of the findings panel's sections; none for a run of the pattern stage alone. */
+export const sectionHeaders = (page: Page): Locator => findingsPanel(page).getByRole("heading", { level: 3 });
+
+/** The rows of `stage`'s section. */
+export const sectionRows = (page: Page, stage: "Patterns" | "Model"): Locator => section(page, stage).getByRole("listitem");
 
 /** A fake model's hit on "Statement", a word of auto-card.pdf and of each page of auto-pages.pdf. */
 export const statement: FakeModelHit = { text: "Statement", identifier: "company", label: "company", strong: true };
@@ -199,7 +205,7 @@ export async function marksStored(page: Page): Promise<number> {
   return Array.isArray(marks) ? marks.length : -1;
 }
 
-/** Accepts the review in front, after its dialog. */
+/** Accepts the findings panel's rows, every section's, after the dialog that counts the ticked ones. */
 export async function accept(page: Page, findings: number): Promise<void> {
   await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
   await page.getByRole("dialog", { name: `Accept ${findings} finding${findings === 1 ? "" : "s"}?` }).getByRole("button", { name: "Accept" }).click();

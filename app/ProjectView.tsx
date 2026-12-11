@@ -120,7 +120,7 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
 
 const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
 
-/** An undo that would remove the marks a run's Accepts made, waiting for its dialog. */
+/** An undo that would remove the marks a run's Accept made, waiting for its dialog. */
 type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
 
 /**
@@ -148,7 +148,8 @@ function useFindingsUndo(session: Session) {
   const [undoing, setUndoing] = useState<FindingsUndo | undefined>(undefined);
   const dialog = undoing && (
     <UndoFindingsDialog
-      stages={undoing.stages}
+      values={undoing.values}
+      marks={undoing.marks}
       onUndo={() => {
         setUndoing(undefined);
         session.history.undo(undoing.document);

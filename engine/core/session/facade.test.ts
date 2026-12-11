@@ -468,7 +468,7 @@ describe("Auto mode", () => {
     await ended();
     expect(parts().findings.get(id)?.patterns?.findings).toHaveLength(1);
     expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "findings-open" } });
-    expect(await session.findings.close(id, "patterns")).toEqual({ ok: true, value: undefined });
+    expect(await session.findings.close(id)).toEqual({ ok: true, value: undefined });
     expect(await session.approval.plan(id)).toEqual({ ok: true, value: { landed: true } });
   });
 
@@ -489,7 +489,7 @@ describe("Auto mode", () => {
     await session.detection.run(id);
     await ended();
 
-    expect(await session.findings.confirm(id, "patterns")).toEqual({ ok: true, value: { values: 1, marks: 1 } });
+    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 1, marks: 1 } });
 
     const marks = parts().record.present.project.documents.find((document) => document.id === id)?.marks ?? [];
     expect(marks.map(({ id: markId, type, target }) => [markId, type, target.kind === "text" ? target.text : ""])).toEqual([[2, "us-ssn", "123-45-6789"]]);
@@ -503,9 +503,9 @@ describe("Auto mode", () => {
     await session.detection.run(id);
     await ended();
 
-    const first = session.findings.confirm(id, "patterns");
-    expect(await session.findings.confirm(id, "patterns")).toEqual({ ok: false, error: { code: "busy-marking" } });
-    expect(await session.findings.close(id, "patterns")).toEqual({ ok: false, error: { code: "busy-marking" } });
+    const first = session.findings.confirm(id);
+    expect(await session.findings.confirm(id)).toEqual({ ok: false, error: { code: "busy-marking" } });
+    expect(await session.findings.close(id)).toEqual({ ok: false, error: { code: "busy-marking" } });
     expect(await first).toEqual({ ok: true, value: { values: 1, marks: 1 } });
   });
 
@@ -515,7 +515,7 @@ describe("Auto mode", () => {
     await ended();
     await savePrepared(stored, "Letters", READER_TAG, id, { preparedBytes: new Uint8Array(0), reading: { texts: [textOf("SSN 987-65-4321")], images: [] }, removed: [] });
 
-    expect(await session.findings.confirm(id, "patterns")).toEqual({ ok: false, error: { code: "findings-dropped" } });
+    expect(await session.findings.confirm(id)).toEqual({ ok: false, error: { code: "findings-dropped" } });
 
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: [] });
     expect(parts().findings.has(id)).toBe(false);
@@ -530,7 +530,7 @@ describe("Auto mode", () => {
     expect(session.findings.setTicked(id, "patterns", "123456789", false)).toEqual({ ok: true, value: undefined });
     expect(session.findings.setTicked(id, "patterns", "000000000", false)).toEqual({ ok: false, error: { code: "unknown-finding" } });
 
-    expect(await session.findings.confirm(id, "patterns")).toEqual({ ok: true, value: { values: 0, marks: 0 } });
+    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 0, marks: 0 } });
 
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: ["123456789"], review: "in-review" });
     expect(parts().record.steps.get(id)).toBeUndefined();

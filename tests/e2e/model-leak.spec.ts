@@ -4,7 +4,7 @@
 // is not changed by this design.
 import { expect } from "@playwright/test";
 import { applyAndDownload, firstProject, marks, oneWordPdf, openPdf, projectFile } from "./app";
-import { accept, chooseProfile, findingRows, openWithModel, runButton, stageDot } from "./auto";
+import { accept, chooseProfile, openWithModel, runButton, sectionHeader, sectionRows } from "./auto";
 import { test } from "./coverage";
 import { judge } from "./oracle";
 
@@ -13,9 +13,8 @@ test("a name the model found and the user accepted is removed from the cleaned f
   await openPdf(page, oneWordPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
-  await stageDot(page, "Model findings").click();
-  await expect(findingRows(page)).toHaveText([/Jane Roe/]);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(sectionRows(page, "Model")).toHaveText([/Jane Roe/]);
 
   await accept(page, 1);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
