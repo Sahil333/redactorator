@@ -16,10 +16,20 @@ It is built with `hono` and `@hono/node-server`, and imports nothing from the ap
 | --- | --- |
 | `index.ts` | The program: reads the settings and listens on `HOST` and `PORT` |
 | `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder |
-| `app.ts` | The `hono` application: the security headers on every response, `/models/`, the files in `APP_DIR`, and a request log of the time, method, path without its query string, and status |
+| `app.ts` | The `hono` application: the security headers on every response, `/models/`, the files in `APP_DIR` (see "What the browser may keep"), and a request log of the time, method, path without its query string, and status |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
 | `models.ts` | The lookup of a model piece by address, which never leaves `models/published/`; `vite.config.ts` uses it too |
 | `vite.config.ts` | Builds `index.ts` for Node 24 into `server/.build/index.mjs`; its libraries load from `node_modules` |
+
+## What the browser may keep
+
+| Files | `Cache-Control` | Why |
+| --- | --- | --- |
+| Under `assets/` | `public, max-age=31536000, immutable` | Vite names each by a hash of its content, so a changed file has a new name |
+| The rest of `APP_DIR`: `index.html`, `model-files.json`, `favicon.svg` | `no-cache`, with an `ETag` (a hash of the content) | They keep their names, so the browser checks each on every load; an unchanged one is answered `304` with no body |
+| `/models/` | none | The app stores the model's pieces itself |
+
+Every response, a `304` too, carries the security headers.
 
 ## Settings
 

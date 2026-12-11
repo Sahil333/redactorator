@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { etag } from "hono/etag";
 import type { Config } from "./config";
 import { securityHeaders } from "./headers";
 import { publishedFile } from "./models";
@@ -30,7 +31,19 @@ export function createApp({ appDir, dataFolder }: Pick<Config, "appDir" | "dataF
     if (file === undefined) return c.body(null, 404);
     return c.body(Readable.toWeb(createReadStream(file.path)), 200, { "Content-Type": "application/octet-stream", "Content-Length": String(file.size) });
   });
-  // As Vite's preview server did, the browser checks each file again on every load.
-  app.use(serveStatic({ root: appDir, onFound: (_path, c) => c.header("Cache-Control", "no-cache") }));
+  // Vite names each file it writes under assets/ by a hash of its content, so a changed file gets a
+  // new name and the browser may keep the old one for good.
+  app.use("/assets/*", serveStatic({ root: appDir, onFound: (_path, c) => c.header("Cache-Control", "public, max-age=31536000, immutable") }));
+  // The other files keep their names (index.html, model-files.json, favicon.svg), so the browser
+  // checks each on every load, and one whose content is unchanged is answered 304 from its ETag,
+  // a hash of that content. The 304 Hono makes keeps only the ETag, hence the header set after it.
+  app.use(
+    async (c, next) => {
+      await next();
+      c.res.headers.set("Cache-Control", "no-cache");
+    },
+    etag(),
+    serveStatic({ root: appDir }),
+  );
   return app;
 }

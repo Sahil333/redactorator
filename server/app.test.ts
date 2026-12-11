@@ -24,7 +24,8 @@ beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "server-app-"));
   await mkdir(join(folder, "dist", "assets"), { recursive: true });
   await writeFile(join(folder, "dist", "index.html"), "<!doctype html>");
-  await writeFile(join(folder, "dist", "assets", "index.js"), "export {};");
+  await writeFile(join(folder, "dist", "assets", "index-Bx7k2nJF.js"), "export {};");
+  await writeFile(join(folder, "dist", "model-files.json"), "{}");
   await writeFile(join(folder, "outside.txt"), "not part of the app");
   await mkdir(join(folder, "data", "models", "published", "abc"), { recursive: true });
   await writeFile(join(folder, "data", "models", "published", "abc", "0"), "piece");
@@ -55,7 +56,7 @@ const rawGet = (path: string) =>
 
 test.each([
   ["the app's page", "/", 200],
-  ["a built file", "/assets/index.js", 200],
+  ["a built file", "/assets/index-Bx7k2nJF.js", 200],
   ["a model piece", "/models/abc/0", 200],
   ["a missing model piece", "/models/abc/1", 404],
   ["a missing file", "/nothing.js", 404],
@@ -78,6 +79,41 @@ test("the app's files and the model's pieces are served with their content", asy
   expect(piece.headers.get("Content-Length")).toBe("5");
 });
 
+test("a built file under assets/, named by its content, may be kept for good", async () => {
+  const response = await app.request("/assets/index-Bx7k2nJF.js");
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+});
+
+test("a file that keeps its name is checked on every load: 304 with no body while unchanged, 200 once changed", async () => {
+  const first = await app.request("/model-files.json");
+  const tag = first.headers.get("ETag") ?? "";
+  expect(first.headers.get("Cache-Control")).toBe("no-cache");
+  expect(tag).not.toBe("");
+
+  const unchanged = await app.request("/model-files.json", { headers: { "If-None-Match": tag } });
+  expect(unchanged.status).toBe(304);
+  expect(await unchanged.text()).toBe("");
+
+  await writeFile(join(folder, "dist", "model-files.json"), '{"changed":true}');
+  const changed = await app.request("/model-files.json", { headers: { "If-None-Match": tag } });
+  expect(changed.status).toBe(200);
+  expect(await changed.text()).toBe('{"changed":true}');
+  expect(changed.headers.get("ETag")).not.toBe(tag);
+});
+
+test("a 304 carries the security headers, the ETag and no-cache", async () => {
+  const tag = (await app.request("/")).headers.get("ETag") ?? "";
+
+  const response = await app.request("/", { headers: { "If-None-Match": tag } });
+
+  expect(response.status).toBe(304);
+  for (const [name, value] of Object.entries(shipped)) expect(response.headers.get(name)).toBe(value);
+  expect(response.headers.get("ETag")).toBe(tag);
+  expect(response.headers.get("Cache-Control")).toBe("no-cache");
+});
+
 test("a model piece is served to a GET only", async () => {
   expect((await app.request("/models/abc/0", { method: "HEAD" })).status).toBe(404);
   expect((await app.request("/models/abc/0", { method: "POST" })).status).toBe(404);
@@ -86,10 +122,10 @@ test("a model piece is served to a GET only", async () => {
 test("the log line holds the time, the method, the path without its query string and the status, and nothing else", async () => {
   logged.length = 0;
 
-  await app.request("/assets/index.js?email=someone%40example.com", { headers: { Cookie: "rd_session=secret" } });
+  await app.request("/assets/index-Bx7k2nJF.js?email=someone%40example.com", { headers: { Cookie: "rd_session=secret" } });
 
   expect(logged).toHaveLength(1);
-  expect(logged[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z GET \/assets\/index\.js 200$/);
+  expect(logged[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z GET \/assets\/index-Bx7k2nJF\.js 200$/);
 });
 
 test.each(["/../outside.txt", "/assets/../../outside.txt", "/%2e%2e/outside.txt", "/assets%2f..%2f..%2foutside.txt", "/models/../../outside.txt"])(
