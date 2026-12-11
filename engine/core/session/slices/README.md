@@ -72,7 +72,9 @@ and the facade do that.
     page; `runEnded` sets it idle, unless it names the model stage as `next`,
     which then runs, on page 0 until `modelLoaded` moves it to page 1;
     `noticeSet` sets a stage's notice, which the next `runStarted` or
-    that stage's `noticeDismissed` clears.
+    that stage's `noticeDismissed` clears. `findingsApplied` and
+    `findingsClosed` clear every notice of the document that says only that a
+    stage read every page and found nothing: the run offered findings.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold
