@@ -1,6 +1,5 @@
-import { createReadStream, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { createReadStream } from "node:fs";
+import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -9,31 +8,12 @@ import { defaultClientConditions, defineConfig, type Connect, type Plugin } from
 import type { ModelFiles } from "./engine/fetch-protocol/messages";
 import { agreedMarker, modelsFolder, storedMarker, storedPath } from "./engine/model/modelFiles";
 import { modelSpec } from "./engine/model/modelSpec";
+import { isolationHeaders, securityHeaders } from "./server/headers";
+import { dataFolder, publishedFile } from "./server/models";
 
 // The host the model's pieces are fetched from, when the spec names one other than our own
 // origin (docs/designs/model-stage.md, Technical Plan, section 11). In this phase it does not.
 const modelHost = URL.canParse(modelSpec.base) ? new URL(modelSpec.base).origin : undefined;
-
-// Scripts, workers, fonts and connections come only from our own origin; WebAssembly
-// needs 'wasm-unsafe-eval'. Sent as a header so the engine worker gets it too:
-// a worker does not inherit a <meta> policy from the page.
-const contentSecurityPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "worker-src 'self'",
-  modelHost === undefined ? "connect-src 'self'" : `connect-src 'self' ${modelHost}`,
-  "img-src 'self'",
-  "font-src 'self'",
-  "style-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-// Cross-origin isolation, so that the model's runtime can use several threads
-// (docs/designs/model-stage.md, goal G26). With the embedder policy, every script and worker the
-// page loads must come from our own origin or say it may be embedded.
-const isolation = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
 
 // `COVERAGE=1` builds into dist-coverage, never dist, with our sources instrumented, so the
 // browser tests can count what they run and fallow can score complexity against it.
@@ -71,20 +51,11 @@ const modelFiles: ModelFiles = {
   })),
 };
 
-// The data folder, outside the repository, whose models/published/ holds the published pieces.
-const published = join(process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6"), "models", "published");
-
-/** The published file a request's address names, if there is one; never one outside `published`. */
-function publishedFile(address = "/"): { readonly path: string; readonly size: number } | undefined {
-  // The URL parser resolves dot segments, so the path stays under `published`; the check holds it there all the same.
-  const path = join(published, new URL(address, "http://pieces").pathname);
-  const file = path.startsWith(`${published}${sep}`) ? statSync(path, { throwIfNoEntry: false }) : undefined;
-  return file?.isFile() === true ? { path, size: file.size } : undefined;
-}
+const data = dataFolder(process.env.REDACTORATOR_DATA);
 
 /** Serves `/models/` from the published pieces, and "not found" for anything else there, as when the data folder is absent. */
 const servePieces: Connect.NextHandleFunction = (request, response) => {
-  const file = request.method === "GET" ? publishedFile(request.url) : undefined;
+  const file = request.method === "GET" ? publishedFile(data, request.url ?? "/") : undefined;
   if (file === undefined) {
     response.statusCode = 404;
     response.end();
@@ -131,7 +102,8 @@ export default defineConfig({
     alias: { mupdf: `${repo}vendor/mupdf/package/dist/mupdf.js` },
     conditions: [...defaultClientConditions, "onnxruntime-web-use-extern-wasm"],
   },
-  server: { headers: isolation },
+  // `pnpm server` runs the Node server beside this one, on the port .env.example gives it.
+  server: { headers: isolationHeaders, proxy: { "/api": "http://127.0.0.1:8787" } },
   // The dev server's dependency scan starts from the app's pages and does not follow a worker's
   // entry, so it found the runtime only when the model worker first asked for it: it then bundled
   // its dependencies again and reloaded the page, in the middle of a run, and the worker's import
@@ -141,6 +113,6 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 4173,
     strictPort: true,
-    headers: { "Content-Security-Policy": contentSecurityPolicy, ...isolation },
+    headers: securityHeaders(modelHost),
   },
 });

@@ -106,7 +106,7 @@ test("a restore of a reply that holds a remote image and a link sends no request
   context.on("request", (request) => requested.push(request.url()));
   const loaded = () => page.evaluate(() => performance.getEntriesByType("resource").length);
   const before = await loaded();
-  // The preview server's policy stops a load from another site before it is a request, so a load
+  // The test server's policy stops a load from another site before it is a request, so a load
   // the page tries shows as a violation of that policy. The app does not count on the policy.
   const tried = () => page.evaluate(() => Reflect.get(window, "tried"));
   await page.evaluate(() => {

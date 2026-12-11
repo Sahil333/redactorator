@@ -1,6 +1,6 @@
 {
   "ignorePatterns": ["vendor/**"],
-  "supportEntry": ["engine/globals.ts", "tools/**/*.ts"],
+  "supportEntry": ["engine/globals.ts", "tools/**/*.ts", "server/index.ts"],
   "health": {
     "coverage": "coverage/coverage-final.json"
   },
@@ -42,7 +42,8 @@
       { "name": "host-browser", "patterns": ["engine/host-browser/**"] },
       { "name": "app", "patterns": ["app/**"] },
       { "name": "tests", "patterns": ["tests/**"] },
-      { "name": "tools", "patterns": ["tools/**/*.ts"] }
+      { "name": "tools", "patterns": ["tools/**/*.ts"] },
+      { "name": "server", "patterns": ["server/**"] }
     ],
     "rules": [
       { "from": "model", "allow": [] },
@@ -68,8 +69,10 @@
       { "from": "host-browser", "allow": ["model", "storage", "pdf-protocol", "api", "core", "browser-store"] },
       // `app` reaches `browser-store` only through what `host-browser/stores.ts` exports again.
       { "from": "app", "allow": ["model", "storage", "api", "host-browser", "browser-store"] },
-      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app"] },
-      { "from": "tools", "allow": ["model", "detect"] }
+      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "api", "core", "pdf-apply", "pdf", "detect", "host-browser", "app", "server"] },
+      { "from": "tools", "allow": ["model", "detect"] },
+      // The server, its stand-ins and its tests import nothing of the app or the engine.
+      { "from": "server", "allow": [] }
     ]
   }
 }

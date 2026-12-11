@@ -1,7 +1,9 @@
 // The tests' shared fixtures. With COVERAGE=1 the app is built instrumented (see
 // vite.config.ts): each test saves the counts from the page and the engine worker, and the run
-// merges them into coverage/coverage-final.json for fallow's complexity scores. Every test
+// merges them into coverage/coverage-final.json for fallow's complexity scores, with the server's
+// counts from its unit tests when `vitest run --coverage` has written them. Every test
 // fails if one of its fakes (fakes.ts) did nothing, and if it asked for a piece of the real model.
+import { existsSync } from "node:fs";
 import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { expect, test as base } from "@playwright/test";
 import libCoverage, { type CoverageMapData } from "istanbul-lib-coverage";
@@ -44,10 +46,17 @@ export const test = base.extend<{ coverage: void; fakes: void; realModel: void }
 const isCoverageData = (value: unknown): value is CoverageMapData =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The run's global teardown: merges every test's counts. */
+const serverCoverage = new URL("server/coverage-final.json", coverageDir);
+
+/** The run's global teardown: merges every test's counts, and the server's. */
 export default async function mergeCoverage(): Promise<void> {
   if (!enabled) return;
   const merged = libCoverage.createCoverageMap({});
+  if (existsSync(serverCoverage)) {
+    const counts: unknown = JSON.parse(await readFile(serverCoverage, "utf8"));
+    if (!isCoverageData(counts)) throw new Error("coverage/server/coverage-final.json is not a coverage map");
+    merged.merge(counts);
+  }
   for await (const path of glob("**/coverage.json", { cwd: resultsDir })) {
     const scopes: unknown = JSON.parse(await readFile(new URL(path, resultsDir), "utf8"));
     if (!Array.isArray(scopes)) throw new Error(`${path} is not a list of coverage maps`);
