@@ -287,6 +287,25 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     for (const stage of stages) if (after.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
   }
 
+  /**
+   * Opens the model stage's findings review on the pages read so far, or gives it the findings of
+   * the page just read, keeping the user's changes; its state file is written as it first opens.
+   */
+  function showRead(document: DocumentId, stored: ModelHits, searched: readonly SearchedPage[]) {
+    const now = view();
+    if (now === undefined || now.parts.operation.closing) return;
+    const open = now.parts.findings.get(document)?.model;
+    // A page with no hits adds no finding.
+    if (open !== undefined && open.hits.length === stored.hits.length) return;
+    const { run } = stored;
+    const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
+    const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, searched), owned: stored.owned };
+    const findings = findingsIn(now, document, review);
+    if (open === undefined && findings.length === 0) return;
+    if (open === undefined) file(filesOf(document, "model").state, stateJson({ kind: "open", run, changes }));
+    dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], findings });
+  }
+
   /** Shows a stage's stored notice: a dropped review leaves its state file with no hits file. */
   function storedNotice(document: DocumentId, stage: Stage, state: FindingsState | undefined) {
     if (state?.kind === "dropped") dispatch({ type: "noticeSet", document, stage, notice: { kind: "dropped", reason: state.reason } });
@@ -450,20 +469,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       return flush();
     },
     modelRead(document, stored, searched) {
-      const files = filesOf(document, "model");
-      file(files.hits, modelHitsJson(stored));
-      const now = view();
-      if (now === undefined || now.parts.operation.closing) return;
-      const open = now.parts.findings.get(document)?.model;
-      // A page with no hits adds no finding.
-      if (open !== undefined && open.hits.length === stored.hits.length) return;
-      const { run } = stored;
-      const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
-      const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, searched), owned: stored.owned };
-      const findings = findingsIn(now, document, review);
-      if (open === undefined && findings.length === 0) return;
-      if (open === undefined) file(files.state, stateJson({ kind: "open", run, changes }));
-      dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], findings });
+      file(filesOf(document, "model").hits, modelHitsJson(stored));
+      // The worker's next page is asked for after this returns: a fault in showing the rows so far
+      // must not stop the stage, whose end opens its review from the hits file (`modelEnded`).
+      try {
+        showRead(document, stored, searched);
+      } catch {
+        return;
+      }
     },
     modelEnded(document, record, stored, searched) {
       const stage = "model";

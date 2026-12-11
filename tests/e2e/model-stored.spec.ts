@@ -4,7 +4,7 @@
 // any page leaves its notice once; the run file holds no text of the document and outlives
 // Accept. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { documentId, firstProject, fixturePath, notifications, openPdf, saved, storedJson, storedText, storeUnderOlderReader, writeStored } from "./app";
+import { approve, documentId, firstProject, fixturePath, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, type PointBox } from "./app";
 import {
   accept,
   chooseProfile,
@@ -227,4 +227,29 @@ test("when a queued write fails before the model would start, no model worker st
   await expect(section(page, "Model")).toContainText("The model did not read page 1.");
   await expect(notifications(page)).toContainText("Your latest changes could not be saved.");
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
+});
+
+test("a mark spread in while the model reads that leaves its section with no row keeps the section and its stored hits until the stage ends", async ({ page }) => {
+  // auto-card.pdf's "Statement for June 2026" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
+  const statementOnCard: PointBox = [72, 79.1, 126.7, 95.6];
+  const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
+  await openPdf(page, pagesPdf, cardPdf);
+  await chooseProfile(page, []);
+  await show(page, "auto-pages.pdf");
+  await runButton(page).click();
+  await expect(sectionRows(page, "Model")).toHaveText([/Statement/]);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+
+  await show(page, "auto-card.pdf");
+  await markText(page, 1, statementOnCard, "Redacted");
+  await approve(page, /auto-pages\.pdf/);
+  await show(page, "auto-pages.pdf");
+
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(sectionRows(page, "Model")).toHaveCount(0);
+  await saved(page);
+  expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
+  await model.release();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
 });
