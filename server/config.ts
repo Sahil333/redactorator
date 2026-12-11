@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { dataFolder } from "./models";
 
 /** The server's settings, read from the environment once, at start. */
@@ -23,6 +24,9 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): C
   const missing = required.filter((name) => (env[name] ?? "") === "");
   if (missing.length > 0) throw new SettingsError(missing, "Missing settings");
   const port = Number(env.PORT);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new SettingsError(["PORT"], "Not a port number");
-  return { host: env.HOST ?? "", port, appDir: env.APP_DIR ?? "", dataFolder: dataFolder(env.REDACTORATOR_DATA) };
+  if (!/^\d{1,5}$/.test(env.PORT ?? "") || port < 1 || port > 65535) throw new SettingsError(["PORT"], "Not a port number");
+  const appDir = env.APP_DIR ?? "";
+  // Served from a missing folder, the server would answer "not found" to everything and say nothing.
+  if (statSync(appDir, { throwIfNoEntry: false })?.isDirectory() !== true) throw new SettingsError(["APP_DIR"], "Not a folder");
+  return { host: env.HOST ?? "", port, appDir, dataFolder: dataFolder(env.REDACTORATOR_DATA) };
 }

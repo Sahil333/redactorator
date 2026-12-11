@@ -78,6 +78,11 @@ test("the app's files and the model's pieces are served with their content", asy
   expect(piece.headers.get("Content-Length")).toBe("5");
 });
 
+test("a model piece is served to a GET only", async () => {
+  expect((await app.request("/models/abc/0", { method: "HEAD" })).status).toBe(404);
+  expect((await app.request("/models/abc/0", { method: "POST" })).status).toBe(404);
+});
+
 test("the log line holds the time, the method, the path without its query string and the status, and nothing else", async () => {
   logged.length = 0;
 
@@ -92,6 +97,7 @@ test.each(["/../outside.txt", "/assets/../../outside.txt", "/%2e%2e/outside.txt"
   async (path) => {
     const response = await rawGet(path);
 
+    expect(response.status).toBe(404);
     expect(response.body).not.toContain("not part of the app");
   },
 );

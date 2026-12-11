@@ -25,7 +25,8 @@ export function createApp({ appDir, dataFolder }: Pick<Config, "appDir" | "dataF
     for (const [name, value] of Object.entries(headers)) c.res.headers.set(name, value);
   });
   app.get("/models/*", (c) => {
-    const file = publishedFile(dataFolder, c.req.path.slice("/models".length));
+    // A piece is fetched whole, by GET only; Hono would send a HEAD here too and open a stream nobody reads.
+    const file = c.req.method === "GET" ? publishedFile(dataFolder, c.req.path.slice("/models".length)) : undefined;
     if (file === undefined) return c.body(null, 404);
     return c.body(Readable.toWeb(createReadStream(file.path)), 200, { "Content-Type": "application/octet-stream", "Content-Length": String(file.size) });
   });
