@@ -16,7 +16,7 @@ const required = ["HOST", "PORT", "APP_DIR"] as const;
 /** A setting the server cannot start without is missing, or one it read is not of its kind. */
 class SettingsError extends Error {
   constructor(readonly settings: readonly string[], problem: string) {
-    super(`${problem}: ${settings.join(", ")}`);
+    super(`${problem}: ${settings.join(", ")}. Set them in the environment, or in .env for \`pnpm server\`; .env.example lists them.`);
   }
 }
 

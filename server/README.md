@@ -15,7 +15,7 @@ It is built with `hono` and `@hono/node-server`, and imports nothing from the ap
 | File | What it does |
 | --- | --- |
 | `index.ts` | The program: reads the settings and listens on `HOST` and `PORT` |
-| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing |
+| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder |
 | `app.ts` | The `hono` application: the security headers on every response, `/models/`, the files in `APP_DIR`, and a request log of the time, method, path without its query string, and status |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
 | `models.ts` | The lookup of a model piece by address, which never leaves `models/published/`; `vite.config.ts` uses it too |
