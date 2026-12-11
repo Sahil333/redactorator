@@ -2394,7 +2394,7 @@ control and from whether a run is going or a review is open.
 | Where | Words |
 | --- | --- |
 | Download question, title | Download the model? |
-| Download question, text | Auto can find more with a model. It is a 665 MB download, kept in this browser. (owner, 11 Dec, after testing) |
+| Download question, text | Auto can find more with a model. It is a 665 MB download, kept in this browser. (The owner asked, 11 Dec, after testing, for a much shorter text that neither lists what the model finds nor says the documents are not sent anywhere; these words are the planning session's, not yet the owner's) |
 | Download question, buttons | One row: "Run without the model" at its left end; "Cancel" and "Download" at its right (owner, 11 Dec, after testing) |
 | Auto button while it looks for the model | Auto, disabled. Its description and its hover text: Checking for the model. |
 | Auto button while downloading | Downloading 43% |
