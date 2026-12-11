@@ -250,7 +250,7 @@ test(`when the patterns find something and the model finds nothing, “${nothing
   expect(await everSaid(seen, nothingMore)).toBe(false);
 });
 
-// One line when both find nothing is the planning session's reading, not the owner's words (11 December 2026).
+// One line when both find nothing: the owner's decision, 11 December 2026.
 test("when neither stage finds anything, the message area says so in one line", async ({ page }) => {
   await openWithModel(page);
   await openWithProfile(page, oneWordPdf);
