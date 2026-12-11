@@ -1,5 +1,5 @@
-import type { DocumentDetection } from "../../../api/state";
-import type { Stage } from "../../../model/detection";
+import type { DocumentDetection, RunNotice } from "../../../api/state";
+import { foundNothing, stages, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 
@@ -13,6 +13,25 @@ function withoutNotice(part: DetectionPart, document: DocumentId, stage: Stage):
   const entry = part.get(document);
   if (entry?.notices[stage] === undefined) return part;
   const { [stage]: _gone, ...notices } = entry.notices;
+  const next = new Map(part);
+  if (entry.run.state === "idle" && Object.keys(notices).length === 0) next.delete(document);
+  else next.set(document, { run: entry.run, notices });
+  return next;
+}
+
+/**
+ * `part` once a findings review of `document` has ended: the run offered findings, so a stage's
+ * notice that it read every page and found nothing would say something untrue once the panel is
+ * gone, and goes. A notice of pages not read, of a failure or of a dropped review stays.
+ */
+function withoutFoundNothing(part: DetectionPart, document: DocumentId): DetectionPart {
+  const entry = part.get(document);
+  if (entry === undefined || !Object.values(entry.notices).some(foundNothing)) return part;
+  const notices: Partial<Record<Stage, RunNotice>> = {};
+  for (const stage of stages) {
+    const notice = entry.notices[stage];
+    if (notice !== undefined && !foundNothing(notice)) notices[stage] = notice;
+  }
   const next = new Map(part);
   if (entry.run.state === "idle" && Object.keys(notices).length === 0) next.delete(document);
   else next.set(document, { run: entry.run, notices });
@@ -43,7 +62,8 @@ function stageEnded(part: DetectionPart, change: Extract<SessionChange, { readon
  * Runs of Auto mode: the stage running and the page it is on, counted from 1 (0 while the model
  * stage starts), and the notice per stage that a stage which opened no findings review leaves, or
  * a dropped findings review. A new run clears every stage's notice; dismissing one clears that
- * stage's. A pattern stage the model stage follows hands the run on to it.
+ * stage's; a findings review that ends clears the notices that a stage found nothing. A pattern
+ * stage the model stage follows hands the run on to it.
  */
 export function detection(part: DetectionPart, change: SessionChange): DetectionPart {
   switch (change.type) {
@@ -58,6 +78,9 @@ export function detection(part: DetectionPart, change: SessionChange): Detection
       return stageEnded(part, change);
     case "noticeDismissed":
       return withoutNotice(part, change.document, change.stage);
+    case "findingsApplied":
+    case "findingsClosed":
+      return withoutFoundNothing(part, change.document);
     case "noticeSet": {
       const entry = part.get(change.document);
       return new Map(part).set(change.document, { run: entry?.run ?? { state: "idle" }, notices: { ...entry?.notices, [change.stage]: change.notice } });

@@ -229,8 +229,9 @@ an open review still decides the button first.
   handles the pages show; `findings.confirm` and `close` for the document. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
-  shows (none while the panel shows), for both the message area and the end of
-  a run's announcement. It keeps the sentence for a refused Run, Confirm or
+  shows (none while the panel shows; one, the pattern stage's, when neither
+  stage found anything), for both the message area and the end of a run's
+  announcement. It keeps the sentence for a refused Run, Confirm or
   Close, and whether the popover must ask for a profile first.
 - `FindingsPanel` (FindingsPanel.tsx): the findings panel, in the marks
   panel's place: a checkbox that ticks or unticks every row of every section,

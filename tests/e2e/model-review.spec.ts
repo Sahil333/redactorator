@@ -7,8 +7,24 @@
 // type can be changed. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { documentId, firstProject, fixturePath, openPdf, projectFile, saved, storedText } from "./app";
-import { accept, chooseProfile, field, findingRows, findingsFile, findingsPanel, marksStored, openWithModel, runButton, section, sectionHeader, sectionRows, statement } from "./auto";
+import { documentId, firstProject, fixturePath, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
+import {
+  accept,
+  chooseProfile,
+  field,
+  findingRows,
+  findingsFile,
+  findingsPanel,
+  marksStored,
+  openWithModel,
+  recordNotifications,
+  runButton,
+  section,
+  sectionHeader,
+  sectionRows,
+  statement,
+  stopButton,
+} from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 
@@ -166,4 +182,95 @@ test("Close ends both sections: nothing is marked, every stage's hits and state 
   expect(await marksStored(page)).toBe(0);
   for (const file of ["hits", "state", "model.hits", "model.state"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeUndefined();
   for (const file of ["run", "model.run"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeDefined();
+});
+
+// What the message area says once the review has ended (owner, 11 December 2026, after testing
+// pull request 131): a stage's line that it found nothing is not left there when the run offered
+// findings, since the panel, while it showed, said it in that stage's header.
+const nothingNew = "Auto mode found nothing new in this document.";
+const nothingMore = "The model found nothing more.";
+// one-word.pdf's name, which no pattern finds with a profile of no country or industry.
+const janeRoe: FakeModelHit = { text: "Jane Roe", identifier: "person", label: "full_name", strong: true };
+
+/** Whether the message area said `text` at any moment since `seen` began recording. */
+const everSaid = async (seen: () => Promise<string[]>, text: string) => (await seen()).some((said) => said.includes(text));
+
+for (const ending of ["Accept", "Close"] as const) {
+  test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown, during the run or after ${ending}`, async ({ page }) => {
+    await openWithModel(page, { hits: { 0: [janeRoe] } });
+    await openWithProfile(page, oneWordPdf);
+    const seen = await recordNotifications(page);
+    await runButton(page).click();
+    await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · nothing found");
+    await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+
+    if (ending === "Accept") await accept(page, 1);
+    else {
+      await closeButton(page).click();
+      await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
+    }
+
+    await expect(findingsPanel(page)).toHaveCount(0);
+    await saved(page);
+    expect(await everSaid(seen, nothingNew)).toBe(false);
+    await expect(notifications(page)).not.toContainText(nothingNew);
+  });
+}
+
+test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown after a reload, nor after the Accept that follows it`, async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [janeRoe] } });
+  await openWithProfile(page, oneWordPdf);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await saved(page);
+
+  await page.reload();
+  await expect(sectionRows(page, "Model")).toHaveText([/Jane Roe/]);
+  const seen = await recordNotifications(page);
+  await accept(page, 1);
+
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await saved(page);
+  expect(await everSaid(seen, nothingNew)).toBe(false);
+  await expect(notifications(page)).not.toContainText(nothingNew);
+});
+
+// The mirror case is the planning session's reading of the owner's, not the owner's words (11 December 2026).
+test(`when the patterns find something and the model finds nothing, “${nothingMore}” is not left in the message area after Accept`, async ({ page }) => {
+  await openWithModel(page);
+  await openWithProfile(page, cardPdf);
+  const seen = await recordNotifications(page);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+
+  await accept(page, 1);
+
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await saved(page);
+  expect(await everSaid(seen, nothingMore)).toBe(false);
+});
+
+// One line when both find nothing: the owner's decision, 11 December 2026.
+test("when neither stage finds anything, the message area says so in one line", async ({ page }) => {
+  await openWithModel(page);
+  await openWithProfile(page, oneWordPdf);
+
+  await runButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText([nothingNew]);
+  await expect(findingsPanel(page)).toHaveCount(0);
+});
+
+test("the model's line about the pages it did not read stays in the message area after Accept", async ({ page }) => {
+  await openWithModel(page, { pages: { 4: "hold" } });
+  await openWithProfile(page, pagesPdf);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await stopButton(page).click();
+  await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
+
+  await accept(page, 3);
+
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(notifications(page)).toContainText("The model did not read pages 5 to 12.");
 });

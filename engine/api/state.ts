@@ -1,7 +1,7 @@
 import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
-import type { RunRecord, Stage } from "../model/detection";
+import type { NothingFound, RunRecord, Stage } from "../model/detection";
 import type { DownloadErrorCode, ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
@@ -150,7 +150,7 @@ export interface StageReview {
 
 /** About a stage's last run, when it opened no findings review: it had nothing to offer, it searched no page because of `code`, or its review was dropped. */
 export type RunNotice =
-  | { readonly kind: "nothing-found"; readonly ended: RunRecord["ended"]; readonly notSearched: readonly PageIndex[] }
+  | NothingFound
   | { readonly kind: "run-failed"; readonly code: ErrorCode }
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
 

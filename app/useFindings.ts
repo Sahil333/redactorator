@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
-import { stages, type Profile, type Stage } from "../engine/model/detection";
+import { foundNothing, stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
@@ -129,15 +129,17 @@ const showsPanel = (here: DocumentDetection): boolean => Object.keys(here.review
 
 /**
  * The lines about each stage's last run that a document shows in the message area: none while its
- * findings panel shows, whose sections hold them. This decides both what the message area shows
- * and whether the end of a run is said there, so a screen reader is not told it twice.
+ * findings panel shows, whose sections hold them. When neither stage found anything, one line says
+ * so: the pattern stage's. This decides both what the message area shows and whether the end of a
+ * run is said there, so a screen reader is not told it twice.
  */
 function messageLines(here: DocumentDetection | undefined): RunLine[] {
   if (here === undefined || showsPanel(here)) return [];
+  const both = foundNothing(here.notices.patterns) && foundNothing(here.notices.model);
   return stages.flatMap((stage) => {
     const notice = here.notices[stage];
     const line = runLine(stage, here.reviews[stage], notice);
-    return line === undefined || notice === undefined ? [] : [{ ...line, notice }];
+    return line === undefined || notice === undefined || (both && stage === "model") ? [] : [{ ...line, notice }];
   });
 }
 
@@ -168,7 +170,7 @@ function headerOf(stage: Stage, here: DocumentDetection): string {
 
 /** A section's notice: the line of a stage with no review, but for one that read every page and found nothing, which its header says. */
 function sectionNotice(stage: Stage, notice: RunNotice | undefined): Line | undefined {
-  if (notice === undefined || (notice.kind === "nothing-found" && notice.notSearched.length === 0)) return undefined;
+  if (notice === undefined || foundNothing(notice)) return undefined;
   return runLine(stage, undefined, notice);
 }
 
