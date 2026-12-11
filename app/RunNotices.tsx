@@ -46,7 +46,7 @@ function notSearchedLine(stage: Stage, { ended, notSearched }: RunEnd): string |
 }
 
 /** A stage's line about its last run, from its notice: what it says, and whether it reports success. */
-export function noticeLine(stage: Stage, notice: RunNotice): Line | undefined {
+function noticeLine(stage: Stage, notice: RunNotice): Line | undefined {
   switch (notice.kind) {
     case "nothing-found": {
       const notSearched = notSearchedLine(stage, notice);

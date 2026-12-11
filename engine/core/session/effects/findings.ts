@@ -208,13 +208,32 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   }
 
   /**
+   * The marks of every review in `open` whose hits still read in `pages`: one per place of each
+   * ticked finding, the pattern stage's first and each with ids after the marks before it, as one
+   * Accept per stage in that order made them; and the stages whose hits no longer read.
+   */
+  function marksOf(pages: ReturnType<typeof pagesOf>, open: ReturnType<typeof openOn>, before: readonly Mark[]) {
+    const made: Mark[] = [];
+    const marked: OpenFindings[] = [];
+    const unreadable: Stage[] = [];
+    for (const { stage, review } of open) {
+      const marks = review.hits.every((hit) => readsAt(pages, hit)) ? findingMarks(pages, review.findings, [...before, ...made]) : undefined;
+      if (marks === undefined) unreadable.push(stage);
+      else {
+        made.push(...marks);
+        marked.push(review);
+      }
+    }
+    return { made, marked, unreadable };
+  }
+
+  /**
    * Confirm's steps 2 to 5 (Technical Plan, section 4), once `findingsApplying` began the
    * operation, for every open review of the document in one change: tests each review's hits
-   * against the stored page texts, builds one mark per place of each ticked finding, the pattern
-   * stage's first and each with ids after the marks before it, as one Accept per stage in that
-   * order made them; lands them with the rejected values; and once the project is saved deletes
-   * the reviews' files. A review whose hits no longer read is dropped, as its own Accept dropped
-   * it. Every way out ends the operation.
+   * against the stored page texts, builds their marks (`marksOf`), lands them with the rejected
+   * values, which ends every review, and once the project is saved deletes the reviews' files. A
+   * review whose hits no longer read is dropped, as its own Accept dropped it. Every way out ends
+   * the operation, and nothing is ended or dropped before the change that ends them all.
    */
   async function marking(document: DocumentId): Promise<Confirmed> {
     const before = view();
@@ -229,26 +248,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (!texts.ok && texts.error.code === "busy-updating") source.unavailable();
       return texts.ok ? noFindings : texts;
     }
-    const pages = pagesOf(texts.value);
-    const made: Mark[] = [];
-    const marked: OpenFindings[] = [];
-    const unreadable: Stage[] = [];
-    for (const { stage, review } of open) {
-      const marks = review.hits.every((hit) => readsAt(pages, hit)) ? findingMarks(pages, review.findings, [...latest.marks, ...made]) : undefined;
-      if (marks === undefined) unreadable.push(stage);
-      else {
-        made.push(...marks);
-        marked.push(review);
-      }
-    }
-    const [first] = marked;
+    const { made, marked, unreadable } = marksOf(pagesOf(texts.value), open, latest.marks);
     const ended = open.map(({ stage }) => stage);
-    if (first === undefined) {
-      dispatch({ type: "findingsNotApplied", document });
-      dispatch({ type: "findingsClosed", document, stages: ended });
-    }
-    for (const stage of unreadable) drop(document, stage, "text-changed");
-    if (first === undefined) return dropped;
+    const [first] = marked;
+    if (first === undefined) return noneReads(document, ended);
     const lostIds = new Set(now.parts.documents.get(document)?.lost);
     const lost = latest.marks.filter(({ id }) => lostIds.has(id));
     const replaces = [...new Set(made.flatMap(({ target }) => markedAgain(lost, target)))];
@@ -256,13 +259,32 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const rejected = findings.flatMap(({ key, ticked }) => (ticked ? [] : [key]));
     const values = findings.filter(({ ticked }) => ticked).length;
     change({ type: "findingsApplied", document, stages: ended, run: first.run, values, marks: made, replaces, rejected });
-    // Until the project holds the marks and rejected values, the stored reviews are what keep them.
-    // A later run may have opened a review of its own on the document while the save was written.
+    for (const stage of unreadable) drop(document, stage, "text-changed");
+    await forgetOnceSaved(
+      document,
+      ended.filter((stage) => !unreadable.includes(stage)),
+    );
+    return { ok: true, value: { values, marks: made.length } };
+  }
+
+  /** Ends a confirm none of whose reviews still reads: nothing is marked, and every review is dropped with the notice `text-changed`. */
+  function noneReads(document: DocumentId, stages: readonly Stage[]): Confirmed {
+    dispatch({ type: "findingsNotApplied", document });
+    dispatch({ type: "findingsClosed", document, stages });
+    for (const stage of stages) drop(document, stage, "text-changed");
+    return dropped;
+  }
+
+  /**
+   * Deletes the files of the confirmed reviews of `stages` once the project that holds their marks
+   * and rejected values is saved: until then, the stored reviews are what keep them. A later run
+   * may have opened a review of its own on the document while the save was written.
+   */
+  async function forgetOnceSaved(document: DocumentId, stages: readonly Stage[]) {
     const saved = await flush();
     const after = view();
-    const forgotten = open.filter(({ stage }) => !unreadable.includes(stage));
-    if (saved && after !== undefined) for (const { stage } of forgotten) if (after.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
-    return { ok: true, value: { values, marks: made.length } };
+    if (!saved || after === undefined) return;
+    for (const stage of stages) if (after.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
   }
 
   /** Shows a stage's stored notice: a dropped review leaves its state file with no hits file. */
