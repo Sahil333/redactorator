@@ -2,13 +2,13 @@ import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle } from "../engine/api/state";
 import { stages } from "../engine/model/detection";
 import type { DocumentId } from "../engine/model/project";
-import { errorText, lockLine } from "./errors";
+import { errorText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences, runLine } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
-import type { Findings, Running } from "./useFindings";
+import type { Findings } from "./useFindings";
 import { notSavedLine, type RestoredNotice } from "./useRestore";
 
 /** What a restore's notification says: how many stand-ins it replaced, and that its result is not saved. */
@@ -27,7 +27,6 @@ function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message 
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
-  readonly document: DocumentId | undefined;
   readonly findings: Findings;
   /** The PDF worker's error while a document's pages show, such as a refused cleaned file; dismissing it puts away the refusal's highlight too. */
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
@@ -52,19 +51,13 @@ interface Sources {
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
 }
 
-/** The progress line, which names the stage running (docs/designs/model-stage.md, P4). */
-function progressText({ stage, page, pages }: Running): string {
-  if (stage === "patterns") return `Searching page ${page} of ${pages}`;
-  return page === 0 ? "The model is starting" : `The model is reading page ${page} of ${pages}`;
-}
-
 /**
- * The run in progress, or the open document's last refusal of a run, confirm or close, or its
- * lines about each stage's last run. `run` counts the runs, so a dismissed progress line shows
- * again with the next.
+ * The open document's last refusal of a run, confirm or close, or its lines about each stage's
+ * last run; none while a run is going, whose progress shows on the Auto button and the findings
+ * panel's dots, not here (owner, 11 December 2026).
  */
-function runMessages({ running, refusal, here }: Findings, run: number): (Message | undefined)[] {
-  if (running !== undefined) return [{ id: `running-${run}`, tone: "progress", text: progressText(running), ofDocument: false }];
+function runMessages({ running, refusal, here }: Findings): (Message | undefined)[] {
+  if (running !== undefined) return [];
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
   return stages.map((stage) => {
     const notice = here?.notices[stage];
@@ -99,12 +92,6 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
   });
 }
 
-/** That the model stage's review opened as it ended, said once as a status message, which goes by itself. */
-function readyMessage({ modelReady }: Findings): Message | undefined {
-  const count = modelReady?.findings.length;
-  return modelReady && { id: `model-ready-${modelReady.run}`, tone: "success", text: `Model findings are ready: ${count} to review.`, ofDocument: false };
-}
-
 function errorMessage(error: Sources["error"]): Message | undefined {
   const text = errorText(error?.error);
   return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, ofDocument: false, onDismiss: error.onDismiss } : undefined;
@@ -116,20 +103,8 @@ function problemMessage(problem: string | undefined, occurrence: number, again: 
   return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, ofDocument: false };
 }
 
-/**
- * Why Auto mode's lock disables the open document's controls, as one line. A line put away shows
- * again with the next lock, and on another document.
- */
-function useLockMessage(document: DocumentId | undefined, lock: Findings["lock"]): Message | undefined {
-  const text = lockLine(lock);
-  const occurrence = useOccurrence(`${document ?? ""} ${text ?? ""}`);
-  return text === undefined ? undefined : { id: `lock-${occurrence}`, tone: "info", text, ofDocument: true };
-}
-
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ document, findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
-  const runs = useOccurrence(findings.running === undefined);
-  const lock = useLockMessage(document, findings.lock);
+export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
   const makings = useOccurrence(making);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
@@ -137,10 +112,8 @@ export function useMessages({ document, findings, error, making, mode, checked, 
   const problems = useOccurrence(problem);
   const saveText = errorText({ code: "save-failed" });
   const messages: (Message | undefined)[] = [
-    ...runMessages(findings, runs),
-    lock,
+    ...runMessages(findings),
     ...droppedMessages(findings),
-    readyMessage(findings),
     errorMessage(error),
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.

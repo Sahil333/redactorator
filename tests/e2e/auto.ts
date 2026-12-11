@@ -79,6 +79,56 @@ export async function recordNotifications(page: Page): Promise<() => Promise<str
   };
 }
 
+/** What the visually hidden live region tells a screen reader of the project's run, while it says `text`. */
+export const announced = (page: Page, text: string): Locator => page.locator(".sr-only[aria-live=polite]", { hasText: text });
+
+/**
+ * Records every text the visually hidden live regions say from now on, each change once, even one
+ * said only for a moment; the returned function reads them.
+ */
+export async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    Reflect.set(globalThis, "announcements", said);
+    const shown = new Map<Element, string>();
+    new MutationObserver(() => {
+      for (const region of document.querySelectorAll(".sr-only[aria-live=polite]")) {
+        const text = region.textContent;
+        if (text === shown.get(region)) continue;
+        shown.set(region, text);
+        if (text !== "") said.push(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return async () => {
+    const said: unknown = await page.evaluate(() => Reflect.get(globalThis, "announcements"));
+    return Array.isArray(said) ? said.filter((text) => typeof text === "string") : [];
+  };
+}
+
+/** The line along the Stop button's bottom edge, which grows with the pages the stage running has read; as a selector of the page. */
+const progressLine = 'header button > span[aria-hidden="true"][style]:last-child';
+
+/** How far the Stop button's line has grown, as a share of the button's width. */
+export const runProgress = (page: Page): Promise<number> => page.locator(progressLine).evaluate((line) => Number.parseFloat(line.style.width) / 100);
+
+/** Records how far the Stop button's line has grown, as a share of its width, at each change from now on; the returned function reads them. */
+export async function recordProgress(page: Page): Promise<() => Promise<number[]>> {
+  await page.evaluate((selector) => {
+    const grown: number[] = [];
+    Reflect.set(globalThis, "progressShares", grown);
+    new MutationObserver(() => {
+      const line = document.querySelector<HTMLElement>(selector);
+      const share = line === null ? undefined : Number.parseFloat(line.style.width) / 100;
+      if (share !== undefined && share !== grown.at(-1)) grown.push(share);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+  }, progressLine);
+  return async () => {
+    const grown: unknown = await page.evaluate(() => Reflect.get(globalThis, "progressShares"));
+    return Array.isArray(grown) ? grown.filter((share) => typeof share === "number") : [];
+  };
+}
+
 /**
  * Writes `model`'s pieces, each of its files' markers and the agreement to its download into the
  * browser's private storage before the app starts, from a static file of the app's own address, so

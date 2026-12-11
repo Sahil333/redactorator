@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
-import { chooseProfile, field, findingRows, findingsFile, findingsPanel, openWithModel, openWithStoredModel, recordNotifications, runButton, stageDot, stageDots, statement, stopButton } from "./auto";
+import { chooseProfile, field, findingRows, findingsFile, findingsPanel, openWithModel, openWithStoredModel, recordAnnouncements, recordNotifications, runButton, stageDot, stageDots, statement, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -21,17 +21,19 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   const seen = await recordNotifications(page);
+  const said = await recordAnnouncements(page);
 
   await runButton(page).click();
 
   await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 1 to review");
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: starting");
-  await expect(notifications(page)).toContainText("The model is starting");
   await model.release();
 
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
   await expect(stageDots(page)).toHaveCount(2);
-  expect(await seen()).toContainEqual(expect.stringContaining("Searching page 1 of 1"));
+  // Each stage's progress is on its dot; a screen reader is told the run started, each stage's findings, and the end, and the message area shows none of it.
+  expect(await said()).toEqual(["Auto is running on this document.", "Pattern findings are ready: 1 to review.", "Model findings are ready: 1 to review. Auto has finished."]);
+  expect((await seen()).filter((text) => text !== "")).toEqual([]);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   const [atStart] = model.filesAtStart();
   expect(atStart?.map((path) => path.split("/").pop())).toEqual(expect.arrayContaining([`${document}.hits.json`, `${document}.state.json`, `${document}.run.json`, `${document}.model.hits.json`]));
@@ -42,7 +44,7 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
 
-test("while the model reads, its dot and the message area say which page, the pattern stage's review is open, and hand marking is refused", async ({ page }) => {
+test("while the model reads, its dot says which page and the message area nothing, the pattern stage's review is open, and hand marking is refused", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" } });
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
@@ -50,7 +52,7 @@ test("while the model reads, its dot and the message area say which page, the pa
   await runButton(page).click();
 
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 5 of 12");
-  await expect(notifications(page)).toContainText("The model is reading page 5 of 12");
+  await expect(notifications(page)).toHaveText("");
   await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 3 to review");
   await expect(stageDot(page, "Pattern findings")).toHaveAttribute("aria-current", "true");
   await expect(findingRows(page)).toHaveCount(3);
@@ -116,6 +118,8 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   const why = "Auto is running on auto-pages.pdf. Wait for it to finish, or stop it there.";
   await expect(runButton(page)).toBeDisabled();
   await expect(runButton(page)).toHaveAccessibleDescription(why);
+  await expect(runButton(page)).toHaveAttribute("title", why);
+  await expect(notifications(page)).not.toContainText(why);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Auto is running$/);
   await expect(inExplorer(page, "one-word.pdf")).not.toContainText(/Auto is running|Findings to review/);

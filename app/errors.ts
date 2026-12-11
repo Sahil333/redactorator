@@ -98,13 +98,10 @@ export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | 
 /** The controls the lock disables: hand marking and undo, Approve, and Auto. */
 type LockedControl = "marking" | "approve" | "auto";
 
-/** The message area's line while a findings review is open and no run is going, for every control it disables. */
-const reviewLine = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
-
 const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | undefined>> = {
   marking: ({ kind }) => {
     if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.";
-    return kind === "review" ? reviewLine : undefined;
+    return kind === "review" ? "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again." : undefined;
   },
   approve: ({ kind }) => {
     if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.";
@@ -118,18 +115,8 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
   },
 };
 
-/** Why the lock disables `control`, said as its description; undefined when it does not disable it. */
+/** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
-
-/**
- * The one line the message area shows while the lock holds, which covers every control it
- * disables: one sentence during a run on the document, one with a review open, and Auto's during a
- * run on another document (the owner's decision of 9 December 2026).
- */
-export function lockLine(lock: Lock | undefined): string | undefined {
-  if (lock?.kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.";
-  return lock?.kind === "review" ? reviewLine : lockText("auto", lock);
-}
 
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
 const modelSize = `about ${modelMegabytes}`;
@@ -137,8 +124,7 @@ const modelSize = `about ${modelMegabytes}`;
 /** The download question's words (docs/designs/model-stage.md, Detailed Implementation Plan, P4). */
 export const downloadQuestion = {
   title: "Download the model?",
-  text: `Auto can also find names, addresses and company names. For that it needs a model: a download of ${modelSize}, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere.`,
-  underPatternsOnly: "You can change this in Settings.",
+  text: `Auto can find more with a model. It is a ${modelMegabytes} download, kept in this browser.`,
 };
 
 /** Why "Remove the model" is disabled: a run that has a model stage is going, or the model downloads (owner, 10 December 2026). */

@@ -236,7 +236,7 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
   await expect(settings.getByRole("radio", { name: "Custom" })).toBeDisabled();
   await expect(settings.getByLabel(/^Colour in use: /)).toBeDisabled();
 
-  await settings.getByRole("tab", { name: "Patterns" }).click();
+  await settings.getByRole("tab", { name: "Auto" }).click();
   const legal = settings.getByRole("checkbox", { name: /^Legal/ });
   await legal.check();
   await expect(legal).toBeChecked();

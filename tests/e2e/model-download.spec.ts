@@ -47,20 +47,28 @@ async function countKeepStorage(page: Page): Promise<() => Promise<number>> {
   return () => page.evaluate(() => Number(Reflect.get(globalThis, "keepStorageCalls")));
 }
 
-test("the first press of Auto asks to download the model; Cancel runs nothing, and Use patterns only sets Patterns only and runs the patterns", async ({ page }) => {
+test("the first press of Auto asks to download the model in two sentences, with its three answers in one row; Cancel runs nothing, and Run without the model sets Patterns only and runs the patterns", async ({ page }) => {
   const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
   await cardProject(page);
 
   await runButton(page).click();
-  await expect(question(page)).toContainText("For that it needs a model: a download of about 665 MB, kept in this browser.");
-  await expect(question(page)).toContainText("Your documents are not sent anywhere.");
-  await expect(question(page)).toContainText("You can change this in Settings.");
+  await expect(question(page).getByRole("paragraph")).toHaveText(["Auto can find more with a model. It is a 665 MB download, kept in this browser."]);
+  await expect(question(page).getByRole("button")).toHaveText(["Run without the model", "Cancel", "Download"]);
+  await expect(question(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  // One row: the same height, with Run without the model at the left end and the other two at the right.
+  const [without, cancel, agree] = await Promise.all(["Run without the model", "Cancel", "Download"].map((name) => question(page).getByRole("button", { name, exact: true }).boundingBox()));
+  const dialog = await question(page).boundingBox();
+  expect(without?.y).toBe(cancel?.y);
+  expect(cancel?.y).toBe(agree?.y);
+  expect((without?.x ?? 0) - (dialog?.x ?? 0)).toBeLessThan(32);
+  expect((dialog?.x ?? 0) + (dialog?.width ?? 0) - (agree?.x ?? 0) - (agree?.width ?? 0)).toBeLessThan(32);
+  expect((cancel?.x ?? 0) - (without?.x ?? 0) - (without?.width ?? 0)).toBeGreaterThan(32);
   await question(page).getByRole("button", { name: "Cancel" }).click();
   await expect(question(page)).toHaveCount(0);
   await expect(findingsPanel(page)).toHaveCount(0);
 
   await runButton(page).click();
-  await question(page).getByRole("button", { name: "Use patterns only" }).click();
+  await question(page).getByRole("button", { name: "Run without the model" }).click();
 
   await expect(question(page)).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(1);
@@ -203,7 +211,7 @@ test("with Patterns only chosen, an agreed model that is not stored does not dow
   expect(await storedNamesIn(page, "models")).toEqual([...fileFolders(older), "agreed"].sort());
 });
 
-test("while the app looks for the model, Auto is disabled and says so, as its description and in the message area", async ({ page }) => {
+test("while the app looks for the model, Auto is disabled and says so, as its description and its hover text, and not in the message area", async ({ page }) => {
   await fakeModelFiles(page, [[1000]]);
   // The list of pieces is held, so the download worker cannot answer whether the model is stored.
   const held: Route[] = [];
@@ -212,11 +220,13 @@ test("while the app looks for the model, Auto is disabled and says so, as its de
 
   await expect(runButton(page)).toBeDisabled();
   await expect(runButton(page)).toHaveAccessibleDescription("Checking for the model.");
-  await expect(page.getByRole("list", { name: "Notifications" })).toContainText("Checking for the model.");
+  await expect(runButton(page)).toHaveAttribute("title", "Checking for the model.");
+  await expect(page.getByRole("list", { name: "Notifications" })).not.toContainText("Checking for the model.");
 
   for (const route of held.splice(0)) await route.fallback();
   await expect(runButton(page)).toBeEnabled();
-  await expect(page.getByRole("list", { name: "Notifications" })).not.toContainText("Checking for the model.");
+  await expect(runButton(page)).not.toHaveAttribute("title");
+  await expect(runButton(page)).not.toHaveAccessibleDescription("Checking for the model.");
 });
 
 test("an address under /models/ that the server holds no piece for is not found, never the app's page", async ({ page }) => {

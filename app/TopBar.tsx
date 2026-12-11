@@ -91,6 +91,9 @@ interface TopBarProps {
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
 
+/** A control's hover text: its name, and while the lock disables it, why (owner, 11 December 2026). */
+const withReason = (label: string, why: string | undefined) => (why === undefined ? label : `${label}. ${why}`);
+
 function ToolPicker({ tool, onTool, markingOff, lock }: Pick<Editing, "tool" | "onTool" | "markingOff"> & { readonly lock: Lock | undefined }) {
   const why = lockText("marking", lock);
   return (
@@ -100,7 +103,7 @@ function ToolPicker({ tool, onTool, markingOff, lock }: Pick<Editing, "tool" | "
           key={option.id}
           type="button"
           aria-label={option.label}
-          title={option.label}
+          title={withReason(option.label, why)}
           aria-pressed={tool === option.id}
           aria-description={why}
           disabled={markingOff}
@@ -178,7 +181,7 @@ function HistoryButton({ action, enabled, onClick, why }: { readonly action: key
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={withReason(label, why)}
       aria-description={why}
       disabled={!enabled}
       onClick={onClick}
@@ -294,6 +297,7 @@ function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: 
     <button
       type="button"
       aria-description={lockText("approve", lock)}
+      title={lockText("approve", lock)}
       disabled={editing.busy || editing.away || !editing.canApprove}
       onClick={editing.onApprove}
       className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"

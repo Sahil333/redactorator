@@ -7,7 +7,7 @@ import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { errorText, type Lock } from "./errors";
-import { dotOf, type Dot, type Ended } from "./StageDots";
+import { dotOf, stageNames, type Dot, type Ended } from "./StageDots";
 
 /** A stage's open findings review on the open document, and what the findings panel does with it. */
 export interface OpenReview extends StageReview {
@@ -74,8 +74,8 @@ export interface Findings {
   readonly lock: Lock | undefined;
   /** The open document's notices of dropped findings reviews. */
   readonly dropped: readonly DroppedNotice[];
-  /** The model stage's findings review that opened as the model stage ended on the open document, until another run starts. */
-  readonly modelReady: StageReview | undefined;
+  /** What a screen reader was last told of the project's run: that it started, that a stage's findings are ready, or that it ended. */
+  readonly announcement: string;
   /** Why the open document's last Run, Confirm or Close was refused; a new object for each refusal. */
   readonly refusal: { readonly text: string } | undefined;
   /** The first Run on a project with no profile: the patterns popover asks for one, then the run starts. */
@@ -146,20 +146,42 @@ function usePanelMemory(active: DocumentId | undefined, here: DocumentDetection 
   return { memory, setMemories };
 }
 
+/** The run going in the project, as the screen reader's announcements follow it: its document, its stage, and whether it has a model stage. */
+interface Followed {
+  readonly document: DocumentId;
+  readonly stage: Stage;
+  readonly withModel: boolean;
+}
+
+function followedIn(detection: SessionState["detection"]): Followed | undefined {
+  for (const [document, { run }] of detection) if (run.state === "running") return { document, stage: run.stage, withModel: run.stages.includes("model") };
+  return undefined;
+}
+
+/** That `stage` of `ran` opened its findings review as it ended, or nothing when it has none. */
+function readyText(detection: SessionState["detection"], ran: Followed, stage: Stage): string | undefined {
+  const review = detection.get(ran.document)?.reviews[stage];
+  if (review === undefined) return undefined;
+  return `${ran.withModel ? stageNames[stage] : "Findings"} are ready: ${review.findings.length} to review.`;
+}
+
 /**
- * The model stage's review that opened as its stage ended on a document, seen as the run there
- * gave way to it; not one reopened from storage. Its document and run.
+ * What a screen reader is told of the project's run, said by a visually hidden live region: that it
+ * started, that a stage's findings review opened as the stage ended, and that it ended
+ * (owner, 11 December 2026). The message area shows none of these.
  */
-function useModelReady(detection: SessionState["detection"], running: Running | undefined): { readonly document: DocumentId; readonly run: string } | undefined {
-  const reading = running?.stage === "model" ? running.document : undefined;
-  const [was, setWas] = useState(reading);
-  const [ready, setReady] = useState<{ readonly document: DocumentId; readonly run: string } | undefined>(undefined);
-  if (was !== reading) {
-    setWas(reading);
-    const review = was === undefined ? undefined : detection.get(was)?.reviews.model;
-    if (was !== undefined && review !== undefined) setReady({ document: was, run: review.run });
-  }
-  return ready;
+function useAnnouncement(detection: SessionState["detection"]): string {
+  const now = followedIn(detection);
+  const [was, setWas] = useState(now);
+  const [said, setSaid] = useState("");
+  if (was?.document === now?.document && was?.stage === now?.stage) return said;
+  setWas(now);
+  let text: string | undefined;
+  if (was === undefined) text = "Auto is running on this document.";
+  else if (now?.document === was.document) text = readyText(detection, was, was.stage);
+  else text = [readyText(detection, was, was.stage), "Auto has finished."].filter((line) => line !== undefined).join(" ");
+  if (text !== undefined) setSaid(text);
+  return text ?? said;
 }
 
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
@@ -170,7 +192,7 @@ export function useFindings(session: Session, detection: SessionState["detection
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
   const { memory, setMemories } = usePanelMemory(active, here);
-  const modelReady = useModelReady(detection, running);
+  const announcement = useAnnouncement(detection);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
   function refusedOn(document: DocumentId, error: EngineError) {
@@ -264,7 +286,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     review: panel?.review,
     lock: lockOf(here, running, active, documents),
     dropped,
-    modelReady: modelReady?.document === active && here?.reviews.model?.run === modelReady?.run ? here?.reviews.model : undefined,
+    announcement,
     refusal: refused?.document === active ? refused : undefined,
     asking,
     run,

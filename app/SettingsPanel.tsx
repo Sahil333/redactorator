@@ -31,7 +31,7 @@ export interface AutoSettings {
   readonly modelInUse: boolean;
 }
 
-const sections = ["Appearance", "Patterns", "Auto"] as const;
+const sections = ["Appearance", "Auto"] as const;
 type Section = (typeof sections)[number];
 
 const gear =
@@ -127,8 +127,7 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
           {section === "Appearance" && (
             <AppearanceSection appearance={settings.appearance} {...(settings.onAppearance && { onAppearance: settings.onAppearance })} />
           )}
-          {section === "Patterns" && <PatternsSection profile={settings.profile} onSetProfile={settings.onSetProfile} />}
-          {section === "Auto" && <AutoSection auto={settings.auto} model={settings.model} />}
+          {section === "Auto" && <AutoSection {...settings} />}
           {/* Last in the panel, so Tab from the menu reaches the section first. */}
           <button
             type="button"
@@ -249,12 +248,13 @@ const runChoices: readonly { readonly runs: Settings["auto"]; readonly label: st
 ];
 
 /**
- * What Auto runs, a switch per kind of the model's in the spec's order, and "Remove the model"
- * (docs/designs/model-stage.md, Technical Plan, section 13, and P4). A change takes effect at the
- * next press of Auto: a run reads the settings once, when it starts. Choosing the model again
- * starts its download when the user agreed to it before; the engine decides that.
+ * What Auto runs, the project's patterns, a switch per kind of the model's in the spec's order,
+ * and "Remove the model" (docs/designs/model-stage.md, Technical Plan, section 13, and P4). A
+ * change takes effect at the next press of Auto: a run reads the settings once, when it starts.
+ * Choosing the model again starts its download when the user agreed to it before; the engine
+ * decides that.
  */
-function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly model: ModelControls }) {
+function AutoSection({ auto, model, profile, onSetProfile }: Pick<SettingsPanelProps, "auto" | "model" | "profile" | "onSetProfile">) {
   const kindsId = useId();
   return (
     <>
@@ -273,6 +273,10 @@ function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly mo
           </label>
         ))}
       </div>
+      <h4 className="mb-2 text-xs font-semibold text-ink-muted">Patterns</h4>
+      <div className="mb-5">
+        <PatternsSection profile={profile} onSetProfile={onSetProfile} />
+      </div>
       <h4 className="mb-2 text-xs font-semibold text-ink-muted">What the model looks for</h4>
       <fieldset aria-label="What the model looks for" className="mr-4 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
         {modelSpec.kinds.map((kind) => (
@@ -287,7 +291,7 @@ function AutoSection({ auto, model }: { readonly auto: AutoSettings; readonly mo
         ))}
       </fieldset>
       {kindsOn(modelSpec, auto.kinds).length === 0 && <p className="mt-3">No kind is switched on, so Auto runs patterns only.</p>}
-      <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download.</p>
+      <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download. Later versions of the model download by themselves.</p>
       <RemoveModel state={model.state} inUse={auto.modelInUse} onRemove={model.onRemove} />
     </>
   );

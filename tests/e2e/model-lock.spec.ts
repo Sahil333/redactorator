@@ -1,8 +1,9 @@
 // Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): hand marking,
 // undo and a new run are refused on a document while a run is going on it or a findings review is
 // open on it, and so is approving it. Each control the lock disables says why, as its description
-// and the message area shows one line for them all; nothing in the top bar moves.
-import { expect, type Page } from "@playwright/test";
+// and its hover text, and the message area says nothing of it (owner, 11 December 2026); nothing in
+// the top bar moves.
+import { expect, type Locator, type Page } from "@playwright/test";
 import { approve, approveButton, fixturePath, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, saved, show } from "./app";
 import { chooseProfile, findingsPanel, openWithModel, runButton, stageDot, stopButton } from "./auto";
 import { test } from "./coverage";
@@ -10,17 +11,27 @@ import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
-// Each control's description, and the one line the message area shows for them all.
+// Each control's description and hover text.
 const duringRun = {
   marking: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.",
   approve: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.",
-  line: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.",
 };
 const withReview = {
+  marking: "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.",
   approve: "This document has findings waiting. Accept or close them before you approve.",
   auto: "Accept or close the findings first.",
-  line: "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.",
 };
+
+/** That `control`, named `name`, says `why` as its description and in its hover text, after its name when it has one there. */
+async function saysWhy(control: Locator, why: string, name?: string): Promise<void> {
+  await expect(control).toHaveAccessibleDescription(why);
+  await expect(control).toHaveAttribute("title", name === undefined ? why : `${name}. ${why}`);
+}
+
+/** That the message area says none of the lock's sentences. */
+async function noLockLine(page: Page): Promise<void> {
+  await expect(notifications(page)).not.toContainText(/Auto is running|findings waiting|Accept or close the findings first/);
+}
 
 /** A detection worker that loads any packs and never answers a page. */
 function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
@@ -60,13 +71,13 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   await expect(stopButton(page)).toBeVisible();
   for (const name of ["Select text", "Draw box"] as const) {
     await expect(tool(page, name)).toBeDisabled();
-    await expect(tool(page, name)).toHaveAccessibleDescription(duringRun.marking);
+    await saysWhy(tool(page, name), duringRun.marking, name);
   }
   await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(duringRun.marking);
+  await saysWhy(undoButton(page), duringRun.marking, "Undo");
   await expect(approveButton(page)).toBeDisabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription(duringRun.approve);
-  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^Auto is running/ })).toHaveText([duringRun.line]);
+  await saysWhy(approveButton(page), duringRun.approve);
+  await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);
 
   await stopButton(page).click();
@@ -74,11 +85,13 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   await expect(runButton(page)).toBeEnabled();
   await expect(tool(page, "Select text")).toBeEnabled();
   await expect(tool(page, "Select text")).not.toHaveAccessibleDescription(duringRun.marking);
+  await expect(tool(page, "Select text")).toHaveAttribute("title", "Select text");
   await expect(undoButton(page)).toBeEnabled();
   await expect(undoButton(page)).not.toHaveAccessibleDescription(duringRun.marking);
+  await expect(undoButton(page)).toHaveAttribute("title", "Undo");
   await expect(approveButton(page)).toBeEnabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("");
-  await expect(notifications(page)).not.toContainText(duringRun.line);
+  await expect(approveButton(page)).not.toHaveAttribute("title");
   expect(await placesOf(page)).toEqual(idle);
 });
 
@@ -94,16 +107,14 @@ test("with a findings review open, hand marking, undo, Auto and Approve are disa
   const panel = findingsPanel(page);
   await expect(panel.getByRole("listitem")).toHaveCount(1);
   await expect(tool(page, "Select text")).toBeDisabled();
-  await expect(tool(page, "Select text")).toHaveAccessibleDescription(withReview.line);
+  await saysWhy(tool(page, "Select text"), withReview.marking, "Select text");
   await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(withReview.line);
+  await saysWhy(undoButton(page), withReview.marking, "Undo");
   await expect(runButton(page)).toBeDisabled();
-  await expect(runButton(page)).toHaveAccessibleDescription(withReview.auto);
+  await saysWhy(runButton(page), withReview.auto);
   await expect(approveButton(page)).toBeDisabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription(withReview.approve);
-  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^This document has findings waiting/ })).toHaveText([withReview.line]);
-  await expect(notifications(page)).not.toContainText(withReview.approve);
-  await expect(notifications(page)).not.toContainText(withReview.auto);
+  await saysWhy(approveButton(page), withReview.approve);
+  await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);
 
   await panel.getByRole("button", { name: "Close", exact: true }).click();
@@ -112,12 +123,13 @@ test("with a findings review open, hand marking, undo, Auto and Approve are disa
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(runButton(page)).toBeEnabled();
   await expect(runButton(page)).toHaveAccessibleDescription("");
+  await expect(runButton(page)).not.toHaveAttribute("title");
   await expect(tool(page, "Select text")).toBeEnabled();
+  await expect(tool(page, "Select text")).toHaveAttribute("title", "Select text");
   await expect(approveButton(page)).toBeEnabled();
-  await expect(notifications(page)).not.toContainText(withReview.line);
 });
 
-test("during a run on another document, Auto is disabled here and names that document, and this document can still be marked and approved", async ({ page }) => {
+test("during a run on another document, Auto is disabled here and names that document as its description and hover text, not in the message area, and this document can still be marked and approved", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await openApp(page);
   await openPdf(page, cardPdf, oneWordPdf);
@@ -131,15 +143,15 @@ test("during a run on another document, Auto is disabled here and names that doc
   const why = "Auto is running on auto-card.pdf. Wait for it to finish, or stop it there.";
   await expect(stopButton(page)).toHaveCount(0);
   await expect(runButton(page)).toBeDisabled();
-  await expect(runButton(page)).toHaveAccessibleDescription(why);
-  await expect(notifications(page)).toContainText(why);
+  await saysWhy(runButton(page), why);
+  await noLockLine(page);
   await markText(page, 1, janeRoe, "Person");
   await expect(marks(page)).toHaveCount(1);
   await expect(approveButton(page)).toHaveAccessibleDescription("");
   await approve(page, undefined);
 });
 
-test("while the model reads after the pattern stage was accepted, the lock holds, with the sentences of a run going and one line in the message area", async ({ page }) => {
+test("while the model reads after the pattern stage was accepted, the lock holds, with the sentences of a run going and nothing in the message area", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [{ text: "Statement", identifier: "company", label: "company", strong: true }] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -154,21 +166,21 @@ test("while the model reads after the pattern stage was accepted, the lock holds
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 1 of 1");
   for (const name of ["Select text", "Draw box"] as const) {
     await expect(tool(page, name)).toBeDisabled();
-    await expect(tool(page, name)).toHaveAccessibleDescription(duringRun.marking);
+    await saysWhy(tool(page, name), duringRun.marking, name);
   }
   await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(duringRun.marking);
+  await saysWhy(undoButton(page), duringRun.marking, "Undo");
   await expect(approveButton(page)).toBeDisabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription(duringRun.approve);
-  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^(Auto is running|This document has findings waiting)/ })).toHaveText([duringRun.line]);
-  await expect(notifications(page)).toContainText("The model is reading page 1 of 1");
+  await saysWhy(approveButton(page), duringRun.approve);
+  await noLockLine(page);
+  await expect(notifications(page)).not.toContainText("The model is reading");
   expect(await placesOf(page)).toEqual(idle);
 
   await model.release();
 
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
-  await expect(tool(page, "Select text")).toHaveAccessibleDescription(withReview.line);
-  await expect(approveButton(page)).toHaveAccessibleDescription(withReview.approve);
-  await expect(notifications(page).getByRole("listitem").filter({ hasText: /^This document has findings waiting/ })).toHaveText([withReview.line]);
+  await saysWhy(tool(page, "Select text"), withReview.marking, "Select text");
+  await saysWhy(approveButton(page), withReview.approve);
+  await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);
 });

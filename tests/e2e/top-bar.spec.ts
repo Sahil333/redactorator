@@ -184,7 +184,7 @@ test("the tools are icons named for a screen reader and on hover; the chosen one
   expect(await background(draw)).not.toEqual(await background(select));
 });
 
-test("the settings panel opens in the middle of the window with Appearance and Patterns, and takes focus and gives it back", async ({ page }) => {
+test("the settings panel opens in the middle of the window with Appearance and Auto, which holds the patterns, and takes focus and gives it back", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   const button = page.getByRole("banner").getByRole("button", { name: "Settings", exact: true });
@@ -192,7 +192,7 @@ test("the settings panel opens in the middle of the window with Appearance and P
   await page.keyboard.press("Enter");
 
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Patterns", "Auto"]);
+  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Auto"]);
   const appearance = settings.getByRole("tab", { name: "Appearance" });
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");
@@ -208,13 +208,23 @@ test("the settings panel opens in the middle of the window with Appearance and P
     expect(Math.abs(box.y + box.height / 2 - window.height / 2)).toBeLessThan(2);
   }
 
+  // The arrow keys go round the two tabs.
+  await page.keyboard.press("ArrowUp");
+  const auto = settings.getByRole("tab", { name: "Auto" });
+  await expect(auto).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  const patterns = settings.getByRole("tab", { name: "Patterns" });
-  await expect(patterns).toBeFocused();
-  await expect(patterns).toHaveAttribute("aria-selected", "true");
-  const section = settings.getByRole("tabpanel", { name: "Patterns" });
+  await expect(appearance).toBeFocused();
+  await expect(appearance).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(auto).toBeFocused();
+  await expect(auto).toHaveAttribute("aria-selected", "true");
+  const section = settings.getByRole("tabpanel", { name: "Auto" });
+  await expect(section.getByRole("heading", { name: "Patterns", exact: true })).toBeVisible();
   await expect(section.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
   await expect(section.getByRole("checkbox", { name: "United Kingdom" })).toHaveAccessibleDescription(/^Adds: National Insurance number/);
+  // What Auto runs comes first, then the patterns.
+  await page.keyboard.press("Tab");
+  await expect(section.getByRole("radio", { checked: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(section.getByRole("checkbox", { name: "United States" })).toBeFocused();
   await page.keyboard.press("Space");
@@ -224,7 +234,7 @@ test("the settings panel opens in the middle of the window with Appearance and P
   await expect(settings).toHaveCount(0);
   await expect(button).toBeFocused();
 
-  await openSettings(page, "Patterns");
+  await openSettings(page, "Auto");
   await expect(page.getByRole("dialog", { name: "Settings" }).getByRole("checkbox", { name: "United States" })).toBeChecked();
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close settings" }).click();
   await expect(settings).toHaveCount(0);

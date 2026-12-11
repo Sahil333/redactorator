@@ -103,7 +103,7 @@ test("nothing spills out sideways with both panels at their narrowest", async ({
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("separator", { name: "Resize the page list" }).press("Home");
   await page.getByRole("separator", { name: "Resize the marks panel" }).press("Home");
-  const settings = await openSettings(page, "Patterns");
+  const settings = await openSettings(page, "Auto");
   await expect(settings).toBeVisible();
 
   const spills = await page.evaluate(() => {

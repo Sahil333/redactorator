@@ -87,7 +87,7 @@ const icons = {
   stop: "M6.5 5h7A1.5 1.5 0 0 1 15 6.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 13.5v-7A1.5 1.5 0 0 1 6.5 5Z",
 } as const;
 
-/** The download question, once a press of Auto has opened it; "Use patterns only" then runs the pattern stage. */
+/** The download question, once a press of Auto has opened it; "Run without the model" then runs the pattern stage. */
 function useDownloadQuestion(model: ModelControls, run: () => void) {
   const [asking, setAsking] = useState(false);
   const dialog = asking && (
@@ -127,9 +127,9 @@ function AutoOrStop({ idle }: { readonly idle: boolean }) {
 
 /**
  * Auto, or during a run on the document Stop, in one button of one size, so nothing beside it
- * moves. A line along its bottom edge grows with the pages the stage running has read; the
- * notification area says which stage, and which page. During a run on another document it is
- * Auto, disabled, and says where the run is.
+ * moves. A line along its bottom edge grows with the pages the stage running has read; with the
+ * model stage, the findings panel's dots say which stage, and which page. During a run on another
+ * document it is Auto, disabled, and says where the run is, as its description and hover text.
  * While the settings ask for the model (docs/designs/model-stage.md, Technical Plan, section 13):
  * while it is not stored a press asks whether to download it; while it downloads the button is
  * disabled and shows the progress; after a download failed it says so, and a press offers to
@@ -172,6 +172,8 @@ function RunButton({ findings, off, model, idle }: { readonly findings: Findings
   const ref = useRef<HTMLButtonElement>(null);
   const question = useDownloadQuestion(model, findings.run);
   const press = pressOf(idle, off, here?.can.run);
+  // Why the lock disables Auto: its description and its hover text, not a line in the message area (owner, 11 December 2026).
+  const why = idle ? lockText("auto", findings.lock) : undefined;
   const actions = { stop: findings.stop, run: () => findings.run(), ask: question.ask, none: undefined };
 
   useButtonFocus(ref, idle, press === "none");
@@ -183,7 +185,8 @@ function RunButton({ findings, off, model, idle }: { readonly findings: Findings
       <button
         ref={ref}
         type="button"
-        aria-description={idle ? lockText("auto", findings.lock) : undefined}
+        aria-description={why}
+        title={why}
         disabled={press === "none"}
         onClick={actions[press]}
         className="relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
