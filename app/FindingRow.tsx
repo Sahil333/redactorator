@@ -5,8 +5,8 @@ import { PageLink } from "./PageLink";
 import { TypePicker } from "./TypePicker";
 import { pagesList, plural } from "./marks";
 
-/** Why a finding was found, in the design's words. `name` is the finding's identifier's name. */
-function reasonText(evidence: Evidence, name: string): string {
+/** Why a finding was found, in the design's words; nothing for a model's finding that is no strong match, whose section names the model. `name` is the finding's identifier's name. */
+function reasonText(evidence: Evidence, name: string): string | undefined {
   switch (evidence.kind) {
     case "checksum":
       return "passed its check";
@@ -18,9 +18,9 @@ function reasonText(evidence: Evidence, name: string): string {
       return `near a ${markTypeLabel(evidence.companion)}`;
     case "format":
       return `has the format of a ${name}`;
-    // A model's strong finding is `labelled` (docs/designs/model-stage.md, Technical Plan, section 5).
+    // A model's strong finding is `labelled` (docs/designs/model-stage.md, Technical Plan, section 5; appendix C, C-6).
     case "model":
-      return evidence.level === "labelled" ? "found by the model, strong match" : "found by the model";
+      return evidence.level === "labelled" ? "strong match" : undefined;
   }
 }
 
@@ -37,10 +37,11 @@ function movedText({ places, spans }: Finding): string | undefined {
   return places.length === 1 ? "Edges moved" : `Edges moved in ${moved} of ${places.length} places`;
 }
 
-/** Why the finding has its type: the evidence for it, or, for a type no candidate has, the user's choice. */
-function reasonsText(finding: Finding, name: string): string {
+/** Why the finding has its type: the evidence for it, or, for a type no candidate has, the user's choice; nothing when no evidence is said. */
+function reasonsText(finding: Finding, name: string): string | undefined {
   if (!finding.candidates.some(({ identifier }) => identifier === finding.type)) return "Chosen by user";
-  return finding.reasons.map((reason) => reasonText(reason, name)).join(", ");
+  const said = finding.reasons.flatMap((reason) => reasonText(reason, name) ?? []);
+  return said.length === 0 ? undefined : said.join(", ");
 }
 
 const another = "another";
@@ -121,6 +122,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
   const name = markTypeLabel(finding.type);
   const [first] = finding.places;
   const moved = movedText(finding);
+  const reasons = reasonsText(finding, name);
   const several = finding.candidates.length > 1;
   return (
     // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
@@ -169,7 +171,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
             </button>
           )}
         </p>
-        <p className="text-xs text-ink-muted">{reasonsText(finding, name)}</p>
+        {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
         {moved === undefined ? null : <p className="text-xs text-warn">{moved}</p>}
       </div>
       {picking && (

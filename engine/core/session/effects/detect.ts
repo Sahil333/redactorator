@@ -142,7 +142,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
               onPage(page, hits, dropped) {
                 if (!answering) return;
                 stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
-                findings.modelRead(document, stored);
+                findings.modelRead(document, stored, pages);
                 dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
               },
             })

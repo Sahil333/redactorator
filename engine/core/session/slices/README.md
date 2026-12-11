@@ -27,8 +27,8 @@ and the facade do that.
     map of `past` and `future` `Edits` snapshots, with `pastTags` and
     `futureTags` beside them: each snapshot's `StepTag` at the same place.
   - `StepTag`: what a step undoes, `{ kind: "edit" }` or
-    `{ kind: "findings", run, stages }`, the run's id and each accepted
-    stage's `values` and `marks` (the published `nextUndo`).
+    `{ kind: "findings", run, values, marks }`, the run's id and its Accept's
+    counts (the published `nextUndo`).
   - `history(inner, undoable)`: wraps a slice with per-document undo and redo;
     `undoable` names the document an undoable change changes and its tag.
   - `withNoHistory(present)`, `stepsOf(part, document)`.
@@ -79,11 +79,12 @@ and the facade do that.
     them, how it ended and pages not searched, the user's changes by finding
     key, the resolver's findings, and for the model stage what the pattern
     stage of its run owns (`owned`), which resolving it again leaves out.
-  - `firstFindings`, `findings(part, change)`: each change names its stage.
-    `findingsOpened` opens that stage's findings review, `findingChanged`
-    merges the user's change into the changes of each of its keys,
-    `findingsResolved` replaces its findings, and `findingsApplied` and
-    `findingsClosed` end it.
+  - `firstFindings`, `findings(part, change)`: `findingsOpened` opens a
+    stage's findings review, or, while the model stage reads, replaces it with
+    the pages read so far (`ended` absent until the stage ends);
+    `findingChanged` merges the user's change into the changes of each of its
+    keys, `findingsResolved` replaces its findings, and `findingsApplied` and
+    `findingsClosed` end the reviews of the stages they name, in one change.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
   - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its
@@ -108,7 +109,7 @@ and the facade do that.
   CUJ 7).
 - Only `markAdded`, `markRetyped`, `markRemoved` and `keptHere`, tagged
   `edit`, and `findingsApplied` with marks, tagged `findings` with its run's
-  id and its stage's counts, are undoable (`index.ts:isUndoable`). `linked` is labelling data, and
+  id and its counts, are undoable (`index.ts:isUndoable`). `linked` is labelling data, and
   `findingsApplied` with no marks only adds rejected values: neither is undone,
   counts as an edit or changes the document's review state (`marks.ts:edited`,
   `marks.ts:withEdits` with `kind: "note"`).
@@ -117,13 +118,9 @@ and the facade do that.
   rejected values stay rejected (`marks.ts:withEdits`).
 - An undoable change records a snapshot of the document's `marks` and `shown`
   before it, clears that document's redo, and keeps at most `HISTORY_LIMIT`
-  (100) snapshots per document (`history.ts:history`). One exception: a
-  `findingsApplied` whose run's id is the top step's records no snapshot. The
-  top step keeps its snapshot, from before the run's first Accept, and its tag
-  gains this stage's counts, so one undo takes back both stages
-  (`history.ts:joined`; docs/designs/model-stage.md, Technical Plan, section
-  9). A reload or an approval that changed the document empties its steps
-  first, and the second Accept then has a step of its own.
+  (100) snapshots per document (`history.ts:history`). A run's one Accept is
+  one `findingsApplied` for every stage's review, so one undo takes back the
+  marks of both stages (docs/designs/model-stage.md, appendix C, C-5).
 - Undo and redo reach the wrapped slice only as a `restored` change
   (`history.ts:step`). Restoring keeps each mark's current `linkId`
   (`marks.ts:restored`).

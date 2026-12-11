@@ -1,22 +1,29 @@
 import { useState } from "react";
 import type { Session } from "../engine/api/facade";
-import type { DocumentDetection, RunNotice, SessionState, StageReview } from "../engine/api/state";
+import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
 import { stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { errorText, runAnnouncements, type Lock } from "./errors";
-import { runLine } from "./RunNotices";
-import { dotOf, stageNames, type Dot, type Ended } from "./StageDots";
+import { errorText, reviewWaits, runAnnouncements, type Lock } from "./errors";
+import { plural } from "./marks";
+import { reviewLine, runLine, type Line } from "./RunNotices";
 
-/** A stage's open findings review on the open document, and what the findings panel does with it. */
-export interface OpenReview extends StageReview {
-  readonly stage: Stage;
+/**
+ * The open document's findings review as the findings panel shows it: the rows of every stage's
+ * open review, the pattern stage's first, one Accept and one Close for them all
+ * (docs/designs/model-stage.md, appendix C), and what the pages do with the rows.
+ */
+export interface OpenReview {
+  /** Every row of the panel, in the order of its sections. */
+  readonly findings: readonly Finding[];
   readonly canConfirm: boolean;
   readonly canClose: boolean;
+  /** Why Accept and Close wait, while the run is going: their description and hover text. */
+  readonly waiting: string | undefined;
   readonly setTicked: (key: string, ticked: boolean) => void;
-  /** Ticks every finding, or unticks them all. */
+  /** Ticks every row of the panel, or unticks them all. */
   readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
@@ -27,21 +34,32 @@ export interface OpenReview extends StageReview {
   readonly choose: (key: string, type: MarkType) => void;
   /** Moves the edges of the finding's `place`th place to [start, end) of its page. */
   readonly setEdges: (key: string, place: number, start: number, end: number) => void;
-  /** Marks the ticked values and rejects the others; the panel has asked first. */
+  /** Marks the ticked values of every section and rejects the others; the panel has asked first. */
   readonly confirm: () => void;
-  /** Ends the findings review, keeping nothing; the panel has asked first. */
+  /** Ends every section's findings review, keeping nothing; the panel has asked first. */
   readonly close: () => void;
 }
 
+/** A stage's section of the findings panel: its header line, its rows, and its notice. */
+export interface PanelSection {
+  readonly stage: Stage;
+  /** Where its stage is, in the words of appendix C, C5: "Patterns · 9", "Model · reading page 12 of 30". */
+  readonly header: string;
+  readonly findings: readonly Finding[];
+  /** The pages its stage did not reach, or, with no review, its line about its run. */
+  readonly notice: Line | undefined;
+}
+
 /**
- * The findings panel of the open document: the stage in front, and its review when it has one
- * open; and the dot of each stage it shows, none for a run of the pattern stage alone.
+ * The open document's findings panel: a section per stage, with headers when the model stage is
+ * among them; for a run of the pattern stage alone one section and no header, as in phase 4.
+ * `count` is said beside the heading: "5 so far" while the run is going, "23 findings" after.
  */
-export interface StagePanel {
-  readonly dots: readonly Dot[];
-  readonly front: Dot;
-  readonly review: OpenReview | undefined;
-  readonly onFront: (stage: Stage) => void;
+export interface ReviewPanel {
+  readonly sections: readonly PanelSection[];
+  readonly headed: boolean;
+  readonly count: string;
+  readonly review: OpenReview;
 }
 
 /** The open document's notice that a stage's findings review was dropped, with Run and Dismiss. */
@@ -52,6 +70,11 @@ export interface DroppedNotice {
   readonly canDismiss: boolean;
   readonly onRun: () => void;
   readonly onDismiss: () => void;
+}
+
+/** A stage's line about its last run, shown in the message area, and the notice it says. */
+export interface RunLine extends Line {
+  readonly notice: RunNotice;
 }
 
 /** The run in progress in the project, on whichever document: the page its stage reads, 0 while the model starts. */
@@ -67,14 +90,16 @@ export interface Findings {
   readonly here: DocumentDetection | undefined;
   readonly running: Running | undefined;
   /** The open document's findings panel; undefined while it shows none. */
-  readonly panel: StagePanel | undefined;
-  /** The review in front in the panel; undefined while it has none. */
+  readonly panel: ReviewPanel | undefined;
+  /** The panel's review; undefined while it shows none. */
   readonly review: OpenReview | undefined;
   /** What holds Auto mode's lock over the open document; undefined while nothing does. */
   readonly lock: Lock | undefined;
   /** The open document's notices of dropped findings reviews. */
   readonly dropped: readonly DroppedNotice[];
-  /** What a screen reader was last told of the project's run: that it started, that a stage's findings are ready, or that it ended. */
+  /** The open document's lines about each stage's last run that the message area shows. */
+  readonly lines: readonly RunLine[];
+  /** What a screen reader was last told of the project's run: that it started, or that it ended. */
   readonly announcement: string;
   /** Why the open document's last Run, Confirm or Close was refused; a new object for each refusal. */
   readonly refusal: { readonly text: string } | undefined;
@@ -99,101 +124,111 @@ function lockOf(here: DocumentDetection | undefined, running: Running | undefine
   return here?.can.run === "model-checking" ? { kind: "checking" } : undefined;
 }
 
+/** Whether a document shows its findings panel: while any stage's review is open, or while a run that has a model stage goes on it. */
+const showsPanel = (here: DocumentDetection): boolean => Object.keys(here.reviews).length > 0 || (here.run.state === "running" && here.run.stages.includes("model"));
+
 /**
- * What the panel of one document keeps while it shows: the stage in front, which changes only
- * when the user picks another, and how each stage's review the user ended in it ended.
+ * The lines about each stage's last run that a document shows in the message area: none while its
+ * findings panel shows, whose sections hold them. This decides both what the message area shows
+ * and whether the end of a run is said there, so a screen reader is not told it twice.
  */
-interface PanelMemory {
-  readonly document: DocumentId;
-  readonly front: Stage;
-  readonly ended: Readonly<Partial<Record<Stage, Ended>>>;
+function messageLines(here: DocumentDetection | undefined): RunLine[] {
+  if (here === undefined || showsPanel(here)) return [];
+  return stages.flatMap((stage) => {
+    const notice = here.notices[stage];
+    const line = runLine(stage, here.reviews[stage], notice);
+    return line === undefined || notice === undefined ? [] : [{ ...line, notice }];
+  });
 }
 
 /**
- * The stages the panel shows a dot for: while a run goes, the run's; after it, those that have a
- * review, a notice, or a review ended in the panel. None while the pattern stage is all there is.
+ * The stages the panel has a section for: while a run goes, the run's; after it, those with a
+ * review or a notice the section says, which a dropped review's notice is not: it has a message
+ * of its own.
  */
-function shownStages(here: DocumentDetection, ended: PanelMemory["ended"]): readonly Stage[] {
-  if (here.run.state === "running") return here.run.stages.includes("model") ? here.run.stages : [];
-  const shown = stages.filter((stage) => here.reviews[stage] !== undefined || here.notices[stage] !== undefined || ended[stage] !== undefined);
-  return shown.includes("model") ? shown : [];
+function sectionStages(here: DocumentDetection): Stage[] {
+  const ran = here.run.state === "running" ? here.run.stages : [];
+  return stages.filter((stage) => ran.includes(stage) || here.reviews[stage] !== undefined || (here.notices[stage] !== undefined && here.notices[stage].kind !== "dropped"));
 }
 
-/** Whether the open document shows its findings panel: while any stage's review is open, or while a run that has a model stage goes on it. */
-const showsPanel = (here: DocumentDetection | undefined): here is DocumentDetection =>
-  here !== undefined && (Object.keys(here.reviews).length > 0 || (here.run.state === "running" && here.run.stages.includes("model")));
+const stageNames: Readonly<Record<Stage, string>> = { patterns: "Patterns", model: "Model" };
 
-/**
- * The panel's memory for `active`: made when its panel shows, with the first stage that has a
- * review in front, and let go when it no longer shows; kept while another document is open.
- */
-function usePanelMemory(active: DocumentId | undefined, here: DocumentDetection | undefined) {
-  const [memories, setMemories] = useState<ReadonlyMap<DocumentId, PanelMemory>>(() => new Map());
-  const shown = showsPanel(here);
-  const memory = active === undefined ? undefined : memories.get(active);
-  if (active !== undefined && shown && memory === undefined) {
-    const front = stages.find((stage) => here.reviews[stage] !== undefined) ?? "patterns";
-    const made: PanelMemory = { document: active, front, ended: {} };
-    setMemories(new Map(memories).set(active, made));
-    return { memory: made, setMemories };
+/** Where `stage` is on a document with `here`, as its section's header says it (appendix C, C5). */
+function headerOf(stage: Stage, here: DocumentDetection): string {
+  const { run } = here;
+  const where = (text: string) => `${stageNames[stage]} · ${text}`;
+  if (run.state === "running" && run.stage === stage) {
+    if (stage === "patterns") return where(`searching page ${run.page} of ${run.pages}`);
+    return where(run.page === 0 ? "starting" : `reading page ${run.page} of ${run.pages}`);
   }
-  if (active !== undefined && !shown && memory !== undefined) {
-    const next = new Map(memories);
-    next.delete(active);
-    setMemories(next);
-    return { memory: undefined, setMemories };
-  }
-  return { memory, setMemories };
+  if (run.state === "running" && stages.indexOf(stage) > stages.indexOf(run.stage)) return where("waiting");
+  const review = here.reviews[stage];
+  return where(review === undefined ? "nothing found" : String(review.findings.length));
 }
 
-/** The run going in the project, as the screen reader's announcements follow it: its document, its stage, and whether it has a model stage. */
-interface Followed {
-  readonly document: DocumentId;
-  readonly stage: Stage;
-  readonly withModel: boolean;
+/** A section's notice: the line of a stage with no review, but for one that read every page and found nothing, which its header says. */
+function sectionNotice(stage: Stage, notice: RunNotice | undefined): Line | undefined {
+  if (notice === undefined || (notice.kind === "nothing-found" && notice.notSearched.length === 0)) return undefined;
+  return runLine(stage, undefined, notice);
 }
 
-function followedIn(detection: SessionState["detection"]): Followed | undefined {
-  for (const [document, { run }] of detection) if (run.state === "running") return { document, stage: run.stage, withModel: run.stages.includes("model") };
-  return undefined;
+/**
+ * A section's rows: the model stage's in the order of the document, so the rows of a page read
+ * come after those of the pages before it and none moves (appendix C, C2); the pattern stage's in
+ * the order its review gives them.
+ */
+function rowsIn(stage: Stage, here: DocumentDetection): readonly Finding[] {
+  const findings = here.reviews[stage]?.findings ?? [];
+  if (stage === "patterns") return findings;
+  return findings.toSorted(byFirstPlace);
 }
 
-/** That the stage of `ran` opened its findings review as it ended, or nothing when it has none. */
-function readyText(detection: SessionState["detection"], ran: Followed): string | undefined {
-  const review = detection.get(ran.document)?.reviews[ran.stage];
-  return review && runAnnouncements.ready(ran.withModel ? stageNames[ran.stage] : "Findings", review.findings.length);
+/** Rows by their first place in the document; a row with none last. */
+function byFirstPlace({ places: [a] }: Finding, { places: [b] }: Finding): number {
+  if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
+  return a.page - b.page || a.start - b.start || a.end - b.end;
 }
 
-/** Whether the last stage of the run `ran` left a line in the message area as it ended, which is read out: only while its document is open. */
-function endsWithLine(detection: SessionState["detection"], ran: Followed, active: DocumentId | undefined): boolean {
-  const ended = detection.get(ran.document);
-  return ran.document === active && ended !== undefined && runLine(ran.stage, ended.reviews[ran.stage], ended.notices[ran.stage]) !== undefined;
+function sectionOf(stage: Stage, here: DocumentDetection): PanelSection {
+  const review = here.reviews[stage];
+  return {
+    stage,
+    header: headerOf(stage, here),
+    findings: rowsIn(stage, here),
+    notice: review === undefined ? sectionNotice(stage, here.notices[stage]) : reviewLine(stage, review),
+  };
 }
 
-/** What to say as the run `was` gives way to `now`: its start, a stage's findings, or its end; undefined to say nothing new. */
-function announcementOf(detection: SessionState["detection"], was: Followed | undefined, now: Followed | undefined, active: DocumentId | undefined): string | undefined {
-  if (was === undefined) return runAnnouncements.started;
-  if (now?.document === was.document) return readyText(detection, was);
-  const finished = endsWithLine(detection, was, active) ? undefined : runAnnouncements.finished;
+/** The rows of the panel, every section's in order. */
+const rowsOf = (here: DocumentDetection): Finding[] => stages.flatMap((stage) => rowsIn(stage, here));
+
+/** What the screen reader is told as the run on `document` ends: how many findings wait, or that it finished, or nothing when the message area says how it ended. */
+function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): string {
+  const ended = detection.get(document);
+  const count = ended === undefined ? 0 : rowsOf(ended).length;
+  if (count > 0) return runAnnouncements.finished(count);
   // An end with nothing to say clears the region, so it no longer says the run is going.
-  return [readyText(detection, was), finished].filter((line) => line !== undefined).join(" ");
+  return document === active && messageLines(ended).length > 0 ? "" : runAnnouncements.finished(0);
 }
+
+/** The document a run is going on in the project. */
+const runningOn = (detection: SessionState["detection"]) => runningIn(detection)?.document;
 
 /**
  * What a screen reader is told of the project's run, by a visually hidden live region, each once:
- * that it started, that a stage's findings review opened as the stage ended, and that it ended,
- * unless the end left a line in the message area (owner, 11 December 2026). The message area shows
- * none of these. The region stays put as documents are opened, so nothing is said again.
+ * that it started, and that it ended, with how many findings wait, unless the end left a line in
+ * the message area, which is read out (appendix C, C5). The message area shows neither. The region
+ * stays put as documents are opened, so nothing is said again.
  */
 function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined): string {
-  const now = followedIn(detection);
+  const now = runningOn(detection);
   const [was, setWas] = useState(now);
   const [said, setSaid] = useState("");
-  if (was?.document === now?.document && was?.stage === now?.stage) return said;
+  if (was === now) return said;
   setWas(now);
-  const text = announcementOf(detection, was, now, active);
-  if (text !== undefined) setSaid(text);
-  return text ?? said;
+  const text = was === undefined ? runAnnouncements.started : finishedText(detection, was, active);
+  setSaid(text);
+  return text;
 }
 
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
@@ -203,7 +238,6 @@ export function useFindings(session: Session, detection: SessionState["detection
   const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly run: string; readonly key: string; readonly count: number } | undefined>(undefined);
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
-  const { memory, setMemories } = usePanelMemory(active, here);
   const announcement = useAnnouncement(detection, active);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
@@ -222,57 +256,62 @@ export function useFindings(session: Session, detection: SessionState["detection
     });
   }
 
-  /** Changes the panel's memory of `document`, while its panel shows. */
-  function remember(document: DocumentId, change: (memory: PanelMemory) => PanelMemory) {
-    setMemories((memories) => {
-      const known = memories.get(document);
-      return known === undefined ? memories : new Map(memories).set(document, change(known));
-    });
-  }
-
-  /** Runs `command` on the open document's review of `stage`, after clearing the last refusal; the panel remembers how it ended. */
-  function ending(stage: Stage, how: Ended, command: (document: DocumentId, stage: Stage) => Promise<Result<unknown>>) {
-    if (active === undefined) return;
-    const document = active;
+  /** Runs `command` on the open document's reviews, after clearing the last refusal. */
+  function ending(document: DocumentId, command: (document: DocumentId) => Promise<Result<unknown>>) {
     setRefused(undefined);
-    void command(document, stage).then((result) => {
+    void command(document).then((result) => {
       if (!result.ok) refusedOn(document, result.error);
-      else remember(document, (known) => ({ ...known, ended: { ...known.ended, [stage]: how } }));
     });
   }
 
-  function reviewOf(stage: Stage): OpenReview | undefined {
-    const open = here?.reviews[stage];
-    if (open === undefined || active === undefined) return undefined;
-    const document = active;
+  function reviewOf(document: DocumentId, shown: DocumentDetection): OpenReview {
+    const findings = rowsOf(shown);
+    /** The stage whose review holds the finding `key`, and that review's run. */
+    const holding = (key: string) => {
+      const stage = stages.find((each) => shown.reviews[each]?.findings.some((finding) => finding.key === key));
+      const review = stage && shown.reviews[stage];
+      return stage === undefined || review === undefined ? undefined : { stage, run: review.run };
+    };
+    const onRow = (key: string, act: (stage: Stage) => void) => {
+      const held = holding(key);
+      if (held !== undefined) act(held.stage);
+    };
     // A selection belongs to its findings review.
-    const selectedKey = selection?.document === document && selection.run === open.run ? selection.key : undefined;
+    const selectedKey = selection?.document === document && holding(selection.key)?.run === selection.run ? selection.key : undefined;
     return {
-      ...open,
-      stage,
-      canConfirm: here?.can.confirm[stage] === true,
-      canClose: here?.can.close[stage] === true,
-      setTicked: (key, ticked) => session.findings.setTicked(document, stage, key, ticked),
-      setAllTicked: (ticked) => session.findings.setAllTicked(document, stage, ticked),
-      selected: selectedKey === undefined ? undefined : open.findings.find(({ key }) => key === selectedKey),
+      findings,
+      canConfirm: shown.can.confirm,
+      canClose: shown.can.close,
+      waiting: shown.run.state === "running" ? reviewWaits : undefined,
+      setTicked: (key, ticked) => onRow(key, (stage) => session.findings.setTicked(document, stage, key, ticked)),
+      setAllTicked: (ticked) => {
+        for (const stage of stages) if (shown.reviews[stage] !== undefined) session.findings.setAllTicked(document, stage, ticked);
+      },
+      selected: selectedKey === undefined ? undefined : findings.find(({ key }) => key === selectedKey),
       selections: selection?.count ?? 0,
-      select: (key) => setSelection((was) => ({ document, run: open.run, key, count: (was?.count ?? 0) + 1 })),
-      choose: (key, type) => session.findings.choose(document, stage, key, type),
-      setEdges: (key, place, start, end) => session.findings.setEdges(document, stage, key, place, start, end),
-      confirm: () => ending(stage, "accepted", session.findings.confirm),
-      close: () => ending(stage, "closed", session.findings.close),
+      select: (key) => {
+        const held = holding(key);
+        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, count: (was?.count ?? 0) + 1 }));
+      },
+      choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
+      setEdges: (key, place, start, end) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end)),
+      confirm: () => ending(document, session.findings.confirm),
+      close: () => ending(document, session.findings.close),
     };
   }
 
-  const panel: StagePanel | undefined =
-    showsPanel(here) && memory !== undefined
-      ? {
-          dots: shownStages(here, memory.ended).map((stage) => dotOf(stage, here, memory.ended[stage])),
-          front: dotOf(memory.front, here, memory.ended[memory.front]),
-          review: reviewOf(memory.front),
-          onFront: (stage) => remember(memory.document, (known) => ({ ...known, front: stage })),
-        }
-      : undefined;
+  function panelOf(document: DocumentId, shown: DocumentDetection): ReviewPanel {
+    const sections = sectionStages(shown).map((stage) => sectionOf(stage, shown));
+    const rows = rowsOf(shown).length;
+    return {
+      sections,
+      headed: sections.some(({ stage }) => stage === "model"),
+      count: shown.run.state === "running" ? `${rows} so far` : plural(rows, "finding"),
+      review: reviewOf(document, shown),
+    };
+  }
+
+  const panel = active !== undefined && here !== undefined && showsPanel(here) ? panelOf(active, here) : undefined;
 
   const dropped = stages.flatMap((stage): DroppedNotice[] => {
     const notice: RunNotice | undefined = here?.notices[stage];
@@ -298,6 +337,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     review: panel?.review,
     lock: lockOf(here, running, active, documents),
     dropped,
+    lines: messageLines(here),
     announcement,
     refusal: refused?.document === active ? refused : undefined,
     asking,

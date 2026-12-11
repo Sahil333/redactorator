@@ -53,7 +53,7 @@ function isUndoable(change: SessionChange): { readonly document: DocumentId; rea
     case "findingsApplied":
       return change.marks.length === 0
         ? undefined
-        : { document: change.document, tag: { kind: "findings", run: change.run, stages: { [change.stage]: { values: change.values, marks: change.marks.length } } } };
+        : { document: change.document, tag: { kind: "findings", run: change.run, values: change.values, marks: change.marks.length } };
     default:
       return undefined;
   }

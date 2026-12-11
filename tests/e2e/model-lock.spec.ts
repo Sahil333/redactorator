@@ -2,10 +2,11 @@
 // undo and a new run are refused on a document while a run is going on it or a findings review is
 // open on it, and so is approving it. Each control the lock disables says why, as its description
 // and its hover text, and the message area says nothing of it (owner, 11 December 2026); nothing in
-// the top bar moves.
+// the top bar moves. Accept and Close wait for the end of the run, and say why, while the rows can
+// be worked on (appendix C, C-2 and C-3).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { approve, approveButton, fixturePath, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, saved, show } from "./app";
-import { chooseProfile, findingsPanel, openWithModel, runButton, stageDot, stopButton } from "./auto";
+import { chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, statement, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -151,19 +152,26 @@ test("during a run on another document, Auto is disabled here and names that doc
   await approve(page, undefined);
 });
 
-test("while the model reads after the pattern stage was accepted, the lock holds, with the sentences of a run going and nothing in the message area", async ({ page }) => {
-  const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [{ text: "Statement", identifier: "company", label: "company", strong: true }] } });
+test("while the model reads, Accept and Close are refused and say why, the rows can still be ticked, and the lock holds with the sentences of a run going and nothing in the message area", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await saved(page);
   const idle = await placesOf(page);
   await runButton(page).click();
   const panel = findingsPanel(page);
-  await panel.getByRole("button", { name: "Accept", exact: true }).click();
-  await page.getByRole("dialog", { name: "Accept 1 finding?" }).getByRole("button", { name: "Accept" }).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 1 of 1");
 
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: accepted");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 1 of 1");
+  const waits = "Auto is still running. Wait for it to finish, or press Stop.";
+  for (const name of ["Close", "Accept"]) {
+    const button = panel.getByRole("button", { name, exact: true });
+    await expect(button).toBeDisabled();
+    await saysWhy(button, waits);
+  }
+  const row = sectionRows(page, "Patterns").getByRole("checkbox");
+  await row.uncheck();
+  await expect(row).not.toBeChecked();
+  await row.check();
   for (const name of ["Select text", "Draw box"] as const) {
     await expect(tool(page, name)).toBeDisabled();
     await saysWhy(tool(page, name), duringRun.marking, name);
@@ -173,12 +181,14 @@ test("while the model reads after the pattern stage was accepted, the lock holds
   await expect(approveButton(page)).toBeDisabled();
   await saysWhy(approveButton(page), duringRun.approve);
   await noLockLine(page);
-  await expect(notifications(page)).not.toContainText("The model is reading");
+  await expect(notifications(page)).not.toContainText(/The model is reading|still running/);
   expect(await placesOf(page)).toEqual(idle);
 
   await model.release();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(panel.getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Close", exact: true })).toHaveAccessibleDescription("");
   await saysWhy(tool(page, "Select text"), withReview.marking, "Select text");
   await saysWhy(approveButton(page), withReview.approve);
   await noLockLine(page);

@@ -18,9 +18,9 @@ export interface SessionView {
  * The Session's commands, by what the gate asks of each. `add` is `marks.add`; `mark` is the other
  * mark commands and `labelling.link`; `history` is undo and redo; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
- * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`,
- * `choose` and `setEdges`, and `confirmFindings`, `closeFindings` and `dismissNotice` the other
- * three; `profile` is `profile.set` and `project.rename`, which change the project record alone.
+ * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
+ * `choose` and `setEdges`, which act on one stage's review, and `confirmFindings`, `closeFindings`
+ * and `dismissNotice` the other three: the first two act on every stage's review of a document; `profile` is `profile.set` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
@@ -92,8 +92,8 @@ const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "app
  * Technical Plan, section 8).
  */
 const lockedByRun = new Set<SessionCommand>(["add", "mark", "history", "run", "approve"]);
-/** Refused on a document with no findings review of the command's stage open. */
-const needsFindings = new Set<SessionCommand>(["findings", "confirmFindings", "closeFindings"]);
+/** Refused on a document while a run is going on it: Accept and Close wait for the end of the run (docs/designs/model-stage.md, appendix C, C-2 and C-3). */
+const waitsForRun = new Set<SessionCommand>(["confirmFindings", "closeFindings"]);
 
 /** Why `command` is refused while approval works out what spreads, or waits for its heads-up. */
 function approving({ operation }: SessionView["parts"]["operation"], command: SessionCommand): ErrorCode | undefined {
@@ -103,7 +103,10 @@ function approving({ operation }: SessionView["parts"]["operation"], command: Se
   return waitsForApproval.has(command) || (command === "open" && operation === "planning") ? "busy-approving" : undefined;
 }
 
-/** Why `command` on `document` is refused by a run of Auto mode or by a findings review of `stage`, or of any stage, open or not. */
+/**
+ * Why `command` on `document` is refused by a run of Auto mode or by its findings reviews, open or
+ * not: `findings` needs the review of `stage`; Accept and Close need any stage's.
+ */
 function detecting(
   { detection, findings }: SessionView["parts"],
   command: SessionCommand,
@@ -113,10 +116,11 @@ function detecting(
   const isRunning = (id: DocumentId) => detection.get(id)?.run.state === "running";
   if (command === "run" && [...detection.keys()].some(isRunning)) return "busy-detecting";
   if (document === undefined) return undefined;
-  if (lockedByRun.has(command) && isRunning(document)) return "busy-detecting";
-  if (lockedByRun.has(command) && findings.has(document)) return "findings-open";
-  const open = stage !== undefined && findings.get(document)?.[stage] !== undefined;
-  return !open && needsFindings.has(command) ? "no-findings" : undefined;
+  const reviews = findings.get(document);
+  if ((lockedByRun.has(command) || waitsForRun.has(command)) && isRunning(document)) return "busy-detecting";
+  if (lockedByRun.has(command) && reviews !== undefined) return "findings-open";
+  if (command === "findings") return stage !== undefined && reviews?.[stage] !== undefined ? undefined : "no-findings";
+  return waitsForRun.has(command) && reviews === undefined ? "no-findings" : undefined;
 }
 
 /** Why a run is refused for the model's state, when the settings ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */
@@ -168,7 +172,7 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
   return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
 }
 
-/** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review it acts on. */
+/** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review a `findings` command acts on. */
 export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   const { worker, parts } = view;
   if (parts.operation.closing) return "session-closed";

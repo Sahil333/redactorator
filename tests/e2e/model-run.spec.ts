@@ -6,7 +6,24 @@ import { expect, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
-import { chooseProfile, field, findingRows, findingsFile, findingsPanel, openWithModel, openWithStoredModel, recordAnnouncements, recordNotifications, runButton, stageDot, stageDots, statement, stopButton } from "./auto";
+import {
+  chooseProfile,
+  field,
+  findingRows,
+  findingsFile,
+  findingsPanel,
+  openWithModel,
+  openWithStoredModel,
+  recordAnnouncements,
+  recordNotifications,
+  runButton,
+  section,
+  sectionHeader,
+  sectionHeaders,
+  sectionRows,
+  statement,
+  stopButton,
+} from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
@@ -25,14 +42,14 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
 
   await runButton(page).click();
 
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 1 to review");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: starting");
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 1");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · starting");
   await model.release();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
-  await expect(stageDots(page)).toHaveCount(2);
-  // Each stage's progress is on its dot; a screen reader is told the run started, each stage's findings, and the end, and the message area shows none of it.
-  expect(await said()).toEqual(["Auto is running on this document.", "Pattern findings are ready: 1 to review.", "Model findings are ready: 1 to review. Auto has finished."]);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(sectionHeaders(page)).toHaveText(["Patterns · 1", "Model · 1"]);
+  // Each stage's progress is in its section's header; a screen reader is told the run started, and its end with the findings of both stages, and the message area shows none of it.
+  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 2 findings to review."]);
   expect((await seen()).filter((text) => text !== "")).toEqual([]);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   const [atStart] = model.filesAtStart();
@@ -44,37 +61,39 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
 
-test("while the model reads, its dot says which page and the message area nothing, the pattern stage's review is open, and hand marking is refused", async ({ page }) => {
+test("while the model reads, its section's header says which page and the message area nothing, the pattern stage's rows are there, and hand marking is refused", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" } });
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
 
   await runButton(page).click();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 5 of 12");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
   await expect(notifications(page)).toHaveText("");
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 3 to review");
-  await expect(stageDot(page, "Pattern findings")).toHaveAttribute("aria-current", "true");
-  await expect(findingRows(page)).toHaveCount(3);
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 3");
+  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
   await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeDisabled();
   await expect(stopButton(page)).toBeVisible();
 });
 
-test("Stop while the model reads ends the model stage: its review opens on the pages read, with the notice for the rest", async ({ page }) => {
+test("Stop while the model reads ends the run: the model's section keeps the rows of the pages read, with the notice for the rest, and Accept can be pressed", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 5 of 12");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(sectionRows(page, "Model")).toHaveCount(1);
+  await expect(section(page, "Model")).not.toContainText("did not read");
 
   await stopButton(page).click();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
   await expect(runButton(page)).toBeVisible();
-  await expect(findingRows(page)).toHaveCount(3);
-  await stageDot(page, "Model findings").click();
-  await expect(findingRows(page)).toHaveCount(1);
-  await expect(findingsPanel(page)).toContainText("The model did not read pages 5 to 12.");
+  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+  await expect(sectionRows(page, "Model")).toHaveCount(1);
+  await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
+  await expect(section(page, "Patterns")).not.toContainText("did not read");
+  await expect(findingsPanel(page).getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
 
@@ -94,8 +113,8 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: searching page 1 of 1");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: waiting");
+  await expect(sectionHeaders(page)).toHaveText(["Patterns · searching page 1 of 1", "Model · waiting"]);
+  await expect(findingsPanel(page)).toContainText("0 so far");
 
   await stopButton(page).click();
 
@@ -112,7 +131,7 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await show(page, "auto-pages.pdf");
   const said = await recordAnnouncements(page);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 5 of 12");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
 
   await show(page, "one-word.pdf");
 
@@ -131,14 +150,14 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Findings to review$/);
   await expect(inExplorer(page, "auto-pages.pdf")).not.toContainText("Auto is running");
   await show(page, "auto-pages.pdf");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
   // Each said once: going back to the run's document says none of it again.
   await show(page, "one-word.pdf");
   await show(page, "auto-pages.pdf");
-  expect(await said()).toEqual(["Auto is running on this document.", "Pattern findings are ready: 3 to review.", "Model findings are ready: 1 to review. Auto has finished."]);
+  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 4 findings to review."]);
 });
 
-test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the panel has no dots", async ({ page }) => {
+test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the panel has no section headers", async ({ page }) => {
   const workers: string[] = [];
   page.on("worker", (worker) => workers.push(worker.url()));
   await openApp(page);
@@ -149,7 +168,8 @@ test("with “patterns only”, a run has the pattern stage alone: no model work
 
   await expect(findingRows(page)).toHaveCount(1);
   await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
-  await expect(stageDots(page)).toHaveCount(0);
+  await expect(sectionHeaders(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toContainText("1 finding");
   await expect(inExplorer(page, "auto-card.pdf")).toHaveAccessibleName(/Findings to review$/);
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });

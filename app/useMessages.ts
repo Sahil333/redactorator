@@ -1,11 +1,10 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle } from "../engine/api/state";
-import { stages } from "../engine/model/detection";
 import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
-import { droppedSentences, runLine } from "./RunNotices";
+import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
 import type { Findings } from "./useFindings";
@@ -53,16 +52,12 @@ interface Sources {
 
 /**
  * The open document's last refusal of a run, confirm or close, or its lines about each stage's
- * last run. A run's progress is not here: the Auto button and the findings panel's dots show it
- * (owner, 11 December 2026).
+ * last run that its findings panel does not hold. A run's progress is not here: the Auto button
+ * and the findings panel's section headers show it (owner, 11 December 2026).
  */
-function runMessages({ refusal, here }: Findings): (Message | undefined)[] {
+function runMessages({ refusal, lines }: Findings): Message[] {
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
-  return stages.map((stage) => {
-    const notice = here?.notices[stage];
-    const line = runLine(stage, here?.reviews[stage], notice);
-    return line && notice && { id: occurrenceOf(notice), ...line, ofDocument: true };
-  });
+  return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, ofDocument: true }));
 }
 
 /**

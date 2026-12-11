@@ -122,7 +122,8 @@ export type SessionChange =
       readonly run: string;
       readonly hits: readonly Hit[];
       readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
-      readonly ended: RunRecord["ended"];
+      /** Absent while the model stage still reads: its review opens on the pages read so far, and grows. */
+      readonly ended?: RunRecord["ended"];
       readonly notSearched: readonly PageIndex[];
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
@@ -133,27 +134,28 @@ export type SessionChange =
   | { readonly type: "findingChanged"; readonly document: DocumentId; readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }
   /** The resolver's findings for a stage's open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
-  /** Confirming a stage's findings review began: the operation `marking`. */
-  | { readonly type: "findingsApplying"; readonly document: DocumentId; readonly stage: Stage }
+  /** Confirming the document's findings reviews began: the operation `marking`. */
+  | { readonly type: "findingsApplying"; readonly document: DocumentId }
   /**
-   * The confirmed findings review's marks, made for `values` ticked values, the lost marks they
-   * take the place of, and the keys of the values the user unticked; `run`, the id of the run the
-   * review came from. With marks it is one edit, and one undo step.
+   * The confirmed findings reviews of `stages`, which it ends: their marks, made for `values`
+   * ticked values, the lost marks they take the place of, and the keys of the values the user
+   * unticked; `run`, the id of the run the reviews came from. With marks it is one edit, and one
+   * undo step.
    */
   | {
       readonly type: "findingsApplied";
       readonly document: DocumentId;
-      readonly stage: Stage;
+      readonly stages: readonly Stage[];
       readonly run: string;
       readonly values: number;
       readonly marks: readonly Mark[];
       readonly replaces: readonly Mark["id"][];
       readonly rejected: readonly string[];
     }
-  /** Confirming a stage's findings review ended with nothing marked or rejected. */
-  | { readonly type: "findingsNotApplied"; readonly document: DocumentId; readonly stage: Stage }
-  /** A stage's findings review ended without marking: closed, dropped, or every found value marked. */
-  | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stage: Stage }
+  /** Confirming the document's findings reviews ended with nothing marked or rejected. */
+  | { readonly type: "findingsNotApplied"; readonly document: DocumentId }
+  /** The findings reviews of `stages` ended without marking: closed, dropped, or every found value marked. */
+  | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stages: readonly Stage[] }
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly stage: Stage; readonly notice: RunNotice }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId; readonly stage: Stage }
   /** The project's profile. Not an edit: not undone, and no document goes back to review. */

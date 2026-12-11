@@ -68,7 +68,7 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
 
   const panel = findingsPanel(page);
   await expect(findingRows(page)).toHaveCount(1);
-  expect(await said()).toEqual(["Auto is running on this document.", "Findings are ready: 1 to review. Auto has finished."]);
+  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 1 finding to review."]);
   expect((await shown()).filter((text) => text !== "")).toEqual([]);
   await expect(page.getByRole("complementary", { name: "Marks" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Findings" })).toBeVisible();

@@ -2,6 +2,7 @@
 import type { EngineError, ErrorCode } from "../engine/api/errors";
 import type { DownloadErrorCode } from "../engine/model/errors";
 import { modelSpec } from "../engine/model/modelSpec";
+import { plural } from "./marks";
 
 // Refusals name a 0-based page; people count pages from 1.
 const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
@@ -120,14 +121,16 @@ export const lockText = (control: LockedControl, lock: Lock | undefined): string
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,
- * that a stage's findings are ready (`findings` names them, such as "Model findings"), and that it
- * ended (proposed by the planning session, 11 December 2026).
+ * and that it ended, with how many findings wait for review when there are any
+ * (docs/designs/model-stage.md, appendix C, C5).
  */
 export const runAnnouncements = {
   started: "Auto is running on this document.",
-  ready: (findings: string, count: number) => `${findings} are ready: ${count} to review.`,
-  finished: "Auto has finished.",
+  finished: (findings: number) => (findings === 0 ? "Auto has finished." : `Auto has finished: ${plural(findings, "finding")} to review.`),
 };
+
+/** Why Accept and Close wait while a run is going: their description and their hover text (appendix C, C5). */
+export const reviewWaits = "Auto is still running. Wait for it to finish, or press Stop.";
 
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
 const modelSize = `about ${modelMegabytes}`;

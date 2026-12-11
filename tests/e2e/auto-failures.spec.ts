@@ -150,7 +150,7 @@ test("a worker that answers 11 pages and then nothing holds the Stop button's li
   await expect(panel).not.toContainText("ended early");
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await expect(box).toBeVisible();
-  await expect(announced(page, "Findings are ready: 2 to review. Auto has finished.")).toHaveCount(1);
+  await expect(announced(page, "Auto has finished: 2 findings to review.")).toHaveCount(1);
   // Approval waits until the review is accepted.
   await expect(approveButton(page)).toBeDisabled();
   await panel.getByRole("button", { name: "Accept", exact: true }).click();

@@ -1,13 +1,17 @@
 import type { RunNotice, StageReview } from "../engine/api/state";
-import type { Stage } from "../engine/model/detection";
+import type { RunRecord, Stage } from "../engine/model/detection";
 import type { ErrorCode } from "../engine/api/errors";
 import type { DroppedReason } from "../engine/model/findings";
 import { errorText, withoutTheModel } from "./errors";
 
 /** How a stage ended, and the pages it did not search. */
-type RunEnd = Pick<StageReview, "ended" | "notSearched">;
+interface RunEnd {
+  readonly ended: RunRecord["ended"];
+  readonly notSearched: StageReview["notSearched"];
+}
 
-type Line = { readonly text: string; readonly tone: "success" | "info" | "failure" };
+/** A line about a stage's run: what it says, and whether it reports success. */
+export type Line = { readonly text: string; readonly tone: "success" | "info" | "failure" };
 
 /** Why a review was dropped, and the model stage's notice that it was cut off before it read a page (docs/designs/model-stage.md, P4). */
 export const droppedSentences: Readonly<Record<DroppedReason, string>> = {
@@ -75,15 +79,22 @@ function WarningIcon() {
   );
 }
 
-/** The findings panel's warning about the pages a stage that ended early did not reach: yellow when it was stopped, red when an error ended it. */
-export function NotSearched({ stage, run }: { readonly stage: Stage; readonly run: RunEnd }) {
-  const line = notSearchedLine(stage, run);
-  if (line === undefined) return null;
-  const tone = run.ended === "failed" ? "border-mark/40 bg-fail-wash text-mark" : "border-warn/40 bg-warn-wash text-warn";
+/** The line about the pages a stage that ended early did not reach, while its review is open: nothing while the stage still reads. */
+export function reviewLine(stage: Stage, { ended, notSearched }: Pick<StageReview, "ended" | "notSearched">): Line | undefined {
+  const text = ended === undefined ? undefined : notSearchedLine(stage, { ended, notSearched });
+  return text === undefined ? undefined : { text, tone: ended === "failed" ? "failure" : "info" };
+}
+
+/**
+ * A stage's warning in the findings panel: the pages it did not reach, or that it could not be
+ * used. Yellow, or red when an error ended the stage.
+ */
+export function PanelNotice({ line }: { readonly line: Line }) {
+  const tone = line.tone === "failure" ? "border-mark/40 bg-fail-wash text-mark" : "border-warn/40 bg-warn-wash text-warn";
   return (
     <p className={`mx-4 mb-2 flex gap-2 rounded-md border px-3 py-2 ${tone}`}>
       <WarningIcon />
-      {line}
+      {line.text}
     </p>
   );
 }

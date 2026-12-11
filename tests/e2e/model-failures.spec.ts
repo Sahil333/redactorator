@@ -1,12 +1,13 @@
 // A model stage that fails (docs/designs/model-stage.md, Technical Plan, section 12; CUJ 15): each
 // code's notice; a worker that never starts, that dies, or that answers with a hit outside its
-// page; the pattern stage's review untouched each time; and the stored pieces checked once, after
-// a stage that found the stored model at fault. The model worker is a fake (fakes.ts, fakeModel).
+// page; the pattern stage's review untouched each time, and the notice in the model's section of
+// the findings panel (appendix C, C2); and the stored pieces checked once, after a stage that
+// found the stored model at fault. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import type { ModelStageErrorCode } from "../../engine/model/errors";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { fixturePath, notifications, openApp, openPdf } from "./app";
-import { chooseProfile, findingRows, findingsPanel, openWithModel, runButton, stageDot, statement, storedModel } from "./auto";
+import { chooseProfile, findingsPanel, openWithModel, runButton, section, sectionHeader, sectionRows, statement, storedModel } from "./auto";
 import { test } from "./coverage";
 import { countModelChecks, fakeModel, fakeModelFiles, type FakeModelStep } from "./fakes";
 
@@ -21,8 +22,8 @@ async function runOnCard(page: Page): Promise<void> {
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(stageDot(page, "Pattern findings")).toHaveAccessibleName("Pattern findings: 1 to review");
-  await expect(stageDot(page, "Model findings")).not.toHaveAccessibleName(/: (waiting|starting|reading)/);
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 1");
+  await expect(sectionHeader(page, "Model")).not.toHaveText(/· (waiting|starting|reading)/);
 }
 
 const loadFailures: readonly [ModelStageErrorCode | "never started", FakeModelStep, string][] = [
@@ -34,14 +35,15 @@ const loadFailures: readonly [ModelStageErrorCode | "never started", FakeModelSt
 ];
 
 for (const [code, load, sentence] of loadFailures) {
-  test(`a model stage that ends as ${code} while it loads leaves its notice and the pattern stage's review untouched`, async ({ page }) => {
+  test(`a model stage that ends as ${code} while it loads leaves its notice in its section and the pattern stage's review untouched`, async ({ page }) => {
     await openWithModel(page, { load, hits: { 0: [statement] } });
 
     await runOnCard(page);
 
-    await expect(stageDot(page, "Model findings")).toHaveAccessibleName(`Model findings: ${sentence}`);
-    await expect(notifications(page)).toContainText(sentence);
-    await expect(findingRows(page)).toHaveText([/4111 1111 1111 1111/]);
+    await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+    await expect(section(page, "Model")).toContainText(sentence);
+    await expect(notifications(page)).not.toContainText(sentence);
+    await expect(sectionRows(page, "Patterns")).toHaveText([/4111 1111 1111 1111/]);
     await expect(findingsPanel(page).getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
   });
 }
@@ -53,28 +55,28 @@ const pageFailures: readonly [string, FakeModelStep][] = [
 ];
 
 for (const [what, step] of pageFailures) {
-  test(`${what} on page 3 ends the model stage there: its review opens on the pages before, with the notice for the rest`, async ({ page }) => {
+  test(`${what} on page 3 ends the model stage there: its section keeps the rows of the pages before, with the notice for the rest`, async ({ page }) => {
     await openWithModel(page, { pages: { 2: step }, hits: { 0: [statement] } });
     await openPdf(page, pagesPdf);
     await chooseProfile(page, []);
 
     await runButton(page).click();
 
-    await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
-    await expect(findingRows(page)).toHaveCount(3);
-    await stageDot(page, "Model findings").click();
-    await expect(findingRows(page)).toHaveText([/Statement/]);
-    await expect(findingsPanel(page)).toContainText("The model stopped at page 3 and did not read pages 3 to 12.");
+    await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+    await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+    await expect(sectionRows(page, "Model")).toHaveText([/Statement/]);
+    await expect(section(page, "Model")).toContainText("The model stopped at page 3 and did not read pages 3 to 12.");
   });
 }
 
-test("a model stage that fails on its first page leaves the notice of the pages it did not read", async ({ page }) => {
+test("a model stage that fails on its first page leaves the notice of the pages it did not read in its section", async ({ page }) => {
   await openWithModel(page, { pages: { 0: { failed: "inference-failed" } } });
 
   await runOnCard(page);
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: The model stopped at page 1 and did not read page 1.");
-  await expect(notifications(page)).toContainText("The model stopped at page 1 and did not read page 1.");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+  await expect(section(page, "Model")).toContainText("The model stopped at page 1 and did not read page 1.");
+  await expect(notifications(page)).not.toContainText("The model stopped");
 });
 
 test("after a failed self-test the stored pieces are checked; a wrong one is downloaded again without a question", async ({ page }) => {
@@ -113,6 +115,6 @@ test("once a check has found every stored piece right, a later failed self-test 
 
   await runButton(page).click();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(`Model findings: ${couldNotBeUsed}`);
+  await expect(section(page, "Model")).toContainText(couldNotBeUsed);
   expect(checks()).toBe(1);
 });

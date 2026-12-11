@@ -17,7 +17,7 @@ import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { resolve } from "../../engine/model/resolver";
 import { addDocuments, documentId, firstProject, openApp, openPdf, saved, show, storedText } from "../e2e/app";
-import { choiceOf, chooseProfile, findingsFile, runButton, stageDot } from "../e2e/auto";
+import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
 const rowsFile = join(data, "runs", "settled-rows.jsonl");
@@ -59,34 +59,35 @@ function missingFromData(): string[] {
   return [...documents.map(filled), ...pieces].filter((path) => !existsSync(path));
 }
 
-/** A name the model stage's dot took, and when it was first seen, in milliseconds since the epoch. */
-interface DotName {
+/** A text the header of the model stage's section took, and when it was first seen, in milliseconds since the epoch. */
+interface HeaderText {
   readonly at: number;
   readonly name: string;
 }
 
-const parseDotName = (value: unknown): DotName | undefined =>
+const parseHeaderText = (value: unknown): HeaderText | undefined =>
   isRecord(value) && typeof value.at === "number" && typeof value.name === "string" ? { at: value.at, name: value.name } : undefined;
 
-/** Records, from now on, each name the model stage's dot takes; `takeDotNames` gives those since its last call. */
-async function recordDotNames(page: Page): Promise<void> {
+/** Records, from now on, each text the header of the model stage's section takes; `takeHeaderTexts` gives those since its last call. */
+async function recordHeaderTexts(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const seen: DotName[] = [];
-    Reflect.set(globalThis, "modelDotNames", seen);
+    const seen: HeaderText[] = [];
+    Reflect.set(globalThis, "modelHeaderTexts", seen);
     new MutationObserver(() => {
-      const name = document.querySelector('[aria-label="Stages"] [aria-label^="Model findings: "]')?.getAttribute("aria-label");
+      const headers = document.querySelectorAll('[aria-label="Findings"] h3');
+      const name = [...headers].map((header) => header.textContent).find((text) => text.startsWith("Model · "));
       if (name && name !== seen.at(-1)?.name) seen.push({ at: Date.now(), name });
-    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] });
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
 }
 
-async function takeDotNames(page: Page): Promise<DotName[]> {
+async function takeHeaderTexts(page: Page): Promise<HeaderText[]> {
   const seen = await page.evaluate(() => {
-    const names: unknown = Reflect.get(globalThis, "modelDotNames");
+    const names: unknown = Reflect.get(globalThis, "modelHeaderTexts");
     return Array.isArray(names) ? names.splice(0) : [];
   });
-  const names = parseAll(seen, parseDotName);
-  if (names === undefined) throw new Error("The recorded names of the model stage's dot could not be read");
+  const names = parseAll(seen, parseHeaderText);
+  if (names === undefined) throw new Error("The recorded texts of the model stage's header could not be read");
   return names;
 }
 
@@ -99,14 +100,14 @@ interface Timing {
   readonly loadSeconds: number;
 }
 
-/** A name of the model stage's dot once the stage has ended, however it ended. */
-const ended = /^Model findings: (?!waiting$|starting$|reading page )/;
+/** A text of the model stage's header once the stage has ended, however it ended (docs/designs/model-stage.md, appendix C, C5). */
+const ended = /^Model · (?!waiting$|starting$|reading page )/;
 
-function timingOf(document: string, pages: number, pressed: number, names: readonly DotName[]): Timing {
-  const starting = names.find(({ name }) => name === "Model findings: starting")?.at;
-  const reading = names.find(({ name }) => name.startsWith("Model findings: reading page 1 of "))?.at;
+function timingOf(document: string, pages: number, pressed: number, names: readonly HeaderText[]): Timing {
+  const starting = names.find(({ name }) => name === "Model · starting")?.at;
+  const reading = names.find(({ name }) => name.startsWith("Model · reading page 1 of "))?.at;
   const end = names.findLast(({ name }) => ended.test(name))?.at;
-  if (starting === undefined || reading === undefined || end === undefined) throw new Error(`${document}: the model stage's dot did not show its start, its first page and its end`);
+  if (starting === undefined || reading === undefined || end === undefined) throw new Error(`${document}: the model stage's header did not show its start, its first page and its end`);
   return { document, pages, seconds: (end - pressed) / 1000, loadSeconds: (reading - starting) / 1000 };
 }
 
@@ -131,28 +132,28 @@ async function runDocument(page: Page, document: string): Promise<{ readonly row
   const id = await documentId(page, firstProject, `${document}.pdf`);
   const runFile = await findingsFile(page, id, "model.run");
   await expect(runButton(page)).toBeEnabled();
-  await takeDotNames(page);
+  await takeHeaderTexts(page);
   const pressed = Date.now();
   await runButton(page).click();
   // The stage's files are written through a queue: they are read once its end is shown and saved.
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(ended, { timeout: 15 * 60_000 });
+  await expect(sectionHeader(page, "Model")).toHaveText(ended, { timeout: 15 * 60_000 });
   await saved(page);
   const record = parseModelRun((await storedText(page, runFile)) ?? "");
   expect(record && { ended: record.ended, code: record.code, notRead: record.notRead }, `${document}: the model stage did not read every page`).toEqual({ ended: "finished", code: undefined, notRead: [] });
   const pages = record?.pages ?? 0;
   const hitsText = await storedText(page, await findingsFile(page, id, "model.hits"));
   if (hitsText === undefined) {
-    await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: nothing found");
-    return { rows: [], stage: { document, dropped: record?.dropped ?? 0 }, timing: timingOf(document, pages, pressed, await takeDotNames(page)) };
+    await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+    return { rows: [], stage: { document, dropped: record?.dropped ?? 0 }, timing: timingOf(document, pages, pressed, await takeHeaderTexts(page)) };
   }
   const stored = parseModelHits(hitsText);
   if (stored === undefined) throw new Error(`${document}: the stored model hits could not be read`);
   const findings = resolve({ hits: stored.hits, owned: stored.owned, marks: [], rejected: [], changes: new Map<string, FindingChange>(), pages: new Map<PageIndex, string[]>() });
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(`Model findings: ${findings.length} to review`);
+  await expect(sectionHeader(page, "Model")).toHaveText(`Model · ${findings.length}`);
   const rows = findings.flatMap(({ type, places }) => places.map(({ page: at, start, end }) => ({ document, page: at, type, start, end })));
   const hits = stored.hits.map(({ page: at, start, end, identifier, rule }) => ({ page: at, start, end, type: identifier, label: rule }));
   const stage = { document, dropped: stored.dropped, owned: stored.owned.places, hits };
-  return { rows, stage, timing: timingOf(document, pages, pressed, await takeDotNames(page)) };
+  return { rows, stage, timing: timingOf(document, pages, pressed, await takeHeaderTexts(page)) };
 }
 
 /** Unmatched rows of one page that a chain of shared characters joins: one place, with each side's rows there. */
@@ -243,7 +244,7 @@ test("the data folder holds what the run needs, and the model downloads from the
   await openApp(page, "/", { auto: "model" });
   await openPdf(page, filled(documents[0] ?? ""));
   await chooseProfile(page, packs.flatMap(choiceOf));
-  await recordDotNames(page);
+  await recordHeaderTexts(page);
   const asked = Date.now();
   await runButton(page).click();
   await page.getByRole("dialog", { name: "Download the model?" }).getByRole("button", { name: "Download", exact: true }).click();

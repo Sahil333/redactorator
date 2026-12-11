@@ -6,7 +6,21 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { fixturePath, inExplorer, oneWordPdf, openApp, openPdf, openSettings, show, storedNames, storedNamesIn, storedText } from "./app";
-import { accept, chooseProfile, findingRows, findingsPanel, openWithModel, openWithStoredModel, runButton, stageDot, statement, stopButton, storedModel } from "./auto";
+import {
+  accept,
+  chooseProfile,
+  findingRows,
+  findingsPanel,
+  openWithModel,
+  openWithStoredModel,
+  runButton,
+  sectionHeader,
+  sectionHeaders,
+  sectionRows,
+  statement,
+  stopButton,
+  storedModel,
+} from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, fakeModelFiles, type DetectionWorkerScope, type FakeModel } from "./fakes";
 
@@ -119,7 +133,7 @@ test("a kind switched on reaches the model at the next press of Auto, and is kep
   await switchKinds(page, ["Company"], false);
   await runButton(page).click();
 
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName(/^Model findings: /);
+  await expect(sectionHeader(page, "Model")).toBeVisible();
   await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, { phone: true, company: false })]);
   expect(model.loads()[0]).toContain("phone");
   expect(model.loads()[0]).not.toContain("company");
@@ -145,7 +159,7 @@ test("a switch during a run does not change that run; the next press of Auto, on
   await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, {}), kindsOn(modelSpec, { phone: true })]);
 });
 
-test("with every kind switched off, the section says so, and a press of Auto runs the pattern stage alone: no model worker and no dots", async ({ page }) => {
+test("with every kind switched off, the section says so, and a press of Auto runs the pattern stage alone: no model worker and no section headers", async ({ page }) => {
   const workers: string[] = [];
   page.on("worker", (worker) => workers.push(worker.url()));
   await openWithStoredModel(page);
@@ -162,7 +176,7 @@ test("with every kind switched off, the section says so, and a press of Auto run
 
   await expect(findingRows(page)).toHaveCount(1);
   await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
-  await expect(findingsPanel(page).getByRole("group", { name: "Stages" })).toHaveCount(0);
+  await expect(sectionHeaders(page)).toHaveCount(0);
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
@@ -361,10 +375,10 @@ test("for the whole of a run that has a model stage, the pattern stage included,
   await expect(removeButton(settings)).toHaveAccessibleDescription(inUse);
   expect(await storedNamesIn(page, "models")).toContain("agreed");
   await page.keyboard.press("Escape");
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: waiting");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · waiting");
 
   await releasePatterns(page);
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 1 of 1");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 1 of 1");
   await openSettings(page, "Auto");
   await expect(removeButton(settings)).toBeDisabled();
   await expect(removeButton(settings)).toHaveAccessibleDescription(inUse);
@@ -382,7 +396,7 @@ test("with a model review open and no run going, the model can be removed, and t
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
 
   const settings = await openSettings(page, "Auto");
   await removeButton(settings).click();
@@ -390,8 +404,7 @@ test("with a model review open and no run going, the model can be removed, and t
   await expect.poll(() => storedNames(page)).not.toContain("models");
   await page.keyboard.press("Escape");
 
-  await stageDot(page, "Model findings").click();
-  await expect(findingRows(page)).toHaveCount(1);
-  await accept(page, 1);
-  await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: accepted");
+  await expect(sectionRows(page, "Model")).toHaveCount(1);
+  await accept(page, 2);
+  await expect(findingsPanel(page)).toHaveCount(0);
 });

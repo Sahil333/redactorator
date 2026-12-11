@@ -1,24 +1,22 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { MarkTypeOption } from "../engine/model/markTypes";
 import { CloseFindingsDialog } from "./CloseFindingsDialog";
 import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import { FindingRow } from "./FindingRow";
-import { plural } from "./marks";
-import { NotSearched } from "./RunNotices";
-import { StageDots, stageNames } from "./StageDots";
-import type { OpenReview, StagePanel } from "./useFindings";
+import { PanelNotice } from "./RunNotices";
+import type { OpenReview, PanelSection, ReviewPanel } from "./useFindings";
 
 interface FindingsPanelProps {
   readonly id: string;
   readonly width: number;
-  readonly panel: StagePanel;
+  readonly panel: ReviewPanel;
   /** Every type a mark can have, for a finding's type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
   /** Why no finding can be changed now, such as while the cleaned pages show: said under the heading, with every control of the review disabled. */
   readonly locked?: string;
 }
 
-/** One checkbox for every finding: ticked when all are, empty when none is, a dash when some are. A click ticks all, or unticks all when all are ticked. */
+/** One checkbox for every row of the panel: ticked when all are, empty when none is, a dash when some are. A click ticks all, or unticks all when all are ticked. */
 function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonly all: number; readonly onTicked: (ticked: boolean) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const some = ticked > 0 && ticked < all;
@@ -30,7 +28,8 @@ function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonl
       ref={ref}
       type="checkbox"
       aria-label="All findings"
-      checked={ticked === all}
+      checked={all > 0 && ticked === all}
+      disabled={all === 0}
       onChange={() => onTicked(ticked !== all)}
       className="size-4 shrink-0 accent-accent"
     />
@@ -38,9 +37,10 @@ function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonl
 }
 
 /**
- * A document's findings panel, in the marks panel's place. With the model stage it has a dot per
- * stage under the list, which brings that stage to the front; it never changes the stage in front
- * by itself. The stage in front shows its open findings review, or what it is doing.
+ * A document's findings panel, in the marks panel's place: the rows of every stage's findings
+ * review in one list, a section per stage under a header that says where the stage is, and one
+ * Close and one Accept for them all (docs/designs/model-stage.md, appendix C). A run of the
+ * pattern stage alone has one section and no header, as in phase 4.
  */
 export function FindingsPanel({ id, width, panel, typeOptions, locked }: FindingsPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -50,71 +50,78 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
     if (document.activeElement === document.body) headingRef.current?.focus();
   }, []);
 
-  const staged = panel.dots.length > 0;
   const { review } = panel;
-  // The dots keep their place in the tree as the stage in front changes, so the one pressed keeps focus.
+  const ticked = review.findings.filter((finding) => finding.ticked).length;
+  const [only] = panel.sections;
   return (
     <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
-      {review === undefined ? (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} className="px-4 pt-4 pb-2 font-display font-semibold text-lg">
-            {stageNames[panel.front.stage]}
+      <fieldset disabled={locked !== undefined} className="contents">
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+          <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
+          <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
+            Findings
           </h2>
-          <p className="min-h-0 flex-1 border-t border-rule px-4 py-3 text-ink-muted">{panel.front.name}</p>
-        </>
-      ) : (
-        <ReviewList key={`list-${review.stage}`} review={review} heading={staged ? stageNames[review.stage] : "Findings"} headingRef={headingRef} typeOptions={typeOptions} locked={locked} />
-      )}
-      {staged && <StageDots dots={panel.dots} front={panel.front.stage} onFront={panel.onFront} />}
-      {review !== undefined && <ReviewActions key={`actions-${review.stage}`} review={review} locked={locked} />}
+          <span className="text-xs text-ink-muted">{panel.count}</span>
+        </div>
+        {locked !== undefined && <p className="px-4 pb-2 text-xs text-ink-muted">{locked}</p>}
+        {!panel.headed && only?.notice !== undefined && <PanelNotice line={only.notice} />}
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
+          {panel.headed ? (
+            panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)
+          ) : (
+            <Rows findings={only?.findings ?? []} review={review} typeOptions={typeOptions} />
+          )}
+        </div>
+      </fieldset>
+      <ReviewActions review={review} locked={locked} />
     </aside>
   );
 }
 
-interface ReviewListProps {
+interface RowsProps {
+  readonly findings: PanelSection["findings"];
   readonly review: OpenReview;
-  readonly heading: string;
-  readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly typeOptions: readonly MarkTypeOption[];
-  readonly locked: string | undefined;
 }
 
-/** A stage's open findings review: every finding, in the order the review opened in, to tick or untick, retype, or select to move its edges on the pages. */
-function ReviewList({ review, heading, headingRef, typeOptions, locked }: ReviewListProps) {
-  const { findings } = review;
-  const ticked = findings.filter((finding) => finding.ticked).length;
+/** A section's findings, in the order its review gives them, to tick or untick, retype, or select to move their edges on the pages. */
+function Rows({ findings, review, typeOptions }: RowsProps) {
   return (
-    <fieldset disabled={locked !== undefined} className="contents">
-      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-        <SelectAll ticked={ticked} all={findings.length} onTicked={review.setAllTicked} />
-        <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
-          {heading}
-        </h2>
-        <span className="text-xs text-ink-muted">{plural(findings.length, "finding")}</span>
-      </div>
-      {locked !== undefined && <p className="px-4 pb-2 text-xs text-ink-muted">{locked}</p>}
-      <NotSearched stage={review.stage} run={review} />
-      <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
-        {findings.map((finding) => (
-          <FindingRow
-            key={finding.key}
-            finding={finding}
-            typeOptions={typeOptions}
-            selected={review.selected?.key === finding.key}
-            onTicked={(on) => review.setTicked(finding.key, on)}
-            onSelect={() => review.select(finding.key)}
-            onChoose={(type) => review.choose(finding.key, type)}
-          />
-        ))}
-      </ul>
-    </fieldset>
+    <ul>
+      {findings.map((finding) => (
+        <FindingRow
+          key={finding.key}
+          finding={finding}
+          typeOptions={typeOptions}
+          selected={review.selected?.key === finding.key}
+          onTicked={(on) => review.setTicked(finding.key, on)}
+          onSelect={() => review.select(finding.key)}
+          onChoose={(type) => review.choose(finding.key, type)}
+        />
+      ))}
+    </ul>
   );
 }
 
-/** A stage's review's Accept and Close, each after a dialog. */
+/** A stage's section: its header, its notice, and its rows. */
+function Section({ section, review, typeOptions }: { readonly section: PanelSection } & Omit<RowsProps, "findings">) {
+  const headerId = useId();
+  return (
+    <div role="group" aria-labelledby={headerId}>
+      <h3 id={headerId} className="px-4 pt-3 pb-2 text-xs font-semibold text-ink-muted">
+        {section.header}
+      </h3>
+      {section.notice !== undefined && <PanelNotice line={section.notice} />}
+      <Rows findings={section.findings} review={review} typeOptions={typeOptions} />
+    </div>
+  );
+}
+
+/** The panel's Close and Accept, each after a dialog, for every section's rows; while the run is going both wait, and say why. */
 function ReviewActions({ review, locked }: { readonly review: OpenReview; readonly locked: string | undefined }) {
   const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
-  const { findings } = review;
+  const { findings, waiting } = review;
+  const why = { title: waiting, "aria-description": waiting };
   return (
     <>
       <fieldset disabled={locked !== undefined} className="contents">
@@ -123,6 +130,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
             type="button"
             disabled={!review.canClose}
             onClick={() => setAsking("close")}
+            {...why}
             className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
           >
             Close
@@ -131,6 +139,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
             type="button"
             disabled={!review.canConfirm}
             onClick={() => setAsking("confirm")}
+            {...why}
             className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
           >
             Accept

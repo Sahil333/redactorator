@@ -135,17 +135,23 @@ records that the [slices](../slices/README.md) reduce.
     remembers a type the user named, as a hand mark does. `setEdges` adds the
     moves the range makes at that place (`edges.ts:movesAt`), read from the
     page characters the review keeps (`OpenFindings.pages`), to the finding's
-    moves. `modelEnded` stores the model stage's run record and resolves its
-    hits without what the pattern stage owns (`OpenFindings.owned`), opening
-    its review with its hits file given the ending; with nothing to offer, or
-    no page read, it deletes the hits file and sets a notice: `run-failed`
+    moves. `modelRead` writes the model stage's hits file after each page and
+    resolves its hits so far without what the pattern stage owns
+    (`OpenFindings.owned`), opening its review, with no ending, once it has a
+    finding, or giving it the page's findings with the user's changes kept;
+    while the stage reads, a review left with no finding stays open.
+    `modelEnded` stores the model stage's run record and resolves its hits
+    with the changes made while it read, opening its review with its hits
+    file given the ending; with nothing to offer, or no page read, it ends the
+    review, deletes the hits and state files and sets a notice: `run-failed`
     for a model that could not be loaded or used, `nothing-found` with the
     pages not read otherwise. `reopened` also ends a model hits file with no
     ending as "stopped", writing its run file; one that read no page is
     dropped with the reason `interrupted`. `confirm` follows section 4's
-    steps 1 to 5 (`marking`), and resolves with the values and marks it made,
-    or with `confirm-failed` when building the marks threw; `close`
-    dispatches `findingsClosed` and deletes the review's files.
+    steps 1 to 5 (`marking`) for every open review of the document in one
+    change, and resolves with the values and marks it made, or with
+    `confirm-failed` when building the marks threw; `close` dispatches one
+    `findingsClosed` for every open review and deletes their files.
     `dismissNotice` dispatches `noticeDismissed`, and removes the state file
     of a `dropped` notice. `settled()` resolves once no
     confirm is under way, for `close`.

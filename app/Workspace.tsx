@@ -19,7 +19,7 @@ import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
-import type { OpenReview, StagePanel } from "./useFindings";
+import type { OpenReview, ReviewPanel } from "./useFindings";
 import type { Marks } from "./useMarks";
 
 const THUMBNAILS_ID = "thumbnails";
@@ -68,8 +68,8 @@ interface WorkspaceProps {
   readonly onFailure: (error: EngineError) => void;
   readonly marks: Marks;
   /** The document's findings panel, shown in the marks panel's place while it has one. */
-  readonly panel: StagePanel | undefined;
-  /** The findings review in front in that panel, whose findings the pages show. */
+  readonly panel: ReviewPanel | undefined;
+  /** That panel's findings review, whose findings the pages show. */
   readonly findings: OpenReview | undefined;
   readonly review: Review;
   /** The document's images a box can spread over; undefined until they are read. */
