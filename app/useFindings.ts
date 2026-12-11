@@ -54,10 +54,9 @@ export interface DroppedNotice {
   readonly onDismiss: () => void;
 }
 
-/** The run in progress in the project, on whichever document: the stage running and its page, 0 while the model starts. */
+/** The run in progress in the project, on whichever document: the page its stage reads, 0 while the model starts. */
 interface Running {
   readonly document: DocumentId;
-  readonly stage: Stage;
   readonly page: number;
   readonly pages: number;
 }
@@ -88,7 +87,7 @@ export interface Findings {
 }
 
 function runningIn(detection: SessionState["detection"]): Running | undefined {
-  for (const [document, { run }] of detection) if (run.state === "running") return { document, stage: run.stage, page: run.page, pages: run.pages };
+  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages };
   return undefined;
 }
 
