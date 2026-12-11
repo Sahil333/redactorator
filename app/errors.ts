@@ -118,6 +118,17 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 
+/**
+ * What the visually hidden live region tells a screen reader of a run, each once: that it started,
+ * that a stage's findings are ready (`findings` names them, such as "Model findings"), and that it
+ * ended (proposed by the planning session, 11 December 2026).
+ */
+export const runAnnouncements = {
+  started: "Auto is running on this document.",
+  ready: (findings: string, count: number) => `${findings} are ready: ${count} to review.`,
+  finished: "Auto has finished.",
+};
+
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
 const modelSize = `about ${modelMegabytes}`;
 

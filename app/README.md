@@ -49,7 +49,9 @@ visually hidden live region in `ProjectView` (`Findings.announcement`), that a
 run started ("Auto is running on this document."), that a stage's findings
 are ready ("Model findings are ready: 14 to review.", or "Findings are
 ready: …" for a run of the pattern stage alone), and that the run ended
-("Auto has finished.").
+("Auto has finished.", unless the end left a line in the message area, which
+is read out). Each is said once: the region stays put as documents are
+opened. The words are `errors.ts:runAnnouncements`.
 
 The model's download (docs/designs/model-stage.md, Technical Plan, sections 11
 and 13): while the settings ask for the model, the Auto button follows the

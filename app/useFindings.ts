@@ -6,7 +6,8 @@ import { stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { errorText, type Lock } from "./errors";
+import { errorText, runAnnouncements, type Lock } from "./errors";
+import { runLine } from "./RunNotices";
 import { dotOf, stageNames, type Dot, type Ended } from "./StageDots";
 
 /** A stage's open findings review on the open document, and what the findings panel does with it. */
@@ -54,7 +55,7 @@ export interface DroppedNotice {
 }
 
 /** The run in progress in the project, on whichever document: the stage running and its page, 0 while the model starts. */
-export interface Running {
+interface Running {
   readonly document: DocumentId;
   readonly stage: Stage;
   readonly page: number;
@@ -158,28 +159,40 @@ function followedIn(detection: SessionState["detection"]): Followed | undefined 
   return undefined;
 }
 
-/** That `stage` of `ran` opened its findings review as it ended, or nothing when it has none. */
-function readyText(detection: SessionState["detection"], ran: Followed, stage: Stage): string | undefined {
-  const review = detection.get(ran.document)?.reviews[stage];
-  if (review === undefined) return undefined;
-  return `${ran.withModel ? stageNames[stage] : "Findings"} are ready: ${review.findings.length} to review.`;
+/** That the stage of `ran` opened its findings review as it ended, or nothing when it has none. */
+function readyText(detection: SessionState["detection"], ran: Followed): string | undefined {
+  const review = detection.get(ran.document)?.reviews[ran.stage];
+  return review && runAnnouncements.ready(ran.withModel ? stageNames[ran.stage] : "Findings", review.findings.length);
+}
+
+/** Whether the run that ended on `document` left a line in the message area, which is read out: only while that document is open. */
+function endsWithLine(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): boolean {
+  const ended = detection.get(document);
+  return document === active && ended !== undefined && stages.some((stage) => runLine(stage, ended.reviews[stage], ended.notices[stage]) !== undefined);
+}
+
+/** What to say as the run `was` gives way to `now`: its start, a stage's findings, or its end; undefined to say nothing new. */
+function announcementOf(detection: SessionState["detection"], was: Followed | undefined, now: Followed | undefined, active: DocumentId | undefined): string | undefined {
+  if (was === undefined) return runAnnouncements.started;
+  if (now?.document === was.document) return readyText(detection, was);
+  const finished = endsWithLine(detection, was.document, active) ? undefined : runAnnouncements.finished;
+  // An end with nothing to say clears the region, so it no longer says the run is going.
+  return [readyText(detection, was), finished].filter((line) => line !== undefined).join(" ");
 }
 
 /**
- * What a screen reader is told of the project's run, said by a visually hidden live region: that it
- * started, that a stage's findings review opened as the stage ended, and that it ended
- * (owner, 11 December 2026). The message area shows none of these.
+ * What a screen reader is told of the project's run, by a visually hidden live region, each once:
+ * that it started, that a stage's findings review opened as the stage ended, and that it ended,
+ * unless the end left a line in the message area (owner, 11 December 2026). The message area shows
+ * none of these. The region stays put as documents are opened, so nothing is said again.
  */
-function useAnnouncement(detection: SessionState["detection"]): string {
+function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined): string {
   const now = followedIn(detection);
   const [was, setWas] = useState(now);
   const [said, setSaid] = useState("");
   if (was?.document === now?.document && was?.stage === now?.stage) return said;
   setWas(now);
-  let text: string | undefined;
-  if (was === undefined) text = "Auto is running on this document.";
-  else if (now?.document === was.document) text = readyText(detection, was, was.stage);
-  else text = [readyText(detection, was, was.stage), "Auto has finished."].filter((line) => line !== undefined).join(" ");
+  const text = announcementOf(detection, was, now, active);
   if (text !== undefined) setSaid(text);
   return text ?? said;
 }
@@ -192,7 +205,7 @@ export function useFindings(session: Session, detection: SessionState["detection
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
   const { memory, setMemories } = usePanelMemory(active, here);
-  const announcement = useAnnouncement(detection);
+  const announcement = useAnnouncement(detection, active);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
   function refusedOn(document: DocumentId, error: EngineError) {

@@ -105,11 +105,12 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
-test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, and the documents list marks the run and then its review", async ({ page }) => {
+test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, the documents list marks the run and then its review, and a screen reader is told each step once", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf, oneWordPdf);
   await chooseProfile(page, []);
   await show(page, "auto-pages.pdf");
+  const said = await recordAnnouncements(page);
   await runButton(page).click();
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: reading page 5 of 12");
 
@@ -131,6 +132,10 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await expect(inExplorer(page, "auto-pages.pdf")).not.toContainText("Auto is running");
   await show(page, "auto-pages.pdf");
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 1 to review");
+  // Each said once: going back to the run's document says none of it again.
+  await show(page, "one-word.pdf");
+  await show(page, "auto-pages.pdf");
+  expect(await said()).toEqual(["Auto is running on this document.", "Pattern findings are ready: 3 to review.", "Model findings are ready: 1 to review. Auto has finished."]);
 });
 
 test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the panel has no dots", async ({ page }) => {

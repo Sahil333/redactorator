@@ -183,7 +183,7 @@ test("a success message has a Dismiss too, which puts it away before it would go
   await expect(messages(page)).toHaveCount(0);
 });
 
-test("a run shows no message while it goes: the Stop button's line grows with the pages, and each run is told to a screen reader as it starts and as it ends", async ({ page }) => {
+test("a run shows no message while it goes: the Stop button's line grows with the pages, and each run is told to a screen reader as it starts", async ({ page }) => {
   await fakeDetection(page, answersFirstPageLate);
   await openApp(page);
   await openPdf(page, pagesPdf);
@@ -202,7 +202,8 @@ test("a run shows no message while it goes: the Stop button's line grows with th
 
   await runButton(page).click();
   await expect(messages(page)).toHaveCount(0);
-  await expect.poll(said).toEqual(["Auto is running on this document.", "Auto has finished.", "Auto is running on this document."]);
+  // The stopped run's end is the line "Stopped. …", read out from the message area, so the hidden region says nothing more.
+  await expect.poll(said).toEqual(["Auto is running on this document.", "Auto is running on this document."]);
 });
 
 test("the cleaned file's progress can be dismissed while it is made; the cleaned pages still come", async ({ page }) => {

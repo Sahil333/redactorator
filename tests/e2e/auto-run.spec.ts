@@ -137,7 +137,8 @@ test("Stop ends a run whose page never answers, says which pages were not search
   await page.keyboard.press("Enter");
 
   await expect(notifications(page)).toContainText("Stopped. Pages 1 to 1 were not searched.");
-  await expect(announced(page, "Auto has finished.")).toHaveCount(1);
+  // That line is read out, so the end is not said again, and the region no longer says the run is going.
+  await expect(announced(page, "Auto")).toHaveCount(0);
   await expect(runButton(page)).toBeFocused();
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
