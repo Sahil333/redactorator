@@ -34,9 +34,8 @@ export function createApp({ appDir, dataFolder }: Pick<Config, "appDir" | "dataF
   // Vite names each file it writes under assets/ by a hash of its content, so a changed file gets a
   // new name and the browser may keep the old one for good.
   app.use("/assets/*", serveStatic({ root: appDir, onFound: (_path, c) => c.header("Cache-Control", "public, max-age=31536000, immutable") }));
-  // The other files keep their names (index.html, model-files.json, favicon.svg), so the browser
-  // checks each on every load, and one whose content is unchanged is answered 304 from its ETag,
-  // a hash of that content. The 304 Hono makes keeps only the ETag, hence the header set after it.
+  // The other files keep their names, so the browser checks each on every load. The 304 that
+  // etag() makes keeps only the ETag, hence Cache-Control is set after it.
   app.use(
     async (c, next) => {
       await next();
