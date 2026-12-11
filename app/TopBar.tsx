@@ -293,11 +293,12 @@ function ExportLabels({ editing }: { readonly editing: Editing }) {
 
 function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: Lock | undefined }) {
   if (editing.review === "approved") return <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>;
+  const why = lockText("approve", lock);
   return (
     <button
       type="button"
-      aria-description={lockText("approve", lock)}
-      title={lockText("approve", lock)}
+      aria-description={why}
+      title={why}
       disabled={editing.busy || editing.away || !editing.canApprove}
       onClick={editing.onApprove}
       className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
