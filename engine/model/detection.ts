@@ -68,12 +68,20 @@ export interface RunRecord {
 export const stages = ["patterns", "model"] as const;
 export type Stage = (typeof stages)[number];
 
+/** A stage's notice that it had nothing to offer: how it ended, and the pages it did not search. One kind of `RunNotice` (engine/api/state.ts). */
+export interface NothingFound {
+  readonly kind: "nothing-found";
+  readonly ended: RunRecord["ended"];
+  readonly notSearched: readonly PageIndex[];
+}
+
 /**
  * Whether a stage's notice about its last run says only that it read every page and found
- * nothing. It takes `RunNotice` (engine/api/state.ts) by its shape, since `model` may not import `api`.
+ * nothing. `RunNotice`'s other kinds are named by their `kind` alone, since `model` may not import
+ * `api`: a kind added there does not compile here until it is named.
  */
-export const foundNothing = (notice: { readonly kind: string; readonly notSearched?: readonly PageIndex[] } | undefined): boolean =>
-  notice?.kind === "nothing-found" && notice.notSearched?.length === 0;
+export const foundNothing = (notice: NothingFound | { readonly kind: "run-failed" | "dropped" } | undefined): boolean =>
+  notice?.kind === "nothing-found" && notice.notSearched.length === 0;
 
 /**
  * Whether a run that has a model stage is going on any of the documents whose runs these are:
