@@ -90,8 +90,8 @@ test("the section Auto is the second tab: what Auto runs, the patterns, a switch
   await expect(section.getByRole("heading")).toHaveText(["Auto", "What Auto runs", "Patterns", "What the model looks for"]);
   await expect(section.getByRole("group", { name: "Countries" })).toBeVisible();
   await expect(section.getByRole("group", { name: "Industries" })).toBeVisible();
-  await expect(section.getByRole("button").last()).toHaveAccessibleName("Close settings");
-  await expect(section.getByRole("button").nth(-2)).toHaveAccessibleName(/^Remove the model/);
+  const buttons = await section.getByRole("button").evaluateAll((all) => all.map((button) => button.getAttribute("aria-label") ?? button.textContent));
+  expect(buttons.slice(-2)).toEqual(["Remove the model (665 MB)", "Close settings"]);
   const runs = section.getByRole("radiogroup", { name: "What Auto runs" });
   await expect(runs.getByRole("radio")).toHaveCount(2);
   await expect(runs.getByRole("radio", { name: "Patterns and the model", exact: true })).toBeChecked();

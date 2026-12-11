@@ -165,17 +165,17 @@ function readyText(detection: SessionState["detection"], ran: Followed): string 
   return review && runAnnouncements.ready(ran.withModel ? stageNames[ran.stage] : "Findings", review.findings.length);
 }
 
-/** Whether the run that ended on `document` left a line in the message area, which is read out: only while that document is open. */
-function endsWithLine(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): boolean {
-  const ended = detection.get(document);
-  return document === active && ended !== undefined && stages.some((stage) => runLine(stage, ended.reviews[stage], ended.notices[stage]) !== undefined);
+/** Whether the last stage of the run `ran` left a line in the message area as it ended, which is read out: only while its document is open. */
+function endsWithLine(detection: SessionState["detection"], ran: Followed, active: DocumentId | undefined): boolean {
+  const ended = detection.get(ran.document);
+  return ran.document === active && ended !== undefined && runLine(ran.stage, ended.reviews[ran.stage], ended.notices[ran.stage]) !== undefined;
 }
 
 /** What to say as the run `was` gives way to `now`: its start, a stage's findings, or its end; undefined to say nothing new. */
 function announcementOf(detection: SessionState["detection"], was: Followed | undefined, now: Followed | undefined, active: DocumentId | undefined): string | undefined {
   if (was === undefined) return runAnnouncements.started;
   if (now?.document === was.document) return readyText(detection, was);
-  const finished = endsWithLine(detection, was.document, active) ? undefined : runAnnouncements.finished;
+  const finished = endsWithLine(detection, was, active) ? undefined : runAnnouncements.finished;
   // An end with nothing to say clears the region, so it no longer says the run is going.
   return [readyText(detection, was), finished].filter((line) => line !== undefined).join(" ");
 }

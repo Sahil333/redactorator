@@ -53,11 +53,10 @@ interface Sources {
 
 /**
  * The open document's last refusal of a run, confirm or close, or its lines about each stage's
- * last run; none while a run is going, whose progress shows on the Auto button and the findings
- * panel's dots, not here (owner, 11 December 2026).
+ * last run. A run's progress is not here: the Auto button and the findings panel's dots show it
+ * (owner, 11 December 2026).
  */
-function runMessages({ running, refusal, here }: Findings): (Message | undefined)[] {
-  if (running !== undefined) return [];
+function runMessages({ refusal, here }: Findings): (Message | undefined)[] {
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
   return stages.map((stage) => {
     const notice = here?.notices[stage];
