@@ -70,7 +70,7 @@ export type Stage = (typeof stages)[number];
 
 /**
  * Whether a stage's notice about its last run says only that it read every page and found
- * nothing: a `nothing-found` notice with no page left unread (engine/api/state.ts, `RunNotice`).
+ * nothing. It takes `RunNotice` (engine/api/state.ts) by its shape, since `model` may not import `api`.
  */
 export const foundNothing = (notice: { readonly kind: string; readonly notSearched?: readonly PageIndex[] } | undefined): boolean =>
   notice?.kind === "nothing-found" && notice.notSearched?.length === 0;
