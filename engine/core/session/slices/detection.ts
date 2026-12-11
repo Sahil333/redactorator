@@ -1,5 +1,5 @@
 import type { DocumentDetection, RunNotice } from "../../../api/state";
-import type { Stage } from "../../../model/detection";
+import { foundNothing, stages, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 
@@ -19,9 +19,6 @@ function withoutNotice(part: DetectionPart, document: DocumentId, stage: Stage):
   return next;
 }
 
-/** Whether `notice` says only that its stage read every page and found nothing. */
-const foundNothing = (notice: RunNotice | undefined) => notice?.kind === "nothing-found" && notice.notSearched.length === 0;
-
 /**
  * `part` once a findings review of `document` has ended: the run offered findings, so a stage's
  * notice that it read every page and found nothing would say something untrue once the panel is
@@ -30,7 +27,11 @@ const foundNothing = (notice: RunNotice | undefined) => notice?.kind === "nothin
 function withoutFoundNothing(part: DetectionPart, document: DocumentId): DetectionPart {
   const entry = part.get(document);
   if (entry === undefined || !Object.values(entry.notices).some(foundNothing)) return part;
-  const notices = Object.fromEntries(Object.entries(entry.notices).filter(([, notice]) => !foundNothing(notice)));
+  const notices: Partial<Record<Stage, RunNotice>> = {};
+  for (const stage of stages) {
+    const notice = entry.notices[stage];
+    if (notice !== undefined && !foundNothing(notice)) notices[stage] = notice;
+  }
   const next = new Map(part);
   if (entry.run.state === "idle" && Object.keys(notices).length === 0) next.delete(document);
   else next.set(document, { run: entry.run, notices });

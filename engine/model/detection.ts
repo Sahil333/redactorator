@@ -69,6 +69,13 @@ export const stages = ["patterns", "model"] as const;
 export type Stage = (typeof stages)[number];
 
 /**
+ * Whether a stage's notice about its last run says only that it read every page and found
+ * nothing: a `nothing-found` notice with no page left unread (engine/api/state.ts, `RunNotice`).
+ */
+export const foundNothing = (notice: { readonly kind: string; readonly notSearched?: readonly PageIndex[] } | undefined): boolean =>
+  notice?.kind === "nothing-found" && notice.notSearched?.length === 0;
+
+/**
  * Whether a run that has a model stage is going on any of the documents whose runs these are:
  * the model cannot be removed then (docs/designs/model-stage.md, T23).
  */

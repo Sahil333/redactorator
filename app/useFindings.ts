@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
-import { stages, type Profile, type Stage } from "../engine/model/detection";
+import { foundNothing, stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding } from "../engine/model/findings";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
@@ -126,9 +126,6 @@ function lockOf(here: DocumentDetection | undefined, running: Running | undefine
 
 /** Whether a document shows its findings panel: while any stage's review is open, or while a run that has a model stage goes on it. */
 const showsPanel = (here: DocumentDetection): boolean => Object.keys(here.reviews).length > 0 || (here.run.state === "running" && here.run.stages.includes("model"));
-
-/** Whether `notice` says only that its stage read every page and found nothing. */
-const foundNothing = (notice: RunNotice | undefined) => notice?.kind === "nothing-found" && notice.notSearched.length === 0;
 
 /**
  * The lines about each stage's last run that a document shows in the message area: none while its
