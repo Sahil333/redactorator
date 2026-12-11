@@ -211,9 +211,6 @@ function finishedText(detection: SessionState["detection"], document: DocumentId
   return document === active && messageLines(ended).length > 0 ? "" : runAnnouncements.finished(0);
 }
 
-/** The document a run is going on in the project. */
-const runningOn = (detection: SessionState["detection"]) => runningIn(detection)?.document;
-
 /**
  * What a screen reader is told of the project's run, by a visually hidden live region, each once:
  * that it started, and that it ended, with how many findings wait, unless the end left a line in
@@ -221,7 +218,7 @@ const runningOn = (detection: SessionState["detection"]) => runningIn(detection)
  * stays put as documents are opened, so nothing is said again.
  */
 function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined): string {
-  const now = runningOn(detection);
+  const now = runningIn(detection)?.document;
   const [was, setWas] = useState(now);
   const [said, setSaid] = useState("");
   if (was === now) return said;

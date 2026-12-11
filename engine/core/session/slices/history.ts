@@ -38,9 +38,9 @@ function editsOf(project: Project, id: DocumentId): Edits {
 
 /**
  * Wraps `inner` with per-document undo and redo. `undoable` names the document an undoable record
- * changes, and tags its step. Undo and redo reach `inner` as a `restored` record, which it applies with its own rules. An
- * approval can't be undone, so it ends the history of every document it changed; placing a
- * document's marks again ends its history too.
+ * changes, and tags its step. Undo and redo reach `inner` as a `restored` record, which it applies
+ * with its own rules. An approval can't be undone, so it ends the history of every document it
+ * changed; placing a document's marks again ends its history too.
  */
 export function history<P extends { readonly project: Project }>(
   inner: Slice<P>,
