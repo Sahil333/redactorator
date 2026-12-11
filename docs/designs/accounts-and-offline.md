@@ -121,8 +121,10 @@ Each goal is something a test or the owner can check.
     payment pages. Each account call sends only the fields this design lists,
     and a test fails on any other field or request.
 *   **G10. Built and tested before a host is chosen.** The server runs on the
-    developer's machine. The browser tests run against it, with stand-ins for
-    Auth0 and Stripe.
+    developer's machine. The everyday browser tests run against it with
+    stand-ins for Auth0 and Stripe, need no network and no account, and run on
+    every change. A second suite runs the sign-in and payment journeys against
+    a real Auth0 tenant and Stripe's test mode, at no cost and with no host.
 *   **G11. The owner can answer a support question.** For any account the
     owner can see its state and what happened to it: sign-ins, counted
     documents, payment events and grants. None of this holds document data.
@@ -186,7 +188,8 @@ the decision for each.
     say whether a user who signed in with an emailed code is reported with
     `email_verified: true`. The design treats a completed emailed code as
     proof of the address whatever the flag says (Technical Plan, section 4).
-    To be confirmed on a real Auth0 tenant during the manual pass.
+    Checked by hand on the development tenant when the real suite is first
+    set up.
 *   **Requests for emailed codes.** Auth0's documentation states a limit of
     three wrong attempts per code but no limit on how often a code can be
     requested. Whether Auth0 throttles requests is to be confirmed on a real
@@ -197,6 +200,14 @@ the decision for each.
     invoice line's period, a subscription's cancel flags) have moved between
     versions. The version is chosen when payment is built and written into
     `server/README.md`.
+*   **Stripe's dates on a failed renewal, and when retries end.** Stripe's
+    documentation does not settle either. The real suite's payment tests move
+    a test subscription through a failed renewal and record what Stripe does;
+    if it differs from section 7, section 7 and the stand-in are corrected.
+*   **A Checkout session for a customer on a test clock.** The real suite
+    relies on it. To be confirmed when those tests are built; if Stripe does
+    not allow it, the real suite subscribes its test customer through
+    Stripe's API and tests the Checkout page without moving time.
 *   **A binary of `better-sqlite3` for the host.** Checked when the host is
     chosen.
 
@@ -981,11 +992,44 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **Time.** Tests move the browser's clock with Playwright's clock control to
     reach paid-until, the lock date and good-until, and the stand-in Stripe
     issues invoices with chosen period ends.
-*   **What these tests cannot show**, which goes on a written checklist for one
-    manual pass on the real host: Auth0's real setup, delivery of emailed
-    codes, and the verified flag; Stripe's real retry timing and portal; the
-    cookie on the real domain over HTTPS; the service worker across a real
-    release; the emergency release.
+*   **A second suite runs against the real services** (the owner's decision
+    after the second review; rejected alternatives: A36 and A37). It costs
+    nothing and needs no host.
+    *   **What it is.** `pnpm test:real` runs the tests in `tests/real/`
+        against the same Node server, started with a real Auth0 development
+        tenant and Stripe's test mode. It is not part of `pnpm test`. A slice
+        that changes sign-in or payment runs it before it is finished.
+    *   **Settings.** The tenant's and Stripe's test values live in one file
+        outside the repo, `~/redactorator-data/phase-8/real.env`, so that
+        every checkout of the repo on the machine can read it and none can
+        commit it. When the file is absent the command fails and names it; it
+        does not skip.
+    *   **Sign-in.** Google blocks automated browsers and an emailed code
+        needs a mailbox a test can read, so the suite signs in as one
+        test-only user with a password, which exists in the development
+        tenant only. The product still has no passwords. Google sign-in, the
+        emailed code, and the two reaching one account are checked by hand
+        from a short list in `tests/real/README.md`.
+    *   **Payment.** The server calls Stripe's real test API. The test pays
+        on Stripe's real Checkout page with a test card. Stripe's
+        command-line tool forwards real webhook events to the local server
+        and supplies the webhook's signing secret for the run.
+    *   **Time.** The test customer is created on a Stripe test clock, which
+        the test moves forward to reach a renewal, a failed renewal and the
+        end of the retries. A server setting used only by this suite names
+        the clock.
+    *   **Each run starts clean.** The server's database is a new file per
+        run, so the one test user is a new account each time; the run deletes
+        its Stripe customer and clock when it ends.
+    *   **Keeping the two suites in step.** The real suite is the check on
+        the stand-ins. When a real-suite test fails where the same journey
+        passes against a stand-in, the stand-in is wrong and is corrected in
+        the same change.
+*   **What neither suite can show**, which goes on a written checklist for one
+    manual pass on the real host: delivery of emailed codes from the
+    production email provider; the cookie on the real domain over HTTPS; the
+    service worker across a real release; the emergency release; Stripe in
+    live mode.
 
 ### 12. What leaves the browser, and what the server keeps
 
@@ -1405,6 +1449,25 @@ of this design on 2026-12-12.
     asks before it copies, because it already knows the document ids. Record:
     the brief, decision 28.
 
+#### A36. Real services in every test, with no stand-ins
+
+*   **Pros**: One set of tests; nothing imitated.
+*   **Cons**: Every test run needs the network and two outside accounts, runs
+    slower, and can fail for reasons outside the code. Faults such as an
+    unreachable server still have to be simulated.
+*   **Reason for Rejection**: Rejected by author: a separate real suite.
+    Record: the brief, decision 29.
+
+#### A37. Real services by hand only, with stand-ins in every automated test (this design's first form)
+
+*   **Pros**: Nothing extra to build.
+*   **Cons**: Nothing is checked against the real services unless a person
+    does it, and the design relied on Stripe behaviour its documentation does
+    not settle.
+*   **Reason for Rejection**: Rejected by author: "I want to test against real
+    endpoints for this development not some imitation." Record: the brief,
+    decision 29.
+
 --------------------------------------------------------------------------------
 
 ## Risks and Mitigations
@@ -1430,6 +1493,8 @@ of this design on 2026-12-12.
 | A bad service worker release | Users run a broken app | The emergency release, which removes the worker; rehearsed before launch |
 | The database is lost between replication points | Recent counts and grants are lost; payments are read again from Stripe. An account made since the last point is gone: at its next sign-in the user gets a new account id, so their projects sit in a folder the app no longer shows and their payment is not linked | Litestream replicates continuously, which keeps the window to seconds; a restore is practised before launch. The owner relinks by hand: the old folder can be renamed, and the payment found in Stripe by email |
 | The user clears the site's data | The record and the remembered folder are gone | Signing in online restores both. Projects in a picked folder are untouched; projects kept in the browser's own storage are lost, as today |
+| The stand-ins drift from the real services | The everyday tests pass against behaviour the real services do not have | The real suite runs the same sign-in and payment journeys against the real services; a difference is fixed in the stand-in in the same change |
+| The real suite depends on outside services | It can fail for reasons outside the code: no network, a rate limit, a changed page at Auth0 or Stripe | It is separate from `pnpm test`, so it never blocks the everyday run; a failure is read before it is acted on |
 | Auth0's or Stripe's limits and prices | Costs rise with free accounts | Open question; checked before launch |
 
 --------------------------------------------------------------------------------
@@ -1518,10 +1583,10 @@ of each slice.
 | Slice | Entries |
 | --- | --- |
 | 1 | 1, 2, 3, 4, 5, 6, 7, 8, 23, 27, 28, 29, 69, 70, 71, 72, 74, 75 |
-| 2 | 1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 23, 24, 25, 27, 28, 30, 33, 45, 50, 51, 52, 53, 54, 55, 61, 62, 63, 71, 72, 74 |
+| 2 | 1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 23, 24, 25, 27, 28, 30, 33, 45, 50, 51, 52, 53, 54, 55, 61, 62, 63, 71, 72, 74, 78, 79 |
 | 3 | 31, 32, 33, 47, 48, 49, 62 |
 | 4 | 7, 15, 16, 17, 23, 30, 33, 34 to 44, 46, 50, 52, 56, 57, 62, 64, 65, 66, 67 |
-| 5 | 1, 4, 7, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 30, 33, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 62, 64, 69, 71, 74 |
+| 5 | 1, 4, 7, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 30, 33, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 62, 64, 69, 71, 74, 78, 79 |
 | 6 | 27, 33, 50, 51, 53, 54, 60, 62, 69, 71 |
 | 7 | 1, 16, 23, 68, 71, 73, 75, 76, 77 |
 
@@ -1532,7 +1597,8 @@ whichever merges second takes the other's changes in.
 ### Target Files to Create/Modify
 
 Paths are from the repo's root. "Section" means a section of the Technical
-Plan above. "S1" to "S7" are the slices.
+Plan above. "S1" to "S7" are the slices. Entries 78 and 79, the real
+suite, were added last and sit with the other test entries, after entry 33.
 
 **Server (all new)**
 
@@ -1542,12 +1608,17 @@ Plan above. "S1" to "S7" are the slices.
 *   **Proposed Changes**:
     *   S1: describes what the server is and how to run it locally.
     *   S2: describes the sign-in settings and what to set up in Auth0 (the
-        Google client, the email provider).
+        Google client, the email provider), and what the owner sets up once
+        for the real suite: a free development tenant, its application with
+        `http://localhost:4173/api/v1/auth/callback` allowed, and the
+        test-only password user.
     *   S5: describes the Stripe settings (a retry window of 1 week, cancel
         after retries, the portal's options), names the pinned Stripe API
         version, and says how the owner makes the two real signing key pairs
         with `openssl`, where the public halves go (entry 58) and that the
-        private halves are kept in the host's secret store.
+        private halves are kept in the host's secret store. Also what the
+        owner sets up for the real suite: a Stripe account in test mode with
+        the $15 price, and Stripe's command-line tool signed in.
     *   S7: describes the Litestream setup, the release steps (copy the
         previous release's `assets/` files into the new build; how to make
         the emergency release of section 9) and the checklist for the manual
@@ -1588,6 +1659,7 @@ Plan above. "S1" to "S7" are the slices.
     | S5 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | Sign the record |
     | S5 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Stripe |
     | S5 | `STRIPE_API_BASE` | Optional. Stripe's address; set only to point at the stand-in |
+    | S5 | `STRIPE_TEST_CLOCK` | Optional, the real suite only: the id of a Stripe test clock; new customers are created on it |
 
 #### 5. `server/headers.ts` (Create)
 
@@ -1727,7 +1799,8 @@ Plan above. "S1" to "S7" are the slices.
 *   **Proposed Changes**: `syncCustomer(customer)`, which performs the three
     steps of section 7, and the routes `billing/checkout`, `billing/return`
     and `billing/portal`, which use it as section 7 states. The Stripe client
-    is made with the API version named in `server/README.md`.
+    is made with the API version named in `server/README.md`. When
+    `STRIPE_TEST_CLOCK` is set, a new customer is created on that clock.
 
 #### 20. `server/stripeWebhook.ts` (Create)
 
@@ -1791,7 +1864,8 @@ Plan above. "S1" to "S7" are the slices.
         (`syncCustomer` for a paid invoice, a failed charge, a cancelled
         subscription, and a new subscription after a cancelled one; the
         customer stored before checkout; an account with a live subscription
-        sent to the portal), `server/stripeWebhook.test.ts` (a bad signature,
+        sent to the portal; a new customer made on the test clock when one is
+        set), `server/stripeWebhook.test.ts` (a bad signature,
         a repeated event, events out of order, an unknown customer answered
         `200`); `account.test.ts` gains the record and the sync inside its
         window; `plan.test.ts` gains a grant and a subscription overlapping;
@@ -1958,6 +2032,43 @@ Plan above. "S1" to "S7" are the slices.
         never answered from the saved copy; "A new version is ready" appears
         and nothing reloads by itself; `{ update: true }` shows the update
         page and reloads once, after a new version is in control.
+
+#### 78. `playwright.real.config.ts` (Create)
+
+*   **Type / Scope**: Test configuration for the real suite.
+*   **Proposed Changes**: S2: reads `~/redactorator-data/phase-8/real.env` and
+    fails naming it when it is absent; builds the app and the server; starts
+    the server on `localhost:4173` with the tenant's settings and a new
+    database file under `.test-data/`; runs `tests/real/` one test at a time,
+    with service workers blocked. S5: its setup starts Stripe's command-line
+    tool forwarding events to `/api/v1/stripe/webhook`, takes the signing
+    secret from it, creates a test clock and passes its id as
+    `STRIPE_TEST_CLOCK`; its teardown deletes the clock, which deletes the
+    customers on it.
+
+#### 79. `tests/real/` (Create)
+
+*   **Type / Scope**: The real suite's tests and its notes.
+*   **Proposed Changes**:
+    *   S2, `tests/real/sign-in.spec.ts`: the test user signs in on Auth0's
+        real page with its password, reaches the app, signs out, and signs in
+        again to the same account; a wrong `state` on the way back is
+        refused.
+    *   S2, `tests/real/README.md`: how to set the suite up, what the
+        settings file holds, and the checks done by hand: sign in with
+        Google; sign in with an emailed code at the same address and reach
+        the same account; note whether Auth0 reports the emailed-code user as
+        verified.
+    *   S5, `tests/real/payment.spec.ts`: the test user pays on Stripe's real
+        Checkout page with a test card and the app opens as paid on return;
+        the webhook arrives and changes nothing further; moving the clock
+        past a renewal moves paid-until by one period; with a card that
+        fails, moving the clock past the renewal leaves paid-until where it
+        was and shows the failed-charge warning; moving it past the end of
+        the retries leaves the account lapsed; cancelling in Stripe's portal
+        shows the "plan ends on" warning. Each test records the dates Stripe
+        reports, which answers the open question about a failed renewal.
+    *   S5, `tests/real/README.md` gains the Stripe setup.
 
 **The engine**
 
@@ -2322,8 +2433,9 @@ Plan above. "S1" to "S7" are the slices.
         `tsc -p server`. In `test`, `vitest run` becomes
         `vitest run --coverage`.
     *   S2: `better-sqlite3`, `@types/better-sqlite3`, `openid-client`,
-        `jose`. Script `account`
-        (`node --env-file-if-exists=.env server/.build/cli.mjs`).
+        `jose`. Scripts `account`
+        (`node --env-file-if-exists=.env server/.build/cli.mjs`) and
+        `test:real` (`playwright test -c playwright.real.config.ts`).
     *   S5: `stripe`.
     *   S6: `vite-plugin-pwa`.
     *   S7: `test:tools` gains `node tools/.build/secrets.mjs`.
@@ -2410,6 +2522,9 @@ the owner.
     stand-ins: the existing browser tests signed in as an account with a
     grant, and the new tests of entry 33, one group per Critical User Journey.
     `pnpm parity` against the same server.
+*   **Real services**: `pnpm test:real`, run by any slice that changes
+    sign-in or payment, against the owner's Auth0 development tenant and
+    Stripe's test mode. It is not part of `pnpm test`.
 *   **The outside checker**: unchanged. `tests/oracle/` judges written outputs
     for leaked data and shares no code with the app; this design does not
     touch how outputs are written, so no new leak fixture is owed.
