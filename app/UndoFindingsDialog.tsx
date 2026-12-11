@@ -1,8 +1,6 @@
 import type { DocumentDetection } from "../engine/api/state";
-import { stages } from "../engine/model/detection";
 import { AskDialog } from "./AskDialog";
 import { plural } from "./marks";
-import { stageNames } from "./StageDots";
 
 interface UndoFindingsDialogProps {
   /** Each stage the undo step holds: how many values its Accept marked, and in how many marks. */
@@ -11,14 +9,14 @@ interface UndoFindingsDialogProps {
   readonly onCancel: () => void;
 }
 
-/** Asks before one undo removes every mark a run's Accepts made, with the counts of each stage the step holds. */
+/** Asks before one undo removes every mark a run's Accepts made, with the counts summed over the stages the step holds (owner, 11 December 2026). */
 export function UndoFindingsDialog({ stages: held, onUndo, onCancel }: UndoFindingsDialogProps) {
+  const counts = Object.values(held);
+  const marks = counts.reduce((sum, each) => sum + each.marks, 0);
+  const values = counts.reduce((sum, each) => sum + each.values, 0);
   return (
     <AskDialog title="Undo Auto's marks?" action="Remove marks" onAgree={onUndo} onCancel={onCancel}>
-      {stages.map((stage) => {
-        const counts = held[stage];
-        return counts && <p key={stage}>{`${stageNames[stage]}: ${plural(counts.marks, "mark")} for ${plural(counts.values, "value")}.`}</p>;
-      })}
+      <p>{`${plural(marks, "mark")} for ${plural(values, "value")}.`}</p>
     </AskDialog>
   );
 }

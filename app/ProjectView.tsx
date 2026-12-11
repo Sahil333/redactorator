@@ -337,7 +337,6 @@ function useProjectMessages(
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { output } = opened;
   const messages = useMessages({
-    document: activeDocument?.id,
     findings,
     error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
@@ -482,6 +481,10 @@ export function ProjectView(props: ProjectViewProps) {
         restoring={restoreView.bar}
       />
       <AddingStatus count={adding.length} />
+      {/* Mounted before any run, so its first announcement is read out. */}
+      <p aria-live="polite" className="sr-only">
+        {findings.announcement}
+      </p>
       {restoreView.dialog}
       {labels}
       {undo}

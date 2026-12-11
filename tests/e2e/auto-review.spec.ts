@@ -277,7 +277,7 @@ test("one undo, after a dialog, removes every mark the confirm made; the rejecte
   const undo = page.getByRole("button", { name: "Undo" });
   const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
   await undo.click();
-  await expect(asking).toContainText("Pattern findings: 2 marks for 2 values.");
+  await expect(asking.locator("p")).toHaveText(["2 marks for 2 values."]);
   await asking.getByRole("button", { name: "Cancel" }).click();
   await expect(asking).toHaveCount(0);
   await expect(marks(page)).toHaveCount(2);
@@ -310,7 +310,7 @@ test("while the undo dialog asks, the undo and redo keys do nothing behind it", 
 
   await page.keyboard.press("ControlOrMeta+z");
   const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await expect(asking).toContainText("Pattern findings: 3 marks for 3 values.");
+  await expect(asking.locator("p")).toHaveText(["3 marks for 3 values."]);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await asking.getByRole("button", { name: "Remove marks" }).click();
 
@@ -325,17 +325,17 @@ test("approving with the findings panel open is refused: Approve is disabled and
   await chooseProfile(page, []);
   await runAuto(page, 1);
   const why = "This document has findings waiting. Accept or close them before you approve.";
-  const line = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
 
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription(why);
-  await expect(notifications(page)).toContainText(line);
+  await expect(approveButton(page)).toHaveAttribute("title", why);
+  await expect(notifications(page)).not.toContainText("findings waiting");
 
   await confirmFindings(page, "Accept 1 finding?");
 
   await expect(approveButton(page)).toBeEnabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("");
-  await expect(notifications(page)).not.toContainText(line);
+  await expect(approveButton(page)).not.toHaveAttribute("title");
   await approve(page, undefined);
   await expect(inExplorer(page, "auto-card.pdf")).toContainText("Approved");
   await expect(marks(page)).toHaveCount(1);

@@ -32,22 +32,21 @@ export function DownloadModelDialog({ failed, onDownload, onPatternsOnly, onClos
       </AskDialog>
     );
   }
+  const withoutTheModel = (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        onPatternsOnly();
+      }}
+      className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk"
+    >
+      Run without the model
+    </button>
+  );
   return (
-    <AskDialog title={downloadQuestion.title} action="Download" onAgree={download} onCancel={onClose}>
+    <AskDialog title={downloadQuestion.title} action="Download" otherAnswer={withoutTheModel} onAgree={download} onCancel={onClose}>
       <p>{downloadQuestion.text}</p>
-      <div className="flex flex-col items-start gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onPatternsOnly();
-          }}
-          className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk"
-        >
-          Use patterns only
-        </button>
-        <p className="text-sm text-ink-muted">{downloadQuestion.underPatternsOnly}</p>
-      </div>
     </AskDialog>
   );
 }

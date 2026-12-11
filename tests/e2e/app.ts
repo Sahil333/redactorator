@@ -89,7 +89,7 @@ export const marks = (page: Page) => page.getByRole("complementary", { name: "Ma
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
 
 /** Opens the settings panel at `section`. */
-export async function openSettings(page: Page, section: "Appearance" | "Patterns" | "Auto"): Promise<Locator> {
+export async function openSettings(page: Page, section: "Appearance" | "Auto"): Promise<Locator> {
   await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: section }).click();

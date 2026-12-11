@@ -5,7 +5,7 @@
 // a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import { documentId, firstProject, fixturePath, notifications, openPdf, saved, storedText, tabTo } from "./app";
-import { accept, chooseProfile, findingOf, findingRows, findingsFile, findingsPanel, marksStored, openWithModel, runButton, stageDot, statement, stopButton } from "./auto";
+import { accept, announced, chooseProfile, findingOf, findingRows, findingsFile, findingsPanel, marksStored, openWithModel, runButton, stageDot, statement, stopButton } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 
@@ -35,7 +35,8 @@ test("the pattern stage is accepted while the model reads; the panel stays on it
 
   await model.release();
 
-  await expect(notifications(page)).toContainText("Model findings are ready: 2 to review.");
+  await expect(announced(page, "Model findings are ready: 2 to review. Auto has finished.")).toHaveCount(1);
+  await expect(notifications(page)).not.toContainText("Model findings are ready");
   await expect(stageDot(page, "Model findings")).toHaveAccessibleName("Model findings: 2 to review");
   await expect(heading(page)).toHaveText("Pattern findings");
   await expect(stageDot(page, "Pattern findings")).toHaveAttribute("aria-current", "true");

@@ -75,10 +75,10 @@ function heldPatterns(scope: DetectionWorkerScope, acted: () => void) {
 
 const releasePatterns = (page: Page) => page.evaluate(() => new BroadcastChannel("release patterns").postMessage("release"));
 
-test("the section Auto is the third tab: what Auto runs, a switch per kind in the spec's order, on as the spec says, and Remove the model", async ({ page }) => {
+test("the section Auto is the second tab: what Auto runs, the patterns, a switch per kind in the spec's order, on as the spec says, and Remove the model", async ({ page }) => {
   await openWithStoredModel(page);
   await openPdf(page, cardPdf);
-  const settings = await openSettings(page, "Patterns");
+  const settings = await openSettings(page, "Appearance");
 
   await page.keyboard.press("ArrowDown");
 
@@ -86,6 +86,12 @@ test("the section Auto is the third tab: what Auto runs, a switch per kind in th
   await expect(tab).toBeFocused();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   const section = settings.getByRole("tabpanel", { name: "Auto" });
+  // In this order: what Auto runs, the Patterns tab's choices as they were, what the model looks for, and Remove the model last.
+  await expect(section.getByRole("heading")).toHaveText(["Auto", "What Auto runs", "Patterns", "What the model looks for"]);
+  await expect(section.getByRole("group", { name: "Countries" })).toBeVisible();
+  await expect(section.getByRole("group", { name: "Industries" })).toBeVisible();
+  const buttons = await section.getByRole("button").evaluateAll((all) => all.map((button) => button.getAttribute("aria-label") ?? button.textContent));
+  expect(buttons.slice(-2)).toEqual(["Remove the model (665 MB)", "Close settings"]);
   const runs = section.getByRole("radiogroup", { name: "What Auto runs" });
   await expect(runs.getByRole("radio")).toHaveCount(2);
   await expect(runs.getByRole("radio", { name: "Patterns and the model", exact: true })).toBeChecked();
@@ -99,7 +105,7 @@ test("the section Auto is the third tab: what Auto runs, a switch per kind in th
     expect(box?.height).toBeGreaterThanOrEqual(24);
     expect(box?.width).toBeGreaterThanOrEqual(24);
   }
-  await expect(section).toContainText("A change takes effect the next time you press Auto. Choosing the model again may start its download.");
+  await expect(section).toContainText("A change takes effect the next time you press Auto. Choosing the model again may start its download. Later versions of the model download by themselves.");
   await expect(removeButton(section)).toBeEnabled();
   await expect(removeButton(section)).not.toHaveAccessibleDescription(inUse);
 });

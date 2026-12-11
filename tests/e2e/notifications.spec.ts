@@ -1,7 +1,7 @@
 // The notification area at the bottom-right of the pages, and its rules (docs/designs/auto-mode-polish.md, piece 2).
 import { expect, type Page } from "@playwright/test";
 import { dear, downloadButton, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show } from "./app";
-import { chooseProfile, runButton, stopButton } from "./auto";
+import { announced, chooseProfile, recordAnnouncements, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
 
@@ -93,8 +93,9 @@ test("a newer message of the same kind takes the place of the older", async ({ p
   await runAndStop(page);
 
   await runButton(page).click();
-  // The run's progress, and the lock's line (docs/designs/model-stage.md, Technical Plan, section 13).
-  await expect(messages(page)).toHaveText(["Searching page 1 of 1", "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve."]);
+  // During the run the area shows nothing: no progress and no lock's line (owner, 11 December 2026).
+  await expect(stopButton(page)).toBeVisible();
+  await expect(messages(page)).toHaveCount(0);
   await stopButton(page).click();
 
   await expect(messages(page)).toHaveCount(1);
@@ -182,28 +183,27 @@ test("a success message has a Dismiss too, which puts it away before it would go
   await expect(messages(page)).toHaveCount(0);
 });
 
-test("a run's progress can be dismissed for that run: the run goes on with Stop and its line, and the next run shows its progress", async ({ page }) => {
+test("a run shows no message while it goes: the Stop button's line grows with the pages, and each run is told to a screen reader as it starts", async ({ page }) => {
   await fakeDetection(page, answersFirstPageLate);
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
+  const said = await recordAnnouncements(page);
   await runButton(page).click();
-  // The run's progress, and the lock's line (docs/designs/model-stage.md, Technical Plan, section 13).
-  const locked = "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve.";
-  await expect(messages(page)).toHaveText(["Searching page 1 of 12", locked]);
+  await expect(announced(page, "Auto is running on this document.")).toHaveCount(1);
+  await expect(messages(page)).toHaveCount(0);
 
-  await message(page, "Searching page 1 of 12").getByRole("button", { name: "Dismiss" }).click();
-
-  await expect(messages(page)).toHaveText([locked]);
-  // The first page answered, the run searches the second: its line grows, and its message stays put away.
+  // The first page answered, the run searches the second: its line grows, and the area still shows nothing.
   const line = stopButton(page).locator("span[aria-hidden='true']");
   await expect(line).toHaveAttribute("style", /width: 8\.3/);
-  await expect(messages(page)).toHaveText([locked]);
+  await expect(messages(page)).toHaveCount(0);
   await stopButton(page).click();
   await expect(message(page, "Stopped. Pages 2 to 12 were not searched.")).toHaveCount(1);
 
   await runButton(page).click();
-  await expect(message(page, "Searching page 1 of 12")).toHaveCount(1);
+  await expect(messages(page)).toHaveCount(0);
+  // The stopped run's end is the line "Stopped. …", read out from the message area, so the hidden region says nothing more.
+  await expect.poll(said).toEqual(["Auto is running on this document.", "Auto is running on this document."]);
 });
 
 test("the cleaned file's progress can be dismissed while it is made; the cleaned pages still come", async ({ page }) => {

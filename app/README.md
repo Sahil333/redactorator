@@ -34,24 +34,30 @@ Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and
 on it, hand marking and undo are off and Approve is disabled; Auto is Stop on
 the run's document, and disabled on every other while the run goes. Each
 control the lock disables carries the lock's sentence (`errors.ts:lockText`)
-as its description for a screen reader, and the message area shows one line
-that covers every control the lock disables (`errors.ts:lockLine`). Nothing is added to the
-top bar.
+as its description for a screen reader and in its hover text (`title`); the
+message area says nothing of the lock (owner, 11 December 2026). Nothing is
+added to the top bar.
 
 The model stage (docs/designs/model-stage.md, Technical Plan, section 13): the
 findings panel shows while any stage's review is open, or while a run that has
 a model stage goes on the document; a run of the pattern stage alone shows it
 only once its review opens. With the model stage it has a dot per stage under
 the list (`StageDots`), and the stage in front, held per document, changes only
-when the user presses a dot. The model's findings opening is a status message,
-"Model findings are ready: 14 to review.", and the progress line names the
-stage running.
+when the user presses a dot. The message area shows no progress during a run:
+the Auto button's line and the dots show it. A screen reader is told, by a
+visually hidden live region in `ProjectView` (`Findings.announcement`), that a
+run started ("Auto is running on this document."), that a stage's findings
+are ready ("Model findings are ready: 14 to review.", or "Findings are
+ready: …" for a run of the pattern stage alone), and that the run ended
+("Auto has finished.", unless the end left a line in the message area, which
+is read out). Each is said once: the region stays put as documents are
+opened. The words are `errors.ts:runAnnouncements`.
 
 The model's download (docs/designs/model-stage.md, Technical Plan, sections 11
 and 13): while the settings ask for the model, the Auto button follows the
 engine's reason in `can.run` and the model's state. While the model is looked
-for it is disabled, with "Checking for the model." as its description and the
-message area's line (the lock's `checking` kind). While the model is not
+for it is disabled, with "Checking for the model." as its description and
+hover text (the lock's `checking` kind). While the model is not
 stored, a press opens the download question (`DownloadModelDialog`). While it
 downloads, the button is disabled and reads "Downloading 43%" as text on a
 bar of the same width. After a download failed it reads "Download failed",
@@ -168,8 +174,8 @@ an open review still decides the button first.
 - `DownloadModelDialog` (DownloadModelDialog.tsx): built on `AskDialog`. With
   the model never asked for, it asks "Download the model?"; "Download" asks the
   browser to keep the site's storage (`keepStorage`) and starts the download,
-  and "Use patterns only" sets `auto` to `"patterns"` and runs the pattern
-  stage. After a failed download it says why, with "Download again".
+  and "Run without the model", at the left end of the same row, sets `auto`
+  to `"patterns"` and runs the pattern stage. After a failed download it says why, with "Download again".
 - `chipText`, `PatternsPopover`, `PatternsSection` (Patterns.tsx): the
   countries and industries Auto mode looks for. The popover has Save, which
   stores the choice with `profile.set`, and "Run once with these", which runs
@@ -178,14 +184,16 @@ an open review still decides the button first.
   stores a change at once. A refusal shows its sentence in either.
 - `SettingsPanel` (SettingsPanel.tsx): the settings button and the panel it
   opens in the middle of the window: Appearance (box colour, and a checkbox
-  that sets `appearance.label` to print the type in each box), Patterns and
-  Auto, as tabs in a menu on the left. Auto (docs/designs/model-stage.md,
-  Technical Plan, section 13) sets `auto`, "Patterns only" or "Patterns and
-  the model", and `kinds`, with a switch per kind of the model in the spec's
+  that sets `appearance.label` to print the type in each box) and Auto, as
+  tabs in a menu on the left. Auto (docs/designs/model-stage.md, Technical
+  Plan, section 13) sets `auto`, "Patterns only" or "Patterns and the model",
+  holds the project's patterns (`PatternsSection`) under the heading
+  "Patterns", and sets `kinds`, with a switch per kind of the model in the spec's
   order; a run reads both when Auto is pressed, so a change takes effect at the
   next press. While no kind is on, one line says that Auto runs patterns only,
   which is what a press then does (T27). Choosing the model again starts its
-  download when the user agreed to it before: the engine decides that. "Remove the model (665 MB)" asks, then
+  download when the user agreed to it before: the engine decides that; later
+  versions of the model download by themselves, which the same line says. "Remove the model (665 MB)" asks, then
   calls `model.remove`. It is disabled while nothing is stored, with no
   reason; and, with a reason as its description and a line under it
   (`errors.ts:removeRefusals`), while a run that has a model stage goes or the
@@ -199,10 +207,9 @@ an open review still decides the button first.
   with older ones folded into "{n} more". The list is a live region; a
   failure's text is an alert.
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
-  the run in progress, which names the stage ("Searching page 3 of 30", "The
-  model is reading page 12 of 30", "The model is starting"), the open
-  document's line per stage or its refusal, its dropped findings with Run, one
-  for each sentence (a model stage cut off before any page has Dismiss only), "Model findings are ready", the PDF worker's error (a refused cleaned file), "Making
+  the open document's line per stage or its refusal, none while a run goes;
+  its dropped findings with Run, one
+  for each sentence (a model stage cut off before any page has Dismiss only), the PDF worker's error (a refused cleaned file), "Making
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
@@ -237,11 +244,12 @@ an open review still decides the button first.
   `data-text`, `data-identifier` and `data-places` give tests the value, its
   identifier id and its number of places.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
-  asks one question, with Cancel first. `ConfirmFindingsDialog`,
+  asks one question, with Cancel focused, and another answer at the left end
+  of the buttons' row when it has one. `ConfirmFindingsDialog`,
   `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
   is accepted, closed, or its marks undone, in the design's wording. The undo
-  dialog, "Undo Auto's marks?", has a line per stage its step holds, such as
-  "Pattern findings: 12 marks for 9 values.". `ProjectView` opens it in place
+  dialog, "Undo Auto's marks?", has one line, the sum over the stages its step
+  holds, such as "43 marks for 23 values.". `ProjectView` opens it in place
   of undoing when the state's `nextUndo` is a run's Accepts, from the Undo
   button and from the keys.
 - `runLine`, `NotSearched`, `stageNoticeText`, `droppedText` (RunNotices.tsx):

@@ -6,16 +6,21 @@ interface AskDialogProps {
   readonly children?: ReactNode;
   /** The label of the button that agrees. */
   readonly action: string;
+  /** Another answer, at the left end of the buttons' row. */
+  readonly otherAnswer?: ReactNode;
   readonly onAgree: () => void;
   readonly onCancel: () => void;
 }
 
-/** A modal dialog in the centre of the view that asks one question, with Cancel first and focused. */
-export function AskDialog({ title, children, action, onAgree, onCancel }: AskDialogProps) {
+/** A modal dialog in the centre of the view that asks one question, with Cancel focused. */
+export function AskDialog({ title, children, action, otherAnswer, onAgree, onCancel }: AskDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useEffect(() => {
     dialogRef.current?.showModal();
+    // Another answer can come before Cancel in the row, so Cancel is given focus rather than left the first.
+    cancelRef.current?.focus();
   }, []);
   return (
     <dialog
@@ -30,7 +35,8 @@ export function AskDialog({ title, children, action, onAgree, onCancel }: AskDia
         </h2>
         {children}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
+          {otherAnswer !== undefined && <div className="mr-auto">{otherAnswer}</div>}
+          <button ref={cancelRef} type="button" onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
             Cancel
           </button>
           <button type="button" onClick={onAgree} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">

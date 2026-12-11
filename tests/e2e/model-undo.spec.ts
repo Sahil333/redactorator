@@ -22,9 +22,9 @@ const redoButton = (page: Page) => page.getByRole("banner").getByRole("button", 
 const undoDialog = (page: Page) => page.getByRole("dialog", { name: "Undo Auto's marks?" });
 
 /** Presses Undo and agrees to the undo dialog, once it holds `lines` and nothing else. */
-async function undoAfterDialog(page: Page, lines: readonly string[]): Promise<void> {
+async function undoAfterDialog(page: Page, line: string): Promise<void> {
   await undoButton(page).click();
-  await expect(undoDialog(page).locator("p")).toHaveText([...lines]);
+  await expect(undoDialog(page).locator("p")).toHaveText([line]);
   await undoDialog(page).getByRole("button", { name: "Remove marks" }).click();
   await expect(undoDialog(page)).toHaveCount(0);
 }
@@ -44,7 +44,7 @@ async function rejectedStored(page: Page): Promise<unknown> {
   return Array.isArray(documents) ? field(documents[0], "rejected") : undefined;
 }
 
-test("one undo after both Accepts removes both stages' marks, after a dialog with each stage's counts; redo puts them back, and undo asks again", async ({ page }) => {
+test("one undo after both Accepts removes both stages' marks, after a dialog with one line, the two stages' counts summed; redo puts them back, and undo asks again", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement, reference] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -55,7 +55,7 @@ test("one undo after both Accepts removes both stages' marks, after a dialog wit
   await expect(marks(page)).toHaveCount(3);
   await expect(inExplorer(page, "auto-card.pdf")).not.toContainText("Findings to review");
 
-  const both = ["Pattern findings: 1 mark for 1 value.", "Model findings: 2 marks for 2 values."];
+  const both = "3 marks for 3 values.";
   await undoAfterDialog(page, both);
 
   await expect(marks(page)).toHaveCount(0);
@@ -67,7 +67,7 @@ test("one undo after both Accepts removes both stages' marks, after a dialog wit
   await expect(marks(page)).toHaveCount(0);
 });
 
-test("the model stage accepted first and the pattern stage after are one undo too; the dialog lists the pattern stage first, and a value unticked stays rejected", async ({ page }) => {
+test("the model stage accepted first and the pattern stage after are one undo too; the dialog sums them, and a value unticked stays rejected", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement, reference] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -79,13 +79,13 @@ test("the model stage accepted first and the pattern stage after are one undo to
   await accept(page, 1);
   await expect(marks(page)).toHaveCount(2);
 
-  await undoAfterDialog(page, ["Pattern findings: 1 mark for 1 value.", "Model findings: 1 mark for 1 value."]);
+  await undoAfterDialog(page, "2 marks for 2 values.");
 
   await expect(marks(page)).toHaveCount(0);
   expect(await rejectedStored(page)).toEqual([keyOf("Reference")]);
 });
 
-test("a second Accept that only rejects adds nothing to the run's step: the dialog names the first stage alone", async ({ page }) => {
+test("a second Accept that only rejects adds nothing to the run's step: the dialog counts the first stage's marks alone", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [reference] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -96,7 +96,7 @@ test("a second Accept that only rejects adds nothing to the run's step: the dial
   await page.getByRole("dialog", { name: "Accept with nothing ticked?" }).getByRole("button", { name: "Accept" }).click();
   await expect(marks(page)).toHaveCount(1);
 
-  await undoAfterDialog(page, ["Pattern findings: 1 mark for 1 value."]);
+  await undoAfterDialog(page, "1 mark for 1 value.");
 
   await expect(marks(page)).toHaveCount(0);
   expect(await rejectedStored(page)).toEqual([keyOf("Reference")]);
@@ -114,7 +114,7 @@ test("after a reload between the two Accepts, the model stage's Accept has its o
   await accept(page, 1);
   await expect(marks(page)).toHaveCount(2);
 
-  await undoAfterDialog(page, ["Model findings: 1 mark for 1 value."]);
+  await undoAfterDialog(page, "1 mark for 1 value.");
 
   await expect(marks(page)).toHaveText([/4111 1111 1111 1111/]);
   await expect(undoButton(page)).toBeDisabled();
@@ -138,7 +138,7 @@ test("after another document's approval spreads a mark into this one between the
   await accept(page, 1);
   await expect(marks(page)).toHaveCount(3);
 
-  await undoAfterDialog(page, ["Model findings: 1 mark for 1 value."]);
+  await undoAfterDialog(page, "1 mark for 1 value.");
 
   await expect(marks(page)).toHaveCount(2);
   await expect(undoButton(page)).toBeDisabled();

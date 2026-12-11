@@ -18,7 +18,7 @@ test("a new project has no profile; the settings' Patterns section starts with n
   expect(await storedProfile(page)).toBeUndefined();
   await expect(profileEntry(page)).toHaveText("Universal only");
 
-  const chooser = await openSettings(page, "Patterns");
+  const chooser = await openSettings(page, "Auto");
 
   await expect(chooser.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
   await expect(chooser.getByRole("group", { name: "Industries" }).getByRole("checkbox")).toHaveCount(3);
@@ -89,7 +89,7 @@ test("the chip names up to two choices in the chooser's order, then a count", as
 test("a choice ticked in the settings' Patterns section is stored at once and named by the chip", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  const settings = await openSettings(page, "Patterns");
+  const settings = await openSettings(page, "Auto");
   await settings.getByRole("checkbox", { name: "Canada" }).check();
   await settings.getByRole("checkbox", { name: "Legal" }).check();
 

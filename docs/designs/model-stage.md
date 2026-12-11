@@ -1343,10 +1343,11 @@ On a document itself, whatever the rows above say:
 | T22 | A stored model review is kept when the model changes | author, 8 Dec, after the second review |
 | T23 | "Remove the model" in Settings deletes the stored pieces and the agreement | author, 8 Dec, after the second review |
 | T24 | The pieces are read straight into one buffer at load; the model worker starts only after the pattern stage's files are written | this design, after the second review |
-| T25 | Why a control is disabled is its description for a screen reader and one visible line in the message area; nothing is added to the top bar | author, 8 Dec, after the third review |
+| T25 | Why a control is disabled is its description for a screen reader and its hover text; nothing is shown in the message area, and nothing is added to the top bar | owner, 11 Dec, after testing (first decided by the author, 8 Dec, after the third review, with a line in the message area) |
 | T26 | A slice's file table is the expected list, not a limit: a slice changes another file when `pnpm test` needs it and names it in its pull request | author, 8 Dec, after the third review |
 | T27 | With "patterns and the model" chosen and no kind switched on, a press of Auto runs the pattern stage alone: no model stage, no model worker, no dots. The section "Auto" says so in one line while no kind is on. A press in that state, with no model stored, does not ask about the download and downloads nothing, and the download does not start by itself, since such a run cannot use the model | author, 10 Dec, during slice S7 (option c). The last sentence is a reading by the planning session, not the author's |
 | T28 | "Remove the model" while the model downloads has a sentence of its own. During a run that has a model stage it keeps "The model is in use…". While nothing is stored it is disabled with no sentence | author, 10 Dec, during slice S7 |
+| T29 | The download question is two sentences, and "Run without the model" sits at the left end of its row of buttons, with no line under it; that later versions download by themselves is said in Settings. During a run the message area shows no progress and no "Model findings are ready": the Auto button's line and the dots show progress, and a visually hidden live region tells a screen reader when a run starts, when a stage's findings are ready and when the run ends. The undo dialog has one line, the counts summed over the stages its step holds. The Patterns settings sit inside the section Auto, which is the second of two tabs | owner, 11 Dec, after testing |
 
 "This design" in the last column is a choice Claude proposed in a section
 the author then approved. Four more were proposals until the author
@@ -2386,33 +2387,31 @@ status creates none of them.
 The sentences the slices put in `app/errors.ts` and the components. Phase 4's
 sentences for the pattern stage stay as they are, apart from the undo
 dialog's title and the approval warning this design removes. Why a control
-is disabled is its description for a screen reader and one visible line in
-the message area (T25); the app chooses the sentence from the control and
-from whether a run is going or a review is open.
+is disabled is its description for a screen reader and its hover text, and
+nothing in the message area (T25); the app chooses the sentence from the
+control and from whether a run is going or a review is open.
 
 | Where | Words |
 | --- | --- |
 | Download question, title | Download the model? |
-| Download question, text | Auto can also find names, addresses and company names. For that it needs a model: a download of about 665 MB, kept in this browser. Auto cannot be used until the download finishes. Later versions of the model download by themselves, and Auto waits while they do. Your documents are not sent anywhere. |
-| Download question, buttons | "Download" and "Use patterns only" |
-| Download question, under the second button | You can change this in Settings. |
-| Auto button while it looks for the model | Auto, disabled. Its description, and the line in the message area: Checking for the model. |
+| Download question, text | Auto can find more with a model. It is a 665 MB download, kept in this browser. (The owner asked, 11 Dec, after testing, for a much shorter text that neither lists what the model finds nor says the documents are not sent anywhere; these words are the planning session's, not yet the owner's) |
+| Download question, buttons | One row: "Run without the model" at its left end; "Cancel" and "Download" at its right (owner, 11 Dec, after testing) |
+| Auto button while it looks for the model | Auto, disabled. Its description and its hover text: Checking for the model. |
 | Auto button while downloading | Downloading 43% |
 | Auto button after a failed download | Download failed |
 | After a failed download, on pressing it | The model could not be downloaded. To run Auto without the model, choose "Patterns only" in Settings. Button: "Download again" |
 | After a failed download, disk full | There is not enough space to keep the model. It needs about 665 MB free. Free some space, then download again. To run Auto without the model, choose "Patterns only" in Settings. Button: "Download again" |
-| Progress line, in the message area | Phase 4's "Searching page 3 of 30" for the pattern stage; "The model is reading page 12 of 30" for the model stage; "The model is starting" before its first page |
+| Progress during a run | None in the message area (owner, 11 Dec, after testing): the Auto button's line and the dots show it |
+| Said to a screen reader only, by a visually hidden live region, each once (proposed by the planning session, 11 Dec, not yet the owner's) | As a run starts: "Auto is running on this document." As a stage's review opens: "Pattern findings are ready: 9 to review." or "Model findings are ready: 14 to review."; "Findings are ready: 9 to review." for a run of the pattern stage alone. As the run ends: "Auto has finished.", unless the end shows a line in the message area, which is read out |
 | Hand marking or undo, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo. |
 | Approve, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve. |
 | Approve, a review open | This document has findings waiting. Accept or close them before you approve. |
-| Auto, a run going on another document | Auto is running on <name>. Wait for it to finish, or stop it there. |
+| Auto, a run going on another document | Auto is running on <name>. Wait for it to finish, or stop it there. Its description and hover text, not a line in the message area (owner, 11 Dec, after testing) |
 | Auto, a review open | Accept or close the findings first. |
-| Message area, a run going on the document (one line for every control the lock disables; owner, 9 Dec) | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand, undo or approve. |
-| Message area, a review open and no run going (one line for every control the lock disables, and the description of hand marking and undo; owner, 9 Dec) | This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again. |
+| Hand marking or undo, a review open and no run going (owner, 9 Dec; no longer a line in the message area, owner, 11 Dec, after testing) | This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again. |
 | Dot, pattern stage | "Pattern findings: searching page 3 of 30"; "Pattern findings: 9 to review"; "Pattern findings: accepted"; "Pattern findings: closed"; "Pattern findings: nothing found" |
 | Findings panel, its heading | "Pattern findings" or "Model findings", the stage in front, when the panel has dots; "Findings" for a run of the pattern stage alone, as in phase 4 (owner, 10 Dec) |
 | Dot, model stage | "Model findings: waiting"; "Model findings: starting", before its first page (slice S5); "Model findings: reading page 12 of 30"; "Model findings: 14 to review"; "Model findings: accepted"; "Model findings: closed"; "Model findings: nothing found" |
-| Model stage ready (status message) | Model findings are ready: 14 to review. |
 | Model stage found nothing | The model found nothing more. |
 | Notice, pages not read | After Stop: "The model did not read pages 12 to 30." After a failure: "The model stopped at page 12 and did not read pages 12 to 30." For one page: "… did not read page 30." A stage that ends with `detector-failed` or `inference-failed` before it reads a page says the same from page 1: "The model stopped at page 1 and did not read pages 1 to 30." (owner, 10 Dec) |
 | Notice, cut off before any page | The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. To run Auto without the model, choose "Patterns only" in Settings. It has Dismiss only, no Run (owner, 10 Dec) |
@@ -2420,10 +2419,9 @@ from whether a run is going or a review is open.
 | Notice, stored pieces missing or wrong | The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, the Auto button shows it. |
 | A model row | found by the model; and "strong match" when it is |
 | A model row's type control, as its description | If the type is wrong, change it here. Unticking the row means this value is not offered again in this document. |
-| Undo dialog, both stages | Undo Auto's marks? Pattern findings: 12 marks for 9 values. Model findings: 31 marks for 14 values. |
-| Undo dialog, one stage | Undo Auto's marks? Model findings: 1 mark for 1 value. |
+| Undo dialog | Undo Auto's marks? 43 marks for 23 values. One line, summed over the stages its step holds; "1 mark for 1 value." (owner, 11 Dec, after testing) |
 | Documents list, marks | "Auto is running" and "Findings to review" |
-| Settings, the section | Auto, the third tab, after Patterns. "What Auto runs": "Patterns only" or "Patterns and the model". "What the model looks for": one switch per kind. "A change takes effect the next time you press Auto. Choosing the model again may start its download." |
+| Settings, the section | Auto, the second tab, after Appearance; there is no tab Patterns (owner, 11 Dec, after testing). In this order: "What Auto runs": "Patterns only" or "Patterns and the model". "Patterns": what the tab Patterns held, unchanged. "What the model looks for": one switch per kind. "Remove the model". Under the switches: "A change takes effect the next time you press Auto. Choosing the model again may start its download. Later versions of the model download by themselves." |
 | Settings, no kind switched on (T27) | No kind is switched on, so Auto runs patterns only. |
 | Settings, removing the model | Button: "Remove the model (665 MB)". Question: Remove the model from this browser? Auto will ask before it downloads it again. While it cannot be removed: during a run that has a model stage, "The model is in use. Remove it when Auto has finished."; while the model downloads, "The model is downloading. Remove it when the download has finished." (T28). While nothing is stored it is disabled with no sentence |
 

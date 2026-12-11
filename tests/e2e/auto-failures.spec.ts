@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
-import { chooseProfile, findingOf, findingRows, findingsPanel, runButton, stopButton } from "./auto";
+import { announced, chooseProfile, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
@@ -129,13 +129,14 @@ test("a run that fails after its searched pages gave nothing new names the pages
   await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a worker that answers 11 pages and then nothing counts on page 12 until Stop, which offers the findings of pages 1 and 5", async ({ page }) => {
+test("a worker that answers 11 pages and then nothing holds the Stop button's line at page 12 until Stop, which offers the findings of pages 1 and 5", async ({ page }) => {
   await openPages(page, { at: 11, by: "silence" });
 
   await runButton(page).click();
 
-  const shown = notifications(page);
-  await expect(shown).toContainText("Searching page 12 of 12");
+  // Eleven of the twelve pages read; the message area says nothing of it.
+  await expect.poll(() => runProgress(page)).toBeCloseTo(11 / 12);
+  await expect(notifications(page)).toHaveText("");
   await expect(findingsPanel(page)).toHaveCount(0);
   await stopButton(page).click();
 
@@ -149,7 +150,7 @@ test("a worker that answers 11 pages and then nothing counts on page 12 until St
   await expect(panel).not.toContainText("ended early");
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await expect(box).toBeVisible();
-  await expect(shown).not.toContainText("Searching page");
+  await expect(announced(page, "Findings are ready: 2 to review. Auto has finished.")).toHaveCount(1);
   // Approval waits until the review is accepted.
   await expect(approveButton(page)).toBeDisabled();
   await panel.getByRole("button", { name: "Accept", exact: true }).click();
