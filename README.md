@@ -53,41 +53,50 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   [engine/README.md](./engine/README.md).
 - `vite.config.ts`: builds `app/` into `dist/`, or into `dist-coverage/` with
   istanbul instrumentation of `app/` and `engine/` when `COVERAGE=1`.
-  `pnpm preview` serves on `127.0.0.1:4173` with a Content-Security-Policy
+  The security headers come from `server/headers.ts`: a Content-Security-Policy
   header that allows scripts, workers, fonts, images, styles and connections
-  only from the app's own origin (`'self'`), plus `'wasm-unsafe-eval'`. It is
-  sent as a header so the worker gets it too. The preview and dev servers also
-  send `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: require-corp`, which make the page
-  cross-origin isolated, so ONNX Runtime Web can run with several threads; a
-  worker script must then carry the embedder header too.
+  only from the app's own origin (`'self'`), plus `'wasm-unsafe-eval'`, sent as
+  a header so the worker gets it too; and `Cross-Origin-Opener-Policy:
+  same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which make
+  the page cross-origin isolated, so ONNX Runtime Web can run with several
+  threads; a worker script must then carry the embedder header too. The Node
+  server and `pnpm preview` (`127.0.0.1:4173`) send all three; the dev server
+  sends the two isolation headers, and forwards `/api` to the Node server on
+  `127.0.0.1:8787`.
   The build emits ONNX Runtime Web's loader and `.wasm` as the app's own files,
   through the `onnxruntime-web-use-extern-wasm` condition and the model
   worker's `?url` imports.
   A plugin emits `model-files.json` from the model's spec
   (`engine/model/modelSpec.ts`): the stall time and each piece's address,
-  size, hash and stored path, which the download worker reads. The preview and
-  dev servers serve `/models/` from `models/published/` in the data folder
-  (`REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`), and answer
-  "not found" there when the folder is absent.
+  size, hash and stored path, which the download worker reads. The Node,
+  preview and dev servers serve `/models/` from `models/published/` in the data
+  folder (`REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`), with
+  the lookup in `server/models.ts`, and answer "not found" there when the
+  folder is absent.
   Both the build and the dev server take `mupdf` from `vendor/mupdf/package/dist`,
   not `node_modules`: the dev server tells the browser to keep a file under
   `node_modules` for a year, under a tag that a new vendored build leaves as it
   was.
 - `playwright.config.ts`: browser tests in `tests/e2e` run in Chrome against a
-  build served by `pnpm build && pnpm preview`. Under `pnpm test` they run
+  build served by the Node server (`server/`) on `127.0.0.1:4173`, so they see
+  the headers that ship. Under `pnpm test` they run
   through `test:coverage` (`COVERAGE=1`), so the build is the instrumented
-  `dist-coverage/` one. The CSP header is the same in both builds. Tests
+  `dist-coverage/` one, and the server serves that. The CSP header is the same in both builds. Tests
   tagged `@report` measure and have no pass mark; the default run leaves them
   out, and `pnpm report:review-cost` runs them (`REPORT=1`).
-- `vitest.config.ts`: unit tests are the `{app,engine}/**/*.test.{ts,tsx}`
+- `vitest.config.ts`: unit tests are the `{app,engine,server}/**/*.test.{ts,tsx}`
   files next to the code, and `tests/devServer.test.ts`, which starts the dev
-  server and checks how it serves MuPDF's files.
+  server and checks how it serves MuPDF's files. `pnpm test` runs them with
+  `--coverage`, which counts `server/` only, into `coverage/server/`; the
+  browser tests' teardown merges that into the file `fallow audit` reads.
+- `.env.example`: the Node server's settings, for a `.env` that `pnpm server`
+  reads and git ignores.
 
 ## Subdirectories & System Boundaries
 
 - app: [./app/README.md](./app/README.md) - The browser UI. It starts the engine once a store is chosen, shows the project list or an open project, and draws engine-rendered pages on canvases. Outputs leave only as local saves.
 - engine: [./engine/README.md](./engine/README.md) - Everything below the UI: the public API, the core (Library and Session), the data model, the storage port, the PDF worker and its protocol, and the browser host.
+- server: [./server/README.md](./server/README.md) - The Node server: it serves the built app with the security headers, and the model's pieces at `/models/`. `pnpm build:server` builds it and `pnpm server` runs it. It imports nothing from the app or the engine.
 - tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, and `tools/packs` compiles Auto mode's rules (`pnpm packs`).
 - tests/e2e - The Playwright browser tests, one per behaviour a user sees. They call the outside checker through `tests/e2e/oracle.ts`.
 - tests/oracle: [./tests/oracle/README.md](./tests/oracle/README.md) - The outside checker that judges written outputs. It shares no code with the app or MuPDF.

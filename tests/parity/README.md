@@ -16,7 +16,7 @@ variable `REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`. The run 
 
 | Path | What | Made by |
 | --- | --- | --- |
-| `models/published/` | The model's published pieces, which the preview server serves at `/models/` | `tools/model/publish.py`; see `tools/model/README.md` |
+| `models/published/` | The model's published pieces, which the Node server (`server/`) serves at `/models/` | `tools/model/publish.py`; see `tools/model/README.md` |
 | `runs/settled-rows.jsonl` | The spike's rows: one JSON object a line, `{"document", "page", "type", "start", "end"}`, the page an index from 0, for the four kinds on by default, after every rule and the pattern filter | The spike's tools, below |
 | `filled/<document>.pdf` | Each document the rows file names | The spike's tools, below |
 
@@ -89,7 +89,7 @@ text the built app stored for all 106 documents (reader `pdf-3`). Its offsets co
 The spec opens the app with Auto running both stages and the kinds left at their defaults, which
 are the four the rows file covers; makes a project of the first document; chooses the packs the
 spike's pattern findings were made with (universal, United States, India, Finance); and answers
-the download question, so the real download worker fetches the model's pieces from the preview
+the download question, so the real download worker fetches the model's pieces from the Node
 server. Then, for each document in turn, in the same project: it adds the document, presses Auto,
 waits until the model stage has read every page, reads the stored model hits, and resolves them
 with `resolve` of `engine/model/resolver.ts` and the pattern stage's keys and places, as the panel
@@ -119,6 +119,7 @@ Into `runs/parity/` in the data folder:
 ## Verification
 
 `pnpm parity`, or this tier alone: `pnpm exec playwright test -c playwright.parity.config.ts`.
-It builds the app and serves it on `127.0.0.1:4173`, as the browser tests do: wait until nothing
+It builds the app and the Node server (`server/`), which serves the app on `127.0.0.1:4173` with
+the data folder's pieces at `/models/`, as the browser tests do: wait until nothing
 listens there first. `--grep "data folder|<document>"` runs a few documents; the list then covers
 only those.

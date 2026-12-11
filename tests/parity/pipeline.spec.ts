@@ -237,7 +237,7 @@ const stages: StageRecord[] = [];
 const started = Date.now();
 let downloadSeconds = 0;
 
-test("the data folder holds what the run needs, and the model downloads from the preview server", async ({ browser }) => {
+test("the data folder holds what the run needs, and the model downloads from the test server", async ({ browser }) => {
   test.setTimeout(30 * 60_000);
   expect(missingFromData(), `The data folder ${data} lacks what tests/parity/README.md says it must hold`).toEqual([]);
   page = await (await browser.newContext()).newPage();

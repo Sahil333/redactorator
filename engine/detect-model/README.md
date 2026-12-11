@@ -10,7 +10,7 @@ the host starts the worker from `modelWorker.ts` by URL.
 
 On `load` it makes a session from a probe graph built into it, runs it once
 and checks the answer. That shows, before any model is read, that the runtime
-starts in a module worker, under the preview server's security policy and its
+starts in a module worker, under the server's security policy and its
 two isolation headers, with its threads. It then reads the model's stored
 files, makes the model's session and its tokenizer, and runs the self-test.
 Then it reads each `page` it is sent and answers with its hits.
@@ -165,7 +165,7 @@ floor. Hold it to its library with tests of its own, as `parity.test.ts` and
   workers started from that loader file, which `worker-src 'self'` allows.
 - **Threads.** The runtime's default is the smaller of four and half the
   machine's cores, rounded up, when the page is cross-origin isolated, and one
-  when it is not. The preview server's two headers make the page isolated.
+  when it is not. The server's two isolation headers make the page isolated.
 - **Only the entry imports the runtime,** opens stored files or uses worker
   APIs. Everything else is plain functions, with no browser interface and no
   request.
