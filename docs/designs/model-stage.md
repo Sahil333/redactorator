@@ -3,6 +3,9 @@
 *   **Author:** Sahil Chaddha
 *   **Status:** Approved by the author on 8 December 2026, after three design
     reviews. What changed after each is listed in appendix B
+*   **Amended:** 11 December 2026, after the author tested the built phase.
+    Appendix C replaces the two reviews of a run, and their two dots, with
+    one review. Where it differs from the text before it, appendix C holds
 *   **Date:** 2026-12-08
 
 This is the design for phase 6 of the Implementation Plan
@@ -2725,3 +2728,145 @@ author does them to see the model run for real.
 *   That the dots meet the size and contrast that WCAG 2.2 level AA asks:
     the tests check their names and the keyboard; the third by-hand check
     covers the rest.
+
+## Appendix C: One review for a run
+
+The author tested the built phase by hand on 11 December 2026. Two reviews
+for one run, each with its own Accept, and two dots to move between them,
+were hard to use. The author decided: one panel, a section per stage, one
+Accept and one Close. This appendix says what that changes. Where it differs
+from the text before it, this appendix holds; the sections it replaces are
+named, and are not rewritten.
+
+### C1. Decisions
+
+| # | Decision | Decided by |
+| --- | --- | --- |
+| C-1 | A run has one findings review: one panel with a section for each stage, one Accept and one Close. This replaces G9 and G10, the dots of section 13, and the rejection of alternatives 16 and 22 | author, 11 Dec, after testing (option A of three drawings) |
+| C-2 | Accept can be pressed once the run has ended, whether it finished, was stopped or failed. To accept sooner, the user stops the run | author, 11 Dec |
+| C-3 | Close waits for the end of the run as Accept does | proposed by the planning session; confirmed by the author, 11 Dec |
+| C-4 | Inside the engine the stages stay apart: each keeps its own hits, state and run files, and its own review in the state. Only the two commands that end a review, and the app, treat them as one | proposed by the planning session; confirmed by the author, 11 Dec |
+| C-5 | One Accept is one change, so it is one undo step with no joining. T4 and section 9's joining go, and with them the two cases in which one undo did not cover a run | follows from C-1 |
+| C-6 | A model row no longer says "found by the model": its section says so. It still says "strong match" when it is | proposed by the planning session; confirmed by the author, 11 Dec |
+| C-7 | The control that ticks or unticks every row acts on the whole panel | proposed by the planning session; confirmed by the author, 11 Dec |
+
+### C2. What the user sees
+
+*   **When the panel shows** is unchanged: while a run that has a model stage
+    is going on the document, or while a review is open on it. A run of the
+    pattern stage alone shows the panel when its review opens, with no
+    section headers, as in phase 4.
+*   **The heading** is "Findings", with the number of rows beside it: "5 so
+    far" while the run is going, "23 findings" once it has ended.
+*   **Two sections,** "Patterns" first, then "Model". Each has a header line
+    that says where its stage is; C5 has the words. The header takes the
+    place of the stage's dot.
+*   **Pattern rows** appear when the pattern stage ends and do not move after
+    that. **Model rows** are added to the model section as each page is read,
+    in the order of the document.
+*   **Rows can be worked on while the run is going,** in either section: tick
+    and untick, change a type, move an edge. Only Accept and Close wait.
+*   **A stage's notice** sits in its own section, under the header: the pages
+    it did not read, or that it could not be used.
+*   **One Close and one Accept,** at the foot of the panel. While the run is
+    going both are disabled; their description for a screen reader, and their
+    hover text, say why. Accept asks once, with the number of ticked rows of
+    both sections.
+*   **When nothing is found.** If neither stage finds anything, no review
+    opens and the existing "found nothing" line is shown. If one stage finds
+    nothing and the other something, the empty stage's header says "nothing
+    found".
+*   **After a reload** during a run, no run starts by itself, as today. The
+    review opens with both sections: the pattern rows, the model rows of the
+    pages it had read, and the model's notice for the pages it had not. Since
+    no run is going, Accept and Close can be pressed.
+
+### C3. What changes underneath
+
+*   **Two commands lose their stage.** `findings.confirm(document)` makes the
+    marks and the rejected values of every open review of the document, in
+    one change, and ends them. `findings.close(document)` ends them and keeps
+    nothing. Both are refused with `busy-detecting` while a run is going on
+    the document. The commands that act on a row (tick, type, edges) keep
+    their stage: a row belongs to a stage's review.
+*   **`can.confirm` and `can.close`** in a document's detection state become
+    one true or false each.
+*   **One undo step.** The change that confirms carries the run's id and the
+    counts of both stages. The history slice pushes one snapshot for it. The
+    widening of the top step's tag (slice S6) is removed, and the undo tag
+    holds one pair of counts for the Accept.
+*   **The lock** refuses what it refused: hand marking, undo, a new run and
+    approval, while a run is going on the document or a review is open on it.
+*   **What stays as it is** (C-4): the files of each stage, the model hits
+    file's `owned` and the resolver's use of it (T6), the order "files on
+    disk, then the model worker" (T24), a stored review kept when the model
+    changes (T22), the dropped reasons, and everything inside both workers.
+    A value unticked in either section becomes a rejected value at Accept, as
+    today.
+
+### C4. What this replaces
+
+| Before | Now |
+| --- | --- |
+| G9: two dots, and the user chooses the stage in front | Two sections in one list; nothing to choose |
+| G10: an Accept per stage, in either order | One Accept, after the run has ended (C-2) |
+| G12, T4 and section 9: the second Accept joins the first one's undo step | One Accept, one step (C-5) |
+| CUJ 3: accepting the pattern stage while the model reads | Gone. The pattern rows can be worked on while the model reads; to make marks sooner the user stops the run |
+| CUJ 4: reviewing the model stage behind its dot | The model's rows are the second section of the same list |
+| CUJ 5: one undo after both Accepts, and its two exceptions | One undo after the one Accept; no exception |
+| CUJ 8: a reload during a run leaves the model's review behind its dot | The review opens with both sections (C2) |
+| Section 13: the dots, the stage in front, the heading per stage | The section headers of C5; `StageDots` goes |
+| The status message "Model findings are ready" | Gone with the dots; a screen reader is still told when the run ends and how many findings there are |
+
+### C5. Wording
+
+These replace the rows "Dot, pattern stage", "Dot, model stage", "Findings
+panel, its heading" and "A model row" of P4.
+
+| Where | Words |
+| --- | --- |
+| Panel heading | "Findings", with "5 so far" while the run is going and "23 findings" after |
+| Patterns header | "Patterns · searching page 3 of 30"; "Patterns · 9"; "Patterns · nothing found" |
+| Model header | "Model · waiting"; "Model · starting"; "Model · reading page 12 of 30"; "Model · 14"; "Model · nothing found" |
+| A model row | "strong match" when it is; nothing otherwise |
+| Accept and Close while the run is going, as description and hover text | Auto is still running. Wait for it to finish, or press Stop. |
+| Accept, the question | "Accept 23 findings?", the ticked rows of both sections; "Accept with nothing ticked?" as today |
+| Told to a screen reader when the run ends | Auto has finished: 23 findings to review. |
+
+### C6. The slice
+
+One slice, R1, after the slice of small changes from the same feedback has
+merged (it edits `app/useMessages.ts`, `app/errors.ts` and
+`app/UndoFindingsDialog.tsx`, which R1 also touches).
+
+| File | Change | What and why |
+| --- | --- | --- |
+| `engine/api/facade.ts`, `engine/api/state.ts` | Changed | `findings.confirm` and `findings.close` without a stage; `can.confirm` and `can.close` as one value each; the undo tag with one pair of counts |
+| `engine/core/session/facade.ts`, `gate.ts`, `changes.ts` | Changed | The two commands act on every open review of the document; both refused while a run is going on it |
+| `engine/core/session/effects/findings.ts` | Changed | Confirming and closing forget the files of every stage whose review was open, in one step |
+| `engine/core/session/slices/findings.ts`, `history.ts`, `index.ts` | Changed | One change ends both reviews; the joining of S6 is removed |
+| `app/FindingsPanel.tsx`, `app/useFindings.ts`, `app/FindingRow.tsx` | Changed | One list with two sections and their headers; the stage in front goes; one Close and one Accept |
+| `app/StageDots.tsx` | Removed | Replaced by the section headers |
+| `app/RunNotices.tsx`, `app/useMessages.ts`, `app/errors.ts` | Changed | A stage's notice inside its section; the sentence for Accept and Close during a run; what a screen reader is told at the end of a run |
+| `app/ConfirmFindingsDialog.tsx`, `app/CloseFindingsDialog.tsx`, `app/UndoFindingsDialog.tsx` | Changed | One count for the review |
+| `tests/e2e/auto.ts` | Changed | The helpers that press a dot or accept a stage: the sections, and one Accept |
+| `tests/e2e/model-review.spec.ts`, `model-run.spec.ts`, `model-stored.spec.ts`, `model-failures.spec.ts`, `model-leak.spec.ts`, `model-settings.spec.ts` | Changed | The sections for the dots; one Accept for two |
+| `tests/e2e/model-lock.spec.ts` | Changed | Accept and Close refused while the model reads; rows can still be ticked then; the test of accepting the pattern stage during the model stage goes |
+| `tests/e2e/model-undo.spec.ts` | Changed | One undo after the one Accept, and redo; the tests of a reload and of another document's approval between two Accepts go |
+| `tests/parity/pipeline.spec.ts` | Changed | Only if it uses a helper that changes: it reads stored hits and presses neither Accept |
+
+The phase 4 tests in `tests/e2e/auto-review.spec.ts` run the pattern stage
+alone and should pass with no change beyond a helper's new shape. No file
+under `engine/detect/`, `engine/detect-model/`, `engine/pdf/` or
+`tests/oracle/` changes. The write path is not changed: `model-leak.spec.ts`
+still has the outside checker judge that a mark made from a model row is
+removed.
+
+### C7. What this appendix does not settle
+
+*   **Findings that are wrong, and a value that is missed.** In the same test
+    the model offered three form box numbers as postcodes, and neither stage
+    found the social security number of a W-2: the pattern rule needs its
+    label within 40 characters before the number, and the form's text puts
+    the number after another box's label. The author has put work on both
+    on hold.
