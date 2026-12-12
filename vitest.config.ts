@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 // into the file fallow's audit reads, since no browser test runs server code in this process.
 export default defineConfig({
   test: {
-    include: ["{app,engine,server}/**/*.test.{ts,tsx}", "tests/devServer.test.ts"],
+    include: ["{app,engine,server,tools}/**/*.test.{ts,tsx}", "tests/devServer.test.ts"],
     passWithNoTests: true,
     coverage: { provider: "istanbul", include: ["server/**/*.ts"], reporter: ["json"], reportsDirectory: "coverage/server" },
   },
