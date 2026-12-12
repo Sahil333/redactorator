@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Refusal } from "../engine/api/errors";
 import type { Creating, LibraryState, ProjectSummary } from "../engine/api/state";
+import { AccountMenu } from "./account/AccountMenu";
 import { DropZone } from "./DropZone";
 import { Menu, MenuItem } from "./Menu";
 import { NotAdded } from "./NotAdded";
@@ -464,6 +465,9 @@ export function Home(props: HomeProps) {
         <p aria-live="polite" className="sr-only">
           {making !== undefined && addingText(making)}
         </p>
+        <div className="ml-auto">
+          <AccountMenu />
+        </div>
       </header>
       <DropZone error={error} onFiles={onFiles}>
         <NotAdded refused={refused} onDismiss={onDismissRefused} />

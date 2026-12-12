@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "./app";
+import { openDatabase } from "./db";
 
 let folder: string;
 let server: ServerType;
@@ -29,7 +30,17 @@ beforeAll(async () => {
   await writeFile(join(folder, "outside.txt"), "not part of the app");
   await mkdir(join(folder, "data", "models", "published", "abc"), { recursive: true });
   await writeFile(join(folder, "data", "models", "published", "abc", "0"), "piece");
-  app = createApp({ appDir: join(folder, "dist"), dataFolder: join(folder, "data") }, (line) => logged.push(line));
+  const settings = {
+    host: "127.0.0.1",
+    port: 4173,
+    appDir: join(folder, "dist"),
+    dataFolder: join(folder, "data"),
+    databasePath: ":memory:",
+    publicUrl: "http://app.test",
+    provider: { issuer: "http://127.0.0.1:9/", clientId: "client", clientSecret: "secret", allowHttp: true },
+    sessionSecret: "s".repeat(32),
+  };
+  app = createApp(settings, { db: openDatabase(":memory:"), log: (line) => logged.push(line), now: () => 0 });
   server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await new Promise((listening) => server.once("listening", listening));
   const address = server.address();
@@ -112,6 +123,37 @@ test("a 304 carries the security headers, the ETag and no-cache", async () => {
   for (const [name, value] of Object.entries(shipped)) expect(response.headers.get(name)).toBe(value);
   expect(response.headers.get("ETag")).toBe(tag);
   expect(response.headers.get("Cache-Control")).toBe("no-cache");
+});
+
+test.each([
+  ["an unknown call", "/api/v2/account", "GET"],
+  ["an unknown path under a known one", "/api/v1/account/more", "GET"],
+  ["a known path by the wrong method", "/api/v1/auth/signout", "GET"],
+  ["the bare prefix", "/api", "GET"],
+])("%s under /api/ is a 404 in JSON, never the app's page", async (_name, path, method) => {
+  const response = await app.request(path, { method });
+
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: "not-found" });
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("ETag")).toBeNull();
+});
+
+test("an account call carries the security headers and may not be kept", async () => {
+  const response = await app.request("/api/v1/account");
+
+  expect(response.status).toBe(401);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("ETag")).toBeNull();
+  for (const [name, value] of Object.entries(shipped)) expect(response.headers.get(name)).toBe(value);
+});
+
+test("the sign-in route logs its path without the code and state the provider sends back", async () => {
+  logged.length = 0;
+
+  await app.request("/api/v1/auth/callback?code=secret-code&state=secret-state");
+
+  expect(logged).toEqual([expect.stringMatching(/ GET \/api\/v1\/auth\/callback 302$/)]);
 });
 
 test("a model piece is served to a GET only", async () => {

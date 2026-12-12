@@ -4,6 +4,7 @@ import type { Engine, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
+import { useLeaveStep } from "./account/AccountGate";
 import { errorText } from "./errors";
 import { Home } from "./Home";
 import { incomingFiles } from "./incomingFiles";
@@ -176,6 +177,9 @@ export function App() {
     problem.drop();
     setRefused([]);
   });
+  // Before the gate shows a page or another account in place of the app, the open project is saved
+  // and closed, and the address no longer names it, so another account's app does not open it.
+  useLeaveStep(() => project.leave("replace"));
 
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);

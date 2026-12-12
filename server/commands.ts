@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import { parseArgs } from "node:util";
+import type { Db } from "./db";
+import { recent, record } from "./events";
+import { accountByEmail } from "./identity";
+import { lockDate, paidUntil, stateOf } from "./plan";
+
+// The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13), run as
+// `pnpm account <command>`.
+
+/** How a command talks to the person running it. */
+interface Terminal {
+  readonly say: (line: string) => void;
+  /** Asks a yes-or-no question; true for yes. */
+  readonly confirm: (question: string) => Promise<boolean>;
+}
+
+const usage = ["Usage:", "  pnpm account show <email>", "  pnpm account grant <email> --until <YYYY-MM-DD> --note <text> [--yes]"].join("\n");
+
+const when = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+
+/** The last second of `date`, a day written YYYY-MM-DD, in UTC; undefined for anything else. */
+function endOfDay(date: string): number | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (match === null) return undefined;
+  const [year, month, day] = match.slice(1).map(Number);
+  if (year === undefined || month === undefined || day === undefined) return undefined;
+  const start = new Date(Date.UTC(year, month - 1, day));
+  if (start.getUTCFullYear() !== year || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return undefined;
+  return start.getTime() / 1000 + 24 * 60 * 60 - 1;
+}
+
+function show(db: Db, email: string, now: number, { say }: Terminal): number {
+  const account = accountByEmail(db, email);
+  if (account === undefined) {
+    say(`No account has the address ${email}.`);
+    return 1;
+  }
+  const until = paidUntil(db, account.id);
+  const counted = db.prepare<[string], { readonly n: number }>("select count(*) as n from counted where account_id = ?").get(account.id)?.n ?? 0;
+  say(`Account:    ${account.id}`);
+  say(`Address:    ${account.email}`);
+  say(`State:      ${stateOf(db, account.id, now)}`);
+  say(`Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`);
+  say(`Counted:    ${counted} documents`);
+  say("Last events, newest first:");
+  for (const event of recent(db, account.id, 20)) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
+  return 0;
+}
+
+async function grant(db: Db, email: string, options: { readonly until?: string; readonly note?: string; readonly yes?: boolean }, now: number, terminal: Terminal): Promise<number> {
+  const until = endOfDay(options.until ?? "");
+  const note = options.note ?? "";
+  if (until === undefined || note === "") {
+    terminal.say(usage);
+    return 2;
+  }
+  const account = accountByEmail(db, email);
+  if (account === undefined) {
+    terminal.say(`No account has the address ${email}.`);
+    return 1;
+  }
+  if (paidUntil(db, account.id) === undefined) {
+    terminal.say(`${account.email} has had no paid time. Once it has, the account locks 7 days after its paid time ends: after this grant, on ${when(lockDate(until))}, unless it pays. That includes the documents it added while free.`);
+    if (options.yes !== true && !(await terminal.confirm("Give the grant?"))) {
+      terminal.say("No grant given.");
+      return 1;
+    }
+  }
+  db.transaction(() => {
+    db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', ?, ?, ?, ?)").run(account.id, `grant-${randomUUID()}`, note, until, now);
+    record(db, account.id, now, "grant", { until });
+  })();
+  terminal.say(`${account.email} is paid until ${when(until)}.`);
+  return 0;
+}
+
+/** Runs one command; the answer is the process's exit code. */
+export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: [...args], allowPositionals: true, options: { until: { type: "string" }, note: { type: "string" }, yes: { type: "boolean" } } });
+  } catch {
+    terminal.say(usage);
+    return 2;
+  }
+  const [command, email, ...rest] = parsed.positionals;
+  if (email === undefined || rest.length > 0) {
+    terminal.say(usage);
+    return 2;
+  }
+  if (command === "show") return show(db, email, now, terminal);
+  if (command === "grant") return grant(db, email, parsed.values, now, terminal);
+  terminal.say(usage);
+  return 2;
+}

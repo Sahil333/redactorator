@@ -382,17 +382,20 @@ tests can be written from this table.
 
 | Call | Sends | Answers |
 | --- | --- | --- |
-| `GET /api/v1/account` | Cookie `rd_session` | `200` with `{ state, email, remaining?, record? }`; `401` with `{ error: "signed-out" }`; or `200` with `{ update: true }` once this API version is retired |
+| `GET /api/v1/account` | Cookie `rd_session` | `200` with `{ id, state, email, remaining?, record? }`; `401` with `{ error: "signed-out" }`; or `200` with `{ update: true }` once this API version is retired |
 | `POST /api/v1/documents/claim` | Cookie; body `{ ids: string[], allOrNothing: boolean }`, at most 200 ids, each a UUID in the form the engine makes | `200` with `{ granted: string[], remaining: number }`; `400` `{ error: "bad-request" }` for any other field, a wrong type, too many ids or a malformed id; `401`; `403` `{ error: "bad-origin" }` or `{ error: "lapsed" }` |
 | `POST /api/v1/auth/signout` | Cookie | `204`, cookie cleared; `403` `{ error: "bad-origin" }` |
 | `GET /api/v1/auth/start` | Nothing | `302` to the provider, setting cookie `rd_signin` |
 | `POST /api/v1/stripe/webhook` | Stripe's signed body | `200`, also for a customer the server does not know; `400` for a bad signature |
 
-`state` is `free`, `paid` or `lapsed`. `remaining` is present for `free`.
-`record` is the signed record of section 6, present for `free` and `paid`;
-everything else the app needs about a paid account is inside it. The answer is
-kept this small because every field of this API version must be served for as
-long as old copies of the app call it. Times are seconds since 1970 in UTC.
+`id` is the server's account id (`acct-` and 20 lowercase base32 characters,
+section 3), never the address; the app names the account's folder by it
+(section 10). `state` is `free`, `paid` or `lapsed`. `remaining` is present for
+`free`. `record` is the signed record of section 6, present for `free` and
+`paid`; everything else the app needs about a paid account is inside it. The
+answer is kept this small because every field of this API version, `id`
+included, must be served for as long as old copies of the app call it. Times
+are seconds since 1970 in UTC.
 
 **Security headers in one place.** The content security policy and the
 cross-origin isolation headers live in `vite.config.ts` today and are sent only
@@ -935,8 +938,9 @@ alternative: A27), which generates the worker from the Workbox library.
     looks for sibling folders whose names have the account-id shape and that
     hold projects. If any exist it shows "This folder also holds projects made
     by another account. Sign in with that account to see them."
-*   **Offline.** The account id comes from the record's `sub` claim, which the
-    gate has already checked.
+*   **Where the account id comes from.** Online, from the check-in's `id`
+    (section 2), from slice 2. With no answer, from the record's `sub` claim,
+    which the gate has already checked, from slice 5.
 *   **Projects made before accounts** sit at the top of the folder and are not
     listed. There are no users yet.
 *   **The downloaded model** stays shared by the browser.
@@ -1761,7 +1765,7 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Route.
 *   **Proposed Changes**: `GET /api/v1/account`, answering as the table "The
     calls in detail" in section 2 defines.
-    *   S2: answers `state` and `email`.
+    *   S2: answers `id`, `state` and `email`.
     *   S4: adds `remaining` for a free account, as 10 minus its counted rows.
     *   S5: adds `record`, and before answering calls `syncCustomer` for an
         account with a Stripe customer when now is between its paid-until and

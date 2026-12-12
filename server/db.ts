@@ -1,0 +1,69 @@
+import Database from "better-sqlite3";
+
+export type Db = Database.Database;
+
+// Section 3 of docs/designs/accounts-and-offline.md: version 1 of the file.
+const firstTables = `
+create table if not exists accounts (
+  id text primary key,
+  email text not null,
+  email_key text not null unique,
+  stripe_customer text,
+  charge_failed_at integer,
+  will_not_renew integer not null default 0,
+  created_at integer not null
+);
+create table if not exists identities (
+  subject text primary key,
+  account_id text not null references accounts(id)
+);
+create table if not exists counted (
+  account_id text not null references accounts(id),
+  document_id text not null,
+  at integer not null,
+  primary key (account_id, document_id)
+);
+create table if not exists entitlements (
+  id integer primary key,
+  account_id text not null references accounts(id),
+  source text not null,
+  reference text not null,
+  note text,
+  paid_until integer not null,
+  created_at integer not null,
+  unique (source, reference)
+);
+create index if not exists entitlements_by_account on entitlements(account_id);
+create table if not exists account_events (
+  id integer primary key,
+  account_id text not null,
+  at integer not null,
+  kind text not null,
+  detail text not null
+);
+create index if not exists events_by_account on account_events(account_id, id);
+`;
+
+/**
+ * The file's versions: each entry brings a file from the version before it to its own, and the
+ * file's `user_version` says which it has reached. A later change appends an entry that only adds
+ * tables or columns, so the release before it still runs on the newer file.
+ */
+const migrations: readonly string[] = [firstTables];
+
+/** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
+export function openDatabase(path: string): Db {
+  const db = new Database(path);
+  // Litestream replicates from the write-ahead log, and the `account` command writes beside a running server.
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  db.pragma("busy_timeout = 5000");
+  const reached = db.pragma("user_version", { simple: true });
+  if (typeof reached !== "number") throw new Error(`${path} has no user_version`);
+  db.transaction(() => {
+    for (const step of migrations.slice(reached)) db.exec(step);
+    // A file a newer release has moved on stays at its own version.
+    db.pragma(`user_version = ${Math.max(reached, migrations.length)}`);
+  }).immediate();
+  return db;
+}

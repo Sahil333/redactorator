@@ -54,3 +54,14 @@ test("the dev server bundles the model's runtime as it starts, not when the mode
     await rm(cacheDir, { recursive: true, force: true });
   }
 });
+
+// `pnpm dev` forwards /api to the Node server on 127.0.0.1:8787 (`pnpm server`). The test holds no
+// port: whether or not a server listens there, a forwarded call is not answered with the app's
+// page, which is what the dev server sends for a path it does not forward.
+test("the dev server forwards /api to the Node server and does not answer it with the app's page", async () => {
+  const page = await fetch(new URL("/some/page", origin));
+  const call = await fetch(new URL("/api/v1/account", origin));
+
+  expect(await page.text()).toContain('<div id="root">');
+  expect(await call.text()).not.toContain('<div id="root">');
+});

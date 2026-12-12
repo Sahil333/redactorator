@@ -1,5 +1,6 @@
 // The Web Worker entry of the download (docs/designs/model-stage.md, Technical Plan, section 11):
-// the only file in app/ and engine/ that calls `fetch`. It fetches `model-files.json`, the app's
+// the only file in the engine that calls `fetch`. The app's account client, `app/account/client.ts`,
+// is the only other caller. It fetches `model-files.json`, the app's
 // own file, and each piece that file lists, each with a plain GET that carries no credentials and
 // no referrer. It is never sent anything from a document: its requests carry a step's name only.
 import { privateStore } from "../browser-store/store";

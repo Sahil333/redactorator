@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
+import { AccountRailButton } from "./account/AccountMenu";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
@@ -83,10 +84,10 @@ const panelButtons: readonly { readonly id: keyof Panels; readonly label: string
   { id: "pages", label: "Pages", icon: "M3 3h6v8H3z M11 3h6v8h-6z M3 13h6v4H3z M11 13h6v4h-6z" },
 ];
 
-/** The thin strip at the far left that shows and hides the side panels, as in a code editor. */
+/** The thin strip at the far left that shows and hides the side panels, as in a code editor, with the account at its foot. */
 function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly onToggle: (id: keyof Panels) => void }) {
   return (
-    <div className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-r border-rule bg-paper-sunk pt-2">
+    <div className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-r border-rule bg-paper-sunk py-2">
       {panelButtons.map((button) => (
         <button
           key={button.id}
@@ -102,6 +103,9 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
           </svg>
         </button>
       ))}
+      <div className="mt-auto">
+        <AccountRailButton />
+      </div>
     </div>
   );
 }

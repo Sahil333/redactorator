@@ -16,8 +16,9 @@ Nothing imports this folder but the tests; the host starts the worker from
 
 ## Interface
 
-- `fetchWorker.ts`: the entry, and the only file in `app/` and `engine/` that
-  calls `fetch`. At start it fetches `/model-files.json`, the app's own file,
+- `fetchWorker.ts`: the entry, and the only file in the engine that calls
+  `fetch`. The app's account client, `app/account/client.ts`, is the only
+  other caller. At start it fetches `/model-files.json`, the app's own file,
   and parses it with `parseModelFiles`; a list it could not have is fetched
   again at the next request. It opens `privateStore()` and gives `download.ts`
   what needs the worker's own interfaces: `fetchPiece`, which fetches one piece

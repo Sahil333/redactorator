@@ -1,12 +1,15 @@
+import { dirname } from "node:path";
 import { defineConfig } from "@playwright/test";
+import { accountSettings, databasePath, signedInState } from "./tests/e2e/account";
 
 export const appUrl = "http://127.0.0.1:4173";
 
 // Tests run against the production build served by the Node server (server/), so the headers are
 // the ones that ship. With COVERAGE=1 the app is built into dist-coverage/, so the server serves that.
+// Each run starts with an empty database; the global setup signs the shared account in.
 export const webServer = {
-  command: "pnpm build && pnpm build:server && node server/.build/index.mjs",
-  env: { HOST: "127.0.0.1", PORT: "4173", APP_DIR: process.env.COVERAGE === "1" ? "dist-coverage" : "dist" },
+  command: `rm -rf ${dirname(databasePath)} && pnpm build && pnpm build:server && mkdir -p ${dirname(databasePath)} && node server/.build/index.mjs`,
+  env: { HOST: "127.0.0.1", PORT: "4173", APP_DIR: process.env.COVERAGE === "1" ? "dist-coverage" : "dist", PUBLIC_URL: appUrl, ...accountSettings },
   url: appUrl,
   reuseExistingServer: false,
 };
@@ -15,7 +18,8 @@ export const webServer = {
 export default defineConfig({
   testDir: "tests/e2e",
   ...(process.env.REPORT === "1" ? {} : { grepInvert: /@report/ }),
+  globalSetup: "./tests/e2e/setup.ts",
   globalTeardown: "./tests/e2e/coverage.ts",
-  use: { baseURL: appUrl, channel: "chrome" },
+  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState },
   webServer,
 });
