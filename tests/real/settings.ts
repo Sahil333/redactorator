@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseEnv } from "node:util";
 
 // The real suite's settings: the Auth0 development tenant's values and its test-only user, in a
 // file outside the repository that every checkout on this machine reads and none can commit. They
-// are read at run time and never printed.
+// are read at run time and never printed. Each line is NAME=value, the value taken exactly as
+// written: a dotenv reader would cut a password at a "#" and drop its quotes.
 
 const settingsFile = join(homedir(), "redactorator-data", "phase-8", "real.env");
 
@@ -24,10 +24,17 @@ interface Settings {
 /** The settings, or an error naming the file, or the settings it lacks, and never a value. */
 export function realSettings(): Settings {
   if (!existsSync(settingsFile)) throw new Error(`The real suite's settings file is missing: ${settingsFile}. tests/real/README.md says what it holds.`);
-  const read = parseEnv(readFileSync(settingsFile, "utf8"));
-  const missing = names.filter((name) => (read[name] ?? "").trim() === "");
+  const read = new Map(
+    readFileSync(settingsFile, "utf8")
+      .split(/\r?\n/)
+      .flatMap((line) => {
+        const at = line.indexOf("=");
+        return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as const] : [];
+      }),
+  );
+  const missing = names.filter((name) => (read.get(name) ?? "") === "");
   if (missing.length > 0) throw new Error(`${settingsFile} has no value for: ${missing.join(", ")}. tests/real/README.md says what it holds.`);
-  const value = (name: (typeof names)[number]) => read[name]?.trim() ?? "";
+  const value = (name: (typeof names)[number]) => read.get(name) ?? "";
   return {
     issuer: value("OIDC_ISSUER"),
     clientId: value("OIDC_CLIENT_ID"),

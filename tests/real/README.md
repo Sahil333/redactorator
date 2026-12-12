@@ -35,7 +35,9 @@ which blocks automated browsers, or with an emailed code, which needs a mailbox 
 ## The settings file
 
 `~/redactorator-data/phase-8/real.env`, outside the repository, so every checkout on the machine
-reads it and none can commit it. One `NAME=value` a line:
+reads it and none can commit it. One `NAME=value` a line. Everything after the first `=` is the
+value exactly as written, with no quotes, comments or spaces stripped, so a password holding `#`,
+quotes or spaces needs no escaping:
 
 | Setting | What it holds |
 | --- | --- |
