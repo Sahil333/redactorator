@@ -98,7 +98,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       id of the copy. It asks `allowed`, after reading the project and
       before copying anything, whether its documents may come in. Returns
       undefined, `"projects"`, `"missing"`, a `StoredFileProblem`, or why
-      `allowed` refused it: `{ needed, left }` or `"count-unreachable"`.
+      `allowed` refused it: `{ needed, left }` or `"count-unreachable"`. The copy must hold only the documents
+      it claimed: one that holds any other, as when the picked folder changed
+      during the claim, is removed and the import throws (`import-failed`).
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
     folder), and `findOriginal`.
   - Settings: `loadSettings(store)` (returns `defaultSettings` when the file is

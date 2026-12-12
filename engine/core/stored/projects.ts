@@ -355,9 +355,10 @@ async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: 
  * Copies the project folder at `folder` in `from` into a new folder in `into`. A project whose id
  * is already there becomes a separate copy, with a new id that names its folder and a name like
  * "Name (2)", so nothing there is ever written over. Any other keeps its folder's `name` when one
- * is given, as a move does, or else is named by its id.
+ * is given, as a move does, or else is named by its id. `only`, for an import: the documents it
+ * claimed; a copy that holds any other is removed, and the copy fails.
  */
-async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string): Promise<void> {
+async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string, only?: ReadonlySet<DocumentId>): Promise<void> {
   const there = (await listProjects(into, tag)).flatMap((entry) => ("project" in entry ? [entry.project] : []));
   const found = await readProject(from, folder, tag);
   const own = found !== undefined && "project" in found ? found.project.id : undefined;
@@ -365,11 +366,13 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
   const newId = crypto.randomUUID();
   await intoNewFolder(into, twin ? newId : (name ?? own ?? folder), async (target) => {
     await copyFolder(from, folder, into, target);
-    if (!twin) return;
     const copied = await readProject(into, target, tag);
-    if (copied === undefined || !("project" in copied)) return;
+    const readable = copied !== undefined && "project" in copied ? copied : undefined;
+    // The folder may have changed since its documents were claimed; a copy holding any other is removed.
+    if (only !== undefined && readable?.project.documents.every(({ id }) => only.has(id)) !== true) throw new Error("The project changed while it was imported");
+    if (!twin || readable === undefined) return;
     // Given its own id in this build's tag folder only; the older builds' files stay as copied.
-    const current = await inTag(into, copied, tag);
+    const current = await inTag(into, readable, tag);
     const project = { ...current, id: newId, name: copyName(current.name, there.map((each) => each.name)) };
     await saveProject(into, { folder: target, project }, tag);
   });
@@ -466,9 +469,10 @@ export async function importProject(from: Store, into: Store, tag: ReaderTag, al
   const found = await readProject(from, "", tag);
   if (found === undefined) return (await listProjects(from, tag)).length > 0 ? "projects" : "missing";
   if ("problem" in found) return found.problem;
-  const refusal = await allowed(found.project.documents.map(({ id }) => id));
+  const claimed = found.project.documents.map(({ id }) => id);
+  const refusal = await allowed(claimed);
   if (refusal !== undefined) return refusal;
-  await copyProjectInto(from, "", into, tag);
+  await copyProjectInto(from, "", into, tag, undefined, new Set(claimed));
   return undefined;
 }
 

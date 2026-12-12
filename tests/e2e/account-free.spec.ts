@@ -198,6 +198,15 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);
   expect(await storedNamesIn(page, folder)).toEqual([".redactorator", "one-word.pdf"]);
   expect(await storedNamesIn(page, `${folder}/.redactorator/pdf-3/working`)).toHaveLength(1);
+
+  // An import claims too, even of the account's own project, and copies nothing with no answer.
+  await goHome(page);
+  await copyStored(page, folder, "Brought/Own");
+  tries = [];
+  await importFrom(page, "Brought/Own");
+  await expect(page.getByRole("alert")).toHaveText(noAnswerReason);
+  expect(tries).toHaveLength(3);
+  expect(await projectsOf(page, person.id)).toHaveLength(1);
 });
 
 test("of two tabs that each make a project with the last free document at once, one gets it and the other is refused with the reason", async ({ page, context }) => {
@@ -250,6 +259,26 @@ test("importing one's own project is free; another account's is counted, or refu
   await expect(page.getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
   expect(await projectsOf(page, other.id)).toHaveLength(1);
   expect(countedFor(other.email)).toBe(9);
+});
+
+test("an import whose folder changes while its documents are claimed, to hold another document, copies nothing", async ({ page }) => {
+  const lender = await signedIn(page);
+  const lent = await projectMade(page, lender.id);
+  await signOut(page);
+  const person = await signedIn(page);
+  const own = await projectMade(page, person.id);
+  await copyStored(page, inAccount(own, person.id), "Brought/Changing");
+  // The claim is for the account's own document; as it is sent, the folder becomes the other account's project.
+  await page.route(claimRoute, async (route) => {
+    await copyStored(page, `${lender.id}/${lent}`, "Brought/Changing");
+    await route.continue();
+  });
+
+  await importFrom(page, "Brought/Changing");
+
+  await expect(page.getByRole("alert")).toHaveText("That project could not be copied in. Check that the disk has space, then import it again.");
+  expect(await projectsOf(page, person.id)).toHaveLength(1);
+  expect(countedFor(person.email)).toBe(1);
 });
 
 test("every way a document enters a project is counted by the server, but duplicating, which brings in none", async ({ page }) => {
