@@ -189,6 +189,10 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   expect(paidTime(user.email)?.lock).toBeLessThan(await clockTime());
   // The server voids the cancelled subscription's unpaid invoice, so Stripe's portal offers nothing to pay late.
   const unpaid = async () => (await stripe.invoices.list({ customer, limit: 10 })).data.filter(({ status }) => status === "open" || status === "uncollectible").length;
+  // While the clock advanced, Stripe refused the void the cancellation's own event asked for, and a later
+  // event may not come; the way back from Stripe syncs, as a person returning from the portal would.
+  await page.goto("/api/v1/billing/return");
+  await expect(accountButton(page)).toBeVisible();
   await expect.poll(unpaid, { timeout: 60_000 }).toBe(0);
   expect((await stripe.invoices.list({ customer, limit: 10 })).data.map(({ status }) => status)).toContain("void");
   await logStripe("retries ended", customer);

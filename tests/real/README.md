@@ -120,7 +120,9 @@ to pay; the test chooses Card.
 
 While the test clock is still advancing, Stripe refuses changes to the objects on it ("Test clock
 advancement underway"), so the void the cancellation's own event asks for can be refused. A later
-sync, from a later event, voids the invoice; the test waits for that. Live mode has no clock.
+sync, from a later event, voids the invoice. A later event did not always come (slice 7's second run
+waited 60 seconds for none), so the test now asks the server to sync through
+`/api/v1/billing/return` once the clock has stopped. Live mode has no clock.
 
 ## Checks done by hand
 
