@@ -1,0 +1,30 @@
+import type { Db } from "./db";
+import type { AccountState } from "./plan";
+
+/** How a person signed in: Google, an emailed code, or any other way the provider has. */
+export type SignInMethod = "google" | "email" | "other";
+
+/**
+ * What one event says. Only numbers and fixed words, so neither an address, a note nor any other
+ * free text can reach the log.
+ */
+type Detail = Readonly<Record<string, number | AccountState | SignInMethod>>;
+
+export type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state";
+
+/** Writes one event of `accountId` at `at`, seconds since 1970. */
+export function record(db: Db, accountId: string, at: number, kind: EventKind, detail: Detail = {}): void {
+  db.prepare("insert into account_events (account_id, at, kind, detail) values (?, ?, ?, ?)").run(accountId, at, kind, JSON.stringify(detail));
+}
+
+/** One event as stored: its detail is the JSON text `record` wrote. */
+export interface StoredEvent {
+  readonly at: number;
+  readonly kind: string;
+  readonly detail: string;
+}
+
+/** The latest `limit` events of `accountId`, newest first. */
+export function recent(db: Db, accountId: string, limit: number): readonly StoredEvent[] {
+  return db.prepare<[string, number], StoredEvent>("select at, kind, detail from account_events where account_id = ? order by id desc limit ?").all(accountId, limit);
+}

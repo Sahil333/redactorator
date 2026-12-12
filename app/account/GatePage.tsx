@@ -1,0 +1,64 @@
+import { Logo } from "../Logo";
+import { signInAddress } from "./client";
+import type { AccountPage } from "./state";
+
+interface GatePageProps {
+  readonly gate: AccountPage;
+  readonly onRetry: () => void;
+  readonly onSignOut: () => void;
+}
+
+const action = "rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink/85";
+const quiet = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
+
+const texts: Record<AccountPage["page"], { readonly heading: string; readonly text?: string }> = {
+  "signed-out": { heading: "Sign in to continue", text: "Sign in with Google or with a code sent to your email. Your documents never leave this browser." },
+  "sign-in-failed": { heading: "Sign-in did not finish", text: "Something went wrong on the way back from the sign-in page. Sign in again." },
+  "address-unproven": {
+    heading: "We could not confirm your address",
+    text: "Confirm your email address with the service you signed in with, or sign in with a code sent to your email.",
+  },
+  lapsed: { heading: "Your plan has lapsed", text: "Your paid time and the 7 days after it have ended, so your projects are locked until the plan is paid." },
+  offline: { heading: "Connect to the internet to continue" },
+  "server-unreachable": { heading: "We can't reach our server", text: "The fault is on our side; try again shortly." },
+};
+
+/** What the gate shows in place of the app: why, the code, the one action that fixes it, and "Sign out" where someone may be signed in. */
+export function GatePage({ gate, onRetry, onSignOut }: GatePageProps) {
+  const { heading, text } = texts[gate.page];
+  return (
+    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
+      <header className="flex items-center border-b border-rule bg-paper-raised px-4 py-2.5">
+        <Logo />
+      </header>
+      <main className="flex items-start justify-center overflow-auto px-4 py-16">
+        <section aria-labelledby="gate-heading" className="flex w-full max-w-md flex-col gap-3 rounded-md border border-rule bg-paper-raised px-6 py-5 text-ink">
+          <h2 id="gate-heading" className="font-semibold text-lg">
+            {heading}
+          </h2>
+          {text !== undefined && <p>{text}</p>}
+          {gate.page === "lapsed" && <p className="text-ink-muted">Signed in as {gate.email}</p>}
+          <p className="text-ink-muted">Code: {gate.page}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {gate.page === "signed-out" || gate.page === "sign-in-failed" || gate.page === "address-unproven" ? (
+              <a href={signInAddress} className={action}>
+                Sign in
+              </a>
+            ) : (
+              <>
+                {gate.page !== "lapsed" && (
+                  <button type="button" onClick={onRetry} className={action}>
+                    Try again
+                  </button>
+                )}
+                <button type="button" onClick={onSignOut} className={quiet}>
+                  Sign out
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

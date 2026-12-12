@@ -1,0 +1,53 @@
+import { isRecord } from "../../engine/model/guards";
+
+// The app's only calls to the server (docs/designs/accounts-and-offline.md, section 2). Each sends
+// the session cookie, which the browser adds, and nothing else: no referrer either.
+
+export type AccountState = "free" | "paid" | "lapsed";
+
+export interface CheckedIn {
+  readonly state: AccountState;
+  readonly email: string;
+}
+
+/** The check-in's outcome: the account, no session, or no answer the app can use. */
+export type CheckIn = CheckedIn | "signed-out" | "no-answer";
+
+/** Where the browser goes to sign in; the server sends it on to the sign-in page and back to the app. */
+export const signInAddress = "/api/v1/auth/start";
+
+const limit = 10_000;
+
+const isState = (value: unknown): value is AccountState => value === "free" || value === "paid" || value === "lapsed";
+
+/**
+ * Whatever the app does not recognise, such as a proxy's error page, a public network's login page
+ * or a 404 during a release, is no answer, as are a failed request, one that takes over 10 seconds
+ * and a status of 500 or above.
+ */
+function outcome(status: number, body: unknown): CheckIn {
+  if (!isRecord(body)) return "no-answer";
+  if (status === 401 && body.error === "signed-out") return "signed-out";
+  if (status === 200 && isState(body.state) && typeof body.email === "string") return { state: body.state, email: body.email };
+  return "no-answer";
+}
+
+export async function checkIn(): Promise<CheckIn> {
+  try {
+    // The limit covers reading the body too.
+    const response = await fetch("/api/v1/account", { signal: AbortSignal.timeout(limit), cache: "no-store", referrerPolicy: "no-referrer" });
+    const body: unknown = await response.json();
+    return outcome(response.status, body);
+  } catch {
+    return "no-answer";
+  }
+}
+
+/** Asks the server to clear the session cookie. With no answer the cookie stays until the next sign-out. */
+export async function signOut(): Promise<void> {
+  try {
+    await fetch("/api/v1/auth/signout", { method: "POST", signal: AbortSignal.timeout(limit), referrerPolicy: "no-referrer" });
+  } catch {
+    // Signed out on this page all the same.
+  }
+}

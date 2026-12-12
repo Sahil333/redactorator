@@ -4,6 +4,7 @@ import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, re
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
+import { newIdentity, signedOut, signingInNextAs, standIn } from "./account";
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
 const otherOrigin = "http://localhost:4173/";
@@ -14,18 +15,42 @@ const fetchOtherOrigin = (url: string) =>
     () => "blocked",
   );
 
-test("every request in a session goes to the app's own origin", async ({ page, context, baseURL }) => {
-  const requested: string[] = [];
-  context.on("request", (request) => requested.push(request.url()));
+test.describe("from sign-in", () => {
+  test.use(signedOut);
+
+  test("every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider", async ({ page, context, baseURL }) => {
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+
+    await page.goto("/");
+    await signingInNextAs(page, newIdentity("email"));
+    await page.getByRole("link", { name: "Sign in" }).click();
+    await openApp(page);
+    await openPdf(page, twoPagePdf);
+    await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(0);
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    const elsewhere = requested.filter((request) => new URL(request.url()).origin !== appOrigin);
+    // The engine worker fetches the WebAssembly file, so seeing it shows worker traffic is recorded too.
+    expect(requested.some((request) => request.url().endsWith(".wasm"))).toBe(true);
+    expect(elsewhere.map((request) => [new URL(request.url()).origin, request.isNavigationRequest()])).toEqual([[`http://127.0.0.1:${standIn.port}`, true]]);
+  });
+});
+
+test("the check-in carries the session cookie and nothing else", async ({ page, context }) => {
+  const requests: Request[] = [];
+  context.on("request", (request) => requests.push(request));
 
   await openApp(page);
-  await openPdf(page, twoPagePdf);
-  await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(0);
 
-  const appOrigin = new URL(baseURL ?? "").origin;
-  // The engine worker fetches the WebAssembly file, so seeing it shows worker traffic is recorded too.
-  expect(requested.some((url) => url.endsWith(".wasm"))).toBe(true);
-  expect(requested.filter((url) => new URL(url).origin !== appOrigin)).toEqual([]);
+  const checkIns = requests.filter((request) => new URL(request.url()).pathname === "/api/v1/account");
+  expect(checkIns.length).toBeGreaterThan(0);
+  const session = (await context.cookies()).find(({ name }) => name === "rd_session");
+  expect(session).toBeDefined();
+  for (const checkIn of checkIns) {
+    const headers = await checkIn.allHeaders();
+    expect({ ...(await carried(checkIn)), origin: headers.origin }).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}`, referrer: undefined, origin: undefined });
+  }
 });
 
 test("a whole session opens no WebSocket or EventSource, in the page or the PDF worker", async ({ page }) => {
@@ -141,6 +166,8 @@ async function carried(request: Request) {
 
 test("a download's requests are each a plain GET for a piece model-files.json lists, with no body, cookie, query or referrer, and none goes to another origin", async ({ page, context, baseURL }) => {
   const appOrigin = new URL(baseURL ?? "").origin;
+  // The session cookie is there too, and a piece carries neither.
+  expect((await context.cookies()).map(({ name }) => name)).toContain("rd_session");
   // The page's own requests carry this cookie; a request for a piece must not.
   await context.addCookies([{ name: "kept", value: "by-the-browser", url: appOrigin }]);
   const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);

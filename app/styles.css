@@ -76,6 +76,14 @@
     inset: auto;
     margin: 4px 0 0;
   }
+
+  /* The account's menu opens to the right of its button at the foot of the panel strip, rising from
+     the button's foot. */
+  .beside-menu {
+    position-area: right span-top;
+    inset: auto;
+    margin: 0 0 0 6px;
+  }
 }
 
 /* A restore result: each restored value highlighted, as a pen would. */

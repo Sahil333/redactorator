@@ -1,6 +1,6 @@
 {
   "ignorePatterns": ["vendor/**"],
-  "supportEntry": ["engine/globals.ts", "tools/**/*.ts", "server/index.ts"],
+  "supportEntry": ["engine/globals.ts", "tools/**/*.ts", "server/index.ts", "server/cli.ts"],
   "health": {
     "coverage": "coverage/coverage-final.json"
   },

@@ -2,20 +2,9 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 const menuSteps: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
 
-/** A ⋯ button and its menu, both named `label`. Arrow keys move through the items; Escape or a click outside closes it. */
+/** A ⋯ button and its menu, both named `label`. */
 export function Menu({ label, disabled, children }: { readonly label: string; readonly disabled: boolean; readonly children: ReactNode }) {
   const menuId = useId();
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = menuSteps[event.key];
-    if (step === undefined) return;
-    event.preventDefault();
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    const at = items.findIndex((item) => item === document.activeElement);
-    items.at((at + step) % items.length)?.focus();
-  }
-
   return (
     <>
       <button
@@ -28,22 +17,55 @@ export function Menu({ label, disabled, children }: { readonly label: string; re
       >
         ⋯
       </button>
-      <div
-        ref={menuRef}
-        id={menuId}
-        popover="auto"
-        role="menu"
-        aria-label={label}
-        onToggle={(event) => {
-          if (event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-        }}
-        onKeyDown={onKeyDown}
-        onClick={() => menuRef.current?.hidePopover()}
-        className="row-menu min-w-40 rounded-md border border-rule bg-paper-raised p-1 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]"
-      >
+      <MenuPopover id={menuId} label={label}>
         {children}
-      </div>
+      </MenuPopover>
     </>
+  );
+}
+
+/** Where a menu opens: under its button, or beside it, rising from its foot, for a button at the bottom of a strip. */
+const placements = { under: "row-menu", beside: "beside-menu" } as const;
+
+interface MenuPopoverProps {
+  readonly id: string;
+  readonly label: string;
+  readonly placement?: keyof typeof placements;
+  readonly children: ReactNode;
+}
+
+/**
+ * The menu a button opens through `popoverTarget={id}`. Arrow keys move through the items; Escape
+ * or a click outside closes it.
+ */
+export function MenuPopover({ id, label, placement = "under", children }: MenuPopoverProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = menuSteps[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const at = items.findIndex((item) => item === document.activeElement);
+    items.at((at + step) % items.length)?.focus();
+  }
+
+  return (
+    <div
+      ref={menuRef}
+      id={id}
+      popover="auto"
+      role="menu"
+      aria-label={label}
+      onToggle={(event) => {
+        if (event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      }}
+      onKeyDown={onKeyDown}
+      onClick={() => menuRef.current?.hidePopover()}
+      className={`${placements[placement]} min-w-40 rounded-md border border-rule bg-paper-raised p-1 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]`}
+    >
+      {children}
+    </div>
   );
 }
 
