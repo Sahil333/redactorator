@@ -4,7 +4,7 @@ import type { Engine, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
-import { useLeaveStep } from "./account/AccountGate";
+import { useLeaveStep, useSignedIn } from "./account/AccountGate";
 import { errorText } from "./errors";
 import { Home } from "./Home";
 import { incomingFiles } from "./incomingFiles";
@@ -161,7 +161,9 @@ export function App() {
   const library = state?.library;
   const failure = useEngineError(state?.worker);
   const problem = useProblem(facade);
+  const { account } = useSignedIn();
   const projectsFolder = useProjectsFolder(
+    account.id,
     library,
     (first) => {
       setFacade(createBrowserEngine(first));
@@ -218,6 +220,7 @@ export function App() {
     <Home
       library={library}
       waiting={projectsFolder.waiting}
+      otherAccounts={projectsFolder.others}
       status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
       error={errorText(failure.error) ?? problem.shown(state)}
       refused={refused}

@@ -2,7 +2,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 import { tokens } from "../../server/session";
 import { test } from "./coverage";
 import { firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, projectFile, saved } from "./app";
-import { account, accountButton, newIdentity, noAnswer, sessionSecret, signedOut, signInAs, signingInNextAs, signOut } from "./account";
+import { account, accountButton, accountIdOf, newIdentity, noAnswer, sessionSecret, signedOut, signInAs, signingInNextAs, signOut } from "./account";
 import { holdWrites } from "./fakes";
 
 // Sign-in, the session and the gate's pages (docs/designs/accounts-and-offline.md, CUJs 1 and 8,
@@ -13,14 +13,15 @@ const day = 24 * 60 * 60;
 const signInHeading = (page: Page) => page.getByRole("heading", { name: "Sign in to continue" });
 const markCount = ["documents", "0", "marks", "length"];
 
-/** Signs a new person in and opens a project made of one-word.pdf, saved. */
+/** Signs a new person in and opens a project made of one-word.pdf, saved; with the id that names the person's subfolder of storage. */
 async function signedInWithProject(page: Page) {
   const person = newIdentity("email");
   await signInAs(page, person);
-  await openApp(page);
+  const accountId = await accountIdOf(page);
+  await openApp(page, "/", { account: accountId });
   await openPdf(page, oneWordPdf);
   await saved(page);
-  return person;
+  return { ...person, accountId };
 }
 
 /** Runs a check-in now, as the browser coming back online does. */
@@ -72,7 +73,7 @@ test("signing out shows the sign-in page and clears the session, so a reload sta
 });
 
 test("signing out in an open project, from the person icon at the foot of the panel strip, first saves its unsaved changes", async ({ page }) => {
-  const person = await signedInWithProject(page);
+  const { accountId, ...person } = await signedInWithProject(page);
   const release = await holdWrites(page, "project.json");
   await markText(page, 1, janeRoe, "Person");
 
@@ -86,7 +87,7 @@ test("signing out in an open project, from the person icon at the foot of the pa
   await release();
 
   await expect(signInHeading(page)).toBeVisible();
-  expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
+  expect(await projectFile(page, firstProject, accountId)).toHaveProperty(markCount, 1);
 });
 
 test("signing out shows the sign-in page before the server answers; a sign-out it does not answer is sent again before the next check-in", async ({ page, context }) => {
@@ -175,7 +176,7 @@ test("a session past its 30 days shows the sign-in page", async ({ page, context
 });
 
 test("a session that ends while the app runs saves the open project, then shows the sign-in page", async ({ page, context }) => {
-  await signedInWithProject(page);
+  const { accountId } = await signedInWithProject(page);
   const release = await holdWrites(page, "project.json");
   await markText(page, 1, janeRoe, "Person");
 
@@ -185,11 +186,11 @@ test("a session that ends while the app runs saves the open project, then shows 
   await release();
 
   await expect(signInHeading(page)).toBeVisible();
-  expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
+  expect(await projectFile(page, firstProject, accountId)).toHaveProperty(markCount, 1);
 });
 
 test("when another tab signs in as someone else, this tab saves and closes its open project before it runs as the new account", async ({ page, context }) => {
-  await signedInWithProject(page);
+  const { accountId } = await signedInWithProject(page);
   const release = await holdWrites(page, "project.json");
   await markText(page, 1, janeRoe, "Person");
   const other = newIdentity("email");
@@ -203,7 +204,7 @@ test("when another tab signs in as someone else, this tab saves and closes its o
 
   await expect(accountButton(page)).toHaveText(other.email);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
-  expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
+  expect(await projectFile(page, firstProject, accountId)).toHaveProperty(markCount, 1);
 });
 
 test("a check-in with no answer while the app runs changes nothing", async ({ page }) => {

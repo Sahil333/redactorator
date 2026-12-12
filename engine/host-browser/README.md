@@ -36,7 +36,7 @@ with the DOM libraries.
   `lock: webLocks` (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
-- `folderStore(root)`, `privateStore()` and `writeWhole(file, data)`
+- `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from
   [engine/browser-store](../browser-store/README.md), where they moved so the
   workers can use them too.

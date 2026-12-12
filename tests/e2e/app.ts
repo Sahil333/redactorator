@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Settings } from "../../engine/model/project";
+import { sharedAccountId } from "./account";
 
 export const twoPagePdf = new URL("../../fixtures/two-pages.pdf", import.meta.url).pathname;
 export const noPagesPdf = new URL("../../fixtures/no-pages.pdf", import.meta.url).pathname;
@@ -139,14 +140,22 @@ const settingsWith = (auto: Settings["auto"]) =>
   JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds: {} });
 
 /**
- * Writes the settings in which Auto runs `auto` into the browser's private storage, from a static
- * file of the app's own address so that no script of the app runs first; a settings file already
- * there is left as it is, so a test that opens the app again keeps what it stored.
+ * The path of `path` inside the subfolder of the browser's storage that holds the projects and
+ * settings of `account`: the shared account unless a test names another.
  */
-async function storeAuto(page: Page, auto: Settings["auto"]): Promise<void> {
+export const inAccount = (path: string, account = sharedAccountId()): string => (path === "" ? account : `${account}/${path}`);
+
+/**
+ * Writes the settings in which Auto runs `auto` into the folder at `records` in the browser's
+ * private storage, from a static file of the app's own address so that no script of the app runs
+ * first; a settings file already there is left as it is, so a test that opens the app again keeps
+ * what it stored.
+ */
+async function storeAuto(page: Page, records: string, auto: Settings["auto"]): Promise<void> {
   await page.goto("/favicon.svg");
-  await page.evaluate(async (settings) => {
-    const records = await (await navigator.storage.getDirectory()).getDirectoryHandle(".redactorator", { create: true });
+  await page.evaluate(async ({ path, settings }) => {
+    let records = await navigator.storage.getDirectory();
+    for (const name of path.split("/")) records = await records.getDirectoryHandle(name, { create: true });
     try {
       await records.getFileHandle("settings.json");
       return;
@@ -156,17 +165,22 @@ async function storeAuto(page: Page, auto: Settings["auto"]): Promise<void> {
     const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
     await writable.write(settings);
     await writable.close();
-  }, settingsWith(auto));
+  }, { path: records, settings: settingsWith(auto) });
 }
 
 /**
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
- * "model" both stages; unless `auto` is "untouched", for a test that checks what is in storage:
- * then nothing is written.
+ * "model" both stages, in the settings of `account`, the shared account unless a test names the one
+ * it signed in as; unless `auto` is "untouched", for a test that checks what is in storage: then
+ * nothing is written.
  */
-export async function openApp(page: Page, path = "/", { auto = "patterns" }: { readonly auto?: "patterns" | "model" | "untouched" } = {}): Promise<void> {
-  if (auto !== "untouched") await storeAuto(page, auto === "model" ? "patterns-and-model" : "patterns");
+export async function openApp(
+  page: Page,
+  path = "/",
+  { auto = "patterns", account = sharedAccountId() }: { readonly auto?: "patterns" | "model" | "untouched"; readonly account?: string } = {},
+): Promise<void> {
+  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns");
   await page.goto(path);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 }
@@ -192,14 +206,8 @@ export async function saved(page: Page): Promise<void> {
   await expect(page.getByRole("banner").getByText(/^(Saving…|Saved)$/)).toHaveText("Saved");
 }
 
-/** The names of the entries at the top of the browser's private storage, where projects live. */
-export async function storedNames(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const names: string[] = [];
-    for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name);
-    return names.sort();
-  });
-}
+/** The names of the entries in the shared account's subfolder of the browser's private storage, where its projects live. */
+export const storedNames = (page: Page): Promise<string[]> => storedNamesIn(page, inAccount(""));
 
 /** Counts the dark pixels drawn on a canvas: a page or a thumbnail. */
 export async function inkedPixels(canvas: Locator): Promise<number> {
@@ -527,11 +535,11 @@ export async function dropFiles(page: Page, target: Locator, paths: readonly str
 }
 
 /**
- * The text of the file at `path` in the browser's private storage, or undefined while it or its
- * folder doesn't exist yet or a write is replacing it, so `expect.poll` can wait for the write to
- * land.
+ * The text of the file at the full path `path` in the browser's private storage, or undefined
+ * while it or its folder doesn't exist yet or a write is replacing it, so `expect.poll` can wait
+ * for the write to land.
  */
-export async function storedText(page: Page, path: string): Promise<string | undefined> {
+async function textAt(page: Page, path: string): Promise<string | undefined> {
   return page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -546,42 +554,58 @@ export async function storedText(page: Page, path: string): Promise<string | und
   }, path);
 }
 
-/** The JSON file at `path` in the browser's private storage, unchecked. */
-export async function storedJson(page: Page, path: string): Promise<unknown> {
-  const text = await storedText(page, path);
+/** The text of the file at `path` in the shared account's subfolder, as `textAt` reads it. */
+export const storedText = (page: Page, path: string): Promise<string | undefined> => textAt(page, inAccount(path));
+
+/** The JSON file at the full path `path` in the browser's private storage, unchecked. */
+async function jsonAt(page: Page, path: string): Promise<unknown> {
+  const text = await textAt(page, path);
   if (text === undefined) throw new Error(`${path} is not in the browser's private storage`);
   return JSON.parse(text);
 }
 
-/** The project file in a project's records folder, wherever the build that wrote it kept it. */
+/** The JSON file at `path` in the shared account's subfolder of the browser's private storage, unchecked. */
+export const storedJson = (page: Page, path: string): Promise<unknown> => jsonAt(page, inAccount(path));
+
+/** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it. */
 async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
   for (const place of ["pdf-3/", "pdf-2/", ""]) {
-    const text = await storedText(page, `${records}/${place}project.json`);
+    const text = await textAt(page, `${records}/${place}project.json`);
     if (text !== undefined) return text;
   }
   return undefined;
 }
 
-/**
- * The folder, in the browser's private storage under `within` (its root by default), of the
- * project named `name`, found by reading each project file there: this build's, an older
- * reader's, or one kept in `.redactorator/` itself.
- */
-export async function projectFolder(page: Page, name: string, within = ""): Promise<string> {
-  const folders = (within === "" ? await storedNames(page) : await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
+/** The folders under the full path `within` in the browser's private storage of the projects named `name`. */
+async function foldersNamed(page: Page, name: string, within: string): Promise<string[]> {
+  const folders = (await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
   const named: string[] = [];
   for (const folder of folders) {
-    const text = await storedProjectText(page, `${within === "" ? "" : `${within}/`}${folder}/.redactorator`);
+    const text = await storedProjectText(page, `${within}/${folder}/.redactorator`);
     if (text !== undefined && Reflect.get(Object(JSON.parse(text)), "name") === name) named.push(folder);
   }
-  const [only, ...more] = named;
-  if (only === undefined || more.length > 0) throw new Error(`${named.length} projects are named “${name}”, not one`);
+  return named;
+}
+
+/**
+ * The folder, in the browser's private storage under the full path `within` (the shared account's
+ * subfolder by default), of the project named `name`, found by reading each project file there:
+ * this build's, an older reader's, or one kept in `.redactorator/` itself. A project file that a
+ * save is replacing reads as missing for a moment, so the search waits until it finds one.
+ */
+export async function projectFolder(page: Page, name: string, within = inAccount("")): Promise<string> {
+  let named: string[] = [];
+  await expect
+    .poll(async () => (named = await foldersNamed(page, name, within)).length, { message: `One project is named “${name}”` })
+    .toBe(1);
+  const [only] = named;
+  if (only === undefined) throw new Error(`No project is named “${name}”`);
   return only;
 }
 
-/** The project file this build stored for the project named `project`. */
-export async function projectFile(page: Page, project: string): Promise<unknown> {
-  return storedJson(page, `${await projectFolder(page, project)}/.redactorator/pdf-3/project.json`);
+/** The project file this build stored for the project named `project`, in the account's subfolder `within` (the shared account's by default). */
+export async function projectFile(page: Page, project: string, within = inAccount("")): Promise<unknown> {
+  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.redactorator/pdf-3/project.json`);
 }
 
 /** The id of document `file` in the project named `project`. */
@@ -611,7 +635,7 @@ export async function removedKinds(page: Page, project: string, file: string): P
  * whose path is returned: what the app shows, marks and writes from.
  */
 export async function workingCopy(page: Page, project: string, file: string): Promise<string> {
-  const stored = `${await projectFolder(page, project)}/.redactorator/pdf-3/working/${await workingCopyName(page, project, file)}`;
+  const stored = inAccount(`${await projectFolder(page, project)}/.redactorator/pdf-3/working/${await workingCopyName(page, project, file)}`);
   const bytes = await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -624,7 +648,7 @@ export async function workingCopy(page: Page, project: string, file: string): Pr
   return path;
 }
 
-/** Writes `text` to the file at `path` in the browser's private storage, making its folders. */
+/** Writes `text` to the file at `path` in the shared account's subfolder of the browser's private storage, making its folders. */
 export async function writeStored(page: Page, path: string, text: string): Promise<void> {
   await page.evaluate(
     async ({ path, text }) => {
@@ -636,7 +660,7 @@ export async function writeStored(page: Page, path: string, text: string): Promi
       await writable.write(text);
       await writable.close();
     },
-    { path, text },
+    { path: inAccount(path), text },
   );
 }
 
@@ -645,9 +669,9 @@ export async function writeStored(page: Page, path: string, text: string): Promi
  * stored it: every file under its `pdf-3/` folder moves to `pdf-2/`. Read document ids first.
  */
 export async function storeUnderOlderReader(page: Page, project: string): Promise<void> {
-  await page.evaluate(async (folder) => {
+  await page.evaluate(async (path) => {
     let records = await navigator.storage.getDirectory();
-    for (const name of [folder, ".redactorator"]) records = await records.getDirectoryHandle(name);
+    for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
     async function copy(from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) {
       for await (const [name, handle] of from.entries()) {
         if (handle instanceof FileSystemDirectoryHandle) await copy(handle, await into.getDirectoryHandle(name, { create: true }));
@@ -660,12 +684,12 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
     }
     await copy(await records.getDirectoryHandle("pdf-3"), await records.getDirectoryHandle("pdf-2", { create: true }));
     await records.removeEntry("pdf-3", { recursive: true });
-  }, await projectFolder(page, project));
+  }, inAccount(`${await projectFolder(page, project)}/.redactorator`));
 }
 
-/** Every file in the browser's private storage, by path. */
+/** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */
 export async function storedFiles(page: Page): Promise<Map<string, Uint8Array>> {
-  const files = await page.evaluate(async () => {
+  const files = await page.evaluate(async (account) => {
     const found: [string, number[]][] = [];
     async function walk(folder: FileSystemDirectoryHandle, path: string) {
       for await (const [name, handle] of folder.entries()) {
@@ -673,9 +697,9 @@ export async function storedFiles(page: Page): Promise<Map<string, Uint8Array>> 
         if (handle instanceof FileSystemFileHandle) found.push([`${path}${name}`, [...new Uint8Array(await (await handle.getFile()).arrayBuffer())]]);
       }
     }
-    await walk(await navigator.storage.getDirectory(), "");
+    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(account), "");
     return found;
-  });
+  }, inAccount(""));
   return new Map(files.map(([path, bytes]) => [path, Uint8Array.from(bytes)]));
 }
 
@@ -686,11 +710,14 @@ export async function filesIn(folder: string): Promise<Map<string, Buffer>> {
   return new Map(await Promise.all(paths.sort().map(async (path): Promise<[string, Buffer]> => [path, await readFile(join(folder, path))])));
 }
 
-/** Puts the files under `folder` on disk into the browser's private storage, as a build stored them, then reloads the app to read them. */
+/**
+ * Puts the files under `folder` on disk into the shared account's subfolder of the browser's
+ * private storage, as a build stored them, then reloads the app to read them.
+ */
 export async function loadStorage(page: Page, folder: string): Promise<void> {
   const files = await filesIn(folder);
-  await page.evaluate(async (files) => {
-    const root = await navigator.storage.getDirectory();
+  await page.evaluate(async ({ account, files }) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(account, { create: true });
     for (const [path, bytes] of files) {
       const names = path.split("/");
       const name = names.pop() ?? "";
@@ -700,15 +727,15 @@ export async function loadStorage(page: Page, folder: string): Promise<void> {
       await writable.write(Uint8Array.from(bytes));
       await writable.close();
     }
-  }, [...files].map(([path, bytes]): [string, number[]] => [path, [...bytes]]));
+  }, { account: inAccount(""), files: [...files].map(([path, bytes]): [string, number[]] => [path, [...bytes]]) });
   await page.reload();
 }
 
-/** The names of the entries in the folder at `path` in the browser's private storage. */
+/** The names of the entries in the folder at the full path `path` in the browser's private storage; "" is its top. */
 export async function storedNamesIn(page: Page, path: string): Promise<string[]> {
   return page.evaluate(async (path) => {
     let folder = await navigator.storage.getDirectory();
-    for (const name of path.split("/")) folder = await folder.getDirectoryHandle(name);
+    for (const name of path.split("/").filter((name) => name !== "")) folder = await folder.getDirectoryHandle(name);
     const names: string[] = [];
     for await (const name of folder.keys()) names.push(name);
     return names.sort();
@@ -717,8 +744,8 @@ export async function storedNamesIn(page: Page, path: string): Promise<string[]>
 
 /**
  * Stands in for Chrome's folder picker, which a test can't drive: from now on, and after a
- * reload, it gives the folder at `path` in the browser's private storage, made if need be. Such a
- * folder works as one on disk does.
+ * reload, it gives the folder at the full path `path` in the browser's private storage, made if
+ * need be. Such a folder works as one on disk does; the app makes the account's subfolder in it.
  */
 export async function standInForFolderPicker(page: Page, path: string): Promise<void> {
   const install = (path: string) =>
@@ -729,6 +756,18 @@ export async function standInForFolderPicker(page: Page, path: string): Promise<
     });
   await page.addInitScript(install, path);
   if (page.url().startsWith("http")) await page.evaluate(install, path);
+}
+
+/** Makes Chrome ask again before the page may use a picked folder, as it can on a later visit, until the user agrees. */
+export async function permissionAsksAgain(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let granted = false;
+    Reflect.set(FileSystemHandle.prototype, "queryPermission", async () => (granted ? "granted" : "prompt"));
+    Reflect.set(FileSystemHandle.prototype, "requestPermission", async () => {
+      granted = true;
+      return "granted";
+    });
+  });
 }
 
 /** The top bar's Restore button, which opens Restore's dialog. */

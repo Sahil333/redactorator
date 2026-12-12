@@ -2,7 +2,7 @@
 // and 13): the question and both answers, the button while the model downloads and after it failed,
 // and what is stored. The real download worker fetches a fake model's small pieces.
 import { expect, type Page, type Route } from "@playwright/test";
-import { firstProject, fixturePath, openApp, openPdf, standInForFolderPicker, storedNames, storedNamesIn, storedText } from "./app";
+import { firstProject, fixturePath, inAccount, openApp, openPdf, standInForFolderPicker, storedNamesIn, storedText } from "./app";
 import { chooseProfile, findingRows, findingsPanel, realModelStageEnded, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
 import { fakeModelFiles, fillDiskForDownload, type FakeModel } from "./fakes";
@@ -74,7 +74,7 @@ test("the first press of Auto asks to download the model in two sentences, with 
   await expect(findingRows(page)).toHaveCount(1);
   expect(JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}")).toMatchObject({ auto: "patterns" });
   expect(model.requested()).toEqual([]);
-  expect(await storedNames(page)).not.toContain("models");
+  expect(await storedNamesIn(page, "")).not.toContain("models");
 });
 
 test("Download keeps the site's storage and downloads in the background: Auto shows the progress, hand marking goes on, and once stored Auto runs", async ({ page }) => {
@@ -244,7 +244,7 @@ test("asking whether the model is stored writes nothing into the browser's stora
   await runButton(page).click();
 
   await expect(question(page)).toBeVisible();
-  expect(await storedNames(page)).not.toContain("models");
+  expect(await storedNamesIn(page, "")).not.toContain("models");
 });
 
 test("the agreement stays in the browser: the projects folder opened where the model is not kept asks again", async ({ page }) => {
@@ -264,7 +264,7 @@ test("the agreement stays in the browser: the projects folder opened where the m
   await runButton(page).click();
 
   await expect(question(page)).toBeVisible();
-  expect(await storedNamesIn(page, "Picked")).not.toContain("models");
+  expect(await storedNamesIn(page, `Picked/${inAccount("")}`)).not.toContain("models");
 });
 
 test("the folder the model is kept in is not listed as a project", async ({ page }) => {

@@ -90,12 +90,17 @@ an open review still decides the button first.
   files, applying, approving, undo and redo, label export, and setting the
   project's profile.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
-  projects folder and its store. Return `{waiting, chooseFolder, reopenFolder,
-  pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
+  projects folder of the signed-in account and its store. Return `{waiting,
+  others, chooseFolder, reopenFolder, pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
   storage, for projects kept in the browser and for the model.
-- `rememberedFolder`, `rememberFolder`, `pickFolder`, `stillThere`
-  (projectsFolder.ts): read and store the folder handle in IndexedDB, wrap
-  `showDirectoryPicker`, and check the folder still exists.
+- `rememberedFolder`, `rememberFolder`, `accountFolder`, `otherAccounts`,
+  `pickFolder`, `stillThere` (projectsFolder.ts): read and store each
+  account's folder handle in IndexedDB, give an account's subfolder of a
+  folder, say whether a
+  folder holds another account's projects, wrap `showDirectoryPicker`, and
+  check the folder still exists.
+- `kept`, `keep` (keyValue.ts): read and write a value in the app's IndexedDB
+  store by key.
 - `incomingFiles` (incomingFiles.ts): turns browser `File`s into the engine's
   `IncomingFile`. The bytes are read lazily, in `read()`.
 - `PickFiles`, `DropZone`, `NotAdded`: pick PDFs or folders, take dropped files
@@ -429,8 +434,8 @@ an open review still decides the button first.
 - The Stand-ins tab and the underlines show only what the engine publishes:
   `standIns` and `writtenStandIns`. Stand-ins are never shown in the marks
   panel.
-- `projectsFolder.ts`: IndexedDB holds only the picked folder handle.
-  `withHandles` closes the database after each use.
+- `keyValue.ts`: IndexedDB holds the picked folder handle of each account.
+  `withStore` closes the database after each use.
 - `useDocumentInEngine` asks again for a document whose open was refused with
   `busy-updating`, once the update lets it open.
 - `errors.ts:errorText` returns the worker's own `error.message` unchanged when
@@ -504,16 +509,24 @@ an open review still decides the button first.
 
 ### Projects folder
 
+- Every store the engine gets is the signed-in account's subfolder, named by
+  its id (`projectsFolder.ts:accountFolder`), of a picked folder or of the
+  browser's own storage; the folder is remembered per account
+  (`projectsFolder.ts:rememberedFolder`). The downloaded model stays in
+  `models/` at the top of the browser's storage, where the workers read it.
 - `useProjectsFolder.ts:firstStore`: a remembered folder is used only when
   `queryPermission({mode:'readwrite'})` is `'granted'` and `stillThere()` is
   true. Otherwise the page waits for the user to reopen it, or reports it
-  missing. With no remembered folder, projects live in `privateStore()`. If
+  missing. With no remembered folder, projects live in the account's subfolder
+  of the browser's own storage. If
   reading the remembered folder or working out the first store throws, the
   engine starts with no store and the problem `projects-read-failed` is shown
   (`useProjectsFolder.ts:useProjectsFolder`).
 - `useProjectsFolder.ts:chooseFolder`: a picked folder is adopted only after
   `library.folders.check()` succeeds and the folder is not a single project's
-  own folder. `pickProjectToImport` asks for `'read'` access only.
+  own folder; only then is the account's subfolder made in it.
+  `projectsFolder.ts:otherAccounts` reports whether the folder in use holds
+  another account's subfolder with a project in it, and Home says so. `pickProjectToImport` asks for `'read'` access only.
 - `App.tsx:useOpenProject`: if `session.close()` fails, the project stays open.
 - `ProjectView.tsx:useFlushOnLeave`: the session is flushed on `pagehide` and on
   unmount.
@@ -564,7 +577,7 @@ an open review still decides the button first.
   `requestPermission`; `showSaveFilePicker` (projectsFolder.ts,
   useProjectsFolder.ts, download.ts).
 - IndexedDB: database `redactorator` v1, store `handles`, key
-  `projects-folder` (projectsFolder.ts).
+  `projects-folder/<account id>` (keyValue.ts, projectsFolder.ts).
 - sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts).
 - `navigator.storage.persist()`, only when projects are kept in the browser
   and at least one exists (`useProjectsFolder.ts:keptInBrowser`).

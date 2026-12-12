@@ -14,6 +14,7 @@ import {
   dropFiles,
   encryptedPdf,
   firstProject,
+  inAccount,
   inExplorer,
   janeRoe,
   letterA,
@@ -35,6 +36,7 @@ import {
   showCleaned,
   showOriginal,
   standInForSaveDialog,
+  storedNamesIn,
   toScreen,
   type PointBox,
 } from "./app";
@@ -74,11 +76,11 @@ const newMarksStrip = (page: Page) => page.getByRole("complementary", { name: "M
  */
 async function storeAsVersion1(page: Page, project: string, gone: readonly string[] = []): Promise<void> {
   await saved(page);
-  const folder = await projectFolder(page, project);
+  const folder = inAccount(await projectFolder(page, project));
   await page.evaluate(
     async ({ folder, gone }) => {
-      const root = await navigator.storage.getDirectory();
-      const project = await root.getDirectoryHandle(folder);
+      let project = await navigator.storage.getDirectory();
+      for (const name of folder.split("/")) project = await project.getDirectoryHandle(name);
       const records = await project.getDirectoryHandle(".redactorator");
       const tagged = await records.getDirectoryHandle("pdf-3");
       const added = new Set(["hidden", "review", "download", "shown", "isNew"]);
@@ -104,10 +106,11 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
 /** Deletes the stored text this build keeps of document `file` in the project named `project`, as a disk might lose it. */
 async function loseReading(page: Page, project: string, file: string): Promise<void> {
   await saved(page);
-  const folder = await projectFolder(page, project);
+  const folder = inAccount(`${await projectFolder(page, project)}/.redactorator`);
   await page.evaluate(
     async ({ folder, file }) => {
-      const records = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)).getDirectoryHandle(".redactorator");
+      let records = await navigator.storage.getDirectory();
+      for (const name of folder.split("/")) records = await records.getDirectoryHandle(name);
       const tagged = await records.getDirectoryHandle("pdf-3");
       const project: unknown = JSON.parse(await (await (await tagged.getFileHandle("project.json")).getFile()).text());
       const documents: unknown = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
@@ -498,14 +501,7 @@ test("a project saved before review states opens with its marks, in review, and 
   await approve(page, undefined);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Approved");
   // Opening it prepared the document again for this build, keeping the text the old project never kept.
-  const texts = await page.evaluate(async (folder) => {
-    const root = await navigator.storage.getDirectory();
-    const records = await (await root.getDirectoryHandle(folder)).getDirectoryHandle(".redactorator");
-    let count = 0;
-    for await (const _ of (await (await records.getDirectoryHandle("pdf-3")).getDirectoryHandle("text")).keys()) count++;
-    return count;
-  }, await projectFolder(page, firstProject));
-  expect(texts).toBe(1);
+  expect(await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/pdf-3/text`))).toHaveLength(1);
 });
 
 test("in a project saved before review states, a document whose original is gone doesn't stop another being approved", async ({ page }) => {
