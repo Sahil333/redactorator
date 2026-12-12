@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseEnv } from "node:util";
 
 // The real suite's settings: the Auth0 development tenant's values and its test-only user, in a
 // file outside the repository that every checkout on this machine reads and none can commit. They
-// are read at run time and never printed.
+// are read at run time and never printed. Each line is NAME=value, the password taken exactly as
+// written: a dotenv reader would cut it at a "#" and drop its quotes.
 
 const settingsFile = join(homedir(), "redactorator-data", "phase-8", "real.env");
 
@@ -24,10 +24,20 @@ interface Settings {
 /** The settings, or an error naming the file, or the settings it lacks, and never a value. */
 export function realSettings(): Settings {
   if (!existsSync(settingsFile)) throw new Error(`The real suite's settings file is missing: ${settingsFile}. tests/real/README.md says what it holds.`);
-  const read = parseEnv(readFileSync(settingsFile, "utf8"));
-  const missing = names.filter((name) => (read[name] ?? "").trim() === "");
+  const read = new Map(
+    readFileSync(settingsFile, "utf8")
+      // An editor may begin the file with a byte-order mark, which would hide the first name.
+      .replace(/^\uFEFF/, "")
+      .split(/\r?\n/)
+      .flatMap((line) => {
+        const at = line.indexOf("=");
+        return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as const] : [];
+      }),
+  );
+  // Only the password may hold spaces of its own; elsewhere a space at either end of a value is an editor's.
+  const value = (name: (typeof names)[number]) => (name === "REAL_TEST_USER_PASSWORD" ? (read.get(name) ?? "") : (read.get(name) ?? "").trim());
+  const missing = names.filter((name) => value(name) === "");
   if (missing.length > 0) throw new Error(`${settingsFile} has no value for: ${missing.join(", ")}. tests/real/README.md says what it holds.`);
-  const value = (name: (typeof names)[number]) => read[name]?.trim() ?? "";
   return {
     issuer: value("OIDC_ISSUER"),
     clientId: value("OIDC_CLIENT_ID"),
