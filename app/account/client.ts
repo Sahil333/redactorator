@@ -38,10 +38,14 @@ export const isAccountId = (value: unknown): value is AccountId => typeof value 
 function outcome(status: number, body: unknown): CheckIn {
   if (!isRecord(body)) return "no-answer";
   if (status === 401 && body.error === "signed-out") return "signed-out";
-  if (status !== 200 || !isAccountId(body.id) || typeof body.email !== "string") return "no-answer";
-  if (body.state === "free") return isCount(body.remaining) ? { id: body.id, email: body.email, state: "free", remaining: body.remaining } : "no-answer";
-  if (body.state === "paid" || body.state === "lapsed") return { id: body.id, email: body.email, state: body.state };
-  return "no-answer";
+  return (status === 200 ? accountIn(body) : undefined) ?? "no-answer";
+}
+
+/** The account a check-in's answer holds; a free account's with the documents it may still add. */
+function accountIn(body: Readonly<Record<string, unknown>>): CheckedIn | undefined {
+  if (!isAccountId(body.id) || typeof body.email !== "string") return undefined;
+  if (body.state === "free") return isCount(body.remaining) ? { id: body.id, email: body.email, state: "free", remaining: body.remaining } : undefined;
+  return body.state === "paid" || body.state === "lapsed" ? { id: body.id, email: body.email, state: body.state } : undefined;
 }
 
 // A sign-out the server has not yet answered, so the session cookie is still in the browser. A view
