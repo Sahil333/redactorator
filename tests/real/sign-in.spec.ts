@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { accountButton } from "../e2e/account";
 import { realDatabasePath, realSettings } from "./settings";
 
 // Sign-in against the real Auth0 development tenant, as the test-only password user
@@ -7,8 +8,6 @@ import { realDatabasePath, realSettings } from "./settings";
 // settings file at run time.
 
 const { user } = realSettings();
-
-const accountButton = (page: Page) => page.getByRole("button", { name: /^Account: / });
 
 /** The owner's `account show`, on this run's database. */
 const show = (email: string) => execFileSync("node", ["server/.build/cli.mjs", "show", email], { env: { ...process.env, DATABASE_PATH: realDatabasePath }, encoding: "utf8" });

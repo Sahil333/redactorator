@@ -10,7 +10,7 @@ export type SignInMethod = "google" | "email" | "other";
  */
 type Detail = Readonly<Record<string, number | AccountState | SignInMethod>>;
 
-export type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state";
+type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state";
 
 /** Writes one event of `accountId` at `at`, seconds since 1970. */
 export function record(db: Db, accountId: string, at: number, kind: EventKind, detail: Detail = {}): void {
@@ -18,7 +18,7 @@ export function record(db: Db, accountId: string, at: number, kind: EventKind, d
 }
 
 /** One event as stored: its detail is the JSON text `record` wrote. */
-export interface StoredEvent {
+interface StoredEvent {
   readonly at: number;
   readonly kind: string;
   readonly detail: string;

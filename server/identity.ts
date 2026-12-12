@@ -19,7 +19,7 @@ const base32 = "abcdefghijklmnopqrstuvwxyz234567";
 const newAccountId = () => `acct-${[...randomBytes(20)].map((byte) => base32[byte % 32]).join("")}`;
 
 /** One way of signing in, as the provider reported it. */
-export interface Identity {
+interface Identity {
   readonly subject: string;
   readonly email: string | undefined;
   /** Whether the person showed that the address is theirs. */

@@ -9,7 +9,7 @@ import { lockDate, paidUntil, stateOf } from "./plan";
 // `pnpm account <command>`.
 
 /** How a command talks to the person running it. */
-export interface Terminal {
+interface Terminal {
   readonly say: (line: string) => void;
   /** Asks a yes-or-no question; true for yes. */
   readonly confirm: (question: string) => Promise<boolean>;

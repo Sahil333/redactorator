@@ -1,9 +1,9 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
 import { useSignedIn } from "./AccountGate";
 
 /** The account's menu, under `children`, which shows above its items. */
-function AccountPopover({ id, placement, children }: { readonly id: string; readonly placement: "under" | "beside"; readonly children?: ReactNode }) {
+function AccountPopover({ id, placement, children }: Required<Pick<ComponentProps<typeof MenuPopover>, "id" | "placement">> & { readonly children?: ReactNode }) {
   const { account, signOut } = useSignedIn();
   return (
     <MenuPopover id={id} label={`Account: ${account.email}`} placement={placement}>

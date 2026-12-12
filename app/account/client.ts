@@ -3,7 +3,9 @@ import { isRecord } from "../../engine/model/guards";
 // The app's only calls to the server (docs/designs/accounts-and-offline.md, section 2). Each sends
 // the session cookie, which the browser adds, and nothing else: no referrer either.
 
-export type AccountState = "free" | "paid" | "lapsed";
+const states = ["free", "paid", "lapsed"] as const;
+
+export type AccountState = (typeof states)[number];
 
 export interface CheckedIn {
   readonly state: AccountState;
@@ -18,7 +20,7 @@ export const signInAddress = "/api/v1/auth/start";
 
 const limit = 10_000;
 
-const isState = (value: unknown): value is AccountState => value === "free" || value === "paid" || value === "lapsed";
+const isState = (value: unknown): value is AccountState => states.some((state) => state === value);
 
 /**
  * Whatever the app does not recognise, such as a proxy's error page, a public network's login page

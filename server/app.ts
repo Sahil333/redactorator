@@ -15,7 +15,7 @@ import { sessions, tokens } from "./session";
 const headers = securityHeaders();
 
 /** What the application works with besides its settings. `now` is the time in seconds since 1970. */
-export interface Services {
+interface Services {
   readonly db: Db;
   readonly log: (line: string) => void;
   readonly now: () => number;

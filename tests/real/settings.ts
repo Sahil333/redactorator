@@ -7,7 +7,7 @@ import { parseEnv } from "node:util";
 // file outside the repository that every checkout on this machine reads and none can commit. They
 // are read at run time and never printed.
 
-export const settingsFile = join(homedir(), "redactorator-data", "phase-8", "real.env");
+const settingsFile = join(homedir(), "redactorator-data", "phase-8", "real.env");
 
 /** The run's database, a new file each run, so the test user is a new account each time. */
 export const realDatabasePath = ".test-data/real/accounts.sqlite";

@@ -1,9 +1,9 @@
-import type { CheckedIn, CheckIn } from "./client";
+import type { AccountState, CheckedIn, CheckIn } from "./client";
 
 /** The account the app runs for: free or paid. */
 export interface RunningAccount {
   readonly email: string;
-  readonly state: "free" | "paid";
+  readonly state: Exclude<AccountState, "lapsed">;
 }
 
 /** Why the server refused a sign-in, as it names it in the address it sends the browser back to. */

@@ -34,7 +34,7 @@ interface Pending {
 const lifetime = 5 * 60;
 
 /** The client the stand-in knows, and where it listens: `127.0.0.1:4174` under Playwright, a free port (0) in a unit test. */
-export interface StandInSettings {
+interface StandInSettings {
   readonly clientId: string;
   readonly clientSecret: string;
   readonly port: number;
