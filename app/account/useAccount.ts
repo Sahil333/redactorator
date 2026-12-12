@@ -55,12 +55,13 @@ export function useAccount() {
     };
   }, [check]);
 
+  // The page shows before the server answers, so nothing can be opened and changed while it is asked.
   const signOut = useCallback(async () => {
     if (!(await leftApp())) return;
     signOuts.current += 1;
-    await endSession();
     shown.current = { page: "signed-out" };
     setGate(shown.current);
+    await endSession();
   }, [leftApp]);
 
   const setLeaveStep = useCallback((step: LeaveStep | undefined) => {

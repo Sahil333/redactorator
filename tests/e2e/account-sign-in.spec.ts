@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import { tokens } from "../../server/session";
 import { test } from "./coverage";
 import { firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, projectFile, saved } from "./app";
@@ -89,12 +89,17 @@ test("signing out in an open project, from the person icon at the foot of the pa
   expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
 });
 
-test("a sign-out the server does not answer is sent again before the next check-in, so a reload stays signed out", async ({ page, context }) => {
+test("signing out shows the sign-in page before the server answers; a sign-out it does not answer is sent again before the next check-in", async ({ page, context }) => {
   const person = newIdentity("email");
   await signInAs(page, person);
-  await page.route("**/api/v1/auth/signout", (route) => route.abort("connectionrefused"));
+  const held: Route[] = [];
+  await page.route("**/api/v1/auth/signout", (route) => void held.push(route));
 
   await signOut(page);
+  await expect.poll(() => held.length).toBe(1);
+  await held[0]?.abort("connectionrefused");
+  await page.unroute("**/api/v1/auth/signout");
+  await page.route("**/api/v1/auth/signout", (route) => route.abort("connectionrefused"));
   expect((await context.cookies()).map(({ name }) => name)).toContain("rd_session");
   await page.reload();
   await expect(signInHeading(page)).toBeVisible();

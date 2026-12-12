@@ -38,11 +38,11 @@ function outcome(status: number, body: unknown): CheckIn {
 // flag in the browser's storage, never anything about a document.
 const pendingSignOut = "account-sign-out-pending";
 
-/** Asks the server to clear the session cookie; true once the server has answered. */
+/** Asks the server to clear the session cookie; true once it has. */
 async function sendSignOut(): Promise<boolean> {
   try {
     const response = await fetch("/api/v1/auth/signout", { method: "POST", signal: AbortSignal.timeout(limit), referrerPolicy: "no-referrer" });
-    return response.status < 500;
+    return response.status === 204;
   } catch {
     return false;
   }
