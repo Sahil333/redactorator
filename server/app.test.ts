@@ -28,6 +28,8 @@ beforeAll(async () => {
   await writeFile(join(folder, "dist", "index.html"), "<!doctype html>");
   await writeFile(join(folder, "dist", "assets", "index-Bx7k2nJF.js"), "export {};");
   await writeFile(join(folder, "dist", "model-files.json"), "{}");
+  await writeFile(join(folder, "dist", "sw.js"), "self;");
+  await writeFile(join(folder, "dist", "workbox-2fbc6a65.js"), "self;");
   await writeFile(join(folder, "outside.txt"), "not part of the app");
   await mkdir(join(folder, "data", "models", "published", "abc"), { recursive: true });
   await writeFile(join(folder, "data", "models", "published", "abc", "0"), "piece");
@@ -98,6 +100,16 @@ test("a built file under assets/, named by its content, may be kept for good", a
 
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+});
+
+// The worker can be replaced only while the browser checks its script with the server on every
+// load; one kept for a year would keep the old release for a year.
+test.each(["/sw.js", "/workbox-2fbc6a65.js"])("the service worker's file %s is checked on every load, never kept for good", async (path) => {
+  const response = await app.request(path);
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-cache");
+  expect(response.headers.get("Content-Type")).toMatch(/^text\/javascript/);
 });
 
 test("a file that keeps its name is checked on every load: 304 with no body while unchanged, 200 once changed", async () => {

@@ -9,6 +9,6 @@ import { signedInState } from "./tests/e2e/account";
 export default defineConfig({
   testDir: "tests/parity",
   globalSetup: "./tests/e2e/setup.ts",
-  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState },
+  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState, serviceWorkers: "block" },
   webServer,
 });

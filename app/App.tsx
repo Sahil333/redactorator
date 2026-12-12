@@ -10,6 +10,7 @@ import { errorText } from "./errors";
 import { Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
+import { UpdateReady } from "./UpdateReady";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
 import { useEngineState } from "./useEngineState";
@@ -205,52 +206,58 @@ export function App() {
 
   if (project.session !== undefined && state?.session !== undefined) {
     return (
-      <ProjectView
-        key={state.session.folder}
-        session={project.session}
-        opened={state.session}
-        initialRefused={project.carried}
-        worker={state.worker}
-        failure={failure}
-        settings={state.library.settings}
-        onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
-        onAutoSettings={(change) => facade?.library.settings.update(change)}
-        model={{
-          state: state.model,
-          onDownload: () => facade?.model.download(),
-          onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
-          onRemove: () => facade?.model.remove(),
-        }}
-        labelling={labelling}
-        problem={problem.shown(state)}
-        problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
-        onClose={() => void project.leave("push")}
-      />
+      <>
+        <ProjectView
+          key={state.session.folder}
+          session={project.session}
+          opened={state.session}
+          initialRefused={project.carried}
+          worker={state.worker}
+          failure={failure}
+          settings={state.library.settings}
+          onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
+          onAutoSettings={(change) => facade?.library.settings.update(change)}
+          model={{
+            state: state.model,
+            onDownload: () => facade?.model.download(),
+            onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
+            onRemove: () => facade?.model.remove(),
+          }}
+          labelling={labelling}
+          problem={problem.shown(state)}
+          problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
+          onClose={() => void project.leave("push")}
+        />
+        <UpdateReady />
+      </>
     );
   }
 
   return (
-    <Home
-      library={library}
-      waiting={projectsFolder.waiting}
-      otherAccounts={projectsFolder.others}
-      status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
-      error={errorText(failure.error) ?? problem.shown(state)}
-      refused={refused}
-      onDismissRefused={() => setRefused([])}
-      onFiles={(files) => withLibrary((library) => createProject(library, files, project, setRefused))()}
-      later={later}
-      folder={{
-        onChoose: withLibrary(projectsFolder.chooseFolder),
-        onReopen: withLibrary(projectsFolder.reopenFolder),
-        onLater: () => setLater(true),
-        onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem)),
-      }}
-      onOpen={(listed) => void project.open(listed.id, "push")}
-      onRename={(listed, name) => changed(projects?.rename(listed.id, name))}
-      onDuplicate={(listed) => changed(projects?.duplicate(listed.id))}
-      onArchive={(listed, archived) => changed(projects?.archive(listed.id, archived))}
-      onDelete={(listed) => changed(projects?.remove(listed.id))}
-    />
+    <>
+      <Home
+        library={library}
+        waiting={projectsFolder.waiting}
+        otherAccounts={projectsFolder.others}
+        status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
+        error={errorText(failure.error) ?? problem.shown(state)}
+        refused={refused}
+        onDismissRefused={() => setRefused([])}
+        onFiles={(files) => withLibrary((library) => createProject(library, files, project, setRefused))()}
+        later={later}
+        folder={{
+          onChoose: withLibrary(projectsFolder.chooseFolder),
+          onReopen: withLibrary(projectsFolder.reopenFolder),
+          onLater: () => setLater(true),
+          onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem)),
+        }}
+        onOpen={(listed) => void project.open(listed.id, "push")}
+        onRename={(listed, name) => changed(projects?.rename(listed.id, name))}
+        onDuplicate={(listed) => changed(projects?.duplicate(listed.id))}
+        onArchive={(listed, archived) => changed(projects?.archive(listed.id, archived))}
+        onDelete={(listed) => changed(projects?.remove(listed.id))}
+      />
+      <UpdateReady />
+    </>
   );
 }

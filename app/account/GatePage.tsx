@@ -1,4 +1,5 @@
 import { Logo } from "../Logo";
+import { fromSavedCopy } from "../serviceWorker";
 import { checkoutAddress, forgetPendingSignOut, signInAddress } from "./client";
 import type { AccountPage } from "./state";
 
@@ -25,7 +26,11 @@ const texts: Record<AccountPage["page"], { readonly heading: string; readonly te
   offline: { heading: "Connect to the internet to continue" },
   "server-unreachable": { heading: "We can't reach our server", text: "The fault is on our side; try again shortly." },
   "record-ended": { heading: "Connect and sign in to continue" },
+  update: { heading: "Updating to the latest version" },
 };
+
+/** What the update page says: a saved copy waits for the worker to fetch the new release; any other copy gets it by reloading. */
+const updateText = () => (fromSavedCopy() ? "The page reloads by itself once the new version is ready." : "Reload the page to get the new version.");
 
 /** The pages of a browser with no session, whose fix is to sign in. */
 const signedOutPages: ReadonlySet<AccountPage["page"]> = new Set(["signed-out", "sign-in-failed", "address-unproven"]);
@@ -37,6 +42,12 @@ function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRe
       <a href={signInAddress} onClick={forgetPendingSignOut} className={action}>
         Sign in
       </a>
+    );
+  if (gate.page === "update")
+    return fromSavedCopy() ? null : (
+      <button type="button" onClick={() => location.reload()} className={action}>
+        Reload
+      </button>
     );
   if (gate.page === "lapsed")
     return (
@@ -53,7 +64,7 @@ function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRe
 
 /** What the gate shows in place of the app: why, the code, the one action that fixes it, and "Sign out" where someone may be signed in. */
 export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
-  const { heading, text } = texts[gate.page];
+  const { heading, text = gate.page === "update" ? updateText() : undefined } = texts[gate.page];
   const signedIn = !signedOutPages.has(gate.page);
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">

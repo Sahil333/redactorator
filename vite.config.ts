@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { createInstrumenter } from "istanbul-lib-instrument";
 import { defaultClientConditions, defineConfig, type Connect, type Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 import type { ModelFiles } from "./engine/fetch-protocol/messages";
 import { agreedMarker, modelsFolder, storedMarker, storedPath } from "./engine/model/modelFiles";
 import { modelSpec } from "./engine/model/modelSpec";
@@ -102,9 +103,38 @@ function testRecordKeys(): Plugin {
   };
 }
 
+/**
+ * The service worker that keeps a copy of every built file in the browser, so the app opens with no
+ * connection (docs/designs/accounts-and-offline.md, Technical Plan, section 9). It is written as
+ * `sw.js` beside `index.html`, with its runtime, not under `assets/`, so the server has the browser
+ * check it on every load. The app registers it itself (app/serviceWorker.ts), once an account is
+ * let in, and asks before it loads a new release. No web app manifest: the app is not installable.
+ * The build mode `remove-worker` makes the emergency release, whose worker removes itself and the
+ * files it kept (server/README.md).
+ */
+function savedCopy(mode: string): Plugin[] {
+  return VitePWA({
+    injectRegister: false,
+    registerType: "prompt",
+    manifest: false,
+    selfDestroying: mode === "remove-worker",
+    workbox: {
+      globPatterns: ["**/*"],
+      // Above the largest built file, the model runtime's WebAssembly at about 15 MB. A file over
+      // it would be left out of the copy, so the plugin fails the build instead.
+      maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
+      // The tab that installs the worker is run by it from then on, as later tabs are.
+      clientsClaim: true,
+      navigateFallback: "index.html",
+      // The account calls and the model's pieces always go to the server, navigations included.
+      navigateFallbackDenylist: [/^\/api\//, /^\/models\//],
+    },
+  });
+}
+
 export default defineConfig(({ mode }) => ({
   root: "app",
-  plugins: [react(), tailwindcss(), modelPieces(), ...(coverage ? [instrument()] : []), ...(mode === "e2e" ? [testRecordKeys()] : [])],
+  plugins: [react(), tailwindcss(), modelPieces(), ...(coverage ? [instrument()] : []), ...(mode === "e2e" ? [testRecordKeys()] : []), savedCopy(mode)],
   build: { outDir: coverage ? "../dist-coverage" : "../dist", emptyOutDir: true, target: "esnext" },
   worker: { format: "es", plugins: () => (coverage ? [instrument()] : []) },
   // The dev server tags a file under node_modules with a hash of the lockfile and tells the

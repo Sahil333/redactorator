@@ -1,7 +1,9 @@
+import { readdir } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { builtApp, fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
@@ -117,6 +119,33 @@ test.describe("as a free account that pays", () => {
       expect(rest).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}` });
       // A navigation names the page it came from, by the browser's default: the app's start page or the stand-in's origin, never more.
       expect([undefined, `${appOrigin}/`, `${stripeStandInOrigin}/`]).toContain(referrer);
+    }
+  });
+});
+
+test.describe("with the service worker", () => {
+  // Service workers are blocked in every other test of this file (playwright.config.ts).
+  test.use({ serviceWorkers: "allow" });
+
+  test("the worker asks the app's own origin for the app's built files and nothing else, each a plain GET with no cookie or body", async ({ page, context, baseURL }) => {
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+
+    await openApp(page);
+    await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+    await openPdf(page, twoPagePdf);
+    await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(0);
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    expect(requested.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
+    const byWorker = requested.filter((request) => request.serviceWorker() !== null);
+    const built = (await readdir(builtApp, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => `/${relative(builtApp, join(file.parentPath, file.name))}`);
+    expect(byWorker.map((request) => new URL(request.url()).pathname).sort()).toEqual(built.sort());
+    for (const request of byWorker) {
+      const { query, ...rest } = await carried(request);
+      expect(rest).toMatchObject({ method: "GET", body: null, cookie: undefined });
+      // A file not named by its content is asked for with its revision, so no copy the browser kept stands in for it.
+      expect(query).toMatch(/^(\?__WB_REVISION__=[0-9a-f]+)?$/);
     }
   });
 });

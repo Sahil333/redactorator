@@ -27,6 +27,7 @@ export type Gate =
   | { readonly page: "offline" }
   | { readonly page: "server-unreachable" }
   | { readonly page: "record-ended" }
+  | { readonly page: "update" }
   | { readonly page: "app"; readonly account: RunningAccount };
 
 export type AccountPage = Exclude<Gate, { readonly page: "app" }>;
@@ -60,14 +61,16 @@ interface Fallback {
 
 /**
  * The gate after a check-in, while it shows `current` (docs/designs/accounts-and-offline.md,
- * Technical Plan, section 5). Online, the server's answer decides. With no answer, a running app
- * keeps running until its record's good-until; before that the kept record opens the app, or the
- * `record-ended` page once past its good-until; with neither, the `offline` or
- * `server-unreachable` page, by whether the browser reports a connection.
+ * Technical Plan, section 5). Online, the server's answer decides; one that retires this copy's
+ * calls shows the update page. With no answer, a running app keeps running until its record's
+ * good-until; before that the kept record opens the app, or the `record-ended` page once past its
+ * good-until; with neither, the `offline` or `server-unreachable` page, by whether the browser
+ * reports a connection.
  */
 export function nextGate(current: Gate | undefined, checkIn: CheckIn, fallback: Fallback): Gate {
   // A refused sign-in's page stays until the person signs in, so they can read why.
   if (checkIn === "signed-out") return current !== undefined && isRefusal(current.page) && current.page !== "payment-unavailable" ? current : { page: "signed-out" };
+  if (checkIn === "update") return { page: "update" };
   return (checkIn === "no-answer" ? undefined : withAnswer(current, checkIn)) ?? withNoAnswer(current, fallback);
 }
 

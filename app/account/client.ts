@@ -26,8 +26,8 @@ export type CheckedIn = {
   readonly email: string;
 } & ({ readonly state: "free"; readonly remaining: number; readonly record: string } | { readonly state: "paid"; readonly record: string } | { readonly state: "lapsed" });
 
-/** The check-in's outcome: the account, no session, or no answer the app can use. */
-export type CheckIn = CheckedIn | "signed-out" | "no-answer";
+/** The check-in's outcome: the account, no session, this copy of the app too old for the server, or no answer the app can use. */
+export type CheckIn = CheckedIn | "signed-out" | "update" | "no-answer";
 
 /** Where the browser goes to sign in; the server sends it on to the sign-in page and back to the app. */
 export const signInAddress = "/api/v1/auth/start";
@@ -53,6 +53,7 @@ export const isAccountId = (value: unknown): value is AccountId => typeof value 
 function outcome(status: number, body: unknown): CheckIn {
   if (!isRecord(body)) return "no-answer";
   if (status === 401 && body.error === "signed-out") return "signed-out";
+  if (status === 200 && body.update === true) return "update";
   return (status === 200 ? accountIn(body) : undefined) ?? "no-answer";
 }
 

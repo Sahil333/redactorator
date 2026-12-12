@@ -630,14 +630,21 @@ store is opened until the account is known.
     stay as they are; an add that cannot be granted is refused with its
     reason (section 8).
 *   **The update page.** When the server retires this API version it answers
-    the check-in with `{ update: true }`. The page says "Updating to the
-    latest version". It waits for the service worker plugin's signal that a
-    new version is ready and then calls the plugin's own update function,
-    which reloads only after the new version has taken control. Nothing
-    reloads before then, so there is no loop. If the browser has no service
-    worker, the page asks the user to reload. This is built into the first
+    the check-in with `{ update: true }`. Like every page, it replaces a
+    running app only after the leave step. The page says "Updating to the
+    latest version" and "The page reloads by itself once the new version is
+    ready.". It asks the browser to look for a new release (the browser
+    looks by itself only when the app is loaded, and a running app may have
+    been loaded long before), waits for the service worker plugin's signal
+    that a new version is ready, and then calls the plugin's own update
+    function. The page reloads only after the new version has taken control,
+    so there is no loop. If the tab is not run by the service worker (the
+    browser has none, or blocks it), the page says "Reload the page to get
+    the new version." with a "Reload" button. This is built into the first
     release so that a copy of the app of any age can be moved forward when
-    its API version is retired.
+    its API version is retired. (Corrected in slice 6: the plugin's update
+    function does not reload by itself in every case, see section 9, and a
+    running app's browser would not look for the new release.)
 *   **The trip to sign-in or payment and back** reloads the page, and the
     server sends the browser back to `/`, so the address's hash does not
     survive it. The project that was open opens again (the owner's request,
@@ -927,6 +934,13 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **When it is installed.** The app registers the worker only after the gate
     has let a signed-in account in. A visitor who never signs in, and a
     crawler, download the start page and its script and nothing more.
+*   **The worker's own files** (`sw.js` and Workbox's runtime,
+    `workbox-<hash>.js`) are written beside `index.html`, not under
+    `assets/`, so the server answers them with `no-cache` and the browser
+    checks them on every load. A worker cached for a year as immutable could
+    not be replaced. Workbox's runtime is a file of the build, never fetched
+    from another host. There is no web app manifest: the app is not
+    installable.
 *   **What is saved.** Every file the build emits: the start page, scripts,
     workers, styles, fonts, the WebAssembly files and the pattern packs (the
     rule files Auto mode uses to find personal data). The list comes from the
@@ -935,8 +949,10 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **The size limit must be raised.** Workbox leaves out, without an error,
     any file larger than 2 MiB unless told otherwise. The PDF engine's and the
     model runtime's WebAssembly files are each larger than that. The limit
-    is set above the largest built file, and a test fails if any built file is
-    missing from the list.
+    is set above the largest built file (64 MiB; the largest, the model
+    runtime's WebAssembly, is about 15 MB), the plugin fails the build when a
+    file is over it, and a test fails if any built file is missing from the
+    list.
 *   **What is never saved or answered by the worker:** anything under `/api/`
     and anything under `/models/`. The app already stores the model's files
     itself.
@@ -946,10 +962,27 @@ alternative: A27), which generates the worker from the Workbox library.
     cross-origin isolated and still under the content security policy; if the
     saved page does not carry the headers, this test fails and the worker's
     settings are corrected before release.
-*   **Updates.** A new release is fetched in the background. The app shows
-    "A new version is ready" with a button; it does not reload by itself, so a
-    redaction in progress is not interrupted. The one exception is the update
-    page of section 5.
+*   **Updates.** A new release is fetched in the background: the browser
+    looks for one each time the app is loaded, and the update page asks it to
+    look at once. The app shows "A new version is ready" with an "Update"
+    button, in every open tab of the app; it does not reload by itself, so a
+    redaction in progress is not interrupted. The button runs the leave step
+    (asking first when a restore's results would be lost), so the open
+    project is saved, closed and opened again after the reload. The one
+    exception is the update page of section 5.
+    *   **Who reloads** (corrected in slice 6). The plugin's own register
+        module reloads every tab that the new version takes control of, and
+        the new version takes control of every open tab at once, so pressing
+        the button in one tab would reload the others, projects open or not.
+        It also reloads none that had no worker when it registered, such as
+        the tab in which the first worker was installed. So the app tells the
+        plugin not to reload (its `onNeedReload` hook) and follows the change
+        of the worker in control itself: the tab that asked reloads; any other
+        keeps running the release it loaded, and its button then only
+        reloads it.
+    *   **The first tab.** The worker takes control of the tab that installed
+        it once it is ready (Workbox's `clientsClaim`), so that tab also
+        loads its later files from the saved copy, and offline.
 *   **Old copies of the app.** Because the app does not reload by itself, a
     tab left open, or a browser that is never told to update, can run an old
     release for any length of time. The design does not assume a limit on
@@ -966,15 +999,25 @@ alternative: A27), which generates the worker from the Workbox library.
     `server/README.md`.
 *   **Removing the worker in an emergency** is done by a release, not by a
     setting. The plugin has a "self-destroying" build: its worker unregisters
-    itself and deletes the files the main worker saved, and the app built
-    that way does not register a worker again. The emergency release is that
-    build. Site storage is never cleared, because that would delete users'
-    projects. The release instructions describe it, and it is rehearsed once
-    on the real host before launch; it has no automated test.
+    itself and deletes the files the main worker saved. The emergency
+    release is that build, made with the build mode `remove-worker`. Site
+    storage is never cleared, because that would delete users' projects. The
+    release instructions describe it, and it is rehearsed once on the real
+    host before launch; it has no automated test. Corrected in slice 6, from
+    the plugin's code (version 2.0.0): the plugin's register module still
+    registers the self-destroying worker on every load, so the app itself
+    registers none in that mode; and the self-destroying worker reloads each
+    open tab of the app once, when it takes over, which the release
+    instructions say. Rehearsed on a local server while building slice 6.
 *   **Tests.** Playwright cannot see requests a service worker answers, and the
     existing fakes replace worker scripts and model files by intercepting
     requests. The test configuration blocks service workers by default; the
-    service worker's own tests turn them on.
+    service worker's own tests turn them on (`tests/e2e/service-worker.spec.ts`,
+    and one test in `tests/e2e/network.spec.ts`). Each Playwright test has a
+    browser context of its own, so a worker one test installs is gone in the
+    next. A new release and a server that is down are tested against a
+    second server that the test starts on a copy of the build, so no file
+    the other tests are served changes.
 
 ### 10. A subfolder per account
 
@@ -1663,7 +1706,7 @@ of each slice.
 | 3 | 31, 32, 33, 47, 48, 49, 62 |
 | 4 | 7, 15, 16, 17, 23, 30, 33, 34 to 44, 46, 50, 52, 56, 57, 62, 64, 65, 66, 67 |
 | 5 | 1, 4, 7, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 30, 33, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 62, 64, 69, 71, 74, 78, 79 |
-| 6 | 27, 33, 50, 51, 53, 54, 60, 62, 69, 71 |
+| 6 | 1, 23, 27, 28, 30, 31, 33, 50, 51, 53, 54, 60, 62, 69, 71 |
 | 7 | 1, 16, 23, 68, 71, 73, 75, 76, 77 |
 
 Slice 1 makes this design's first edits to `vite.config.ts` and
@@ -1695,10 +1738,12 @@ suite, were added last and sit with the other test entries, after entry 33.
         private halves are kept in the host's secret store. Also what the
         owner sets up for the real suite: a Stripe account in test mode with
         the $15 price, and Stripe's command-line tool signed in.
+    *   S6: describes the service worker, the `no-cache` rows for its
+        files, and the emergency release of section 9: how to make it, what
+        it does, and how to rehearse it.
     *   S7: describes the Litestream setup, the release steps (copy the
-        previous release's `assets/` files into the new build; how to make
-        the emergency release of section 9) and the checklist for the manual
-        pass on the real host.
+        previous release's `assets/` files into the new build) and the
+        checklist for the manual pass on the real host.
 
 #### 2. `server/tsconfig.json` (Create)
 
@@ -1947,6 +1992,8 @@ suite, were added last and sit with the other test entries, after entry 33.
         `200`); `account.test.ts` gains the record and the sync inside its
         window; `plan.test.ts` gains a grant and a subscription overlapping;
         `cli.test.ts` gains `end`.
+    *   S6: `app.test.ts` gains that the worker's script and its runtime
+        are answered `no-cache`, never the year-long header of `assets/`.
     *   S7: `cli.test.ts` gains `delete`.
 
 **Test setup and browser tests**
@@ -1992,7 +2039,8 @@ suite, were added last and sit with the other test entries, after entry 33.
         with `OIDC_ALLOW_HTTP=1`, and test secrets.
     *   S5: builds the app in the mode that swaps in the test keys (entry
         69); passes the record and Stripe settings.
-    *   S6: adds `serviceWorkers: "block"` as the default.
+    *   S6: adds `serviceWorkers: "block"` as the default, and so does the
+        parity configuration (entry 28).
 
 #### 28. The parity test (Modify)
 
@@ -2001,7 +2049,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Proposed Changes**: S1: the configuration starts the Node server in
     place of Vite's preview server, and the README says so. S2: the
     configuration uses the same global setup and signed-in state as entry 27,
-    and the test opens the app as the shared account.
+    and the test opens the app as the shared account. S6: it blocks service
+    workers, as entry 27 does.
 
 #### 29. `tests/e2e/coverage.ts` (Modify)
 
@@ -2022,6 +2071,9 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S4: a new test checks that the claim's body holds only `ids` and
         `allOrNothing`.
     *   S5: the navigation exception gains the Stripe stand-in's origin.
+    *   S6: a test with service workers on checks that the worker asks the
+        app's own origin for the app's built files and nothing else, each a
+        plain `GET` with no cookie or body.
 
     The existing test "a PDF opens and renders with the network off" opens
     the app online and then goes offline; it needs no change, because a
@@ -2029,8 +2081,10 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 #### 31. `tests/e2e/app.ts` (Modify)
 
-*   **Type / Scope**: Test helpers. S3.
-*   **Proposed Changes**: Each helper that reaches storage is given one of two
+*   **Type / Scope**: Test helpers. S3, S6.
+*   **Proposed Changes**: S6: `builtApp`, the folder of the build the tests
+    run, which the service worker's tests compare the worker's list with.
+    S3: each helper that reaches storage is given one of two
     places.
     *   Inside the shared account's subfolder, adding its folder themselves:
         `storedText`, `storedNames`, `storedFiles`, `loadStorage`,
@@ -2430,7 +2484,9 @@ suite, were added last and sit with the other test entries, after entry 33.
     plugin's register module once the gate has let an account in, and exposes
     the plugin's "new version ready" signal and its update function.
     `UpdateReady.tsx` shows "A new version is ready" with a button that calls
-    that function.
+    that function. It also follows the change of the worker in control,
+    which the plugin is told not to act on, and asks the browser to look for
+    a new release for the update page (section 9).
 
 #### 61. `app/main.tsx` (Modify)
 
@@ -2517,7 +2573,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S6: adds `vite-plugin-pwa` with the settings of section 9: every
         built file in the list, the size limit raised above the largest built
         file, `/api/` and `/models/` excluded, updates by prompt, no web app
-        manifest, registration left to entry 60.
+        manifest, registration left to entry 60, Workbox's `clientsClaim`,
+        and the build mode `remove-worker` for the emergency release.
 
 #### 70. `vitest.config.ts` (Modify)
 
@@ -2542,7 +2599,9 @@ suite, were added last and sit with the other test entries, after entry 33.
         (`node --env-file-if-exists=.env server/.build/cli.mjs`) and
         `test:real` (`playwright test -c playwright.real.config.ts`).
     *   S5: `stripe`.
-    *   S6: `vite-plugin-pwa`.
+    *   S6: `vite-plugin-pwa`, and `workbox-window`, which the plugin's
+        register module imports and the app bundles; pnpm installs a
+        package's peer only where the app names it.
     *   S7: `test:tools` gains `node tools/.build/secrets.mjs`.
 
 #### 72. `.fallowrc.json` (Modify)
