@@ -3,12 +3,50 @@
 ## Overview
 
 The browser UI of Redactorator, written in React 19 and TypeScript. It is one
-flat folder with no subdirectories. `index.html` loads `main.tsx`, which mounts
-`App` under `#root`. All document work is done by the engine in `engine/`,
+flat folder, but for `account/`, which holds the account gate and the app's
+calls to the server. `index.html` loads `main.tsx`, which mounts
+`AccountGate` and, inside it, `App` under `#root`. All document work is done by the engine in `engine/`,
 which this folder imports from `../engine/...`. The UI starts the engine
 (`createBrowserEngine`), asks it for page renders, page text and placed images,
 and sends it changes to marks, approval, output and history through the engine
 `Session`.
+
+The account (docs/designs/accounts-and-offline.md; the server is in
+`server/`). Nothing of the app shows until the gate has let a signed-in
+account in:
+
+- **The gate** (`account/AccountGate.tsx`, `account/useAccount.ts`,
+  `account/state.ts`) checks in with the server at start, when the browser
+  comes back online, once an hour, and when the record the app runs from
+  passes its good-until. The answer decides what shows: the app for a free
+  or paid account, or a page (`account/GatePage.tsx`) that says why it shows,
+  with its code and the one action that fixes it: sign in, pay, retry or
+  reload. With no answer, the record kept in this browser decides. A page or
+  another account that replaces a running app waits for the app's leave
+  step, which saves and closes the open project. No store is opened until
+  the gate lets the app in.
+- **The record** (`account/record.ts`) is what the server last said of the
+  account, signed by it. It is kept in IndexedDB with the address and the
+  number of free documents left, and checked against the public keys in
+  `account/keys.ts` before the app runs from it. `keys.ts` is empty until the
+  owner adds the real keys (server/README.md), so until then a production
+  build opens only with the server's answer; the browser tests' build takes
+  `tests/e2e/recordKeys.ts` in its place. A paid account's warnings
+  (`account/PlanNotice.tsx`) come from its record alone, so they are the same
+  online and offline.
+- **The allowance** (`account/allowance.ts`) is what the engine asks before
+  it adds a document: a paid account's is unlimited; a free account's claims
+  each new document's random id from the server, and its claim gets no
+  answer, with no call, while the app runs from its record.
+- **The account's folder** (`projectsFolder.ts`, `useProjectsFolder.ts`):
+  every store the engine gets is the folder named by the account's id, a
+  subfolder of the picked folder or of the browser's own storage, or the
+  picked folder itself when it is the account's own.
+- **The service worker** (`serviceWorker.ts`, `UpdateReady.tsx`) is
+  registered once the gate has let an account in. It keeps a copy of the
+  app's built files, so the app opens with no connection, and never anything
+  under `/api/` or `/models/`. A new release waits until the person presses
+  "Update"; the app never reloads by itself, but for the update page.
 
 The app has three screens:
 
@@ -72,7 +110,7 @@ an open review still decides the button first.
 
 ### Entry and shell
 
-- `index.html` -> `main.tsx` -> `App`. `main.tsx` throws if `#root` is missing.
+- `index.html` -> `main.tsx` -> `AccountGate` -> `App`. `main.tsx` throws if `#root` is missing.
   It also imports the bundled font `@fontsource-variable/atkinson-hyperlegible-next`.
 - `App` (App.tsx): the root component. Builds the engine once `useProjectsFolder`
   knows the first store. Renders `ProjectView` while a session is open,
@@ -93,14 +131,15 @@ an open review still decides the button first.
   projects folder of the signed-in account and its store. Return `{waiting,
   others, chooseFolder, reopenFolder, pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
   storage, for projects kept in the browser and for the model.
-- `rememberedFolder`, `rememberFolder`, `accountFolder`, `otherAccounts`,
-  `pickFolder`, `stillThere` (projectsFolder.ts): read and store each
-  account's folder handle in IndexedDB, give an account's subfolder of a
-  folder, say whether a
-  folder holds another account's projects, wrap `showDirectoryPicker`, and
-  check the folder still exists.
-- `kept`, `keep` (keyValue.ts): read and write a value in the app's IndexedDB
-  store by key.
+- `rememberedFolder`, `rememberFolder`, `forgetFolder`, `accountFolder`,
+  `isAnotherAccountsFolder`, `otherAccounts`, `pickFolder`, `stillThere`
+  (projectsFolder.ts): read, store and forget each account's folder handle in
+  IndexedDB, give an account's folder in a folder (the folder itself when it
+  is named by the account's id), say whether a picked folder is another
+  account's own and whether a folder holds another account's projects, wrap
+  `showDirectoryPicker`, and check the folder still exists.
+- `kept`, `keep`, `forget` (keyValue.ts): read, write and remove a value in
+  the app's IndexedDB store by key.
 - `incomingFiles` (incomingFiles.ts): turns chosen files, picked `File`s or
   dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
   A file in a picked or a dropped folder keeps its path inside the folder, so
@@ -111,6 +150,31 @@ an open review still decides the button first.
   their reason in a block with a notice's colours, apart from the faults.
 - `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
   the text that says what is under way; still when less motion is asked for.
+
+### Account
+
+- `AccountGate`, `useSignedIn`, `useLeaveStep`, `useRestoreOpen`
+  (account/AccountGate.tsx): the gate, the signed-in account and its
+  allowance for the app inside it, the app's leave step, and whether a
+  restore tab is open, so leaving for sign-out or payment asks first.
+- `useAccount` (account/useAccount.ts): the gate's state, its check-ins and
+  the kept record. `nextGate`, `refusalIn` (account/state.ts): what the gate
+  shows after a check-in, from the answer, the connection, the time and the
+  kept record; and the page for a `?refused=` the server sent back.
+- `checkIn`, `claim`, `signOut` (account/client.ts): the app's only calls to
+  the server, and the addresses the browser navigates to for sign-in,
+  checkout and the portal.
+- `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
+  (account/record.ts); `recordKeys` (account/keys.ts).
+- `browserAllowance` (account/allowance.ts): the engine's allowance port.
+- `GatePage`, `AccountMenu`, `AccountRailButton`, `PlanNotice`, `TripLink`:
+  the gate's pages, the account's menu, the plan's notices, and a link to
+  payment that leaves the app the gate's way.
+- `rememberOpenProject`, `takeOpenProject` (account/reopen.ts): the project
+  to open again when the app comes back from sign-in, payment or a page.
+- `registerWorker`, `useNewVersionReady`, `loadNewVersion`,
+  `lookForNewVersion` (serviceWorker.ts), `UpdateReady`: the service worker
+  and "A new version is ready".
 
 ### Workspace and review
 
@@ -419,11 +483,17 @@ an open review still decides the button first.
 
 ### Where data goes
 
-- No file in this folder makes a network request of its own. There is no
-  `fetch`, XHR, `sendBeacon`, WebSocket or EventSource. The only requests the
-  browser makes for this folder are for the font files that `main.tsx` imports,
-  which are bundled assets served from the app's own origin and carry no
-  document data. Outputs leave only as local
+- The only network requests a file in this folder makes are the account
+  calls in `account/client.ts`: the check-in (`GET /api/v1/account`), the
+  claim (`POST /api/v1/documents/claim`, whose body is the new documents'
+  random ids and one flag) and the sign-out (`POST /api/v1/auth/signout`),
+  each to the app's own origin with the session cookie the browser adds and
+  no referrer. There is no XHR, `sendBeacon`, WebSocket or EventSource. The
+  browser also fetches the font files that `main.tsx` imports, which are
+  bundled assets served from the app's own origin, and the service worker
+  fetches the app's built files; none carries document data. Sign-in and
+  payment are page navigations to `/api/v1/auth/...` and
+  `/api/v1/billing/...`, which the server sends on to Auth0 or Stripe. Outputs leave only as local
   saves: `download.ts:download` uses an object URL, and `download.ts:savePdf`
   uses `showSaveFilePicker` with `writeWhole`. Both have a comment saying
   "nothing is uploaded".
@@ -438,7 +508,8 @@ an open review still decides the button first.
 - The Stand-ins tab and the underlines show only what the engine publishes:
   `standIns` and `writtenStandIns`. Stand-ins are never shown in the marks
   panel.
-- `keyValue.ts`: IndexedDB holds the picked folder handle of each account.
+- `keyValue.ts`: IndexedDB holds the picked folder handle of each account and
+  the account's record, with its address and number of free documents left.
   `withStore` closes the database after each use.
 - `useDocumentInEngine` asks again for a document whose open was refused with
   `busy-updating`, once the update lets it open.
@@ -513,10 +584,13 @@ an open review still decides the button first.
 
 ### Projects folder
 
-- Every store the engine gets is the signed-in account's subfolder, named by
-  its id (`projectsFolder.ts:accountFolder`), of a picked folder or of the
-  browser's own storage; the folder is remembered per account
-  (`projectsFolder.ts:rememberedFolder`). The downloaded model stays in
+- Every store the engine gets is the signed-in account's folder, named by
+  its id (`projectsFolder.ts:accountFolder`): a subfolder of a picked folder
+  or of the browser's own storage, or the picked folder itself when its name
+  is the account's id, so a person who picks the account's folder, as Finder
+  shows it, gets no second folder inside it. The picked folder is remembered
+  per account (`projectsFolder.ts:rememberedFolder`), and on each later visit
+  the same rule finds the account's folder in it. The downloaded model stays in
   `models/` at the top of the browser's storage, where the workers read it.
 - `useProjectsFolder.ts:firstStore`: a remembered folder is used only when
   `queryPermission({mode:'readwrite'})` is `'granted'` and `stillThere()` is
@@ -526,14 +600,37 @@ an open review still decides the button first.
   reading the remembered folder or working out the first store throws, the
   engine starts with no store and the problem `projects-read-failed` is shown
   (`useProjectsFolder.ts:useProjectsFolder`).
-- `useProjectsFolder.ts:chooseFolder`: a picked folder is adopted only after
+- `useProjectsFolder.ts:chooseFolder`: a picked folder whose name has the
+  shape of another account's id is refused (`errors.ts:folderProblemText`),
+  and nothing is made in it. Otherwise it is adopted only after
   `library.folders.check()` succeeds and the folder is not a single project's
   own folder; only then is the account's subfolder made in it.
   `projectsFolder.ts:otherAccounts` reports whether the folder in use holds
-  another account's subfolder with a project in it, and Home says so. `pickProjectToImport` asks for `'read'` access only.
+  another account's subfolder with a project in it, and Home says so. In the
+  account's own folder it reports none: the folders beside it are out of the
+  page's reach. `pickProjectToImport` asks for `'read'` access only.
 - `App.tsx:useOpenProject`: if `session.close()` fails, the project stays open.
 - `ProjectView.tsx:useFlushOnLeave`: the session is flushed on `pagehide` and on
   unmount.
+
+### The gate, the record and the service worker
+
+- No store is opened and no project shown until the gate has an account that
+  may use the app: a free or paid answer from the server, or with no answer
+  a kept record whose signature checks against `account/keys.ts` and whose
+  good-until has not passed (`account/state.ts:nextGate`). A lapsed account
+  sees only the pay page.
+- A page or another account replaces a running app only after the app's
+  leave step has saved and closed the open project; while that step fails,
+  the app stays (`account/useAccount.ts`).
+- The record is stored as the exact text the server sent. A lapsed answer
+  and every sign-out forget it; a sign-out the server did not answer also
+  forgets the account's remembered folder, as on a shared computer.
+- The service worker is registered only inside the gate
+  (`account/AccountGate.tsx`), never answers `/api/` or `/models/`, and the
+  app never reloads for a new release by itself, but for the update page.
+  `pnpm build --mode remove-worker` registers none (server/README.md, "The
+  emergency release").
 
 ### Geometry and marking
 
@@ -580,9 +677,17 @@ an open review still decides the button first.
   (readwrite) and `redactorator-import` (read); `queryPermission` and
   `requestPermission`; `showSaveFilePicker` (projectsFolder.ts,
   useProjectsFolder.ts, download.ts).
-- IndexedDB: database `redactorator` v1, store `handles`, key
-  `projects-folder/<account id>` (keyValue.ts, projectsFolder.ts).
-- sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts).
+- IndexedDB: database `redactorator` v1, store `handles`, keys
+  `projects-folder/<account id>` (keyValue.ts, projectsFolder.ts) and
+  `account-record` (account/record.ts).
+- sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts) and
+  `reopen-project/<account id>` (account/reopen.ts). localStorage:
+  `account-sign-out-pending` while a sign-out waits for the server
+  (account/client.ts).
+- Network: the account calls of `account/client.ts`; page navigations to
+  `/api/v1/auth/start`, `/api/v1/billing/checkout` and
+  `/api/v1/billing/portal`; the service worker's registration (`sw.js`) and
+  its fetches of the built files (serviceWorker.ts).
 - `navigator.storage.persist()`, only when projects are kept in the browser
   and at least one exists (`useProjectsFolder.ts:keptInBrowser`).
 - History: `pushState` and `replaceState` through `App.tsx:navigate`, to
