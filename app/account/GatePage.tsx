@@ -27,9 +27,12 @@ const texts: Record<AccountPage["page"], { readonly heading: string; readonly te
   "record-ended": { heading: "Connect and sign in to continue" },
 };
 
+/** The pages of a browser with no session, whose fix is to sign in. */
+const signedOutPages: ReadonlySet<AccountPage["page"]> = new Set(["signed-out", "sign-in-failed", "address-unproven"]);
+
 /** The page's one action that fixes what it says: sign in, pay, go back to the app, or try the server again. */
 function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRetry" | "onBack">) {
-  if (gate.page === "signed-out" || gate.page === "sign-in-failed" || gate.page === "address-unproven")
+  if (signedOutPages.has(gate.page))
     return (
       <a href={signInAddress} onClick={forgetPendingSignOut} className={action}>
         Sign in
@@ -51,7 +54,7 @@ function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRe
 /** What the gate shows in place of the app: why, the code, the one action that fixes it, and "Sign out" where someone may be signed in. */
 export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
   const { heading, text } = texts[gate.page];
-  const signedIn = gate.page !== "signed-out" && gate.page !== "sign-in-failed" && gate.page !== "address-unproven";
+  const signedIn = !signedOutPages.has(gate.page);
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
       <header className="flex items-center border-b border-rule bg-paper-raised px-4 py-2.5">

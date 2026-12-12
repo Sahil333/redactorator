@@ -17,7 +17,7 @@ export const stripeEventTypeOf = (type: string): StripeEventType | "other" => (i
  * What one event says. Only numbers and fixed words, so neither an address, a note nor any other
  * free text can reach the log.
  */
-type Detail = Readonly<Record<string, number | boolean | AccountState | SignInMethod | StripeEventType | "other">>;
+type Detail = Readonly<Record<string, number | AccountState | SignInMethod | StripeEventType | "other">>;
 
 type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state" | "claim" | "uncount" | "record" | "stripe" | "payment" | "end";
 

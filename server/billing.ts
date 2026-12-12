@@ -97,7 +97,7 @@ async function customerOf(db: Db, stripe: Stripe, account: Account, testClock: s
 }
 
 /** Where the browser goes for payment and comes back: the app navigates to these, never calls them. */
-export const billingPaths = { checkout: "/api/v1/billing/checkout", return: "/api/v1/billing/return", portal: "/api/v1/billing/portal" } as const;
+const billingPaths = { checkout: "/api/v1/billing/checkout", return: "/api/v1/billing/return" } as const;
 
 interface BillingSettings {
   readonly db: Db;

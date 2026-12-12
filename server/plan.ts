@@ -6,7 +6,7 @@ export type AccountState = "free" | "paid" | "lapsed";
 export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 
 const day = 24 * 60 * 60;
-const grace = 7 * day;
+export const grace = 7 * day;
 
 /** The end of the account's paid time: the latest end of its entitlements, or undefined for an account that never had any. */
 export function paidUntil(db: Db, accountId: string): number | undefined {

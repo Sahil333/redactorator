@@ -5,7 +5,7 @@ import { isLive, storedCustomer } from "./billing";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail } from "./identity";
-import { countedIds, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
+import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13), run as
 // `pnpm account <command>`.
@@ -107,8 +107,6 @@ function uncount(db: Db, email: string, n: string, now: number, { say }: Termina
   say(`${account.email}: ${removed} counted documents removed; ${remainingOf(db, account.id)} free documents left.`);
   return 0;
 }
-
-const grace = 7 * 24 * 60 * 60;
 
 /**
  * For a refund: cancels the account's subscriptions in Stripe at once, then ends every entitlement

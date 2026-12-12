@@ -41,7 +41,6 @@ export interface TestServer {
   readonly app: Hono;
   readonly db: Db;
   readonly clock: { now: number };
-  /** The record's key pair. */
   readonly recordKey: ReturnType<typeof recordKeyPair>;
   /** The Stripe stand-in's address and its controls. */
   readonly stripeBase: string;

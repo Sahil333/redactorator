@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { accountButton } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
 import { realSettings } from "./settings";
+import { appUrl } from "./setup";
 
 // Payment against the owner's Stripe sandbox in test mode (docs/designs/accounts-and-offline.md,
 // entry 79): the test user pays on Stripe's real Checkout page with Stripe's published test card
@@ -84,7 +85,7 @@ async function payOnCheckout(page: Page, card: string) {
 
 /** A tab of its own whose clock reads `time`, signed in as `context` is, on the app: what the app shows then. */
 async function appAt(browser: Browser, context: BrowserContext, time: number): Promise<{ readonly page: Page; readonly close: () => Promise<void> }> {
-  const at = await browser.newContext({ baseURL: "http://localhost:4173", serviceWorkers: "block", storageState: await context.storageState() });
+  const at = await browser.newContext({ baseURL: appUrl, serviceWorkers: "block", storageState: await context.storageState() });
   const page = await at.newPage();
   await page.clock.install({ time: time * 1000 });
   await page.goto("/");

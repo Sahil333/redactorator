@@ -88,7 +88,7 @@ export function readDatabasePath(env: Env): string {
   return env.DATABASE_PATH ?? "";
 }
 
-/** How the `account` command reaches Stripe, which only `end` needs. */
+/** How the server, and the `account` command for `end`, reach Stripe. */
 export function readStripeAccess(env: Env): StripeAccess {
   missing(env, ["STRIPE_SECRET_KEY"]);
   const base = env.STRIPE_API_BASE ?? "";
