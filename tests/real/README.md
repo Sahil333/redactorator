@@ -104,6 +104,11 @@ an id:
 6. Paying again from checkout starts a new subscription.
 7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
    days, shows "Your plan ends on …; your projects lock on …".
+8. `pnpm account delete` deletes the account: Stripe deletes the customer, which cancels its
+   subscription set to end, the command says one live subscription was cancelled, the server keeps
+   nothing of the account, and the browser's session cookie is refused, so the app shows the
+   sign-in page. The test logs what Stripe answers to deleting the customer again, which its
+   reference does not say.
 
 What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
 the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.

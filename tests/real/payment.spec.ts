@@ -1,8 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import Stripe from "stripe";
 import { accountButton } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
-import { realSettings } from "./settings";
+import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
 
 // Payment against the owner's Stripe sandbox in test mode (docs/designs/accounts-and-offline.md,
@@ -11,7 +12,8 @@ import { appUrl } from "./setup";
 // of the retries. Stripe's own tool forwards its events to the server's webhook. The server keeps
 // real time while the clock runs ahead, so what the app shows at the clock's time is seen in a
 // browser whose clock is set to it. After Stripe cancels, the server voids the unpaid invoice, and the
-// portal offers nothing to pay. Each step logs the dates and statuses Stripe reports, never an id.
+// portal offers nothing to pay. Last, the owner's `account delete` deletes the customer in Stripe,
+// which cancels its subscription. Each step logs the dates and statuses Stripe reports, never an id.
 
 const { stripe: settings } = realSettings();
 const stripe = new Stripe(settings.secretKey);
@@ -52,6 +54,15 @@ const customerOf = (email: string) => {
   if (customer === undefined) throw new Error("The test user has no Stripe customer");
   return customer;
 };
+
+/** The owner's `account` command, on this run's database and Stripe's test mode; its exit code and what it printed. */
+function account(...args: string[]) {
+  const run = spawnSync("node", ["server/.build/cli.mjs", ...args], {
+    env: { ...process.env, DATABASE_PATH: realDatabasePath, STRIPE_SECRET_KEY: settings.secretKey },
+    encoding: "utf8",
+  });
+  return { status: run.status, said: run.stdout };
+}
 
 /** What Stripe holds for the customer, logged as dates and statuses for the design's open question on a failed renewal. */
 async function logStripe(step: string, customer: string) {
@@ -130,7 +141,7 @@ async function appAt(browser: Browser, context: BrowserContext, time: number): P
   return { page, close: () => at.close() };
 }
 
-test("the test user pays on Stripe's Checkout page and returns paid; renewals, a failed card, the end of the retries, paying again and cancelling in the portal each show in the app", async ({ page, context, browser }) => {
+test("the test user pays on Stripe's Checkout page and returns paid; renewals, a failed card, the end of the retries, paying again and cancelling in the portal each show in the app; deleting the account deletes the customer in Stripe", async ({ page, context, browser }) => {
   test.setTimeout(20 * 60_000);
   const { user } = realSettings();
   await page.goto("/");
@@ -216,4 +227,19 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   const ending = await appAt(browser, context, third - 3 * day);
   await expect(ending.page.getByText(/^Your plan ends on .+; your projects lock on .+$/)).toBeVisible();
   await ending.close();
+
+  // 8. The owner deletes the account: Stripe deletes the customer, which cancels its subscription set to end, and the server keeps nothing.
+  const deleted = account("delete", user.email, "--yes");
+  expect(deleted.status).toBe(0);
+  expect(deleted.said).toMatch(/is deleted, which cancelled 1 live subscriptions\.$/m);
+  expect(deleted.said).toMatch(/^Now delete its users in Auth0's dashboard, under User Management, Users: auth0\|/m);
+  expect(await stripe.customers.retrieve(customer)).toMatchObject({ deleted: true });
+  // Stripe lists the cancelled subscriptions of a deleted customer: the one its retries ended, and the one the delete did.
+  expect((await stripe.subscriptions.list({ customer, status: "canceled" })).data).toHaveLength(2);
+  expect(account("show", user.email)).toEqual({ status: 1, said: `No account has the address ${user.email}.\n` });
+  // What Stripe answers to deleting it again, which its reference does not say; the command asks first and never does.
+  console.log(`[deleted] deleting again: ${await stripe.customers.del(customer).then(() => "accepted", (error: unknown) => (error instanceof Stripe.errors.StripeError ? `${error.statusCode} ${error.code}` : "failed"))}`);
+  // The deleted account's session cookie is refused: the app shows the sign-in page.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
 });
