@@ -45,9 +45,9 @@ test("the code flow against the stand-in signs a new person in, makes their acco
   expect(answer.status).toBe(302);
   expect(answer.headers.get("Location")).toBe("/");
   expect(answer.headers.getSetCookie().some((line) => line.startsWith("rd_signin=; Max-Age=0; Path=/api/v1/auth"))).toBe(true);
-  expect(await accountOf(answer)).toEqual({ id: idOf("annlee@gmail.com"), state: "free", email: "Ann.Lee@gmail.com", remaining: 10 });
+  expect(await accountOf(answer)).toEqual({ id: idOf("annlee@gmail.com"), state: "free", email: "Ann.Lee@gmail.com", remaining: 10, record: expect.any(String) });
   const account = accountByEmail(server.db, "annlee@gmail.com");
-  expect(recent(server.db, account?.id ?? "", 1)[0]).toMatchObject({ kind: "signed-in", detail: '{"method":"google"}' });
+  expect(recent(server.db, account?.id ?? "", 10).find(({ kind }) => kind === "signed-in")).toMatchObject({ detail: '{"method":"google"}' });
 });
 
 test("an emailed code proves the address whatever the provider's flag, and joins the Google account at the same address", async () => {
@@ -55,8 +55,9 @@ test("an emailed code proves the address whatever the provider's flag, and joins
   const code = await server.signIn({ subject: "email|20", email: "janeroe+work@gmail.com", verified: false });
 
   expect(code.status).toBe(302);
-  expect(await accountOf(code)).toEqual(await accountOf(google));
-  expect(await accountOf(code)).toEqual({ id: idOf("jane.roe@gmail.com"), state: "free", email: "jane.roe@gmail.com", remaining: 10 });
+  expect(await accountOf(code)).toMatchObject({ id: idOf("jane.roe@gmail.com") });
+  expect(await accountOf(google)).toMatchObject({ id: idOf("jane.roe@gmail.com") });
+  expect(await accountOf(code)).toEqual({ id: idOf("jane.roe@gmail.com"), state: "free", email: "jane.roe@gmail.com", remaining: 10, record: expect.any(String) });
 });
 
 test("a password sign-in counts as proven only when the provider reports the address verified", async () => {
@@ -66,7 +67,7 @@ test("a password sign-in counts as proven only when the provider reports the add
   expect(unverified.headers.getSetCookie().some((line) => line.startsWith("rd_session="))).toBe(false);
 
   const verified = await server.signIn({ subject: "auth0|30", email: "pat@example.com", verified: true });
-  expect(await accountOf(verified)).toEqual({ id: idOf("pat@example.com"), state: "free", email: "pat@example.com", remaining: 10 });
+  expect(await accountOf(verified)).toEqual({ id: idOf("pat@example.com"), state: "free", email: "pat@example.com", remaining: 10, record: expect.any(String) });
 });
 
 test("a Google address Google does not report verified is refused for a new person, and accepted for one already known", async () => {
@@ -74,7 +75,7 @@ test("a Google address Google does not report verified is refused for a new pers
 
   await server.signIn({ subject: "google-oauth2|41", email: "lee@example.com", verified: true });
   const again = await server.signIn({ subject: "google-oauth2|41", email: "lee@example.com", verified: false });
-  expect(await accountOf(again)).toEqual({ id: idOf("lee@example.com"), state: "free", email: "lee@example.com", remaining: 10 });
+  expect(await accountOf(again)).toEqual({ id: idOf("lee@example.com"), state: "free", email: "lee@example.com", remaining: 10, record: expect.any(String) });
 });
 
 test("a wrong state on the way back is refused, with no session and no account", async () => {

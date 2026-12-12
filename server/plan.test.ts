@@ -41,3 +41,13 @@ test("an account is paid up to and at its lock date, and lapsed after it; it nev
   expect(stateOf(db, id, at + 7 * day + 1)).toBe("lapsed");
   expect(stateOf(db, id, at + 400 * day)).toBe("lapsed");
 });
+
+test("a grant and a subscription that overlap need no special case: paid-until is the later of the two", () => {
+  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?)").run(id, at + 30 * day, at);
+  entitle(at + 10 * day, "grant-1");
+  expect(paidUntil(db, id)).toBe(at + 30 * day);
+
+  entitle(at + 60 * day, "grant-2");
+  expect(paidUntil(db, id)).toBe(at + 60 * day);
+  expect(stateOf(db, id, at + 40 * day)).toBe("paid");
+});

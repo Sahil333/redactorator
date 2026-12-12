@@ -1,4 +1,7 @@
-import { beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { stripeClient } from "./billing";
+import { standInControls, startStripeStandIn } from "./standins/stripe";
+import { stripeSettings } from "./testing";
 import { runAccount } from "./commands";
 import { openDatabase, type Db } from "./db";
 import { recent } from "./events";
@@ -32,7 +35,15 @@ beforeEach(() => {
   id = account.id;
 });
 
-const run = (...args: string[]) => runAccount(args, db, now, terminal);
+let stripe: Awaited<ReturnType<typeof startStripeStandIn>>;
+
+beforeAll(async () => {
+  stripe = await startStripeStandIn({ secretKey: stripeSettings("http://127.0.0.1/").secretKey, port: 0 });
+});
+
+afterAll(() => stripe.close());
+
+const run = (...args: string[]) => runAccount(args, db, now, terminal, () => stripeClient(stripeSettings(stripe.base)));
 
 test("show prints the account's state, paid time, counted documents and its last events", async () => {
   db.prepare("insert into counted (account_id, document_id, at) values (?, 'doc-1', ?), (?, 'doc-2', ?)").run(id, now, id, now);
@@ -45,6 +56,7 @@ test("show prints the account's state, paid time, counted documents and its last
     "State:      free",
     "Paid until: never paid",
     "Counted:    2 documents",
+    "Stripe:     no customer",
     "Last events, newest first:",
     `  2026-12-12 12:00:00 UTC  identity-linked  {"method":"email"}`,
     "  2026-12-12 12:00:00 UTC  account-made  {}",
@@ -127,8 +139,9 @@ test("an address with no account is named, and nothing is written", async () => 
   expect(await run("show", "nobody@example.com")).toBe(1);
   expect(await run("grant", "nobody@example.com", "--until", "2027-01-31", "--note", "x", "--yes")).toBe(1);
   expect(await run("uncount", "nobody@example.com", "1")).toBe(1);
+  expect(await run("end", "nobody@example.com")).toBe(1);
 
-  expect(said).toEqual(["No account has the address nobody@example.com.", "No account has the address nobody@example.com.", "No account has the address nobody@example.com."]);
+  expect(said).toEqual(Array.from({ length: 4 }, () => "No account has the address nobody@example.com."));
   expect(db.prepare("select count(*) as n from entitlements").get()).toEqual({ n: 0 });
 });
 
@@ -152,4 +165,39 @@ test.each([
 
   expect(said[0]).toMatch(/^Usage:/);
   expect(paidUntil(db, id)).toBeUndefined();
+});
+
+test("end cancels the account's subscription in Stripe and ends its paid time 7 days ago, so it is lapsed from its next check-in", async () => {
+  const customer = (await stripeClient(stripeSettings(stripe.base)).customers.create({})).id;
+  db.prepare("update accounts set stripe_customer = ? where id = ?").run(customer, id);
+  await standInControls(stripe.base).subscribe(customer);
+  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?), (?, 'grant', 'grant-1', ?, ?)").run(id, now + 20 * day, now, id, now + 90 * day, now);
+
+  expect(await run("end", "jane.roe@gmail.com")).toBe(0);
+
+  expect(said).toEqual(["Jane.Roe@gmail.com: 1 subscriptions cancelled in Stripe; 2 entitlements ended. The account is lapsed from its next check-in."]);
+  expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ subscriptions: [{ status: "canceled" }] });
+  expect(paidUntil(db, id)).toBe(now - 7 * day);
+  expect(stateOf(db, id, now + 1)).toBe("lapsed");
+  expect(recent(db, id, 1)).toEqual([{ at: now, kind: "end", detail: '{"entitlements":2,"cancelled":1}' }]);
+});
+
+test("end on an account with no Stripe customer ends its grants without asking Stripe", async () => {
+  await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
+
+  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
+
+  expect(stateOf(db, id, now + 1)).toBe("lapsed");
+});
+
+test("when Stripe cannot cancel the subscription, end says so and ends nothing", async () => {
+  db.prepare("update accounts set stripe_customer = 'cus_somewhere' where id = ?").run(id);
+  await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
+  said = [];
+
+  // Nothing listens on the discard port.
+  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, () => stripeClient(stripeSettings("http://127.0.0.1:9/")))).toBe(1);
+
+  expect(said[0]).toMatch(/^Stripe did not cancel the subscription, so nothing was ended: /);
+  expect(stateOf(db, id, now)).toBe("paid");
 });

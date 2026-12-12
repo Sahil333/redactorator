@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { createPrivateKey, type KeyObject } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
 import { dataFolder } from "./models";
 
 /** The sign-in provider, an OpenID Connect issuer: Auth0, or the stand-in in the tests. */
@@ -8,6 +9,27 @@ export interface Provider {
   readonly clientSecret: string;
   /** Tests only: accept a provider without HTTPS. */
   readonly allowHttp: boolean;
+}
+
+/** Where the server reaches Stripe: its API, or the stand-in in the tests. */
+export interface StripeAccess {
+  readonly secretKey: string;
+  /** Stripe's address when it is not Stripe's own: the stand-in's, in the tests. */
+  readonly apiBase: URL | undefined;
+}
+
+/** Stripe as the server uses it: its access, the webhook's signing secret, the monthly price, and the real suite's test clock. */
+export interface StripeSettings extends StripeAccess {
+  readonly webhookSecret: string;
+  readonly priceId: string;
+  /** The real suite only: the test clock new customers are made on. */
+  readonly testClock: string | undefined;
+}
+
+/** The key that signs the account's record, and the id the app knows it by. */
+export interface RecordKey {
+  readonly privateKey: KeyObject;
+  readonly keyId: string;
 }
 
 /** The server's settings, read from the environment once, at start. */
@@ -25,9 +47,26 @@ export interface Config {
   readonly provider: Provider;
   /** Signs the session cookie. */
   readonly sessionSecret: string;
+  readonly record: RecordKey;
+  readonly stripe: StripeSettings;
 }
 
-const required = ["HOST", "PORT", "APP_DIR", "DATABASE_PATH", "PUBLIC_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "SESSION_SECRET"] as const;
+const required = [
+  "HOST",
+  "PORT",
+  "APP_DIR",
+  "DATABASE_PATH",
+  "PUBLIC_URL",
+  "OIDC_ISSUER",
+  "OIDC_CLIENT_ID",
+  "OIDC_CLIENT_SECRET",
+  "SESSION_SECRET",
+  "RECORD_PRIVATE_KEY",
+  "RECORD_KEY_ID",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_PRICE_ID",
+] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -47,6 +86,25 @@ function missing(env: Env, names: readonly string[]): void {
 export function readDatabasePath(env: Env): string {
   missing(env, ["DATABASE_PATH"]);
   return env.DATABASE_PATH ?? "";
+}
+
+/** How the `account` command reaches Stripe, which only `end` needs. */
+export function readStripeAccess(env: Env): StripeAccess {
+  missing(env, ["STRIPE_SECRET_KEY"]);
+  const base = env.STRIPE_API_BASE ?? "";
+  return { secretKey: env.STRIPE_SECRET_KEY ?? "", apiBase: base === "" ? undefined : new URL(originOf(base, "STRIPE_API_BASE")) };
+}
+
+/** The record's private key: a P-256 key in the PEM file `path` names. */
+function recordKeyAt(path: string): KeyObject {
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(readFileSync(path));
+  } catch {
+    throw new SettingsError(["RECORD_PRIVATE_KEY"], "Not the path of a readable private key");
+  }
+  if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw new SettingsError(["RECORD_PRIVATE_KEY"], "Not an ECDSA P-256 key");
+  return key;
 }
 
 /** The origin of `value`, a URL with nothing after its host. */
@@ -75,5 +133,12 @@ export function readConfig(env: Env): Config {
     publicUrl: originOf(env.PUBLIC_URL ?? "", "PUBLIC_URL"),
     provider: { issuer: env.OIDC_ISSUER ?? "", clientId: env.OIDC_CLIENT_ID ?? "", clientSecret: env.OIDC_CLIENT_SECRET ?? "", allowHttp: env.OIDC_ALLOW_HTTP === "1" },
     sessionSecret,
+    record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
+    stripe: {
+      ...readStripeAccess(env),
+      webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
+      priceId: env.STRIPE_PRICE_ID ?? "",
+      testClock: (env.STRIPE_TEST_CLOCK ?? "") === "" ? undefined : env.STRIPE_TEST_CLOCK,
+    },
   };
 }

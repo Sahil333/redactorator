@@ -7,6 +7,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
+import { recordKeyPair, stripeSettings } from "./testing";
 
 let folder: string;
 let server: ServerType;
@@ -39,6 +40,8 @@ beforeAll(async () => {
     publicUrl: "http://app.test",
     provider: { issuer: "http://127.0.0.1:9/", clientId: "client", clientSecret: "secret", allowHttp: true },
     sessionSecret: "s".repeat(32),
+    record: recordKeyPair(),
+    stripe: stripeSettings("http://127.0.0.1:9/"),
   };
   app = createApp(settings, { db: openDatabase(":memory:"), log: (line) => logged.push(line), now: () => 0 });
   server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
