@@ -146,9 +146,6 @@ async function end(db: Db, email: string, now: number, stripe: () => Stripe, { s
   return 0;
 }
 
-/** Whether `error` is Stripe saying it has no such object. */
-const isMissing = (error: unknown) => error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing";
-
 /**
  * Deletes the account's Stripe customer, if it has one, which also cancels its subscriptions at
  * once, and says what came of it. A customer Stripe no longer has, one already deleted, which
@@ -165,7 +162,7 @@ async function deleteCustomer(stripe: () => Stripe, customer: string | undefined
     await client.customers.del(customer);
     return `Its Stripe customer ${customer} is deleted${live === 0 ? "; it had no live subscription" : `, which cancelled ${live} live subscriptions`}.`;
   } catch (error) {
-    if (isMissing(error)) return gone;
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing") return gone;
     throw error;
   }
 }
