@@ -31,7 +31,9 @@ engine root reduces which Session is open and the problems
     now, or undefined.
   - `can(view)`: the commands Home may offer.
 - `host.ts`
-  - `LibraryHost`: `state`, `dispatch`, `lock`, `intake` and `session`.
+  - `LibraryHost`: `state`, `dispatch`, `lock`, `allowance` (the account's
+    `AllowancePort`, which a new project from files and an import claim from),
+    `intake` and `session`.
   - `LibraryView`: `library`, `worker` and `session`.
 - `changes.ts`: `LibraryChange`, the union of every change to the Library's
   part of the state and to which Session is open: `storeChanged`, `moveStarted`, `storeLoaded`, `storeLoadFailed`,

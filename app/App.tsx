@@ -7,7 +7,7 @@ import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
 import { errorText } from "./errors";
 import { Home } from "./Home";
-import { incomingFiles } from "./incomingFiles";
+import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
@@ -131,7 +131,7 @@ function useOpenProject(facade: Engine | undefined, state: EngineState | undefin
 }
 
 /** Makes chosen files into a project and opens it; the files that could not be added are listed on Home, or carried into the project. */
-async function createProject(library: Library, files: readonly File[], project: ReturnType<typeof useOpenProject>, onRefused: (refused: readonly Refusal[]) => void) {
+async function createProject(library: Library, files: readonly ChosenFile[], project: ReturnType<typeof useOpenProject>, onRefused: (refused: readonly Refusal[]) => void) {
   const result = await library.projects.create(incomingFiles(files));
   if (!result.ok) return;
   const { session, refused } = result.value;
@@ -161,12 +161,12 @@ export function App() {
   const library = state?.library;
   const failure = useEngineError(state?.worker);
   const problem = useProblem(facade);
-  const { account } = useSignedIn();
+  const { account, allowance } = useSignedIn();
   const projectsFolder = useProjectsFolder(
     account.id,
     library,
     (first) => {
-      setFacade(createBrowserEngine(first));
+      setFacade(createBrowserEngine(first, allowance));
       project.openFromAddress();
     },
     (error) => (error === undefined ? problem.drop() : problem.raise(errorText(error))),

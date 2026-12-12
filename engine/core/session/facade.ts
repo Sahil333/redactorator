@@ -1,5 +1,5 @@
 import type { Result } from "../../api/errors";
-import type { IncomingFile, Session, TargetInput } from "../../api/facade";
+import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../model/marks";
@@ -50,7 +50,7 @@ export interface OpenSession {
  * What the engine root gives a Session: the state, the root dispatcher, which drops a change once
  * its Session is no longer the open one, the model's state, the PDF worker, the detection worker,
  * the model worker and what to do once a model stage found the stored model at fault, the restore
- * worker, intake, and the Library's custom types.
+ * worker, intake, the account's allowance, and the Library's custom types.
  */
 export interface SessionHost {
   state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly model: EngineState["model"]; readonly session: OpenSession | undefined };
@@ -61,8 +61,9 @@ export interface SessionHost {
   /** Has the stored model's pieces checked against their hashes. */
   checkModel(): void;
   readonly restore: RestoreClient;
-  /** Reads chosen files and has the PDF worker prepare them. */
+  /** Reads chosen files and has the PDF worker prepare them, within the allowance's budget. */
   intake(files: readonly IncomingFile[]): Promise<Intake>;
+  readonly allowance: AllowancePort;
   /** Adds a type the user typed to the settings, once. */
   addCustomType(name: string): void;
 }
@@ -170,7 +171,7 @@ export function openSession(
     unavailable: () => void updater.update(),
   };
   const approval = approvalOf({ source, view, allowed, dispatch, change });
-  const adder = adderOf({ ...source, intake: host.intake, allowed, dispatch, change });
+  const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
   const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { browserAllowance } from "./allowance";
 import { checkIn, signOut as endSession } from "./client";
 import { nextGate, refusalIn, replacesApp, sameGate, type Gate } from "./state";
 
@@ -10,7 +11,8 @@ export type LeaveStep = () => Promise<boolean>;
 /**
  * The account gate's state: a check-in at start, when the browser comes back online and once an
  * hour. A page or another account that replaces the running app waits for the app's leave step,
- * and is not shown while that step fails; the next check-in tries again.
+ * and is not shown while that step fails; the next check-in tries again. The account's allowance,
+ * which the engine draws on, reads the account shown and updates a free account's number left.
  */
 export function useAccount() {
   // A sign-in the server refused and sent back here starts on its page.
@@ -20,6 +22,18 @@ export function useAccount() {
   const leaveStep = useRef<LeaveStep | undefined>(undefined);
   // Counts sign-outs, so a check-in that started before one cannot bring the app back after it.
   const signOuts = useRef(0);
+  const [allowance] = useState(() =>
+    browserAllowance(
+      () => (shown.current?.page === "app" ? shown.current.account : undefined),
+      (of, remaining) => {
+        const current = shown.current;
+        // A claim that ends after another account came in says nothing of that one.
+        if (current?.page !== "app" || current.account.state !== "free" || current.account.id !== of) return;
+        shown.current = { page: "app", account: { ...current.account, remaining } };
+        setGate(shown.current);
+      },
+    ),
+  );
 
   const leftApp = useCallback(async () => shown.current?.page !== "app" || (await (leaveStep.current?.() ?? Promise.resolve(true))), []);
 
@@ -68,5 +82,5 @@ export function useAccount() {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, signOut, setLeaveStep };
+  return { gate, check, signOut, setLeaveStep, allowance };
 }

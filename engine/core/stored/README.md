@@ -74,12 +74,18 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     is the project as kept in the tag folder, migrated first when need be.
   - Making and saving projects (all into the tag folder only):
     - `saveProject(store, stored, tag)`
-    - `createProject(store, name, added, tag)`: in a new folder named by the
-      project's id.
+    - `createProject(store, name, added, tag, keep)`: in a new folder named by
+      the project's id, of the documents `keep` keeps, saved once. Returns the
+      project, absent when none was kept, and the files refused for not being
+      kept.
     - `duplicateProject(store, read, tag)`: in a new folder named by the
       copy's id.
-    - `writeOriginals(store, stored, added, tag)`: returns the new
-      `ProjectDocument`s, each with no marks and nothing `rejected`.
+    - `writeOriginals(store, stored, added, tag, keep)`: returns the new
+      `ProjectDocument`s, each with no marks and nothing `rejected`. Once
+      every file is written it asks `keep` which ids to keep,
+      removes the files of the others with the paths it holds for undoing a
+      failed write, and returns those others' chosen files as refusals with
+      the reason `keep` gave (`free-limit` or `count-unreachable`).
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
       copy, text and images.
   - Moving and importing:
@@ -87,10 +93,14 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       unless its project's id is already in `into` with other content: then it
       becomes a copy with a new id, which names its folder.
       Returns the names of projects left behind.
-    - `importProject(from, into, tag)`: into a folder named by the project's
-      id there, its own or, when that id is already in use, the new id of the
-      copy. Returns undefined, `"projects"`, `"missing"` or a
-      `StoredFileProblem`.
+    - `importProject(from, into, tag, allowed)`: into a folder named by the
+      project's id there, its own or, when that id is already in use, the new
+      id of the copy. It asks `allowed`, after reading the project and
+      before copying anything, whether its documents may come in. Returns
+      undefined, `"projects"`, `"missing"`, a `StoredFileProblem`, or why
+      `allowed` refused it: `{ needed, left }` or `"count-unreachable"`. The copy must hold only the documents
+      it claimed: one that holds any other, as when the picked folder changed
+      during the claim, is removed and the import throws (`import-failed`).
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
     folder), and `findOriginal`.
   - Settings: `loadSettings(store)` (returns `defaultSettings` when the file is
@@ -137,8 +147,10 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
 - An unreadable table of stand-ins is never read as an empty one, which would
   give its stand-ins to other values (`standIns.ts:readStandIns`).
 - `writeOriginals` removes every file it started to write if any write fails,
-  the original, working copy, text and images, so the folder never holds a
-  file that the project does not list.
+  or `keep` throws, the original, working copy, text and images, so the folder
+  never holds a file that the project does not list. The files of documents
+  `keep` does not keep are removed too; since the claim has been made by then,
+  a file that can't be removed is left, as one a closed tab leaves.
 - `createProject`, `duplicateProject` and imports fill a new folder, and remove
   that folder again if filling it fails (`intoNewFolder`).
 - When a project is moved, imported or duplicated, its whole `.redactorator/`

@@ -64,7 +64,7 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
         const { store } = place;
         // The name shown at once; the project takes the name free in the store once its files are read.
         const name = newName(list.projects ?? []);
-        return new Promise((resolve) => host.dispatch({ type: "createStarted", name, of: chosenPdfs(files).length }, () => resolve(createFrom(host, files, store))));
+        return new Promise((resolve) => host.dispatch({ type: "createStarted", name, of: chosenPdfs(files, host.allowance.budget()).length }, () => resolve(createFrom(host, files, store))));
       },
       async open(projectId) {
         const refusal = refused("open");

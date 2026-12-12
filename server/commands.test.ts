@@ -3,7 +3,7 @@ import { runAccount } from "./commands";
 import { openDatabase, type Db } from "./db";
 import { recent } from "./events";
 import { accountFor } from "./identity";
-import { paidUntil, stateOf } from "./plan";
+import { countedIds, paidUntil, remainingOf, stateOf } from "./plan";
 
 const day = 24 * 60 * 60;
 // 2026-12-12 12:00:00 UTC.
@@ -104,11 +104,31 @@ test("a grant that ended more than 7 days ago leaves the account lapsed", async 
   expect(stateOf(db, id, now - 6 * day)).toBe("paid");
 });
 
+test("uncount removes the account's n most recently counted documents, gives that many back and logs it", async () => {
+  const count = db.prepare("insert into counted (account_id, document_id, at) values (?, ?, ?)");
+  count.run(id, "doc-1", now - 3 * day);
+  count.run(id, "doc-2", now - day);
+  count.run(id, "doc-3", now - day);
+  count.run(id, "doc-4", now - 2 * day);
+
+  expect(await run("uncount", "jane.roe@gmail.com", "2")).toBe(0);
+
+  expect([...countedIds(db, id)].toSorted()).toEqual(["doc-1", "doc-4"]);
+  expect(remainingOf(db, id)).toBe(8);
+  expect(said).toEqual(["Jane.Roe@gmail.com: 2 counted documents removed; 8 free documents left."]);
+  expect(recent(db, id, 1)).toEqual([{ at: now, kind: "uncount", detail: '{"removed":2}' }]);
+
+  expect(await run("uncount", "jane.roe@gmail.com", "5")).toBe(0);
+  expect(countedIds(db, id).size).toBe(0);
+  expect(said.at(-1)).toBe("Jane.Roe@gmail.com: 2 counted documents removed; 10 free documents left.");
+});
+
 test("an address with no account is named, and nothing is written", async () => {
   expect(await run("show", "nobody@example.com")).toBe(1);
   expect(await run("grant", "nobody@example.com", "--until", "2027-01-31", "--note", "x", "--yes")).toBe(1);
+  expect(await run("uncount", "nobody@example.com", "1")).toBe(1);
 
-  expect(said).toEqual(["No account has the address nobody@example.com.", "No account has the address nobody@example.com."]);
+  expect(said).toEqual(["No account has the address nobody@example.com.", "No account has the address nobody@example.com.", "No account has the address nobody@example.com."]);
   expect(db.prepare("select count(*) as n from entitlements").get()).toEqual({ n: 0 });
 });
 
@@ -123,6 +143,10 @@ test.each([
   [["grant", "jane.roe@gmail.com", "--until", "31/01/2027", "--note", "x"]],
   [["grant", "jane.roe@gmail.com", "--until", "2027-01-31"]],
   [["grant", "jane.roe@gmail.com", "--until", "2027-01-31", "--note", ""]],
+  [["uncount", "jane.roe@gmail.com"]],
+  [["uncount", "jane.roe@gmail.com", "0"]],
+  [["uncount", "jane.roe@gmail.com", "two"]],
+  [["uncount", "jane.roe@gmail.com", "1", "2"]],
 ])("%o prints the usage, exits 2 and writes nothing", async (args) => {
   expect(await run(...args)).toBe(2);
 

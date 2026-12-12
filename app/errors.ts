@@ -2,6 +2,7 @@
 import type { EngineError, ErrorCode } from "../engine/api/errors";
 import type { DownloadErrorCode } from "../engine/model/errors";
 import { modelSpec } from "../engine/model/modelSpec";
+import { freeDocuments } from "./account/client";
 import { plural } from "./marks";
 
 // Refusals name a 0-based page; people count pages from 1.
@@ -50,6 +51,8 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "import-damaged": () => "That project's file is damaged, so it can't be imported.",
   "import-newer": () => "That project was saved by a newer version of LocalGuard AI. Reload the page to get it, then import the project again.",
   "import-failed": () => "That project could not be copied in. Check that the disk has space, then import it again.",
+  "import-over-limit": (data) =>
+    `This project has ${plural(Number(data("needed")), "document")} you have not added before, and you have ${plural(Number(data("left")), "free document")} left.`,
   "not-pdf": () => "This is not a PDF.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
   "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
@@ -59,6 +62,8 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
     "This file could not be searched for the project's hidden values, so it wasn't added. Reload the page, then add it again.",
   "add-while-approving": () => "This file wasn't added while a document was being approved. Add it again once the approval is done.",
   "add-while-applying": () => "This file wasn't added while a document was being previewed. Add it again once the preview is done.",
+  "free-limit": () => `Not added: you have used your ${freeDocuments} free documents.`,
+  "count-unreachable": () => "Not added: our server did not answer. Try again.",
   "original-missing": (data) => `${data("file")} is missing from the project's folder, so it can't be shown. Add the file again with Add documents.`,
   "save-failed": () => "Your latest changes could not be saved. Check that the disk has space; the next change tries again.",
   "approval-failed": () => "The documents' text could not be read, so nothing was approved. Reload the page and approve again.",

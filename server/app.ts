@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { accountRoutes } from "./account";
 import { authRoutes } from "./auth";
+import { claimRoutes } from "./claim";
 import type { Config } from "./config";
 import type { Db } from "./db";
 import { securityHeaders } from "./headers";
@@ -32,6 +33,7 @@ function api({ provider, publicUrl, sessionSecret }: Config, { db, now }: Servic
   });
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, signed, session, now }));
   routes.route("/v1/account", accountRoutes(db, session, now));
+  routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now));
   routes.all("*", (c) => c.json({ error: "not-found" }, 404));
   return routes;
 }

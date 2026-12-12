@@ -1,4 +1,4 @@
-import type { IncomingFile } from "../../api/facade";
+import type { AllowancePort, IncomingFile } from "../../api/facade";
 import type { EngineState } from "../../api/state";
 import type { Intake, OnPdf } from "../intake";
 import type { LockPort } from "../ports";
@@ -15,12 +15,14 @@ export interface LibraryView {
 
 /**
  * What the engine root gives the Library: its part of the state, the root dispatcher, the lock,
- * intake over the PDF worker, and what a Session it opens is given.
+ * the account's allowance, intake over the PDF worker within the allowance's budget, and what a
+ * Session it opens is given.
  */
 export interface LibraryHost {
   state(): LibraryView;
   dispatch(change: LibraryChange, ...effects: (() => void)[]): void;
   readonly lock: LockPort;
+  readonly allowance: AllowancePort;
   intake(files: readonly IncomingFile[], onPdf: OnPdf): Promise<Intake>;
   readonly session: SessionHost;
 }

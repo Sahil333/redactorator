@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentProps } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
+import type { ChosenFile } from "./incomingFiles";
 import { firstPage, markPages, type Mark } from "../engine/model/marks";
 import type { Tool } from "./marks";
 import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
@@ -78,7 +79,7 @@ interface WorkspaceProps {
   readonly labelling: boolean;
   readonly currentPage: PageIndex | undefined;
   readonly onCurrentPage: (page: PageIndex | undefined) => void;
-  readonly onFiles: (files: readonly File[]) => void;
+  readonly onFiles: (files: readonly ChosenFile[]) => void;
   /** Whether the page thumbnails are shown. */
   readonly showPages: boolean;
   readonly widths: PanelWidths;

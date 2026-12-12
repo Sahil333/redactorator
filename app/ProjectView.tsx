@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { AccountRailButton } from "./account/AccountMenu";
+import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
@@ -27,7 +28,7 @@ import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
 import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView";
 import { useImages } from "./useImages";
-import { incomingFiles } from "./incomingFiles";
+import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
 import { errorText, type Lock } from "./errors";
 import { Notifications } from "./Notifications";
@@ -304,14 +305,15 @@ function DocumentPanel({ children, ...content }: DocumentPanelProps) {
  */
 function useAddFiles(session: Session, initialRefused: readonly Refusal[], onAdded: (added: readonly DocumentId[]) => void) {
   const [refused, setRefused] = useState(initialRefused);
-  function add(files: readonly File[]) {
-    void session.documents.add(incomingFiles(files)).then((result) => {
+  function add(files: readonly ChosenFile[]) {
+    const incoming = incomingFiles(files);
+    void session.documents.add(incoming).then((result) => {
       if (result.ok) {
         setRefused(result.value.refused);
         onAdded(result.value.added);
       } else if (errorText(result.error) !== undefined) {
         // A refusal the app shows no sentence for came from a control it had disabled.
-        setRefused((current) => [...current, ...files.map(({ name }) => ({ file: name, error: result.error }))]);
+        setRefused((current) => [...current, ...incoming.map(({ name }) => ({ file: name, error: result.error }))]);
       }
     });
   }
@@ -497,7 +499,9 @@ export function ProjectView(props: ProjectViewProps) {
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
         {panels.documents && (
-          <Explorer documents={project.documents} detection={props.opened.detection} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open} />
+          <Explorer documents={project.documents} detection={props.opened.detection} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open}>
+            <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
+          </Explorer>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />

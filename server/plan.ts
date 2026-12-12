@@ -14,6 +14,16 @@ export function paidUntil(db: Db, accountId: string): number | undefined {
   return row?.until ?? undefined;
 }
 
+/** The documents a free account may add, ever. */
+export const freeDocuments = 10;
+
+/** The ids of the documents the account has counted. */
+export const countedIds = (db: Db, accountId: string): ReadonlySet<string> =>
+  new Set(db.prepare<[string], { readonly id: string }>("select document_id as id from counted where account_id = ?").all(accountId).map(({ id }) => id));
+
+/** How many more documents a free account may add. */
+export const remainingOf = (db: Db, accountId: string): number => Math.max(0, freeDocuments - countedIds(db, accountId).size);
+
 /** The lock date: 7 days after the paid time ends. */
 export const lockDate = (until: number): number => until + grace;
 

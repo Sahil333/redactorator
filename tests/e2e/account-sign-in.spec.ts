@@ -27,7 +27,7 @@ async function signedInWithProject(page: Page) {
 /** Runs a check-in now, as the browser coming back online does. */
 const checkInNow = (page: Page) => page.evaluate(() => dispatchEvent(new Event("online")));
 
-test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing their address", async ({ page }) => {
+test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing their address and 10 free documents left", async ({ page }) => {
   await page.goto("/");
 
   await expect(signInHeading(page)).toBeVisible();
@@ -42,6 +42,7 @@ test("a new visitor sees the sign-in page, signs in, and reaches an empty projec
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
   await expect(accountButton(page)).toHaveText(visitor.email);
+  await expect(page.getByText("10 free documents left. Each file you add uses one, and removing it won't give it back.")).toBeVisible();
   expect(account("show", visitor.email)).toContain("State:      free");
 });
 

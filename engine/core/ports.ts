@@ -1,4 +1,5 @@
-// What the engine core asks of its host, so the core never names a platform's API.
+// What the engine core asks of its host, so the core never names a platform's API. The account's
+// allowance, which the app implements, is in the public contract: AllowancePort, engine/api/facade.ts.
 
 /**
  * The one-writer lock on each project. It keeps out holders in the same lock domain only (in a

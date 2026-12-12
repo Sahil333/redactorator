@@ -1,10 +1,13 @@
 import { expect, type Request } from "@playwright/test";
 import { test } from "./coverage";
-import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { newIdentity, sharedAccount, signedOut, signingInNextAs, standIn } from "./account";
+import { accountIdOf, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, standIn } from "./account";
+
+// A document id, as the engine makes it.
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
 const otherOrigin = "http://localhost:4173/";
@@ -53,6 +56,35 @@ test("the check-in carries the session cookie and nothing else, and answers the 
   }
   const answer: unknown = await (await checkIns[0]?.response())?.json();
   expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email });
+});
+
+test.describe("as a free account", () => {
+  test.use(signedOut);
+
+  test("the claim carries the session cookie and a body of the new documents' ids and allOrNothing, nothing else", async ({ page, context }) => {
+    await signInAs(page, newIdentity("email"));
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    const claims: Request[] = [];
+    context.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/documents/claim") claims.push(request);
+    });
+
+    await openPdf(page, oneWordPdf, twoPagePdf);
+    await expect(page.getByRole("navigation", { name: "Documents" }).getByRole("button")).toHaveCount(2);
+
+    expect(claims).toHaveLength(1);
+    const [claim] = claims;
+    const session = (await context.cookies()).find(({ name }) => name === "rd_session");
+    const headers = await claim?.allHeaders();
+    expect({ method: claim?.method(), cookie: headers?.cookie, referrer: headers?.referer, query: new URL(claim?.url() ?? "").search }).toEqual({
+      method: "POST",
+      cookie: `rd_session=${session?.value}`,
+      referrer: undefined,
+      query: "",
+    });
+    const body: unknown = claim?.postDataJSON();
+    expect(body).toEqual({ ids: [expect.stringMatching(uuid), expect.stringMatching(uuid)], allOrNothing: false });
+  });
 });
 
 test("a whole session opens no WebSocket or EventSource, in the page or the PDF worker", async ({ page }) => {

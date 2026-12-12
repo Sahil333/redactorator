@@ -1,0 +1,43 @@
+import type { AllowancePort } from "../../engine/api/facade";
+import { claim as send, type Granted } from "./client";
+import type { RunningAccount } from "./state";
+
+const tries = 3;
+const apart = 1000;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The claim, sent again a second after each try that got no answer, 3 tries in all. */
+async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Promise<Granted | "no-answer"> {
+  for (let tried = 1; ; tried++) {
+    const answer = await send(ids, allOrNothing);
+    if (answer !== "no-answer" || tried === tries) return answer;
+    await pause(apart);
+  }
+}
+
+/**
+ * The account's allowance for the engine (docs/designs/accounts-and-offline.md, section 8). A paid
+ * account's is unlimited, and its claim grants every id with no call. A free account's budget is
+ * the number left as the server last said it; its claim asks the server, and gives the server's
+ * new number, with the id of the account it claimed for, to `onRemaining`. `account` is the account the app runs for now, if any.
+ */
+export function browserAllowance(account: () => RunningAccount | undefined, onRemaining: (of: RunningAccount["id"], remaining: number) => void): AllowancePort {
+  return {
+    budget() {
+      const now = account();
+      if (now === undefined) return 0;
+      return now.state === "paid" ? "unlimited" : now.remaining;
+    },
+    async claim(ids, allOrNothing) {
+      const now = account();
+      if (now?.state === "paid") return ids;
+      if (now === undefined) return "unreachable";
+      const answer = await claimWithTries(ids, allOrNothing);
+      if (answer === "no-answer") return "unreachable";
+      onRemaining(now.id, answer.remaining);
+      const granted = new Set(answer.granted);
+      return ids.filter((id) => granted.has(id));
+    },
+  };
+}

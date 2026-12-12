@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Refusal } from "../engine/api/errors";
 import type { Creating, LibraryState, ProjectSummary } from "../engine/api/state";
 import { AccountMenu } from "./account/AccountMenu";
+import { PlanNotice } from "./account/PlanNotice";
 import { DropZone } from "./DropZone";
+import type { ChosenFile } from "./incomingFiles";
 import { Menu, MenuItem } from "./Menu";
 import { NotAdded } from "./NotAdded";
 import { PickFiles } from "./PickFiles";
@@ -34,7 +36,7 @@ interface HomeProps extends ProjectActions {
   readonly error: string | undefined;
   readonly refused: readonly Refusal[];
   readonly onDismissRefused: () => void;
-  readonly onFiles: (files: readonly File[]) => void;
+  readonly onFiles: (files: readonly ChosenFile[]) => void;
   /** Whether the user put off moving the projects into a folder, on this visit. */
   readonly later: boolean;
   readonly folder: FolderActions;
@@ -180,6 +182,7 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where, otherAccounts }:
           <PickFiles label="Choose a folder" folder disabled={!canAdd} className={`${button} cursor-pointer has-disabled:opacity-50 ${pickFocus}`} onFiles={onFiles} />
         </div>
         <p className="text-ink-muted">Kept on this computer only. Nothing is uploaded.</p>
+        <PlanNotice className="text-ink-muted" />
       </div>
       {/* Kept inside Chrome, as after its site data is cleared: an existing projects folder can be opened. */}
       {where?.kind === "browser" && (
@@ -440,6 +443,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making,
       </div>
       <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />
       {otherAccounts && <OtherAccountsNote />}
+      <PlanNotice className="text-ink-muted" />
       {library?.projects !== undefined && (
         <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
           <NewProjectTile disabled={!library.can.create} onFiles={onFiles} />

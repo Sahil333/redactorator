@@ -1,10 +1,13 @@
 import { createContext, use, useEffect, type ReactNode } from "react";
+import type { AllowancePort } from "../../engine/api/facade";
 import { GatePage } from "./GatePage";
 import type { RunningAccount } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";
 
 interface SignedIn {
   readonly account: RunningAccount;
+  /** The account's allowance of documents, which the engine draws on. */
+  readonly allowance: AllowancePort;
   readonly signOut: () => Promise<void>;
   readonly setLeaveStep: (step: LeaveStep | undefined) => void;
 }
@@ -16,12 +19,12 @@ const SignedInContext = createContext<SignedIn | undefined>(undefined);
  * page for the account's state. No store is opened until it lets the app in.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
-  const { gate, check, signOut, setLeaveStep } = useAccount();
+  const { gate, check, signOut, setLeaveStep, allowance } = useAccount();
   if (gate === undefined) return null;
   if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onSignOut={() => void signOut()} />;
   // Another account gets an app of its own, started afresh.
   return (
-    <SignedInContext key={gate.account.id} value={{ account: gate.account, signOut, setLeaveStep }}>
+    <SignedInContext key={gate.account.id} value={{ account: gate.account, allowance, signOut, setLeaveStep }}>
       {children}
     </SignedInContext>
   );

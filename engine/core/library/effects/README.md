@@ -30,18 +30,27 @@ calls these effects after its gate allows a command.
   - `raised(host, error)`: dispatches `problemRaised` and returns the error as
     a failed `Result`.
 - `create.ts`: `createFrom(host, files, store)`: runs intake on the chosen
-  files, dispatching `createProgress` as it starts on each PDF, creates a
-  project of those that were added, named by `newName` from the store as it is
-  then, refreshes the list, and opens it. It returns the optional `session` and the `refused` files. `newName(projects)`:
+  files within the allowance's budget, dispatching `createProgress` as it
+  starts on each PDF, creates a project of those that were added and that the
+  allowance grants once they are written (`keepClaimed`), named by `newName`
+  from the store as it is then, refreshes the list, and opens it. It returns
+  the optional `session` and the `refused` files. When the allowance grants
+  none, no project is left and every written file is refused with
+  `free-limit` or `count-unreachable`; that is not the `change-failed`
+  problem, which stays for real failures. `newName(projects)`:
   "Unnamed (n)", the lowest n no listed project, archived ones included, has
   as its name.
 - `manage.ts`: `whileLocked(host, listed, store, change)`: runs `change` on
   the project as it is stored now, only while this tab holds its lock. After
   the re-read it dispatches `changeStarted`. Once `change` ends, it refreshes
   the list.
-- `import.ts`: `importInto(host, from, into)`: copies a picked project folder
-  into the store and maps the reasons it was not imported to `import-projects`,
-  `import-missing`, `import-damaged`, `import-newer` or `import-failed`. It
+- `import.ts`: `importInto(host, from, into)`: reads a picked project folder,
+  claims its documents from the allowance with `allOrNothing`
+  (`allowedClaimed`), and copies it into the store only when every one is
+  granted. It maps the reasons it was not imported to `import-projects`,
+  `import-missing`, `import-damaged`, `import-newer`, `import-failed`,
+  `count-unreachable`, or `import-over-limit`, whose data holds `needed` and
+  `left`. It
   dispatches `imported` on success and refreshes the list either way.
 - `move.ts`: `loadStore(host, store, adoptFrom, name)`: optionally moves
   projects in from `adoptFrom`, then reads the store's projects and settings

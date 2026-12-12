@@ -28,12 +28,12 @@ test("with no session the check-in answers 401 signed-out", async () => {
   expect(await answer.json()).toEqual({ error: "signed-out" });
 });
 
-test("each state's answer holds the account's id, the state and the address, and nothing else", async () => {
+test("each state's answer holds the account's id, the state and the address, a free account's documents left, and nothing else", async () => {
   const { id, checkIn } = await signedIn("Sam@example.com");
   expect(id).toMatch(/^acct-[a-z2-7]{20}$/);
   const now = server.clock.now;
   try {
-    expect(await checkIn()).toEqual({ id, state: "free", email: "Sam@example.com" });
+    expect(await checkIn()).toEqual({ id, state: "free", email: "Sam@example.com", remaining: 10 });
 
     grant(id, now + 2 * day);
     expect(await checkIn()).toEqual({ id, state: "paid", email: "Sam@example.com" });
@@ -46,6 +46,19 @@ test("each state's answer holds the account's id, the state and the address, and
   } finally {
     server.clock.now = now;
   }
+});
+
+test("a free account's documents left are 10 less those it has counted, and never below 0", async () => {
+  const { id, checkIn } = await signedIn("lee@example.com");
+  const count = (n: number) => {
+    for (let i = 0; i < n; i++) server.db.prepare("insert into counted (account_id, document_id, at) values (?, ?, 0)").run(id, crypto.randomUUID());
+  };
+
+  count(3);
+  expect(await checkIn()).toMatchObject({ state: "free", remaining: 7 });
+
+  count(8);
+  expect(await checkIn()).toMatchObject({ state: "free", remaining: 0 });
 });
 
 test("a change of state is logged once, at the check-in that sees it", async () => {

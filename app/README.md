@@ -101,10 +101,14 @@ an open review still decides the button first.
   check the folder still exists.
 - `kept`, `keep` (keyValue.ts): read and write a value in the app's IndexedDB
   store by key.
-- `incomingFiles` (incomingFiles.ts): turns browser `File`s into the engine's
-  `IncomingFile`. The bytes are read lazily, in `read()`.
+- `incomingFiles` (incomingFiles.ts): turns chosen files, picked `File`s or
+  dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
+  A file in a picked or a dropped folder keeps its path inside the folder, so
+  both sort alike. The bytes are read lazily, in `read()`.
 - `PickFiles`, `DropZone`, `NotAdded`: pick PDFs or folders, take dropped files
-  and folders, and list the files that were refused.
+  and folders, and list the files that were refused. Files a free account's
+  allowance left out (`free-limit`, `count-unreachable`) are listed under
+  their reason in a block with a notice's colours, apart from the faults.
 - `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
   the text that says what is under way; still when less motion is asked for.
 

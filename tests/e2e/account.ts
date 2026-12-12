@@ -90,6 +90,20 @@ export function account(...args: readonly string[]): string {
   return execFileSync("node", ["server/.build/cli.mjs", ...args], { env: { ...process.env, DATABASE_PATH: databasePath }, encoding: "utf8" });
 }
 
+/** How many documents the server has counted for the account at `email`, as `account show` prints it. */
+export function countedFor(email: string): number {
+  const counted = /^Counted: +(\d+) documents$/m.exec(account("show", email))?.[1];
+  if (counted === undefined) throw new Error(`No account has the address ${email}`);
+  return Number(counted);
+}
+
+/** Has the server count `n` documents for the account the page is signed in as, through the app's own claim, as adds made before would have. */
+export async function documentsUsed(page: Page, n: number): Promise<void> {
+  const ids = Array.from({ length: n }, () => crypto.randomUUID());
+  const answer = await page.request.post("/api/v1/documents/claim", { data: { ids, allOrNothing: false }, headers: { Origin: new URL(page.url()).origin } });
+  expect(answer.status()).toBe(200);
+}
+
 /** Makes the page's check-ins fail, as a server that does not answer, while the page itself still loads. */
 export async function noAnswer(page: Page): Promise<void> {
   await page.route("**/api/v1/account", (route) => route.abort("connectionrefused"));

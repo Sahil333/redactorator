@@ -27,6 +27,7 @@ import {
   type ProjectDocument,
   type Settings,
 } from "../../model/project";
+import type { Refusal } from "../../api/errors";
 import type { LockPort } from "../ports";
 import type { Store } from "../../storage/store";
 import { stateJson } from "../formats/findings";
@@ -205,37 +206,53 @@ export async function savePrepared(store: Store, folder: string, tag: ReaderTag,
   await store.write(images, imagesJson(reading.images));
 }
 
+/** Why written documents are not kept: a free account's allowance is used up, or the server that counts documents did not answer. */
+type NotKept = "free-limit" | "count-unreachable";
+
+/** Of the documents just written, those to keep, and why the others are not kept. */
+export type Keep = (ids: readonly DocumentId[]) => Promise<{ readonly kept: readonly DocumentId[]; readonly reason: NotKept }>;
+
+/** The documents written and kept, and the chosen files that were written and then not kept, with why. */
+export interface Written {
+  readonly documents: readonly ProjectDocument[];
+  readonly refused: readonly Refusal[];
+}
+
 /**
  * Writes each new original, and its prepared files into the tag folder, and returns the documents
  * to add to the project. If one fails, every file it started to write is removed again, the
  * failed one included (the browser creates a file before writing it), so no file is left that
- * the project does not list.
+ * the project does not list. Once all are written, `keep` says which to keep; the files of the
+ * others are removed, and their chosen files are refused with the reason `keep` gave.
  */
-export async function writeOriginals(
-  store: Store,
-  { folder, project }: StoredProject,
-  added: readonly NewDocument[],
-  tag: ReaderTag,
-): Promise<ProjectDocument[]> {
+export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep: Keep): Promise<Written> {
   const taken = project.documents.map((document) => document.file);
-  const started: string[] = [];
-  const documents: ProjectDocument[] = [];
+  const started: { readonly document: ProjectDocument; readonly chosen: string; readonly paths: readonly string[] }[] = [];
+  let decided: Awaited<ReturnType<Keep>>;
   try {
     for (const each of added) {
       const { id, file, bytes, sha256, reading } = each;
       const name = unique(safeName(file, "Document.pdf"), [...taken, RECORDS]);
       taken.push(name);
-      started.push(`${folder}/${name}`, ...preparedPaths(folder, tag, id));
+      const document: ProjectDocument = { id, file: name, sha256, pages: reading.texts.length, marks: [], review: "not-started", download: "none", shown: [], removedSeen: [], rejected: [] };
+      started.push({ document, chosen: file, paths: [`${folder}/${name}`, ...preparedPaths(folder, tag, id)] });
       await store.write(`${folder}/${name}`, bytes);
       await savePrepared(store, folder, tag, id, each);
-      const document: ProjectDocument = { id, file: name, sha256, pages: reading.texts.length, marks: [], review: "not-started", download: "none", shown: [], removedSeen: [], rejected: [] };
-      documents.push(document);
     }
+    decided = await keep(started.map(({ document }) => document.id));
   } catch (error) {
-    await Promise.all(started.map((path) => store.remove(path)));
+    await Promise.all(started.flatMap(({ paths }) => paths).map((path) => store.remove(path)));
     throw error;
   }
-  return documents;
+  const kept = new Set(decided.kept);
+  const dropped = started.filter(({ document }) => !kept.has(document.id));
+  // The claim is made, so a file that can't be removed is left behind, as one a closed tab leaves.
+  await Promise.allSettled(dropped.flatMap(({ paths }) => paths).map((path) => store.remove(path)));
+  const { reason } = decided;
+  return {
+    documents: started.flatMap(({ document }) => (kept.has(document.id) ? [document] : [])),
+    refused: dropped.map(({ chosen }) => ({ file: chosen, error: { code: reason } })),
+  };
 }
 
 /** A document's text as this build stored it, or why it can't be used; undefined when there is none. */
@@ -268,15 +285,29 @@ async function intoNewFolder<T>(store: Store, name: string, fill: (folder: strin
   }
 }
 
-/** Makes a project in a new folder named by its id, which no rename changes. */
-export function createProject(store: Store, name: string, added: readonly NewDocument[], tag: ReaderTag): Promise<StoredProject> {
+/**
+ * Makes a project in a new folder named by its id, which no rename changes, of the documents
+ * `keep` keeps, with the chosen files it does not keep refused. When it keeps none, the folder is
+ * removed and no project is made.
+ */
+export function createProject(
+  store: Store,
+  name: string,
+  added: readonly NewDocument[],
+  tag: ReaderTag,
+  keep: Keep,
+): Promise<{ readonly stored?: StoredProject; readonly refused: readonly Refusal[] }> {
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (folder) => {
     const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
-    const documents = await writeOriginals(store, { folder, project }, added, tag);
+    const { documents, refused } = await writeOriginals(store, { folder, project }, added, tag, keep);
+    if (documents.length === 0) {
+      await store.remove(folder);
+      return { refused };
+    }
     const stored = { folder, project: { ...project, documents } };
     await saveProject(store, stored, tag);
-    return stored;
+    return { stored, refused };
   });
 }
 
@@ -324,9 +355,10 @@ async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: 
  * Copies the project folder at `folder` in `from` into a new folder in `into`. A project whose id
  * is already there becomes a separate copy, with a new id that names its folder and a name like
  * "Name (2)", so nothing there is ever written over. Any other keeps its folder's `name` when one
- * is given, as a move does, or else is named by its id.
+ * is given, as a move does, or else is named by its id. `only`, for an import: the documents it
+ * claimed; a copy that holds any other is removed, and the copy fails.
  */
-async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string): Promise<void> {
+async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string, only?: ReadonlySet<DocumentId>): Promise<void> {
   const there = (await listProjects(into, tag)).flatMap((entry) => ("project" in entry ? [entry.project] : []));
   const found = await readProject(from, folder, tag);
   const own = found !== undefined && "project" in found ? found.project.id : undefined;
@@ -334,11 +366,13 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
   const newId = crypto.randomUUID();
   await intoNewFolder(into, twin ? newId : (name ?? own ?? folder), async (target) => {
     await copyFolder(from, folder, into, target);
-    if (!twin) return;
     const copied = await readProject(into, target, tag);
-    if (copied === undefined || !("project" in copied)) return;
+    const readable = copied !== undefined && "project" in copied ? copied : undefined;
+    // The folder may have changed since its documents were claimed.
+    if (only !== undefined && readable?.project.documents.every(({ id }) => only.has(id)) !== true) throw new Error("The project changed while it was imported");
+    if (!twin || readable === undefined) return;
     // Given its own id in this build's tag folder only; the older builds' files stay as copied.
-    const current = await inTag(into, copied, tag);
+    const current = await inTag(into, readable, tag);
     const project = { ...current, id: newId, name: copyName(current.name, there.map((each) => each.name)) };
     await saveProject(into, { folder: target, project }, tag);
   });
@@ -417,15 +451,28 @@ export async function moveProjects(from: Store, into: Store, locks: LockPort, ta
 }
 
 /**
- * Copies in the project folder `from`, as picked to import; or says why it can't: "projects"
- * when it is a folder of projects rather than one, "missing" when it holds none, or its project
- * file's problem.
+ * Why a free account may not import a project: it has `needed` documents the account has not
+ * added before and the account has `left`, or the server that counts documents did not answer.
  */
-export async function importProject(from: Store, into: Store, tag: ReaderTag): Promise<StoredFileProblem | "projects" | "missing" | undefined> {
+type ImportRefusal = { readonly needed: number; readonly left: number } | "count-unreachable";
+
+/** Whether a project of these documents may be imported: undefined when it may. */
+export type Allowed = (ids: readonly DocumentId[]) => Promise<ImportRefusal | undefined>;
+
+/**
+ * Copies in the project folder `from`, as picked to import, once `allowed` allows its documents;
+ * or says why it can't: "projects" when it is a folder of projects rather than one, "missing"
+ * when it holds none, its project file's problem, or why `allowed` refused it. Nothing is copied
+ * before `allowed` answers.
+ */
+export async function importProject(from: Store, into: Store, tag: ReaderTag, allowed: Allowed): Promise<StoredFileProblem | "projects" | "missing" | ImportRefusal | undefined> {
   const found = await readProject(from, "", tag);
   if (found === undefined) return (await listProjects(from, tag)).length > 0 ? "projects" : "missing";
   if ("problem" in found) return found.problem;
-  await copyProjectInto(from, "", into, tag);
+  const claimed = found.project.documents.map(({ id }) => id);
+  const refusal = await allowed(claimed);
+  if (refusal !== undefined) return refusal;
+  await copyProjectInto(from, "", into, tag, undefined, new Set(claimed));
   return undefined;
 }
 
