@@ -150,18 +150,22 @@ async function end(db: Db, email: string, now: number, stripe: () => Stripe, { s
 const isMissing = (error: unknown) => error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing";
 
 /**
- * Deletes `customer` in Stripe, which also cancels its subscriptions at once. The answer is how many
- * subscriptions were live and so cancelled, or "gone" for a customer Stripe no longer has: one
- * already deleted, which Stripe still answers as deleted, or one it does not know.
+ * Deletes the account's Stripe customer, if it has one, which also cancels its subscriptions at
+ * once, and says what came of it. A customer Stripe no longer has, one already deleted, which
+ * Stripe still answers as deleted, or one it does not know, counts as deleted. Throws when Stripe
+ * cannot be reached.
  */
-async function deleteCustomer(stripe: Stripe, customer: string): Promise<number | "gone"> {
+async function deleteCustomer(stripe: () => Stripe, customer: string | undefined): Promise<string> {
+  if (customer === undefined) return "It had no Stripe customer.";
+  const gone = `Stripe no longer had its customer ${customer}.`;
+  const client = stripe();
   try {
-    if ((await stripe.customers.retrieve(customer)).deleted === true) return "gone";
-    const subscriptions = await stripe.subscriptions.list({ customer, status: "all", limit: 100 }).autoPagingToArray({ limit: 10_000 });
-    await stripe.customers.del(customer);
-    return subscriptions.filter(isLive).length;
+    if ((await client.customers.retrieve(customer)).deleted === true) return gone;
+    const live = (await client.subscriptions.list({ customer, status: "all", limit: 100 }).autoPagingToArray({ limit: 10_000 })).filter(isLive).length;
+    await client.customers.del(customer);
+    return `Its Stripe customer ${customer} is deleted${live === 0 ? "; it had no live subscription" : `, which cancelled ${live} live subscriptions`}.`;
   } catch (error) {
-    if (isMissing(error)) return "gone";
+    if (isMissing(error)) return gone;
     throw error;
   }
 }
@@ -175,51 +179,54 @@ const ownRows = [
 ] as const;
 
 /**
+ * Deletes every row of the account, in one transaction, and answers its Auth0 subjects and how
+ * many rows of each kind went. Undefined, with nothing deleted, when the account's Stripe customer
+ * is no longer `customer`: a checkout started meanwhile gave it another, which was not deleted.
+ */
+function deleteRows(db: Db, accountId: string, customer: string | undefined) {
+  return db
+    .transaction(() => {
+      if (storedCustomer(db, accountId) !== customer) return undefined;
+      const subjects = db.prepare<[string], { readonly subject: string }>("select subject from identities where account_id = ? order by subject").all(accountId).map(({ subject }) => subject);
+      const counts = ownRows.map(([table, name]) => `${db.prepare(`delete from ${table} where account_id = ?`).run(accountId).changes} ${name}`);
+      db.prepare("delete from accounts where id = ?").run(accountId);
+      return { subjects, counts };
+    })
+    .immediate();
+}
+
+/**
  * Deletes the account's Stripe customer, then its rows in every table, its events included, and
  * writes no event. When Stripe cannot be reached nothing is deleted, so a customer that may still be
  * charged is never left without its account. A person who signs up again gets a new account.
  */
-async function remove(db: Db, email: string, yes: boolean, stripe: () => Stripe, terminal: Terminal): Promise<number> {
+async function remove(db: Db, email: string, yes: boolean, stripe: () => Stripe, { say, confirm }: Terminal): Promise<number> {
   const account = accountByEmail(db, email);
   if (account === undefined) {
-    terminal.say(`No account has the address ${email}.`);
+    say(`No account has the address ${email}.`);
     return 1;
   }
   const customer = storedCustomer(db, account.id);
-  terminal.say(`This deletes ${account.email} (${account.id}) and everything the server keeps about it${customer === undefined ? "" : `, and its Stripe customer ${customer}, which cancels any subscription it has`}. It cannot be undone.`);
-  if (!yes && !(await terminal.confirm("Delete the account?"))) {
-    terminal.say("Nothing deleted.");
+  const withCustomer = customer === undefined ? "" : `, and its Stripe customer ${customer}, which cancels any subscription it has`;
+  say(`This deletes ${account.email} (${account.id}) and everything the server keeps about it${withCustomer}. It cannot be undone.`);
+  if (!yes && !(await confirm("Delete the account?"))) {
+    say("Nothing deleted.");
     return 1;
   }
-  let cancelled: number | "gone" = 0;
-  if (customer !== undefined) {
-    try {
-      cancelled = await deleteCustomer(stripe(), customer);
-    } catch (error) {
-      terminal.say(`Stripe did not delete the customer, so nothing was deleted: ${error instanceof Error ? error.message : String(error)}`);
-      return 1;
-    }
+  let inStripe;
+  try {
+    inStripe = await deleteCustomer(stripe, customer);
+  } catch (error) {
+    say(`Stripe did not delete the customer, so nothing was deleted: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
   }
-  const removed = db
-    .transaction(() => {
-      // A checkout started meanwhile may have given the account another customer, which this run has not deleted.
-      if (storedCustomer(db, account.id) !== customer) return undefined;
-      const subjects = db.prepare<[string], { readonly subject: string }>("select subject from identities where account_id = ? order by subject").all(account.id).map(({ subject }) => subject);
-      const counts = ownRows.map(([table, name]) => `${db.prepare(`delete from ${table} where account_id = ?`).run(account.id).changes} ${name}`);
-      db.prepare("delete from accounts where id = ?").run(account.id);
-      return { subjects, counts };
-    })
-    .immediate();
+  const removed = deleteRows(db, account.id, customer);
   if (removed === undefined) {
-    terminal.say(`${account.email} started a payment while it was being deleted, so its account was kept. Run the command again.`);
+    say(`${account.email} started a payment while it was being deleted, so its account was kept. Run the command again.`);
     return 1;
   }
-  const stripeDone =
-    customer === undefined ? "It had no Stripe customer."
-    : cancelled === "gone" ? `Stripe no longer had its customer ${customer}.`
-    : `Its Stripe customer ${customer} is deleted${cancelled === 0 ? "; it had no live subscription" : `, which cancelled ${cancelled} live subscriptions`}.`;
-  terminal.say(`Deleted ${account.email} (${account.id}): the account, ${removed.counts.join(", ")}. ${stripeDone}`);
-  terminal.say(`Now delete its users in Auth0's dashboard, under User Management, Users: ${removed.subjects.join(", ")}.`);
+  say(`Deleted ${account.email} (${account.id}): the account, ${removed.counts.join(", ")}. ${inStripe}`);
+  say(`Now delete its users in Auth0's dashboard, under User Management, Users: ${removed.subjects.join(", ")}.`);
   return 0;
 }
 
