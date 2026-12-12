@@ -22,7 +22,7 @@ import {
   storedNamesIn,
   twoPagePdf,
 } from "./app";
-import { accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signOut } from "./account";
+import { account, accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signOut } from "./account";
 import { holdPreparation } from "./fakes";
 
 // A free account's 10 documents (docs/designs/accounts-and-offline.md, CUJs 2 and 3, Technical
@@ -207,6 +207,31 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   await expect(page.getByRole("alert")).toHaveText(noAnswerReason);
   expect(tries).toHaveLength(3);
   expect(await projectsOf(page, person.id)).toHaveLength(1);
+});
+
+test("a claim the server turns away, 401 or 403, is not tried again: the app checks in at once and shows the sign-in page or the pay page, and nothing is added or counted", async ({ page, context }) => {
+  const person = await signedIn(page);
+  let claims = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/documents/claim") claims += 1;
+  });
+  await context.clearCookies({ name: "rd_session" });
+
+  await openPdf(page, oneWordPdf);
+
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  expect(claims).toBe(1);
+  expect(await projectsOf(page, person.id)).toEqual([]);
+
+  const lapsing = await signedIn(page);
+  account("grant", lapsing.email, "--until", "2020-01-01", "--note", "ended", "--yes");
+  claims = 0;
+
+  await openPdf(page, oneWordPdf);
+
+  await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
+  expect(claims).toBe(1);
+  expect(countedFor(lapsing.email)).toBe(0);
 });
 
 test("of two tabs that each make a project with the last free document at once, one gets it and the other is refused with the reason", async ({ page, context }) => {

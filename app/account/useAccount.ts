@@ -1,27 +1,83 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { forgetFolder } from "../projectsFolder";
 import { browserAllowance } from "./allowance";
-import { checkIn, signOut as endSession } from "./client";
-import { nextGate, refusalIn, replacesApp, sameGate, type Gate } from "./state";
+import { checkIn, signOut as endSession, signOutPending, type CheckIn } from "./client";
+import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
+import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type RunningAccount } from "./state";
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
+const hour = 60 * minute;
 
-/** The app's step that closes the open project, writing its unsaved changes; false when they could not be written. */
-export type LeaveStep = () => Promise<boolean>;
+const secondsNow = () => Math.floor(Date.now() / 1000);
 
 /**
- * The account gate's state: a check-in at start, when the browser comes back online and once an
- * hour. A page or another account that replaces the running app waits for the app's leave step,
+ * Why the app is left: "away" when a page or another account takes its place, or the browser goes
+ * to sign-in or payment and will come back; "sign-out" when the person signs out. The app's step
+ * closes the open project, writing its unsaved changes; false when they could not be written.
+ */
+export type LeaveStep = (why: "away" | "sign-out") => Promise<boolean>;
+
+/** The account of the record kept in this browser, once its signature checks; undefined when there is none or it does not check. */
+async function keptAccount(): Promise<RunningAccount | undefined> {
+  const kept = await keptRecord();
+  const claims = kept === undefined ? undefined : await verified(kept.record);
+  return claims === undefined || kept === undefined ? undefined : fromKept(claims, kept);
+}
+
+/** The account the kept record names, read without checking its signature: only to forget what this browser keeps for it. */
+async function keptAccountId() {
+  const kept = await keptRecord();
+  return kept === undefined ? undefined : claimsIn(kept.record)?.sub;
+}
+
+/** Keeps the record of a free or paid answer, and forgets any record on a lapsed one; a 401 or no answer keeps the record there is. */
+async function keepOrForget(answer: CheckIn): Promise<void> {
+  if (answer === "signed-out" || answer === "no-answer") return;
+  if (answer.state === "lapsed") await forgetRecord();
+  else await keepRecord({ record: answer.record, email: answer.email, remaining: answer.state === "free" ? answer.remaining : undefined });
+}
+
+/**
+ * The account gate's state: a check-in at start, when the browser comes back online, once an
+ * hour, and when the record the app runs from passes its good-until, which is looked at once a
+ * minute. A page or another account that replaces the running app waits for the app's leave step,
  * and is not shown while that step fails; the next check-in tries again. The account's allowance,
- * which the engine draws on, reads the account shown and updates a free account's number left.
+ * which the engine draws on, reads the account shown, updates a free account's number left, and
+ * checks in at once when the server turns a claim away.
  */
 export function useAccount() {
-  // A sign-in the server refused and sent back here starts on its page.
+  // A sign-in the server refused, or a trip to payment that failed, starts on its page.
   const [gate, setGate] = useState<Gate | undefined>(() => refusalIn(location.search));
   // What is shown now, read by check-ins that end while another runs.
   const shown = useRef<Gate | undefined>(gate);
   const leaveStep = useRef<LeaveStep | undefined>(undefined);
   // Counts sign-outs, so a check-in that started before one cannot bring the app back after it.
   const signOuts = useRef(0);
+
+  const leftApp = useCallback(async (why: "away" | "sign-out") => shown.current?.page !== "app" || (await (leaveStep.current?.(why) ?? Promise.resolve(true))), []);
+
+  const show = useCallback(
+    async (next: Gate) => {
+      if (sameGate(shown.current, next)) return;
+      if (replacesApp(shown.current, next) && !(await leftApp("away"))) return;
+      shown.current = next;
+      setGate(next);
+    },
+    [leftApp],
+  );
+
+  const check = useCallback(async () => {
+    const before = signOuts.current;
+    // A sign-out cut short, as by a reload, has not yet forgotten the record.
+    if (signOutPending()) await forgetRecord();
+    const answer = await checkIn();
+    if (signOuts.current !== before) return;
+    await keepOrForget(answer);
+    // A running app keeps its own record; only a browser that is not yet running the app reads the kept one.
+    const kept = answer === "no-answer" && shown.current?.page !== "app" ? await keptAccount() : undefined;
+    if (signOuts.current === before) await show(nextGate(shown.current, answer, { online: navigator.onLine, now: secondsNow(), kept }));
+  }, [show]);
+
   const [allowance] = useState(() =>
     browserAllowance(
       () => (shown.current?.page === "app" ? shown.current.account : undefined),
@@ -32,26 +88,9 @@ export function useAccount() {
         shown.current = { page: "app", account: { ...current.account, remaining } };
         setGate(shown.current);
       },
+      () => void check(),
     ),
   );
-
-  const leftApp = useCallback(async () => shown.current?.page !== "app" || (await (leaveStep.current?.() ?? Promise.resolve(true))), []);
-
-  const show = useCallback(
-    async (next: Gate) => {
-      if (sameGate(shown.current, next)) return;
-      if (replacesApp(shown.current, next) && !(await leftApp())) return;
-      shown.current = next;
-      setGate(next);
-    },
-    [leftApp],
-  );
-
-  const check = useCallback(async () => {
-    const before = signOuts.current;
-    const answer = await checkIn();
-    if (signOuts.current === before) await show(nextGate(shown.current, answer, navigator.onLine));
-  }, [show]);
 
   useEffect(() => {
     // The address forgets the refusal, so a reload does not show it again.
@@ -63,24 +102,48 @@ export function useAccount() {
     again();
     addEventListener("online", again);
     const hourly = setInterval(again, hour);
+    const ended = setInterval(() => {
+      if (shown.current?.page === "app" && secondsNow() > shown.current.account.goodUntil) again();
+    }, minute);
     return () => {
       removeEventListener("online", again);
       clearInterval(hourly);
+      clearInterval(ended);
     };
   }, [check]);
 
   // The page shows before the server answers, so nothing can be opened and changed while it is asked.
   const signOut = useCallback(async () => {
-    if (!(await leftApp())) return;
+    if (!(await leftApp("sign-out"))) return;
+    const running = shown.current?.page === "app" ? shown.current.account.id : undefined;
     signOuts.current += 1;
     shown.current = { page: "signed-out" };
     setGate(shown.current);
-    await endSession();
+    // Sent first: a reload while the rest runs still finds the sign-out waiting.
+    const answered = endSession();
+    const signedIn = running ?? (await keptAccountId());
+    await forgetRecord();
+    // Signed out with no connection, on what may be a shared computer, the folder this account picked is forgotten here too.
+    if (!(await answered) && signedIn !== undefined) await forgetFolder(signedIn);
   }, [leftApp]);
+
+  /** Goes to `address`, sign-in's or payment's, once the open project is saved and closed. */
+  const leaveFor = useCallback(
+    async (address: string) => {
+      if (await leftApp("away")) location.assign(address);
+    },
+    [leftApp],
+  );
+
+  /** Leaves a page the person reads and goes back to the app, as the server's answer has it. */
+  const backToApp = useCallback(async () => {
+    shown.current = undefined;
+    await check();
+  }, [check]);
 
   const setLeaveStep = useCallback((step: LeaveStep | undefined) => {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, signOut, setLeaveStep, allowance };
+  return { gate, check, backToApp, leaveFor, signOut, setLeaveStep, allowance };
 }

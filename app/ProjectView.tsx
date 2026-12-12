@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
+import { useRestoreOpen } from "./account/AccountGate";
 import { AccountRailButton } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
@@ -445,6 +446,8 @@ export function ProjectView(props: ProjectViewProps) {
   const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
   const restoring = useRestore(session);
+  // A restore's results are held in memory only, so leaving for sign-out or payment asks first.
+  useRestoreOpen(restoring.results.length > 0);
   const tabs = useTabs(project.id, project.documents, props.opened.mode, restoring.results);
   const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;

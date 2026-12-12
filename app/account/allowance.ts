@@ -7,8 +7,8 @@ const apart = 1000;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The claim, sent again a second after each try that got no answer, 3 tries in all. */
-async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Promise<Granted | "no-answer"> {
+/** The claim, sent again a second after each try that got no answer, 3 tries in all; an answer that turns it away is not tried again. */
+async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Promise<Granted | "turned-away" | "no-answer"> {
   for (let tried = 1; ; tried++) {
     const answer = await send(ids, allOrNothing);
     if (answer !== "no-answer" || tried === tries) return answer;
@@ -20,9 +20,17 @@ async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Pr
  * The account's allowance for the engine (docs/designs/accounts-and-offline.md, section 8). A paid
  * account's is unlimited, and its claim grants every id with no call. A free account's budget is
  * the number left as the server last said it; its claim asks the server, and gives the server's
- * new number, with the id of the account it claimed for, to `onRemaining`. `account` is the account the app runs for now, if any.
+ * new number, with the id of the account it claimed for, to `onRemaining`. A free account running
+ * from its stored record cannot be counted, so its claim gets no answer, with no call. A claim the
+ * server turns away, as for a session that ended or an account that lapsed, grants nothing and
+ * calls `onTurnedAway`, which checks in so the gate shows why. `account` is the account the app
+ * runs for now, if any.
  */
-export function browserAllowance(account: () => RunningAccount | undefined, onRemaining: (of: RunningAccount["id"], remaining: number) => void): AllowancePort {
+export function browserAllowance(
+  account: () => RunningAccount | undefined,
+  onRemaining: (of: RunningAccount["id"], remaining: number) => void,
+  onTurnedAway: () => void,
+): AllowancePort {
   return {
     budget() {
       const now = account();
@@ -32,9 +40,13 @@ export function browserAllowance(account: () => RunningAccount | undefined, onRe
     async claim(ids, allOrNothing) {
       const now = account();
       if (now?.state === "paid") return ids;
-      if (now === undefined) return "unreachable";
+      if (now === undefined || now.fromRecord) return "unreachable";
       const answer = await claimWithTries(ids, allOrNothing);
       if (answer === "no-answer") return "unreachable";
+      if (answer === "turned-away") {
+        onTurnedAway();
+        return [];
+      }
       onRemaining(now.id, answer.remaining);
       const granted = new Set(answer.granted);
       return ids.filter((id) => granted.has(id));

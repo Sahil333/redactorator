@@ -85,9 +85,26 @@ function modelPieces(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * In the build Playwright makes (`--mode e2e`), the record's test public key in place of the real
+ * ones, so the test server can sign records; no other build refers to it.
+ */
+function testRecordKeys(): Plugin {
+  const real = `${repo}app/account/keys.ts`;
+  return {
+    name: "test-record-keys",
+    enforce: "pre",
+    async resolveId(source, importer) {
+      if (!/\/keys(\.ts)?$/.test(source)) return undefined;
+      const resolved = await this.resolve(source, importer, { skipSelf: true });
+      return resolved?.id === real ? `${repo}tests/e2e/recordKeys.ts` : undefined;
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
   root: "app",
-  plugins: [react(), tailwindcss(), modelPieces(), ...(coverage ? [instrument()] : [])],
+  plugins: [react(), tailwindcss(), modelPieces(), ...(coverage ? [instrument()] : []), ...(mode === "e2e" ? [testRecordKeys()] : [])],
   build: { outDir: coverage ? "../dist-coverage" : "../dist", emptyOutDir: true, target: "esnext" },
   worker: { format: "es", plugins: () => (coverage ? [instrument()] : []) },
   // The dev server tags a file under node_modules with a hash of the lockfile and tells the
@@ -115,4 +132,4 @@ export default defineConfig({
     strictPort: true,
     headers: securityHeaders(modelHost),
   },
-});
+}));

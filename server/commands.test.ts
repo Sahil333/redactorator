@@ -57,6 +57,7 @@ test("show prints the account's state, paid time, counted documents and its last
     "Paid until: never paid",
     "Counted:    2 documents",
     "Stripe:     no customer",
+    "Renewal:    no failed charge; renews",
     "Last events, newest first:",
     `  2026-12-12 12:00:00 UTC  identity-linked  {"method":"email"}`,
     "  2026-12-12 12:00:00 UTC  account-made  {}",
@@ -177,8 +178,8 @@ test("end cancels the account's subscription in Stripe and ends its paid time 7 
 
   expect(said).toEqual(["Jane.Roe@gmail.com: 1 subscriptions cancelled in Stripe; 2 entitlements ended. The account is lapsed from its next check-in."]);
   expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ subscriptions: [{ status: "canceled" }] });
-  expect(paidUntil(db, id)).toBe(now - 7 * day);
-  expect(stateOf(db, id, now + 1)).toBe("lapsed");
+  expect(paidUntil(db, id)).toBe(now - 7 * day - 1);
+  expect(stateOf(db, id, now)).toBe("lapsed");
   expect(recent(db, id, 1)).toEqual([{ at: now, kind: "end", detail: '{"entitlements":2,"cancelled":1}' }]);
 });
 
@@ -187,7 +188,7 @@ test("end on an account with no Stripe customer ends its grants without asking S
 
   expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
 
-  expect(stateOf(db, id, now + 1)).toBe("lapsed");
+  expect(stateOf(db, id, now)).toBe("lapsed");
 });
 
 test("when Stripe cannot cancel the subscription, end says so and ends nothing", async () => {

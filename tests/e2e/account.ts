@@ -3,9 +3,13 @@
 // through the sign-in stand-in and gives a grant, so existing tests run as a paid account. A test
 // that needs its own account starts signed out and signs in with `signInAs`.
 import { execFileSync } from "node:child_process";
+import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { SignJWT, type JWTPayload } from "jose";
 import { signingInAs, type StandInIdentity } from "../../server/standins/oidc";
+import { standInControls } from "../../server/standins/stripe";
+import { testRecordKeyId } from "./recordKeys";
 
 /** The test server's files, under `.test-data/`, which the server's start command empties first. */
 const folder = ".test-data/e2e";
@@ -17,7 +21,14 @@ export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secre
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
 export const sessionSecret = "e2e-session-secret-for-the-tests-only";
 
-/** The test server's settings for sign-in, beside its address and folders in playwright.config.ts. */
+/** The Stripe stand-in, on a port of its own beside the app's 4173 and the sign-in stand-in's 4174. */
+export const stripeStandIn = { port: 4175, secretKey: "sk_test_e2e", webhookSecret: "whsec_test" } as const;
+export const stripeStandInOrigin = `http://127.0.0.1:${stripeStandIn.port}`;
+
+/** The record's test private key, whose public half the test build takes (tests/e2e/recordKeys.ts). */
+export const recordPrivateKey = "tests/e2e/keys/record-test.private.pem";
+
+/** The test server's settings for sign-in, payment and the record, beside its address and folders in playwright.config.ts. */
 export const accountSettings = {
   DATABASE_PATH: databasePath,
   OIDC_ISSUER: `${standInOrigin}/`,
@@ -25,6 +36,12 @@ export const accountSettings = {
   OIDC_CLIENT_SECRET: standIn.clientSecret,
   OIDC_ALLOW_HTTP: "1",
   SESSION_SECRET: sessionSecret,
+  RECORD_PRIVATE_KEY: recordPrivateKey,
+  RECORD_KEY_ID: testRecordKeyId,
+  STRIPE_SECRET_KEY: stripeStandIn.secretKey,
+  STRIPE_WEBHOOK_SECRET: stripeStandIn.webhookSecret,
+  STRIPE_PRICE_ID: "price_e2e",
+  STRIPE_API_BASE: stripeStandInOrigin,
 };
 
 export const sharedAccount: StandInIdentity = { subject: "email|shared-test-account", email: "shared-test-account@example.com", verified: true };
@@ -107,4 +124,66 @@ export async function documentsUsed(page: Page, n: number): Promise<void> {
 /** Makes the page's check-ins fail, as a server that does not answer, while the page itself still loads. */
 export async function noAnswer(page: Page): Promise<void> {
   await page.route("**/api/v1/account", (route) => route.abort("connectionrefused"));
+}
+
+/** The Stripe stand-in's controls, which the global setup started. */
+export const stripe = standInControls(`${stripeStandInOrigin}/`);
+
+/** The Stripe customer of the account at `email`, as `account show` prints it; made first, through checkout, if it has none yet. */
+export async function customerOf(page: Page, email: string): Promise<string> {
+  const shown = () => /^Stripe: +(cus_\S+)$/m.exec(account("show", email))?.[1];
+  // Checkout makes and stores the customer before it sends the browser to Stripe, which this request does not follow.
+  if (shown() === undefined) expect((await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 })).status()).toBe(302);
+  const customer = shown();
+  if (customer === undefined) throw new Error(`The account at ${email} has no Stripe customer`);
+  return customer;
+}
+
+/** Sends the server's webhook a signed event about `customer`, as Stripe does after a change, and expects it taken. */
+export async function stripeEvent(customer: string, type = "invoice.updated"): Promise<void> {
+  expect(await stripe.sendEvent(customer, type)).toBe(200);
+}
+
+/** The time now in whole seconds since 1970, as the server and the record count time. */
+export const secondsNow = (): number => Math.floor(Date.now() / 1000);
+export const day = 24 * 60 * 60;
+
+/** A record signed with the test key, or with a key of another id or none the app knows, carrying exactly `claims`. */
+export async function signedRecord(claims: JWTPayload, signer: "test-key" | "unknown-key" = "test-key"): Promise<string> {
+  const key = signer === "test-key" ? createPrivateKey(readFileSync(recordPrivateKey)) : generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+  return new SignJWT(claims).setProtectedHeader({ alg: "ES256", kid: signer === "test-key" ? testRecordKeyId : "unknown" }).sign(key);
+}
+
+/** What the app keeps of its record in IndexedDB, as `page` reads it; undefined when there is none. */
+export const keptRecordOf = (page: Page): Promise<unknown> => page.evaluate(() => keyValue("get", "account-record"));
+
+/** Keeps `value` as the app's record, in place of what was there; undefined forgets it. */
+export const keepRecordAs = (page: Page, value: unknown): Promise<unknown> => page.evaluate((value) => keyValue(value === undefined ? "delete" : "put", "account-record", value), value);
+
+/** The folder handle the app keeps for `accountId`, if any, as whether there is one. */
+export const keepsFolderFor = async (page: Page, accountId: string): Promise<boolean> => (await page.evaluate((key) => keyValue("get", key), `projects-folder/${accountId}`)) !== undefined;
+
+// Runs in the page: one request on the app's IndexedDB store (app/keyValue.ts).
+declare function keyValue(action: "get" | "put" | "delete", key: string, value?: unknown): Promise<unknown>;
+
+/** Makes `keyValue` above available in `page`, before the app loads. */
+export async function withKeyValue(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Reflect.set(globalThis, "keyValue", (action: "get" | "put" | "delete", key: string, value?: unknown) =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open("redactorator", 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore("handles");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const store = opening.result.transaction("handles", action === "get" ? "readonly" : "readwrite").objectStore("handles");
+          const asked = action === "get" ? store.get(key) : action === "put" ? store.put(value, key) : store.delete(key);
+          asked.onsuccess = () => {
+            opening.result.close();
+            resolve(action === "get" ? asked.result : undefined);
+          };
+          asked.onerror = () => reject(asked.error);
+        };
+      }),
+    );
+  });
 }

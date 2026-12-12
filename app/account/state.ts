@@ -1,10 +1,20 @@
 import type { CheckedIn, CheckIn } from "./client";
+import { claimsIn, type KeptRecord, type PaidClaims, type RecordClaims } from "./record";
 
-/** The account the app runs for: free, with the documents it may still add, or paid. */
-export type RunningAccount = Exclude<CheckedIn, { readonly state: "lapsed" }>;
+/**
+ * The account the app runs for: free, with the documents it may still add, or paid, with its
+ * record's dates. `goodUntil` is when the app may no longer run from its record, and `fromRecord`
+ * says the server did not answer, so the app runs from the record kept in this browser.
+ */
+export type RunningAccount = {
+  readonly id: CheckedIn["id"];
+  readonly email: string;
+  readonly goodUntil: number;
+  readonly fromRecord: boolean;
+} & ({ readonly state: "free"; readonly remaining: number } | ({ readonly state: "paid" } & PaidClaims));
 
-/** Why the server refused a sign-in, as it names it in the address it sends the browser back to. */
-const refusals = ["sign-in-failed", "address-unproven"] as const;
+/** Why the server sent the browser back to the app with `?refused=`: a sign-in it refused, or a trip to payment that Stripe did not take. */
+const refusals = ["sign-in-failed", "address-unproven", "payment-unavailable"] as const;
 type Refusal = (typeof refusals)[number];
 
 export const isRefusal = (value: unknown): value is Refusal => refusals.some((refusal) => refusal === value);
@@ -16,38 +26,68 @@ export type Gate =
   | { readonly page: "lapsed"; readonly email: string }
   | { readonly page: "offline" }
   | { readonly page: "server-unreachable" }
+  | { readonly page: "record-ended" }
   | { readonly page: "app"; readonly account: RunningAccount };
 
 export type AccountPage = Exclude<Gate, { readonly page: "app" }>;
 
-const forAccount = (account: CheckedIn): Gate => (account.state === "lapsed" ? { page: "lapsed", email: account.email } : { page: "app", account });
+/** The account a record's claims describe; undefined for a free record kept without its number left. */
+function accountOf(claims: RecordClaims, email: string, remaining: number | undefined, fromRecord: boolean): RunningAccount | undefined {
+  const { sub: id, goodUntil } = claims;
+  if (claims.state === "paid") {
+    const { paidUntil, chargeFailed, willNotRenew } = claims;
+    return { id, email, goodUntil, fromRecord, state: "paid", paidUntil, chargeFailed, willNotRenew };
+  }
+  return remaining === undefined ? undefined : { id, email, goodUntil, fromRecord, state: "free", remaining };
+}
+
+/** The account a check-in answered; undefined when its record is not a record of that account in that state. */
+function answered(checkedIn: Exclude<CheckedIn, { readonly state: "lapsed" }>): RunningAccount | undefined {
+  const claims = claimsIn(checkedIn.record);
+  if (claims?.sub !== checkedIn.id || claims.state !== checkedIn.state) return undefined;
+  return accountOf(claims, checkedIn.email, checkedIn.state === "free" ? checkedIn.remaining : undefined, false);
+}
+
+/** The account a kept record describes, once its signature has checked. */
+export const fromKept = (claims: RecordClaims, { email, remaining }: KeptRecord): RunningAccount | undefined => accountOf(claims, email, remaining, true);
+
+/** What the gate knows besides the check-in: whether the browser reports a connection, the time in seconds since 1970, and the kept record's account if its signature checks. */
+interface Fallback {
+  readonly online: boolean;
+  readonly now: number;
+  readonly kept: RunningAccount | undefined;
+}
 
 /**
- * The gate after a check-in, while it shows `current`. A check-in with no answer changes nothing
- * once the app runs; before that it shows `offline` or `server-unreachable`, by whether the
- * browser reports a connection.
+ * The gate after a check-in, while it shows `current` (docs/designs/accounts-and-offline.md,
+ * Technical Plan, section 5). Online, the server's answer decides. With no answer, a running app
+ * keeps running until its record's good-until; before that the kept record opens the app, or the
+ * `record-ended` page once past its good-until; with neither, the `offline` or
+ * `server-unreachable` page, by whether the browser reports a connection.
  */
-export function nextGate(current: Gate | undefined, checkIn: CheckIn, online: boolean): Gate {
+export function nextGate(current: Gate | undefined, checkIn: CheckIn, { online, now, kept }: Fallback): Gate {
   // A refused sign-in's page stays until the person signs in, so they can read why.
-  if (checkIn === "signed-out") return current !== undefined && isRefusal(current.page) ? current : { page: "signed-out" };
-  if (checkIn !== "no-answer") return forAccount(checkIn);
-  if (current?.page === "app") return current;
-  return { page: online ? "server-unreachable" : "offline" };
+  if (checkIn === "signed-out") return current !== undefined && isRefusal(current.page) && current.page !== "payment-unavailable" ? current : { page: "signed-out" };
+  if (checkIn !== "no-answer") {
+    // A trip to payment that failed is shown until the person goes back to the app.
+    if (current?.page === "payment-unavailable") return current;
+    if (checkIn.state === "lapsed") return { page: "lapsed", email: checkIn.email };
+    const account = answered(checkIn);
+    if (account !== undefined) return { page: "app", account };
+  }
+  const running = current?.page === "app" ? current.account : kept;
+  if (running === undefined) return { page: online ? "server-unreachable" : "offline" };
+  return now > running.goodUntil ? { page: "record-ended" } : { page: "app", account: running };
 }
 
 /** Whether `next` replaces the app that `current` runs: a page, or the app for another account. */
 export const replacesApp = (current: Gate | undefined, next: Gate): boolean =>
   current?.page === "app" && (next.page !== "app" || next.account.id !== current.account.id);
 
-const remainingOf = (account: RunningAccount) => (account.state === "free" ? account.remaining : undefined);
-
-const sameAccount = (a: RunningAccount, b: RunningAccount) =>
-  a.id === b.id && a.email === b.email && a.state === b.state && remainingOf(a) === remainingOf(b);
-
-/** Whether two gates show the same thing, so the app need not render again. */
+/** Whether two gates show the same thing, so the app need not render again. Each account is made by `accountOf`, so its fields come in one order. */
 export function sameGate(a: Gate | undefined, b: Gate): boolean {
   if (a?.page !== b.page) return false;
-  if (a.page === "app" && b.page === "app") return sameAccount(a.account, b.account);
+  if (a.page === "app" && b.page === "app") return JSON.stringify(a.account) === JSON.stringify(b.account);
   if (a.page === "lapsed" && b.page === "lapsed") return a.email === b.email;
   return true;
 }

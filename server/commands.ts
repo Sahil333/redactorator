@@ -51,6 +51,9 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   say(`Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`);
   say(`Counted:    ${countedIds(db, account.id).size} documents`);
   say(`Stripe:     ${storedCustomer(db, account.id) ?? "no customer"}`);
+  const payment = db.prepare<[string], { readonly failed: number | null; readonly ends: number }>("select charge_failed_at as failed, will_not_renew as ends from accounts where id = ?").get(account.id);
+  const failed = payment?.failed ?? undefined;
+  say(`Renewal:    ${failed === undefined ? "no failed charge" : `charge failed ${when(failed)}`}; ${payment?.ends === 1 ? "will not renew" : "renews"}`);
   say("Last events, newest first:");
   for (const event of recent(db, account.id, 20)) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
   return 0;
@@ -109,7 +112,7 @@ const grace = 7 * 24 * 60 * 60;
 
 /**
  * For a refund: cancels the account's subscriptions in Stripe at once, then ends every entitlement
- * 7 days before now, so the grace is over too and the account is lapsed from its next check-in.
+ * more than 7 days before now, so the grace is over too and the account is lapsed from its next check-in.
  * When Stripe does not cancel, nothing is ended.
  */
 async function end(db: Db, email: string, now: number, stripe: () => Stripe, { say }: Terminal): Promise<number> {
@@ -134,7 +137,8 @@ async function end(db: Db, email: string, now: number, stripe: () => Stripe, { s
     }
   }
   const ended = db.transaction(() => {
-    const { changes } = db.prepare("update entitlements set paid_until = ? where account_id = ?").run(now - grace, account.id);
+    // A second before, so the grace is over now and not only from the next second.
+    const { changes } = db.prepare("update entitlements set paid_until = ? where account_id = ?").run(now - grace - 1, account.id);
     record(db, account.id, now, "end", { entitlements: changes, cancelled });
     return changes;
   })();

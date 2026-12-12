@@ -4,7 +4,7 @@
 // IndexedDB.
 
 import { isAccountId, type AccountId } from "./account/client";
-import { keep, kept } from "./keyValue";
+import { forget, keep, kept } from "./keyValue";
 
 // Chrome's folder picker and permission calls, which TypeScript's DOM types leave out.
 declare global {
@@ -29,6 +29,9 @@ export async function rememberedFolder(accountId: AccountId): Promise<FileSystem
 
 /** Remembers `folder` as where `accountId`'s projects are kept, for later visits. */
 export const rememberFolder = (accountId: AccountId, folder: FileSystemDirectoryHandle) => keep(rememberedKey(accountId), folder);
+
+/** Forgets the projects folder `accountId` picked on this browser, as a sign-out with no connection does. */
+export const forgetFolder = (accountId: AccountId) => forget(rememberedKey(accountId));
 
 /** The subfolder of `root` that holds `accountId`'s projects and settings, made if need be. */
 export const accountFolder = (root: FileSystemDirectoryHandle, accountId: AccountId) => root.getDirectoryHandle(accountId, { create: true });

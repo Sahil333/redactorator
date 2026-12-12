@@ -8,7 +8,8 @@ export const appUrl = "http://127.0.0.1:4173";
 // the ones that ship. With COVERAGE=1 the app is built into dist-coverage/, so the server serves that.
 // Each run starts with an empty database; the global setup signs the shared account in.
 export const webServer = {
-  command: `rm -rf ${dirname(databasePath)} && pnpm build && pnpm build:server && mkdir -p ${dirname(databasePath)} && node server/.build/index.mjs`,
+  // The `e2e` mode builds the app with the record's test public key (tests/e2e/recordKeys.ts).
+  command: `rm -rf ${dirname(databasePath)} && pnpm build --mode e2e && pnpm build:server && mkdir -p ${dirname(databasePath)} && node server/.build/index.mjs`,
   env: { HOST: "127.0.0.1", PORT: "4173", APP_DIR: process.env.COVERAGE === "1" ? "dist-coverage" : "dist", PUBLIC_URL: appUrl, ...accountSettings },
   url: appUrl,
   reuseExistingServer: false,
