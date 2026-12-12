@@ -9,8 +9,8 @@ export type LeaveStep = () => Promise<boolean>;
 
 /**
  * The account gate's state: a check-in at start, when the browser comes back online and once an
- * hour. A page that replaces the running app waits for the app's leave step, and is not shown
- * while that step fails; the next check-in tries again.
+ * hour. A page or another account that replaces the running app waits for the app's leave step,
+ * and is not shown while that step fails; the next check-in tries again.
  */
 export function useAccount() {
   // A sign-in the server refused and sent back here starts on its page.
