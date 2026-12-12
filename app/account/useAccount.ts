@@ -8,7 +8,6 @@ import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type R
 const minute = 60 * 1000;
 const hour = 60 * minute;
 
-
 /**
  * Why the app is left: "away" when a page or another account takes its place, or the browser goes
  * to sign-in or payment and will come back; "sign-out" when the person signs out. The app's step

@@ -7,7 +7,6 @@ import { TripLink } from "./TripLink";
 
 const link = "underline hover:text-ink";
 
-
 /** The time in seconds since 1970, read again once a minute, so a warning appears when its day comes with the app open. */
 function useMinute(): number {
   const [now, setNow] = useState(secondsNow);
