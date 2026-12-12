@@ -368,7 +368,7 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
     await copyFolder(from, folder, into, target);
     const copied = await readProject(into, target, tag);
     const readable = copied !== undefined && "project" in copied ? copied : undefined;
-    // The folder may have changed since its documents were claimed; a copy holding any other is removed.
+    // The folder may have changed since its documents were claimed.
     if (only !== undefined && readable?.project.documents.every(({ id }) => only.has(id)) !== true) throw new Error("The project changed while it was imported");
     if (!twin || readable === undefined) return;
     // Given its own id in this build's tag folder only; the older builds' files stay as copied.
