@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checkIn, signOut as endSession } from "./client";
-import { nextGate, refusalIn, sameGate, type Gate } from "./state";
+import { nextGate, refusalIn, replacesApp, sameGate, type Gate } from "./state";
 
 const hour = 60 * 60 * 1000;
 
@@ -26,7 +26,7 @@ export function useAccount() {
   const show = useCallback(
     async (next: Gate) => {
       if (sameGate(shown.current, next)) return;
-      if (next.page !== "app" && !(await leftApp())) return;
+      if (replacesApp(shown.current, next) && !(await leftApp())) return;
       shown.current = next;
       setGate(next);
     },

@@ -19,7 +19,12 @@ export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, check, signOut, setLeaveStep } = useAccount();
   if (gate === undefined) return null;
   if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onSignOut={() => void signOut()} />;
-  return <SignedInContext value={{ account: gate.account, signOut, setLeaveStep }}>{children}</SignedInContext>;
+  // Another account gets an app of its own, started afresh.
+  return (
+    <SignedInContext key={gate.account.id} value={{ account: gate.account, signOut, setLeaveStep }}>
+      {children}
+    </SignedInContext>
+  );
 }
 
 /** The signed-in account, inside the gate. */

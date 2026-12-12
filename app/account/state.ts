@@ -1,8 +1,8 @@
-import type { AccountState, CheckedIn, CheckIn } from "./client";
+import type { AccountId, AccountState, CheckedIn, CheckIn } from "./client";
 
 /** The account the app runs for: free or paid. */
 export interface RunningAccount {
-  readonly id: string;
+  readonly id: AccountId;
   readonly email: string;
   readonly state: Exclude<AccountState, "lapsed">;
 }
@@ -40,6 +40,10 @@ export function nextGate(current: Gate | undefined, checkIn: CheckIn, online: bo
   if (current?.page === "app") return current;
   return { page: online ? "server-unreachable" : "offline" };
 }
+
+/** Whether `next` replaces the app that `current` runs: a page, or the app for another account. */
+export const replacesApp = (current: Gate | undefined, next: Gate): boolean =>
+  current?.page === "app" && (next.page !== "app" || next.account.id !== current.account.id);
 
 /** Whether two gates show the same thing, so the app need not render again. */
 export function sameGate(a: Gate | undefined, b: Gate): boolean {

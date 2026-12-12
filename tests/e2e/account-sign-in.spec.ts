@@ -188,6 +188,24 @@ test("a session that ends while the app runs saves the open project, then shows 
   expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
 });
 
+test("when another tab signs in as someone else, this tab saves and closes its open project before it runs as the new account", async ({ page, context }) => {
+  await signedInWithProject(page);
+  const release = await holdWrites(page, "project.json");
+  await markText(page, 1, janeRoe, "Person");
+  const other = newIdentity("email");
+  const second = await context.newPage();
+  await signInAs(second, other);
+  await expect(accountButton(second)).toHaveText(other.email);
+
+  await checkInNow(page);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await release();
+
+  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
+});
+
 test("a check-in with no answer while the app runs changes nothing", async ({ page }) => {
   await signedInWithProject(page);
   await noAnswer(page);

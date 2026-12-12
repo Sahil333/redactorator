@@ -177,9 +177,9 @@ export function App() {
     problem.drop();
     setRefused([]);
   });
-  // Before the gate shows a page in place of the app, the open project is saved and closed. The
-  // address keeps naming it, so it opens again when the app comes back.
-  useLeaveStep(() => project.leave("none"));
+  // Before the gate shows a page or another account in place of the app, the open project is saved
+  // and closed, and the address no longer names it, so another account's app does not open it.
+  useLeaveStep(() => project.leave("replace"));
 
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);

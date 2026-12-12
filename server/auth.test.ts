@@ -11,8 +11,11 @@ beforeAll(async () => {
 
 afterAll(() => server.close());
 
-/** The id of the account with this address, as the database holds it. */
-const idOf = (email: string) => accountByEmail(server.db, email)?.id;
+function idOf(email: string): string {
+  const account = accountByEmail(server.db, email);
+  if (account === undefined) throw new Error(`no account has ${email}`);
+  return account.id;
+}
 
 const accountOf = async (answer: Response) => (await server.app.request("/api/v1/account", { headers: { Cookie: cookiesOf(answer) } })).json();
 
