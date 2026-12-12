@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 // The real suite's settings: the Auth0 development tenant's values and its test-only user, in a
 // file outside the repository that every checkout on this machine reads and none can commit. They
-// are read at run time and never printed. Each line is NAME=value, the value taken exactly as
-// written: a dotenv reader would cut a password at a "#" and drop its quotes.
+// are read at run time and never printed. Each line is NAME=value, the password taken exactly as
+// written: a dotenv reader would cut it at a "#" and drop its quotes.
 
 const settingsFile = join(homedir(), "redactorator-data", "phase-8", "real.env");
 
@@ -26,19 +26,22 @@ export function realSettings(): Settings {
   if (!existsSync(settingsFile)) throw new Error(`The real suite's settings file is missing: ${settingsFile}. tests/real/README.md says what it holds.`);
   const read = new Map(
     readFileSync(settingsFile, "utf8")
+      // An editor may begin the file with a byte-order mark, which would hide the first name.
+      .replace(/^\uFEFF/, "")
       .split(/\r?\n/)
       .flatMap((line) => {
         const at = line.indexOf("=");
         return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as const] : [];
       }),
   );
-  const missing = names.filter((name) => (read.get(name) ?? "") === "");
-  if (missing.length > 0) throw new Error(`${settingsFile} has no value for: ${missing.join(", ")}. tests/real/README.md says what it holds.`);
   const value = (name: (typeof names)[number]) => read.get(name) ?? "";
+  const missing = names.filter((name) => value(name) === "");
+  if (missing.length > 0) throw new Error(`${settingsFile} has no value for: ${missing.join(", ")}. tests/real/README.md says what it holds.`);
+  // Only the password may hold spaces of its own; elsewhere a space at the end of a line is an editor's.
   return {
-    issuer: value("OIDC_ISSUER"),
-    clientId: value("OIDC_CLIENT_ID"),
-    clientSecret: value("OIDC_CLIENT_SECRET"),
-    user: { email: value("REAL_TEST_USER_EMAIL"), password: value("REAL_TEST_USER_PASSWORD") },
+    issuer: value("OIDC_ISSUER").trim(),
+    clientId: value("OIDC_CLIENT_ID").trim(),
+    clientSecret: value("OIDC_CLIENT_SECRET").trim(),
+    user: { email: value("REAL_TEST_USER_EMAIL").trim(), password: value("REAL_TEST_USER_PASSWORD") },
   };
 }
