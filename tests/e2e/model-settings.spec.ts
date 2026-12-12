@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { fixturePath, inExplorer, oneWordPdf, openApp, openPdf, openSettings, show, storedNames, storedNamesIn, storedText } from "./app";
+import { fixturePath, inExplorer, oneWordPdf, openApp, openPdf, openSettings, show, storedNamesIn, storedText } from "./app";
 import {
   accept,
   chooseProfile,
@@ -294,7 +294,7 @@ test("Remove the model asks first; then the stored model and the agreement are g
   await expect(settings).toBeVisible();
   await expect(removeButton(settings)).toBeDisabled();
   await expect(removeButton(settings)).toBeFocused();
-  await expect.poll(() => storedNames(page)).not.toContain("models");
+  await expect.poll(() => storedNamesIn(page, "")).not.toContain("models");
   await expect(settings.getByRole("radio", { name: "Patterns and the model", exact: true })).toBeChecked();
   await page.keyboard.press("Escape");
   await runButton(page).click();
@@ -315,7 +315,7 @@ test("after a failed download, Remove the model removes the pieces stored and th
   await removeButton(settings).click();
   await removeQuestion(page).getByRole("button", { name: "Remove", exact: true }).click();
 
-  await expect.poll(() => storedNames(page)).not.toContain("models");
+  await expect.poll(() => storedNamesIn(page, "")).not.toContain("models");
   await expect(removeButton(settings)).toBeDisabled();
   await page.keyboard.press("Escape");
   await runButton(page).click();
@@ -401,7 +401,7 @@ test("with a model review open and no run going, the model can be removed, and t
   const settings = await openSettings(page, "Auto");
   await removeButton(settings).click();
   await removeQuestion(page).getByRole("button", { name: "Remove", exact: true }).click();
-  await expect.poll(() => storedNames(page)).not.toContain("models");
+  await expect.poll(() => storedNamesIn(page, "")).not.toContain("models");
   await page.keyboard.press("Escape");
 
   await expect(sectionRows(page, "Model")).toHaveCount(1);

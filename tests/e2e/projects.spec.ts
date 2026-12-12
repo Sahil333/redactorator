@@ -15,6 +15,7 @@ import {
   encryptedPdf,
   explorer,
   imagePdf,
+  inAccount,
   inExplorer,
   inkedPixels,
   janeRoe,
@@ -41,6 +42,7 @@ import {
   tabTo,
   twoPagePdf,
   unnamed,
+  writeStored,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -75,7 +77,7 @@ async function renameTo(page: Page, from: string, to: string): Promise<void> {
   await expect(projectRow(page, to)).toBeVisible();
 }
 
-/** The project folders in the browser's private storage, leaving out the app's own records. */
+/** The project folders in the account's subfolder of the browser's private storage, leaving out the app's own records. */
 const projectFolders = async (page: Page) => (await storedNames(page)).filter((name) => name !== ".redactorator");
 
 test("a new project takes the lowest “Unnamed (n)” no project has, archived and renamed ones included, in a folder named by its id that no rename changes", async ({ page }) => {
@@ -460,30 +462,16 @@ test("a project open in another tab is not opened twice", async ({ page, context
 
 test("a project whose file is damaged or from a newer version is listed with the reason, and left as it is", async ({ page }) => {
   await openApp(page);
-  const written = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const write = async (folder: string, text: string) => {
-      const records = await (await root.getDirectoryHandle(folder, { create: true })).getDirectoryHandle(".redactorator", { create: true });
-      const writable = await (await records.getFileHandle("project.json", { create: true })).createWritable();
-      await writable.write(text);
-      await writable.close();
-    };
-    await write("Broken", "{ not json");
-    await write("Future", JSON.stringify({ format: "redactorator-project", version: 99 }));
-    return "{ not json";
-  });
+  const written = "{ not json";
+  await writeStored(page, "Broken/.redactorator/project.json", written);
+  await writeStored(page, "Future/.redactorator/project.json", JSON.stringify({ format: "redactorator-project", version: 99 }));
   await page.reload();
 
   const broken = page.getByRole("listitem").filter({ hasText: "Folder “Broken”" });
   await expect(broken).toContainText("A project that can't be read");
   await expect(broken).toContainText("Its project file is damaged, so it can't be opened.");
   await expect(page.getByRole("listitem").filter({ hasText: "Future" })).toContainText("saved by a newer version of LocalGuard AI");
-  const kept = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const records = await (await root.getDirectoryHandle("Broken")).getDirectoryHandle(".redactorator");
-    return (await (await records.getFileHandle("project.json")).getFile()).text();
-  });
-  expect(kept).toBe(written);
+  expect(await storedText(page, "Broken/.redactorator/project.json")).toBe(written);
 });
 
 test("a document whose original and working copy are gone from the project says so", async ({ page }) => {
@@ -491,11 +479,12 @@ test("a document whose original and working copy are gone from the project says 
   await openPdf(page, oneWordPdf, twoPagePdf);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // The working copy is what is shown; with it gone it would be made again from the original.
-  await page.evaluate(async (folder) => {
-    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+  await page.evaluate(async (path) => {
+    let project = await navigator.storage.getDirectory();
+    for (const name of path.split("/")) project = await project.getDirectoryHandle(name);
     await project.removeEntry("two-pages.pdf");
     await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle("pdf-3")).removeEntry("working", { recursive: true });
-  }, await projectFolder(page, firstProject));
+  }, inAccount(await projectFolder(page, firstProject)));
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
@@ -591,13 +580,15 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
 
 /** The names of the files in a project's folder, leaving out its records. */
 const filesInFolder = async (page: Page, project: string) =>
-  page.evaluate(async (name) => {
+  page.evaluate(async (path) => {
+    let folder = await navigator.storage.getDirectory();
+    for (const name of path.split("/")) folder = await folder.getDirectoryHandle(name);
     const names: string[] = [];
-    for await (const [entry, handle] of (await (await navigator.storage.getDirectory()).getDirectoryHandle(name)).entries()) {
+    for await (const [entry, handle] of folder.entries()) {
       if (handle.kind === "file") names.push(entry);
     }
     return names.sort();
-  }, await projectFolder(page, project));
+  }, inAccount(await projectFolder(page, project)));
 
 test("of two lists of the projects read at once, the one started last stays, though the other finishes after it", async ({ page }) => {
   await openApp(page);
@@ -697,12 +688,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
 test("settings saved by a newer version are left alone, and the app says why its defaults are in use", async ({ page }) => {
   const newer = JSON.stringify({ format: "redactorator-settings", version: 99, appearance: { colour: "#123456" } });
   await openApp(page);
-  await page.evaluate(async (text) => {
-    const records = await (await navigator.storage.getDirectory()).getDirectoryHandle(".redactorator", { create: true });
-    const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
-    await writable.write(text);
-    await writable.close();
-  }, newer);
+  await writeStored(page, ".redactorator/settings.json", newer);
   await page.reload();
   await expect(page.getByRole("alert")).toHaveText(/saved by a newer version of LocalGuard AI/);
 
@@ -711,11 +697,7 @@ test("settings saved by a newer version are left alone, and the app says why its
   await page.keyboard.press("Escape");
   await saved(page);
 
-  const kept = await page.evaluate(async () => {
-    const records = await (await navigator.storage.getDirectory()).getDirectoryHandle(".redactorator");
-    return (await (await records.getFileHandle("settings.json")).getFile()).text();
-  });
-  expect(kept).toBe(newer);
+  expect(await storedText(page, ".redactorator/settings.json")).toBe(newer);
 });
 
 test("undo in labelling mode keeps the link ids typed since", async ({ page }) => {

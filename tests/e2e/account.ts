@@ -3,6 +3,7 @@
 // through the sign-in stand-in and gives a grant, so existing tests run as a paid account. A test
 // that needs its own account starts signed out and signs in with `signInAs`.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { signingInAs, type StandInIdentity } from "../../server/standins/oidc";
 
@@ -10,6 +11,7 @@ import { signingInAs, type StandInIdentity } from "../../server/standins/oidc";
 const folder = ".test-data/e2e";
 export const databasePath = `${folder}/accounts.sqlite`;
 export const signedInState = `${folder}/signed-in.json`;
+export const sharedAccountIdFile = `${folder}/shared-account-id`;
 
 export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secret", port: 4174 } as const;
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
@@ -26,6 +28,21 @@ export const accountSettings = {
 };
 
 export const sharedAccount: StandInIdentity = { subject: "email|shared-test-account", email: "shared-test-account@example.com", verified: true };
+
+/**
+ * The shared account's id, which names its subfolder of the browser's storage and of a picked
+ * folder. The global setup asks the server for it and writes it to `sharedAccountIdFile`, since
+ * each run starts with an empty database and so a new id.
+ */
+export const sharedAccountId = (): string => readFileSync(sharedAccountIdFile, "utf8");
+
+/** The id of the account `page` is signed in as, from the server's check-in. */
+export async function accountIdOf(page: Page): Promise<string> {
+  const answer: unknown = await (await page.request.get("/api/v1/account")).json();
+  const id: unknown = typeof answer === "object" && answer !== null ? Reflect.get(answer, "id") : undefined;
+  if (typeof id !== "string") throw new Error("The page is not signed in");
+  return id;
+}
 
 /** For a test file whose tests start signed out. */
 export const signedOut = { storageState: { cookies: [], origins: [] } };

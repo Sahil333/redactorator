@@ -3,7 +3,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { holdReadFromStart } from "./fakes";
-import { addDocuments, approveButton, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson } from "./app";
+import { addDocuments, approveButton, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored } from "./app";
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: /^Approve/ });
 const removedList = (page: Page) => dialog(page).getByRole("region", { name: "Removed from this file" }).getByRole("listitem");
@@ -11,21 +11,9 @@ const approved = (page: Page) => page.getByRole("banner").getByText("Approved", 
 // Preparing one-word.pdf removes its document information and an earlier revision.
 const oneWordRemoved = ["Document information and metadata: removed", "Earlier versions of the file: removed"];
 
-/** Rewrites the JSON file at `path` in the browser's private storage with `change` applied. */
+/** Rewrites the JSON file at `path` in the account's subfolder of the browser's private storage with `change` applied. */
 async function changeStoredJson(page: Page, path: string, change: (value: unknown) => unknown): Promise<void> {
-  const text = JSON.stringify(change(await storedJson(page, path)));
-  await page.evaluate(
-    async ({ path, text }) => {
-      const names = path.split("/");
-      const name = names.pop() ?? "";
-      let folder = await navigator.storage.getDirectory();
-      for (const each of names) folder = await folder.getDirectoryHandle(each);
-      const writable = await (await folder.getFileHandle(name)).createWritable();
-      await writable.write(text);
-      await writable.close();
-    },
-    { path, text },
-  );
+  await writeStored(page, path, JSON.stringify(change(await storedJson(page, path))));
 }
 
 /** `project` with every document's listed kinds set to `kinds`. */

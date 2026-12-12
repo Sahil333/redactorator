@@ -1,5 +1,10 @@
-// The folder on this computer that holds the projects, once the user picks one. Chrome can
-// remember a picked folder only as a handle kept in IndexedDB; that handle is all IndexedDB holds.
+// The folder on this computer that holds the projects, once the user picks one, and each
+// account's subfolder of it and of the browser's own storage (docs/designs/accounts-and-offline.md,
+// Technical Plan, section 10). Chrome can remember a picked folder only as a handle kept in
+// IndexedDB.
+
+import { isAccountId, type AccountId } from "./account/client";
+import { keep, kept } from "./keyValue";
 
 // Chrome's folder picker and permission calls, which TypeScript's DOM types leave out.
 declare global {
@@ -13,38 +18,39 @@ declare global {
   }
 }
 
-const DATABASE = "redactorator";
-const HANDLES = "handles";
-const PROJECTS_FOLDER = "projects-folder";
+/** The key the account's projects folder is remembered under: each account on this browser remembers its own. */
+const rememberedKey = (accountId: AccountId) => `projects-folder/${accountId}`;
 
-function request<T>(asking: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    asking.onsuccess = () => resolve(asking.result);
-    asking.onerror = () => reject(asking.error ?? new Error("IndexedDB failed"));
-  });
+/** The projects folder `accountId` picked on an earlier visit, if any. */
+export async function rememberedFolder(accountId: AccountId): Promise<FileSystemDirectoryHandle | undefined> {
+  const folder = await kept(rememberedKey(accountId));
+  return folder instanceof FileSystemDirectoryHandle ? folder : undefined;
 }
 
-/** Runs `use` on the handles store, then closes the database, so clearing site data is never held up by it. */
-async function withHandles<T>(mode: IDBTransactionMode, use: (handles: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const opening = indexedDB.open(DATABASE, 1);
-  opening.onupgradeneeded = () => opening.result.createObjectStore(HANDLES);
-  const database = await request(opening);
-  try {
-    return await request(use(database.transaction(HANDLES, mode).objectStore(HANDLES)));
-  } finally {
-    database.close();
+/** Remembers `folder` as where `accountId`'s projects are kept, for later visits. */
+export const rememberFolder = (accountId: AccountId, folder: FileSystemDirectoryHandle) => keep(rememberedKey(accountId), folder);
+
+/** The top of the browser's own storage, where each account's subfolder and the downloaded model live. */
+export const browserFolder = (): Promise<FileSystemDirectoryHandle> => navigator.storage.getDirectory();
+
+/** The subfolder of `root` that holds `accountId`'s projects and settings, made if need be. */
+export const accountFolder = (root: FileSystemDirectoryHandle, accountId: AccountId) => root.getDirectoryHandle(accountId, { create: true });
+
+/** Whether `folder` holds a project: a folder of its own. Project folders never start with a dot; the settings' folder does. */
+async function holdsProjects(folder: FileSystemDirectoryHandle): Promise<boolean> {
+  for await (const [name, handle] of folder.entries()) {
+    if (handle.kind === "directory" && !name.startsWith(".")) return true;
   }
+  return false;
 }
 
-/** The projects folder picked on an earlier visit, if any. */
-export async function rememberedFolder(): Promise<FileSystemDirectoryHandle | undefined> {
-  const kept: unknown = await withHandles("readonly", (handles) => handles.get(PROJECTS_FOLDER));
-  return kept instanceof FileSystemDirectoryHandle ? kept : undefined;
+/** Whether `root` also holds projects made by an account other than `accountId`, in that account's subfolder. */
+export async function otherAccounts(root: FileSystemDirectoryHandle, accountId: AccountId): Promise<boolean> {
+  for await (const [name, handle] of root.entries()) {
+    if (name !== accountId && isAccountId(name) && handle instanceof FileSystemDirectoryHandle && (await holdsProjects(handle))) return true;
+  }
+  return false;
 }
-
-/** Remembers `folder` as where the projects are kept, for later visits. */
-export const rememberFolder = async (folder: FileSystemDirectoryHandle) =>
-  void (await withHandles("readwrite", (handles) => handles.put(folder, PROJECTS_FOLDER)));
 
 /** Asks the user to pick a folder; undefined when they cancel. */
 export async function pickFolder(id: string, mode: FileSystemPermissionMode): Promise<FileSystemDirectoryHandle | undefined> {

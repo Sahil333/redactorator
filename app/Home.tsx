@@ -28,6 +28,8 @@ interface HomeProps extends ProjectActions {
   readonly library: LibraryState | undefined;
   /** The remembered folder, when the page can't use it until the user acts. */
   readonly waiting: Waiting | undefined;
+  /** Whether the folder in use also holds projects made by another account. */
+  readonly otherAccounts: boolean;
   readonly status: string;
   readonly error: string | undefined;
   readonly refused: readonly Refusal[];
@@ -152,16 +154,23 @@ function FolderCard({ where, later, folder, canChoose }: { readonly where: Where
   );
 }
 
-function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
+/** Says that the folder in use holds projects this account can't see, so its list is not taken for all there is. */
+function OtherAccountsNote() {
+  return <p className={card}>This folder also holds projects made by another account. Sign in with that account to see them.</p>;
+}
+
+function EmptyHome({ canAdd, canImport, onFiles, folder, where, otherAccounts }: {
   readonly canAdd: boolean;
   readonly canImport: boolean;
   readonly onFiles: HomeProps["onFiles"];
   readonly folder: FolderActions;
   readonly where: Whereabouts | undefined;
+  readonly otherAccounts: boolean;
 }) {
   const link = "underline hover:text-ink disabled:opacity-50";
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
+      {otherAccounts && <OtherAccountsNote />}
       <h2 className="font-display font-semibold text-3xl text-balance">Hide personal data across a whole project</h2>
       <Steps />
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
@@ -409,13 +418,13 @@ function placeName(where: Whereabouts | undefined): string | undefined {
 }
 
 /** The projects, under a heading that names where they are kept, with the folder card when it asks something of the user. */
-function ProjectsPage({ library, where, later, folder, actions, onFiles, making }: {
+function ProjectsPage({ library, where, later, folder, actions, onFiles, making, otherAccounts }: {
   readonly library: LibraryState | undefined;
   readonly where: Whereabouts | undefined;
   readonly actions: ProjectActions;
   /** The project being made of the files chosen, if any. */
   readonly making: Creating | undefined;
-} & Pick<HomeProps, "later" | "folder" | "onFiles">) {
+} & Pick<HomeProps, "later" | "folder" | "onFiles" | "otherAccounts">) {
   const place = placeName(where);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
@@ -430,6 +439,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
         )}
       </div>
       <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />
+      {otherAccounts && <OtherAccountsNote />}
       {library?.projects !== undefined && (
         <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
           <NewProjectTile disabled={!library.can.create} onFiles={onFiles} />
@@ -445,7 +455,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
 }
 
 export function Home(props: HomeProps) {
-  const { library, status, error, refused, onDismissRefused, onFiles, folder } = props;
+  const { library, status, error, refused, onDismissRefused, onFiles, folder, otherAccounts } = props;
   const projects = library?.projects;
   const where = whereabouts(library, props.waiting);
   const making = library?.creating !== undefined && library.creating.of > 0 ? library.creating : undefined;
@@ -471,9 +481,9 @@ export function Home(props: HomeProps) {
       </header>
       <DropZone error={error} onFiles={onFiles}>
         <NotAdded refused={refused} onDismiss={onDismissRefused} />
-        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} />}
+        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} otherAccounts={otherAccounts} />}
         {!empty && (projects !== undefined || asking) && (
-          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} />
+          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} otherAccounts={otherAccounts} />
         )}
       </DropZone>
       {deleting && <DeleteDialog listed={deleting} onDelete={() => props.onDelete(deleting)} onClose={() => setDeleting(undefined)} />}
