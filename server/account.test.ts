@@ -28,20 +28,21 @@ test("with no session the check-in answers 401 signed-out", async () => {
   expect(await answer.json()).toEqual({ error: "signed-out" });
 });
 
-test("each state's answer holds the state and the address, and nothing else", async () => {
+test("each state's answer holds the account's id, the state and the address, and nothing else", async () => {
   const { id, checkIn } = await signedIn("Sam@example.com");
+  expect(id).toMatch(/^acct-[a-z2-7]{20}$/);
   const now = server.clock.now;
   try {
-    expect(await checkIn()).toEqual({ state: "free", email: "Sam@example.com" });
+    expect(await checkIn()).toEqual({ id, state: "free", email: "Sam@example.com" });
 
     grant(id, now + 2 * day);
-    expect(await checkIn()).toEqual({ state: "paid", email: "Sam@example.com" });
+    expect(await checkIn()).toEqual({ id, state: "paid", email: "Sam@example.com" });
 
     server.clock.now = now + 9 * day;
-    expect(await checkIn()).toEqual({ state: "paid", email: "Sam@example.com" });
+    expect(await checkIn()).toEqual({ id, state: "paid", email: "Sam@example.com" });
 
     server.clock.now = now + 9 * day + 1;
-    expect(await checkIn()).toEqual({ state: "lapsed", email: "Sam@example.com" });
+    expect(await checkIn()).toEqual({ id, state: "lapsed", email: "Sam@example.com" });
   } finally {
     server.clock.now = now;
   }

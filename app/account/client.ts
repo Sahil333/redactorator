@@ -8,6 +8,8 @@ const states = ["free", "paid", "lapsed"] as const;
 export type AccountState = (typeof states)[number];
 
 export interface CheckedIn {
+  /** The server's id for the account, `acct-` and 20 lowercase base32 characters; never the address. */
+  readonly id: string;
   readonly state: AccountState;
   readonly email: string;
 }
@@ -22,6 +24,9 @@ const limit = 10_000;
 
 const isState = (value: unknown): value is AccountState => states.some((state) => state === value);
 
+// The id names the account's folder from slice 3, so nothing but the server's own shape is taken.
+const isAccountId = (value: unknown): value is string => typeof value === "string" && /^acct-[a-z2-7]{20}$/.test(value);
+
 /**
  * Whatever the app does not recognise, such as a proxy's error page, a public network's login page
  * or a 404 during a release, is no answer, as are a failed request, one that takes over 10 seconds
@@ -30,7 +35,7 @@ const isState = (value: unknown): value is AccountState => states.some((state) =
 function outcome(status: number, body: unknown): CheckIn {
   if (!isRecord(body)) return "no-answer";
   if (status === 401 && body.error === "signed-out") return "signed-out";
-  if (status === 200 && isState(body.state) && typeof body.email === "string") return { state: body.state, email: body.email };
+  if (status === 200 && isAccountId(body.id) && isState(body.state) && typeof body.email === "string") return { id: body.id, state: body.state, email: body.email };
   return "no-answer";
 }
 

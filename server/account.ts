@@ -12,14 +12,14 @@ function lastState(db: Db, accountId: string): string {
   return row?.state ?? "free";
 }
 
-/** `GET /api/v1/account`, the check-in: the account's state and address, or 401 with no good session. */
+/** `GET /api/v1/account`, the check-in: the account's id, state and address, or 401 with no good session. */
 export function accountRoutes(db: Db, session: ReturnType<typeof sessions>, now: () => number): Hono<SignedIn> {
   const routes = new Hono<SignedIn>();
   routes.get("/", session.requireAccount, (c) => {
     const { id, email } = c.get("account");
     const state = stateOf(db, id, now());
     if (lastState(db, id) !== state) record(db, id, now(), "state", { to: state });
-    return c.json({ state, email });
+    return c.json({ id, state, email });
   });
   return routes;
 }

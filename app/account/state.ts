@@ -2,6 +2,7 @@ import type { AccountState, CheckedIn, CheckIn } from "./client";
 
 /** The account the app runs for: free or paid. */
 export interface RunningAccount {
+  readonly id: string;
   readonly email: string;
   readonly state: Exclude<AccountState, "lapsed">;
 }
@@ -23,8 +24,8 @@ export type Gate =
 
 export type AccountPage = Exclude<Gate, { readonly page: "app" }>;
 
-function forAccount({ state, email }: CheckedIn): Gate {
-  return state === "lapsed" ? { page: "lapsed", email } : { page: "app", account: { email, state } };
+function forAccount({ id, state, email }: CheckedIn): Gate {
+  return state === "lapsed" ? { page: "lapsed", email } : { page: "app", account: { id, email, state } };
 }
 
 /**
@@ -43,7 +44,7 @@ export function nextGate(current: Gate | undefined, checkIn: CheckIn, online: bo
 /** Whether two gates show the same thing, so the app need not render again. */
 export function sameGate(a: Gate | undefined, b: Gate): boolean {
   if (a?.page !== b.page) return false;
-  if (a.page === "app" && b.page === "app") return a.account.email === b.account.email && a.account.state === b.account.state;
+  if (a.page === "app" && b.page === "app") return a.account.id === b.account.id && a.account.email === b.account.email && a.account.state === b.account.state;
   if (a.page === "lapsed" && b.page === "lapsed") return a.email === b.email;
   return true;
 }

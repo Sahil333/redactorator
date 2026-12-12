@@ -126,16 +126,21 @@ test("the app checks in once an hour, and a session ended meanwhile shows the si
   await expect(signInHeading(page)).toBeVisible();
 });
 
-test("an answer the app does not recognise, such as a login page of a public network, counts as no answer", async ({ page }) => {
-  await signInAs(page, newIdentity("email"));
-  await expect(accountButton(page)).toBeVisible();
-  await page.route("**/api/v1/account", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Log in to the network</title>" }));
+for (const [kind, answer] of [
+  ["a login page of a public network", { contentType: "text/html", body: "<!doctype html><title>Log in to the network</title>" }],
+  ["an account whose id is not the server's shape", { contentType: "application/json", body: JSON.stringify({ id: "../elsewhere", state: "paid", email: "person@example.com" }) }],
+] as const) {
+  test(`an answer the app does not recognise, such as ${kind}, counts as no answer`, async ({ page }) => {
+    await signInAs(page, newIdentity("email"));
+    await expect(accountButton(page)).toBeVisible();
+    await page.route("**/api/v1/account", (route) => route.fulfill({ status: 200, ...answer }));
 
-  await page.reload();
+    await page.reload();
 
-  await expect(page.getByText("Code: server-unreachable")).toBeVisible();
-  await expect(accountButton(page)).toHaveCount(0);
-});
+    await expect(page.getByText("Code: server-unreachable")).toBeVisible();
+    await expect(accountButton(page)).toHaveCount(0);
+  });
+}
 
 test("a check-in that takes over 10 seconds counts as no answer", async ({ page }) => {
   test.slow();

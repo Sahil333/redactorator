@@ -4,7 +4,7 @@ import { fixturePath, inkedPixels, markText, openApp, openPdf, restorePasted, re
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { newIdentity, signedOut, signingInNextAs, standIn } from "./account";
+import { newIdentity, sharedAccount, signedOut, signingInNextAs, standIn } from "./account";
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
 const otherOrigin = "http://localhost:4173/";
@@ -37,7 +37,7 @@ test.describe("from sign-in", () => {
   });
 });
 
-test("the check-in carries the session cookie and nothing else", async ({ page, context }) => {
+test("the check-in carries the session cookie and nothing else, and answers the account's id, state and address only", async ({ page, context }) => {
   const requests: Request[] = [];
   context.on("request", (request) => requests.push(request));
 
@@ -51,6 +51,8 @@ test("the check-in carries the session cookie and nothing else", async ({ page, 
     const headers = await checkIn.allHeaders();
     expect({ ...(await carried(checkIn)), origin: headers.origin }).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}`, referrer: undefined, origin: undefined });
   }
+  const answer: unknown = await (await checkIns[0]?.response())?.json();
+  expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email });
 });
 
 test("a whole session opens no WebSocket or EventSource, in the page or the PDF worker", async ({ page }) => {
