@@ -7,7 +7,10 @@ export interface RunningAccount {
 }
 
 /** Why the server refused a sign-in, as it names it in the address it sends the browser back to. */
-type Refusal = "sign-in-failed" | "address-unproven";
+const refusals = ["sign-in-failed", "address-unproven"] as const;
+type Refusal = (typeof refusals)[number];
+
+export const isRefusal = (value: unknown): value is Refusal => refusals.some((refusal) => refusal === value);
 
 /** What the gate shows: one of its pages, named by the code each page shows, or the app. */
 export type Gate =
@@ -31,7 +34,7 @@ function forAccount({ state, email }: CheckedIn): Gate {
  */
 export function nextGate(current: Gate | undefined, checkIn: CheckIn, online: boolean): Gate {
   // A refused sign-in's page stays until the person signs in, so they can read why.
-  if (checkIn === "signed-out") return current?.page === "sign-in-failed" || current?.page === "address-unproven" ? current : { page: "signed-out" };
+  if (checkIn === "signed-out") return current !== undefined && isRefusal(current.page) ? current : { page: "signed-out" };
   if (checkIn !== "no-answer") return forAccount(checkIn);
   if (current?.page === "app") return current;
   return { page: online ? "server-unreachable" : "offline" };
@@ -48,5 +51,5 @@ export function sameGate(a: Gate | undefined, b: Gate): boolean {
 /** The page for the refusal `search`, the address's query, names, if any. */
 export function refusalIn(search: string): Gate | undefined {
   const refused = new URLSearchParams(search).get("refused");
-  return refused === "sign-in-failed" || refused === "address-unproven" ? { page: refused } : undefined;
+  return isRefusal(refused) ? { page: refused } : undefined;
 }

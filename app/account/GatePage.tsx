@@ -1,6 +1,6 @@
 import { Logo } from "../Logo";
-import { signInAddress } from "./client";
-import type { AccountPage } from "./state";
+import { forgetPendingSignOut, signInAddress } from "./client";
+import { isRefusal, type AccountPage } from "./state";
 
 interface GatePageProps {
   readonly gate: AccountPage;
@@ -40,8 +40,8 @@ export function GatePage({ gate, onRetry, onSignOut }: GatePageProps) {
           {gate.page === "lapsed" && <p className="text-ink-muted">Signed in as {gate.email}</p>}
           <p className="text-ink-muted">Code: {gate.page}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            {gate.page === "signed-out" || gate.page === "sign-in-failed" || gate.page === "address-unproven" ? (
-              <a href={signInAddress} className={action}>
+            {gate.page === "signed-out" || isRefusal(gate.page) ? (
+              <a href={signInAddress} onClick={forgetPendingSignOut} className={action}>
                 Sign in
               </a>
             ) : (

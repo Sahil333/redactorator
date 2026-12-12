@@ -34,7 +34,35 @@ function outcome(status: number, body: unknown): CheckIn {
   return "no-answer";
 }
 
+// A sign-out the server has not yet answered: the session cookie is still in the browser, so the
+// sign-out is sent again before the next check-in, which until then answers "signed-out". A view
+// flag in the browser's storage, never anything about a document.
+const pendingSignOut = "account-sign-out-pending";
+
+/** Asks the server to clear the session cookie; true once the server has answered. */
+async function sendSignOut(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/v1/auth/signout", { method: "POST", signal: AbortSignal.timeout(limit), referrerPolicy: "no-referrer" });
+    return response.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+/** Signs out. With no answer, the sign-out is sent again before each check-in until the server answers. */
+export async function signOut(): Promise<void> {
+  localStorage.setItem(pendingSignOut, "1");
+  if (await sendSignOut()) localStorage.removeItem(pendingSignOut);
+}
+
+/** A new sign-in replaces the session cookie, so a sign-out still waiting would only end the new session. */
+export const forgetPendingSignOut = (): void => localStorage.removeItem(pendingSignOut);
+
 export async function checkIn(): Promise<CheckIn> {
+  if (localStorage.getItem(pendingSignOut) !== null) {
+    if (!(await sendSignOut())) return "signed-out";
+    localStorage.removeItem(pendingSignOut);
+  }
   try {
     // The limit covers reading the body too.
     const response = await fetch("/api/v1/account", { signal: AbortSignal.timeout(limit), cache: "no-store", referrerPolicy: "no-referrer" });
@@ -42,14 +70,5 @@ export async function checkIn(): Promise<CheckIn> {
     return outcome(response.status, body);
   } catch {
     return "no-answer";
-  }
-}
-
-/** Asks the server to clear the session cookie. With no answer the cookie stays until the next sign-out. */
-export async function signOut(): Promise<void> {
-  try {
-    await fetch("/api/v1/auth/signout", { method: "POST", signal: AbortSignal.timeout(limit), referrerPolicy: "no-referrer" });
-  } catch {
-    // Signed out on this page all the same.
   }
 }

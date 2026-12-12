@@ -18,6 +18,8 @@ export function useAccount() {
   // What is shown now, read by check-ins that end while another runs.
   const shown = useRef<Gate | undefined>(gate);
   const leaveStep = useRef<LeaveStep | undefined>(undefined);
+  // Counts sign-outs, so a check-in that started before one cannot bring the app back after it.
+  const signOuts = useRef(0);
 
   const leftApp = useCallback(async () => shown.current?.page !== "app" || (await (leaveStep.current?.() ?? Promise.resolve(true))), []);
 
@@ -31,7 +33,11 @@ export function useAccount() {
     [leftApp],
   );
 
-  const check = useCallback(async () => show(nextGate(shown.current, await checkIn(), navigator.onLine)), [show]);
+  const check = useCallback(async () => {
+    const before = signOuts.current;
+    const answer = await checkIn();
+    if (signOuts.current === before) await show(nextGate(shown.current, answer, navigator.onLine));
+  }, [show]);
 
   useEffect(() => {
     // The address forgets the refusal, so a reload does not show it again.
@@ -51,6 +57,7 @@ export function useAccount() {
 
   const signOut = useCallback(async () => {
     if (!(await leftApp())) return;
+    signOuts.current += 1;
     await endSession();
     shown.current = { page: "signed-out" };
     setGate(shown.current);

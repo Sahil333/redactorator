@@ -35,7 +35,8 @@ export default defineConfig({
       OIDC_CLIENT_SECRET: clientSecret,
       SESSION_SECRET: randomBytes(32).toString("hex"),
     },
-    url: appUrl,
+    // The server listens on 127.0.0.1 only, so its readiness is checked there; the browser reaches it as localhost.
+    url: "http://127.0.0.1:4173",
     reuseExistingServer: false,
   },
 });

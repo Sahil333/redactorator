@@ -118,7 +118,8 @@ pnpm server
 
 `pnpm server` reads `.env` when it exists; a setting in the environment wins over the file's.
 With `.env.example`'s values it serves `dist/` on `127.0.0.1:8787`, where `pnpm dev` forwards
-`/api`.
+`/api`, and sign-in returns to `pnpm dev`'s address. To use the server's own address in the browser,
+set `PUBLIC_URL=http://127.0.0.1:8787`.
 
 The browser tests start it themselves (`playwright.config.ts`) on `127.0.0.1:4173`, on `dist/`,
 or on `dist-coverage/` under `pnpm test`, with a new database under `.test-data/e2e/` each run and

@@ -89,6 +89,60 @@ test("signing out in an open project, from the person icon at the foot of the pa
   expect(await projectFile(page, firstProject)).toHaveProperty(markCount, 1);
 });
 
+test("a sign-out the server does not answer is sent again before the next check-in, so a reload stays signed out", async ({ page, context }) => {
+  const person = newIdentity("email");
+  await signInAs(page, person);
+  await page.route("**/api/v1/auth/signout", (route) => route.abort("connectionrefused"));
+
+  await signOut(page);
+  expect((await context.cookies()).map(({ name }) => name)).toContain("rd_session");
+  await page.reload();
+  await expect(signInHeading(page)).toBeVisible();
+
+  await page.unroute("**/api/v1/auth/signout");
+  await page.reload();
+  await expect(signInHeading(page)).toBeVisible();
+  expect((await context.cookies()).map(({ name }) => name)).not.toContain("rd_session");
+  await signingInNextAs(page, person);
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(accountButton(page)).toHaveText(person.email);
+});
+
+test("the app checks in once an hour, and a session ended meanwhile shows the sign-in page", async ({ page, context }) => {
+  await page.clock.install();
+  await signInAs(page, newIdentity("email"));
+  await expect(accountButton(page)).toBeVisible();
+
+  await context.clearCookies({ name: "rd_session" });
+  await page.clock.fastForward("59:00");
+  await expect(accountButton(page)).toBeVisible();
+  await page.clock.fastForward("01:00");
+
+  await expect(signInHeading(page)).toBeVisible();
+});
+
+test("an answer the app does not recognise, such as a login page of a public network, counts as no answer", async ({ page }) => {
+  await signInAs(page, newIdentity("email"));
+  await expect(accountButton(page)).toBeVisible();
+  await page.route("**/api/v1/account", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Log in to the network</title>" }));
+
+  await page.reload();
+
+  await expect(page.getByText("Code: server-unreachable")).toBeVisible();
+  await expect(accountButton(page)).toHaveCount(0);
+});
+
+test("a check-in that takes over 10 seconds counts as no answer", async ({ page }) => {
+  test.slow();
+  await signInAs(page, newIdentity("email"));
+  await expect(accountButton(page)).toBeVisible();
+  await page.route("**/api/v1/account", () => undefined);
+
+  await page.reload();
+
+  await expect(page.getByText("Code: server-unreachable")).toBeVisible({ timeout: 15_000 });
+});
+
 test("a session past its 30 days shows the sign-in page", async ({ page, context }) => {
   const person = newIdentity("email");
   await signInAs(page, person);
