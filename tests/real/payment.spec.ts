@@ -95,8 +95,8 @@ async function payOnCheckout(page: Page, card: string) {
   const zip = form.getByRole("textbox", { name: /ZIP/ });
   if (await zip.isVisible()) await zip.fill("10001");
   // The button may sit in the form's frame or in the page around it.
-  const inForm = form.getByRole("button", { name: /^(Subscribe|Pay)\b/ });
-  await ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^(Subscribe|Pay)\b/ })).first().click();
+  const inForm = form.getByRole("button", { name: /^Subscribe$/ });
+  await ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^Subscribe$/ })).first().click();
   await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect(accountButton(page)).toBeVisible();
 }
