@@ -10,6 +10,9 @@ export const freeDocuments = 10;
 /** The 7 days after paid-until before an account locks: the server's grace (server/plan.ts), from which the app works out the lock date it shows. */
 export const grace = 7 * 24 * 60 * 60;
 
+/** The time now in whole seconds since 1970, as the server and the record count time. */
+export const secondsNow = (): number => Math.floor(Date.now() / 1000);
+
 /** The server's id for an account: `acct-` and 20 lowercase base32 characters. */
 export type AccountId = Brand<string, "AccountId">;
 

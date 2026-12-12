@@ -17,7 +17,7 @@ export type RunningAccount = {
 const refusals = ["sign-in-failed", "address-unproven", "payment-unavailable"] as const;
 type Refusal = (typeof refusals)[number];
 
-const isRefusal =(value: unknown): value is Refusal => refusals.some((refusal) => refusal === value);
+const isRefusal = (value: unknown): value is Refusal => refusals.some((refusal) => refusal === value);
 
 /** What the gate shows: one of its pages, named by the code each page shows, or the app. */
 export type Gate =

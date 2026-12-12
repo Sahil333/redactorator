@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetFolder } from "../projectsFolder";
 import { browserAllowance } from "./allowance";
-import { checkIn, signOut as endSession, signOutPending, type CheckIn } from "./client";
+import { checkIn, secondsNow, signOut as endSession, signOutPending, type CheckIn } from "./client";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
 import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type RunningAccount } from "./state";
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
 
-const secondsNow = () => Math.floor(Date.now() / 1000);
 
 /**
  * Why the app is left: "away" when a page or another account takes its place, or the browser goes

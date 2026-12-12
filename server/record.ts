@@ -2,12 +2,11 @@ import { SignJWT } from "jose";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record as logEvent } from "./events";
-import { lockDate, paidUntil } from "./plan";
+import { day, lockDate, paidUntil } from "./plan";
 
 // The signed record of an account's state (docs/designs/accounts-and-offline.md, Technical Plan,
 // section 6), which the app checks without the server.
 
-const day = 24 * 60 * 60;
 /** However long the paid time, a browser checks in at least this often. */
 const paidRecordLife = 38 * day;
 const freeRecordLife = 7 * day;

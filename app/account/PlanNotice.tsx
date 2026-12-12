@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, freeDocuments, grace, portalAddress } from "./client";
+import { checkoutAddress, freeDocuments, grace, portalAddress, secondsNow } from "./client";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
 
 const link = "underline hover:text-ink";
 
-const secondsNow = () => Math.floor(Date.now() / 1000);
 
 /** The time in seconds since 1970, read again once a minute, so a warning appears when its day comes with the app open. */
 function useMinute(): number {
