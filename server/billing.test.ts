@@ -207,3 +207,16 @@ test("a void Stripe refuses does not fail the sync, which writes the rest; the n
   expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
   expect(row(id)?.charge_failed_at).toBeNull();
 });
+
+test("a void that fails because the invoice was voided meanwhile, as by another sync, reads the invoice again, so the failed charge still clears", async () => {
+  const { id, cookie } = await server.signedIn("voided-meanwhile@example.com");
+  const customer = await server.pay(cookie, id);
+  await server.stripe.invoice(customer, false, (paidUntil(server.db, id) ?? 0) + 30 * day);
+  await server.stripe.changeSubscriptions(customer, { status: "canceled" });
+  await server.stripe.refuseVoids(customer, "after-voiding");
+
+  await sync(customer);
+
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
+  expect(row(id)?.charge_failed_at).toBeNull();
+});

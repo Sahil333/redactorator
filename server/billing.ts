@@ -35,8 +35,11 @@ async function paidThrough(stripe: Stripe, invoice: Stripe.Invoice): Promise<num
   return ends.length === 0 ? undefined : Math.max(...ends);
 }
 
+/** Finalized and not paid: Stripe may still take payment for it. */
+const isUnpaid = (invoice: Stripe.Invoice) => invoice.status === "open" || invoice.status === "uncollectible";
+
 /** A charge failed when the newest invoice is still unpaid after Stripe tried to take it. */
-const chargeFailed = (newest: Stripe.Invoice | undefined) => newest !== undefined && (newest.status === "open" || newest.status === "uncollectible") && newest.attempt_count > 0;
+const chargeFailed = (newest: Stripe.Invoice | undefined) => newest !== undefined && isUnpaid(newest) && newest.attempt_count > 0;
 
 /** The subscription an invoice bills, if any. */
 function subscriptionOf(invoice: Stripe.Invoice): string | undefined {
@@ -48,18 +51,18 @@ function subscriptionOf(invoice: Stripe.Invoice): string | undefined {
  * Voids the unpaid invoices of subscriptions that have ended, so Stripe's portal has nothing left
  * to offer "Pay now" on: paying one late would buy what is left of a period that has passed, with no
  * subscription behind it. Stripe's dashboard offers no setting that does this. An invoice of a live
- * subscription, which Stripe may still be retrying, is left alone, as is a paid one. A void that
- * fails leaves its invoice as it was, for the next sync to try again. The answer is the invoices as
- * they now stand, newest first.
+ * subscription, which Stripe may still be retrying, is left alone, as is a paid one. When a void
+ * fails, the invoice is read again: another sync may have voided it first; otherwise it is as it was,
+ * for the next sync to try again. The answer is the invoices as they now stand, newest first.
  */
 async function voidEndedInvoices(stripe: Stripe, subscriptions: readonly Stripe.Subscription[], invoices: readonly Stripe.Invoice[]): Promise<readonly Stripe.Invoice[]> {
   const endedIds = new Set(subscriptions.filter((subscription) => !isLive(subscription)).map(({ id }) => id));
   return Promise.all(
     invoices.map(async (invoice) => {
+      const { id } = invoice;
       const subscription = subscriptionOf(invoice);
-      const unpaid = invoice.status === "open" || invoice.status === "uncollectible";
-      if (!unpaid || invoice.id === undefined || subscription === undefined || !endedIds.has(subscription)) return invoice;
-      return stripe.invoices.voidInvoice(invoice.id).catch(() => invoice);
+      if (!isUnpaid(invoice) || id === undefined || subscription === undefined || !endedIds.has(subscription)) return invoice;
+      return stripe.invoices.voidInvoice(id).catch(() => stripe.invoices.retrieve(id).catch(() => invoice));
     }),
   );
 }
