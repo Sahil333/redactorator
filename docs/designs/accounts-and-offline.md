@@ -633,9 +633,10 @@ store is opened until the account is known.
     the check-in with `{ update: true }`. Like every page, it replaces a
     running app only after the leave step. The page says "Updating to the
     latest version" and "The page reloads by itself once the new version is
-    ready.". It asks the browser to look for a new release (the browser
-    looks by itself only when the app is loaded, and a running app may have
-    been loaded long before), waits for the service worker plugin's signal
+    ready.". It asks the browser to look for a new release at once and then
+    once a minute (the browser looks by itself only when the app is loaded,
+    a running app may have been loaded long before, and the release may not
+    be in place when the server first answers), waits for the service worker plugin's signal
     that a new version is ready, and then calls the plugin's own update
     function. The page reloads only after the new version has taken control,
     so there is no loop. If the tab is not run by the service worker (the
@@ -958,7 +959,10 @@ alternative: A27), which generates the worker from the Workbox library.
     itself.
 *   **Opening offline.** A navigation is answered with the saved start page.
     The worker saves that page as the server sent it, security headers
-    included. A test opens the app offline and checks that the page is still
+    included. Workbox's revision of a file is a hash of its content, so a
+    release that changed only the headers would leave the old ones in every
+    saved copy; the start page's revision therefore also counts the
+    headers (added in slice 6). A test opens the app offline and checks that the page is still
     cross-origin isolated and still under the content security policy; if the
     saved page does not carry the headers, this test fails and the worker's
     settings are corrected before release.

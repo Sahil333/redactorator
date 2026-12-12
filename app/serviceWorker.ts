@@ -28,10 +28,9 @@ export function registerWorker(): void {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     const before = controller;
     controller = navigator.serviceWorker.controller;
-    // The first worker, which this page installed, taking control is no new version.
-    if (before === null) return;
     if (asked) location.reload();
-    else inControl = true;
+    // A worker taking control of a tab that had none is the one this page installed, unless a new version was waiting.
+    else if (before !== null || ready) inControl = true;
   });
   registered = new Promise((settled) => {
     update = registerSW({

@@ -81,7 +81,11 @@ function SignedInApp({ account, running, children }: { readonly account: Running
 function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
   const ready = useNewVersionReady();
   useEffect(() => {
-    if (fromSavedCopy()) void lookForNewVersion();
+    if (!fromSavedCopy()) return;
+    void lookForNewVersion();
+    // The release may not be in place yet when the server first answers that this copy is retired.
+    const again = setInterval(() => void lookForNewVersion(), 60 * 1000);
+    return () => clearInterval(again);
   }, []);
   useEffect(() => {
     if (ready) void loadNewVersion();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,7 +128,18 @@ function savedCopy(mode: string): Plugin[] {
       clientsClaim: true,
       navigateFallback: "index.html",
       // The account calls and the model's pieces always go to the server, navigations included.
-      navigateFallbackDenylist: [/^\/api\//, /^\/models\//],
+      navigateFallbackDenylist: [/^\/(api|models)(\/|$)/],
+      // The start page is saved with the headers the server sent, and its revision is a hash of its
+      // content alone. A release that changes only the headers would leave the old ones in every
+      // saved copy, so they count in the start page's revision too.
+      manifestTransforms: [
+        (entries) => ({
+          manifest: entries.map((entry) =>
+            entry.url === "index.html" ? { ...entry, revision: createHash("md5").update(`${entry.revision}${JSON.stringify(securityHeaders())}`).digest("hex") } : entry,
+          ),
+          warnings: [],
+        }),
+      ],
     },
   });
 }

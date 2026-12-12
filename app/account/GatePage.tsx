@@ -29,7 +29,6 @@ const texts: Record<AccountPage["page"], { readonly heading: string; readonly te
   update: { heading: "Updating to the latest version" },
 };
 
-/** What the update page says: a saved copy waits for the worker to fetch the new release; any other copy gets it by reloading. */
 const updateText = () => (fromSavedCopy() ? "The page reloads by itself once the new version is ready." : "Reload the page to get the new version.");
 
 /** The pages of a browser with no session, whose fix is to sign in. */

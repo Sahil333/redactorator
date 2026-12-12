@@ -139,11 +139,16 @@ test.describe("signed out at first", () => {
   });
 });
 
-test("every file the build wrote is saved by the worker, and the worker's own files are checked with the server on every load", async ({ page }) => {
+test("every file the build wrote is saved by the worker, the start page's revision counts the server's headers, and the worker's own files are checked with the server on every load", async ({ page }) => {
   await openApp(page);
   await savedCopyInstalled(page);
 
   expect(await savedFiles(page)).toEqual(await builtFiles());
+  // A release that changes only the server's headers must still replace the saved start page, which carries them.
+  const startPage = await readFile(join(builtApp, "index.html"), "utf8");
+  const revision = /\{url:"index\.html",revision:"(\w+)"\}/.exec(await readFile(join(builtApp, "sw.js"), "utf8"))?.[1];
+  const contentHash = createHash("md5").update(startPage).digest("hex");
+  expect(revision).toBe(createHash("md5").update(`${contentHash}${JSON.stringify(securityHeaders())}`).digest("hex"));
   const runtime = (await readdir(builtApp)).filter((name) => /^workbox-[\w-]+\.js$/.test(name));
   expect(runtime).toHaveLength(1);
   for (const path of ["/sw.js", `/${runtime[0]}`]) {
@@ -185,7 +190,7 @@ test("/api/ and /models/ are never answered from the saved copy: online they rea
     await page.evaluate((path) => fetch(path), path);
     expect((await answer).fromServiceWorker()).toBe(false);
   }
-  for (const path of ["/api/v1/auth/no-such-call", "/api/v1/billing/no-such-call"]) {
+  for (const path of ["/api", "/api/v1/auth/no-such-call", "/api/v1/billing/no-such-call"]) {
     const response = await page.goto(path);
     expect(response?.fromServiceWorker()).toBe(false);
     expect(response?.status()).toBe(404);
@@ -193,9 +198,12 @@ test("/api/ and /models/ are never answered from the saved copy: online they rea
   }
 
   await context.setOffline(true);
+  // In a tab of its own, run by the same worker, so the browser's error page is not left in the test's page.
+  const offline = await context.newPage();
   for (const path of ["/api/v1/auth/start", "/api/v1/billing/checkout", "/api/v1/billing/portal", "/models/no-such-piece"]) {
-    await expect(page.goto(path)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
+    await expect(offline.goto(path)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
   }
+  await offline.close();
 });
 
 test.describe("with no service worker", () => {
@@ -223,7 +231,6 @@ interface Release {
   readonly stop: () => Promise<void>;
 }
 
-/** A free port on this machine. */
 const freePort = (): Promise<number> =>
   new Promise((found, failed) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
@@ -231,7 +238,6 @@ const freePort = (): Promise<number> =>
       server.close(() => (typeof address === "object" && address !== null ? found(address.port) : failed(new Error("no port"))));
     });
   });
-
 
 async function startRelease(): Promise<Release> {
   const folder = await mkdtemp(join(tmpdir(), "release-"));
@@ -243,7 +249,19 @@ async function startRelease(): Promise<Release> {
     stdio: "ignore",
   });
   const exited = new Promise((ended) => server.once("exit", ended));
-  await expect.poll(() => fetch(`${url}/favicon.svg`).then((response) => response.status, () => 0)).toBe(200);
+  const stop = async () => {
+    if (server.exitCode === null && server.signalCode === null) server.kill();
+    await exited;
+    await rm(folder, { recursive: true, force: true });
+  };
+  // A loaded machine can take a while to start node and open the database.
+  await expect
+    .poll(() => fetch(`${url}/favicon.svg`).then((response) => response.status, () => 0), { timeout: 30_000 })
+    .toBe(200)
+    .catch(async (failed: unknown) => {
+      await stop();
+      throw failed;
+    });
   return {
     url,
     async publish() {
@@ -253,11 +271,7 @@ async function startRelease(): Promise<Release> {
       await writeFile(join(folder, "index.html"), page);
       await writeFile(join(folder, "sw.js"), worker.replace(/(\{url:"index\.html",revision:")\w+"/, `$1${revision}"`));
     },
-    async stop() {
-      if (server.exitCode === null && server.signalCode === null) server.kill();
-      await exited;
-      await rm(folder, { recursive: true, force: true });
-    },
+    stop,
   };
 }
 
