@@ -163,7 +163,6 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     const customer = c.req.query("customer") ?? "";
     if (!customers.has(customer) && !deletedCustomers.has(customer)) return noSuchCustomer(c);
     const all = ofCustomer(subscriptions, customer);
-    // As Stripe lists them: every one, only the cancelled ones, or by default those not cancelled.
     const asked = c.req.query("status");
     const listed = asked === "all" ? all : all.filter(({ status }) => (asked === "canceled") === (status === "canceled"));
     return c.json(list("/v1/subscriptions", listed.map(subscriptionShape)));
