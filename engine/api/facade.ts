@@ -222,6 +222,18 @@ export type TargetInput =
 /** The settings the user edits directly. */
 export type SettingsChange = Partial<Pick<Settings, "appearance" | "auto" | "kinds">>;
 
+/**
+ * The account's allowance of documents, which the app implements and gives the engine
+ * (docs/designs/accounts-and-offline.md, section 8). A paid account's is "unlimited" and claims
+ * every id; a free account's claim is counted by the server.
+ */
+export interface AllowancePort {
+  /** How many more documents the account may add, as last known. */
+  budget(): number | "unlimited";
+  /** The ids the account may add, as the server granted them; "unreachable" when no answer came. */
+  claim(ids: readonly DocumentId[], allOrNothing: boolean): Promise<readonly DocumentId[] | "unreachable">;
+}
+
 /** A file the user chose: the app wraps a browser File, a script a path. */
 export interface IncomingFile {
   readonly name: string;

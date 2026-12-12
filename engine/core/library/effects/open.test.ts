@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { AllowancePort } from "../../../api/facade";
 import type { EngineState, Problem } from "../../../api/state";
 import { defaultSettings, newDocumentId, type Project } from "../../../model/project";
 import { emptyTable, give } from "../../../model/standIns";
@@ -8,7 +9,6 @@ import { notStarted } from "../../detect-client/client";
 import { modelClient } from "../../detect-client/modelClient";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ClientError } from "../../pdf-client/errors";
-import type { AllowancePort } from "../../ports";
 import { restoreClient } from "../../restore-client/client";
 import { problems } from "../../problems";
 import type { SessionChange } from "../../session/changes";

@@ -1,5 +1,5 @@
 import type { Result } from "../../api/errors";
-import type { IncomingFile, Session, TargetInput } from "../../api/facade";
+import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../model/marks";
@@ -14,7 +14,7 @@ import type { DetectionClient } from "../detect-client/client";
 import type { ModelClient } from "../detect-client/modelClient";
 import type { Intake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
-import type { AllowancePort, LockHold } from "../ports";
+import type { LockHold } from "../ports";
 import type { RestoreClient } from "../restore-client/client";
 import type { SessionChange } from "./changes";
 import { adderOf } from "./effects/add";

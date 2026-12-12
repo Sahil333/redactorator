@@ -1,7 +1,7 @@
 // The two ways the engine claims documents from the account's allowance
 // (docs/designs/accounts-and-offline.md, section 8): the write step's `keep`, which adding files and
 // making a project from them share, and import's `allowed`, before it copies.
-import type { AllowancePort } from "./ports";
+import type { AllowancePort } from "../api/facade";
 import type { Allowed, Keep } from "./stored/projects";
 
 /** Keeps the written documents the allowance grants; with no answer, none. */

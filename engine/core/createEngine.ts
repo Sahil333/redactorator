@@ -1,4 +1,4 @@
-import type { Engine, IncomingFile, Session } from "../api/facade";
+import type { AllowancePort, Engine, IncomingFile, Session } from "../api/facade";
 import type { EngineState, Problem } from "../api/state";
 import { modelStageRunning } from "../model/detection";
 import { detectionClient } from "./detect-client/client";
@@ -12,7 +12,7 @@ import { firstLibrary, library, type LibraryParts } from "./library/slices";
 import { modelStoreClient } from "./model-store/client";
 import { firstModel, model, startsByItself, type ModelChange, type ModelPart } from "./model-store/slice";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
-import type { AllowancePort, LockPort, WorkerChannel } from "./ports";
+import type { LockPort, WorkerChannel } from "./ports";
 import { restoreClient } from "./restore-client/client";
 import { approvalProblems, problems } from "./problems";
 import type { SessionChange } from "./session/changes";

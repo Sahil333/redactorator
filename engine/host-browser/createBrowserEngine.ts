@@ -1,12 +1,8 @@
-import type { Engine } from "../api/facade";
+import type { AllowancePort, Engine } from "../api/facade";
 import { createEngine } from "../core/createEngine";
 import type { FirstStore } from "../core/library/facade";
-import type { AllowancePort } from "../core/ports";
 import { webLocks } from "./locks";
 import { startDetectionWorker, startFetchWorker, startModelWorker, startPdfWorker, startRestoreWorker } from "./workerChannel";
-
-// The app implements the allowance (app/account/allowance.ts) and may import the browser host, not the engine's core.
-export type { AllowancePort };
 
 /**
  * The engine for this page: the PDF worker, detection workers, model workers, restore workers, the

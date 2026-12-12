@@ -1,5 +1,5 @@
 import { createContext, use, useEffect, type ReactNode } from "react";
-import type { AllowancePort } from "../../engine/host-browser/createBrowserEngine";
+import type { AllowancePort } from "../../engine/api/facade";
 import { GatePage } from "./GatePage";
 import type { RunningAccount } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";

@@ -8,7 +8,8 @@ and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and five parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), the model's state, and at
 most one open Session (a project held open for editing). The core never names a platform API. It asks its host for a lock,
-a worker channel and the account's allowance of documents through `ports.ts`.
+a worker channel through `ports.ts`, and for the account's allowance of documents
+through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Interface
 
@@ -35,11 +36,11 @@ a worker channel and the account's allowance of documents through `ports.ts`.
   otherwise it answers the documents needed (the ids not granted, since a
   refused claim grants only those counted before) and the documents left, or
   `count-unreachable`.
-- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`),
-  `AllowancePort` (`budget()`, the number of documents the account may still
-  add or `"unlimited"`; `claim(ids, allOrNothing)`, the granted ids or
-  `"unreachable"`) and `WorkerChannel` (`post`, `onMessage`, `onMessageError`,
-  `onError`, `terminate`).
+- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`) and
+  `WorkerChannel` (`post`, `onMessage`, `onMessageError`, `onError`,
+  `terminate`). The account's allowance, `AllowancePort`, is a port too, but
+  the app implements it, so it is in the public contract,
+  [engine/api](../api/README.md) (`facade.ts`).
 - `problems.ts:problems(current, change, revision)` and
   `approvalProblems(current, change, revision)`.
 - Subdirectories:

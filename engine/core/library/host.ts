@@ -1,7 +1,7 @@
-import type { IncomingFile } from "../../api/facade";
+import type { AllowancePort, IncomingFile } from "../../api/facade";
 import type { EngineState } from "../../api/state";
 import type { Intake, OnPdf } from "../intake";
-import type { AllowancePort, LockPort } from "../ports";
+import type { LockPort } from "../ports";
 import type { OpenSession, SessionHost } from "../session/facade";
 import type { LibraryChange } from "./changes";
 import type { LibraryParts } from "./slices";

@@ -1,5 +1,5 @@
 import type { ErrorCode, Refusal, Result } from "../../../api/errors";
-import type { IncomingFile, Session } from "../../../api/facade";
+import type { AllowancePort, IncomingFile, Session } from "../../../api/facade";
 import type { Project } from "../../../model/project";
 import { hiddenTextKeys, spreadToAdded, type TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -7,7 +7,6 @@ import type { Store } from "../../../storage/store";
 import { keepClaimed } from "../../claim";
 import { chosenPdfs, type Intake } from "../../intake";
 import type { PdfClient } from "../../pdf-client/client";
-import type { AllowancePort } from "../../ports";
 import { writeOriginals, type Written } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";

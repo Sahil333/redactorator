@@ -760,7 +760,8 @@ store is opened until the account is known.
 host for anything outside itself through small interfaces called ports, such
 as `LockPort` in `engine/core/ports.ts`, which keeps two tabs from writing one
 project. The worker that downloads the model sends no cookie by design. So the
-core gets a new port beside `LockPort`:
+core gets a new port. Since the app implements it, and the app may not import
+the core, it is defined in the engine's public contract, `engine/api/facade.ts`:
 
 ```text
  AllowancePort
@@ -2084,11 +2085,14 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 **The engine**
 
-#### 34. `engine/core/ports.ts` (Modify)
+#### 34. `engine/api/facade.ts` (Modify)
 
 *   **Type / Scope**: TypeScript interfaces. S4.
 *   **Proposed Changes**: Adds `AllowancePort` with `budget()` and
-    `claim(ids, allOrNothing)` as section 8 defines.
+    `claim(ids, allOrNothing)` as section 8 defines. It sits in the public
+    contract, beside `IncomingFile`, and not in `engine/core/ports.ts`: the app
+    implements it and may not import the core, and the boundary check follows
+    a type exported again from `host-browser` back to where it is defined.
 
 #### 35. `engine/core/createEngine.ts` (Modify)
 
@@ -2172,9 +2176,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: Browser host. S4.
 *   **Proposed Changes**: Takes the allowance port as a second argument and
-    passes it to `createEngine`. Exports the `AllowancePort` type again, as
-    `host-browser/stores.ts` does for the stores, because the app may import
-    from the browser host and not from the engine's core.
+    passes it to `createEngine`. The app takes the port's type from
+    `engine/api` (entry 34).
 
 #### 45. `engine/fetch/fetchWorker.ts` and `engine/fetch/README.md` (Modify)
 

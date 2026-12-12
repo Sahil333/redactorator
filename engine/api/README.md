@@ -83,6 +83,10 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `TargetInput` is the text pieces from `selectionPieces`, or a drawn box.
 - `SettingsChange` is a partial `appearance`, `auto` and `kinds`.
 - `IncomingFile` has `name`, `path`, `type` and `read()`.
+- `AllowancePort`, the account's allowance of documents, which the app
+  implements and gives the engine: `budget()`, the number of documents the
+  account may still add or `"unlimited"`, and `claim(ids, allOrNothing)`, the
+  ids granted or `"unreachable"`.
 
 ### `state.ts`
 

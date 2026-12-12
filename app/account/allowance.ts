@@ -1,4 +1,4 @@
-import type { AllowancePort } from "../../engine/host-browser/createBrowserEngine";
+import type { AllowancePort } from "../../engine/api/facade";
 import { claim as send, type Granted } from "./client";
 import type { RunningAccount } from "./state";
 

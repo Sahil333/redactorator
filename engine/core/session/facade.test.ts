@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import type { AllowancePort } from "../../api/facade";
 import type { DocumentHandle } from "../../api/state";
 import type { PackId, Profile } from "../../model/detection";
 import type { PageChar, PageModel, PageText } from "../../model/document";
@@ -17,7 +18,6 @@ import { modelClient } from "../detect-client/modelClient";
 import { restoreClient } from "../restore-client/client";
 import type { PdfClient } from "../pdf-client/client";
 import type { ClientError } from "../pdf-client/errors";
-import type { AllowancePort } from "../ports";
 import { savePrepared } from "../stored/projects";
 import type { SessionChange } from "./changes";
 import { openSession, type OpenSession, type SessionHost } from "./facade";

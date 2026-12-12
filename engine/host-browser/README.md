@@ -35,8 +35,7 @@ with the DOM libraries.
   `startFetchWorker`,
   `lock: webLocks` and the account's `allowance`, which the app implements
   (`app/account/allowance.ts`) (`createBrowserEngine.ts:createBrowserEngine`). It returns the
-  `Engine` from [engine/api](../api/README.md). It exports the `AllowancePort`
-  type again, since the app may import from here and not from `engine/core`.
+  `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
 - `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from
