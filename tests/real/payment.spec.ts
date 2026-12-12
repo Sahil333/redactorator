@@ -84,7 +84,8 @@ async function checkoutForm(page: Page): Promise<Frame> {
   // When it offers more than one way to pay, the card's fields show once Card is chosen.
   const cardNumber = form.getByRole("textbox", { name: "Card number" });
   const card = form.getByRole("button", { name: "Card", exact: true });
-  await expect(cardNumber.or(card)).toBeVisible();
+  // Either shows, or both when Card is already chosen.
+  await expect(cardNumber.or(card).first()).toBeVisible();
   if (!(await cardNumber.isVisible())) await card.click();
   return form;
 }
