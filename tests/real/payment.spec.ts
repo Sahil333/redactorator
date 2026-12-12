@@ -91,9 +91,9 @@ async function payOnCheckout(page: Page, card: string) {
   await form.getByRole("textbox", { name: "Expiration (MM/YY)" }).fill("12 / 34");
   await form.getByRole("textbox", { name: "Security code" }).fill("123");
   await form.getByRole("textbox", { name: "Name on card" }).fill("Real Suite");
+  // A United States address asks for a ZIP code, in a field that shows once the country is chosen.
   await form.getByRole("combobox", { name: "Country" }).selectOption("United States");
-  const zip = form.getByRole("textbox", { name: /ZIP/ });
-  if (await zip.isVisible()) await zip.fill("10001");
+  await form.getByRole("textbox", { name: "ZIP code" }).fill("10001");
   // The button may sit in the form's frame or in the page around it.
   const inForm = form.getByRole("button", { name: /^Subscribe$/ });
   await ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^Subscribe$/ })).first().click();
