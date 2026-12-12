@@ -71,7 +71,8 @@ async function checkoutForm(page: Page): Promise<Frame> {
   await expect
     .poll(
       async () => {
-        for (const frame of page.frames()) if ((await frame.getByRole("textbox", { name: "Card number" }).count()) > 0) form = frame;
+        // Stripe's page adds and removes frames as it loads; one that goes while it is looked at is not the form.
+        for (const frame of page.frames()) if ((await frame.getByRole("textbox", { name: "Card number" }).count().catch(() => 0)) > 0) form = frame;
         return form !== undefined;
       },
       { timeout: 30_000 },
