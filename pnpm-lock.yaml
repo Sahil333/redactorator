@@ -47,6 +47,9 @@ importers:
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
+      stripe:
+        specifier: 23.3.0
+        version: 23.3.0(@types/node@26.6.6)
     devDependencies:
       '@playwright/test':
         specifier: 1.65.1
@@ -1284,6 +1287,15 @@ packages:
 
   stringify-entities@4.0.5:
     resolution: {integrity: sha512-jNuI2fNNw5ecxrWmgm90R3iH0Kc/94AQwoQWoSUYphWzvmUA2pjFG34H56Z7Z3FkvH3FpYwwewKAa97oQnPFhw==}
+
+  stripe@23.3.0:
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   style-to-object@2.0.2:
     resolution: {integrity: sha512-QmbXPUylqU80HAgTOJeEOdbA40W9KtxmjMhQy+tq+b8F2aoh3aQLuy82hh2jm2qsC9hR9eI0+eQidTMydKcqRA==}
@@ -2744,6 +2756,10 @@ snapshots:
     dependencies:
       character-entities-html4: 2.1.0
       character-entities-legacy: 3.0.0
+
+  stripe@23.3.0(@types/node@26.6.6):
+    optionalDependencies:
+      '@types/node': 26.6.6
 
   style-to-object@2.0.2:
     dependencies:

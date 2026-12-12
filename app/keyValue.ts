@@ -28,3 +28,6 @@ export const kept = (key: string): Promise<unknown> => withStore("readonly", (st
 
 /** Keeps `value` under `key`, in place of what was there. */
 export const keep = async (key: string, value: unknown): Promise<void> => void (await withStore("readwrite", (store) => store.put(value, key)));
+
+/** Removes whatever is kept under `key`. */
+export const forget = async (key: string): Promise<void> => void (await withStore("readwrite", (store) => store.delete(key)));

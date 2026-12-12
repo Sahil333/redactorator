@@ -7,21 +7,36 @@ import { isRecord } from "../../engine/model/guards";
 /** The documents a free account may add, ever: the server's allowance (server/plan.ts), which the app's sentences name. */
 export const freeDocuments = 10;
 
+/** The 7 days after paid-until before an account locks: the server's grace (server/plan.ts), from which the app works out the lock date it shows. */
+export const grace = 7 * 24 * 60 * 60;
+
+/** The time now in whole seconds since 1970, as the server and the record count time. */
+export const secondsNow = (): number => Math.floor(Date.now() / 1000);
+
 /** The server's id for an account: `acct-` and 20 lowercase base32 characters. */
 export type AccountId = Brand<string, "AccountId">;
 
-/** The account as the check-in answers it: a free account with the documents it may still add, a paid one, or a lapsed one. */
+/**
+ * The account as the check-in answers it: a free account with the documents it may still add, a
+ * paid one, each with its signed record, or a lapsed one.
+ */
 export type CheckedIn = {
   /** The server's id for the account, never its address. */
   readonly id: AccountId;
   readonly email: string;
-} & ({ readonly state: "free"; readonly remaining: number } | { readonly state: "paid" } | { readonly state: "lapsed" });
+} & ({ readonly state: "free"; readonly remaining: number; readonly record: string } | { readonly state: "paid"; readonly record: string } | { readonly state: "lapsed" });
 
 /** The check-in's outcome: the account, no session, or no answer the app can use. */
 export type CheckIn = CheckedIn | "signed-out" | "no-answer";
 
 /** Where the browser goes to sign in; the server sends it on to the sign-in page and back to the app. */
 export const signInAddress = "/api/v1/auth/start";
+
+/** Where the browser goes to pay, or to Stripe's portal for an account already paying; the server sends it on and back. */
+export const checkoutAddress = "/api/v1/billing/checkout";
+
+/** Where the browser goes to manage a paid plan in Stripe's portal. */
+export const portalAddress = "/api/v1/billing/portal";
 
 const limit = 10_000;
 
@@ -43,9 +58,12 @@ function outcome(status: number, body: unknown): CheckIn {
 
 /** The account a check-in's answer holds; a free account's with the documents it may still add. */
 function accountIn(body: Readonly<Record<string, unknown>>): CheckedIn | undefined {
-  if (!isAccountId(body.id) || typeof body.email !== "string") return undefined;
-  if (body.state === "free") return isCount(body.remaining) ? { id: body.id, email: body.email, state: "free", remaining: body.remaining } : undefined;
-  return body.state === "paid" || body.state === "lapsed" ? { id: body.id, email: body.email, state: body.state } : undefined;
+  const { id, email, record } = body;
+  if (!isAccountId(id) || typeof email !== "string") return undefined;
+  if (body.state === "lapsed") return { id, email, state: "lapsed" };
+  if (typeof record !== "string") return undefined;
+  if (body.state === "free") return isCount(body.remaining) ? { id, email, state: "free", remaining: body.remaining, record } : undefined;
+  return body.state === "paid" ? { id, email, state: "paid", record } : undefined;
 }
 
 // A sign-out the server has not yet answered, so the session cookie is still in the browser. A view
@@ -62,17 +80,22 @@ async function sendSignOut(): Promise<boolean> {
   }
 }
 
-/** Signs out. With no answer, the sign-out is sent again before each check-in until the server answers. */
-export async function signOut(): Promise<void> {
+/** Signs out; true when the server answered. With no answer, the sign-out is sent again before each check-in until the server answers. */
+export async function signOut(): Promise<boolean> {
   localStorage.setItem(pendingSignOut, "1");
-  if (await sendSignOut()) localStorage.removeItem(pendingSignOut);
+  const answered = await sendSignOut();
+  if (answered) localStorage.removeItem(pendingSignOut);
+  return answered;
 }
+
+/** Whether a sign-out is still waiting for the server's answer. */
+export const signOutPending = (): boolean => localStorage.getItem(pendingSignOut) !== null;
 
 /** A new sign-in replaces the session cookie, so a sign-out still waiting would only end the new session. */
 export const forgetPendingSignOut = (): void => localStorage.removeItem(pendingSignOut);
 
 export async function checkIn(): Promise<CheckIn> {
-  if (localStorage.getItem(pendingSignOut) !== null) {
+  if (signOutPending()) {
     if (!(await sendSignOut())) return "signed-out";
     localStorage.removeItem(pendingSignOut);
   }
@@ -95,10 +118,12 @@ export interface Granted {
 const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 
 /**
- * Asks the server to count the document ids `ids` for a free account. Every answer but a granted
- * claim, including a failed request and one that takes over 10 seconds, is no answer.
+ * Asks the server to count the document ids `ids` for a free account. "turned-away" when the
+ * server answers 401 or 403, as for a session that ended or an account that lapsed; every other
+ * answer but a granted claim, including a failed request and one that takes over 10 seconds, is no
+ * answer.
  */
-export async function claim(ids: readonly string[], allOrNothing: boolean): Promise<Granted | "no-answer"> {
+export async function claim(ids: readonly string[], allOrNothing: boolean): Promise<Granted | "turned-away" | "no-answer"> {
   try {
     const response = await fetch("/api/v1/documents/claim", {
       method: "POST",
@@ -108,6 +133,7 @@ export async function claim(ids: readonly string[], allOrNothing: boolean): Prom
       cache: "no-store",
       referrerPolicy: "no-referrer",
     });
+    if (response.status === 401 || response.status === 403) return "turned-away";
     const body: unknown = await response.json();
     return response.status === 200 && isRecord(body) && isStrings(body.granted) && isCount(body.remaining) ? { granted: body.granted, remaining: body.remaining } : "no-answer";
   } catch {

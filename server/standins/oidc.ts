@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { AddressInfo } from "node:net";
-import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { listen } from "./listen";
 
 // A small OpenID Connect provider standing in for Auth0 in the tests: its sign-in address sends the
 // browser straight back with a code, for the identity the test names in that address.
@@ -99,10 +98,7 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
     return c.json({ access_token: randomBytes(16).toString("hex"), token_type: "Bearer", expires_in: lifetime, id_token: idToken });
   });
 
-  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
-  await new Promise((listening) => server.once("listening", listening));
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("the stand-in has no port");
-  issuer = `http://127.0.0.1:${(address satisfies AddressInfo).port}/`;
-  return { issuer, close: () => new Promise((closed) => server.close(() => closed())) };
+  const listening = await listen(app, port);
+  issuer = listening.origin;
+  return { issuer, close: listening.close };
 }

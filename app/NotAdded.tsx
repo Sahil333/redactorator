@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from "react";
 import type { ErrorCode, Refusal } from "../engine/api/errors";
+import { checkoutAddress } from "./account/client";
+import { TripLink } from "./account/TripLink";
 import { errorText } from "./errors";
 
 interface NotAddedProps {
@@ -66,10 +68,19 @@ export function NotAdded({ refused, onDismiss }: NotAddedProps) {
           </ul>
         </Block>
       )}
-      {/* Slice 5 adds "Upgrade", a link to checkout, to the free-limit block. */}
       {[...leftOut].map(([code, files]) => (
         <Block key={code} heading={filesNotAdded(files.length)} tone="notice" onDismiss={onDismiss}>
-          <p>{errorText({ code })}</p>
+          <p>
+            {errorText({ code })}
+            {code === "free-limit" && (
+              <>
+                {" "}
+                <TripLink address={checkoutAddress} className="underline hover:text-ink-muted">
+                  Upgrade
+                </TripLink>
+              </>
+            )}
+          </p>
           <ul className="flex flex-col gap-0.5">
             {files.map((file, index) => (
               <li key={index} className="font-medium">

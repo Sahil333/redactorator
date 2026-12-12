@@ -2,7 +2,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 import { tokens } from "../../server/session";
 import { test } from "./coverage";
 import { firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, projectFile, saved } from "./app";
-import { account, accountButton, accountIdOf, newIdentity, noAnswer, sessionSecret, signedOut, signInAs, signingInNextAs, signOut } from "./account";
+import { account, accountButton, accountIdOf, keepRecordAs, keptRecordOf, newIdentity, noAnswer, sessionSecret, signedOut, signInAs, signingInNextAs, signOut, withKeyValue } from "./account";
 import { holdWrites } from "./fakes";
 
 // Sign-in, the session and the gate's pages (docs/designs/accounts-and-offline.md, CUJs 1 and 8,
@@ -26,6 +26,15 @@ async function signedInWithProject(page: Page) {
 
 /** Runs a check-in now, as the browser coming back online does. */
 const checkInNow = (page: Page) => page.evaluate(() => dispatchEvent(new Event("online")));
+
+/** Signs a new person in and has the browser forget the record the app kept, as a browser that never checked in. */
+async function signedInWithNoRecord(page: Page) {
+  await withKeyValue(page);
+  await signInAs(page, newIdentity("email"));
+  await expect(accountButton(page)).toBeVisible();
+  await expect.poll(() => keptRecordOf(page)).toBeDefined();
+  await keepRecordAs(page, undefined);
+}
 
 test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing their address and 10 free documents left", async ({ page }) => {
   await page.goto("/");
@@ -133,8 +142,7 @@ for (const [kind, answer] of [
   ["an account whose id is not the server's shape", { contentType: "application/json", body: JSON.stringify({ id: "../elsewhere", state: "paid", email: "person@example.com" }) }],
 ] as const) {
   test(`an answer the app does not recognise, such as ${kind}, counts as no answer`, async ({ page }) => {
-    await signInAs(page, newIdentity("email"));
-    await expect(accountButton(page)).toBeVisible();
+    await signedInWithNoRecord(page);
     await page.route("**/api/v1/account", (route) => route.fulfill({ status: 200, ...answer }));
 
     await page.reload();
@@ -146,8 +154,7 @@ for (const [kind, answer] of [
 
 test("a check-in that takes over 10 seconds counts as no answer", async ({ page }) => {
   test.slow();
-  await signInAs(page, newIdentity("email"));
-  await expect(accountButton(page)).toBeVisible();
+  await signedInWithNoRecord(page);
   await page.route("**/api/v1/account", () => undefined);
 
   await page.reload();
@@ -155,8 +162,9 @@ test("a check-in that takes over 10 seconds counts as no answer", async ({ page 
   await expect(page.getByText("Code: server-unreachable")).toBeVisible({ timeout: 15_000 });
 });
 
-test("a session past its 30 days shows the sign-in page", async ({ page, context }) => {
+test("a session past its 30 days shows the sign-in page, and the record is kept", async ({ page, context }) => {
   const person = newIdentity("email");
+  await withKeyValue(page);
   await signInAs(page, person);
   await expect(accountButton(page)).toBeVisible();
   const accountId = /^Account: +(\S+)$/m.exec(account("show", person.email))?.[1] ?? "";
@@ -174,6 +182,7 @@ test("a session past its 30 days shows the sign-in page", async ({ page, context
   await page.reload();
   await expect(signInHeading(page)).toBeVisible();
   await expect(page.getByText("Code: signed-out")).toBeVisible();
+  expect(await keptRecordOf(page)).toMatchObject({ version: 1, email: person.email });
 });
 
 test("a session that ends while the app runs saves the open project, then shows the sign-in page", async ({ page, context }) => {
@@ -239,9 +248,8 @@ test("a lapsed account sees only the pay page, with its reason and code, and can
   await expect(signInHeading(page)).toBeVisible();
 });
 
-test("with no answer at start and a connection, the server-unreachable page shows, and Try again opens the app once the server answers", async ({ page }) => {
-  await signInAs(page, newIdentity("email"));
-  await expect(accountButton(page)).toBeVisible();
+test("with no answer at start, no record and a connection, the server-unreachable page shows, and Try again opens the app once the server answers", async ({ page }) => {
+  await signedInWithNoRecord(page);
   await noAnswer(page);
 
   await page.reload();
@@ -255,9 +263,8 @@ test("with no answer at start and a connection, the server-unreachable page show
   await expect(accountButton(page)).toBeVisible();
 });
 
-test("with no answer at start and no connection, the offline page shows, and the app opens when the browser is back online", async ({ page, context }) => {
-  await signInAs(page, newIdentity("email"));
-  await expect(accountButton(page)).toBeVisible();
+test("with no answer at start, no record and no connection, the offline page shows, and the app opens when the browser is back online", async ({ page, context }) => {
+  await signedInWithNoRecord(page);
   await page.route("**/api/v1/account", async (route) => {
     await context.setOffline(true);
     await route.abort("internetdisconnected");

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
+import type Stripe from "stripe";
+import { isLive, storedCustomer } from "./billing";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail } from "./identity";
-import { countedIds, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
+import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13), run as
 // `pnpm account <command>`.
@@ -20,6 +22,7 @@ const usage = [
   "  pnpm account show <email>",
   "  pnpm account grant <email> --until <YYYY-MM-DD> --note <text> [--yes]",
   "  pnpm account uncount <email> <n>",
+  "  pnpm account end <email>",
 ].join("\n");
 
 const when = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
@@ -47,8 +50,13 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   say(`State:      ${stateOf(db, account.id, now)}`);
   say(`Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`);
   say(`Counted:    ${countedIds(db, account.id).size} documents`);
-  say("Last events, newest first:");
-  for (const event of recent(db, account.id, 20)) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
+  say(`Stripe:     ${storedCustomer(db, account.id) ?? "no customer"}`);
+  const payment = db.prepare<[string], { readonly failed: number | null; readonly ends: number }>("select charge_failed_at as failed, will_not_renew as ends from accounts where id = ?").get(account.id);
+  const failed = payment?.failed ?? undefined;
+  say(`Renewal:    ${failed === undefined ? "no failed charge" : `charge failed ${when(failed)}`}; ${payment?.ends === 1 ? "will not renew" : "renews"}`);
+  // A record is issued at every check-in, which would leave no room for anything else.
+  say("Last events but records, newest first:");
+  for (const event of recent(db, account.id, 20, { withoutRecords: true })) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
   return 0;
 }
 
@@ -101,8 +109,44 @@ function uncount(db: Db, email: string, n: string, now: number, { say }: Termina
   return 0;
 }
 
-/** Runs one command; the answer is the process's exit code. */
-export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal): Promise<number> {
+/**
+ * For a refund: cancels the account's subscriptions in Stripe at once, then ends every entitlement
+ * more than 7 days before now, so the grace is over too and the account is lapsed from its next check-in.
+ * When Stripe does not cancel, nothing is ended.
+ */
+async function end(db: Db, email: string, now: number, stripe: () => Stripe, { say }: Terminal): Promise<number> {
+  const account = accountByEmail(db, email);
+  if (account === undefined) {
+    say(`No account has the address ${email}.`);
+    return 1;
+  }
+  const customer = storedCustomer(db, account.id);
+  let cancelled = 0;
+  if (customer !== undefined) {
+    try {
+      const client = stripe();
+      const subscriptions = await client.subscriptions.list({ customer, status: "all", limit: 100 }).autoPagingToArray({ limit: 10_000 });
+      for (const subscription of subscriptions.filter(isLive)) {
+        await client.subscriptions.cancel(subscription.id);
+        cancelled += 1;
+      }
+    } catch (error) {
+      say(`Stripe did not cancel the subscription, so nothing was ended: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+  const ended = db.transaction(() => {
+    // A second before, so the grace is over now and not only from the next second.
+    const { changes } = db.prepare("update entitlements set paid_until = ? where account_id = ?").run(now - grace - 1, account.id);
+    record(db, account.id, now, "end", { entitlements: changes, cancelled });
+    return changes;
+  })();
+  say(`${account.email}: ${cancelled} subscriptions cancelled in Stripe; ${ended} entitlements ended. The account is lapsed from its next check-in.`);
+  return 0;
+}
+
+/** Runs one command; the answer is the process's exit code. `stripe` is asked for only by a command that needs Stripe. */
+export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal, stripe: () => Stripe): Promise<number> {
   let parsed;
   try {
     parsed = parseArgs({ args: [...args], allowPositionals: true, options: { until: { type: "string" }, note: { type: "string" }, yes: { type: "boolean" } } });
@@ -122,6 +166,7 @@ export async function runAccount(args: readonly string[], db: Db, now: number, t
   }
   if (command === "show") return show(db, email, now, terminal);
   if (command === "grant") return grant(db, email, parsed.values, now, terminal);
+  if (command === "end") return end(db, email, now, stripe, terminal);
   terminal.say(usage);
   return 2;
 }

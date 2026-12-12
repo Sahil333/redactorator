@@ -5,6 +5,7 @@ import type { EngineState, ProjectSummary } from "../engine/api/state";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
+import { rememberOpenProject, takeOpenProject } from "./account/reopen";
 import { errorText } from "./errors";
 import { Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
@@ -50,24 +51,32 @@ function useHistoryMoves(onChange: () => void) {
   }, []);
 }
 
+/** A project to open once the projects are listed, and how opening it changes the address: "none" for the one the address names. */
+interface Waiting {
+  readonly id: string;
+  readonly how: Navigation;
+}
+
 /**
- * Opens the project the address names, once the projects are listed and none are moving into a
- * folder; a project the list doesn't hold sends the address back to the projects. Returns the
- * function that reads the address, which only sets state.
+ * Opens the project the address names, or else `remembered`, once the projects are listed and
+ * none are moving into a folder; a project the list doesn't hold sends the address back to the
+ * projects. Returns the function that reads the address, which only sets state.
  */
-function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string) => void) {
-  const [waitingFor, setWaitingFor] = useState<string | undefined>(undefined);
-  const openWaiting = useEffectEvent((id: string, listed: readonly ProjectSummary[]) => {
+function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string, how: Navigation) => void) {
+  const [waitingFor, setWaitingFor] = useState<Waiting | undefined>(undefined);
+  const openWaiting = useEffectEvent(({ id, how }: Waiting, listed: readonly ProjectSummary[]) => {
     setWaitingFor(undefined);
-    if (listed.some((entry) => "id" in entry && entry.id === id)) open(id);
+    if (listed.some((entry) => "id" in entry && entry.id === id)) open(id, how);
     else navigate("replace", homeAddress());
   });
   useEffect(() => {
     if (waitingFor !== undefined && projects !== undefined && ready) openWaiting(waitingFor, projects);
   }, [waitingFor, projects, ready]);
-  return () => {
+  return (remembered?: string) => {
     const id = projectInAddress();
-    if (id !== undefined) setWaitingFor(id);
+    if (id !== undefined) setWaitingFor({ id, how: "none" });
+    // The address is made to name it, as if the person had opened it.
+    else if (remembered !== undefined) setWaitingFor({ id: remembered, how: "replace" });
   };
 }
 
@@ -83,7 +92,7 @@ interface Shown {
  */
 function useOpenProject(facade: Engine | undefined, state: EngineState | undefined, onOpened: () => void) {
   const library = state?.library;
-  const openFromAddress = useAddressedProject(library?.projects, library?.phase === "ready", (projectId) => void open(projectId, "none"));
+  const openFromAddress = useAddressedProject(library?.projects, library?.phase === "ready", (projectId, how) => void open(projectId, how));
   // Set together with what the project takes as it starts, so it never starts without them.
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   const session = state?.session !== undefined && facade?.session() === shown?.session ? shown?.session : undefined;
@@ -98,7 +107,7 @@ function useOpenProject(facade: Engine | undefined, state: EngineState | undefin
     if (facade === undefined) return;
     const result = await facade.library.projects.open(projectId);
     if (result.ok) show(result.value, how, []);
-    else if (how === "none") navigate("replace", homeAddress());
+    else if (how !== "push") navigate("replace", homeAddress());
   }
 
   const leaving = useRef<Promise<boolean>>(undefined);
@@ -167,7 +176,7 @@ export function App() {
     library,
     (first) => {
       setFacade(createBrowserEngine(first, allowance));
-      project.openFromAddress();
+      project.openFromAddress(takeOpenProject(account.id));
     },
     (error) => (error === undefined ? problem.drop() : problem.raise(errorText(error))),
   );
@@ -180,8 +189,12 @@ export function App() {
     setRefused([]);
   });
   // Before the gate shows a page or another account in place of the app, the open project is saved
-  // and closed, and the address no longer names it, so another account's app does not open it.
-  useLeaveStep(() => project.leave("replace"));
+  // and closed, and the address no longer names it, so another account's app does not open it. Left
+  // for anything but a sign-out, it opens again when this account's app comes back.
+  useLeaveStep((why) => {
+    if (why === "away" && project.session !== undefined) rememberOpenProject(account.id, project.session.projectId);
+    return project.leave("replace");
+  });
 
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);

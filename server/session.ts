@@ -43,6 +43,11 @@ type Tokens = ReturnType<typeof tokens>;
 
 /** The session cookie: an account id, signed, good for 30 days from sign-in and not renewed. */
 export function sessions(db: Db, signed: Tokens) {
+  /** The account of a request's good cookie, if that account still exists. */
+  const accountOf = async (c: Context): Promise<Account | undefined> => {
+    const subject = (await signed.check("session", getCookie(c, sessionCookie)))?.sub;
+    return subject === undefined ? undefined : accountById(db, subject);
+  };
   return {
     start: async (c: Context, accountId: string): Promise<void> => {
       setCookie(c, sessionCookie, await signed.sign("session", { sub: accountId }, sessionLifetime), { ...sessionCookieOptions, maxAge: sessionLifetime });
@@ -50,10 +55,10 @@ export function sessions(db: Db, signed: Tokens) {
     end: (c: Context): void => {
       deleteCookie(c, sessionCookie, sessionCookieOptions);
     },
+    accountOf,
     /** Lets a request on only with a good cookie of an account that still exists; otherwise answers 401. */
     requireAccount: (async (c, next) => {
-      const subject = (await signed.check("session", getCookie(c, sessionCookie)))?.sub;
-      const account = subject === undefined ? undefined : accountById(db, subject);
+      const account = await accountOf(c);
       if (account === undefined) return c.json({ error: "signed-out" }, 401);
       c.set("account", account);
       await next();

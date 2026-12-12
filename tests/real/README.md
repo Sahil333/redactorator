@@ -3,16 +3,14 @@
 ## Overview
 
 The real suite (`docs/designs/accounts-and-offline.md`, Technical Plan, section 11): the sign-in
-journey against the owner's real Auth0 development tenant, where the everyday browser tests use
-the stand-in in `server/standins/`. It is the check on that stand-in: when a test here fails where
-the same journey passes against the stand-in, the stand-in is wrong and is corrected in the same
-change.
+journey against the owner's real Auth0 development tenant, and the payment journeys against the
+owner's Stripe sandbox in test mode, where the everyday browser tests use the stand-ins in
+`server/standins/`. It is the check on those stand-ins: when a test here fails where the same
+journey passes against a stand-in, the stand-in is wrong and is corrected in the same change.
 
-`pnpm test:real` runs it. It is not part of `pnpm test`. A change to sign-in runs it before it is
-finished. It needs a network, and it can fail for reasons outside the code: a rate limit or a
-changed page at Auth0. Read a failure before acting on it.
-
-Payment joins this suite with slice 5.
+`pnpm test:real` runs it. It is not part of `pnpm test`. A change to sign-in or payment runs it
+before it is finished. It needs a network, and it can fail for reasons outside the code: a rate
+limit or a changed page at Auth0 or Stripe. Read a failure before acting on it.
 
 ## What the owner sets up once
 
@@ -29,6 +27,13 @@ In a free Auth0 development tenant, used for nothing else:
 - The tenant's setting "Non-Verifiable Callback URI End-User Confirmation" may stay on: the test
   passes the confirmation screen Auth0 then shows for a return to `localhost`.
 
+For payment, in Stripe:
+
+- A sandbox in test mode, used for nothing else, with a product and one price of $15.00 USD a month,
+  and the retry, cancel and portal settings `server/README.md` lists under "What the owner sets in
+  Stripe's dashboard". No webhook endpoint is needed: the suite uses Stripe's command-line tool.
+- Stripe's command-line tool, `stripe`, installed and signed in to that sandbox (`stripe login`).
+
 The product has no passwords. The test user exists only because a test cannot sign in with Google,
 which blocks automated browsers, or with an emailed code, which needs a mailbox the test can read.
 
@@ -44,18 +49,35 @@ first `=`, exactly as written, with no quotes, comments or spaces stripped, so a
 | `OIDC_ISSUER` | The tenant's address as its discovery document gives it, `https://<tenant>.auth0.com/` |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The application's client id and secret |
 | `REAL_TEST_USER_EMAIL`, `REAL_TEST_USER_PASSWORD` | The test-only user |
+| `STRIPE_SECRET_KEY` | The sandbox's secret key; it must be a test-mode key (`sk_test_…`), or the run stops |
+| `STRIPE_PRICE_ID` | The id of the $15 monthly price |
 
 When the file is missing, or a value is blank, `pnpm test:real` stops before it starts anything
 and names the file or the settings, never a value. The tests read the password from the file as
 they run; nothing writes it anywhere, and the suite records no trace, screenshot or video.
+Playwright's output goes to `redactorator-real-results` in the system's temporary folder, outside
+the repository; delete it after a run, with `.test-data/real/`.
 
 ## What a run does
 
-`playwright.real.config.ts` builds the app and the server, empties `.test-data/real/`, and starts
-the server on `127.0.0.1:4173` with `PUBLIC_URL=http://localhost:4173`, the tenant's settings, a
-new database and a new session secret. The browser opens the app as `http://localhost:4173`, the
-address the tenant allows to come back to. The tests run one at a time, with service workers
-blocked.
+The global setup, `setup.ts`, builds the app (with the browser tests' record key) and the server,
+empties `.test-data/real/`, and starts:
+
+- `stripe listen`, forwarding the events of subscriptions, invoices and Checkout sessions to
+  `http://127.0.0.1:4173/api/v1/stripe/webhook` (the server listens on `127.0.0.1` alone); the
+  setup takes the webhook's signing secret from what the tool prints, and prints nothing of it;
+- a new Stripe test clock, on which the server makes the test user's customer;
+- the server on `127.0.0.1:4173` with `PUBLIC_URL=http://localhost:4173`, the tenant's and Stripe's
+  settings, the signing secret, the clock, a new database and a new session secret.
+
+`REAL_PORT` moves all of this from 4173 to another port, for a run while another checkout holds
+4173; the Auth0 application must then also allow `http://localhost:<port>/api/v1/auth/callback`.
+The setup does this itself, not through Playwright's `webServer`, which starts before any global setup and
+so could not be given the secret or the clock. Its teardown stops the server and the tool and
+deletes the clock, which deletes the customer on it. The browser opens the app as
+`http://localhost:4173`, the address the tenant allows to come back to. The tests run one at a time,
+with service workers blocked: `sign-in.spec.ts` first, while the test user is a free account, then
+`payment.spec.ts`.
 
 `sign-in.spec.ts`:
 
@@ -64,6 +86,35 @@ blocked.
   and reach the same account: `pnpm account show` lists one linked identity and two sign-ins.
 - A sign-in whose `state` on the way back is not the one the server sent is refused with "Sign-in
   did not finish", and no session is set.
+
+`payment.spec.ts`, one journey in steps, logging the dates and statuses Stripe reports at each, never
+an id:
+
+1. The test user chooses Upgrade, pays on Stripe's real Checkout page with Stripe's test card
+   `4242 4242 4242 4242`, and comes back to the app as paid. Their customer is on the test clock.
+2. Stripe's event reaches the webhook through the tool and changes nothing further.
+3. Moving the clock past the renewal moves paid-until by one period.
+4. With Stripe's test card that fails every charge as the default, moving the clock past the next
+   renewal leaves paid-until where it was, marks the failed charge, and the app, seen at the clock's
+   time, shows "Your payment failed. Update your card before …".
+5. Moving the clock past the end of the retries leaves the subscription cancelled by Stripe, and the
+   lock date passed by the clock. The server voids the cancelled subscription's unpaid invoice, and
+   Stripe's portal then offers nothing to pay. The server keeps real time while the clock runs ahead, so it still
+   answers `paid`; the pay page itself is checked by the everyday suite.
+6. Paying again from checkout starts a new subscription.
+7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
+   days, shows "Your plan ends on …; your projects lock on …".
+
+What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
+the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.
+Stripe tried 9 times and cancelled the subscription about 7 days after the renewal, leaving the
+invoice `open`, which the server now voids. Its portal cancels by setting `cancel_at` to the period's
+end. Adaptive Pricing has since been turned off, so Checkout shows USD and offers more than one way
+to pay; the test chooses Card.
+
+While the test clock is still advancing, Stripe refuses changes to the objects on it ("Test clock
+advancement underway"), so the void the cancellation's own event asks for can be refused. A later
+sync, from a later event, voids the invoice; the test waits for that. Live mode has no clock.
 
 ## Checks done by hand
 

@@ -1,5 +1,6 @@
-import { createContext, use, useEffect, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AllowancePort } from "../../engine/api/facade";
+import { AskDialog } from "../AskDialog";
 import { GatePage } from "./GatePage";
 import type { RunningAccount } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";
@@ -8,25 +9,77 @@ interface SignedIn {
   readonly account: RunningAccount;
   /** The account's allowance of documents, which the engine draws on. */
   readonly allowance: AllowancePort;
-  readonly signOut: () => Promise<void>;
+  readonly signOut: () => void;
+  /** Goes to `address`, for payment, after asking when a restore's results would be lost. */
+  readonly leaveFor: (address: string) => void;
   readonly setLeaveStep: (step: LeaveStep | undefined) => void;
+  /** Says whether a restore tab is open, whose results are held in memory only. */
+  readonly setRestoreOpen: (open: boolean) => void;
 }
 
 const SignedInContext = createContext<SignedIn | undefined>(undefined);
+
+/** Asks before the app is left while a restore's results, which nothing saves, are open. */
+function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => void; readonly onCancel: () => void }) {
+  return (
+    <AskDialog title="Leave without your restored results?" action="Leave" onAgree={onLeave} onCancel={onCancel}>
+      <p>Restored results are kept only while this page is open. Download any you need first.</p>
+    </AskDialog>
+  );
+}
+
+type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "signOut" | "setLeaveStep">;
+
+/**
+ * The app for one account, and what lives only while it shows: whether a restore tab is open, and
+ * the question asked before leaving one. A page in its place drops both.
+ */
+function SignedInApp({ account, running, children }: { readonly account: RunningAccount; readonly running: Running; readonly children: ReactNode }) {
+  const { allowance, leaveFor, signOut, setLeaveStep } = running;
+  const restoreOpen = useRef(false);
+  // What to do once the person agrees to leave a restore's results behind.
+  const [asking, setAsking] = useState<(() => void) | undefined>(undefined);
+  const setRestoreOpen = useCallback((open: boolean) => {
+    restoreOpen.current = open;
+  }, []);
+  const afterAsking = (go: () => void) => (restoreOpen.current ? setAsking(() => go) : go());
+  const signedIn: SignedIn = {
+    account,
+    allowance,
+    signOut: () => afterAsking(() => void signOut()),
+    leaveFor: (address) => afterAsking(() => void leaveFor(address)),
+    setLeaveStep,
+    setRestoreOpen,
+  };
+  return (
+    <SignedInContext value={signedIn}>
+      {children}
+      {asking !== undefined && (
+        <LeaveRestoreDialog
+          onLeave={() => {
+            setAsking(undefined);
+            asking();
+          }}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
+    </SignedInContext>
+  );
+}
 
 /**
  * Runs before the app: it shows the app only for an account that may use it, and otherwise the
  * page for the account's state. No store is opened until it lets the app in.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
-  const { gate, check, signOut, setLeaveStep, allowance } = useAccount();
+  const { gate, check, backToApp, ...running } = useAccount();
   if (gate === undefined) return null;
-  if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onSignOut={() => void signOut()} />;
+  if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onBack={() => void backToApp()} onSignOut={() => void running.signOut()} />;
   // Another account gets an app of its own, started afresh.
   return (
-    <SignedInContext key={gate.account.id} value={{ account: gate.account, allowance, signOut, setLeaveStep }}>
+    <SignedInApp key={gate.account.id} account={gate.account} running={running}>
       {children}
-    </SignedInContext>
+    </SignedInApp>
   );
 }
 
@@ -43,4 +96,13 @@ export function useLeaveStep(step: LeaveStep): void {
   // The step closes over the open project, so the latest one is registered after every render.
   useEffect(() => setLeaveStep(step));
   useEffect(() => () => setLeaveStep(undefined), [setLeaveStep]);
+}
+
+/** Tells the gate whether a restore tab is open, so leaving for sign-out or payment asks first. */
+export function useRestoreOpen(open: boolean): void {
+  const { setRestoreOpen } = useSignedIn();
+  useEffect(() => {
+    setRestoreOpen(open);
+    return () => setRestoreOpen(false);
+  }, [open, setRestoreOpen]);
 }

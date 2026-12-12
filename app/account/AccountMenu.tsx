@@ -1,14 +1,18 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
 import { useSignedIn } from "./AccountGate";
+import { checkoutAddress, portalAddress } from "./client";
 
-/** The account's menu, under `children`, which shows above its items. */
+/** The account's menu, under `children`, which shows above its items: the plan, the way to pay or manage it in Stripe, and "Sign out". */
 function AccountPopover({ id, placement, children }: Required<Pick<ComponentProps<typeof MenuPopover>, "id" | "placement">> & { readonly children?: ReactNode }) {
-  const { account, signOut } = useSignedIn();
+  const { account, signOut, leaveFor } = useSignedIn();
+  const paid = account.state === "paid";
   return (
     <MenuPopover id={id} label={`Account: ${account.email}`} placement={placement}>
       {children}
-      <MenuItem label="Sign out" onSelect={() => void signOut()} />
+      <p className="px-3 py-1.5 text-ink-muted">{paid ? "Paid plan" : "Free plan"}</p>
+      <MenuItem label={paid ? "Manage plan" : "Upgrade"} onSelect={() => leaveFor(paid ? portalAddress : checkoutAddress)} />
+      <MenuItem label="Sign out" onSelect={signOut} />
     </MenuPopover>
   );
 }

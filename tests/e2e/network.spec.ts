@@ -1,16 +1,17 @@
 import { expect, type Request } from "@playwright/test";
+import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
 import { fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { accountIdOf, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, standIn } from "./account";
+import { accountIdOf, documentsUsed, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, standIn, stripeStandInOrigin } from "./account";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
-const otherOrigin = "http://localhost:4173/";
+const otherOrigin = `http://localhost:${new URL(appUrl).port}/`;
 
 const fetchOtherOrigin = (url: string) =>
   fetch(url, { mode: "no-cors" }).then(
@@ -55,7 +56,7 @@ test("the check-in carries the session cookie and nothing else, and answers the 
     expect({ ...(await carried(checkIn)), origin: headers.origin }).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}`, referrer: undefined, origin: undefined });
   }
   const answer: unknown = await (await checkIns[0]?.response())?.json();
-  expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email });
+  expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email, record: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/) });
 });
 
 test.describe("as a free account", () => {
@@ -84,6 +85,39 @@ test.describe("as a free account", () => {
     });
     const body: unknown = claim?.postDataJSON();
     expect(body).toEqual({ ids: [expect.stringMatching(uuid), expect.stringMatching(uuid)], allOrNothing: false });
+  });
+});
+
+test.describe("as a free account that pays", () => {
+  test.use(signedOut);
+
+  test("the trip to pay leaves only by page navigations to the Stripe stand-in, and the app's own navigations to billing carry the session cookie and nothing of a document", async ({ page, context, baseURL }) => {
+    await signInAs(page, newIdentity("email"));
+    await documentsUsed(page, 10);
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+
+    await page.getByRole("link", { name: "Upgrade" }).click();
+    await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: "Manage plan" }).click();
+    await page.getByRole("link", { name: "Return" }).click();
+    await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    const elsewhere = requested.filter((request) => new URL(request.url()).origin !== appOrigin);
+    expect(elsewhere.length).toBeGreaterThan(0);
+    expect(elsewhere.every((request) => new URL(request.url()).origin === stripeStandInOrigin && request.isNavigationRequest())).toBe(true);
+    const session = (await context.cookies()).find(({ name }) => name === "rd_session");
+    const billing = requested.filter((request) => new URL(request.url()).pathname.startsWith("/api/v1/billing/"));
+    expect(billing.map((request) => new URL(request.url()).pathname)).toEqual(["/api/v1/billing/checkout", "/api/v1/billing/return", "/api/v1/billing/portal", "/api/v1/billing/return"]);
+    for (const trip of billing) {
+      const { referrer, ...rest } = await carried(trip);
+      expect(rest).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}` });
+      // A navigation names the page it came from, by the browser's default: the app's start page or the stand-in's origin, never more.
+      expect([undefined, `${appOrigin}/`, `${stripeStandInOrigin}/`]).toContain(referrer);
+    }
   });
 });
 
