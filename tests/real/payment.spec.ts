@@ -101,11 +101,20 @@ async function payOnCheckout(page: Page, card: string) {
   await form.getByRole("textbox", { name: "Name on card" }).fill("Real Suite");
   // A United States address asks for a ZIP code, in a field that shows once the country is chosen.
   await form.getByRole("combobox", { name: "Country" }).selectOption("United States");
-  await form.getByRole("textbox", { name: "ZIP code" }).fill("10001");
+  const zip = form.getByRole("textbox", { name: "ZIP code" });
+  await zip.fill("10001");
+  // Stripe checks a field when it loses focus, and a press that comes before that check ends is let go.
+  await zip.press("Tab");
   // The button may sit in the form's frame or in the page around it.
   const inForm = form.getByRole("button", { name: /^Subscribe$/ });
-  await ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^Subscribe$/ })).first().click();
-  await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
+  const subscribe = ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^Subscribe$/ })).first();
+  await subscribe.click();
+  const back = (timeout: number) => page.waitForURL((url) => url.origin === appUrl, { timeout });
+  // Once more if nothing came of the first press; Checkout takes no second payment while one is under way.
+  if (!(await back(20_000).then(() => true, () => false))) {
+    await subscribe.click();
+    await back(60_000);
+  }
   await expect(accountButton(page)).toBeVisible();
 }
 

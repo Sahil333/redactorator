@@ -109,7 +109,12 @@ What the first full run recorded (2026-12-12): Stripe accepted a Checkout sessio
 the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.
 Stripe tried 9 times and cancelled the subscription about 7 days after the renewal, leaving the
 invoice `open`, which the server now voids. Its portal cancels by setting `cancel_at` to the period's
-end. Adaptive Pricing has since been turned off, so Checkout shows USD.
+end. Adaptive Pricing has since been turned off, so Checkout shows USD and offers more than one way
+to pay; the test chooses Card.
+
+While the test clock is still advancing, Stripe refuses changes to the objects on it ("Test clock
+advancement underway"), so the void the cancellation's own event asks for can be refused. A later
+sync, from a later event, voids the invoice; the test waits for that. Live mode has no clock.
 
 ## Checks done by hand
 
