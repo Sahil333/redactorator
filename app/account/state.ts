@@ -80,7 +80,6 @@ function withAnswer(current: Gate | undefined, checkedIn: CheckedIn): Gate | und
   return account === undefined ? undefined : { page: "app", account };
 }
 
-/** The gate with no answer: the running app, or the kept record's, until its good-until. */
 function withNoAnswer(current: Gate | undefined, { online, now, kept }: Fallback): Gate {
   const running = current?.page === "app" ? current.account : kept;
   if (running === undefined) return { page: online ? "server-unreachable" : "offline" };

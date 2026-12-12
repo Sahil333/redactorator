@@ -79,7 +79,7 @@ async function payOnCheckout(page: Page, card: string) {
   const zip = page.getByPlaceholder("ZIP");
   if (await zip.isVisible()) await zip.fill("10001");
   await page.getByTestId("hosted-payment-submit-button").click();
-  await page.waitForURL(/^http:\/\/localhost:4173\//, { timeout: 60_000 });
+  await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect(accountButton(page)).toBeVisible();
 }
 
@@ -155,7 +155,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await page.getByRole("link", { name: /Cancel subscription/i }).or(page.getByRole("button", { name: /Cancel subscription/i })).first().click();
   await page.getByRole("button", { name: /Cancel subscription/i }).last().click();
   await page.getByRole("link", { name: /Return to/i }).click();
-  await page.waitForURL(/^http:\/\/localhost:4173\//, { timeout: 60_000 });
+  await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/; will not renew$/m);
   await logStripe("cancelled in the portal", customer);
   const ending = await appAt(browser, context, third - 3 * day);

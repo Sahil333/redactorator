@@ -12,10 +12,13 @@ import { realDatabasePath, realSettings } from "./settings";
 // the server needs the webhook's signing secret from Stripe's command-line tool and the id of a
 // new test clock. Nothing here prints a setting, the secret or an id.
 
+// 4173 unless REAL_PORT names another, for a run while another checkout holds it; the Auth0
+// application must allow `http://localhost:<port>/api/v1/auth/callback` for that port too.
+const port = process.env.REAL_PORT ?? "4173";
 /** The address the Auth0 tenant allows sign-in to come back to, and so the app's own. */
-export const appUrl = "http://localhost:4173";
+export const appUrl = `http://localhost:${port}`;
 // The server listens on HOST alone, so the readiness check and the forwarded events use it.
-const serverUrl = "http://127.0.0.1:4173";
+const serverUrl = `http://127.0.0.1:${port}`;
 
 /** The events Stripe's tool forwards; the server syncs the customer of each, whatever its type. */
 const events = [
@@ -90,7 +93,7 @@ export default async function setup(): Promise<() => Promise<void>> {
       env: {
         ...process.env,
         HOST: "127.0.0.1",
-        PORT: "4173",
+        PORT: port,
         APP_DIR: "dist",
         PUBLIC_URL: appUrl,
         DATABASE_PATH: realDatabasePath,

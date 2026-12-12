@@ -247,7 +247,8 @@ With `.env.example`'s values it serves `dist/` on `127.0.0.1:8787`, where `pnpm 
 `/api`, and sign-in returns to `pnpm dev`'s address. To use the server's own address in the browser,
 set `PUBLIC_URL=http://127.0.0.1:8787`.
 
-The browser tests start it themselves (`playwright.config.ts`) on `127.0.0.1:4173`, on `dist/`,
+The browser tests start it themselves (`playwright.config.ts`) on `127.0.0.1:4173` (or the port
+`E2E_PORT` names, for a run while another checkout holds 4173), on `dist/`,
 or on `dist-coverage/` under `pnpm test`, built with `--mode e2e`, with a new database under
 `.test-data/e2e/` each run, the sign-in stand-in on `127.0.0.1:4174` and the Stripe stand-in on
 `127.0.0.1:4175`.

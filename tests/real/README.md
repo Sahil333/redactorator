@@ -70,7 +70,9 @@ empties `.test-data/real/`, and starts:
 - the server on `127.0.0.1:4173` with `PUBLIC_URL=http://localhost:4173`, the tenant's and Stripe's
   settings, the signing secret, the clock, a new database and a new session secret.
 
-It does this itself, not through Playwright's `webServer`, which starts before any global setup and
+`REAL_PORT` moves all of this from 4173 to another port, for a run while another checkout holds
+4173; the Auth0 application must then also allow `http://localhost:<port>/api/v1/auth/callback`.
+The setup does this itself, not through Playwright's `webServer`, which starts before any global setup and
 so could not be given the secret or the clock. Its teardown stops the server and the tool and
 deletes the clock, which deletes the customer on it. The browser opens the app as
 `http://localhost:4173`, the address the tenant allows to come back to. The tests run one at a time,
