@@ -152,7 +152,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await page.getByRole("menuitem", { name: "Upgrade" }).click();
   await payOnCheckout(page, paysCard);
   const paid = paidTime(user.email);
-  expect(shows(user.email, "State:      paid")).toBe(true);
+  expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   expect(paid).toBeDefined();
   const customer = customerOf(user.email);
   expect(await stripe.customers.retrieve(customer)).toMatchObject({ test_clock: clockId() });

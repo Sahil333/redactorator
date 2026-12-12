@@ -13,7 +13,7 @@ export const show = (email: string) => execFileSync("node", ["server/.build/cli.
  * Whether `account show` says `what`. A test asserts this, never the output itself, which holds the
  * test user's address: a failed assertion would print it.
  */
-export const shows = (email: string, what: string | RegExp) => (typeof what === "string" ? show(email).includes(what) : what.test(show(email)));
+export const shows = (email: string, what: RegExp) => what.test(show(email));
 
 /**
  * Goes through Auth0's pages from the app's "Sign in" link until the browser is sent back: the
