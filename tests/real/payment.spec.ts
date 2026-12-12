@@ -240,8 +240,8 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   const gone = account("show", user.email);
   expect(gone.status).toBe(1);
   expect(gone.said.startsWith("No account has the address ")).toBe(true);
-  // What Stripe answers to deleting it again, which its reference does not say; the command asks first and never does.
-  console.log(`[deleted] deleting again: ${await stripe.customers.del(customer).then(() => "accepted", (error: unknown) => (error instanceof Stripe.errors.StripeError ? `${error.statusCode} ${error.code}` : "failed"))}`);
+  // Its reference does not say what deleting it again answers; the first run of this step found it missing, as the stand-in answers.
+  await expect(stripe.customers.del(customer)).rejects.toMatchObject({ statusCode: 404, code: "resource_missing" });
   // The deleted account's session cookie is refused: the app shows the sign-in page.
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();

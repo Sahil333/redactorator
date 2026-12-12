@@ -107,8 +107,9 @@ an id:
 8. `pnpm account delete` deletes the account: Stripe deletes the customer, which cancels its
    subscription set to end, the command says one live subscription was cancelled, the server keeps
    nothing of the account, and the browser's session cookie is refused, so the app shows the
-   sign-in page. The test logs what Stripe answers to deleting the customer again, which its
-   reference does not say.
+   sign-in page. Stripe still lists the deleted customer's cancelled subscriptions, and answers a
+   second delete with `404 resource_missing`; its reference says neither, and the first run
+   (2026-12-13) found both, so the stand-in now does the same.
 
 What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
 the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.

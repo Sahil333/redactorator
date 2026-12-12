@@ -141,7 +141,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     customers.set(id, { testClock: field("test_clock") });
     return c.json({ id, object: "customer", test_clock: field("test_clock") ?? null });
   });
-  // Listing for a customer Stripe does not have is an error, as after the customer was deleted.
+  // Asking about a customer Stripe does not know is an error.
   const noSuchCustomer = (c: Context) => c.json({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such customer" } }, 404);
   // Stripe still answers a deleted customer, as deleted.
   app.get("/v1/customers/:id", (c) => {
@@ -158,10 +158,15 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     for (const subscription of ofCustomer(subscriptions, id)) subscription.status = "canceled";
     return c.json({ id, object: "customer", deleted: true });
   });
+  // Stripe still lists a deleted customer's subscriptions (seen in test mode in slice 7).
   app.get("/v1/subscriptions", (c) => {
-    if (!customers.has(c.req.query("customer") ?? "")) return noSuchCustomer(c);
-    const all = ofCustomer(subscriptions, c.req.query("customer"));
-    return c.json(list("/v1/subscriptions", (c.req.query("status") === "all" ? all : all.filter(({ status }) => status !== "canceled")).map(subscriptionShape)));
+    const customer = c.req.query("customer") ?? "";
+    if (!customers.has(customer) && !deletedCustomers.has(customer)) return noSuchCustomer(c);
+    const all = ofCustomer(subscriptions, customer);
+    // As Stripe lists them: every one, only the cancelled ones, or by default those not cancelled.
+    const asked = c.req.query("status");
+    const listed = asked === "all" ? all : all.filter(({ status }) => (asked === "canceled") === (status === "canceled"));
+    return c.json(list("/v1/subscriptions", listed.map(subscriptionShape)));
   });
   app.delete("/v1/subscriptions/:id", (c) => {
     const subscription = subscriptions.find(({ id }) => id === c.req.param("id"));

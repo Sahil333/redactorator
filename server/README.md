@@ -508,8 +508,8 @@ names who signs in by adding `test_subject`, `test_email` and `test_verified` to
 The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
 of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions,
 cancelling a subscription, voiding an open invoice, which a test can have it refuse, and deleting
-a customer, which cancels its subscriptions; a deleted customer is still answered, as deleted, as
-Stripe does. Its checkout page completes at once, with a subscription and a paid
+a customer, which cancels its subscriptions. As Stripe does, a deleted customer is still answered,
+as deleted, its subscriptions are still listed, and a second delete is refused as missing. Its checkout page completes at once, with a subscription and a paid
 invoice for a month from now, and sends no event; its portal page cancels at the period's end by
 setting `cancel_at`, as Stripe's own portal does. A
 test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook

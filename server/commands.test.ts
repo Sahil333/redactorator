@@ -235,6 +235,10 @@ test("delete says what it deletes, asks, and on yes deletes the Stripe customer,
     "Now delete its users in Auth0's dashboard, under User Management, Users: email|1, google-oauth2|2.",
   ]);
   expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ exists: false, subscriptions: [{ status: "canceled" }] });
+  // As Stripe does, its cancelled subscriptions are still listed, and a second delete is refused as missing.
+  const client = stripeClient(stripeSettings(stripe.base));
+  expect((await client.subscriptions.list({ customer, status: "canceled" })).data).toHaveLength(1);
+  await expect(client.customers.del(customer)).rejects.toMatchObject({ statusCode: 404, code: "resource_missing" });
   expect(rowsOf(id)).toEqual(noRows);
   expect(db.prepare("select count(*) as n from account_events").get()).toEqual({ n: 0 });
 });

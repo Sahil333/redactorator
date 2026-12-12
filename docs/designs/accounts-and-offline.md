@@ -245,7 +245,10 @@ the decision for each.
     The reference does not say what deleting one twice answers, so
     `account delete` retrieves the customer first and counts a deleted or
     unknown one as deleted (section 13). The real suite deletes its
-    customer in test mode (entry 79).
+    customer in test mode (entry 79); its first run (2026-12-13) found that
+    a second delete is answered `404 resource_missing` and that a deleted
+    customer's cancelled subscriptions are still listed, and the stand-in
+    was corrected to match.
 *   **Recovering payments after a restore.** The Non-Functional
     Requirements said payments come back from Stripe "by the repair in
     section 7". Section 7 has no repair of its own: an account's paid time
@@ -2028,9 +2031,10 @@ suite, were added last and sit with the other test entries, after entry 33.
     paid or failed invoice with a chosen period, a subscription in a chosen
     state, and to send a signed event to the server. It listens on
     `127.0.0.1:4175` under Playwright and a free port in each unit test.
-    S7: deleting a customer cancels its subscriptions, as Stripe does, and a
-    deleted customer is still answered by a retrieve, as deleted; deleting
-    one it does not have is an error.
+    S7: deleting a customer cancels its subscriptions, as Stripe does; a
+    deleted customer is still answered by a retrieve, as deleted, and its
+    subscriptions are still listed; deleting one it does not have is an
+    error, `resource_missing`, as a second delete is in Stripe.
 
 #### 23. Server unit tests (Create)
 
