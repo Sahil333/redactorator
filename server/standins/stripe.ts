@@ -119,7 +119,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
   const subscriptions: Subscription[] = [];
   const invoices: Invoice[] = [];
   const visits = new Map<string, Visit>();
-  // Customers whose invoices a test has Stripe refuse to void: as they were, or voided by another caller first.
+  // Customers whose invoices a test has Stripe refuse to void.
   const voidsRefused = new Map<string, VoidRefusal>();
   let base = "";
 

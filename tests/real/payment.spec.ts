@@ -110,9 +110,10 @@ async function payOnCheckout(page: Page, card: string) {
   const subscribe = ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^Subscribe$/ })).first();
   await subscribe.click();
   const back = (timeout: number) => page.waitForURL((url) => url.origin === appUrl, { timeout });
-  // Once more if nothing came of the first press; Checkout takes no second payment while one is under way.
+  // Once more if nothing came of the first press; Checkout takes no second payment while one is under way,
+  // and a page already on its way back has no button left to press.
   if (!(await back(20_000).then(() => true, () => false))) {
-    await subscribe.click();
+    await subscribe.click({ timeout: 5_000 }).catch(() => undefined);
     await back(60_000);
   }
   await expect(accountButton(page)).toBeVisible();
