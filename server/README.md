@@ -156,7 +156,16 @@ subscriptions and invoices and writes what it finds: an entitlement for each pai
 of its subscription lines' period, written once however often it is synced; `charge_failed_at` when
 the newest invoice is still unpaid after Stripe tried to take it, cleared otherwise; and
 `will_not_renew` when no live subscription renews. It reads Stripe's present state, so calling it
-twice, late or in any order gives the same result. The server never reads a subscription's own
+twice, late or in any order gives the same result.
+
+Before it writes, it voids each unpaid (`open` or `uncollectible`) invoice of a subscription that has
+ended, the one thing it writes to Stripe. When Stripe's retries all fail it cancels the
+subscription but leaves the last invoice open, and its portal offers "Pay now" on it, which would
+buy part of a period that has passed with no subscription behind it. Stripe's dashboard has no
+setting for this: it offers only to leave the invoice overdue or mark it uncollectible, and an
+uncollectible invoice can still be paid. A paid invoice, and one of a subscription Stripe may still
+be retrying, is never voided. A void that fails leaves the invoice as it was and the sync goes on;
+the next one tries again. The server never reads a subscription's own
 period dates: paid-until moves only when an invoice is paid. The webhook, the return from checkout
 and the check-in call it; nothing else writes paid time from Stripe.
 
@@ -196,6 +205,10 @@ lists no breaking change to invoices, invoice lines, subscriptions, Checkout or 
   subscription** once all retries fail.
 - The customer portal's default configuration: a customer can update their card, cancel at the end
   of the period, and see their invoices; switching plans is off.
+- Adaptive Pricing for Checkout turned **off**, so Checkout charges the $15 in USD. It is off in test
+  mode now; the setting does not carry over, so it must be turned off again in live mode.
+- Nothing for unpaid invoices after the retries end: the dashboard cannot void them, so the server
+  does (see "Payment").
 - A webhook endpoint at `<PUBLIC_URL>/api/v1/stripe/webhook` for the events of customers,
   subscriptions, invoices and Checkout sessions; its signing secret is `STRIPE_WEBHOOK_SECRET`.
 
@@ -269,8 +282,8 @@ names who signs in by adding `test_subject`, `test_email` and `test_verified` to
 `google-oauth2|…` Google and `auth0|…` a password.
 
 The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
-of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions, and
-cancelling a subscription. Its checkout page completes at once, with a subscription and a paid
+of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions,
+cancelling a subscription, and voiding an open invoice, which a test can have it refuse. Its checkout page completes at once, with a subscription and a paid
 invoice for a month from now, and sends no event; its portal page cancels at the period's end by
 setting `cancel_at`, as Stripe's own portal does. A
 test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook

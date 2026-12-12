@@ -149,3 +149,61 @@ test("when Stripe cannot be reached, checkout and the portal send the browser ba
     await unreachable.close();
   }
 });
+
+/** The statuses of the customer's invoices in the stand-in, newest first. */
+async function invoiceStatuses(customer: string): Promise<unknown> {
+  const held: unknown = await server.stripe.customer(customer);
+  return typeof held === "object" && held !== null ? Reflect.get(held, "invoices") : undefined;
+}
+
+test("syncCustomer voids the unpaid invoice of a subscription that has ended, so nothing is left to pay late; paid time stays, the failed charge clears, and a new subscription starts clean", async () => {
+  const { id, cookie } = await server.signedIn("voided@example.com");
+  const customer = await server.pay(cookie, id);
+  const until = paidUntil(server.db, id) ?? 0;
+  await server.stripe.invoice(customer, false, until + 30 * day);
+  await sync(customer);
+  expect(row(id)?.charge_failed_at).toBe(server.clock.now);
+
+  // Stripe's retries end and it cancels the subscription.
+  await server.stripe.changeSubscriptions(customer, { status: "canceled" });
+  await sync(customer);
+
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
+  expect(paidUntil(server.db, id)).toBe(until);
+  expect(row(id)).toEqual({ charge_failed_at: null, will_not_renew: 1 });
+  await sync(customer);
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
+
+  await server.pay(cookie, id);
+  expect(row(id)).toEqual({ charge_failed_at: null, will_not_renew: 0 });
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "paid" }, { status: "void" }, { status: "paid" }]);
+});
+
+test("syncCustomer leaves alone the unpaid invoice of a subscription Stripe is still retrying, and never voids a paid one", async () => {
+  const { id, cookie } = await server.signedIn("retrying@example.com");
+  const customer = await server.pay(cookie, id);
+  await server.stripe.invoice(customer, false, (paidUntil(server.db, id) ?? 0) + 30 * day);
+  await server.stripe.changeSubscriptions(customer, { status: "past_due" });
+
+  await sync(customer);
+
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "open" }, { status: "paid" }]);
+  expect(row(id)?.charge_failed_at).toBe(server.clock.now);
+});
+
+test("a void Stripe refuses does not fail the sync, which writes the rest; the next sync voids the invoice", async () => {
+  const { id, cookie } = await server.signedIn("refused@example.com");
+  const customer = await server.pay(cookie, id);
+  await server.stripe.invoice(customer, false, (paidUntil(server.db, id) ?? 0) + 30 * day);
+  await server.stripe.changeSubscriptions(customer, { status: "canceled" });
+  await server.stripe.refuseVoids(customer, true);
+
+  expect(await sync(customer)).toEqual({ accountId: id, live: false });
+
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "open" }, { status: "paid" }]);
+  expect(row(id)).toEqual({ charge_failed_at: server.clock.now, will_not_renew: 1 });
+  await server.stripe.refuseVoids(customer, false);
+  await sync(customer);
+  expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
+  expect(row(id)?.charge_failed_at).toBeNull();
+});

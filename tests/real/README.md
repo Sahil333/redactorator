@@ -98,7 +98,8 @@ an id:
    renewal leaves paid-until where it was, marks the failed charge, and the app, seen at the clock's
    time, shows "Your payment failed. Update your card before …".
 5. Moving the clock past the end of the retries leaves the subscription cancelled by Stripe, and the
-   lock date passed by the clock. The server keeps real time while the clock runs ahead, so it still
+   lock date passed by the clock. The server voids the cancelled subscription's unpaid invoice, and
+   Stripe's portal then offers nothing to pay. The server keeps real time while the clock runs ahead, so it still
    answers `paid`; the pay page itself is checked by the everyday suite.
 6. Paying again from checkout starts a new subscription.
 7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
@@ -107,7 +108,8 @@ an id:
 What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
 the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.
 Stripe tried 9 times and cancelled the subscription about 7 days after the renewal, leaving the
-invoice `open`. Its portal cancels by setting `cancel_at` to the period's end.
+invoice `open`, which the server now voids. Its portal cancels by setting `cancel_at` to the period's
+end. Adaptive Pricing has since been turned off, so Checkout shows USD.
 
 ## Checks done by hand
 

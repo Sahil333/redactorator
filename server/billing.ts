@@ -38,6 +38,32 @@ async function paidThrough(stripe: Stripe, invoice: Stripe.Invoice): Promise<num
 /** A charge failed when the newest invoice is still unpaid after Stripe tried to take it. */
 const chargeFailed = (newest: Stripe.Invoice | undefined) => newest !== undefined && (newest.status === "open" || newest.status === "uncollectible") && newest.attempt_count > 0;
 
+/** The subscription an invoice bills, if any. */
+function subscriptionOf(invoice: Stripe.Invoice): string | undefined {
+  const subscription = invoice.parent?.subscription_details?.subscription;
+  return typeof subscription === "string" ? subscription : subscription?.id;
+}
+
+/**
+ * Voids the unpaid invoices of subscriptions that have ended, so Stripe's portal has nothing left
+ * to offer "Pay now" on: paying one late would buy what is left of a period that has passed, with no
+ * subscription behind it. Stripe's dashboard offers no setting that does this. An invoice of a live
+ * subscription, which Stripe may still be retrying, is left alone, as is a paid one. A void that
+ * fails leaves its invoice as it was, for the next sync to try again. The answer is the invoices as
+ * they now stand, newest first.
+ */
+async function voidEndedInvoices(stripe: Stripe, subscriptions: readonly Stripe.Subscription[], invoices: readonly Stripe.Invoice[]): Promise<readonly Stripe.Invoice[]> {
+  const endedIds = new Set(subscriptions.filter((subscription) => !isLive(subscription)).map(({ id }) => id));
+  return Promise.all(
+    invoices.map(async (invoice) => {
+      const subscription = subscriptionOf(invoice);
+      const unpaid = invoice.status === "open" || invoice.status === "uncollectible";
+      if (!unpaid || invoice.id === undefined || subscription === undefined || !endedIds.has(subscription)) return invoice;
+      return stripe.invoices.voidInvoice(invoice.id).catch(() => invoice);
+    }),
+  );
+}
+
 /** What a sync found that its caller acts on: the account, and whether the customer has a subscription that has not ended. */
 interface Synced {
   readonly accountId: string;
@@ -49,16 +75,18 @@ const accountOfCustomer = (db: Db, customer: string) => db.prepare<[string], { r
 /**
  * Brings the account of `customer` up to date with Stripe, from Stripe's present state, so calling
  * it twice, late or in any order gives the same result: an entitlement for each paid invoice,
- * whether the latest charge failed, and whether the current subscription will renew. Undefined for
- * a customer no account has.
+ * whether the latest charge failed, and whether the current subscription will renew. First it voids
+ * the unpaid invoices of subscriptions that have ended, the one thing it writes to Stripe. Undefined
+ * for a customer no account has.
  */
 export async function syncCustomer(db: Db, stripe: Stripe, customer: string, now: number): Promise<Synced | undefined> {
   if (accountOfCustomer(db, customer) === undefined) return undefined;
-  const [subscriptions, invoices] = await Promise.all([
+  const [subscriptions, listed] = await Promise.all([
     stripe.subscriptions.list({ customer, status: "all", limit: 100 }).autoPagingToArray({ limit: 10_000 }),
     // Newest first.
     stripe.invoices.list({ customer, limit: 100 }).autoPagingToArray({ limit: 10_000 }),
   ]);
+  const invoices = await voidEndedInvoices(stripe, subscriptions, listed);
   const paid = await Promise.all(invoices.filter(({ status }) => status === "paid").map(async (invoice) => ({ reference: invoice.id, until: await paidThrough(stripe, invoice) })));
   const live = subscriptions.filter(isLive);
   // With a live subscription that renews, the plan renews; with none live, the latest one ended or was cancelled.

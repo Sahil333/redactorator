@@ -10,7 +10,8 @@ import { appUrl } from "./setup";
 // numbers, and the test moves the run's test clock through a renewal, a failed renewal and the end
 // of the retries. Stripe's own tool forwards its events to the server's webhook. The server keeps
 // real time while the clock runs ahead, so what the app shows at the clock's time is seen in a
-// browser whose clock is set to it. Each step logs the dates and statuses Stripe reports, never an id.
+// browser whose clock is set to it. After Stripe cancels, the server voids the unpaid invoice, and the
+// portal offers nothing to pay. Each step logs the dates and statuses Stripe reports, never an id.
 
 const { stripe: settings } = realSettings();
 const stripe = new Stripe(settings.secretKey);
@@ -158,7 +159,19 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await expect.poll(async () => (await stripe.subscriptions.list({ customer, status: "all" })).data.map(({ status }) => status), { timeout: 120_000 }).toEqual(["canceled"]);
   await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/^Renewal: .*; will not renew$/m);
   expect(paidTime(user.email)?.lock).toBeLessThan(await clockTime());
+  // The server voids the cancelled subscription's unpaid invoice, so Stripe's portal offers nothing to pay late.
+  const unpaid = async () => (await stripe.invoices.list({ customer, limit: 10 })).data.filter(({ status }) => status === "open" || status === "uncollectible").length;
+  await expect.poll(unpaid, { timeout: 60_000 }).toBe(0);
+  expect((await stripe.invoices.list({ customer, limit: 10 })).data.map(({ status }) => status)).toContain("void");
   await logStripe("retries ended", customer);
+  await accountButton(page).click();
+  await page.getByRole("menuitem", { name: "Manage plan" }).click();
+  await page.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 30_000 });
+  await expect(page.getByRole("navigation", { name: "Customer portal navigation" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Outstanding invoices" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Pay now/ })).toHaveCount(0);
+  await page.getByRole("link", { name: /^Return to / }).click();
+  await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
 
   // 6. With no live subscription, paying again goes to Checkout and starts a new one.
   await page.goto("/api/v1/billing/checkout");

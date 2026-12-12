@@ -210,7 +210,9 @@ the decision for each.
     becomes `past_due`, and paid-until stays where it was, as section 7
     says. Stripe tried 9 times in all and cancelled the subscription about 7
     days and 1 to 2 hours after the renewal; the unpaid invoice stays `open`
-    after the cancellation, so the failed charge stays marked. Stripe's
+    after the cancellation, and the portal offers "Pay now" on it, so the
+    server voids it (section 7, the owner's decision while building slice
+    5). Stripe's
     portal cancels by setting `cancel_at` to the period's end, not
     `cancel_at_period_end`; section 7's "set to cancel" covers both, and the
     stand-in now does the same.
@@ -717,7 +719,8 @@ store is opened until the account is known.
 
 *   **One function brings an account's payment state up to date.**
     `syncCustomer(customer)` asks Stripe for that customer's subscriptions and
-    paid invoices and then:
+    invoices, voids the unpaid invoices of subscriptions that have ended
+    (below), and then, from the invoices as they stand after that:
     1.  for each paid invoice, for each subscription line, writes an
         entitlement row (`source: "stripe"`, `reference:` the invoice id,
         `paid_until:` the line's period end). Stripe's documentation states
@@ -733,6 +736,22 @@ store is opened until the account is known.
     Because it always reads the present state from Stripe, calling it twice,
     late or in any order gives the same result, including after a user
     cancels and later subscribes again.
+*   **The unpaid invoice of an ended subscription is voided** (the owner's
+    decision while building slice 5). When Stripe's retries all fail it
+    cancels the subscription and leaves the last invoice `open`, and its
+    portal offers "Pay now" on it: paid late, it would buy what is left of a
+    period that has passed, with no subscription behind it. Stripe's
+    dashboard offers only "leave the invoice overdue" or "mark it
+    uncollectible", and an uncollectible invoice can still be paid. So
+    `syncCustomer` voids each `open` or `uncollectible` invoice whose
+    subscription has ended (`canceled` or `incomplete_expired`); Stripe
+    documents a void as final. It never voids a paid invoice, nor one of a
+    subscription that has not ended, which Stripe may still be retrying. A
+    void that fails leaves the invoice as it was and does not fail the sync;
+    the next sync tries again. A voided invoice is no longer unpaid, so the
+    failed charge clears: by then the account is lapsed (Stripe cancels
+    after the lock date with the settings below), or, if Stripe cancels
+    sooner, the plan shows as ending. A later subscription starts clean.
 *   **The server never reads the subscription's own period dates.** Paid-until
     moves only when an invoice is paid. A failed renewal therefore leaves it
     where it was, and checking in during the 7 days cannot extend them.
@@ -1853,8 +1872,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 #### 19. `server/billing.ts` (Create)
 
 *   **Type / Scope**: Routes and a shared function. S5.
-*   **Proposed Changes**: `syncCustomer(customer)`, which performs the three
-    steps of section 7, and the routes `billing/checkout`, `billing/return`
+*   **Proposed Changes**: `syncCustomer(customer)`, which voids the unpaid
+    invoices of ended subscriptions and performs the three steps of section
+    7, and the routes `billing/checkout`, `billing/return`
     and `billing/portal`, which use it as section 7 states. The Stripe client
     is made with the API version named in `server/README.md`. When
     `STRIPE_TEST_CLOCK` is set, a new customer is created on that clock.
