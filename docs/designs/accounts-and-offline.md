@@ -196,18 +196,27 @@ the decision for each.
     tenant.
 *   **Auth0's plan limits.** The free tier's user limit and whether a custom
     sign-in domain is included were not checked against a current price page.
-*   **The Stripe API version to pin.** The fields this design reads (an
-    invoice line's period, a subscription's cancel flags) have moved between
-    versions. The version is chosen when payment is built and written into
-    `server/README.md`.
-*   **Stripe's dates on a failed renewal, and when retries end.** Stripe's
-    documentation does not settle either. The real suite's payment tests move
-    a test subscription through a failed renewal and record what Stripe does;
-    if it differs from section 7, section 7 and the stand-in are corrected.
-*   **A Checkout session for a customer on a test clock.** The real suite
-    relies on it. To be confirmed when those tests are built; if Stripe does
-    not allow it, the real suite subscribes its test customer through
-    Stripe's API and tests the Checkout page without moving time.
+*   **The Stripe API version to pin.** Settled in slice 5: `2026-11-18.endive`,
+    the version of `stripe` 23.3.0, written into `server/README.md`. The
+    fields read were checked against Stripe's API reference: an invoice
+    line's `period` and `parent.type` (`subscription_item_details`; since
+    `2025-03-31.basil` a line has no `type` and a subscription no period of
+    its own), an invoice's `status` and `attempt_count`, a subscription's
+    `status`, `cancel_at_period_end` and `cancel_at`. The real suite ran
+    them against Stripe's test mode.
+*   **Stripe's dates on a failed renewal, and when retries end.** Settled by
+    the real suite in slice 5, with the retry settings of section 7: at the
+    renewal the invoice is charged and stays `open`, the subscription
+    becomes `past_due`, and paid-until stays where it was, as section 7
+    says. Stripe tried 9 times in all and cancelled the subscription about 7
+    days and 1 to 2 hours after the renewal; the unpaid invoice stays `open`
+    after the cancellation, so the failed charge stays marked. Stripe's
+    portal cancels by setting `cancel_at` to the period's end, not
+    `cancel_at_period_end`; section 7's "set to cancel" covers both, and the
+    stand-in now does the same.
+*   **A Checkout session for a customer on a test clock.** Settled in slice
+    5: Stripe allows it, and the subscription it starts is on the clock (the
+    real suite moves it through renewals).
 *   **A binary of `better-sqlite3` for the host.** Checked when the host is
     chosen.
 

@@ -18,6 +18,8 @@ interface Subscription {
   readonly customer: string;
   status: Stripe.Subscription.Status;
   cancelAtPeriodEnd: boolean;
+  /** When a subscription cancelled in the portal ends: Stripe's portal sets this, not `cancel_at_period_end`. */
+  cancelAt: number | null;
   readonly created: number;
 }
 
@@ -39,8 +41,8 @@ interface Visit {
 
 const list = <T,>(url: string, data: readonly T[]) => ({ object: "list", url, has_more: false, data });
 
-function subscriptionShape({ id, customer, status, cancelAtPeriodEnd, created }: Subscription) {
-  return { id, object: "subscription", customer, status, cancel_at_period_end: cancelAtPeriodEnd, cancel_at: null, created, ended_at: status === "canceled" ? created : null };
+function subscriptionShape({ id, customer, status, cancelAtPeriodEnd, cancelAt, created }: Subscription) {
+  return { id, object: "subscription", customer, status, cancel_at_period_end: cancelAtPeriodEnd, cancel_at: cancelAt, created, ended_at: status === "canceled" ? created : null };
 }
 
 function invoiceShape({ id, customer, subscription, paid, periodStart, periodEnd, created }: Invoice) {
@@ -162,7 +164,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     const paying = visits.get(c.req.param("id"));
     if (paying === undefined) return c.text("No such checkout", 404);
     const now = seconds();
-    const subscription: Subscription = { id: newId("sub"), customer: paying.customer, status: "active", cancelAtPeriodEnd: false, created: now };
+    const subscription: Subscription = { id: newId("sub"), customer: paying.customer, status: "active", cancelAtPeriodEnd: false, cancelAt: null, created: now };
     subscriptions.push(subscription);
     invoices.push({ id: newId("in"), customer: paying.customer, subscription: subscription.id, paid: true, periodStart: now, periodEnd: monthAfter(now), created: now });
     return c.redirect(paying.back, 302);
@@ -178,14 +180,16 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
   app.get("/portal/:id/cancel", (c) => {
     const visiting = visits.get(c.req.param("id"));
     if (visiting === undefined) return c.text("No such portal session", 404);
-    for (const subscription of subscriptions) if (subscription.customer === visiting.customer && subscription.status !== "canceled") subscription.cancelAtPeriodEnd = true;
+    // As Stripe's own portal does: the plan ends when its paid period does.
+    const periodEnd = Math.max(seconds(), ...ofCustomer(invoices, visiting.customer).map(({ periodEnd }) => periodEnd));
+    for (const subscription of ofCustomer(subscriptions, visiting.customer).filter(({ status }) => status !== "canceled")) subscription.cancelAt = periodEnd;
     return c.redirect(visiting.back, 302);
   });
 
   // The tests' controls.
   app.post("/test/customers/:customer/subscriptions", async (c) => {
     const { status, cancelAtPeriodEnd } = await controlOf(c);
-    const subscription: Subscription = { id: newId("sub"), customer: c.req.param("customer"), status: status ?? "active", cancelAtPeriodEnd: cancelAtPeriodEnd ?? false, created: seconds() };
+    const subscription: Subscription = { id: newId("sub"), customer: c.req.param("customer"), status: status ?? "active", cancelAtPeriodEnd: cancelAtPeriodEnd ?? false, cancelAt: null, created: seconds() };
     subscriptions.push(subscription);
     return c.json({ id: subscription.id });
   });

@@ -271,7 +271,8 @@ names who signs in by adding `test_subject`, `test_email` and `test_verified` to
 The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
 of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions, and
 cancelling a subscription. Its checkout page completes at once, with a subscription and a paid
-invoice for a month from now, and sends no event; its portal page can cancel at the period's end. A
+invoice for a month from now, and sends no event; its portal page cancels at the period's end by
+setting `cancel_at`, as Stripe's own portal does. A
 test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook
 through its controls under `/test/` (`standInControls`). The real suite is the check on it: a
 journey that fails against Stripe's test mode where it passes against the stand-in shows the

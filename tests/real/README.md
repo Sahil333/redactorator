@@ -104,6 +104,11 @@ an id:
 7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
    days, shows "Your plan ends on …; your projects lock on …".
 
+What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
+the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.
+Stripe tried 9 times and cancelled the subscription about 7 days after the renewal, leaving the
+invoice `open`. Its portal cancels by setting `cancel_at` to the period's end.
+
 ## Checks done by hand
 
 These need a person: Google blocks automated browsers, and an emailed code arrives in a mailbox.
