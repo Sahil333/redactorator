@@ -10,6 +10,12 @@ const { user } = realSettings();
 export const show = (email: string) => execFileSync("node", ["server/.build/cli.mjs", "show", email], { env: { ...process.env, DATABASE_PATH: realDatabasePath }, encoding: "utf8" });
 
 /**
+ * Whether `account show` says `what`. A test asserts this, never the output itself, which holds the
+ * test user's address: a failed assertion would print it.
+ */
+export const shows = (email: string, what: string | RegExp) => (typeof what === "string" ? show(email).includes(what) : what.test(show(email)));
+
+/**
  * Goes through Auth0's pages from the app's "Sign in" link until the browser is sent back: the
  * sign-in form, unless Auth0 still holds a sign-in of this browser, and the confirmation the tenant
  * asks for a return to localhost.

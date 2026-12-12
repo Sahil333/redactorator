@@ -9,7 +9,7 @@ import { join } from "node:path";
 const kinds = [
   { kind: "a Stripe live key", pattern: /[rs]k_live_[A-Za-z0-9]{16,}/ },
   { kind: "a Stripe webhook signing secret", pattern: /whsec_[A-Za-z0-9]{16,}/ },
-  { kind: "a private key block", pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/ },
+  { kind: "a private key block", pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
 ] as const;
 
 /** The tests' signing key pair, made for the tests and never used anywhere else. */

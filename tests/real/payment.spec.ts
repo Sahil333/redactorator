@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import Stripe from "stripe";
 import { accountButton } from "../e2e/account";
-import { show, signInOnAuth0 } from "./auth0";
+import { show, shows, signInOnAuth0 } from "./auth0";
 import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
 
@@ -152,14 +152,14 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await page.getByRole("menuitem", { name: "Upgrade" }).click();
   await payOnCheckout(page, paysCard);
   const paid = paidTime(user.email);
-  expect(show(user.email)).toContain("State:      paid");
+  expect(shows(user.email, "State:      paid")).toBe(true);
   expect(paid).toBeDefined();
   const customer = customerOf(user.email);
   expect(await stripe.customers.retrieve(customer)).toMatchObject({ test_clock: clockId() });
   await logStripe("paid", customer);
 
   // 2. The webhook arrives after the return and changes nothing further.
-  await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/ stripe +\{"type":"/);
+  await expect.poll(() => shows(user.email, / stripe +\{"type":"/), { timeout: 60_000 }).toBe(true);
   expect(paidTime(user.email)).toEqual(paid);
 
   // 3. Past the renewal, paid-until moves by one period.
@@ -174,7 +174,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await stripe.customers.update(customer, { invoice_settings: { default_payment_method: failing.id } });
   for (const subscription of (await stripe.subscriptions.list({ customer })).data) await stripe.subscriptions.update(subscription.id, { default_payment_method: failing.id });
   await advanceTo(second + 2 * hour);
-  await expect.poll(() => show(user.email), { timeout: 120_000 }).toMatch(/^Renewal: +charge failed /m);
+  await expect.poll(() => shows(user.email, /^Renewal: +charge failed /m), { timeout: 120_000 }).toBe(true);
   expect(paidTime(user.email)?.until).toBe(second);
   await logStripe("failed renewal", customer);
   const failedAt = await appAt(browser, context, await clockTime());
@@ -185,7 +185,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await advanceTo(second + 4 * day);
   await advanceTo(second + 9 * day);
   await expect.poll(async () => (await stripe.subscriptions.list({ customer, status: "all" })).data.map(({ status }) => status), { timeout: 120_000 }).toEqual(["canceled"]);
-  await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/^Renewal: .*; will not renew$/m);
+  await expect.poll(() => shows(user.email, /^Renewal: .*; will not renew$/m), { timeout: 60_000 }).toBe(true);
   expect(paidTime(user.email)?.lock).toBeLessThan(await clockTime());
   // The server voids the cancelled subscription's unpaid invoice, so Stripe's portal offers nothing to pay late.
   const unpaid = async () => (await stripe.invoices.list({ customer, limit: 10 })).data.filter(({ status }) => status === "open" || status === "uncollectible").length;
@@ -206,7 +206,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await payOnCheckout(page, paysCard);
   const third = paidTime(user.email)?.until ?? 0;
   expect(third).toBeGreaterThan(second);
-  expect(show(user.email)).toMatch(/^Renewal: +no failed charge; renews$/m);
+  expect(shows(user.email, /^Renewal: +no failed charge; renews$/m)).toBe(true);
 
   // 7. Cancelling in Stripe's portal: the plan ends at its period's end, and the app says so in its last 7 days.
   await accountButton(page).click();
@@ -222,7 +222,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
     .toEqual([true]);
   await page.getByRole("link", { name: /^Return to / }).click();
   await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
-  await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/; will not renew$/m);
+  await expect.poll(() => shows(user.email, /; will not renew$/m), { timeout: 60_000 }).toBe(true);
   await logStripe("cancelled in the portal", customer);
   const ending = await appAt(browser, context, third - 3 * day);
   await expect(ending.page.getByText(/^Your plan ends on .+; your projects lock on .+$/)).toBeVisible();
@@ -230,13 +230,16 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
 
   // 8. The owner deletes the account: Stripe deletes the customer, which cancels its subscription set to end, and the server keeps nothing.
   const deleted = account("delete", user.email, "--yes");
+  // What it printed holds the test user's address, so only whether it says each thing is asserted.
   expect(deleted.status).toBe(0);
-  expect(deleted.said).toMatch(/is deleted, which cancelled 1 live subscriptions\.$/m);
-  expect(deleted.said).toMatch(/^Now delete its users in Auth0's dashboard, under User Management, Users: auth0\|/m);
+  expect(/is deleted, which cancelled 1 live subscriptions\.$/m.test(deleted.said)).toBe(true);
+  expect(/^Now delete its users in Auth0's dashboard, under User Management, Users: auth0\|/m.test(deleted.said)).toBe(true);
   expect(await stripe.customers.retrieve(customer)).toMatchObject({ deleted: true });
   // Stripe lists the cancelled subscriptions of a deleted customer: the one its retries ended, and the one the delete did.
   expect((await stripe.subscriptions.list({ customer, status: "canceled" })).data).toHaveLength(2);
-  expect(account("show", user.email)).toEqual({ status: 1, said: `No account has the address ${user.email}.\n` });
+  const gone = account("show", user.email);
+  expect(gone.status).toBe(1);
+  expect(gone.said.startsWith("No account has the address ")).toBe(true);
   // What Stripe answers to deleting it again, which its reference does not say; the command asks first and never does.
   console.log(`[deleted] deleting again: ${await stripe.customers.del(customer).then(() => "accepted", (error: unknown) => (error instanceof Stripe.errors.StripeError ? `${error.statusCode} ${error.code}` : "failed"))}`);
   // The deleted account's session cookie is refused: the app shows the sign-in page.

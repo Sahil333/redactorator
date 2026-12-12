@@ -19,6 +19,7 @@ test.each([
   ["a private key block", privateKey("PRIVATE KEY")],
   ["a private key block", privateKey("EC PRIVATE KEY")],
   ["a private key block", privateKey("OPENSSH PRIVATE KEY")],
+  ["a private key block", privateKey("PGP PRIVATE KEY BLOCK")],
 ])("%s is found, by its line", (kind, text) => {
   expect(secretsIn("notes.md", `first line\n${text}\nlast line`)).toEqual([{ file: "notes.md", line: 2, kind }]);
 });

@@ -4,7 +4,7 @@ import Stripe from "stripe";
 import { isLive, storedCustomer } from "./billing";
 import type { Db } from "./db";
 import { recent, record } from "./events";
-import { accountByEmail } from "./identity";
+import { accountByEmail, accountById } from "./identity";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13), run as
@@ -177,13 +177,15 @@ const ownRows = [
 
 /**
  * Deletes every row of the account, in one transaction, and answers its Auth0 subjects and how
- * many rows of each kind went. Undefined, with nothing deleted, when the account's Stripe customer
- * is no longer `customer`: a checkout started meanwhile gave it another, which was not deleted.
+ * many rows of each kind went. Nothing is deleted when another run of the command has deleted the
+ * account meanwhile ("gone"), or when its Stripe customer is no longer `customer` ("changed"): a
+ * checkout started meanwhile gave it another, which was not deleted.
  */
 function deleteRows(db: Db, accountId: string, customer: string | undefined) {
   return db
     .transaction(() => {
-      if (storedCustomer(db, accountId) !== customer) return undefined;
+      if (accountById(db, accountId) === undefined) return "gone";
+      if (storedCustomer(db, accountId) !== customer) return "changed";
       const subjects = db.prepare<[string], { readonly subject: string }>("select subject from identities where account_id = ? order by subject").all(accountId).map(({ subject }) => subject);
       const counts = ownRows.map(([table, name]) => `${db.prepare(`delete from ${table} where account_id = ?`).run(accountId).changes} ${name}`);
       db.prepare("delete from accounts where id = ?").run(accountId);
@@ -214,11 +216,15 @@ async function remove(db: Db, email: string, yes: boolean, stripe: () => Stripe,
   try {
     inStripe = await deleteCustomer(stripe, customer);
   } catch (error) {
-    say(`Stripe did not delete the customer, so nothing was deleted: ${error instanceof Error ? error.message : String(error)}`);
+    say(`Stripe could not be asked to delete the customer, so nothing was deleted: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   const removed = deleteRows(db, account.id, customer);
-  if (removed === undefined) {
+  if (removed === "gone") {
+    say(`${account.email} was deleted meanwhile, by another run of this command.`);
+    return 1;
+  }
+  if (removed === "changed") {
     say(`${account.email} started a payment while it was being deleted, so its account was kept. Run the command again.`);
     return 1;
   }

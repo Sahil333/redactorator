@@ -2713,9 +2713,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S6: `vite-plugin-pwa`, and `workbox-window`, which the plugin's
         register module imports and the app bundles; pnpm installs a
         package's peer only where the app names it.
-    *   S7: `test:tools` gains `node tools/.build/secrets.mjs`, first. The
-        file is built by `pnpm build:tools`, which `pnpm packs` runs at the
-        start of `pnpm test`.
+    *   S7: `test:tools` gains `node tools/.build/secrets.mjs`, first,
+        after `pnpm build:tools`, so it also runs on its own.
 
 #### 72. `.fallowrc.json` (Modify)
 
@@ -2738,7 +2737,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   `tools/secrets/check.ts` (Create): fails when a tracked file holds a
         Stripe live key (`sk_live_` or `rk_live_` followed by 16 or more
         letters or digits), a Stripe webhook secret (`whsec_` followed by 16
-        or more), or a private key block (`-----BEGIN` … `PRIVATE KEY-----`),
+        or more), or a private key block (`-----BEGIN` … `PRIVATE KEY-----`; a
+        PGP key's `PRIVATE KEY BLOCK-----` too, added in slice 7),
         except under `tests/e2e/keys/`. Test settings use values that do not
         match: `sk_test_…` keys and a webhook secret of the form `whsec_test`.
     *   `tools/vite.config.ts` (Modify): adds the check as a second entry,

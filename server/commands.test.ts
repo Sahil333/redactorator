@@ -292,7 +292,7 @@ test("when Stripe cannot be reached, delete says so, deletes nothing and exits n
   // Nothing listens on the discard port.
   expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, () => stripeClient(stripeSettings("http://127.0.0.1:9/")))).toBe(1);
 
-  expect(said.at(-1)).toMatch(/^Stripe did not delete the customer, so nothing was deleted: /);
+  expect(said.at(-1)).toMatch(/^Stripe could not be asked to delete the customer, so nothing was deleted: /);
   expect(rowsOf(id)).toEqual(before);
 });
 
@@ -307,6 +307,18 @@ test("an account that started a payment while Stripe was asked, and so has anoth
 
   expect(said.at(-1)).toBe("Jane.Roe@gmail.com started a payment while it was being deleted, so its account was kept. Run the command again.");
   expect(rowsOf(id).accounts).toBe(1);
+});
+
+test("an account another run deleted while Stripe was asked is reported, not deleted twice", async () => {
+  await paying();
+
+  const racing = () => {
+    db.exec(`delete from entitlements; delete from identities; delete from account_events; delete from accounts where id = '${id}'`);
+    return stripeClient(stripeSettings(stripe.base));
+  };
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, racing)).toBe(1);
+
+  expect(said.at(-1)).toBe("Jane.Roe@gmail.com was deleted meanwhile, by another run of this command.");
 });
 
 test("a person who signs up again after a delete gets a new account with a new allowance", async () => {
