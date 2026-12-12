@@ -1,10 +1,11 @@
 import { useState, type DragEvent, type ReactNode, type Ref, type UIEvent } from "react";
+import type { DroppedFile } from "./incomingFiles";
 
 interface DropZoneProps {
   readonly ref?: Ref<HTMLElement>;
   /** Shown above the content: why the last open, add or apply failed, while no document's pages show. */
   readonly error?: string | undefined;
-  readonly onFiles: (files: readonly File[]) => void;
+  readonly onFiles: (files: readonly DroppedFile[]) => void;
   readonly onScroll?: (event: UIEvent<HTMLElement>) => void;
   readonly children: ReactNode;
 }
@@ -31,23 +32,30 @@ function entriesOf(folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]>
   });
 }
 
-/** Every file in a dropped file or folder, folders read all the way down. */
-async function filesIn(entry: FileSystemEntry): Promise<File[]> {
-  if (isFileEntry(entry)) return [await fileOf(entry)];
+/** Every file in a dropped folder, read all the way down, each with its path from the dropped folder's name, as a picked folder gives it. */
+async function filesIn(entry: FileSystemEntry): Promise<DroppedFile[]> {
+  if (isFileEntry(entry)) return [{ file: await fileOf(entry), path: entry.fullPath.replace(/^\//, "") }];
   if (isFolderEntry(entry)) return (await Promise.all((await entriesOf(entry)).map(filesIn))).flat();
   return [];
+}
+
+/** A dropped file, or a dropped folder's files. */
+async function droppedFrom(item: FileSystemEntry | File | null): Promise<DroppedFile[]> {
+  if (item === null) return [];
+  if (item instanceof File) return [{ file: item }];
+  return isFileEntry(item) ? [{ file: await fileOf(item) }] : filesIn(item);
 }
 
 /**
  * The files dropped, with each dropped folder's files in place of the folder. The entries must be
  * taken while the drop event runs; the browser empties the drop once it returns.
  */
-function droppedFiles(transfer: DataTransfer): Promise<File[]> {
+function droppedFiles(transfer: DataTransfer): Promise<DroppedFile[]> {
   const files = [...transfer.files];
   const items = [...transfer.items].filter((item) => item.kind === "file").map((item) => item.webkitGetAsEntry() ?? item.getAsFile());
-  return Promise.all(items.map((item) => (item === null ? [] : item instanceof File ? [item] : filesIn(item)))).then(
+  return Promise.all(items.map(droppedFrom)).then(
     (lists) => lists.flat(),
-    () => files,
+    () => files.map((file) => ({ file })),
   );
 }
 

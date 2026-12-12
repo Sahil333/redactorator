@@ -19,7 +19,8 @@ parts into the published `SessionState`.
   - `OpenSession`: `session`, `store`, `folder`, `parts`.
   - `SessionHost`: what the engine root gives a Session: `state()`,
     `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `detection`
-    (`DetectionClient`), `intake` and `addCustomType`.
+    (`DetectionClient`), `intake`, `allowance` (the account's
+    `AllowancePort`, which adding documents claims from) and `addCustomType`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
     (mark commands, `undo`/`redo`/`restored`, approval, adding,

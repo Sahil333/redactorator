@@ -7,25 +7,39 @@ function that starts detection workers, one that starts model workers, one that 
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and five parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), the model's state, and at
-most one open Session (a project held open for editing). The core never names a platform API. It asks its host for a lock and
-a worker channel through `ports.ts`.
+most one open Session (a project held open for editing). The core never names a platform API. It asks its host for a lock,
+a worker channel and the account's allowance of documents through `ports.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; lock: LockPort }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`), which the model client starts for each model stage
   of a run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
-- `intake.ts:intake(files, client, onPdf?): Promise<Intake>` returns
-  `{ added: NewDocument[]; refused: Refusal[] }`; `onPdf` is told the number
-  of each chosen PDF, from 1, as intake starts on it. `chosenPdfs(files)`: the
-  chosen PDFs' names, in the order intake takes them.
-- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`) and
-  `WorkerChannel` (`post`, `onMessage`, `onMessageError`, `onError`,
-  `terminate`).
+- `intake.ts:intake(files, client, budget, onPdf?): Promise<Intake>` returns
+  `{ added: NewDocument[]; refused: Refusal[] }`; `budget` is the number of
+  documents the account may still add, or `"unlimited"`; `onPdf` is told the
+  number of each chosen PDF, from 1, as intake starts on it, up to the total
+  `chosenPdfs` gives. `chosenPdfs(files, budget)`: the names of the chosen PDFs
+  intake prepares, in its order, at most `budget` of them. `createEngine` reads
+  the budget from the allowance at each intake.
+- `claim.ts`: the two ways a new document is claimed from the allowance.
+  `keepClaimed(allowance)` is the write step's `keep`, for adding files and for
+  a new project from files: it claims the written ids and keeps those granted,
+  with `free-limit` for the others, or keeps none with `count-unreachable` when
+  no answer came. `allowedClaimed(allowance)` is import's `allowed`: it claims
+  every id with `allOrNothing` and allows the import only when all are granted;
+  otherwise it answers the documents needed (the ids not granted, since a
+  refused claim grants only those counted before) and the documents left, or
+  `count-unreachable`.
+- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`),
+  `AllowancePort` (`budget()`, the number of documents the account may still
+  add or `"unlimited"`; `claim(ids, allOrNothing)`, the granted ids or
+  `"unreachable"`) and `WorkerChannel` (`post`, `onMessage`, `onMessageError`,
+  `onError`, `terminate`).
 - `problems.ts:problems(current, change, revision)` and
   `approvalProblems(current, change, revision)`.
 - Subdirectories:
@@ -62,7 +76,9 @@ a worker channel through `ports.ts`.
     `storeLoaded`, `storeLoadFailed`, `changeStarted` and `imported` keep it,
     and `closed` removes it (`problems.ts:untilClosed`).
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
-  reads the rest sorted by path. A file counts as a PDF by its type
+  reads the rest sorted by path. Once as many files are accepted as the budget
+  allows, every later PDF is refused with `free-limit` without being read or
+  prepared; a file refused for any other reason uses none of the budget. A file counts as a PDF by its type
   `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`). A file that is not a
   PDF is refused with `not-pdf`, one that cannot be read with
   `unreadable-file`, and one the worker's preparation refuses with the

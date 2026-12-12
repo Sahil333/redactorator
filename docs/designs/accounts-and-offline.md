@@ -383,7 +383,7 @@ tests can be written from this table.
 | Call | Sends | Answers |
 | --- | --- | --- |
 | `GET /api/v1/account` | Cookie `rd_session` | `200` with `{ id, state, email, remaining?, record? }`; `401` with `{ error: "signed-out" }`; or `200` with `{ update: true }` once this API version is retired |
-| `POST /api/v1/documents/claim` | Cookie; body `{ ids: string[], allOrNothing: boolean }`, at most 200 ids, each a UUID in the form the engine makes | `200` with `{ granted: string[], remaining: number }`; `400` `{ error: "bad-request" }` for any other field, a wrong type, too many ids or a malformed id; `401`; `403` `{ error: "bad-origin" }` or `{ error: "lapsed" }` |
+| `POST /api/v1/documents/claim` | Cookie; body `{ ids: string[], allOrNothing: boolean }`, at most 200 ids, each a UUID in the form the engine makes | `200` with `{ granted: string[], remaining: number }`, the granted ids in the request's order (a refused `allOrNothing` claim still lists the ids counted before); `400` `{ error: "bad-request" }` for any other field, a wrong type, too many ids or a malformed id; `401`; `403` `{ error: "bad-origin" }` or `{ error: "lapsed" }` |
 | `POST /api/v1/auth/signout` | Cookie | `204`, cookie cleared; `403` `{ error: "bad-origin" }` |
 | `GET /api/v1/auth/start` | Nothing | `302` to the provider, setting cookie `rd_signin` |
 | `POST /api/v1/stripe/webhook` | Stripe's signed body | `200`, also for a customer the server does not know; `400` for a bad signature |
@@ -750,7 +750,10 @@ store is opened until the account is known.
 *   In one transaction that takes the write lock, the server first grants
     every id this account has already counted, at no cost, then grants new ids
     in the order of the request until 10 are counted. With `allOrNothing`, it
-    grants all the ids or none. Two tabs cannot both take the last document.
+    grants all the new ids or none; a refused claim still grants the ids
+    counted before, which cost nothing, so the app can tell how many of a
+    project's documents are new (the owner's decision while building slice 4).
+    Two tabs cannot both take the last document.
 *   A paid account never calls it. A `lapsed` account is answered `403`.
 
 **In the engine.** The engine's core does not use the network: it asks its
@@ -781,7 +784,10 @@ alternatives: A12 and A13).**
 ```text
  1. intake, with the budget: files are taken in path order, each is checked
     and prepared; once as many are accepted as the budget allows, the rest
-    are not prepared and are refused with the code "free-limit"
+    are not prepared and are refused with the code "free-limit". The
+    progress total is the number of PDFs within the budget; intake cannot know
+    ahead of time that one of them will be refused and bring in one more, so
+    the count stops at that total
  2. search the accepted files for values the project already hides (as today)
  3. write the accepted files into the project's folder; the write step is
     given a "keep" function, which claims the written ids
@@ -829,7 +835,9 @@ document ids first. A free account claims those ids with
 `allOrNothing: true`. Ids this account already counted cost nothing, so
 importing one's own project is free. Only when the claim is granted in full is
 the project copied. Otherwise nothing is copied and the import is refused:
-with `import-over-limit` and the two numbers its message needs, or with
+with `import-over-limit` and the two numbers its message needs (the ids not
+granted, since a refused claim grants only those counted before, and the
+`remaining` of the answer), or with
 `count-unreachable` when no answer came. If the copy fails after a granted
 claim, trying again claims the same ids, which now cost nothing.
 
@@ -2093,8 +2101,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: TypeScript module. S4.
 *   **Proposed Changes**: Takes a budget. Once that many files are accepted,
     the remaining chosen files are not read or prepared and are refused with
-    `free-limit`. The progress total is the number of PDFs it will prepare,
-    not the number chosen.
+    `free-limit`. The progress total is the number of PDFs within the budget,
+    not the number chosen; when one within it is refused and one more is
+    prepared, the count stops at that total.
 
 #### 37. `engine/core/stored/projects.ts` (Modify)
 
@@ -2119,7 +2128,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Session effect. S4.
 *   **Proposed Changes**: `AddHost` gains the allowance port. The effect gives
     `writeOriginals` a `keep` that claims the new ids, joins the kept
-    documents, and refuses the others with the reason returned.
+    documents, and refuses the others with the reason returned. The `keep`, which the create effect shares, and import's `allowed` are
+    built over the port in `engine/core/claim.ts` (`keepClaimed`,
+    `allowedClaimed`).
 
 #### 39. `engine/core/library/effects/create.ts` (Modify)
 
@@ -2306,8 +2317,10 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: React component.
 *   **Proposed Changes**: S4: for a free account, "N free documents left. Each
     file you add uses one, and removing it won't give it back."; at 0, "You
-    have used your 10 free documents" with "Upgrade". S5: the three warnings
-    of section 5, and "Upgrade" becomes a link to checkout.
+    have used your 10 free documents." It shows on Home, under the add
+    controls, and at the foot of an open project's documents list. S5: the
+    three warnings of section 5, and "Upgrade" at 0, a link to checkout. (Slice
+    4 shipped no "Upgrade", since there was nowhere for it to go yet.)
 
 #### 58. `app/account/keys.ts` (Create)
 
@@ -2384,7 +2397,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Proposed Changes**: Files refused with `free-limit` or
     `count-unreachable` are shown in their own block with the neutral border
     and wash the app uses for notices, not the error colours: the count of
-    files left out, the reason, and for the limit an "Upgrade" action.
+    files left out, the reason, and the files. S5: for the limit, an
+    "Upgrade" action, a link to checkout. (Slice 4 shipped no "Upgrade", since
+    there was nowhere for it to go yet.)
 
 #### 67. `app/errors.ts` (Modify)
 

@@ -8,6 +8,7 @@ import { notStarted } from "../../detect-client/client";
 import { modelClient } from "../../detect-client/modelClient";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ClientError } from "../../pdf-client/errors";
+import type { AllowancePort } from "../../ports";
 import { restoreClient } from "../../restore-client/client";
 import { problems } from "../../problems";
 import type { SessionChange } from "../../session/changes";
@@ -52,6 +53,8 @@ async function storeWith(files: Readonly<Record<string, string>>, failing: reado
 }
 
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
+// A paid account's allowance, which these tests never draw on.
+const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
 const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing };
 
 /**
@@ -79,6 +82,7 @@ async function opened(store: Store) {
       throw new Error("No restore worker in this test");
     }),
     intake: () => Promise.resolve({ added: [], refused: [] }),
+    allowance: unlimited,
     addCustomType: () => undefined,
   };
   const dispatch = (change: LibraryChange, ...effects: (() => void)[]) => {
@@ -91,6 +95,7 @@ async function opened(store: Store) {
     state: () => ({ library: { ...firstLibrary, place: { ...noPlace, store } }, worker, session: current.session }),
     dispatch,
     lock: { acquire: () => Promise.resolve({ release: () => undefined }) },
+    allowance: unlimited,
     intake: () => Promise.resolve({ added: [], refused: [] }),
     session,
   };

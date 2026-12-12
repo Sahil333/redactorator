@@ -3,6 +3,7 @@ import type { IncomingFile, Session } from "../../../api/facade";
 import type { ProjectSummary } from "../../../api/state";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
+import { keepClaimed } from "../../claim";
 import { createProject, listProjects, unnamed } from "../../stored/projects";
 import type { LibraryHost } from "../host";
 import { openProject } from "./open";
@@ -12,10 +13,11 @@ import { refresh, summaries } from "./refresh";
 export const newName = (projects: readonly ProjectSummary[]): string => unnamed(projects.flatMap((entry) => ("name" in entry ? [entry.name] : [])));
 
 /**
- * Makes a project in `store` of the chosen files that can be added, and opens it. Its name is
- * chosen from the store as it is then, since another tab may have made a project since this one
- * listed them. Its result has no Session when no file could be added, or the project could not be
- * made or opened; what went wrong then is a problem, and the refusals still come back.
+ * Makes a project in `store` of the chosen files that can be added and that the allowance grants,
+ * and opens it. Its name is chosen from the store as it is then, since another tab may have made a
+ * project since this one listed them. Its result has no Session when no file could be added or
+ * none was granted, or the project could not be made or opened; what went wrong in making or
+ * opening it is a problem, and the refusals still come back.
  */
 export async function createFrom(host: LibraryHost, files: readonly IncomingFile[], store: Store): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>> {
   let refused: readonly Refusal[] = [];
@@ -24,7 +26,10 @@ export async function createFrom(host: LibraryHost, files: readonly IncomingFile
     refused = taken.refused;
     if (taken.added.length === 0) return { ok: true, value: { refused } };
     const name = newName(summaries(await listProjects(store, READER_TAG)));
-    const { folder, project } = await createProject(store, name, taken.added, READER_TAG);
+    const made = await createProject(store, name, taken.added, READER_TAG, keepClaimed(host.allowance));
+    refused = [...refused, ...made.refused];
+    if (made.stored === undefined) return { ok: true, value: { refused } };
+    const { folder, project } = made.stored;
     await refresh(host);
     const opened = await openProject(host, { folder, id: project.id, name: project.name }, store);
     return { ok: true, value: opened.ok ? { session: opened.value, refused } : { refused } };

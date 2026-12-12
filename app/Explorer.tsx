@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { DocumentDetection, SessionState } from "../engine/api/state";
 import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
@@ -42,10 +43,12 @@ interface ExplorerProps {
   /** False while switching documents would lose work under way, such as an apply. */
   readonly canOpen: boolean;
   readonly onOpen: (id: DocumentId) => void;
+  /** Shown at the foot of the list. */
+  readonly children?: ReactNode;
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab. */
-export function Explorer({ documents, detection, adding, active, canOpen, onOpen }: ExplorerProps) {
+export function Explorer({ documents, detection, adding, active, canOpen, onOpen, children }: ExplorerProps) {
   return (
     <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
@@ -81,6 +84,7 @@ export function Explorer({ documents, detection, adding, active, canOpen, onOpen
           </li>
         ))}
       </ul>
+      {children}
     </nav>
   );
 }

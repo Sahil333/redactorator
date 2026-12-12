@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail } from "./identity";
-import { lockDate, paidUntil, stateOf } from "./plan";
+import { countedIds, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13), run as
 // `pnpm account <command>`.
@@ -15,7 +15,12 @@ interface Terminal {
   readonly confirm: (question: string) => Promise<boolean>;
 }
 
-const usage = ["Usage:", "  pnpm account show <email>", "  pnpm account grant <email> --until <YYYY-MM-DD> --note <text> [--yes]"].join("\n");
+const usage = [
+  "Usage:",
+  "  pnpm account show <email>",
+  "  pnpm account grant <email> --until <YYYY-MM-DD> --note <text> [--yes]",
+  "  pnpm account uncount <email> <n>",
+].join("\n");
 
 const when = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
@@ -37,12 +42,11 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
     return 1;
   }
   const until = paidUntil(db, account.id);
-  const counted = db.prepare<[string], { readonly n: number }>("select count(*) as n from counted where account_id = ?").get(account.id)?.n ?? 0;
   say(`Account:    ${account.id}`);
   say(`Address:    ${account.email}`);
   say(`State:      ${stateOf(db, account.id, now)}`);
   say(`Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`);
-  say(`Counted:    ${counted} documents`);
+  say(`Counted:    ${countedIds(db, account.id).size} documents`);
   say("Last events, newest first:");
   for (const event of recent(db, account.id, 20)) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
   return 0;
@@ -75,6 +79,28 @@ async function grant(db: Db, email: string, options: { readonly until?: string; 
   return 0;
 }
 
+/** Removes the account's `n` most recently counted documents, which gives a free account that many back: the remedy for documents counted and not added. */
+function uncount(db: Db, email: string, n: string, now: number, { say }: Terminal): number {
+  if (!/^[1-9]\d*$/.test(n)) {
+    say(usage);
+    return 2;
+  }
+  const account = accountByEmail(db, email);
+  if (account === undefined) {
+    say(`No account has the address ${email}.`);
+    return 1;
+  }
+  const removed = db.transaction(() => {
+    const { changes } = db
+      .prepare("delete from counted where rowid in (select rowid from counted where account_id = ? order by at desc, rowid desc limit ?)")
+      .run(account.id, Number(n));
+    record(db, account.id, now, "uncount", { removed: changes });
+    return changes;
+  })();
+  say(`${account.email}: ${removed} counted documents removed; ${remainingOf(db, account.id)} free documents left.`);
+  return 0;
+}
+
 /** Runs one command; the answer is the process's exit code. */
 export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal): Promise<number> {
   let parsed;
@@ -84,8 +110,13 @@ export async function runAccount(args: readonly string[], db: Db, now: number, t
     terminal.say(usage);
     return 2;
   }
-  const [command, email, ...rest] = parsed.positionals;
+  const [command, email, count, ...rest] = parsed.positionals;
   if (email === undefined || rest.length > 0) {
+    terminal.say(usage);
+    return 2;
+  }
+  if (command === "uncount" && count !== undefined) return uncount(db, email, count, now, terminal);
+  if (count !== undefined) {
     terminal.say(usage);
     return 2;
   }

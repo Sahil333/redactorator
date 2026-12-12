@@ -28,13 +28,15 @@ with the DOM libraries.
 
 ## Interface
 
-- `createBrowserEngine(first: FirstStore): Engine` (`createBrowserEngine.ts`)
+- `createBrowserEngine(first: FirstStore, allowance: AllowancePort): Engine` (`createBrowserEngine.ts`)
   calls `createEngine` from `engine/core` with one object: the fields of the
   first store the app worked out, plus `worker: startPdfWorker()`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
-  `startFetchWorker` and
-  `lock: webLocks` (`createBrowserEngine.ts:createBrowserEngine`). It returns the
-  `Engine` from [engine/api](../api/README.md).
+  `startFetchWorker`,
+  `lock: webLocks` and the account's `allowance`, which the app implements
+  (`app/account/allowance.ts`) (`createBrowserEngine.ts:createBrowserEngine`). It returns the
+  `Engine` from [engine/api](../api/README.md). It exports the `AllowancePort`
+  type again, since the app may import from here and not from `engine/core`.
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
 - `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from

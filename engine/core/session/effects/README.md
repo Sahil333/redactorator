@@ -9,7 +9,8 @@ for this build, saving the project record, and Auto mode's runs, findings
 reviews and profile. Each effect receives its
 dependencies (store, folder, PDF client, the gate's `allowed`, `view`,
 `dispatch` and `change`, and for adding, `intake`, which reads the chosen files
-and has the PDF worker prepare them) from
+and has the PDF worker prepare them within the allowance's budget, and the
+`allowance`, which the written documents are claimed from) from
 [`../facade.ts`](../facade.ts), and reports what happened as `SessionChange`
 records that the [slices](../slices/README.md) reduce.
 
@@ -218,6 +219,11 @@ records that the [slices](../slices/README.md) reduce.
   every chosen file and adds none (`add.ts:run`, `add-search-failed`,
   `add-save-failed`). Any other failure, such as `intake` rejecting, also
   refuses every chosen file with `add-save-failed` (`add.ts:adderOf`).
+- Adding writes, then counts: once every file is written, `writeOriginals`
+  claims their ids from the allowance (`claim.ts:keepClaimed`), removes the
+  files of those not granted, and only the granted documents join; the others
+  are refused with `free-limit` or `count-unreachable`. A file refused by
+  intake, or an add that fails before the claim, is not counted.
 - An approval plan counts every found value of the document's open findings
   review, ticked or not, as `unmarkedFindings` (`plan.ts:run`).
 - A confirm builds one mark per place of each ticked finding with

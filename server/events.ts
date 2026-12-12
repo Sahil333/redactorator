@@ -10,7 +10,7 @@ export type SignInMethod = "google" | "email" | "other";
  */
 type Detail = Readonly<Record<string, number | AccountState | SignInMethod>>;
 
-type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state";
+type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state" | "claim" | "uncount";
 
 /** Writes one event of `accountId` at `at`, seconds since 1970. */
 export function record(db: Db, accountId: string, at: number, kind: EventKind, detail: Detail = {}): void {

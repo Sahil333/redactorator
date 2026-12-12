@@ -14,7 +14,10 @@ of the packs a run loads, and the Session turns the hits into found values
 that become marks only when the user confirms them. The packs and their
 identifiers are listed in [detect/README.md](./detect/README.md). `./host-browser` supplies the browser pieces the core asks for:
 the workers, Web Locks and File System Access stores, which live in
-`./browser-store` so the workers can use them too.
+`./browser-store` so the workers can use them too. The app supplies the
+account's allowance of documents (`AllowancePort`): intake takes files only
+within its budget, and every new document is claimed from it before it joins a
+project (docs/designs/accounts-and-offline.md, section 8).
 
 Each subfolder is a fallow zone, and `.fallowrc.json` limits which zones each
 one may import (see Invariants).

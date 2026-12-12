@@ -1,11 +1,7 @@
-import type { AccountId, AccountState, CheckedIn, CheckIn } from "./client";
+import type { CheckedIn, CheckIn } from "./client";
 
-/** The account the app runs for: free or paid. */
-export interface RunningAccount {
-  readonly id: AccountId;
-  readonly email: string;
-  readonly state: Exclude<AccountState, "lapsed">;
-}
+/** The account the app runs for: free, with the documents it may still add, or paid. */
+export type RunningAccount = Exclude<CheckedIn, { readonly state: "lapsed" }>;
 
 /** Why the server refused a sign-in, as it names it in the address it sends the browser back to. */
 const refusals = ["sign-in-failed", "address-unproven"] as const;
@@ -24,9 +20,7 @@ export type Gate =
 
 export type AccountPage = Exclude<Gate, { readonly page: "app" }>;
 
-function forAccount({ id, state, email }: CheckedIn): Gate {
-  return state === "lapsed" ? { page: "lapsed", email } : { page: "app", account: { id, email, state } };
-}
+const forAccount = (account: CheckedIn): Gate => (account.state === "lapsed" ? { page: "lapsed", email: account.email } : { page: "app", account });
 
 /**
  * The gate after a check-in, while it shows `current`. A check-in with no answer changes nothing
@@ -45,10 +39,15 @@ export function nextGate(current: Gate | undefined, checkIn: CheckIn, online: bo
 export const replacesApp = (current: Gate | undefined, next: Gate): boolean =>
   current?.page === "app" && (next.page !== "app" || next.account.id !== current.account.id);
 
+const remainingOf = (account: RunningAccount) => (account.state === "free" ? account.remaining : undefined);
+
+const sameAccount = (a: RunningAccount, b: RunningAccount) =>
+  a.id === b.id && a.email === b.email && a.state === b.state && remainingOf(a) === remainingOf(b);
+
 /** Whether two gates show the same thing, so the app need not render again. */
 export function sameGate(a: Gate | undefined, b: Gate): boolean {
   if (a?.page !== b.page) return false;
-  if (a.page === "app" && b.page === "app") return a.account.id === b.account.id && a.account.email === b.account.email && a.account.state === b.account.state;
+  if (a.page === "app" && b.page === "app") return sameAccount(a.account, b.account);
   if (a.page === "lapsed" && b.page === "lapsed") return a.email === b.email;
   return true;
 }

@@ -5,9 +5,10 @@
 The Node server (`docs/designs/accounts-and-offline.md`, Technical Plan, section 2). It serves the
 built app with the security headers, the model's published pieces at `/models/`, and the account
 calls at `/api/v1/`: sign-in through an OpenID Connect provider (Auth0, or the stand-in in the
-tests), the session cookie, and the check-in, which answers an account's state. The browser tests
-and the parity test run against it, so they check the headers that ship. It keeps its accounts in
-one SQLite file. Nothing is counted yet, and there is no signed record or payment.
+tests), the session cookie, the check-in, which answers an account's state, and the claim, which
+counts a free account's documents. The browser tests and the parity test run against it, so they
+check the headers that ship. It keeps its accounts in one SQLite file. There is no signed record or
+payment yet.
 
 It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-client` and `jose`, and
 imports nothing from the app or the engine (the `server` zone in `.fallowrc.json`).
@@ -25,8 +26,9 @@ imports nothing from the app or the engine (the `server` zone in `.fallowrc.json
 | `identity.ts` | An address's compared form, and the account a sign-in reaches: found by its subject, linked by a proven address, or made |
 | `session.ts` | The signed session cookie `rd_session`, the check that loads its account (401 otherwise), and the check that a `POST` comes from the app's own origin (403 otherwise) |
 | `auth.ts` | `auth/start`, `auth/callback` and `auth/signout`; the only file that speaks the provider's protocol |
-| `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed` |
-| `account.ts` | `GET /api/v1/account`, the check-in |
+| `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
+| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too |
+| `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
 | `standins/oidc.ts` | The sign-in stand-in the tests use (see "Tests") |
 | `testing.ts` | What the route tests share: the app on an in-memory database with the stand-in |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
@@ -105,6 +107,25 @@ verified. `tests/real/README.md` lists it all, with the settings file the suite 
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
   UTC. For an account with no paid time yet it first says that the account will lock 7 days after
   its paid time ends, documents added while free included, and asks; `--yes` skips the question.
+- `uncount <email> <n>`: removes the account's `n` most recently counted documents, which gives a
+  free account that many back: the remedy when documents were counted and not added.
+
+## Counting documents
+
+A free account may add 10 documents ever. The app claims each new document's id once the
+document is written, and keeps it only if it is granted. The body is exactly
+`{ ids, allOrNothing }`: at most 200 ids, each a UUID in the form `crypto.randomUUID()` makes (the
+engine's document ids; restated here, since the server imports nothing of the engine). Anything
+else is a `400`. A call from another origin is a `403` (`bad-origin`), one with no session a `401`,
+and a `lapsed` account's a `403` (`lapsed`).
+
+For a free account, one transaction that takes the write lock grants the ids it has already
+counted, at no cost, then new ids in the order of the request until 10 are counted, and answers
+`{ granted, remaining }` with the granted ids in the request's order. With `allOrNothing` it grants
+every new id or none; a refused claim still lists the ids counted before, so the app can tell how
+many of a project's documents are new. Each claim is logged as an event with the numbers granted
+and remaining. A paid account, which the app never sends, is granted every id and nothing is
+stored.
 
 ## Running it
 

@@ -17,6 +17,7 @@ import { modelClient } from "../detect-client/modelClient";
 import { restoreClient } from "../restore-client/client";
 import type { PdfClient } from "../pdf-client/client";
 import type { ClientError } from "../pdf-client/errors";
+import type { AllowancePort } from "../ports";
 import { savePrepared } from "../stored/projects";
 import type { SessionChange } from "./changes";
 import { openSession, type OpenSession, type SessionHost } from "./facade";
@@ -24,6 +25,8 @@ import { firstParts, session as reduce } from "./slices";
 
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // marks.add needs neither: it works from the page texts the Session already holds.
+// A paid account's allowance, which these tests never draw on.
+const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
 const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing };
 const store: Store = { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), folders: () => Promise.resolve([]), files: () => Promise.resolve([]), remove: () => Promise.resolve() };
 
@@ -104,6 +107,7 @@ function sessionOver(
     checkModel: () => undefined,
     restore: restoreClient(startNoRestoreWorker),
     intake: () => Promise.resolve({ added: [], refused: [] }),
+    allowance: unlimited,
     addCustomType: () => undefined,
   };
   open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns }, { release: () => undefined }, () => undefined);

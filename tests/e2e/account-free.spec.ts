@@ -1,0 +1,284 @@
+import { copyFile, mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, type Page, type Route } from "@playwright/test";
+import { test } from "./coverage";
+import {
+  addDocuments,
+  applyAndDownload,
+  crossPagePdf,
+  encryptedPdf,
+  explorer,
+  firstProject,
+  inAccount,
+  janeRoe,
+  markText,
+  oneWordPdf,
+  openApp,
+  openPdf,
+  projectFolder,
+  saved,
+  standInForFolderPicker,
+  storedNamesIn,
+  twoPagePdf,
+} from "./app";
+import { accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signOut } from "./account";
+import { holdPreparation } from "./fakes";
+
+// A free account's 10 documents (docs/designs/accounts-and-offline.md, CUJs 2 and 3, Technical
+// Plan, section 8). Every test here signs in its own free accounts: the shared account is paid.
+test.use(signedOut);
+
+const claimRoute = "**/api/v1/documents/claim";
+const freeNote = (n: number) => `${n === 1 ? "1 free document" : `${n} free documents`} left. Each file you add uses one, and removing it won't give it back.`;
+const usedUp = "You have used your 10 free documents.";
+const limitReason = "Not added: you have used your 10 free documents.";
+const noAnswerReason = "Not added: our server did not answer. Try again.";
+const notAdded = (page: Page, count: number) => page.getByRole("region", { name: count === 1 ? "1 file not added" : `${count} files not added` });
+const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
+const projectButton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+/** Signs a new person in as a free account that has already used `used` documents, and opens the app on its empty home. */
+async function signedIn(page: Page, used = 0) {
+  const person = newIdentity("email");
+  await signInAs(page, person);
+  if (used > 0) await documentsUsed(page, used);
+  const id = await accountIdOf(page);
+  await openApp(page, "/", { account: id });
+  return { ...person, id };
+}
+
+async function goHome(page: Page): Promise<void> {
+  await breadcrumb(page).getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByRole("heading", { name: /^Projects/ })).toBeVisible();
+}
+
+/** Copies the folder at the full path `from` in the browser's private storage to `to`, as a project folder brought from another computer. */
+async function copyStored(page: Page, from: string, to: string): Promise<void> {
+  await page.evaluate(
+    async ({ from, to }) => {
+      const at = async (path: string, create: boolean) => {
+        let folder = await navigator.storage.getDirectory();
+        for (const name of path.split("/")) folder = await folder.getDirectoryHandle(name, { create });
+        return folder;
+      };
+      const copy = async (source: FileSystemDirectoryHandle, target: FileSystemDirectoryHandle) => {
+        for await (const [name, entry] of source.entries()) {
+          if (entry instanceof FileSystemFileHandle) {
+            const writable = await (await target.getFileHandle(name, { create: true })).createWritable();
+            await writable.write(await entry.getFile());
+            await writable.close();
+          } else if (entry instanceof FileSystemDirectoryHandle) await copy(entry, await target.getDirectoryHandle(name, { create: true }));
+        }
+      };
+      await copy(await at(from, false), await at(to, true));
+    },
+    { from, to },
+  );
+}
+
+/** Imports the project folder at the full path `path` in the browser's private storage, as if picked. */
+async function importFrom(page: Page, path: string): Promise<void> {
+  await standInForFolderPicker(page, path);
+  await page.getByRole("button", { name: "Import a project" }).click();
+}
+
+/** The project folders in the subfolder of account `id`, leaving out the app's own records. */
+const projectsOf = async (page: Page, id: string) => (await storedNamesIn(page, inAccount("", id))).filter((name) => name !== ".redactorator");
+
+/** Signs `person` in again, as an account that has projects, and waits for them. */
+async function signedInAgain(page: Page, person: Parameters<typeof signInAs>[1]): Promise<void> {
+  await signInAs(page, person);
+  await expect(page.getByLabel("New project")).toBeEnabled();
+}
+
+/** Makes a project of one-word.pdf as account `id`, saved, and goes back home; with the project's folder there. */
+async function projectMade(page: Page, id: string): Promise<string> {
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  return projectFolder(page, firstProject, inAccount("", id));
+}
+
+test("journey 2: of two PDFs and a password-protected one, the two are added and counted, and the protected one is refused as before and not counted", async ({ page }) => {
+  const person = await signedIn(page);
+
+  await openPdf(page, oneWordPdf, twoPagePdf, encryptedPdf);
+
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["encrypted.pdf: This PDF is encrypted. Remove its password in the app that made it, then open it again."]);
+  await expect(explorer(page).getByText(freeNote(8))).toBeVisible();
+  expect(countedFor(person.email)).toBe(2);
+});
+
+test("journey 3: with 3 left, a folder of 8 PDFs adds the first 3 in path order, counting 3 as it adds them, and lists the other 5 with the reason", async ({ page }) => {
+  const person = await signedIn(page, 7);
+  await expect(page.getByText(freeNote(3))).toBeVisible();
+  // Path order, not name order: the folder's own files come after its subfolders'.
+  const folder = join(await mkdtemp(join(tmpdir(), "free-")), "Statements");
+  const paths = ["2023/z-december.pdf", "2024/a-january.pdf", "2024/b-february.pdf", "2024/c-march.pdf", "a-summary.pdf", "b-letter.pdf", "c-notes.pdf", "d-receipt.pdf"];
+  for (const path of paths) {
+    await mkdir(join(folder, path, ".."), { recursive: true });
+    await copyFile(oneWordPdf, join(folder, path));
+  }
+  // The first two are prepared, and the third held.
+  const release = await holdPreparation(page, 2);
+  await page.reload();
+  await expect(page.getByLabel("Choose a folder")).toBeEnabled();
+
+  await page.getByLabel("Choose a folder").setInputFiles(folder);
+
+  await expect(page.getByRole("listitem").filter({ hasText: firstProject })).toContainText("Adding 3 of 3 documents…");
+  await release();
+  await expect(explorer(page).getByRole("button")).toHaveText([/^z-december\.pdf/, /^a-january\.pdf/, /^b-february\.pdf/]);
+  const leftOut = notAdded(page, 5);
+  await expect(leftOut).toContainText(limitReason);
+  await expect(leftOut.getByRole("listitem")).toHaveText(["c-march.pdf", "a-summary.pdf", "b-letter.pdf", "c-notes.pdf", "d-receipt.pdf"]);
+  await expect(explorer(page).getByText(usedUp)).toBeVisible();
+  expect(countedFor(person.email)).toBe(10);
+});
+
+test("at 10, the projects still open and clean, and a further add is refused with the reason while the add controls stay as they are", async ({ page }) => {
+  const person = await signedIn(page, 9);
+  await openPdf(page, oneWordPdf);
+  await expect(explorer(page).getByText(usedUp)).toBeVisible();
+
+  await addDocuments(page, twoPagePdf);
+
+  await expect(notAdded(page, 1)).toContainText(limitReason);
+  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["two-pages.pdf"]);
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(page.getByLabel("Add documents")).toBeEnabled();
+  await markText(page, 1, janeRoe, "Person");
+  expect(await applyAndDownload(page)).toMatch(/\.pdf$/);
+
+  await goHome(page);
+  await expect(page.getByText(usedUp)).toBeVisible();
+  await expect(page.getByLabel("New project")).toBeEnabled();
+  await page.reload();
+  await projectButton(page, firstProject).click();
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  expect(countedFor(person.email)).toBe(10);
+});
+
+test("with no answer from the server, after 3 tries, a new project is not made and an add adds nothing: each file is refused with the reason, and nothing is counted or left behind", async ({ page }) => {
+  const person = await signedIn(page);
+  let tries: number[] = [];
+  const noAnswer = (route: Route) => {
+    tries.push(Date.now());
+    return route.abort("connectionrefused");
+  };
+  /** Each try came a second or more after the one before. */
+  const spaced = () => tries.slice(1).every((at, index) => at - (tries[index] ?? at) >= 950);
+  await page.route(claimRoute, noAnswer);
+
+  await openPdf(page, oneWordPdf);
+
+  await expect(notAdded(page, 1)).toContainText(noAnswerReason);
+  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["one-word.pdf"]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(tries).toHaveLength(3);
+  expect(spaced()).toBe(true);
+  expect(await projectsOf(page, person.id)).toEqual([]);
+
+  await page.unroute(claimRoute);
+  await openPdf(page, oneWordPdf);
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await saved(page);
+  await page.route(claimRoute, noAnswer);
+  tries = [];
+
+  await addDocuments(page, twoPagePdf);
+
+  await expect(notAdded(page, 1)).toContainText(noAnswerReason);
+  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["two-pages.pdf"]);
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  expect(tries).toHaveLength(3);
+  expect(countedFor(person.email)).toBe(1);
+  const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);
+  expect(await storedNamesIn(page, folder)).toEqual([".redactorator", "one-word.pdf"]);
+  expect(await storedNamesIn(page, `${folder}/.redactorator/pdf-3/working`)).toHaveLength(1);
+});
+
+test("of two tabs that each make a project with the last free document at once, one gets it and the other is refused with the reason", async ({ page, context }) => {
+  const person = await signedIn(page, 9);
+  const other = await context.newPage();
+  await openApp(other, "/", { account: person.id });
+  // Each tab's claim waits until both have been sent.
+  const waiting: Route[] = [];
+  await context.route(claimRoute, (route) => {
+    waiting.push(route);
+    if (waiting.length === 2) for (const each of waiting) void each.continue();
+  });
+
+  await Promise.all([openPdf(page, oneWordPdf), openPdf(other, twoPagePdf)]);
+
+  await expect.poll(async () => (await breadcrumb(page).count()) + (await breadcrumb(other).count())).toBe(1);
+  const [made, refused] = (await breadcrumb(page).count()) === 1 ? [page, other] : [other, page];
+  await expect(explorer(made).getByText(usedUp)).toBeVisible();
+  await expect(notAdded(refused, 1)).toContainText(limitReason);
+  expect(countedFor(person.email)).toBe(10);
+});
+
+test("importing one's own project is free; another account's is counted, or refused whole with both numbers when its new documents do not fit, and then nothing is copied", async ({ page }) => {
+  const owner = await signedIn(page);
+  const ownProject = await projectMade(page, owner.id);
+  await copyStored(page, inAccount(ownProject, owner.id), "Brought/Own");
+  await importFrom(page, "Brought/Own");
+  await expect(projectButton(page, `${firstProject} (2)`)).toBeVisible();
+  expect(countedFor(owner.email)).toBe(1);
+
+  await signOut(page);
+  const other = await signedIn(page, 8);
+  await importFrom(page, `${owner.id}/${ownProject}`);
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  expect(countedFor(other.email)).toBe(9);
+
+  // The owner adds two documents to the project, which the other account has not added.
+  await signOut(page);
+  await signedInAgain(page, owner);
+  await projectButton(page, firstProject).click();
+  await addDocuments(page, twoPagePdf, crossPagePdf);
+  await expect(explorer(page).getByRole("button")).toHaveCount(3);
+  await saved(page);
+  await goHome(page);
+  await signOut(page);
+  await signedInAgain(page, other);
+
+  await importFrom(page, `${owner.id}/${ownProject}`);
+
+  await expect(page.getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
+  expect(await projectsOf(page, other.id)).toHaveLength(1);
+  expect(countedFor(other.email)).toBe(9);
+});
+
+test("every way a document enters a project is counted by the server, but duplicating, which brings in none", async ({ page }) => {
+  const lender = await signedIn(page);
+  const lent = await projectMade(page, lender.id);
+  await signOut(page);
+  const person = await signedIn(page);
+
+  // A new project from files.
+  await openPdf(page, oneWordPdf, twoPagePdf);
+  await expect(explorer(page).getByRole("button")).toHaveCount(2);
+  expect(countedFor(person.email)).toBe(2);
+
+  // Adding files to a project.
+  await addDocuments(page, crossPagePdf);
+  await expect(explorer(page).getByRole("button")).toHaveCount(3);
+  expect(countedFor(person.email)).toBe(3);
+
+  // Duplicating a project.
+  await saved(page);
+  await goHome(page);
+  await page.getByRole("button", { name: `Actions for ${firstProject}` }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(projectButton(page, `${firstProject} (copy)`)).toBeVisible();
+  expect(countedFor(person.email)).toBe(3);
+
+  // Importing another account's project.
+  await importFrom(page, `${lender.id}/${lent}`);
+  await expect(projectButton(page, firstProject)).toHaveCount(2);
+  expect(countedFor(person.email)).toBe(4);
+  await expect(page.getByText(freeNote(6))).toBeVisible();
+});

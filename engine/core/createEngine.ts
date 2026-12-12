@@ -12,7 +12,7 @@ import { firstLibrary, library, type LibraryParts } from "./library/slices";
 import { modelStoreClient } from "./model-store/client";
 import { firstModel, model, startsByItself, type ModelChange, type ModelPart } from "./model-store/slice";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
-import type { LockPort, WorkerChannel } from "./ports";
+import type { AllowancePort, LockPort, WorkerChannel } from "./ports";
 import { restoreClient } from "./restore-client/client";
 import { approvalProblems, problems } from "./problems";
 import type { SessionChange } from "./session/changes";
@@ -94,7 +94,8 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
  * the model client over the workers `startModelWorker` makes, the model-store client over the
- * download worker `startFetchWorker` makes, and the Library over the first store. No Session is open.
+ * download worker `startFetchWorker` makes, and the Library over the first store. Intake, adding
+ * and importing draw on the account's `allowance`. No Session is open.
  */
 export function createEngine(
   start: FirstStore & {
@@ -104,6 +105,7 @@ export function createEngine(
     readonly startRestoreWorker: () => WorkerChannel;
     readonly startFetchWorker: () => WorkerChannel;
     readonly lock: LockPort;
+    readonly allowance: AllowancePort;
   },
 ): Engine {
   const client = pdfClient(start.worker);
@@ -119,7 +121,8 @@ export function createEngine(
     const { model: part, library } = dispatcher.getState();
     if (startsByItself(part, library.settings.settings)) models.download(false);
   });
-  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, onPdf);
+  const { allowance } = start;
+  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, allowance.budget(), onPdf);
   const session: SessionHost = {
     state() {
       const { worker, library, model: part, session: open } = dispatcher.getState();
@@ -136,9 +139,10 @@ export function createEngine(
     // The same for restore: a closing Session stops it, which ends its worker.
     restore: restoreClient(start.startRestoreWorker),
     intake: take,
+    allowance,
     addCustomType: (name) => addCustomType(name),
   };
-  const { library: facade, addCustomType } = createLibrary({ state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, intake: take, session }, start);
+  const { library: facade, addCustomType } = createLibrary({ state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, allowance, intake: take, session }, start);
   client.onStatus((status) => dispatcher.dispatch({ type: "workerChanged", worker: workerOf(status) }));
 
   let publishedFrom = dispatcher.getState();

@@ -133,6 +133,11 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `bad-message`;
   - `PdfClientErrorCode`;
   - the Library, add-file, save and approval codes;
+  - a free account's: `free-limit` (the allowance is used up) and
+    `count-unreachable` (the server that counts documents did not answer),
+    which refuse a chosen file or an import, and `import-over-limit`, whose
+    data holds `needed`, the documents of the project the account has not
+    added before, and `left`, the documents it has left;
   - `original-missing`, when the open document's original is not in the
     project's folder;
   - `busy-updating`, while documents are prepared again, and for an approval

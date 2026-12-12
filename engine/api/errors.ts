@@ -34,6 +34,8 @@ export type ErrorCode =
   | "import-damaged"
   | "import-newer"
   | "import-failed"
+  // An import a free account's allowance can't cover; its data holds `needed`, the documents the account has not added before, and `left`.
+  | "import-over-limit"
   // Why a chosen file was not added.
   | "not-pdf"
   | "unreadable-file"
@@ -41,6 +43,9 @@ export type ErrorCode =
   | "add-search-failed"
   | "add-while-approving"
   | "add-while-applying"
+  // A free account's: the allowance is used up, or the server that counts documents did not answer.
+  | "free-limit"
+  | "count-unreachable"
   // The open document's original is not in the project's folder.
   | "original-missing"
   // The project's latest changes could not be saved: `close`'s result while the Session stays open.
