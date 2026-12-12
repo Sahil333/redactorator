@@ -93,10 +93,10 @@ an open review still decides the button first.
   projects folder of the signed-in account and its store. Return `{waiting,
   others, chooseFolder, reopenFolder, pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
   storage, for projects kept in the browser and for the model.
-- `rememberedFolder`, `rememberFolder`, `browserFolder`, `accountFolder`,
-  `otherAccounts`, `pickFolder`, `stillThere` (projectsFolder.ts): read and
-  store each account's folder handle in IndexedDB, give the top of the
-  browser's storage and an account's subfolder of a folder, say whether a
+- `rememberedFolder`, `rememberFolder`, `accountFolder`, `otherAccounts`,
+  `pickFolder`, `stillThere` (projectsFolder.ts): read and store each
+  account's folder handle in IndexedDB, give an account's subfolder of a
+  folder, say whether a
   folder holds another account's projects, wrap `showDirectoryPicker`, and
   check the folder still exists.
 - `kept`, `keep` (keyValue.ts): read and write a value in the app's IndexedDB

@@ -6,7 +6,7 @@ import type { createBrowserEngine } from "../engine/host-browser/createBrowserEn
 import { folderStore } from "../engine/host-browser/stores";
 import type { Store } from "../engine/storage/store";
 import type { AccountId } from "./account/client";
-import { accountFolder, browserFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere } from "./projectsFolder";
+import { accountFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere } from "./projectsFolder";
 
 // Projects are kept until the browser is told otherwise; Chrome decides without asking the user.
 export const keepStorage = () => void navigator.storage.persist().catch(() => undefined);
@@ -20,8 +20,8 @@ export interface Waiting {
   readonly name: string;
 }
 
-/** The account's projects kept in the browser's own storage, in the account's subfolder. */
-const inBrowser = async (accountId: AccountId) => folderStore(await accountFolder(await browserFolder(), accountId));
+/** The account's projects kept in the browser's own storage, in the account's subfolder beside the downloaded model. */
+const inBrowser = async (accountId: AccountId) => folderStore(await accountFolder(await navigator.storage.getDirectory(), accountId));
 
 /** The store for the account's subfolder of `folder`, and whether `folder` also holds another account's projects. */
 async function inFolder(folder: FileSystemDirectoryHandle, accountId: AccountId) {
@@ -99,10 +99,10 @@ export function useProjectsFolder(
 
   /** Projects now live in the account's subfolder of `folder`; those still inside Chrome move in. */
   async function moveInto(library: Library, folder: FileSystemDirectoryHandle) {
-    const { store, others: found } = await inFolder(folder, accountId);
+    const { store, others: shared } = await inFolder(folder, accountId);
     folderRef.current = folder;
     setWaiting(undefined);
-    setOthers(found);
+    setOthers(shared);
     await library.folders.switchTo(store, { name: folder.name, adoptFrom: await inBrowser(accountId) });
     onProblem(undefined);
   }

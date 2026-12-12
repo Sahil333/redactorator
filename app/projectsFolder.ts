@@ -30,9 +30,6 @@ export async function rememberedFolder(accountId: AccountId): Promise<FileSystem
 /** Remembers `folder` as where `accountId`'s projects are kept, for later visits. */
 export const rememberFolder = (accountId: AccountId, folder: FileSystemDirectoryHandle) => keep(rememberedKey(accountId), folder);
 
-/** The top of the browser's own storage, where each account's subfolder and the downloaded model live. */
-export const browserFolder = (): Promise<FileSystemDirectoryHandle> => navigator.storage.getDirectory();
-
 /** The subfolder of `root` that holds `accountId`'s projects and settings, made if need be. */
 export const accountFolder = (root: FileSystemDirectoryHandle, accountId: AccountId) => root.getDirectoryHandle(accountId, { create: true });
 
