@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
 import { realDatabasePath, realSettings } from "./settings";
 
@@ -6,8 +6,11 @@ import { realDatabasePath, realSettings } from "./settings";
 
 const { user } = realSettings();
 
-/** The owner's `account show`, on this run's database. */
-export const show = (email: string) => execFileSync("node", ["server/.build/cli.mjs", "show", email], { env: { ...process.env, DATABASE_PATH: realDatabasePath }, encoding: "utf8" });
+/**
+ * What the owner's `account show` prints, on this run's database, whatever its exit code: an error
+ * for a failed command would name the command, the test user's address included.
+ */
+export const show = (email: string) => spawnSync("node", ["server/.build/cli.mjs", "show", email], { env: { ...process.env, DATABASE_PATH: realDatabasePath }, encoding: "utf8" }).stdout;
 
 /**
  * Whether `account show` says `what`. A test asserts this, never the output itself, which holds the
