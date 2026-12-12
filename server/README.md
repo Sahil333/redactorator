@@ -140,8 +140,9 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
 
 ### What the owner sets up for the real suite
 
-A free development tenant with the application above, whose only allowed callback URL is
-`http://localhost:4173/api/v1/auth/callback`, and a test-only user with a password whose address is
+A free development tenant with the application above, whose allowed callback URLs are
+`http://localhost:4173/api/v1/auth/callback` and, for `REAL_PORT=4184`, the same on port 4184, and
+a test-only user with a password whose address is
 verified. For payment, a Stripe account in test mode (a sandbox) with the $15 monthly price and the
 settings under "What the owner sets in Stripe's dashboard", and Stripe's command-line tool
 (`stripe`) installed and signed in to that sandbox. `tests/real/README.md` lists it all, with the
@@ -264,8 +265,29 @@ lists no breaking change to invoices, invoice lines, subscriptions, Checkout or 
   free account that many back: the remedy when documents were counted and not added.
 - `end <email>`: for a refund. Cancels the account's subscriptions in Stripe at once, then ends every
   entitlement more than 7 days ago, so the grace is over and the account is `lapsed` from its next
-  check-in. When Stripe does not cancel, it says so and ends nothing. It needs `STRIPE_SECRET_KEY`
-  (and `STRIPE_API_BASE` to use the stand-in); the other commands need only `DATABASE_PATH`.
+  check-in. When Stripe does not cancel, it says so and ends nothing.
+- `delete <email> [--yes]`: for a person who asks to be deleted. It says which account it found and
+  that it will delete everything the server keeps about it, with its Stripe customer, and asks;
+  `--yes` skips the question. It deletes the Stripe customer first, which in Stripe cancels the
+  customer's subscriptions at once, then the account's rows in every table, its events included,
+  and prints what it removed, how many live subscriptions were cancelled, and the Auth0 user ids
+  to delete in Auth0's dashboard (User Management, Users): Auth0 keeps one user per way of signing
+  in, and nothing here deletes them. It is the one command that writes no event.
+  - When Stripe cannot be reached, it says so, deletes nothing and exits 1, so a customer that may
+    still be charged is never left without its account. A customer Stripe no longer has, deleted
+    in its dashboard or never known to it, counts as deleted. An account with no Stripe customer, a
+    grant only or never paid, is deleted with no call to Stripe.
+  - Stripe's webhook events about the deleted customer that arrive afterwards are answered `200`
+    and change nothing.
+  - The account's session cookie is refused from then on, and its browsers go to the sign-in page
+    at their next check-in. A browser that does not check in runs from its kept record until the
+    record's `good_until`, at most 38 days, as after `end`.
+  - A person who signs up again gets a new account, with a new id and a new allowance of 10. The
+    projects on their computer stay in the folder named by the old id, which the new account does
+    not show; the old folder can be renamed to the new id.
+
+`end` and `delete` need `STRIPE_SECRET_KEY` (and `STRIPE_API_BASE` to use the stand-in); the other
+commands need only `DATABASE_PATH`.
 
 ## Counting documents
 
@@ -309,6 +331,169 @@ The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts
 Stripe's tool forward events to `http://127.0.0.1:4173/api/v1/stripe/webhook`, while the browser
 opens the app as `http://localhost:4173`.
 
+## Releasing
+
+A release replaces the built app the server serves, and, when its code changed, the server.
+
+1. Start from a commit on which `pnpm test` passed, and `pnpm test:real` too when sign-in or
+   payment changed.
+2. Build the app with `pnpm build`, never `--mode e2e`, which builds in the tests' record key, and
+   the server with `pnpm build:server`. The server loads its libraries from `node_modules`, so the
+   host installs the release's dependencies too (`better-sqlite3` needs a binary for the host's
+   system).
+3. Put the built app in a folder of its own for this release, beside the previous one.
+4. **Copy the previous release's `assets/` files into the new `assets/`**, keeping the new file
+   where two have the same name, before the new release is switched in:
+
+   ```sh
+   cp -Rn <previous release>/assets/. <new release>/assets/
+   ```
+
+   Why: a tab opened before the service worker was installed, and a tab that keeps running an old
+   release, which the app never reloads by itself, fetch their release's files from the server
+   as they need them: a worker's script, a part of the app loaded late, a WebAssembly file. If the
+   new release deleted them, such a tab would break. Vite names every file under `assets/` by a
+   hash of its contents, so an old file and a new one never share a name. A browser running from
+   the worker's saved copy does not need them. Since each release's `assets/` already holds what
+   it carried over, the old files add up from release to release; nothing removes them yet.
+5. Switch in one step: `APP_DIR` names a link to the release's folder, and the link is replaced
+   with one to the new folder. The server reads each file from `APP_DIR` when it is asked for it,
+   so the new release is served at once. The server is restarted only when its own code changed;
+   while it restarts, paid accounts and free accounts that checked in within 7 days keep working
+   from their records, and sign-in, payment and adding on a free account wait.
+6. Open the app in a tab that was open before: it shows "A new version is ready". A new tab loads
+   the new release.
+
+A server release changes the database only by adding tables or columns (`db.ts`), so the previous
+server still runs on the newer file. A rollback is a release of the previous folder and server.
+A bad service worker is removed with the emergency release (see "The emergency release").
+
+## Backups: Litestream
+
+The SQLite file is copied continuously to object storage by [Litestream](https://litestream.io)
+(version 0.5), a program of its own on the host; the server knows nothing of it. The server already
+does what Litestream asks of the program that writes the file (`db.ts`): the write-ahead log, a
+busy timeout of 5 seconds, and foreign keys on.
+
+Its settings, in `/etc/litestream.yml`, with `path` the server's `DATABASE_PATH`:
+
+```yaml
+dbs:
+  - path: /var/lib/redactorator/accounts.sqlite
+    replica:
+      url: s3://<bucket>/accounts
+snapshot:
+  interval: 1h
+  retention: 168h
+```
+
+- The bucket's keys come from the host's secret store as `LITESTREAM_ACCESS_KEY_ID` and
+  `LITESTREAM_SECRET_ACCESS_KEY`. A store other than Amazon S3 that speaks its protocol, such as
+  DigitalOcean's, also needs its endpoint; Litestream's guide for that store names the setting.
+- Litestream sends each change within about a second. A full snapshot every hour (Litestream's
+  default is daily) keeps a restore short; snapshots are kept for 7 days. Both are the owner's to
+  change.
+- Run `litestream replicate`, which reads `/etc/litestream.yml`, as a service of its own beside the
+  server, started before it. Only one Litestream may copy the file. The `account` command writes
+  to the same file beside the server, and Litestream copies its changes too.
+- **Restore**, practised once before launch and done after a loss. It writes a new file and never
+  replaces one that exists:
+
+  ```sh
+  litestream restore -o /tmp/accounts-restored.sqlite /var/lib/redactorator/accounts.sqlite
+  DATABASE_PATH=/tmp/accounts-restored.sqlite pnpm account show <an address you know>
+  ```
+
+  To put it in service, stop the server, move the restored file to `DATABASE_PATH` (removing the
+  old file's `-wal` and `-shm` files with it), and start the server.
+- **What a restore loses**: counts, grants and accounts made after the last change Litestream sent.
+  An account's paid time comes back from Stripe at the next sync of its customer: a webhook event,
+  checkout or the portal's return, or a check-in between its paid-until and its lock date. No
+  command syncs every customer at once. An account made after that change is gone: its person
+  gets a new account at the next sign-in (the design's Risks table says how the owner relinks it).
+
+## Before launch: the pass on the real host
+
+What the tests cannot show, and what only a person can set up or check, once, on the real host
+before the first user. Each item names where it is described.
+
+**Keys and secrets**
+
+- [ ] Make the two real signing key pairs ("The two real key pairs"), put the public halves in
+      `app/account/keys.ts` and release it; keep the private halves in the host's secret store,
+      with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming the current one. Until then no record
+      checks: a production build opens only with the server's answer and cannot open offline.
+- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret, Stripe's live secret
+      key, the webhook's signing secret and the bucket's keys are in the host's secret store, not in
+      a file. `OIDC_ALLOW_HTTP`, `STRIPE_API_BASE` and `STRIPE_TEST_CLOCK` are not set.
+- [ ] `pnpm test` runs the secrets check (`tools/secrets/`): no tracked file holds a live key, a
+      webhook secret or a private key.
+
+**Auth0, a production tenant**
+
+- [ ] A production tenant, not the development one the real suite uses, with the application of
+      "What to set up in Auth0". Its allowed callback URL is `<PUBLIC_URL>/api/v1/auth/callback`
+      and nothing else: no `localhost` address.
+- [ ] Sign-out: the app's "Sign out" ends only this server's session cookie. It does not send the
+      browser to Auth0's sign-out, so no allowed sign-out URL is needed today, and Auth0 keeps its
+      own sign-in in that browser: the next "Sign in" there can go through without a code. Decide
+      whether that is wanted; changing it is new work.
+- [ ] Google sign-in with the product's own Google client, not Auth0's development keys.
+- [ ] The emailed code, through the production email provider: a code reaches a real mailbox, from
+      the product's address, and not as spam.
+- [ ] Both ways are switched on for the application **and both show on the sign-in page**: look at
+      the page by hand. On the development tenant the emailed-code choice did not show on the
+      sign-in page even with its connection switched on, so this must be looked at on the real
+      tenant.
+- [ ] Google and an emailed code at the same address reach one account: the steps of
+      `tests/real/README.md`, "Checks done by hand", on the real tenant. Note whether Auth0 reports
+      an emailed-code user's address as verified (the design's open question).
+- [ ] No password connection is switched on for the application: the product has no passwords.
+- [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, whether
+      a sign-in page on the product's own domain is included, and whether Auth0 limits how often a
+      code can be asked for.
+
+**Stripe, live mode**
+
+Live mode does not take over test mode's settings: each is made again.
+
+- [ ] The product and its $15.00 USD monthly price; its live id is `STRIPE_PRICE_ID`.
+- [ ] Revenue recovery: retries within **1 week**, and **cancel the subscription** when all retries
+      fail.
+- [ ] The customer portal: update the card, cancel at the end of the period, see invoices; no plan
+      switching.
+- [ ] Adaptive Pricing **off**: otherwise Checkout shows a local currency and adds a conversion fee
+      that the customer pays.
+- [ ] A webhook endpoint at `<PUBLIC_URL>/api/v1/stripe/webhook` for the events the server uses:
+      `checkout.session.completed`, `customer.subscription.created`,
+      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.finalized`,
+      `invoice.paid`, `invoice.payment_failed` and `invoice.updated` (the real suite forwards the
+      same list). Its signing secret is `STRIPE_WEBHOOK_SECRET`. The real suite takes its secret
+      from `stripe listen`; production has none until the endpoint is made.
+- [ ] One payment with a real card: checkout, the return as paid, the webhook's event in
+      `pnpm account show`, the portal. Then refund it in Stripe's dashboard, `pnpm account end`,
+      and `pnpm account delete`.
+- [ ] For the owner, not checked by this design: sales tax and VAT duties, and invoices, which this
+      design leaves out.
+
+**The host**
+
+- [ ] `PUBLIC_URL` is the `https://` origin. After sign-in, the browser's tools show `rd_session`
+      as `HttpOnly`, `Secure`, `SameSite=Lax`, path `/api`, on the real domain.
+- [ ] What the host or a proxy in front of the server logs: the server's own log holds no query
+      string, cookie or network address; a log in front of it may.
+- [ ] `better-sqlite3` loads on the host's system.
+- [ ] Litestream copies the file, and a restore is practised ("Backups: Litestream").
+- [ ] How much one person downloads on a first visit, measured (the design's Risks table).
+
+**The service worker and releases**
+
+- [ ] With the real keys released: sign in as a paid account, open a project, then open the app
+      with no connection. A free account opens its projects offline and cannot add.
+- [ ] A real release ("Releasing"): an open tab shows "A new version is ready" and "Update" loads
+      it; a tab opened before the worker was installed keeps working.
+- [ ] Rehearse the emergency release once ("The emergency release").
+
 ## Tests
 
 The unit tests sit beside the code (`*.test.ts`) and run under Vitest. Route tests build the app
@@ -322,7 +507,9 @@ names who signs in by adding `test_subject`, `test_email` and `test_verified` to
 
 The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
 of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions,
-cancelling a subscription, and voiding an open invoice, which a test can have it refuse. Its checkout page completes at once, with a subscription and a paid
+cancelling a subscription, voiding an open invoice, which a test can have it refuse, and deleting
+a customer, which cancels its subscriptions; a deleted customer is still answered, as deleted, as
+Stripe does. Its checkout page completes at once, with a subscription and a paid
 invoice for a month from now, and sends no event; its portal page cancels at the period's end by
 setting `cancel_at`, as Stripe's own portal does. A
 test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook
