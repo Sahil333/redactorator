@@ -34,14 +34,14 @@ export function realSettings(): Settings {
         return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as const] : [];
       }),
   );
-  const value = (name: (typeof names)[number]) => read.get(name) ?? "";
+  // Only the password may hold spaces of its own; elsewhere a space at either end of a value is an editor's.
+  const value = (name: (typeof names)[number]) => (name === "REAL_TEST_USER_PASSWORD" ? (read.get(name) ?? "") : (read.get(name) ?? "").trim());
   const missing = names.filter((name) => value(name) === "");
   if (missing.length > 0) throw new Error(`${settingsFile} has no value for: ${missing.join(", ")}. tests/real/README.md says what it holds.`);
-  // Only the password may hold spaces of its own; elsewhere a space at the end of a line is an editor's.
   return {
-    issuer: value("OIDC_ISSUER").trim(),
-    clientId: value("OIDC_CLIENT_ID").trim(),
-    clientSecret: value("OIDC_CLIENT_SECRET").trim(),
-    user: { email: value("REAL_TEST_USER_EMAIL").trim(), password: value("REAL_TEST_USER_PASSWORD") },
+    issuer: value("OIDC_ISSUER"),
+    clientId: value("OIDC_CLIENT_ID"),
+    clientSecret: value("OIDC_CLIENT_SECRET"),
+    user: { email: value("REAL_TEST_USER_EMAIL"), password: value("REAL_TEST_USER_PASSWORD") },
   };
 }
