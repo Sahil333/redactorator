@@ -28,32 +28,31 @@ function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => voi
   );
 }
 
+type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "signOut" | "setLeaveStep">;
+
 /**
- * Runs before the app: it shows the app only for an account that may use it, and otherwise the
- * page for the account's state. No store is opened until it lets the app in.
+ * The app for one account, and what lives only while it shows: whether a restore tab is open, and
+ * the question asked before leaving one. A page in its place drops both.
  */
-export function AccountGate({ children }: { readonly children: ReactNode }) {
-  const { gate, check, backToApp, leaveFor, signOut, setLeaveStep, allowance } = useAccount();
+function SignedInApp({ account, running, children }: { readonly account: RunningAccount; readonly running: Running; readonly children: ReactNode }) {
+  const { allowance, leaveFor, signOut, setLeaveStep } = running;
   const restoreOpen = useRef(false);
   // What to do once the person agrees to leave a restore's results behind.
   const [asking, setAsking] = useState<(() => void) | undefined>(undefined);
   const setRestoreOpen = useCallback((open: boolean) => {
     restoreOpen.current = open;
   }, []);
-  if (gate === undefined) return null;
-  if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onBack={() => void backToApp()} onSignOut={() => void signOut()} />;
   const afterAsking = (go: () => void) => (restoreOpen.current ? setAsking(() => go) : go());
   const signedIn: SignedIn = {
-    account: gate.account,
+    account,
     allowance,
     signOut: () => afterAsking(() => void signOut()),
     leaveFor: (address) => afterAsking(() => void leaveFor(address)),
     setLeaveStep,
     setRestoreOpen,
   };
-  // Another account gets an app of its own, started afresh.
   return (
-    <SignedInContext key={gate.account.id} value={signedIn}>
+    <SignedInContext value={signedIn}>
       {children}
       {asking !== undefined && (
         <LeaveRestoreDialog
@@ -65,6 +64,22 @@ export function AccountGate({ children }: { readonly children: ReactNode }) {
         />
       )}
     </SignedInContext>
+  );
+}
+
+/**
+ * Runs before the app: it shows the app only for an account that may use it, and otherwise the
+ * page for the account's state. No store is opened until it lets the app in.
+ */
+export function AccountGate({ children }: { readonly children: ReactNode }) {
+  const { gate, check, backToApp, ...running } = useAccount();
+  if (gate === undefined) return null;
+  if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onBack={() => void backToApp()} onSignOut={() => void running.signOut()} />;
+  // Another account gets an app of its own, started afresh.
+  return (
+    <SignedInApp key={gate.account.id} account={gate.account} running={running}>
+      {children}
+    </SignedInApp>
   );
 }
 

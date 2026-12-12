@@ -230,6 +230,28 @@ test("with a restore tab open, the portal link and Sign out ask first, since a r
   expect(account("show", person.email)).toContain(" payment ");
 });
 
+test("a restore question left open goes with the app when another account takes its place", async ({ page, context }) => {
+  const person = await signedIn(page);
+  account("grant", person.email, "--until", "2099-01-01", "--note", "pilot", "--yes");
+  await page.reload();
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await setMode(page, "Pseudonymise");
+  await restorePasted(page, "PERSON_1");
+  await fromMenu(page, "Manage plan");
+  const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
+  await expect(question).toBeVisible();
+  const other = newIdentity("email");
+  const second = await context.newPage();
+  await signInAs(second, other);
+  await expect(accountButton(second)).toHaveText(other.email);
+
+  await checkInNow(page);
+
+  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(question).toHaveCount(0);
+});
+
 test("when Stripe cannot be reached, a trip to pay comes back to a page that says so, and Back to the app returns", async ({ page }) => {
   await signedIn(page, 10);
   // Where the server sends the browser when Stripe does not answer (server/billing.test.ts).
