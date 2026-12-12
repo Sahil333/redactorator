@@ -66,20 +66,26 @@ async function logStripe(step: string, customer: string) {
   }
 }
 
-/** The frame of Stripe's Checkout page that holds its payment form, once it shows. */
+/** The frame of Stripe's Checkout page that holds its payment form, with the card's fields showing. */
 async function checkoutForm(page: Page): Promise<Frame> {
   let form: Frame | undefined;
+  // Stripe's page adds and removes frames as it loads, and one that goes while it is looked at is not the form.
+  const holdsForm = async (frame: Frame) => (await frame.getByRole("group", { name: "Payment method" }).count().catch(() => 0)) > 0;
   await expect
     .poll(
       async () => {
-        // Stripe's page adds and removes frames as it loads; one that goes while it is looked at is not the form.
-        for (const frame of page.frames()) if ((await frame.getByRole("textbox", { name: "Card number" }).count().catch(() => 0)) > 0) form = frame;
+        for (const frame of page.frames()) if (await holdsForm(frame)) form = frame;
         return form !== undefined;
       },
       { timeout: 30_000 },
     )
     .toBe(true);
-  if (form === undefined) throw new Error("Stripe's Checkout page shows no card form");
+  if (form === undefined) throw new Error("Stripe's Checkout page shows no payment form");
+  // When it offers more than one way to pay, the card's fields show once Card is chosen.
+  const cardNumber = form.getByRole("textbox", { name: "Card number" });
+  const card = form.getByRole("button", { name: "Card", exact: true });
+  await expect(cardNumber.or(card)).toBeVisible();
+  if (!(await cardNumber.isVisible())) await card.click();
   return form;
 }
 

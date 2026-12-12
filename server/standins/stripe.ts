@@ -84,16 +84,19 @@ async function controlOf(c: Context) {
   const cancelAtPeriodEnd = field("cancelAtPeriodEnd");
   const type = field("type");
   const refuse = field("refuse");
-  const refusals = ["refuse", "after-voiding"] as const;
   return {
     status: statuses.find((status) => status === field("status")),
     cancelAtPeriodEnd: typeof cancelAtPeriodEnd === "boolean" ? cancelAtPeriodEnd : undefined,
     paid: typeof paid === "boolean" ? paid : undefined,
     periodEnd: typeof periodEnd === "number" ? periodEnd : undefined,
     type: typeof type === "string" ? type : undefined,
-    refuse: refuse === true ? "refuse" : refusals.find((each) => each === refuse),
+    refuse: voidRefusals.find((each) => each === refuse),
   };
 }
+
+/** How the stand-in refuses a test's void: as Stripe would an invoice it cannot void, or after another caller voided it first. */
+const voidRefusals = ["refuse", "after-voiding"] as const;
+type VoidRefusal = (typeof voidRefusals)[number];
 
 interface StandInSettings {
   readonly secretKey: string;
@@ -117,7 +120,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
   const invoices: Invoice[] = [];
   const visits = new Map<string, Visit>();
   // Customers whose invoices a test has Stripe refuse to void: as they were, or voided by another caller first.
-  const voidsRefused = new Map<string, "refuse" | "after-voiding">();
+  const voidsRefused = new Map<string, VoidRefusal>();
   let base = "";
 
   const app = new Hono();
@@ -161,7 +164,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
   app.post("/v1/invoices/:id/void", (c) => {
     const invoice = invoices.find(({ id }) => id === c.req.param("id"));
     const refused = invoice === undefined ? undefined : voidsRefused.get(invoice.customer);
-    if (invoice !== undefined && refused === "after-voiding") invoice.status = "void";
+    if (invoice?.status === "open" && refused === "after-voiding") invoice.status = "void";
     if (invoice === undefined || invoice.status !== "open" || refused !== undefined) return c.json({ error: { type: "invalid_request_error", message: "This invoice cannot be voided" } }, 400);
     invoice.status = "void";
     return c.json(invoiceShape(invoice));
@@ -278,11 +281,8 @@ export function standInControls(base: string) {
     changeSubscriptions: (customer: string, control: SubscriptionControl) => send("PATCH", `${customer}/subscriptions`, control),
     /** Gives `customer` an invoice for its newest subscription: paid, or open after a failed charge, for a period ending at `periodEnd`. */
     invoice: (customer: string, paid: boolean, periodEnd: number) => send("POST", `${customer}/invoices`, { paid, periodEnd }),
-    /**
-     * Has Stripe refuse to void `customer`'s invoices (true), or refuse after another caller voided
-     * the invoice ("after-voiding"), or no longer refuse (false).
-     */
-    refuseVoids: (customer: string, refuse: boolean | "after-voiding") => send("POST", `${customer}/refuse-voids`, { refuse }),
+    /** Has Stripe refuse to void `customer`'s invoices in the way `refuse` names, or no longer refuse (undefined). */
+    refuseVoids: (customer: string, refuse: VoidRefusal | undefined) => send("POST", `${customer}/refuse-voids`, { refuse }),
     /** Sends the server's webhook a signed event of `type` about `customer`; the answer is the server's status. */
     sendEvent: async (customer: string, type: string): Promise<number> => {
       const sent: unknown = await (await send("POST", `${customer}/events`, { type })).json();

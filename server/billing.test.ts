@@ -196,13 +196,13 @@ test("a void Stripe refuses does not fail the sync, which writes the rest; the n
   const customer = await server.pay(cookie, id);
   await server.stripe.invoice(customer, false, (paidUntil(server.db, id) ?? 0) + 30 * day);
   await server.stripe.changeSubscriptions(customer, { status: "canceled" });
-  await server.stripe.refuseVoids(customer, true);
+  await server.stripe.refuseVoids(customer, "refuse");
 
   expect(await sync(customer)).toEqual({ accountId: id, live: false });
 
   expect(await invoiceStatuses(customer)).toEqual([{ status: "open" }, { status: "paid" }]);
   expect(row(id)).toEqual({ charge_failed_at: server.clock.now, will_not_renew: 1 });
-  await server.stripe.refuseVoids(customer, false);
+  await server.stripe.refuseVoids(customer, undefined);
   await sync(customer);
   expect(await invoiceStatuses(customer)).toEqual([{ status: "void" }, { status: "paid" }]);
   expect(row(id)?.charge_failed_at).toBeNull();
