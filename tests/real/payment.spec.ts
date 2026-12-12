@@ -170,9 +170,13 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Manage plan" }).click();
   await page.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 30_000 });
-  await page.getByRole("link", { name: /Cancel subscription/i }).or(page.getByRole("button", { name: /Cancel subscription/i })).first().click();
-  await page.getByRole("button", { name: /Cancel subscription/i }).last().click();
-  await page.getByRole("link", { name: /Return to/i }).click();
+  // The portal opens on an overview; cancelling starts from the plan, and Stripe asks to confirm with a button of the same name.
+  await page.getByRole("region", { name: "Active plans" }).getByRole("link").first().click();
+  const cancel = () => page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).or(page.getByRole("link", { name: /^Cancel (subscription|plan)$/i }));
+  await cancel().first().click();
+  await page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).last().click();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: /^Return to / }).click();
   await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/; will not renew$/m);
   await logStripe("cancelled in the portal", customer);
