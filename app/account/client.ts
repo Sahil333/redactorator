@@ -7,6 +7,9 @@ import { isRecord } from "../../engine/model/guards";
 /** The documents a free account may add, ever: the server's allowance (server/plan.ts), which the app's sentences name. */
 export const freeDocuments = 10;
 
+/** The 7 days after paid-until before an account locks: the server's grace (server/plan.ts), from which the app works out the lock date it shows. */
+export const grace = 7 * 24 * 60 * 60;
+
 /** The server's id for an account: `acct-` and 20 lowercase base32 characters. */
 export type AccountId = Brand<string, "AccountId">;
 

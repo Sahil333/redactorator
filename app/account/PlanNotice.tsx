@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, freeDocuments, portalAddress } from "./client";
+import { checkoutAddress, freeDocuments, grace, portalAddress } from "./client";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
 
-const day = 24 * 60 * 60;
-const grace = 7 * day;
 const link = "underline hover:text-ink";
 
 const secondsNow = () => Math.floor(Date.now() / 1000);
