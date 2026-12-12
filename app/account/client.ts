@@ -34,8 +34,7 @@ function outcome(status: number, body: unknown): CheckIn {
   return "no-answer";
 }
 
-// A sign-out the server has not yet answered: the session cookie is still in the browser, so the
-// sign-out is sent again before the next check-in, which until then answers "signed-out". A view
+// A sign-out the server has not yet answered, so the session cookie is still in the browser. A view
 // flag in the browser's storage, never anything about a document.
 const pendingSignOut = "account-sign-out-pending";
 
