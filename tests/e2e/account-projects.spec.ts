@@ -22,7 +22,7 @@ async function signedIn(page: Page, person: StandInIdentity = newIdentity("email
   return { ...person, id };
 }
 
-/** Signs `person` in again, as an account that has projects, and waits for its list. */
+/** Signs `person` in again, as an account that has projects, and waits until the page shows it. */
 async function signedInAgain(page: Page, person: StandInIdentity) {
   await signInAs(page, person);
   await expect(accountButton(page)).toHaveText(person.email);
@@ -63,7 +63,7 @@ test("a second account that chooses the same folder sees none of the first accou
   await expect(projectButton(page, firstProject)).toHaveCount(0);
   expect(await storedNamesIn(page, "Shared")).toEqual([first.id, second.id].sort());
   // The second account's subfolder holds only the settings it moved in.
-  await expect.poll(() => storedNamesIn(page, `Shared/${inAccount("", second.id)}`)).toEqual([".redactorator"]);
+  await expect.poll(() => storedNamesIn(page, `Shared/${second.id}`)).toEqual([".redactorator"]);
 
   // The folder is remembered, and the note shows again on the next visit, beside the account's own projects.
   await page.reload();
@@ -79,7 +79,7 @@ test("a folder where another account keeps only its settings brings no note", as
   const first = await signedIn(page);
   await chooseFolder(page, "Shared");
   // The settings openApp stored moved into the folder with the account.
-  await expect.poll(() => storedNamesIn(page, `Shared/${inAccount("", first.id)}`).catch(() => [])).toEqual([".redactorator"]);
+  await expect.poll(() => storedNamesIn(page, `Shared/${first.id}`).catch(() => [])).toEqual([".redactorator"]);
   await signOut(page);
 
   await signedIn(page);
