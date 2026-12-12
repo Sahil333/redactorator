@@ -47,7 +47,12 @@ function Block({ heading, tone, onDismiss, children }: {
  */
 export function NotAdded({ refused, onDismiss }: NotAddedProps) {
   if (refused.length === 0) return null;
-  const faults = refused.filter(({ error }) => !allowanceCodes.includes(error.code));
+  const faults: Refusal[] = [];
+  const leftOut = new Map<ErrorCode, string[]>();
+  for (const each of refused) {
+    if (allowanceCodes.includes(each.error.code)) leftOut.set(each.error.code, [...(leftOut.get(each.error.code) ?? []), each.file]);
+    else faults.push(each);
+  }
   return (
     <>
       {faults.length > 0 && (
@@ -61,24 +66,19 @@ export function NotAdded({ refused, onDismiss }: NotAddedProps) {
           </ul>
         </Block>
       )}
-      {allowanceCodes.map((code) => {
-        const files = refused.filter(({ error }) => error.code === code).map(({ file }) => file);
-        // Slice 5 adds "Upgrade", a link to checkout, to the free-limit block.
-        return (
-          files.length > 0 && (
-            <Block key={code} heading={filesNotAdded(files.length)} tone="notice" onDismiss={onDismiss}>
-              <p>{errorText({ code })}</p>
-              <ul className="flex flex-col gap-0.5">
-                {files.map((file, index) => (
-                  <li key={index} className="font-medium">
-                    {file}
-                  </li>
-                ))}
-              </ul>
-            </Block>
-          )
-        );
-      })}
+      {/* Slice 5 adds "Upgrade", a link to checkout, to the free-limit block. */}
+      {[...leftOut].map(([code, files]) => (
+        <Block key={code} heading={filesNotAdded(files.length)} tone="notice" onDismiss={onDismiss}>
+          <p>{errorText({ code })}</p>
+          <ul className="flex flex-col gap-0.5">
+            {files.map((file, index) => (
+              <li key={index} className="font-medium">
+                {file}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ))}
     </>
   );
 }

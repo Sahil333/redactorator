@@ -1,5 +1,6 @@
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
+import { freeDocuments } from "./client";
 
 /**
  * For a free account, beside where files are added: how many documents it may still add, and that
@@ -12,7 +13,7 @@ export function PlanNotice({ className }: { readonly className: string }) {
   return (
     <p className={className}>
       {account.remaining === 0
-        ? "You have used your 10 free documents."
+        ? `You have used your ${freeDocuments} free documents.`
         : `${plural(account.remaining, "free document")} left. Each file you add uses one, and removing it won't give it back.`}
     </p>
   );

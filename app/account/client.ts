@@ -4,6 +4,9 @@ import { isRecord } from "../../engine/model/guards";
 // The app's only calls to the server (docs/designs/accounts-and-offline.md, section 2). Each sends
 // the session cookie, which the browser adds, and nothing else: no referrer either.
 
+/** The documents a free account may add, ever: the server's allowance (server/plan.ts), which the app's sentences name. */
+export const freeDocuments = 10;
+
 /** The server's id for an account: `acct-` and 20 lowercase base32 characters. */
 export type AccountId = Brand<string, "AccountId">;
 
