@@ -60,6 +60,13 @@ test("an event about a customer the server does not know, as after an account wa
   expect((await deliver("cus_deleted", "customer.subscription.deleted")).status).toBe(200);
 });
 
+test("an event about a customer Stripe no longer has, as one deleted in its dashboard, is answered 200 so Stripe stops sending it", async () => {
+  const { id } = await server.signedIn("gone@example.com");
+  server.db.prepare("update accounts set stripe_customer = 'cus_gone' where id = ?").run(id);
+
+  expect((await deliver("cus_gone", "customer.deleted")).status).toBe(200);
+});
+
 test("when Stripe cannot be reached to sync, the webhook answers 500 so Stripe sends the event again", async () => {
   const unreachable = await startTestServer({ stripeBase: "http://127.0.0.1:9/" });
   try {

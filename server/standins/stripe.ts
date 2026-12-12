@@ -131,7 +131,10 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     return c.json({ id, object: "customer", test_clock: field("test_clock") ?? null });
   });
   app.delete("/v1/customers/:id", (c) => c.json({ id: c.req.param("id"), object: "customer", deleted: customers.delete(c.req.param("id")) }));
+  // Listing for a customer Stripe does not have is an error, as after the customer was deleted.
+  const noSuchCustomer = (c: Context) => c.json({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such customer" } }, 404);
   app.get("/v1/subscriptions", (c) => {
+    if (!customers.has(c.req.query("customer") ?? "")) return noSuchCustomer(c);
     const all = ofCustomer(subscriptions, c.req.query("customer"));
     return c.json(list("/v1/subscriptions", (c.req.query("status") === "all" ? all : all.filter(({ status }) => status !== "canceled")).map(subscriptionShape)));
   });
@@ -141,7 +144,7 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     subscription.status = "canceled";
     return c.json(subscriptionShape(subscription));
   });
-  app.get("/v1/invoices", (c) => c.json(list("/v1/invoices", ofCustomer(invoices, c.req.query("customer")).map(invoiceShape))));
+  app.get("/v1/invoices", (c) => (!customers.has(c.req.query("customer") ?? "") ? noSuchCustomer(c) : c.json(list("/v1/invoices", ofCustomer(invoices, c.req.query("customer")).map(invoiceShape)))));
 
   const visit = async (c: Context, kind: "checkout" | "portal", backField: string) => {
     const field = await form(c);

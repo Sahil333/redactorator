@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type Stripe from "stripe";
+import Stripe from "stripe";
 import { syncCustomer } from "./billing";
 import type { Db } from "./db";
 import { record, stripeEventTypeOf } from "./events";
@@ -35,7 +35,9 @@ export function stripeWebhookRoutes(db: Db, stripe: Stripe, webhookSecret: strin
     try {
       const synced = await syncCustomer(db, stripe, customer, now());
       if (synced !== undefined) record(db, synced.accountId, now(), "stripe", { type: stripeEventTypeOf(event.type) });
-    } catch {
+    } catch (error) {
+      // A customer deleted in Stripe has nothing left to sync; only Stripe not answering is worth sending again.
+      if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing") return c.body(null, 200);
       return c.json({ error: "stripe-unreachable" }, 500);
     }
     return c.body(null, 200);

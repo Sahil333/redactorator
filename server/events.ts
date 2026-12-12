@@ -33,7 +33,9 @@ interface StoredEvent {
   readonly detail: string;
 }
 
-/** The latest `limit` events of `accountId`, newest first. */
-export function recent(db: Db, accountId: string, limit: number): readonly StoredEvent[] {
-  return db.prepare<[string, number], StoredEvent>("select at, kind, detail from account_events where account_id = ? order by id desc limit ?").all(accountId, limit);
+/** The latest `limit` events of `accountId`, newest first; with `withoutRecords`, leaving out the record issued at each check-in. */
+export function recent(db: Db, accountId: string, limit: number, { withoutRecords = false } = {}): readonly StoredEvent[] {
+  return db
+    .prepare<[string, number, number], StoredEvent>("select at, kind, detail from account_events where account_id = ? and (? = 0 or kind <> 'record') order by id desc limit ?")
+    .all(accountId, withoutRecords ? 1 : 0, limit);
 }

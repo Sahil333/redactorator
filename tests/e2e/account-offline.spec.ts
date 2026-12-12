@@ -138,6 +138,7 @@ test("an answer the app does not recognise is no answer, so the kept record open
   await keepRecordAs(page, undefined);
   await page.reload();
   await expect(unreachable(page)).toBeVisible();
+  expect(await keptRecordOf(page)).toBeUndefined();
 });
 
 test("a 401 keeps the record, so the browser still opens from it with no answer; a lapsed answer deletes it", async ({ page, context }) => {

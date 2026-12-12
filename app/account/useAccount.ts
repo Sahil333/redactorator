@@ -30,11 +30,15 @@ async function keptAccountId() {
   return kept === undefined ? undefined : claimsIn(kept.record)?.sub;
 }
 
-/** Keeps the record of a free or paid answer, and forgets any record on a lapsed one; a 401 or no answer keeps the record there is. */
+/**
+ * Keeps the record of a free or paid answer, if it is a record of that account in that state, and
+ * forgets any record on a lapsed one; a 401 or no answer keeps the record there is.
+ */
 async function keepOrForget(answer: CheckIn): Promise<void> {
   if (answer === "signed-out" || answer === "no-answer") return;
-  if (answer.state === "lapsed") await forgetRecord();
-  else await keepRecord({ record: answer.record, email: answer.email, remaining: answer.state === "free" ? answer.remaining : undefined });
+  if (answer.state === "lapsed") return forgetRecord();
+  const claims = claimsIn(answer.record);
+  if (claims?.sub === answer.id && claims.state === answer.state) await keepRecord({ record: answer.record, email: answer.email, remaining: answer.state === "free" ? answer.remaining : undefined });
 }
 
 /**

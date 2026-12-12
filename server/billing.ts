@@ -16,7 +16,7 @@ const apiVersion = "2026-11-18.endive";
 
 /** A Stripe client for the API version above, at Stripe's own address or at `apiBase`. */
 export function stripeClient({ secretKey, apiBase }: StripeAccess): Stripe {
-  const address = apiBase === undefined ? {} : { protocol: apiBase.protocol === "http:" ? "http" : "https", host: apiBase.hostname, port: apiBase.port } as const;
+  const address = apiBase === undefined ? {} : { protocol: apiBase.protocol === "http:" ? "http" : "https", host: apiBase.hostname, ...(apiBase.port !== "" && { port: apiBase.port }) } as const;
   return new Stripe(secretKey, { apiVersion, telemetry: false, maxNetworkRetries: 1, timeout: 20_000, ...address });
 }
 

@@ -58,7 +58,7 @@ test("show prints the account's state, paid time, counted documents and its last
     "Counted:    2 documents",
     "Stripe:     no customer",
     "Renewal:    no failed charge; renews",
-    "Last events, newest first:",
+    "Last events but records, newest first:",
     `  2026-12-12 12:00:00 UTC  identity-linked  {"method":"email"}`,
     "  2026-12-12 12:00:00 UTC  account-made  {}",
   ]);
