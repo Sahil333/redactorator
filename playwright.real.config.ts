@@ -23,7 +23,8 @@ export default defineConfig({
   // Outside the repository: on a failure Playwright writes the page as it was, which can hold an address typed into it.
   outputDir: join(tmpdir(), "redactorator-real-results"),
   // No trace, screenshot or video: the test user's password is typed into a page.
-  use: { baseURL: appUrl, channel: "chrome", serviceWorkers: "block", trace: "off", screenshot: "off", video: "off" },
+  // An action waits at most 30 seconds, so a page that has changed fails the step it is in, not the whole run.
+  use: { baseURL: appUrl, channel: "chrome", serviceWorkers: "block", trace: "off", screenshot: "off", video: "off", actionTimeout: 30_000 },
   // Both files use the one test user, a new account each run: sign-in first, while it is still free.
   projects: [
     { name: "sign-in", testMatch: "sign-in.spec.ts" },

@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import Stripe from "stripe";
 import { accountButton } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
@@ -65,20 +65,38 @@ async function logStripe(step: string, customer: string) {
   }
 }
 
+/** The frame of Stripe's Checkout page that holds its payment form, once it shows. */
+async function checkoutForm(page: Page): Promise<Frame> {
+  let form: Frame | undefined;
+  await expect
+    .poll(
+      async () => {
+        for (const frame of page.frames()) if ((await frame.getByRole("textbox", { name: "Card number" }).count()) > 0) form = frame;
+        return form !== undefined;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  if (form === undefined) throw new Error("Stripe's Checkout page shows no card form");
+  return form;
+}
+
 /** Pays on Stripe's hosted Checkout page with `card`, and waits to be back in the app. */
 async function payOnCheckout(page: Page, card: string) {
   await page.waitForURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
-  const email = page.getByLabel("Email");
-  if (await email.isEditable().catch(() => false)) await email.fill("real-suite@example.com");
-  await page.getByPlaceholder("1234 1234 1234 1234").fill(card);
-  await page.getByPlaceholder("MM / YY").fill("12 / 34");
-  await page.getByPlaceholder("CVC").fill("123");
-  await page.getByLabel("Cardholder name").fill("Real Suite");
-  const country = page.getByLabel("Country or region");
-  if (await country.isVisible()) await country.selectOption("US");
-  const zip = page.getByPlaceholder("ZIP");
+  const form = await checkoutForm(page);
+  const email = form.getByRole("textbox", { name: "Email" });
+  if (await email.isEditable()) await email.fill("real-suite@example.com");
+  await form.getByRole("textbox", { name: "Card number" }).fill(card);
+  await form.getByRole("textbox", { name: "Expiration (MM/YY)" }).fill("12 / 34");
+  await form.getByRole("textbox", { name: "Security code" }).fill("123");
+  await form.getByRole("textbox", { name: "Name on card" }).fill("Real Suite");
+  await form.getByRole("combobox", { name: "Country" }).selectOption("United States");
+  const zip = form.getByRole("textbox", { name: /ZIP/ });
   if (await zip.isVisible()) await zip.fill("10001");
-  await page.getByTestId("hosted-payment-submit-button").click();
+  // The button may sit in the form's frame or in the page around it.
+  const inForm = form.getByRole("button", { name: /^(Subscribe|Pay)\b/ });
+  await ((await inForm.count()) > 0 ? inForm : page.getByRole("button", { name: /^(Subscribe|Pay)\b/ })).first().click();
   await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect(accountButton(page)).toBeVisible();
 }
