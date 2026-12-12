@@ -25,9 +25,10 @@ export function useAccount() {
   const [allowance] = useState(() =>
     browserAllowance(
       () => (shown.current?.page === "app" ? shown.current.account : undefined),
-      (remaining) => {
+      (of, remaining) => {
         const current = shown.current;
-        if (current?.page !== "app" || current.account.state !== "free") return;
+        // A claim that ends after another account came in says nothing of that one.
+        if (current?.page !== "app" || current.account.state !== "free" || current.account.id !== of) return;
         shown.current = { page: "app", account: { ...current.account, remaining } };
         setGate(shown.current);
       },

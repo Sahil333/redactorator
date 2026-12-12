@@ -20,9 +20,9 @@ async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Pr
  * The account's allowance for the engine (docs/designs/accounts-and-offline.md, section 8). A paid
  * account's is unlimited, and its claim grants every id with no call. A free account's budget is
  * the number left as the server last said it; its claim asks the server, and gives the server's
- * new number to `onRemaining`. `account` is the account the app runs for now, if any.
+ * new number, with the id of the account it claimed for, to `onRemaining`. `account` is the account the app runs for now, if any.
  */
-export function browserAllowance(account: () => RunningAccount | undefined, onRemaining: (remaining: number) => void): AllowancePort {
+export function browserAllowance(account: () => RunningAccount | undefined, onRemaining: (of: RunningAccount["id"], remaining: number) => void): AllowancePort {
   return {
     budget() {
       const now = account();
@@ -35,7 +35,7 @@ export function browserAllowance(account: () => RunningAccount | undefined, onRe
       if (now === undefined) return "unreachable";
       const answer = await claimWithTries(ids, allOrNothing);
       if (answer === "no-answer") return "unreachable";
-      onRemaining(answer.remaining);
+      onRemaining(now.id, answer.remaining);
       const granted = new Set(answer.granted);
       return ids.filter((id) => granted.has(id));
     },

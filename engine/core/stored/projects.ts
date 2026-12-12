@@ -207,7 +207,7 @@ export async function savePrepared(store: Store, folder: string, tag: ReaderTag,
 }
 
 /** Why written documents are not kept: a free account's allowance is used up, or the server that counts documents did not answer. */
-export type NotKept = "free-limit" | "count-unreachable";
+type NotKept = "free-limit" | "count-unreachable";
 
 /** Of the documents just written, those to keep, and why the others are not kept. */
 export type Keep = (ids: readonly DocumentId[]) => Promise<{ readonly kept: readonly DocumentId[]; readonly reason: NotKept }>;
@@ -225,10 +225,10 @@ export interface Written {
  * the project does not list. Once all are written, `keep` says which to keep; the files of the
  * others are removed, and their chosen files are refused with the reason `keep` gave.
  */
-export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep?: Keep): Promise<Written> {
+export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep: Keep): Promise<Written> {
   const taken = project.documents.map((document) => document.file);
   const started: { readonly document: ProjectDocument; readonly chosen: string; readonly paths: readonly string[] }[] = [];
-  let decided: Awaited<ReturnType<Keep>> | undefined;
+  let decided: Awaited<ReturnType<Keep>>;
   try {
     for (const each of added) {
       const { id, file, bytes, sha256, reading } = each;
@@ -239,12 +239,11 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
       await store.write(`${folder}/${name}`, bytes);
       await savePrepared(store, folder, tag, id, each);
     }
-    decided = await keep?.(started.map(({ document }) => document.id));
+    decided = await keep(started.map(({ document }) => document.id));
   } catch (error) {
     await Promise.all(started.flatMap(({ paths }) => paths).map((path) => store.remove(path)));
     throw error;
   }
-  if (decided === undefined) return { documents: started.map(({ document }) => document), refused: [] };
   const kept = new Set(decided.kept);
   const dropped = started.filter(({ document }) => !kept.has(document.id));
   // The claim is made, so a file that can't be removed is left behind, as one a closed tab leaves.
@@ -296,7 +295,7 @@ export function createProject(
   name: string,
   added: readonly NewDocument[],
   tag: ReaderTag,
-  keep?: Keep,
+  keep: Keep,
 ): Promise<{ readonly stored?: StoredProject; readonly refused: readonly Refusal[] }> {
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (folder) => {
@@ -452,7 +451,7 @@ export async function moveProjects(from: Store, into: Store, locks: LockPort, ta
  * Why a free account may not import a project: it has `needed` documents the account has not
  * added before and the account has `left`, or the server that counts documents did not answer.
  */
-export type ImportRefusal = { readonly needed: number; readonly left: number } | "count-unreachable";
+type ImportRefusal = { readonly needed: number; readonly left: number } | "count-unreachable";
 
 /** Whether a project of these documents may be imported: undefined when it may. */
 export type Allowed = (ids: readonly DocumentId[]) => Promise<ImportRefusal | undefined>;
@@ -463,11 +462,11 @@ export type Allowed = (ids: readonly DocumentId[]) => Promise<ImportRefusal | un
  * when it holds none, its project file's problem, or why `allowed` refused it. Nothing is copied
  * before `allowed` answers.
  */
-export async function importProject(from: Store, into: Store, tag: ReaderTag, allowed?: Allowed): Promise<StoredFileProblem | "projects" | "missing" | ImportRefusal | undefined> {
+export async function importProject(from: Store, into: Store, tag: ReaderTag, allowed: Allowed): Promise<StoredFileProblem | "projects" | "missing" | ImportRefusal | undefined> {
   const found = await readProject(from, "", tag);
   if (found === undefined) return (await listProjects(from, tag)).length > 0 ? "projects" : "missing";
   if ("problem" in found) return found.problem;
-  const refusal = await allowed?.(found.project.documents.map(({ id }) => id));
+  const refusal = await allowed(found.project.documents.map(({ id }) => id));
   if (refusal !== undefined) return refusal;
   await copyProjectInto(from, "", into, tag);
   return undefined;

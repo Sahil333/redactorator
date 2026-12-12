@@ -1,5 +1,5 @@
 import type { Refusal } from "../api/errors";
-import type { IncomingFile } from "../api/facade";
+import type { AllowancePort, IncomingFile } from "../api/facade";
 import { isPdfFile } from "../model/document";
 import { newDocumentId } from "../model/project";
 import { sha256 } from "./hash";
@@ -22,7 +22,7 @@ const isHidden = (file: IncomingFile) => file.name.startsWith(".");
 const chosen = (files: readonly IncomingFile[]) => files.filter((file) => !isHidden(file)).toSorted((a, b) => a.path.localeCompare(b.path));
 
 /** How many documents the account may still add: a free account's allowance, or "unlimited". */
-export type Budget = number | "unlimited";
+type Budget = ReturnType<AllowancePort["budget"]>;
 
 /** The names of the chosen PDFs intake prepares, in its order: as many as the budget allows, unless one of them is refused. */
 export function chosenPdfs(files: readonly IncomingFile[], budget: Budget): string[] {

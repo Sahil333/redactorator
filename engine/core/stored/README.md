@@ -74,15 +74,15 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     is the project as kept in the tag folder, migrated first when need be.
   - Making and saving projects (all into the tag folder only):
     - `saveProject(store, stored, tag)`
-    - `createProject(store, name, added, tag, keep?)`: in a new folder named by
+    - `createProject(store, name, added, tag, keep)`: in a new folder named by
       the project's id, of the documents `keep` keeps, saved once. Returns the
       project, absent when none was kept, and the files refused for not being
       kept.
     - `duplicateProject(store, read, tag)`: in a new folder named by the
       copy's id.
-    - `writeOriginals(store, stored, added, tag, keep?)`: returns the new
-      `ProjectDocument`s, each with no marks and nothing `rejected`. With
-      `keep`, once every file is written it asks `keep` which ids to keep,
+    - `writeOriginals(store, stored, added, tag, keep)`: returns the new
+      `ProjectDocument`s, each with no marks and nothing `rejected`. Once
+      every file is written it asks `keep` which ids to keep,
       removes the files of the others with the paths it holds for undoing a
       failed write, and returns those others' chosen files as refusals with
       the reason `keep` gave (`free-limit` or `count-unreachable`).
@@ -93,10 +93,10 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       unless its project's id is already in `into` with other content: then it
       becomes a copy with a new id, which names its folder.
       Returns the names of projects left behind.
-    - `importProject(from, into, tag, allowed?)`: into a folder named by the
+    - `importProject(from, into, tag, allowed)`: into a folder named by the
       project's id there, its own or, when that id is already in use, the new
-      id of the copy. With `allowed`, it asks after reading the project and
-      before copying anything whether its documents may come in. Returns
+      id of the copy. It asks `allowed`, after reading the project and
+      before copying anything, whether its documents may come in. Returns
       undefined, `"projects"`, `"missing"`, a `StoredFileProblem`, or why
       `allowed` refused it: `{ needed, left }` or `"count-unreachable"`.
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
