@@ -1,6 +1,7 @@
-import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { AllowancePort } from "../../engine/api/facade";
 import { AskDialog } from "../AskDialog";
+import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNewVersionReady } from "../serviceWorker";
 import { GatePage } from "./GatePage";
 import type { RunningAccount } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";
@@ -12,6 +13,8 @@ interface SignedIn {
   readonly signOut: () => void;
   /** Goes to `address`, for payment, after asking when a restore's results would be lost. */
   readonly leaveFor: (address: string) => void;
+  /** Loads the new release, after asking when a restore's results would be lost. */
+  readonly loadNewVersion: () => void;
   readonly setLeaveStep: (step: LeaveStep | undefined) => void;
   /** Says whether a restore tab is open, whose results are held in memory only. */
   readonly setRestoreOpen: (open: boolean) => void;
@@ -28,14 +31,16 @@ function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => voi
   );
 }
 
-type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "signOut" | "setLeaveStep">;
+type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "leaveForUpdate" | "signOut" | "setLeaveStep">;
 
 /**
  * The app for one account, and what lives only while it shows: whether a restore tab is open, and
- * the question asked before leaving one. A page in its place drops both.
+ * the question asked before leaving one. A page in its place drops both. The service worker is
+ * registered here, once an account is let in, so a visitor who never signs in gets none.
  */
 function SignedInApp({ account, running, children }: { readonly account: RunningAccount; readonly running: Running; readonly children: ReactNode }) {
-  const { allowance, leaveFor, signOut, setLeaveStep } = running;
+  const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep } = running;
+  useEffect(registerWorker, []);
   const restoreOpen = useRef(false);
   // What to do once the person agrees to leave a restore's results behind.
   const [asking, setAsking] = useState<(() => void) | undefined>(undefined);
@@ -48,6 +53,7 @@ function SignedInApp({ account, running, children }: { readonly account: Running
     allowance,
     signOut: () => afterAsking(() => void signOut()),
     leaveFor: (address) => afterAsking(() => void leaveFor(address)),
+    loadNewVersion: () => afterAsking(() => void leaveForUpdate()),
     setLeaveStep,
     setRestoreOpen,
   };
@@ -68,13 +74,35 @@ function SignedInApp({ account, running, children }: { readonly account: Running
 }
 
 /**
+ * The page for a copy of the app whose calls the server has retired: it loads the new release as
+ * soon as the worker has it, which reloads the page only once that release is in control. A tab
+ * not running from a saved copy gets the new release by reloading, which the page asks for.
+ */
+function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
+  const ready = useNewVersionReady();
+  useEffect(() => {
+    if (!fromSavedCopy()) return;
+    void lookForNewVersion();
+    // The release may not be in place yet when the server first answers that this copy is retired.
+    const again = setInterval(() => void lookForNewVersion(), 60 * 1000);
+    return () => clearInterval(again);
+  }, []);
+  useEffect(() => {
+    if (ready) void loadNewVersion();
+  }, [ready]);
+  return <GatePage gate={{ page: "update" }} {...props} />;
+}
+
+/**
  * Runs before the app: it shows the app only for an account that may use it, and otherwise the
  * page for the account's state. No store is opened until it lets the app in.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, check, backToApp, ...running } = useAccount();
   if (gate === undefined) return null;
-  if (gate.page !== "app") return <GatePage gate={gate} onRetry={() => void check()} onBack={() => void backToApp()} onSignOut={() => void running.signOut()} />;
+  const actions = { onRetry: () => void check(), onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
+  if (gate.page === "update") return <UpdatePage {...actions} />;
+  if (gate.page !== "app") return <GatePage gate={gate} {...actions} />;
   // Another account gets an app of its own, started afresh.
   return (
     <SignedInApp key={gate.account.id} account={gate.account} running={running}>

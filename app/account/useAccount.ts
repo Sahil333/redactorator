@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetFolder } from "../projectsFolder";
+import { loadNewVersion } from "../serviceWorker";
 import { browserAllowance } from "./allowance";
 import { checkIn, secondsNow, signOut as endSession, signOutPending, type CheckIn } from "./client";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
@@ -30,10 +31,10 @@ async function keptAccountId() {
 
 /**
  * Keeps the record of a free or paid answer, if it is a record of that account in that state, and
- * forgets any record on a lapsed one; a 401 or no answer keeps the record there is.
+ * forgets any record on a lapsed one; a 401, an update or no answer keeps the record there is.
  */
 async function keepOrForget(answer: CheckIn): Promise<void> {
-  if (answer === "signed-out" || answer === "no-answer") return;
+  if (answer === "signed-out" || answer === "update" || answer === "no-answer") return;
   if (answer.state === "lapsed") return forgetRecord();
   const claims = claimsIn(answer.record);
   if (claims?.sub === answer.id && claims.state === answer.state) await keepRecord({ record: answer.record, email: answer.email, remaining: answer.state === "free" ? answer.remaining : undefined });
@@ -137,6 +138,11 @@ export function useAccount() {
     [leftApp],
   );
 
+  /** Loads the new release once the open project is saved and closed. */
+  const leaveForUpdate = useCallback(async () => {
+    if (await leftApp("away")) await loadNewVersion();
+  }, [leftApp]);
+
   /** Leaves a page the person reads and goes back to the app, as the server's answer has it. */
   const backToApp = useCallback(async () => {
     shown.current = undefined;
@@ -147,5 +153,5 @@ export function useAccount() {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, backToApp, leaveFor, signOut, setLeaveStep, allowance };
+  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, allowance };
 }

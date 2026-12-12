@@ -43,7 +43,7 @@ It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-clien
 | Files | `Cache-Control` | Why |
 | --- | --- | --- |
 | Under `assets/` | `public, max-age=31536000, immutable` | Vite names each by a hash of its content, so a changed file has a new name |
-| The rest of `APP_DIR`: `index.html`, `model-files.json`, `favicon.svg` | `no-cache`, with an `ETag` (a hash of the content) | They keep their names, so the browser checks each on every load; an unchanged one is answered `304` with no body |
+| The rest of `APP_DIR`: `index.html`, `model-files.json`, `favicon.svg`, the service worker `sw.js` and its runtime `workbox-<hash>.js` | `no-cache`, with an `ETag` (a hash of the content) | They keep their names, so the browser checks each on every load; an unchanged one is answered `304` with no body. A service worker kept for a year could not be replaced for a year, so the build writes it here, outside `assets/` |
 | `/models/` | none | The app stores the model's pieces itself |
 | `/api/` | `no-store` | An account's answer is for that moment and that account |
 
@@ -51,6 +51,45 @@ Every response, a `304` too, carries the security headers.
 
 The first row holds only while every file under `assets/` is named by its content. Vite names what
 it builds that way, but copies `app/public/` as it is, so nothing goes in `app/public/assets/`.
+
+## The service worker
+
+The app registers a service worker (`sw.js`, made by `vite-plugin-pwa` from Workbox; see
+`app/serviceWorker.ts` and `vite.config.ts`) once a signed-in account is let in. It keeps a copy of
+every file the build writes, so the app opens with no connection and while this server is down. It
+never keeps or answers anything under `/api/` or `/models/`, navigations included, so sign-in,
+checkout, the portal, the check-in and the claim always reach this server. A new release is
+fetched in the background when the app is loaded, and the app shows "A new version is ready"
+until the person loads it; it never reloads by itself, but for the update page (the check-in's
+`{ update: true }`).
+
+### The emergency release
+
+When a release of the worker is bad, it is removed by a release, not by a setting: the emergency
+release, made with
+
+```sh
+pnpm build --mode remove-worker
+```
+
+Its `sw.js` is the plugin's self-destroying worker, at the same address, so every browser that
+has the worker finds it at its next load of the app. It takes over at once, unregisters itself,
+deletes the copies the worker kept (Cache Storage only), and reloads each open tab of the app
+once, which then loads from this server. The app built that way registers no worker. Site storage
+is never cleared: IndexedDB, the browser's own storage of projects, and the record stay as they
+were. The release after it, built as usual, brings the worker back at the next sign-in.
+
+It has no automated test. It is rehearsed once on the real host before launch, and can be
+rehearsed on a computer the same way:
+
+1. Serve a usual build (`pnpm build`, `pnpm build:server`, `pnpm server` with
+   `PUBLIC_URL=http://127.0.0.1:8787`; see "Running it"), sign in, open a project
+   and wait until Chrome's DevTools show the worker activated under Application, Service workers,
+   with the files under Cache storage. Reload once, so the tab is run by the worker.
+2. Build the emergency release into the folder the server serves, as above.
+3. Reload the tab. It reloads once more by itself; the worker and Cache storage are then gone, and
+   the project is still there. Reload again: no worker is registered.
+4. Build as usual again and reload: after sign-in the worker is registered again.
 
 ## Settings
 

@@ -23,6 +23,8 @@ export default defineConfig({
   ...(process.env.REPORT === "1" ? {} : { grepInvert: /@report/ }),
   globalSetup: "./tests/e2e/setup.ts",
   globalTeardown: "./tests/e2e/coverage.ts",
-  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState },
+  // Service workers are blocked: Playwright cannot see a request a worker answers, and the fakes
+  // work by intercepting requests. Only the worker's own tests allow them (service-worker.spec.ts).
+  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState, serviceWorkers: "block" },
   webServer,
 });
