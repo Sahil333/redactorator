@@ -28,7 +28,7 @@ const limit = 10_000;
 
 const isState = (value: unknown): value is AccountState => states.some((state) => state === value);
 
-// The id names the account's folder from slice 3, so nothing but the server's own shape is taken.
+// The id names the account's folders, so nothing but the server's own shape is taken.
 export const isAccountId = (value: unknown): value is AccountId => typeof value === "string" && /^acct-[a-z2-7]{20}$/.test(value);
 
 /**

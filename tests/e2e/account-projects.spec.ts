@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { firstProject, inAccount, oneWordPdf, openApp, openPdf, projectFolder, saved, standInForFolderPicker, storedNamesIn } from "./app";
+import { firstProject, inAccount, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFolder, saved, standInForFolderPicker, storedNamesIn } from "./app";
 import { accountButton, accountIdOf, newIdentity, signedOut, signInAs, signOut } from "./account";
 import type { StandInIdentity } from "../../server/standins/oidc";
 
@@ -72,6 +72,64 @@ test("a second account that chooses the same folder sees none of the first accou
   await expect(heading(page, "Shared")).toBeVisible();
   await expect(otherAccountsNote(page)).toBeVisible();
   await expect(page.getByRole("list").getByRole("button", { name: /^Unnamed/ })).toHaveCount(1);
+});
+
+/** Makes the folder named `name` unreadable to the page, now and after a reload, as a folder the browser can't list. */
+async function unreadable(page: Page, name: string): Promise<void> {
+  const install = (name: string) => {
+    const entries = FileSystemDirectoryHandle.prototype.entries;
+    Reflect.set(FileSystemDirectoryHandle.prototype, "entries", function (this: FileSystemDirectoryHandle) {
+      if (this.name === name) throw new DOMException("The folder can't be read", "NotReadableError");
+      return entries.call(this);
+    });
+  };
+  await page.addInitScript(install, name);
+  await page.evaluate(install, name);
+}
+
+/** The first account keeps a project in the picked folder "Shared"; then it signs out. */
+async function firstAccountShares(page: Page) {
+  await standInForFolderPicker(page, "Shared");
+  const first = await signedIn(page);
+  await projectMade(page);
+  await chooseFolder(page, "Shared");
+  await signOut(page);
+  return first;
+}
+
+test("when Chrome asks again for the folder, the note shows once it is reopened", async ({ page }) => {
+  await firstAccountShares(page);
+  await signedIn(page);
+  await chooseFolder(page, "Shared");
+  await expect(otherAccountsNote(page)).toBeVisible();
+
+  await permissionAsksAgain(page);
+  await page.reload();
+  const reopen = page.getByRole("region", { name: "Reopen your projects folder" });
+  await expect(reopen).toBeVisible();
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+  await reopen.getByRole("button", { name: "Reopen your projects folder" }).click();
+
+  await expect(reopen).toHaveCount(0);
+  await expect(otherAccountsNote(page)).toBeVisible();
+});
+
+test("another account's folder that can't be read goes unmentioned and keeps no account from its own projects", async ({ page }) => {
+  const first = await firstAccountShares(page);
+  await signedIn(page);
+  await projectMade(page);
+  await unreadable(page, first.id);
+
+  await chooseFolder(page, "Shared");
+  await expect(heading(page, "Shared")).toBeVisible();
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await page.reload();
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("a folder where another account keeps only its settings brings no note", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, oneWordPdf, openApp, openPdf, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
+import { addType, firstProject, inAccount, janeRoe, literally, markText, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -22,18 +22,6 @@ async function markedProject(page: Page): Promise<void> {
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   await goHome(page);
-}
-
-/** Makes Chrome ask again before the page may use a picked folder, as it can on a later visit, until the user agrees. */
-async function permissionAsksAgain(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    let granted = false;
-    Reflect.set(FileSystemHandle.prototype, "queryPermission", async () => (granted ? "granted" : "prompt"));
-    Reflect.set(FileSystemHandle.prototype, "requestPermission", async () => {
-      granted = true;
-      return "granted";
-    });
-  });
 }
 
 /** Clears what the browser keeps for the site, as Chrome's "Delete" in its site data settings does. A picked folder, on disk, stays. */

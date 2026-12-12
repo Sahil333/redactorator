@@ -23,9 +23,13 @@ export interface Waiting {
 /** The account's projects kept in the browser's own storage, in the account's subfolder beside the downloaded model. */
 const inBrowser = async (accountId: AccountId) => folderStore(await accountFolder(await navigator.storage.getDirectory(), accountId));
 
-/** The store for the account's subfolder of `folder`, and whether `folder` also holds another account's projects. */
+/**
+ * The store for the account's subfolder of `folder`, and whether `folder` also holds another
+ * account's projects. Another account's folder that can't be read only goes unmentioned: it never
+ * keeps this account from its own projects.
+ */
 async function inFolder(folder: FileSystemDirectoryHandle, accountId: AccountId) {
-  const [store, others] = await Promise.all([accountFolder(folder, accountId).then(folderStore), otherAccounts(folder, accountId)]);
+  const [store, others] = await Promise.all([accountFolder(folder, accountId).then(folderStore), otherAccounts(folder, accountId).catch(() => false)]);
   return { store, others };
 }
 

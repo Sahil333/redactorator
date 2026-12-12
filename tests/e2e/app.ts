@@ -758,6 +758,18 @@ export async function standInForFolderPicker(page: Page, path: string): Promise<
   if (page.url().startsWith("http")) await page.evaluate(install, path);
 }
 
+/** Makes Chrome ask again before the page may use a picked folder, as it can on a later visit, until the user agrees. */
+export async function permissionAsksAgain(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let granted = false;
+    Reflect.set(FileSystemHandle.prototype, "queryPermission", async () => (granted ? "granted" : "prompt"));
+    Reflect.set(FileSystemHandle.prototype, "requestPermission", async () => {
+      granted = true;
+      return "granted";
+    });
+  });
+}
+
 /** The top bar's Restore button, which opens Restore's dialog. */
 export const restoreButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Restore", exact: true });
 
