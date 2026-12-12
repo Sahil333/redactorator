@@ -141,8 +141,9 @@ test("an address with no account is named, and nothing is written", async () => 
   expect(await run("grant", "nobody@example.com", "--until", "2027-01-31", "--note", "x", "--yes")).toBe(1);
   expect(await run("uncount", "nobody@example.com", "1")).toBe(1);
   expect(await run("end", "nobody@example.com")).toBe(1);
+  expect(await run("delete", "nobody@example.com", "--yes")).toBe(1);
 
-  expect(said).toEqual(Array.from({ length: 4 }, () => "No account has the address nobody@example.com."));
+  expect(said).toEqual(Array.from({ length: 5 }, () => "No account has the address nobody@example.com."));
   expect(db.prepare("select count(*) as n from entitlements").get()).toEqual({ n: 0 });
 });
 
@@ -150,7 +151,9 @@ test.each([
   [[]],
   [["show"]],
   [["show", "a@example.com", "b@example.com"]],
-  [["delete", "a@example.com"]],
+  [["delete", "a@example.com", "b@example.com"]],
+  [["delete", "jane.roe@gmail.com", "1"]],
+  [["remove", "jane.roe@gmail.com"]],
   [["show", "a@example.com", "--force"]],
   [["grant", "jane.roe@gmail.com", "--note", "x"]],
   [["grant", "jane.roe@gmail.com", "--until", "2027-02-30", "--note", "x"]],
@@ -201,4 +204,119 @@ test("when Stripe cannot cancel the subscription, end says so and ends nothing",
 
   expect(said[0]).toMatch(/^Stripe did not cancel the subscription, so nothing was ended: /);
   expect(stateOf(db, id, now)).toBe("paid");
+});
+
+/** How many rows each of the account's tables holds for `id`, and the account's own row. */
+const rowsOf = (accountId: string) =>
+  Object.fromEntries(["accounts", "identities", "counted", "entitlements", "account_events"].map((table) => [table, db.prepare<[string], { readonly n: number }>(`select count(*) as n from ${table} where ${table === "accounts" ? "id" : "account_id"} = ?`).get(accountId)?.n]));
+
+const noRows = { accounts: 0, identities: 0, counted: 0, entitlements: 0, account_events: 0 };
+
+/** Gives the account a Stripe customer in the stand-in, with a live subscription and a paid invoice, as checkout would. */
+async function paying(): Promise<string> {
+  const customer = (await stripeClient(stripeSettings(stripe.base)).customers.create({})).id;
+  db.prepare("update accounts set stripe_customer = ? where id = ?").run(customer, id);
+  await standInControls(stripe.base).subscribe(customer);
+  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?)").run(id, now + 20 * day, now);
+  return customer;
+}
+
+test("delete says what it deletes, asks, and on yes deletes the Stripe customer, which cancels its subscription, then every row of the account, writing no event", async () => {
+  const customer = await paying();
+  db.prepare("insert into counted (account_id, document_id, at) values (?, 'doc-1', ?)").run(id, now);
+  accountFor(db, { subject: "google-oauth2|2", email: "jane.roe@gmail.com", proven: true, method: "google" }, now);
+
+  expect(await run("delete", "jane.roe@gmail.com")).toBe(0);
+
+  expect(asked).toEqual(["Delete the account?"]);
+  expect(said).toEqual([
+    `This deletes Jane.Roe@gmail.com (${id}) and everything the server keeps about it, and its Stripe customer ${customer}, which cancels any subscription it has. It cannot be undone.`,
+    `Deleted Jane.Roe@gmail.com (${id}): the account, 1 counted documents, 1 entitlements, 2 ways of signing in, 3 events. Its Stripe customer ${customer} is deleted, which cancelled 1 live subscriptions.`,
+    "Now delete its users in Auth0's dashboard, under User Management, Users: email|1, google-oauth2|2.",
+  ]);
+  expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ exists: false, subscriptions: [{ status: "canceled" }] });
+  expect(rowsOf(id)).toEqual(noRows);
+  expect(db.prepare("select count(*) as n from account_events").get()).toEqual({ n: 0 });
+});
+
+test("delete deletes nothing, and asks nothing of Stripe, when the answer is no", async () => {
+  await paying();
+  answer = false;
+  const before = rowsOf(id);
+
+  expect(await runAccount(["delete", "jane.roe@gmail.com"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(1);
+
+  expect(said.at(-1)).toBe("Nothing deleted.");
+  expect(rowsOf(id)).toEqual(before);
+});
+
+test("delete --yes deletes an account with no Stripe customer without asking, and without asking Stripe", async () => {
+  await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
+  said = [];
+
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
+
+  expect(asked).toEqual([]);
+  expect(said[1]).toBe(`Deleted Jane.Roe@gmail.com (${id}): the account, 0 counted documents, 1 entitlements, 1 ways of signing in, 3 events. It had no Stripe customer.`);
+  expect(rowsOf(id)).toEqual(noRows);
+});
+
+test("a customer Stripe no longer has, deleted there already or never known to it, counts as deleted", async () => {
+  const customer = await paying();
+  await stripeClient(stripeSettings(stripe.base)).customers.del(customer);
+
+  expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
+  expect(said[1]).toMatch(new RegExp(`Stripe no longer had its customer ${customer}\\.$`));
+  expect(rowsOf(id)).toEqual(noRows);
+
+  const again = accountFor(db, { subject: "email|3", email: "joe@example.com", proven: true, method: "email" }, now);
+  if (again === "unproven") throw new Error("not made");
+  db.prepare("update accounts set stripe_customer = 'cus_unknown' where id = ?").run(again.id);
+  expect(await run("delete", "joe@example.com", "--yes")).toBe(0);
+  expect(rowsOf(again.id)).toEqual(noRows);
+});
+
+test("a customer with no live subscription is deleted, and the output says none was cancelled", async () => {
+  const customer = await paying();
+  await standInControls(stripe.base).changeSubscriptions(customer, { status: "canceled" });
+
+  expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
+
+  expect(said[1]).toMatch(new RegExp(`Its Stripe customer ${customer} is deleted; it had no live subscription\\.$`));
+});
+
+test("when Stripe cannot be reached, delete says so, deletes nothing and exits non-zero", async () => {
+  await paying();
+  const before = rowsOf(id);
+
+  // Nothing listens on the discard port.
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, () => stripeClient(stripeSettings("http://127.0.0.1:9/")))).toBe(1);
+
+  expect(said.at(-1)).toMatch(/^Stripe did not delete the customer, so nothing was deleted: /);
+  expect(rowsOf(id)).toEqual(before);
+});
+
+test("an account that started a payment while Stripe was asked, and so has another customer, is kept", async () => {
+  await paying();
+
+  const racing = () => {
+    db.prepare("update accounts set stripe_customer = 'cus_new' where id = ?").run(id);
+    return stripeClient(stripeSettings(stripe.base));
+  };
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, racing)).toBe(1);
+
+  expect(said.at(-1)).toBe("Jane.Roe@gmail.com started a payment while it was being deleted, so its account was kept. Run the command again.");
+  expect(rowsOf(id).accounts).toBe(1);
+});
+
+test("a person who signs up again after a delete gets a new account with a new allowance", async () => {
+  db.prepare("insert into counted (account_id, document_id, at) values (?, 'doc-1', ?)").run(id, now);
+  await run("delete", "jane.roe@gmail.com", "--yes");
+
+  const again = accountFor(db, { subject: "email|1", email: "Jane.Roe@gmail.com", proven: true, method: "email" }, now + day);
+  if (again === "unproven") throw new Error("not made");
+
+  expect(again.id).not.toBe(id);
+  expect(remainingOf(db, again.id)).toBe(10);
+  expect(stateOf(db, again.id, now + day)).toBe("free");
 });
