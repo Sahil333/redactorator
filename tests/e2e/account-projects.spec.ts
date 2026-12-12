@@ -6,7 +6,8 @@ import type { StandInIdentity } from "../../server/standins/oidc";
 
 // Projects per account (docs/designs/accounts-and-offline.md, CUJ 7, Technical Plan, section 10).
 // Each account keeps its projects in a subfolder named by its id, of the browser's own storage and
-// of a picked folder. Every test here starts signed out and signs in its own accounts.
+// of a picked folder, or the picked folder itself when it is the account's own. Every test here
+// starts signed out and signs in its own accounts.
 test.use(signedOut);
 
 const otherAccountsNote = (page: Page) =>
@@ -215,4 +216,61 @@ test("a folder refused as one project's own leaves no subfolder behind in it", a
 
   await expect(page.getByRole("alert")).toHaveText(`“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`);
   expect(await storedNamesIn(page, inAccount(folder, person.id))).toEqual([".redactorator", "one-word.pdf"]);
+});
+
+test("an account that picks its own folder, as Finder shows it, keeps its projects in that folder itself, on later visits too", async ({ page }) => {
+  const person = await signedIn(page);
+  await projectMade(page);
+  const own = `Projects/${person.id}`;
+  await standInForFolderPicker(page, own);
+
+  await chooseFolder(page, person.id);
+
+  // The project kept in the browser moved into the picked folder itself, with no folder of the same name inside it.
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  const folder = await projectFolder(page, firstProject, own);
+  await expect.poll(() => storedNamesIn(page, own)).toEqual([".redactorator", folder].sort());
+  expect(await storedNamesIn(page, "Projects")).toEqual([person.id]);
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(heading(page, person.id)).toBeVisible();
+  await expect(projectButton(page, firstProject)).toBeVisible();
+
+  // Chrome asks again on a later visit, and the folder reopens as the account's own.
+  await permissionAsksAgain(page);
+  await page.reload();
+  const reopen = page.getByRole("region", { name: "Reopen your projects folder" });
+  await reopen.getByRole("button", { name: "Reopen your projects folder" }).click();
+  await expect(reopen).toHaveCount(0);
+  await expect(heading(page, person.id)).toBeVisible();
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  expect(await storedNamesIn(page, own)).toEqual([".redactorator", folder].sort());
+  expect(await storedNamesIn(page, "Projects")).toEqual([person.id]);
+});
+
+test("a picked folder that is another account's own is refused, and nothing is made or moved into it", async ({ page }) => {
+  await standInForFolderPicker(page, "Projects");
+  const first = await signedIn(page);
+  await projectMade(page);
+  await chooseFolder(page, "Projects");
+  await signOut(page);
+  const theirs = `Projects/${first.id}`;
+  const before = await storedNamesIn(page, theirs);
+
+  await signedIn(page);
+  await projectMade(page);
+  await standInForFolderPicker(page, theirs);
+  await page.getByRole("button", { name: "Choose a folder for projects" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    `“${first.id}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`,
+  );
+  expect(await storedNamesIn(page, theirs)).toEqual(before);
+  await expect(heading(page, "Browser")).toBeVisible();
+  // Not remembered: the next visit still keeps the projects in the browser.
+  await page.reload();
+  await expect(heading(page, "Browser")).toBeVisible();
+  await expect(projectButton(page, firstProject)).toBeVisible();
+  expect(await storedNamesIn(page, theirs)).toEqual(before);
 });
