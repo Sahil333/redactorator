@@ -176,7 +176,9 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   const cancel = () => page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).or(page.getByRole("link", { name: /^Cancel (subscription|plan)$/i }));
   await cancel().first().click();
   await page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).last().click();
-  await page.waitForLoadState("networkidle");
+  await expect
+    .poll(async () => (await stripe.subscriptions.list({ customer })).data.map(({ cancel_at_period_end, cancel_at }) => cancel_at_period_end || cancel_at !== null), { timeout: 60_000 })
+    .toEqual([true]);
   await page.getByRole("link", { name: /^Return to / }).click();
   await page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 });
   await expect.poll(() => show(user.email), { timeout: 60_000 }).toMatch(/; will not renew$/m);
