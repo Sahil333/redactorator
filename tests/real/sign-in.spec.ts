@@ -1,36 +1,13 @@
-import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { accountButton } from "../e2e/account";
-import { realDatabasePath, realSettings } from "./settings";
+import { show, signInOnAuth0 } from "./auth0";
+import { realSettings } from "./settings";
 
 // Sign-in against the real Auth0 development tenant, as the test-only password user
 // (docs/designs/accounts-and-offline.md, Technical Plan, section 11). The password comes from the
 // settings file at run time.
 
 const { user } = realSettings();
-
-/** The owner's `account show`, on this run's database. */
-const show = (email: string) => execFileSync("node", ["server/.build/cli.mjs", "show", email], { env: { ...process.env, DATABASE_PATH: realDatabasePath }, encoding: "utf8" });
-
-/**
- * Goes through Auth0's pages from the app's "Sign in" link until the browser is sent back: the
- * sign-in form, unless Auth0 still holds a sign-in of this browser, and the confirmation the tenant
- * asks for a return to localhost.
- */
-async function signInOnAuth0(page: Page, back: () => ReturnType<Page["getByRole"]>) {
-  await page.getByRole("link", { name: "Sign in" }).click();
-  const form = page.getByRole("textbox", { name: "Email address" });
-  const confirm = page.getByRole("button", { name: "Accept" });
-  await expect(form.or(confirm).or(back())).toBeVisible();
-  if (await form.isVisible()) {
-    await form.fill(user.email);
-    await page.getByRole("textbox", { name: "Password" }).fill(user.password);
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(confirm.or(back())).toBeVisible();
-  }
-  if (await confirm.isVisible()) await confirm.click();
-  await expect(back()).toBeVisible();
-}
 
 test("the test user signs in on Auth0's page, reaches the app, signs out, and signs in again to the same account", async ({ page }) => {
   await page.goto("/");

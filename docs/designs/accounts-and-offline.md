@@ -386,7 +386,7 @@ tests can be written from this table.
 | `POST /api/v1/documents/claim` | Cookie; body `{ ids: string[], allOrNothing: boolean }`, at most 200 ids, each a UUID in the form the engine makes | `200` with `{ granted: string[], remaining: number }`, the granted ids in the request's order (a refused `allOrNothing` claim still lists the ids counted before); `400` `{ error: "bad-request" }` for any other field, a wrong type, too many ids or a malformed id; `401`; `403` `{ error: "bad-origin" }` or `{ error: "lapsed" }` |
 | `POST /api/v1/auth/signout` | Cookie | `204`, cookie cleared; `403` `{ error: "bad-origin" }` |
 | `GET /api/v1/auth/start` | Nothing | `302` to the provider, setting cookie `rd_signin` |
-| `POST /api/v1/stripe/webhook` | Stripe's signed body | `200`, also for a customer the server does not know; `400` for a bad signature |
+| `POST /api/v1/stripe/webhook` | Stripe's signed body | `200`, also for a customer the server does not know; `400` for a bad signature; `500` when Stripe does not answer the sync, so that Stripe sends the event again |
 
 `id` is the server's account id (`acct-` and 20 lowercase base32 characters,
 section 3), never the address; the app names the account's folder by it
@@ -567,7 +567,11 @@ store is opened until the account is known.
 *   **The pages' texts.** `offline`: "Connect to the internet to continue".
     `server-unreachable`: "We can't reach our server. The fault is on our
     side; try again shortly." `record-ended`: "Connect and sign in to
-    continue". The last is shown for any record past its good-until, paid or
+    continue". `payment-unavailable`, shown when the server could not reach
+    Stripe to start a checkout or open the portal (it sends the browser back
+    with `?refused=payment-unavailable`): "We can't reach our payment
+    provider. Nothing was charged. Try again shortly.", with "Back to the
+    app". The last is shown for any record past its good-until, paid or
     free. Offline the app cannot know whether a renewal went through, so it
     never says a plan has lapsed; only the server's `lapsed` answer does.
 *   **Who can see these pages.** They are part of the app, so only a browser
@@ -623,11 +627,22 @@ store is opened until the account is known.
     worker, the page asks the user to reload. This is built into the first
     release so that a copy of the app of any age can be moved forward when
     its API version is retired.
-*   **The trip to sign-in or payment and back** reloads the page. The open
-    project is already in the address's hash and survives. Restore results
-    held in memory do not. `ProjectView.tsx`, which holds the open tabs,
-    reports whether a restore tab is open, and the account menu and the pay
-    links ask before leaving.
+*   **The trip to sign-in or payment and back** reloads the page, and the
+    server sends the browser back to `/`, so the address's hash does not
+    survive it. The project that was open opens again (the owner's request,
+    added while building slice 5): when the app is left for sign-in, for
+    payment or for one of the gate's pages, its id is remembered for that
+    account in the tab's own storage, and the next time that account's app
+    starts with no project in the address it opens that project once. Only
+    the id is kept, never anything of a document and nothing in an address;
+    a project that no longer exists leaves the projects page showing.
+    Signing out remembers nothing. Restore results held in memory do not
+    survive the trip. `ProjectView.tsx`, which holds the open tabs, reports
+    whether a restore tab is open, and the account menu and the pay links
+    ask before leaving: "Leave without your restored results?", "Restored
+    results are kept only while this page is open. Download any you need
+    first.", with "Leave" and "Cancel". A trip saves and closes the open
+    project through the leave step before the browser goes.
 
 ### 6. The signed record
 
@@ -671,7 +686,15 @@ store is opened until the account is known.
 *   **Storage.** IndexedDB, in the store that already holds the remembered
     folder's handle, under its own key. That store is a plain key-value store,
     so the database's version does not change and an older release of the app
-    can still open it. The record is kept as the exact text received.
+    can still open it. The record is kept as the exact text received, beside
+    the address and the number of free documents left that came with it in
+    the same answer, which the app needs when it runs from the record and the
+    record does not hold; the kept value carries a version of its own.
+*   **Online, the record is read without its signature checked**, for its
+    dates and flags: the answer came from our own server. A check-in whose
+    record is not a record of that account in that state counts as no
+    answer. Only a record the app runs from with no answer must pass the
+    signature check.
 *   **A leaked private key.** The server switches to the next key and a
     release removes the leaked key from the app's list. A person holding the
     leaked key can still forge records for a copy of the app they keep from
@@ -714,6 +737,12 @@ store is opened until the account is known.
         Stripe is still retrying the first;
     3.  otherwise creates a Checkout session for the $15 monthly price, for
         that customer, and redirects to it.
+
+    The portal (`/api/v1/billing/portal`) opens Stripe's customer portal for
+    the account's customer and returns through `/api/v1/billing/return`, so
+    a cancellation made there shows at once. An account with no Stripe
+    customer, such as one paid by a grant alone, has only checkout to
+    manage and is sent there.
 *   **Coming back.** Stripe returns the browser to `/api/v1/billing/return`.
     The server calls `syncCustomer` for the account's customer and redirects
     to `/`. The app therefore opens as paid at once; it does not wait for the
@@ -777,7 +806,8 @@ results, by case:
 | Paid account | "unlimited" | every id, with no call to the server |
 | Free account, online | the `remaining` from the last answer | calls the server; returns its `granted`; sets the number left to its `remaining` |
 | Free account, no answer from the server | as above | tries the same request 3 times in all, each with a 10-second limit and 1 second apart, then returns "unreachable" |
-| Free account running from a stored record | the `remaining` it last knew | "unreachable", with no call |
+| Free account running from a stored record | the `remaining` kept beside the record | "unreachable", with no call |
+| Free account whose claim the server answers `401` or `403` | as above | grants nothing, with no further try, and checks in at once, so the sign-in page or the pay page shows (the owner's decision, 2026-12-12) |
 
 **Adding to a project (the owner chose: write, then count; rejected
 alternatives: A12 and A13).**
@@ -1030,7 +1060,10 @@ alternative: A27), which generates the worker from the Workbox library.
     *   **Time.** The test customer is created on a Stripe test clock, which
         the test moves forward to reach a renewal, a failed renewal and the
         end of the retries. A server setting used only by this suite names
-        the clock.
+        the clock. The server keeps real time while the clock runs ahead, so
+        what the app shows at the clock's time is seen in a browser whose
+        clock is set to it, and the lock is checked as a lock date the clock
+        has passed; the pay page itself is the everyday suite's.
     *   **Each run starts clean.** The server's database is a new file per
         run, so the one test user is a new account each time; the run deletes
         its Stripe customer and clock when it ends.
@@ -1084,7 +1117,9 @@ Run on the server with `pnpm account <command>`:
     It is the remedy when documents were counted and not added.
 *   `account end <email>`: for a refund. It cancels the account's
     subscription in Stripe and sets `paid_until` on each of its entitlement
-    rows to 7 days before now, so the grace is already over. The account is
+    rows to one second more than 7 days before now, so the grace is already
+    over (at exactly 7 days the lock date would be now, which still counts as
+    paid). When Stripe does not cancel, it ends nothing. The account is
     `lapsed` from its next check-in. A browser that does not check in keeps
     working until its record's `good_until`, at most 38 days.
 *   `account delete <email>`: deletes the account's Stripe customer and then
@@ -1711,9 +1746,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: Program entry.
 *   **Proposed Changes**: S1: reads the settings and listens on `HOST` and
-    `PORT`; with `HOST=127.0.0.1` the tests also reach it as `localhost`, as
-    an existing network test requires, so it listens on both loopback
-    addresses. S2: opens the database before listening and closes it on a stop
+    `PORT`, on that address alone: the browser reaches `127.0.0.1` as
+    `localhost` too, so the network test needs nothing more, and the real
+    suite has Stripe's tool forward events to `127.0.0.1`. S2: opens the database before listening and closes it on a stop
     signal.
 
 #### 9. `server/db.ts` (Create)
@@ -2057,7 +2092,11 @@ suite, were added last and sit with the other test entries, after entry 33.
     tool forwarding events to `/api/v1/stripe/webhook`, takes the signing
     secret from it, creates a test clock and passes its id as
     `STRIPE_TEST_CLOCK`; its teardown deletes the clock, which deletes the
-    customers on it.
+    customers on it. Because Playwright starts `webServer` before any global
+    setup, the setup (`tests/real/setup.ts`) builds and starts the server
+    itself, with the secret and the clock, and its teardown stops it. Two
+    projects order the files: sign-in first, while the test user is free,
+    then payment.
 
 #### 79. `tests/real/` (Create)
 
@@ -2078,8 +2117,11 @@ suite, were added last and sit with the other test entries, after entry 33.
         past a renewal moves paid-until by one period; with a card that
         fails, moving the clock past the renewal leaves paid-until where it
         was and shows the failed-charge warning; moving it past the end of
-        the retries leaves the account lapsed; cancelling in Stripe's portal
-        shows the "plan ends on" warning. Each test records the dates Stripe
+        the retries leaves the subscription cancelled and its lock date
+        passed by the clock (the server keeps real time, so it is not asked
+        for the pay page); paying again starts a new subscription;
+        cancelling in Stripe's portal shows the "plan ends on" warning. The
+        steps run as one test, since they share the one test customer. Each test records the dates Stripe
         reports, which answers the open question about a failed renewal.
     *   S5, `tests/real/README.md` gains the Stripe setup.
 
@@ -2245,7 +2287,11 @@ suite, were added last and sit with the other test entries, after entry 33.
         recognise. `signOut()`. The address the app navigates to for sign-in.
     *   S4: `claim(ids, allOrNothing)` returns `{ granted, remaining }` or
         `"no-answer"`.
-    *   S5: the addresses for checkout and the portal.
+    *   S5: the addresses for checkout and the portal; `checkIn()` returns
+        the record with a free or paid answer, and an answer without one is
+        not recognised; `claim` returns `"turned-away"` for a `401` or `403`,
+        which is not tried again (section 8's table); `signOut()` says
+        whether the server answered.
     *   S6: `checkIn()` also returns `"update"` for an answer that parses as
         `{ update: true }`.
 
@@ -2270,7 +2316,12 @@ suite, were added last and sit with the other test entries, after entry 33.
         once an hour; exposes the state and `signOut`.
     *   S4: exposes the allowance port of entry 56.
     *   S5: stores, re-reads once a minute, and deletes the record as section
-        5 says; `signOut` also forgets the record.
+        5 says; `signOut` also forgets the record, and with no answer from
+        the server the account's remembered folder too. A check-in that finds
+        a sign-out still waiting forgets the record first, in case the
+        sign-out was cut short. The once-a-minute look checks in again when
+        the running record has passed its good-until, and the page then
+        follows the answer, or `record-ended` with none.
 
 #### 53. `app/account/AccountGate.tsx` (Create)
 
@@ -2301,7 +2352,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: React component.
 *   **Proposed Changes**: S2: the signed-in address and "Sign out". S5: the
-    plan, and "Manage plan" (to Stripe's portal) or "Upgrade" (to checkout);
+    plan ("Free plan" or "Paid plan"), and "Manage plan" (to Stripe's portal)
+    or "Upgrade" (to checkout);
     when the gate's context reports an open restore tab, each of these and
     "Sign out" asks before leaving, because a restore's results are held in
     memory.
@@ -2330,8 +2382,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Data. S5.
 *   **Proposed Changes**: The two real public keys the app accepts for the
     record, current and next, each with its id. The owner makes both key
-    pairs as `server/README.md` describes. Nothing in this file or its
-    imports refers to a test key.
+    pairs as `server/README.md` describes; until then the list is empty, so
+    a build without them opens only with the server's answer. Nothing in
+    this file or its imports refers to a test key.
 
 #### 59. `app/account/record.ts` (Create)
 
@@ -2366,8 +2419,9 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S4: receives the allowance port and passes it to
         `createBrowserEngine`; shows `PlanNotice`; passes dropped files to
         `incomingFiles` in their new shape (entry 65).
-    *   S5: tells the gate's context whether a restore tab is open, as
-        `ProjectView` reports it.
+    *   S5: its leave step remembers the open project when the app is left
+        for anything but a sign-out, and at start it opens the project
+        remembered for the account when the address names none (section 5).
     *   S6: shows `UpdateReady`.
 
 #### 63. `app/Home.tsx` and `app/TopBar.tsx` (Modify)
@@ -2381,8 +2435,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: React component.
 *   **Proposed Changes**: S4: its own drop area, and the files it passes on
-    from `Workspace`, use the new shape of entry 65. S5: reports to `App`
-    whether any of its tabs is a restore tab.
+    from `Workspace`, use the new shape of entry 65. S5: tells the gate's
+    context whether it holds a restore's results.
 
 #### 65. `app/DropZone.tsx` and `app/incomingFiles.ts` (Modify)
 

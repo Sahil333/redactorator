@@ -5,13 +5,13 @@
 The Node server (`docs/designs/accounts-and-offline.md`, Technical Plan, section 2). It serves the
 built app with the security headers, the model's published pieces at `/models/`, and the account
 calls at `/api/v1/`: sign-in through an OpenID Connect provider (Auth0, or the stand-in in the
-tests), the session cookie, the check-in, which answers an account's state, and the claim, which
-counts a free account's documents. The browser tests and the parity test run against it, so they
-check the headers that ship. It keeps its accounts in one SQLite file. There is no signed record or
-payment yet.
+tests), the session cookie, the check-in, which answers an account's state and its signed record,
+the claim, which counts a free account's documents, and payment through Stripe's hosted pages, with
+Stripe's webhook. The browser tests and the parity test run against it, so they check the headers
+that ship. It keeps its accounts in one SQLite file.
 
-It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-client` and `jose`, and
-imports nothing from the app or the engine (the `server` zone in `.fallowrc.json`).
+It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-client`, `jose` and
+`stripe`, and imports nothing from the app or the engine (the `server` zone in `.fallowrc.json`).
 
 ## Files
 
@@ -27,10 +27,13 @@ imports nothing from the app or the engine (the `server` zone in `.fallowrc.json
 | `session.ts` | The signed session cookie `rd_session`, the check that loads its account (401 otherwise), and the check that a `POST` comes from the app's own origin (403 otherwise) |
 | `auth.ts` | `auth/start`, `auth/callback` and `auth/signout`; the only file that speaks the provider's protocol |
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
-| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too |
+| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; between paid-until and the lock date it syncs with Stripe first (see "Payment") |
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
-| `standins/oidc.ts` | The sign-in stand-in the tests use (see "Tests") |
-| `testing.ts` | What the route tests share: the app on an in-memory database with the stand-in |
+| `record.ts` | The signed record (see "The record") |
+| `billing.ts` | `syncCustomer`, the one function that writes paid time from Stripe, and `billing/checkout`, `billing/return` and `billing/portal` (see "Payment") |
+| `stripeWebhook.ts` | `POST /api/v1/stripe/webhook`: checks Stripe's signature, then syncs the event's customer |
+| `standins/oidc.ts`, `standins/stripe.ts` | The sign-in and Stripe stand-ins the tests use (see "Tests") |
+| `testing.ts` | What the route tests share: the app on an in-memory database with the stand-ins |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
 | `models.ts` | The lookup of a model piece by address, which never leaves `models/published/`; `vite.config.ts` uses it too |
 | `vite.config.ts` | Builds `index.ts` for Node 24 into `server/.build/index.mjs`; its libraries load from `node_modules` |
@@ -61,6 +64,10 @@ it builds that way, but copies `app/public/` as it is, so nothing goes in `app/p
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The sign-in provider: the issuer exactly as its discovery document gives it (Auth0's ends in `/`), and the application's client id and secret |
 | `OIDC_ALLOW_HTTP` | Tests only: `1` accepts a provider without HTTPS. The real server never sets it |
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
+| `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Stripe's secret key, the webhook endpoint's signing secret, and the id of the $15 monthly price |
+| `STRIPE_API_BASE` | Optional. Stripe's address, set only to point at the stand-in, such as `http://127.0.0.1:4175` |
+| `STRIPE_TEST_CLOCK` | Optional, the real suite only: the id of a Stripe test clock, on which new customers are made |
 
 ## Sign-in
 
@@ -96,19 +103,117 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
 
 A free development tenant with the application above, whose only allowed callback URL is
 `http://localhost:4173/api/v1/auth/callback`, and a test-only user with a password whose address is
-verified. `tests/real/README.md` lists it all, with the settings file the suite reads.
+verified. For payment, a Stripe account in test mode (a sandbox) with the $15 monthly price and the
+settings under "What the owner sets in Stripe's dashboard", and Stripe's command-line tool
+(`stripe`) installed and signed in to that sandbox. `tests/real/README.md` lists it all, with the
+settings file the suite reads.
+
+## The record
+
+The check-in's `record` is a JSON Web Token signed with ECDSA P-256 (`jose`, `ES256`), its key's id
+in the header as `kid`. It has no standard expiry claim: the app checks the signature, then compares
+`good_until` itself. Its claims:
+
+| Claim | Meaning |
+| --- | --- |
+| `sub` | The account id |
+| `state` | `paid` or `free` |
+| `iat` | When the server issued it |
+| `good_until` | After this the app may not run from it: for a paid record the earlier of the lock date and 38 days after `iat`, for a free one 7 days after `iat` |
+| `paid_until` | Paid records only: the end of the paid time |
+| `charge_failed` | Paid records only: the latest renewal's charge failed |
+| `will_not_renew` | Paid records only: the entitlement that ends last is a grant, or the current subscription is set to cancel or has ended |
+
+A lapsed account gets no record. Each record issued is logged as an event.
+
+### The two real key pairs
+
+The app accepts two public keys from its first release, the current one and the next
+(`app/account/keys.ts`, empty until the owner fills it); the server signs with the current one. The
+owner makes both pairs once, on their own computer, with `openssl`:
+
+```sh
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out record-1.private.pem
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out record-2.private.pem
+node -e 'const c=require("node:crypto"),f=require("node:fs");for(const n of ["record-1","record-2"])console.log(n,JSON.stringify(c.createPublicKey(f.readFileSync(n+".private.pem")).export({format:"jwk"})))'
+```
+
+The last command prints each public half as a JWK. Each goes into `recordKeys` in
+`app/account/keys.ts` with its id as `kid` (`record-1`, `record-2`); the public halves are not
+secret. The private halves never enter the repository: they go into the host's secret store, and
+the server reads the current one through `RECORD_PRIVATE_KEY`, with `RECORD_KEY_ID` set to its id.
+To change keys, the server switches to the next pair, and a later release adds a new next key. A
+leaked key is replaced the same way, and a release removes it from `keys.ts`.
+
+The tests use a test pair made the same way: its private half is `tests/e2e/keys/record-test.private.pem`
+and its public half `tests/e2e/recordKeys.ts`, which the build Playwright makes (`--mode e2e`) takes
+in place of `app/account/keys.ts`. No other build refers to it.
+
+## Payment
+
+**One function brings payment up to date.** `syncCustomer(customer)` asks Stripe for the customer's
+subscriptions and invoices and writes what it finds: an entitlement for each paid invoice, to the end
+of its subscription lines' period, written once however often it is synced; `charge_failed_at` when
+the newest invoice is still unpaid after Stripe tried to take it, cleared otherwise; and
+`will_not_renew` when no live subscription renews. It reads Stripe's present state, so calling it
+twice, late or in any order gives the same result. The server never reads a subscription's own
+period dates: paid-until moves only when an invoice is paid. The webhook, the return from checkout
+and the check-in call it; nothing else writes paid time from Stripe.
+
+- `GET /api/v1/billing/checkout`: makes the account's Stripe customer and stores it first, if it has
+  none (on `STRIPE_TEST_CLOCK` when set); syncs; sends an account whose subscription has not ended to
+  the portal, so a card Stripe is still retrying is fixed there rather than paid twice; otherwise
+  makes a Checkout session for the monthly price and sends the browser to it.
+- `GET /api/v1/billing/return`: Stripe's way back after checkout and from the portal. It syncs, then
+  sends the browser to `/`, so the app opens as paid without waiting for the webhook.
+- `GET /api/v1/billing/portal`: Stripe's customer portal; an account with no Stripe customer, such
+  as one paid by a grant alone, is sent to checkout instead.
+- `POST /api/v1/stripe/webhook`: checks Stripe's signature (`400` when it does not check), finds the
+  event's customer and syncs it. An event is a reason to sync, never the data. A customer no account
+  has is answered `200`; a sync Stripe does not answer, `500`, so Stripe sends the event again.
+- The check-in syncs first, waiting at most 5 seconds, when the account has a Stripe customer and the
+  time is between its paid-until and its lock date; outside that window it makes no call to Stripe.
+
+A navigation with no session goes back to `/`. When Stripe cannot be reached, checkout and the portal
+send the browser to `/?refused=payment-unavailable`, which the app shows as a page of its own.
+
+### The Stripe API version
+
+The server pins **`2026-11-18.endive`**, the version `stripe` 23.3.0 is written for, so the
+library's types match what Stripe answers. The fields `syncCustomer` reads were checked against
+Stripe's API reference on 2026-12-12: an invoice's `status`, `attempt_count` and `customer`; an
+invoice line's `period` and `parent.type` (`subscription_item_details` for a subscription line,
+whose period Stripe documents as the subscription's); a subscription's `status`,
+`cancel_at_period_end` and `cancel_at`. Since `2025-03-31.basil` a subscription has no period of its
+own and an invoice line has no `type`, which is why those older fields are not read. The changelog
+lists no breaking change to invoices, invoice lines, subscriptions, Checkout or the portal in
+`2026-11-18.endive`. The real suite runs these calls against Stripe's test mode.
+
+### What the owner sets in Stripe's dashboard
+
+- A product with one price, $15.00 USD a month; its id is `STRIPE_PRICE_ID`.
+- Revenue recovery: retry a failed card payment up to 8 times within **1 week**, and **cancel the
+  subscription** once all retries fail.
+- The customer portal's default configuration: a customer can update their card, cancel at the end
+  of the period, and see their invoices; switching plans is off.
+- A webhook endpoint at `<PUBLIC_URL>/api/v1/stripe/webhook` for the events of customers,
+  subscriptions, invoices and Checkout sessions; its signing secret is `STRIPE_WEBHOOK_SECRET`.
 
 ## The account command
 
 `pnpm account <command>` reads `DATABASE_PATH` from the environment, or from `.env`:
 
-- `show <email>`: the account's id, address, state, paid-until and lock date, counted documents and
-  its last 20 events.
+- `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
+  Stripe customer, whether its last charge failed and whether it renews, and its last 20 events.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
   UTC. For an account with no paid time yet it first says that the account will lock 7 days after
   its paid time ends, documents added while free included, and asks; `--yes` skips the question.
 - `uncount <email> <n>`: removes the account's `n` most recently counted documents, which gives a
   free account that many back: the remedy when documents were counted and not added.
+- `end <email>`: for a refund. Cancels the account's subscriptions in Stripe at once, then ends every
+  entitlement more than 7 days ago, so the grace is over and the account is `lapsed` from its next
+  check-in. When Stripe does not cancel, it says so and ends nothing. It needs `STRIPE_SECRET_KEY`
+  (and `STRIPE_API_BASE` to use the stand-in); the other commands need only `DATABASE_PATH`.
 
 ## Counting documents
 
@@ -143,8 +248,13 @@ With `.env.example`'s values it serves `dist/` on `127.0.0.1:8787`, where `pnpm 
 set `PUBLIC_URL=http://127.0.0.1:8787`.
 
 The browser tests start it themselves (`playwright.config.ts`) on `127.0.0.1:4173`, on `dist/`,
-or on `dist-coverage/` under `pnpm test`, with a new database under `.test-data/e2e/` each run and
-the sign-in stand-in on `127.0.0.1:4174`.
+or on `dist-coverage/` under `pnpm test`, built with `--mode e2e`, with a new database under
+`.test-data/e2e/` each run, the sign-in stand-in on `127.0.0.1:4174` and the Stripe stand-in on
+`127.0.0.1:4175`.
+
+The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts`) therefore has
+Stripe's tool forward events to `http://127.0.0.1:4173/api/v1/stripe/webhook`, while the browser
+opens the app as `http://localhost:4173`.
 
 ## Tests
 
@@ -156,6 +266,15 @@ and token address, and a sign-in address that sends the browser straight back wi
 names who signs in by adding `test_subject`, `test_email` and `test_verified` to that address
 (`signingInAs`); Auth0's subjects name their way of signing in, so `email|…` is an emailed code,
 `google-oauth2|…` Google and `auth0|…` a password.
+
+The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
+of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions, and
+cancelling a subscription. Its checkout page completes at once, with a subscription and a paid
+invoice for a month from now, and sends no event; its portal page can cancel at the period's end. A
+test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook
+through its controls under `/test/` (`standInControls`). The real suite is the check on it: a
+journey that fails against Stripe's test mode where it passes against the stand-in shows the
+stand-in is wrong.
 
 The browser tests' global setup (`tests/e2e/setup.ts`) signs the shared test account in through the
 stand-in and gives it a grant with the built `account` command, so every browser test runs as a
