@@ -134,11 +134,11 @@ export function readConfig(env: Env): Config {
     provider: { issuer: env.OIDC_ISSUER ?? "", clientId: env.OIDC_CLIENT_ID ?? "", clientSecret: env.OIDC_CLIENT_SECRET ?? "", allowHttp: env.OIDC_ALLOW_HTTP === "1" },
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
-    stripe: {
-      ...readStripeAccess(env),
-      webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
-      priceId: env.STRIPE_PRICE_ID ?? "",
-      testClock: (env.STRIPE_TEST_CLOCK ?? "") === "" ? undefined : env.STRIPE_TEST_CLOCK,
-    },
+    stripe: readStripeSettings(env),
   };
+}
+
+function readStripeSettings(env: Env): StripeSettings {
+  const testClock = env.STRIPE_TEST_CLOCK ?? "";
+  return { ...readStripeAccess(env), webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "", priceId: env.STRIPE_PRICE_ID ?? "", testClock: testClock === "" ? undefined : testClock };
 }

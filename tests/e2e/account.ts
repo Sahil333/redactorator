@@ -21,7 +21,7 @@ export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secre
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
 export const sessionSecret = "e2e-session-secret-for-the-tests-only";
 
-/** The Stripe stand-in, on a port of its own beside the app's 4173 and the sign-in stand-in's 4174. */
+/** The Stripe stand-in, on a port of its own beside the app's (4173 unless E2E_PORT says otherwise) and the sign-in stand-in's 4174. */
 export const stripeStandIn = { port: 4175, secretKey: "sk_test_e2e", webhookSecret: "whsec_test" } as const;
 export const stripeStandInOrigin = `http://127.0.0.1:${stripeStandIn.port}`;
 

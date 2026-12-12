@@ -65,16 +65,23 @@ interface Fallback {
  * `record-ended` page once past its good-until; with neither, the `offline` or
  * `server-unreachable` page, by whether the browser reports a connection.
  */
-export function nextGate(current: Gate | undefined, checkIn: CheckIn, { online, now, kept }: Fallback): Gate {
+export function nextGate(current: Gate | undefined, checkIn: CheckIn, fallback: Fallback): Gate {
   // A refused sign-in's page stays until the person signs in, so they can read why.
   if (checkIn === "signed-out") return current !== undefined && isRefusal(current.page) && current.page !== "payment-unavailable" ? current : { page: "signed-out" };
-  if (checkIn !== "no-answer") {
-    // A trip to payment that failed is shown until the person goes back to the app.
-    if (current?.page === "payment-unavailable") return current;
-    if (checkIn.state === "lapsed") return { page: "lapsed", email: checkIn.email };
-    const account = answered(checkIn);
-    if (account !== undefined) return { page: "app", account };
-  }
+  return (checkIn === "no-answer" ? undefined : withAnswer(current, checkIn)) ?? withNoAnswer(current, fallback);
+}
+
+/** The gate the server's answer decides; undefined for an answer whose record the app cannot use, which counts as none. */
+function withAnswer(current: Gate | undefined, checkedIn: CheckedIn): Gate | undefined {
+  // A trip to payment that failed is shown until the person goes back to the app.
+  if (current?.page === "payment-unavailable") return current;
+  if (checkedIn.state === "lapsed") return { page: "lapsed", email: checkedIn.email };
+  const account = answered(checkedIn);
+  return account === undefined ? undefined : { page: "app", account };
+}
+
+/** The gate with no answer: the running app, or the kept record's, until its good-until. */
+function withNoAnswer(current: Gate | undefined, { online, now, kept }: Fallback): Gate {
   const running = current?.page === "app" ? current.account : kept;
   if (running === undefined) return { page: online ? "server-unreachable" : "offline" };
   return now > running.goodUntil ? { page: "record-ended" } : { page: "app", account: running };

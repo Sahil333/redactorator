@@ -54,6 +54,18 @@ test("an account whose subscription has not ended is sent to the portal, not to 
   expect(await server.navigate("/api/v1/billing/portal", cookie)).toMatch(/portal\/bps_/);
 });
 
+test("a plan cancelled in the portal comes back through billing/return and will not renew", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("leaving@example.com");
+  await server.pay(cookie, id);
+  const portal = await server.navigate("/api/v1/billing/portal", cookie);
+
+  const back = (await fetch(`${portal}/cancel`, { redirect: "manual" })).headers.get("Location") ?? "";
+  expect(await server.navigate(new URL(back).pathname, cookie)).toBe("/");
+
+  expect(row(id)?.will_not_renew).toBe(1);
+  expect(await (await checkIn()).json()).toMatchObject({ state: "paid" });
+});
+
 test("the portal sends an account with no Stripe customer to checkout", async () => {
   const { cookie } = await server.signedIn("granted@example.com");
 

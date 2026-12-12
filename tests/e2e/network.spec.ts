@@ -1,4 +1,5 @@
 import { expect, type Request } from "@playwright/test";
+import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
 import { fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
@@ -10,7 +11,7 @@ import { accountIdOf, documentsUsed, newIdentity, sharedAccount, signedOut, sign
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
-const otherOrigin = "http://localhost:4173/";
+const otherOrigin = `http://localhost:${new URL(appUrl).port}/`;
 
 const fetchOtherOrigin = (url: string) =>
   fetch(url, { mode: "no-cors" }).then(

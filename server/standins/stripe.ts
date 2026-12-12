@@ -1,8 +1,7 @@
 import { randomBytes } from "node:crypto";
-import type { AddressInfo } from "node:net";
-import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import Stripe from "stripe";
+import { listen } from "./listen";
 
 // A small imitation of the Stripe calls the server makes, standing in for Stripe in the tests
 // (docs/designs/accounts-and-offline.md, Technical Plan, section 11), in the shapes of the API
@@ -219,12 +218,9 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     return c.json({ status: answer.status });
   });
 
-  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
-  await new Promise((listening) => server.once("listening", listening));
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("the stand-in has no port");
-  base = `http://127.0.0.1:${(address satisfies AddressInfo).port}/`;
-  return { base, close: () => new Promise((closed) => server.close(() => closed())) };
+  const listening = await listen(app, port);
+  base = listening.origin;
+  return { base, close: listening.close };
 }
 
 /** What a test sets for a customer's subscriptions through the stand-in's controls. */

@@ -419,6 +419,8 @@ function useFlushOnLeave(session: Session) {
 function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">, tabs: ReturnType<typeof useTabs>, restoring: ReturnType<typeof useRestore>) {
   const [asking, setAsking] = useState(false);
   const { front } = tabs;
+  // A restore's results are held in memory only, so leaving for sign-out or payment asks first.
+  useRestoreOpen(restoring.results.length > 0);
   const result = front?.kind === "restore" ? restoring.results.find(({ id }) => id === front.id) : undefined;
   const dialog = asking && (
     <RestoreDialog
@@ -446,8 +448,6 @@ export function ProjectView(props: ProjectViewProps) {
   const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
   const restoring = useRestore(session);
-  // A restore's results are held in memory only, so leaving for sign-out or payment asks first.
-  useRestoreOpen(restoring.results.length > 0);
   const tabs = useTabs(project.id, project.documents, props.opened.mode, restoring.results);
   const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;
