@@ -16,7 +16,7 @@ test("the test user signs in on Auth0's page, reaches the app, signs out, and si
   // Auth0 may report the address in another case than the settings file gives it.
   expect((await accountButton(page).textContent())?.toLowerCase()).toBe(user.email.toLowerCase());
   const first = show(user.email);
-  expect(first).toContain("State:      free");
+  expect(first.includes("State:      free")).toBe(true);
 
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();

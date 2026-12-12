@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { EngineError } from "../engine/api/errors";
 import type { Library } from "../engine/api/facade";
 import type { LibraryState } from "../engine/api/state";
 import type { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import { folderStore } from "../engine/host-browser/stores";
 import type { Store } from "../engine/storage/store";
 import type { AccountId } from "./account/client";
-import { accountFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere } from "./projectsFolder";
+import type { FolderProblem } from "./errors";
+import { accountFolder, isAnotherAccountsFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere } from "./projectsFolder";
 
 // Projects are kept until the browser is told otherwise; Chrome decides without asking the user.
 export const keepStorage = () => void navigator.storage.persist().catch(() => undefined);
@@ -24,7 +24,8 @@ export interface Waiting {
 const inBrowser = async (accountId: AccountId) => folderStore(await accountFolder(await navigator.storage.getDirectory(), accountId));
 
 /**
- * The store for the account's subfolder of `folder`, and whether `folder` also holds another
+ * The store for the account's folder in `folder`, or `folder` itself when it is the account's own
+ * folder, and whether `folder` also holds another
  * account's projects. Another account's folder that can't be read only goes unmentioned: it never
  * keeps this account from its own projects.
  */
@@ -52,15 +53,16 @@ async function firstStore(folder: FileSystemDirectoryHandle | undefined, account
 /**
  * The folder the account's projects are kept in, as far as the browser decides it: the one the
  * account remembered from an earlier visit, Chrome's permission to use it, picking folders, and
- * asking the browser to keep what is stored inside it. Every store is the account's subfolder of a
- * folder. `onFirst` gets the store to start with once it is known. `onProblem` gets what went
+ * asking the browser to keep what is stored inside it. Every store is the account's folder: a
+ * subfolder of a folder, or the picked folder when it is the account's own. A picked folder that is
+ * another account's own is refused. `onFirst` gets the store to start with once it is known. `onProblem` gets what went
  * wrong, or undefined once projects live in a newly picked folder.
  */
 export function useProjectsFolder(
   accountId: AccountId,
   library: LibraryState | undefined,
   onFirst: (first: FirstStore) => void,
-  onProblem: (error: EngineError | undefined) => void,
+  onProblem: (error: FolderProblem | undefined) => void,
 ) {
   const [waiting, setWaiting] = useState<Waiting | undefined>(undefined);
   // Whether the folder in use also holds projects made by another account.
@@ -101,7 +103,7 @@ export function useProjectsFolder(
     if (keptInBrowser) keepStorage();
   }, [keptInBrowser]);
 
-  /** Projects now live in the account's subfolder of `folder`; those still inside Chrome move in. */
+  /** Projects now live in the account's folder in `folder`, or in `folder` itself when it is that; those still inside Chrome move in. */
   async function moveInto(library: Library, folder: FileSystemDirectoryHandle) {
     const { store, others: shared } = await inFolder(folder, accountId);
     folderRef.current = folder;
@@ -119,6 +121,10 @@ export function useProjectsFolder(
       try {
         const folder = await pickFolder("redactorator-projects", "readwrite");
         if (folder === undefined) return;
+        if (isAnotherAccountsFolder(folder, accountId)) {
+          onProblem({ code: "another-account", data: { name: folder.name } });
+          return;
+        }
         // The folder picked is checked before the account's subfolder is made in it, so a refused pick leaves nothing behind.
         const checked = await library.folders.check(folderStore(folder));
         if (!checked.ok) onProblem({ code: "folder-not-chosen" });

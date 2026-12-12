@@ -6,7 +6,7 @@ import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine"
 import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
-import { errorText } from "./errors";
+import { errorText, folderProblemText } from "./errors";
 import { Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
@@ -179,7 +179,7 @@ export function App() {
       setFacade(createBrowserEngine(first, allowance));
       project.openFromAddress(takeOpenProject(account.id));
     },
-    (error) => (error === undefined ? problem.drop() : problem.raise(errorText(error))),
+    (error) => (error === undefined ? problem.drop() : problem.raise(folderProblemText(error))),
   );
   // "Later" on the folder card holds until the next visit.
   const [later, setLater] = useState(false);

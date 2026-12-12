@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { runAccount } from "./commands";
 import { accountByEmail } from "./identity";
 import { tokens } from "./session";
 import { cookiesOf, publicUrl, sessionSecret, startTestServer, type TestServer } from "./testing";
@@ -55,14 +56,17 @@ test("a cookie with a bad signature, another secret's, or a sign-in's token in i
   }
 });
 
-test("a deleted account's cookie is refused at once", async () => {
+test("an account deleted with `account delete` has its cookie refused at once", async () => {
   const answer = await server.signIn({ subject: "email|3", email: "gone@example.com", verified: false });
   const gone = cookiesOf(answer);
   expect((await checkIn({ Cookie: gone })).status).toBe(200);
 
-  server.db.exec("delete from identities where subject = 'email|3'; delete from account_events where account_id in (select id from accounts where email = 'gone@example.com'); delete from accounts where email = 'gone@example.com'");
+  const terminal = { say: () => undefined, confirm: async () => false };
+  expect(await runAccount(["delete", "gone@example.com", "--yes"], server.db, server.clock.now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
 
-  expect((await checkIn({ Cookie: gone })).status).toBe(401);
+  const refused = await checkIn({ Cookie: gone });
+  expect(refused.status).toBe(401);
+  expect(await refused.json()).toEqual({ error: "signed-out" });
 });
 
 test.each([

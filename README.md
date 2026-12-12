@@ -84,7 +84,7 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   `dist-coverage/` one, and the server serves that. The CSP header is the same in both builds. Tests
   tagged `@report` measure and have no pass mark; the default run leaves them
   out, and `pnpm report:review-cost` runs them (`REPORT=1`).
-- `vitest.config.ts`: unit tests are the `{app,engine,server}/**/*.test.{ts,tsx}`
+- `vitest.config.ts`: unit tests are the `{app,engine,server,tools}/**/*.test.{ts,tsx}`
   files next to the code, and `tests/devServer.test.ts`, which starts the dev
   server and checks how it serves MuPDF's files. `pnpm test` runs them with
   `--coverage`, which counts `server/` only, into `coverage/server/`; the
@@ -96,8 +96,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 - app: [./app/README.md](./app/README.md) - The browser UI. It starts the engine once a store is chosen, shows the project list or an open project, and draws engine-rendered pages on canvases. Outputs leave only as local saves.
 - engine: [./engine/README.md](./engine/README.md) - Everything below the UI: the public API, the core (Library and Session), the data model, the storage port, the PDF worker and its protocol, and the browser host.
-- server: [./server/README.md](./server/README.md) - The Node server: it serves the built app with the security headers, and the model's pieces at `/models/`. `pnpm build:server` builds it and `pnpm server` runs it. It imports nothing from the app or the engine.
-- tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, and `tools/packs` compiles Auto mode's rules (`pnpm packs`).
+- server: [./server/README.md](./server/README.md) - The Node server: it serves the built app with the security headers, the model's pieces at `/models/`, and the account calls at `/api/v1/`: sign-in through Auth0, the check-in and its signed record, the count of a free account's documents, and payment through Stripe. `pnpm build:server` builds it, `pnpm server` runs it, and `pnpm account` is the owner's command. Its README holds the release steps and the checklist for the pass on the real host. It imports nothing from the app or the engine.
+- tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, `tools/packs` compiles Auto mode's rules (`pnpm packs`), and `tools/secrets` fails `pnpm test` when a tracked file holds a live Stripe key, a webhook secret or a private key.
 - tests/e2e - The Playwright browser tests, one per behaviour a user sees. They call the outside checker through `tests/e2e/oracle.ts`.
 - tests/oracle: [./tests/oracle/README.md](./tests/oracle/README.md) - The outside checker that judges written outputs. It shares no code with the app or MuPDF.
 - fixtures - Synthetic test PDFs, written by `tests/oracle/make_fixtures.py`; `fixtures/packs/`, one PDF and truth file per pack and the 100-page speed file, written by `tests/oracle/make_pack_fixtures.py` through `pnpm packs` and not committed; and `fixtures/golden/`: storage this build and the build before reader tags (`pre-phase-3/`) wrote, with the records expected after reading each, used by `tests/e2e/golden.spec.ts` and `tests/e2e/anchoring.spec.ts` to prove old projects still open, with their marks on their words.
@@ -108,15 +108,41 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 ## Global Invariants
 
-- No outbound request with document data: only `engine/fetch/fetchWorker.ts`
-  calls `fetch`, to download the model's pieces, and it is never sent anything
-  from a document. No file in `app/` or `engine/` calls `XMLHttpRequest`,
-  `sendBeacon`, `WebSocket` or `EventSource`. The other requests are for the
-  app's own bundled files, such as the font `app/main.tsx` imports. Each
+- No outbound request with document data. Two places call `fetch`:
+  `engine/fetch/fetchWorker.ts`, to download the model's pieces, and
+  `app/account/client.ts`, for the account calls; neither is ever sent
+  anything from a document. No file in `app/` or `engine/` calls
+  `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource`. The other
+  requests are for the app's own bundled files, such as the font
+  `app/main.tsx` imports, and the service worker's copies of them. Each
   request for a piece is a `GET` with no body, cookie, query or referrer, to an
   address `model-files.json` lists (docs/designs/model-stage.md, Technical Plan,
   section 11). The CSP above limits connections to `'self'`, and adds the host
   of the spec's `base` only when that is not the app's own.
+- **What leaves the browser** is this list and nothing else
+  (`docs/designs/accounts-and-offline.md`, Technical Plan, section 12; goal
+  G9). Every request goes to the app's own origin, but for page navigations
+  to the sign-in provider (Auth0) and to Stripe. A document id is a random
+  UUID made in the browser when a file is added, never derived from the file;
+  no file name, text, finding, hash or project name is sent anywhere. The
+  last column names the test in `tests/e2e/network.spec.ts` that checks the
+  row.
+
+  | Request | Carries | Checked by |
+  | --- | --- | --- |
+  | The app's built files, pattern packs and font, from the page, its workers and the service worker | A `GET` with no body. No cookie of the app's: the session cookie is limited to `/api`. The worker asks for a file not named by its content with `?__WB_REVISION__=` and a hash of the file | "the worker asks the app's own origin for the app's built files and nothing else"; "the detection worker loads from the app's origin"; "the app's typeface is bundled with it" |
+  | The model's pieces, under `/models/` | A `GET` for an address `model-files.json` lists, with no body, cookie, query or referrer | "a download's requests are each a plain GET" |
+  | `GET /api/v1/account`, the check-in | The session cookie; no body, query, referrer or `Origin` | "the check-in carries the session cookie and nothing else" |
+  | `POST /api/v1/documents/claim`, a free account's claim | The session cookie, the `Origin` header the browser adds, and the body `{ ids, allOrNothing }`: the new documents' ids and one flag; no query or referrer | "the claim carries the session cookie and a body of the new documents' ids and allOrNothing" (the `Origin` header is checked by the server's tests, which refuse a claim without it) |
+  | `POST /api/v1/auth/signout` | The session cookie and the `Origin` header; no body or referrer | Not checked by the network test |
+  | Navigations to `/api/v1/auth/start` and back to `/api/v1/auth/callback` | The session or sign-in cookie, the browser's default referrer, and on the way back the code and state the provider added | Only that they stay on the app's origin or the provider's: "every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider" |
+  | Navigations to `/api/v1/billing/checkout`, `/portal` and `/return` | The session cookie and the browser's default referrer: the app's page address without its `#` part, or Stripe's origin. No query: Stripe's way back adds nothing | "the trip to pay leaves only by page navigations to the Stripe stand-in" |
+  | Page navigations to Auth0 and Stripe | What those pages ask the person for: an email address, a code, a card | The same two tests: these are the only requests to another origin, and each is a navigation |
+
+  The server keeps the tables of the design's section 3 and nothing about a
+  document beyond the random ids it counted; its request log holds the time,
+  method, path without its query string, and status
+  ([server/README.md](./server/README.md)).
 - Every PDF is prepared once, when it is added and again only when the reader
   tag (`engine/pdf-protocol/messages.ts:READER_TAG`) changes, into a working
   copy that keeps only what a reader sees on screen or in print

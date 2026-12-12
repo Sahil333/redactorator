@@ -116,6 +116,7 @@ export async function signedEvent(secret: string, customer: string, type: string
 
 export async function startStripeStandIn({ secretKey, webhook, port }: StandInSettings): Promise<{ readonly base: string; readonly close: () => Promise<void> }> {
   const customers = new Map<string, { readonly testClock: string | undefined }>();
+  const deletedCustomers = new Set<string>();
   const subscriptions: Subscription[] = [];
   const invoices: Invoice[] = [];
   const visits = new Map<string, Visit>();
@@ -140,13 +141,31 @@ export async function startStripeStandIn({ secretKey, webhook, port }: StandInSe
     customers.set(id, { testClock: field("test_clock") });
     return c.json({ id, object: "customer", test_clock: field("test_clock") ?? null });
   });
-  app.delete("/v1/customers/:id", (c) => c.json({ id: c.req.param("id"), object: "customer", deleted: customers.delete(c.req.param("id")) }));
-  // Listing for a customer Stripe does not have is an error, as after the customer was deleted.
+  // Asking about a customer Stripe does not know is an error.
   const noSuchCustomer = (c: Context) => c.json({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such customer" } }, 404);
+  // Stripe still answers a deleted customer, as deleted.
+  app.get("/v1/customers/:id", (c) => {
+    const id = c.req.param("id");
+    const customer = customers.get(id);
+    if (customer !== undefined) return c.json({ id, object: "customer", test_clock: customer.testClock ?? null });
+    return deletedCustomers.has(id) ? c.json({ id, object: "customer", deleted: true }) : noSuchCustomer(c);
+  });
+  // Deleting a customer cancels its subscriptions at once.
+  app.delete("/v1/customers/:id", (c) => {
+    const id = c.req.param("id");
+    if (!customers.delete(id)) return noSuchCustomer(c);
+    deletedCustomers.add(id);
+    for (const subscription of ofCustomer(subscriptions, id)) subscription.status = "canceled";
+    return c.json({ id, object: "customer", deleted: true });
+  });
+  // Stripe still lists a deleted customer's subscriptions (seen in test mode in slice 7).
   app.get("/v1/subscriptions", (c) => {
-    if (!customers.has(c.req.query("customer") ?? "")) return noSuchCustomer(c);
-    const all = ofCustomer(subscriptions, c.req.query("customer"));
-    return c.json(list("/v1/subscriptions", (c.req.query("status") === "all" ? all : all.filter(({ status }) => status !== "canceled")).map(subscriptionShape)));
+    const customer = c.req.query("customer") ?? "";
+    if (!customers.has(customer) && !deletedCustomers.has(customer)) return noSuchCustomer(c);
+    const all = ofCustomer(subscriptions, customer);
+    const asked = c.req.query("status");
+    const listed = asked === "all" ? all : all.filter(({ status }) => (asked === "canceled") === (status === "canceled"));
+    return c.json(list("/v1/subscriptions", listed.map(subscriptionShape)));
   });
   app.delete("/v1/subscriptions/:id", (c) => {
     const subscription = subscriptions.find(({ id }) => id === c.req.param("id"));

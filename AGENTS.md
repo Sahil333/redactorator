@@ -15,6 +15,8 @@ many file types. Nothing a user loads ever leaves the browser.
 ## Rules from the product
 - No request may carry document bytes, text or findings. Ask before adding any
   new outbound request.
+- The account calls and what each may carry are listed in
+  `docs/designs/accounts-and-offline.md`, section 12.
 - Redaction deletes; it never only covers. Any change to how the write path
   behaves comes with a leak fixture that the outside checker judges. Moving
   write-path code verbatim, with no edit inside function bodies, needs no new
@@ -23,6 +25,7 @@ many file types. Nothing a user loads ever leaves the browser.
 
 ## How we work
 - Browser integration tests first; unit tests only where a bug shows they help.
+- The server (`server/`) also has unit tests beside its code.
 - Plan before code for changes to the redaction engine.
 - Never assume. If a requirement or behaviour is unclear, stop and ask the owner.
 - Use abstractions where necessary and, especially at the start of the phases of the implementation-plan until MVP/V1. For smaller changes in the codebases you don't need to create abstractions.

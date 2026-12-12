@@ -78,6 +78,18 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "detector-failed": () => "Auto mode stopped because of an error.",
 };
 
+/**
+ * What went wrong with the projects folder: the engine's problem, or a picked folder that is
+ * another account's own, which only the app refuses (docs/designs/accounts-and-offline.md, section 10).
+ */
+export type FolderProblem = EngineError | { readonly code: "another-account"; readonly data: { readonly name: string } };
+
+/** What to tell the user about a folder problem. */
+export const folderProblemText = (problem: FolderProblem): string | undefined =>
+  problem.code === "another-account"
+    ? `“${problem.data.name}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`
+    : errorText(problem);
+
 /** Why a file chosen for restore was refused: its bytes are not UTF-8. */
 export const notPlainText = "This file is not plain text, so it cannot be restored.";
 

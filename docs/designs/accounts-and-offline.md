@@ -37,9 +37,10 @@ The product's promise stays as it is: no document, text or finding leaves the
 browser. The account calls carry an account's session and random document
 ids, and nothing about any file.
 
-This document comes from [the brief](accounts-and-offline-brief.md), which
-records the owner's decisions and two rounds of independent review. Several
-decisions reverse the PRD and the HLD; the last section of the brief lists the
+This document comes from the brief, which records the owner's decisions and
+two rounds of independent review. The brief is kept outside the repository,
+by the owner's decision (corrected in slice 7; entry 77). Several decisions
+reverse the PRD and the HLD; the last section of the brief lists the
 documents the owner needs to edit.
 
 ## The Problem
@@ -188,14 +189,21 @@ the decision for each.
     say whether a user who signed in with an emailed code is reported with
     `email_verified: true`. The design treats a completed emailed code as
     proof of the address whatever the flag says (Technical Plan, section 4).
-    Checked by hand on the development tenant when the real suite is first
-    set up.
+    It was to be checked by hand on the development tenant when the real
+    suite was first set up. Still open at slice 7: the development tenant's
+    sign-in page did not show the emailed-code choice even with its
+    connection switched on, so the check was not done. It is on the
+    checklist for the real host in `server/README.md`, "Before launch",
+    with the check that both ways show on the production tenant's page.
 *   **Requests for emailed codes.** Auth0's documentation states a limit of
     three wrong attempts per code but no limit on how often a code can be
     requested. Whether Auth0 throttles requests is to be confirmed on a real
-    tenant.
+    tenant. Still open at slice 7; an item for the owner on the checklist in
+    `server/README.md`.
 *   **Auth0's plan limits.** The free tier's user limit and whether a custom
     sign-in domain is included were not checked against a current price page.
+    Still open at slice 7; an item for the owner on the checklist in
+    `server/README.md`.
 *   **The Stripe API version to pin.** Settled in slice 5: `2026-11-18.endive`,
     the version of `stripe` 23.3.0, written into `server/README.md`. The
     fields read were checked against Stripe's API reference: an invoice
@@ -220,7 +228,34 @@ the decision for each.
     5: Stripe allows it, and the subscription it starts is on the clock (the
     real suite moves it through renewals).
 *   **A binary of `better-sqlite3` for the host.** Checked when the host is
-    chosen.
+    chosen; on the checklist in `server/README.md`.
+*   **Adaptive Pricing.** Found in slice 5: with Stripe's Adaptive Pricing
+    on, Checkout shows a local currency and adds a conversion fee the
+    customer pays. It is off in the sandbox. Live mode does not take over
+    test mode's settings, so it is on the checklist in `server/README.md`
+    with the retry and portal settings.
+*   **The service worker plugin's emergency build.** Settled in slice 6 from
+    the plugin's code (`vite-plugin-pwa` 2.0.0); section 9 says how. The
+    plugin's register module needs `workbox-window` in the app's own
+    dependencies, which slice 6 added (entry 71).
+*   **What deleting a Stripe customer does.** Settled in slice 7 from
+    Stripe's API reference for `2026-11-18.endive`: deleting a customer
+    cannot be undone and cancels its active subscriptions at once, and a
+    deleted customer is still answered by a retrieve, with `deleted: true`.
+    The reference does not say what deleting one twice answers, so
+    `account delete` retrieves the customer first and counts a deleted or
+    unknown one as deleted (section 13). The real suite deletes its
+    customer in test mode (entry 79); its first run (2026-12-13) found that
+    a second delete is answered `404 resource_missing` and that a deleted
+    customer's cancelled subscriptions are still listed, and the stand-in
+    was corrected to match.
+*   **Recovering payments after a restore.** The Non-Functional
+    Requirements said payments come back from Stripe "by the repair in
+    section 7". Section 7 has no repair of its own: an account's paid time
+    comes back at the next sync of its customer (a webhook event, checkout,
+    the portal's return, or a check-in in the window before the lock
+    date), and no command syncs every customer at once. Found in slice 7;
+    whether one is wanted is the owner's question.
 
 ## Critical User Journeys (CUJs)
 
@@ -1048,6 +1083,28 @@ alternative: A27), which generates the worker from the Workbox library.
     that is itself one project, runs on the folder the user picked. Only when
     it passes is the account's subfolder created inside it, so a refused pick
     leaves nothing behind.
+*   **Picking an account's own folder** (the owner's decision of 2026-12-13,
+    built in slice 7). The account folders show in Finder, and a page cannot
+    reach a picked folder's parent, so a person who picks `Projects/acct-A`
+    would otherwise get `Projects/acct-A/acct-A` and seem to lose their
+    projects.
+    *   When the picked folder's name is the signed-in account's id, that
+        folder is the account's folder: no second folder is made in it. The
+        handle is remembered as picked, and on each later visit, and after
+        Chrome asks again for permission, the same rule finds the account's
+        folder (`accountFolder` returns the folder itself). The move of
+        projects from the browser's storage lands in it.
+    *   When its name has the shape of another account's id, the pick is
+        refused with "“acct-…” is another account's folder. Sign in with that
+        account to see its projects, or choose the folder that holds your
+        projects." Nothing is made, moved or remembered.
+    *   The one-project check still runs on the picked folder, which here is
+        the store itself.
+    *   The note about other accounts' projects is not shown in the
+        account's own folder: other accounts' folders are its siblings,
+        which the page cannot see from inside it.
+    *   The engine and the stored format do not change. The refusal is the
+        app's own (`app/errors.ts:FolderProblem`), not an engine error code.
 *   **Other accounts in the same folder.** After choosing a folder, the app
     looks for sibling folders whose names have the account-id shape and that
     hold projects. If any exist it shows "This folder also holds projects made
@@ -1150,7 +1207,8 @@ alternative: A27), which generates the worker from the Workbox library.
     manual pass on the real host: delivery of emailed codes from the
     production email provider; the cookie on the real domain over HTTPS; the
     service worker across a real release; the emergency release; Stripe in
-    live mode.
+    live mode. The checklist is in `server/README.md`, "Before launch: the
+    pass on the real host" (slice 7).
 
 ### 12. What leaves the browser, and what the server keeps
 
@@ -1162,7 +1220,7 @@ This is the published list that goal G9 and the network test enforce.
 | `GET /api/v1/account` | The session cookie |
 | `POST /api/v1/documents/claim` | The session cookie, the `Origin` header the browser adds, document ids, one flag |
 | `POST /api/v1/auth/signout` | The session cookie, the `Origin` header |
-| Navigations to `/api/v1/auth/...` and `/api/v1/billing/...` | The session or sign-in cookie; on return, the code or session id the provider added |
+| Navigations to `/api/v1/auth/...` and `/api/v1/billing/...` | The session or sign-in cookie, and the browser's default referrer: the app's page address without its `#` part, or the provider's origin. On the way back from sign-in, the code and state the provider added; the way back from Stripe carries nothing added (corrected in slice 7: the server's return address has no session id, and the network test checks the empty query) |
 | Navigations to Auth0 and Stripe | What those pages ask the user for: an email address, a card |
 
 A document id is a random value made in the browser when a file is added. It is
@@ -1197,10 +1255,21 @@ Run on the server with `pnpm account <command>`:
     paid). When Stripe does not cancel, it ends nothing. The account is
     `lapsed` from its next check-in. A browser that does not check in keeps
     working until its record's `good_until`, at most 38 days.
-*   `account delete <email>`: deletes the account's Stripe customer and then
+*   `account delete <email> [--yes]`: deletes the account's Stripe customer and then
     its rows in every table, its events included, and prints what it removed
     and a reminder to delete the user in Auth0's dashboard. A person who
     signs up again afterwards gets a new account with a new allowance.
+    Settled in slice 7: it first says which account it found and asks, as
+    `grant` does; `--yes` skips the question. Deleting the customer cancels
+    its subscriptions at once (Stripe's reference), and the command says how
+    many live ones there were. When Stripe cannot be reached it deletes
+    nothing and exits 1, so no customer that may still be charged is left
+    without its account. A customer Stripe no longer has counts as deleted,
+    and an account with no Stripe customer is deleted with no call to
+    Stripe. If a checkout gives the account another customer while Stripe
+    is asked, the account is kept and the command says to run it again. The
+    reminder names each Auth0 user id the account had, one per way of
+    signing in. The deleted account's session cookie is refused at once.
 
 Every command but `delete` writes an event to `account_events`.
 
@@ -1636,8 +1705,10 @@ of this design on 2026-12-12.
     Questions); the server adds none of its own (section 4).
 *   **Backups.** Litestream replicates the SQLite file continuously to object
     storage. A restore is practised before launch. A restore can lose the
-    latest counts and grants; payments are recovered from Stripe by the repair
-    in section 7.
+    latest counts and grants; an account's payments come back from Stripe at
+    the next sync of its customer (section 7; corrected in slice 7, which
+    found no separate repair, see Open Questions). `server/README.md`,
+    "Backups: Litestream", says how to set it up and restore.
 *   **Rollback.** Server changes to the database only add tables or columns, so
     the previous server release still runs. The app's rollback is a new release
     of the old code; the service worker picks it up like any release. The
@@ -1650,8 +1721,8 @@ of this design on 2026-12-12.
 
 ## Additional Resources
 
-*   [The brief](accounts-and-offline-brief.md) this design was drafted from,
-    with both reviews of the concept.
+*   The brief this design was drafted from, with both reviews of the
+    concept, kept outside the repository by the owner's decision.
 *   `docs/PRD.md` (ACC-1 to ACC-12), `docs/HLD.md` ("Hosted delivery and the
     privacy boundary", "Accounts, plans and billing"),
     `docs/Implementation-Plan.md` (phase 8).
@@ -1697,7 +1768,8 @@ The work lands in seven slices. Each leaves `pnpm test` passing.
 6.  **The service worker.** The saved copy of the app, the update notice, the
     update page.
 7.  **Commands and documents.** The `delete` command, the secrets check, the
-    documents.
+    documents, and (the owner's addition) a picked folder that is an
+    account's own.
 
 Each entry below describes what its file does, slice by slice. A file is part
 of every slice named in its entry and of no other. The table lists the entries
@@ -1711,7 +1783,7 @@ of each slice.
 | 4 | 7, 15, 16, 17, 23, 30, 33, 34 to 44, 46, 50, 52, 56, 57, 62, 64, 65, 66, 67 |
 | 5 | 1, 4, 7, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 30, 33, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 62, 64, 69, 71, 74, 78, 79 |
 | 6 | 1, 23, 27, 28, 30, 31, 33, 50, 51, 53, 54, 60, 62, 69, 71 |
-| 7 | 1, 16, 23, 68, 71, 73, 75, 76, 77 |
+| 7 | 1, 16, 22, 23, 33, 48, 49, 62, 67, 68, 70, 71, 73, 75, 76, 77, 79 |
 
 Slice 1 makes this design's first edits to `vite.config.ts` and
 `playwright.config.ts`. Phase 7 changes the same two files in another checkout;
@@ -1747,7 +1819,9 @@ suite, were added last and sit with the other test entries, after entry 33.
         it does, and how to rehearse it.
     *   S7: describes the Litestream setup, the release steps (copy the
         previous release's `assets/` files into the new build) and the
-        checklist for the manual pass on the real host.
+        checklist for the manual pass on the real host, with what phase 8
+        learned only a person can set up or check; and the `delete`
+        command.
 
 #### 2. `server/tsconfig.json` (Create)
 
@@ -1897,8 +1971,11 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Program entry.
 *   **Proposed Changes**: The commands of section 13, each behaving exactly as
     stated there. S2: `account show`, `account grant` with `--yes`. S4:
-    `account uncount`. S5: `account end`. S7: `account delete`. It reads the
-    same settings as the server from the environment.
+    `account uncount`. S5: `account end`. S7: `account delete`, with `--yes`
+    as `grant` has. It reads the
+    same settings as the server from the environment. The commands
+    themselves are in `server/commands.ts`, which `server/commands.test.ts`
+    tests; `cli.ts` is the program only.
 
 #### 17. `server/claim.ts` (Create)
 
@@ -1954,6 +2031,10 @@ suite, were added last and sit with the other test entries, after entry 33.
     paid or failed invoice with a chosen period, a subscription in a chosen
     state, and to send a signed event to the server. It listens on
     `127.0.0.1:4175` under Playwright and a free port in each unit test.
+    S7: deleting a customer cancels its subscriptions, as Stripe does; a
+    deleted customer is still answered by a retrieve, as deleted, and its
+    subscriptions are still listed; deleting one it does not have is an
+    error, `resource_missing`, as a second delete is in Stripe.
 
 #### 23. Server unit tests (Create)
 
@@ -1998,7 +2079,13 @@ suite, were added last and sit with the other test entries, after entry 33.
         `cli.test.ts` gains `end`.
     *   S6: `app.test.ts` gains that the worker's script and its runtime
         are answered `no-cache`, never the year-long header of `assets/`.
-    *   S7: `cli.test.ts` gains `delete`.
+    *   S7: `commands.test.ts` (the commands' tests; `cli.ts` is the
+        program only) gains `delete`: the question, the customer deleted
+        with its subscription, every row gone and no event written; no on
+        the question; no Stripe customer; a customer Stripe no longer has; no
+        live subscription; Stripe unreachable; a checkout during the delete;
+        signing up again. `session.test.ts`'s test of a deleted account's
+        cookie now deletes it with the command.
 
 **Test setup and browser tests**
 
@@ -2167,6 +2254,11 @@ suite, were added last and sit with the other test entries, after entry 33.
         never answered from the saved copy; "A new version is ready" appears
         and nothing reloads by itself; `{ update: true }` shows the update
         page and reloads once, after a new version is in control.
+    *   S7, `tests/e2e/account-projects.spec.ts`: picking the account's own
+        folder keeps its projects there with no folder of the same name
+        inside, on a later visit and after Chrome asks again; picking
+        another account's folder is refused, and nothing is made, moved or
+        remembered.
 
 #### 78. `playwright.real.config.ts` (Create)
 
@@ -2211,6 +2303,10 @@ suite, were added last and sit with the other test entries, after entry 33.
         steps run as one test, since they share the one test customer. Each test records the dates Stripe
         reports, which answers the open question about a failed renewal.
     *   S5, `tests/real/README.md` gains the Stripe setup.
+    *   S7, `tests/real/payment.spec.ts` ends with `account delete`: the
+        customer is deleted in Stripe's test mode with its subscription, the
+        server keeps nothing of the account, and the session cookie is
+        refused.
 
 **The engine**
 
@@ -2351,7 +2447,11 @@ suite, were added last and sit with the other test entries, after entry 33.
     `rememberFolder` take the account id and key the handle by it. Adds
     `accountFolder(root, accountId)`, which returns the account's subfolder,
     creating it, and `otherAccounts(root, accountId)`, which reports whether
-    sibling folders with the account-id shape hold projects.
+    sibling folders with the account-id shape hold projects. S7:
+    `accountFolder` returns `root` itself when `root`'s name is the
+    account's id, and `otherAccounts` reports none there; it adds
+    `isAnotherAccountsFolder(folder, accountId)`, true for a folder named
+    with another account's id (section 10).
 
 #### 49. `app/useProjectsFolder.ts` (Modify)
 
@@ -2362,7 +2462,10 @@ suite, were added last and sit with the other test entries, after entry 33.
     the picked folder first and creates the subfolder only when the check
     passes. Reports whether the picked folder holds other accounts' projects.
     The import picker is unchanged, since a project to import is picked by its
-    own folder.
+    own folder. S7: a picked folder named with another account's id is
+    refused before the check, and nothing is made in it; a picked folder
+    named with the account's own id is the account's folder, now and on
+    later visits (section 10).
 
 #### 50. `app/account/client.ts` (Create)
 
@@ -2512,6 +2615,8 @@ suite, were added last and sit with the other test entries, after entry 33.
         for anything but a sign-out, and at start it opens the project
         remembered for the account when the address names none (section 5).
     *   S6: shows `UpdateReady`.
+    *   S7: shows the folder problems of `useProjectsFolder` through
+        `folderProblemText` (entry 67).
 
 #### 63. `app/Home.tsx` and `app/TopBar.tsx` (Modify)
 
@@ -2549,8 +2654,12 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 #### 67. `app/errors.ts` (Modify)
 
-*   **Type / Scope**: Messages. S4.
+*   **Type / Scope**: Messages. S4, S7.
 *   **Proposed Changes**:
+    *   S7: `FolderProblem` and `folderProblemText`, the app's own refusal
+        of a picked folder that is another account's: "“acct-…” is another
+        account's folder. Sign in with that account to see its projects, or
+        choose the folder that holds your projects." (section 10).
     *   `free-limit`: "Not added: you have used your 10 free documents."
     *   `count-unreachable`: "Not added: our server did not answer. Try
         again."
@@ -2586,7 +2695,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Proposed Changes**: Includes `server/**/*.test.ts`. Sets coverage to use
     `@vitest/coverage-istanbul`, for `server/**` only, written as JSON to
     `coverage/server/`; it is collected only when Vitest is run with
-    `--coverage`, which `pnpm test` does and `pnpm parity` does not.
+    `--coverage`, which `pnpm test` does and `pnpm parity` does not. S7:
+    includes `tools/**/*.test.ts` too, for the secrets check's tests
+    (entry 73).
 
 #### 71. `package.json` and `pnpm-lock.yaml` (Modify)
 
@@ -2606,7 +2717,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S6: `vite-plugin-pwa`, and `workbox-window`, which the plugin's
         register module imports and the app bundles; pnpm installs a
         package's peer only where the app names it.
-    *   S7: `test:tools` gains `node tools/.build/secrets.mjs`.
+    *   S7: `test:tools` gains `node tools/.build/secrets.mjs`, first,
+        after `pnpm build:tools`, so it also runs on its own.
 
 #### 72. `.fallowrc.json` (Modify)
 
@@ -2621,10 +2733,16 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: Developer tool. S7.
 *   **Proposed Changes**:
+    *   Built in slice 7 as `tools/secrets/scan.ts`, which holds the
+        patterns and reads the files git tracks, `tools/secrets/check.ts`,
+        the program, and `tools/secrets/scan.test.ts`, whose made-up secrets
+        are put together as it runs, so the file holds none itself. A
+        finding names the file, the line and the kind, never the value.
     *   `tools/secrets/check.ts` (Create): fails when a tracked file holds a
         Stripe live key (`sk_live_` or `rk_live_` followed by 16 or more
         letters or digits), a Stripe webhook secret (`whsec_` followed by 16
-        or more), or a private key block (`-----BEGIN` … `PRIVATE KEY-----`),
+        or more), or a private key block (`-----BEGIN` … `PRIVATE KEY-----`; a
+        PGP key's `PRIVATE KEY BLOCK-----` too, added in slice 7),
         except under `tests/e2e/keys/`. Test settings use values that do not
         match: `sk_test_…` keys and a webhook secret of the form `whsec_test`.
     *   `tools/vite.config.ts` (Modify): adds the check as a second entry,
@@ -2657,10 +2775,15 @@ suite, were added last and sit with the other test entries, after entry 33.
     calls and what each may carry are listed in
     `docs/designs/accounts-and-offline.md`, section 12."
 
-#### 77. `docs/designs/accounts-and-offline.md` and `docs/designs/accounts-and-offline-brief.md` (Create)
+#### 77. `docs/designs/accounts-and-offline.md` (Create)
 
-*   **Type / Scope**: Design documents. S7.
-*   **Proposed Changes**: This document and the brief it was drafted from.
+*   **Type / Scope**: Design document. S7.
+*   **Proposed Changes**: This document. Corrected in slice 7: the entry
+    also named `docs/designs/accounts-and-offline-brief.md`, the brief this
+    document was drafted from; the owner decided the brief stays out of the
+    repository, so it is not added, and the links to it are removed. Each
+    slice corrected this document where the code showed it wrong, and said
+    so where it did.
 
 Not changed, and why: `tests/e2e/fakes.ts` keeps working because service
 workers are blocked in every test but the service worker's own;
