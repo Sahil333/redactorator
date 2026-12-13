@@ -47,7 +47,10 @@ interface SentCode {
   readonly forwardedFor: string | undefined;
 }
 
-/** What Auth0 answers to the token call for a code it does not take. Its documentation names no error; these are its words. */
+/**
+ * What Auth0 is reported to answer to the token call for a code it does not take. Its documentation
+ * names no error words, so these are unconfirmed; the owner checks them by hand (tests/real/README.md).
+ */
 const codeErrors = {
   wrong: "Wrong email or verification code.",
   expired: "The verification code has expired. Please try to login again.",
