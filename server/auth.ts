@@ -66,10 +66,10 @@ function signInState(claims: JWTPayload | undefined): SignInState | undefined {
   return typeof state === "string" && typeof nonce === "string" && typeof verifier === "string" ? { state, nonce, verifier } : undefined;
 }
 
-/** What the emailed-code calls answer besides success, each a fixed word the app's page shows. */
-type CodeRefusal = "wrong-code" | "code-expired" | "too-many-codes" | "provider-unreachable" | "sign-in-failed";
-
 const refusalStatus = { "wrong-code": 401, "code-expired": 401, "too-many-codes": 429, "provider-unreachable": 502, "sign-in-failed": 502 } as const;
+
+/** What the emailed-code calls answer besides success, each a fixed word the app's page shows. */
+type CodeRefusal = keyof typeof refusalStatus;
 
 const refusedCode = (c: Context, why: CodeRefusal) => c.json({ error: why }, refusalStatus[why]);
 

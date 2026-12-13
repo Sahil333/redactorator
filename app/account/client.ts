@@ -142,11 +142,14 @@ export async function claim(ids: readonly string[], allOrNothing: boolean): Prom
   }
 }
 
+const codeSentRefusals = ["bad-address", "too-many-codes", "provider-unreachable"] as const;
+const codeSignInRefusals = ["bad-request", "wrong-code", "code-expired", "too-many-codes", "provider-unreachable", "sign-in-failed"] as const;
+
 /** What asking for an emailed code came to: sent, or why not, as the server words it; "no-answer" when our server gave none. */
-export type CodeSent = "sent" | "bad-address" | "too-many-codes" | "provider-unreachable" | "no-answer";
+export type CodeSent = "sent" | (typeof codeSentRefusals)[number] | "no-answer";
 
 /** What offering an emailed code came to: signed in, or why not, as the server words it; "no-answer" when our server gave none. */
-export type CodeSignIn = "signed-in" | "bad-request" | "wrong-code" | "code-expired" | "too-many-codes" | "provider-unreachable" | "sign-in-failed" | "no-answer";
+export type CodeSignIn = "signed-in" | (typeof codeSignInRefusals)[number] | "no-answer";
 
 /**
  * Sends `body` to the sign-in call at `path`: "done" for its `204`, the server's fixed word among
@@ -173,12 +176,12 @@ async function signInCall<Refusal extends string>(path: string, body: object, re
 
 /** Has the server email a sign-in code to `email`; the server keeps the address in a cookie of its own for the code that follows. */
 export async function sendCode(email: string): Promise<CodeSent> {
-  const outcome = await signInCall("/api/v1/auth/code", { email }, ["bad-address", "too-many-codes", "provider-unreachable"]);
+  const outcome = await signInCall("/api/v1/auth/code", { email }, codeSentRefusals);
   return outcome === "done" ? "sent" : outcome;
 }
 
 /** Signs in with the code emailed to the address this browser asked for. */
 export async function signInWithCode(code: string): Promise<CodeSignIn> {
-  const outcome = await signInCall("/api/v1/auth/code/sign-in", { code }, ["bad-request", "wrong-code", "code-expired", "too-many-codes", "provider-unreachable", "sign-in-failed"]);
+  const outcome = await signInCall("/api/v1/auth/code/sign-in", { code }, codeSignInRefusals);
   return outcome === "done" ? "signed-in" : outcome;
 }
