@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { useRestoreOpen } from "./account/AccountGate";
-import { AccountRailButton } from "./account/AccountMenu";
+import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
@@ -12,7 +12,7 @@ import { Explorer } from "./Explorer";
 import type { DocumentFacts } from "../engine/model/groundTruth";
 import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
-import { NotAdded } from "./NotAdded";
+import { notAddedMessages } from "./NotAdded";
 import type { DocumentId, Project, ProjectDocument, Settings } from "../engine/model/project";
 import type { Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
@@ -106,7 +106,7 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
         </button>
       ))}
       <div className="mt-auto">
-        <AccountRailButton />
+        <AccountMenu placement="beside" />
       </div>
     </div>
   );
@@ -245,7 +245,6 @@ interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "hand
   readonly active: DocumentId | undefined;
   readonly standInRows: SessionState["standIns"];
   readonly shown: DocumentHandle | undefined;
-  readonly missing: string | undefined;
   readonly pageInView: PageInView | undefined;
   readonly onPageInView: (pageInView: PageInView) => void;
   /** The notification area, over the pages. */
@@ -264,7 +263,7 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
  * The content of the tab in front: the Stand-ins tab; a restore result; a document's pages and
  * marks once the engine has it, or why it can't be shown.
  */
-function TabContent({ front, result, active, standInRows, shown, missing, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
+function TabContent({ front, result, active, standInRows, shown, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
   if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} session={workspace.session} />;
   if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} />;
   if (shown !== undefined && active !== undefined) {
@@ -279,7 +278,7 @@ function TabContent({ front, result, active, standInRows, shown, missing, pageIn
     );
   }
   return (
-    <DropZone error={missing ?? errorText(workspace.error)} onFiles={workspace.onFiles}>
+    <DropZone onFiles={workspace.onFiles}>
       {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs here to add them.</p>}
     </DropZone>
   );
@@ -318,7 +317,12 @@ function useAddFiles(session: Session, initialRefused: readonly Refusal[], onAdd
       }
     });
   }
-  return { refused, add, dismiss: () => setRefused([]) };
+  /** Forgets `dismissed`, whose message was put away. */
+  const forget = (dismissed: readonly Refusal[]) => {
+    const gone = new Set(dismissed);
+    setRefused((current) => current.filter((each) => !gone.has(each)));
+  };
+  return { refused, add, forget };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -333,8 +337,9 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable">,
-  { shown, activeDocument, findings, saveProblem, unreadableRefusals, restore }: {
-    readonly shown: DocumentHandle | undefined;
+  { missing, activeDocument, findings, saveProblem, unreadableRefusals, restore }: {
+    /** Why the document in front can't be shown. */
+    readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
     readonly saveProblem: SaveProblem | undefined;
@@ -346,10 +351,11 @@ function useProjectMessages(
   const { output } = opened;
   const messages = useMessages({
     findings,
-    error: shown === undefined || failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
+    error: failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
     mode: opened.mode,
     checked: output && { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" },
+    missing,
     saveProblem,
     saveFailed: opened.save === "failed",
     problem,
@@ -461,7 +467,7 @@ export function ProjectView(props: ProjectViewProps) {
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
   const { messages, rename } = useProjectMessages(props, {
-    shown,
+    missing,
     activeDocument,
     findings,
     saveProblem: cleaned.saveProblem,
@@ -507,7 +513,6 @@ export function ProjectView(props: ProjectViewProps) {
           </Explorer>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
           <DocumentTabs
             tabs={tabs.row}
             front={front}
@@ -522,7 +527,6 @@ export function ProjectView(props: ProjectViewProps) {
             standInRows={props.opened.standIns}
             standIns={standInsShown(props.opened, cleaned.shown)}
             shown={shown}
-            missing={missing}
             pageInView={pageInView}
             onPageInView={setPageInView}
             session={session}
@@ -543,7 +547,7 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={messages} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
+            <Notifications messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
           </DocumentPanel>
         </div>
       </div>

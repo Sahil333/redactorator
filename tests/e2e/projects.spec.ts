@@ -5,35 +5,38 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { failWrites, holdApprovalSearch, holdPreparation, holdRead, holdReadFromStart, holdWrites, restoreWrites, stopWorkerAfter, writeAttempts } from "./fakes";
 import {
-  aJaneRoe,
   addDocuments,
+  aJaneRoe,
   approveButton,
   crossPagePdf,
-  dropFiles,
   dear,
-  firstProject,
+  dropFiles,
   encryptedPdf,
+  expectNotAdded,
   explorer,
+  firstProject,
   imagePdf,
   inAccount,
   inExplorer,
   inkedPixels,
   janeRoe,
-  literally,
   letterA,
   letterB,
+  literally,
   longPdf,
-  markText,
   marks,
+  markText,
   maskedImagePdf,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
   openSettings,
-  projectFolder,
   printTypes,
+  projectFolder,
   rotatedCroppedPdf,
   saved,
+  show,
   showPageList,
   standInForFolderPicker,
   storedNames,
@@ -151,7 +154,7 @@ test("PDFs dropped on the projects page show the new project's tile at once, cou
   await dropFiles(page, page.getByRole("main"), [crossPagePdf, twoPagePdf]);
 
   await expect(page.getByRole("listitem").filter({ hasText: unnamed(2) })).toContainText("Adding 2 of 2 documents…");
-  await expect(page.locator("[aria-live=polite]")).toHaveText("Adding 2 of 2 documents…");
+  await expect(page.getByRole("banner").locator("[aria-live=polite]")).toHaveText("Adding 2 of 2 documents…");
   await expect(page.getByLabel("New project")).toBeDisabled();
   await release();
   await expect(projectName(page)).toContainText(unnamed(2));
@@ -192,19 +195,25 @@ test("a chosen folder becomes a project, and files that cannot be added are list
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 
   await expect(explorer(page).getByRole("button")).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
-  const notAdded = page.getByRole("region", { name: "2 files not added" });
-  await expect(notAdded.getByRole("listitem")).toHaveText([
-    "c-locked.pdf: This PDF is encrypted. Remove its password in the app that made it, then open it again.",
-    "d-notes.txt: This is not a PDF.",
-  ]);
+  const locked = await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["c-locked.pdf"]);
+  const notPdf = await expectNotAdded(page, "This is not a PDF.", ["d-notes.txt"]);
+  // A fault is read out at once, and its message stays while another document opens, until Dismiss.
+  await expect(locked.getByRole("alert")).toBeVisible();
+  await show(page, "b-report.pdf");
+  await expect(locked).toBeVisible();
+  await locked.getByRole("button", { name: "Dismiss" }).click();
+  await expect(locked).toHaveCount(0);
+  await expect(notPdf).toBeVisible();
 });
 
 test("when no chosen file can be added, no project is made", async ({ page }) => {
   await openApp(page, "/", { auto: "untouched" });
   await openPdf(page, encryptedPdf);
 
-  await expect(page.getByRole("region", { name: "1 file not added" })).toContainText("encrypted.pdf");
+  const refused = await expectNotAdded(page, "This PDF is encrypted.", ["encrypted.pdf"]);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await refused.getByRole("button", { name: "Dismiss" }).click();
+  await expect(refused).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
 });
 
@@ -216,8 +225,10 @@ test("files that cannot be saved as a new project say so, still list those that 
 
   await page.getByLabel("Choose PDFs").setInputFiles([oneWordPdf, notes]);
 
-  await expect(page.getByRole("alert")).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(["notes.txt: This is not a PDF."]);
+  await expect(notifications(page).getByRole("alert").filter({ hasText: "That change" })).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
+  await expectNotAdded(page, "This is not a PDF.", ["notes.txt"]);
+  // Nothing shows as a block at the top of the page.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   expect(await storedNames(page)).toEqual([]);
 });
@@ -384,7 +395,7 @@ test("a project open in another tab can't be renamed, duplicated, archived or de
     await other.reload();
     await rowAction(other, firstProject, action);
     await finish();
-    await expect(other.getByRole("alert")).toHaveText(refused);
+    await expect(notifications(other).getByRole("alert")).toHaveText(refused);
   }
 
   await other.reload();
@@ -437,14 +448,14 @@ test("a change to a project that goes through clears the reason an earlier actio
   await goHome(page);
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(page.getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
+  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
 
   await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Renamed");
   await page.getByRole("textbox", { name: "Project name" }).press("Enter");
 
   await expect(projectRow(page, "Renamed")).toBeVisible();
-  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(notifications(page).getByRole("alert")).toBeHidden();
 });
 
 test("a project open in another tab is not opened twice", async ({ page, context }) => {
@@ -456,7 +467,7 @@ test("a project open in another tab is not opened twice", async ({ page, context
   await other.goto("/");
   await other.getByRole("button", { name: firstProject, exact: true }).click();
 
-  await expect(other.getByRole("alert")).toHaveText(`“${firstProject}” is open in another tab. Close it there to open it here.`);
+  await expect(notifications(other).getByRole("alert")).toHaveText(`“${firstProject}” is open in another tab. Close it there to open it here.`);
   await expect(other.getByRole("heading", { name: "Projects" })).toBeVisible();
 });
 
@@ -488,8 +499,10 @@ test("a document whose original and working copy are gone from the project says 
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("two-pages.pdf is missing from the project's folder, so it can't be shown. Add the file again with Add documents.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("two-pages.pdf is missing from the project's folder, so it can't be shown. Add the file again with Add documents.");
   await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
+  // Nothing shows as a block at the top of the pages.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
 
 test("Back and Forward move between the projects and an open project, and a reload keeps it open", async ({ page }) => {
@@ -680,7 +693,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
 
   await addDocuments(page, twoPagePdf, crossPagePdf);
 
-  await expect(page.getByRole("region", { name: "2 files not added" })).toContainText("could not be saved in the project");
+  await expectNotAdded(page, "This file could not be saved in the project.", ["cross-page.pdf", "two-pages.pdf"]);
   await expect(explorer(page).getByRole("button")).toHaveCount(1);
   expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf"]);
 });
@@ -690,7 +703,7 @@ test("settings saved by a newer version are left alone, and the app says why its
   await openApp(page);
   await writeStored(page, ".redactorator/settings.json", newer);
   await page.reload();
-  await expect(page.getByRole("alert")).toHaveText(/saved by a newer version of LocalGuard AI/);
+  await expect(notifications(page).getByRole("alert")).toHaveText(/saved by a newer version of LocalGuard AI/);
 
   await openPdf(page, oneWordPdf);
   await printTypes(page);
@@ -769,8 +782,6 @@ test("if the engine stops while files are being added, the rest are listed as no
   await openApp(page);
   await openPdf(page, crossPagePdf, oneWordPdf, twoPagePdf);
 
-  await expect(page.getByRole("region", { name: "2 files not added" }).getByRole("listitem")).toHaveText([
-    "one-word.pdf: The PDF engine stopped. Reload the page to try again.",
-    "two-pages.pdf: The PDF engine is not running. Reload the page to try again.",
-  ]);
+  await expectNotAdded(page, "The PDF engine stopped. Reload the page to try again.", ["one-word.pdf"]);
+  await expectNotAdded(page, "The PDF engine is not running. Reload the page to try again.", ["two-pages.pdf"]);
 });

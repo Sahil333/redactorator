@@ -90,6 +90,42 @@ export const marks = (page: Page) => page.getByRole("complementary", { name: "Ma
 /** The messages at the bottom-right of the pages. */
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
 
+/** The notification area's message for the files not added for `reason`. */
+export const notAdded = (page: Page, reason: string) =>
+  notifications(page)
+    .locator(":scope > li")
+    .filter({ hasText: /\d+ files? not added/ })
+    .filter({ hasText: reason });
+
+/**
+ * Checks that the notification area says `files` were not added for `reason`, and names them: in
+ * the message for up to three, behind "Show files" for more. Returns the message.
+ */
+export async function expectNotAdded(page: Page, reason: string, files: readonly string[]): Promise<Locator> {
+  const message = notAdded(page, reason);
+  await expect(message).toContainText(`${files.length === 1 ? "1 file" : `${files.length} files`} not added${reason}`);
+  if (files.length > 3) await message.getByText("Show files").click();
+  else await expect(message.getByText("Show files")).toHaveCount(0);
+  await expect(message.getByRole("listitem")).toHaveText(files);
+  return message;
+}
+
+/**
+ * Notes, in the tab's own storage, whether the projects page shows from now until the browser
+ * leaves the page; read after the trip with `projectsPageShown`.
+ */
+export async function watchForProjectsPage(page: Page) {
+  await page.evaluate(() => {
+    // The projects page's heading, or the empty one's.
+    const shown = () => [...document.querySelectorAll("h2")].some((heading) => /^(Projects|Hide personal data)/.test(heading.textContent ?? ""));
+    new MutationObserver(() => {
+      if (shown()) sessionStorage.setItem("projects-page-shown", "yes");
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+export const projectsPageShown = (page: Page) => page.evaluate(() => sessionStorage.getItem("projects-page-shown") !== null);
+
 /** Opens the settings panel at `section`. */
 export async function openSettings(page: Page, section: "Appearance" | "Auto"): Promise<Locator> {
   await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();

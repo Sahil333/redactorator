@@ -3,8 +3,6 @@ import type { DroppedFile } from "./incomingFiles";
 
 interface DropZoneProps {
   readonly ref?: Ref<HTMLElement>;
-  /** Shown above the content: why the last open, add or apply failed, while no document's pages show. */
-  readonly error?: string | undefined;
   readonly onFiles: (files: readonly DroppedFile[]) => void;
   readonly onScroll?: (event: UIEvent<HTMLElement>) => void;
   readonly children: ReactNode;
@@ -60,7 +58,7 @@ function droppedFiles(transfer: DataTransfer): Promise<DroppedFile[]> {
 }
 
 /** The centre pane: it scrolls its content and takes PDFs, and folders of them, dropped on it. */
-export function DropZone({ ref, error, onFiles, onScroll, children }: DropZoneProps) {
+export function DropZone({ ref, onFiles, onScroll, children }: DropZoneProps) {
   const [dragging, setDragging] = useState(false);
 
   function onDrop(event: DragEvent) {
@@ -83,11 +81,6 @@ export function DropZone({ ref, error, onFiles, onScroll, children }: DropZonePr
       onScroll={onScroll}
       className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-paper-sunk ${dragging ? "outline-2 -outline-offset-4 outline-accent outline-dashed" : ""}`}
     >
-      {error !== undefined && (
-        <p role="alert" className="m-4 mb-0 rounded-md border border-mark/40 bg-fail-wash px-3 py-2 text-mark">
-          {error}
-        </p>
-      )}
       {children}
     </main>
   );

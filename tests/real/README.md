@@ -103,7 +103,7 @@ an id:
    answers `paid`; the pay page itself is checked by the everyday suite.
 6. Paying again from checkout starts a new subscription.
 7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
-   days, shows "Your plan ends on …; your projects lock on …".
+   days, shows "Your plan ends on …. You lose access to your projects 7 days after the plan ends."
 8. `pnpm account delete` deletes the account: Stripe deletes the customer, which cancels its
    subscription set to end, the command says one live subscription was cancelled, the server keeps
    nothing of the account, and the browser's session cookie is refused, so the app shows the

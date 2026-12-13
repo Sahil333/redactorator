@@ -279,8 +279,8 @@ the decision for each.
 *   **Given**: a free account with 3 documents left.
 *   **When**: they drop a folder of 8 PDFs.
 *   **Then**: the 3 that come first in path order are added. The other 5 are listed as
-    not added because the free limit is reached, with a way to upgrade. The
-    count shows 0 left.
+    not added because the free limit is reached, with a way to upgrade, in a
+    message in the notification area. The count shows 0 left.
 
 ### CUJ 4: The limit, payment and return
 
@@ -342,8 +342,9 @@ the decision for each.
     open the app.
 *   **Then**: the paid user's app opens from the saved copy and works as in
     CUJ 5. The free user's app opens their existing projects, and an add is
-    refused with "Not added: our server did not answer. Try again." Neither
-    sees a message about payment. A visitor who has never signed in has no
+    refused with "Not added: we couldn't reach our server to check how many
+    free documents you have left. Your files stay on this computer. Try
+    again." Neither sees a message about payment. A visitor who has never signed in has no
     saved copy of the app, so their browser shows its own error page; this
     design cannot show them anything.
 
@@ -644,8 +645,9 @@ store is opened until the account is known.
         payment failed. Update your card before [lock date]", with the link
         to Stripe's portal;
     *   the record says the plan will not renew and paid-until is within 7
-        days or has passed: "Your plan ends on [paid-until]; your projects
-        lock on [lock date]";
+        days or has passed: "Your plan ends on [paid-until]. You lose access
+        to your projects 7 days after the plan ends." (changed after the
+        owner's testing, 2026-12-13: it named the lock date as a date);
     *   now is past paid-until and neither of those applies: "We can't confirm
         your renewal. Connect before [lock date] to keep working."
 
@@ -659,9 +661,11 @@ store is opened until the account is known.
     unsaved changes, and then shows the page. A check-in that gets no answer
     changes nothing by itself: the app keeps running, and only a record
     passing its good-until ends the session without an answer.
-*   **Free accounts** see "N free documents left" beside the place where files
-    are added, with "each file you add uses one, and removing it won't give it
-    back". At 0 the note says so and offers the way to pay. The add controls
+*   **Free accounts** see "N free documents left." beside the place where files
+    are added. At 0 the note says "You have used your 10 free documents." and
+    offers the way to pay. (Changed after the owner's testing, 2026-12-13: the
+    note no longer says that removing a file gives nothing back, since the
+    app cannot remove a file.) The add controls
     stay as they are; an add that cannot be granted is refused with its
     reason (section 8).
 *   **The update page.** When the server retires this API version it answers
@@ -696,7 +700,12 @@ store is opened until the account is known.
     ask before leaving: "Leave without your restored results?", "Restored
     results are kept only while this page is open. Download any you need
     first.", with "Leave" and "Cancel". A trip saves and closes the open
-    project through the leave step before the browser goes.
+    project through the leave step before the browser goes. The project
+    stays on screen, unchanging and inert, until the browser leaves, so no
+    projects page shows in between; the same holds for "Update", which
+    leaves the same way. If saving fails, the app stays in the project and
+    shows the save problem. (Changed after the owner's testing, 2026-12-13:
+    the projects page showed for a moment before the browser left.)
 
 ### 6. The signed record
 
@@ -905,9 +914,14 @@ alternatives: A12 and A13).**
 *   A failure in step 2, or in step 3 before the claim, ends the add with
     nothing counted.
 *   **The messages.** `free-limit`: "Not added: you have used your 10 free
-    documents." `count-unreachable`: "Not added: our server did not answer.
-    Try again." The second is the same whether the device is offline, the
-    server is down, or the app is running from a stored record.
+    documents." `count-unreachable`: "Not added: we couldn't reach our server
+    to check how many free documents you have left. Your files stay on this
+    computer. Try again." The second is the same whether the device is
+    offline, the server is down, or the app is running from a stored record.
+    (Changed after the owner's testing, 2026-12-13: it was "Not added: our
+    server did not answer. Try again.", which read as if a file were being
+    uploaded.) Files left out show in the notification area, one message
+    for each reason (entry 66).
 *   **What can still go wrong, and is accepted.**
     *   If the tab closes during steps 3 to 5, written files can be left in
         the project's folder that its record does not list. The same happens
@@ -1007,7 +1021,8 @@ alternative: A27), which generates the worker from the Workbox library.
     button, in every open tab of the app; it does not reload by itself, so a
     redaction in progress is not interrupted. The button runs the leave step
     (asking first when a restore's results would be lost), so the open
-    project is saved, closed and opened again after the reload. The one
+    project is saved, closed and opened again after the reload; it stays on
+    screen until the reload (section 5's trip). The one
     exception is the update page of section 5.
     *   **Who reloads** (corrected in slice 6). The plugin's own register
         module reloads every tab that the new version takes control of, and
@@ -1108,7 +1123,10 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **Other accounts in the same folder.** After choosing a folder, the app
     looks for sibling folders whose names have the account-id shape and that
     hold projects. If any exist it shows "This folder also holds projects made
-    by another account. Sign in with that account to see them."
+    by another account. Sign in with that account to see them." After the
+    owner's testing (2026-12-13) this is a notice in the notification area,
+    not a card on the projects page: it shows at each load, on choosing the
+    folder and after Reopen, and Dismiss puts it away until the next load.
 *   **Where the account id comes from.** Online, from the check-in's `id`
     (section 2), from slice 2. With no answer, from the record's `sub` claim,
     which the gate has already checked, from slice 5.
@@ -1239,7 +1257,8 @@ host is chosen.
 Run on the server with `pnpm account <command>`:
 
 *   `account show <email>`: the account's state, paid-until, counted documents
-    and its last events.
+    and its recent events, under "Recent events, newest first:", leaving out
+    the record issued at every check-in.
 *   `account grant <email> --until <YYYY-MM-DD> --note <text>`: writes a grant
     that ends at the end of that day in UTC. When the account has no paid
     time yet, the command first prints that the account will be locked 7 days
@@ -2532,7 +2551,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Proposed Changes**: One layout, with the reason, the code, the one
     action that fixes it, and "Sign out" where an account is signed in. It
     uses the same colour and type classes as `app/NotAdded.tsx` and meets
-    WCAG 2.2 AA.
+    WCAG 2.2 AA. After the owner's testing (2026-12-13) it shares the
+    projects page's frame, `app/ScreenFrame.tsx`, the header and the page's
+    background, so every page has the projects page's background.
     *   S2: the sign-in page; the pay page, with its reason; the `offline`
         and `server-unreachable` pages.
     *   S5: the pay page's link to checkout; the `record-ended` page.
@@ -2546,7 +2567,11 @@ suite, were added last and sit with the other test entries, after entry 33.
     or "Upgrade" (to checkout);
     when the gate's context reports an open restore tab, each of these and
     "Sign out" asks before leaving, because a restore's results are held in
-    memory.
+    memory. After the owner's testing (2026-12-13) the button is round and
+    shows the first character of the address in upper case, on the projects
+    page and at the foot of an open project's panel strip alike; its
+    accessible name stays "Account: <address>", and the address is the
+    menu's first line, above the plan.
 
 #### 56. `app/account/allowance.ts` (Create)
 
@@ -2560,9 +2585,10 @@ suite, were added last and sit with the other test entries, after entry 33.
 #### 57. `app/account/PlanNotice.tsx` (Create)
 
 *   **Type / Scope**: React component.
-*   **Proposed Changes**: S4: for a free account, "N free documents left. Each
-    file you add uses one, and removing it won't give it back."; at 0, "You
-    have used your 10 free documents." It shows on Home, under the add
+*   **Proposed Changes**: S4: for a free account, "N free documents left."
+    (until the owner's testing of 2026-12-13 it went on "Each file you add
+    uses one, and removing it won't give it back."); at 0, "You have used
+    your 10 free documents." It shows on Home, under the add
     controls, and at the foot of an open project's documents list. S5: the
     three warnings of section 5, and "Upgrade" at 0, a link to checkout. (Slice
     4 shipped no "Upgrade", since there was nowhere for it to go yet.)
@@ -2607,7 +2633,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S2: receives the account id and state from the gate and registers its
         existing leave step with the gate's context.
     *   S3: passes the account id to `useProjectsFolder` and shows the notice
-        about another account's projects.
+        about another account's projects (in the notification area since the
+        owner's testing of 2026-12-13).
     *   S4: receives the allowance port and passes it to
         `createBrowserEngine`; shows `PlanNotice`; passes dropped files to
         `incomingFiles` in their new shape (entry 65).
@@ -2623,7 +2650,9 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: React components. S2.
 *   **Proposed Changes**: `Home.tsx`'s header and the end of `TopBar.tsx`,
     after settings, each gain `AccountMenu`, so the signed-in address shows on
-    every screen. The controls that add files are not changed.
+    every screen. The controls that add files are not changed. (As built, an
+    open project's account button sits at the foot of its panel strip, not
+    in `TopBar.tsx`.)
 
 #### 64. `app/ProjectView.tsx` (Modify)
 
@@ -2641,6 +2670,17 @@ suite, were added last and sit with the other test entries, after entry 33.
     either a `File` or that pair, and uses the given path before the one a
     picked folder supplies. The two callers of `onFiles`, in entries 62 and
     64, pass the pairs through; files from `PickFiles` stay plain `File`s.
+    *   After the owner's testing (2026-12-13) `DropZone.tsx` shows no block at
+        the top: every message that used it goes to the notification area as
+        a failure, with the same sentence. On the projects page: the PDF
+        engine's error, a refused import (`import-over-limit` and
+        `count-unreachable` among them), a refused projects folder, projects
+        that could not be read, and the engine's other problems outside a
+        project. In a project: the PDF engine's error when the document in
+        front could not be opened, and a document whose original is missing.
+        The owner chose the notification area for the three that stand in
+        for the page's content (the engine stopped, the projects could not be
+        read, an original that is missing).
 
 #### 66. `app/NotAdded.tsx` (Modify)
 
@@ -2651,6 +2691,15 @@ suite, were added last and sit with the other test entries, after entry 33.
     files left out, the reason, and the files. S5: for the limit, an
     "Upgrade" action, a link to checkout. (Slice 4 shipped no "Upgrade", since
     there was nowhere for it to go yet.)
+    *   After the owner's testing (2026-12-13) the block is gone: files not
+        added show in the notification area, on the projects page and in a
+        project, one message for each reason. A message says how many files
+        were not added and why, with "Upgrade" after the `free-limit` reason,
+        and lists the files' names: in the message for up to three, behind
+        "Show files" for four or more, so a long list does not crowd the
+        area. A fault's message has a failure's colours and is
+        read out at once; an allowance's has a notice's. Each stays until
+        Dismiss or the next add, also while another document is opened.
 
 #### 67. `app/errors.ts` (Modify)
 
@@ -2661,8 +2710,10 @@ suite, were added last and sit with the other test entries, after entry 33.
         account's folder. Sign in with that account to see its projects, or
         choose the folder that holds your projects." (section 10).
     *   `free-limit`: "Not added: you have used your 10 free documents."
-    *   `count-unreachable`: "Not added: our server did not answer. Try
-        again."
+    *   `count-unreachable`: "Not added: we couldn't reach our server to
+        check how many free documents you have left. Your files stay on this
+        computer. Try again." (until 2026-12-13, "Not added: our server did
+        not answer. Try again.")
     *   `import-over-limit`: "This project has N documents you have not added
         before, and you have M free documents left."
 

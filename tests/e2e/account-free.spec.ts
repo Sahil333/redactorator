@@ -8,16 +8,21 @@ import {
   applyAndDownload,
   crossPagePdf,
   encryptedPdf,
+  expectNotAdded,
   explorer,
   firstProject,
+  imagePdf,
   inAccount,
   janeRoe,
   markText,
+  notAdded,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
   projectFolder,
   saved,
+  show,
   standInForFolderPicker,
   storedNamesIn,
   twoPagePdf,
@@ -30,11 +35,10 @@ import { holdPreparation } from "./fakes";
 test.use(signedOut);
 
 const claimRoute = "**/api/v1/documents/claim";
-const freeNote = (n: number) => `${n === 1 ? "1 free document" : `${n} free documents`} left. Each file you add uses one, and removing it won't give it back.`;
+const freeNote = (n: number) => `${n === 1 ? "1 free document" : `${n} free documents`} left.`;
 const usedUp = "You have used your 10 free documents.";
 const limitReason = "Not added: you have used your 10 free documents.";
-const noAnswerReason = "Not added: our server did not answer. Try again.";
-const notAdded = (page: Page, count: number) => page.getByRole("region", { name: count === 1 ? "1 file not added" : `${count} files not added` });
+const noAnswerReason = "Not added: we couldn't reach our server to check how many free documents you have left. Your files stay on this computer. Try again.";
 const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const projectButton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
@@ -106,7 +110,7 @@ test("journey 2: of two PDFs and a password-protected one, the two are added and
   await openPdf(page, oneWordPdf, twoPagePdf, encryptedPdf);
 
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
-  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["encrypted.pdf: This PDF is encrypted. Remove its password in the app that made it, then open it again."]);
+  await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["encrypted.pdf"]);
   await expect(explorer(page).getByText(freeNote(8))).toBeVisible();
   expect(countedFor(person.email)).toBe(2);
 });
@@ -131,9 +135,7 @@ test("journey 3: with 3 left, a folder of 8 PDFs adds the first 3 in path order,
   await expect(page.getByRole("listitem").filter({ hasText: firstProject })).toContainText("Adding 3 of 3 documents…");
   await release();
   await expect(explorer(page).getByRole("button")).toHaveText([/^z-december\.pdf/, /^a-january\.pdf/, /^b-february\.pdf/]);
-  const leftOut = notAdded(page, 5);
-  await expect(leftOut).toContainText(limitReason);
-  await expect(leftOut.getByRole("listitem")).toHaveText(["c-march.pdf", "a-summary.pdf", "b-letter.pdf", "c-notes.pdf", "d-receipt.pdf"]);
+  await expectNotAdded(page, limitReason, ["c-march.pdf", "a-summary.pdf", "b-letter.pdf", "c-notes.pdf", "d-receipt.pdf"]);
   await expect(explorer(page).getByText(usedUp)).toBeVisible();
   expect(countedFor(person.email)).toBe(10);
 });
@@ -145,8 +147,7 @@ test("at 10, the projects still open and clean, and a further add is refused wit
 
   await addDocuments(page, twoPagePdf);
 
-  await expect(notAdded(page, 1)).toContainText(limitReason);
-  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["two-pages.pdf"]);
+  await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
   await expect(page.getByLabel("Add documents")).toBeEnabled();
   await markText(page, 1, janeRoe, "Person");
@@ -159,6 +160,46 @@ test("at 10, the projects still open and clean, and a further add is refused wit
   await projectButton(page, firstProject).click();
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   expect(countedFor(person.email)).toBe(10);
+});
+
+test("on the projects page, files the allowance leaves out show in the notification area with Upgrade: Dismiss puts the message away, and Upgrade goes to checkout", async ({ page }) => {
+  const person = await signedIn(page, 10);
+
+  await openPdf(page, oneWordPdf, twoPagePdf, crossPagePdf);
+
+  // Up to three names show in the message itself.
+  const refused = await expectNotAdded(page, limitReason, ["cross-page.pdf", "one-word.pdf", "two-pages.pdf"]);
+  await expect(notifications(page)).toHaveAttribute("aria-live", "polite");
+  await expect(refused).toContainText(`${limitReason} Upgrade`);
+  await refused.getByRole("button", { name: "Dismiss" }).click();
+  await expect(refused).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeFocused();
+
+  // Four or more go behind "Show files".
+  await openPdf(page, oneWordPdf, twoPagePdf, crossPagePdf, imagePdf);
+  await expectNotAdded(page, limitReason, ["cross-page.pdf", "image.pdf", "one-word.pdf", "two-pages.pdf"]);
+  await notAdded(page, limitReason).getByRole("link", { name: "Upgrade" }).click();
+
+  // The stand-in's checkout completes at once and sends the browser back through the server.
+  await expect(page.getByText(/free documents/)).toHaveCount(0);
+  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  expect(account("show", person.email)).toContain("State:      paid");
+});
+
+test("in a project, files the allowance leaves out show in the notification area, and the message stays while another document opens until Dismiss", async ({ page }) => {
+  await signedIn(page, 8);
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+
+  await addDocuments(page, crossPagePdf, twoPagePdf);
+
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/]);
+  const refused = await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
+  await expect(refused.getByRole("link", { name: "Upgrade" })).toBeVisible();
+  await show(page, "one-word.pdf");
+  await expect(refused).toBeVisible();
+  await refused.getByRole("button", { name: "Dismiss" }).click();
+  await expect(refused).toHaveCount(0);
 });
 
 test("with no answer from the server, after 3 tries, a new project is not made and an add adds nothing: each file is refused with the reason, and nothing is counted or left behind", async ({ page }) => {
@@ -174,8 +215,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
 
   await openPdf(page, oneWordPdf);
 
-  await expect(notAdded(page, 1)).toContainText(noAnswerReason);
-  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["one-word.pdf"]);
+  await expectNotAdded(page, noAnswerReason, ["one-word.pdf"]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(tries).toHaveLength(3);
   expect(spaced()).toBe(true);
@@ -190,8 +230,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
 
   await addDocuments(page, twoPagePdf);
 
-  await expect(notAdded(page, 1)).toContainText(noAnswerReason);
-  await expect(notAdded(page, 1).getByRole("listitem")).toHaveText(["two-pages.pdf"]);
+  await expectNotAdded(page, noAnswerReason, ["two-pages.pdf"]);
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
   expect(tries).toHaveLength(3);
   expect(countedFor(person.email)).toBe(1);
@@ -204,7 +243,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   await copyStored(page, folder, "Brought/Own");
   tries = [];
   await importFrom(page, "Brought/Own");
-  await expect(page.getByRole("alert")).toHaveText(noAnswerReason);
+  await expect(notifications(page).getByRole("alert")).toHaveText(noAnswerReason);
   expect(tries).toHaveLength(3);
   expect(await projectsOf(page, person.id)).toHaveLength(1);
 });
@@ -250,7 +289,7 @@ test("of two tabs that each make a project with the last free document at once, 
   await expect.poll(async () => (await breadcrumb(page).count()) + (await breadcrumb(other).count())).toBe(1);
   const [made, refused] = (await breadcrumb(page).count()) === 1 ? [page, other] : [other, page];
   await expect(explorer(made).getByText(usedUp)).toBeVisible();
-  await expect(notAdded(refused, 1)).toContainText(limitReason);
+  await expectNotAdded(refused, limitReason, [refused === page ? "one-word.pdf" : "two-pages.pdf"]);
   expect(countedFor(person.email)).toBe(10);
 });
 
@@ -281,7 +320,7 @@ test("importing one's own project is free; another account's is counted, or refu
 
   await importFrom(page, `${owner.id}/${ownProject}`);
 
-  await expect(page.getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
   expect(await projectsOf(page, other.id)).toHaveLength(1);
   expect(countedFor(other.email)).toBe(9);
 });
@@ -301,7 +340,7 @@ test("an import whose folder changes while its documents are claimed, to hold an
 
   await importFrom(page, "Brought/Changing");
 
-  await expect(page.getByRole("alert")).toHaveText("That project could not be copied in. Check that the disk has space, then import it again.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("That project could not be copied in. Check that the disk has space, then import it again.");
   expect(await projectsOf(page, person.id)).toHaveLength(1);
   expect(countedFor(person.email)).toBe(1);
 });

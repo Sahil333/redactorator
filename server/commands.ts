@@ -56,7 +56,7 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   const failed = payment?.failed ?? undefined;
   say(`Renewal:    ${failed === undefined ? "no failed charge" : `charge failed ${when(failed)}`}; ${payment?.ends === 1 ? "will not renew" : "renews"}`);
   // A record is issued at every check-in, which would leave no room for anything else.
-  say("Last events but records, newest first:");
+  say("Recent events, newest first:");
   for (const event of recent(db, account.id, 20, { withoutRecords: true })) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
   return 0;
 }

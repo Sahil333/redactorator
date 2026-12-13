@@ -1,4 +1,4 @@
-import { Logo } from "../Logo";
+import { ScreenFrame } from "../ScreenFrame";
 import { fromSavedCopy } from "../serviceWorker";
 import { checkoutAddress, forgetPendingSignOut, signInAddress } from "./client";
 import type { AccountPage } from "./state";
@@ -66,10 +66,7 @@ export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
   const { heading, text = gate.page === "update" ? updateText() : undefined } = texts[gate.page];
   const signedIn = !signedOutPages.has(gate.page);
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
-      <header className="flex items-center border-b border-rule bg-paper-raised px-4 py-2.5">
-        <Logo />
-      </header>
+    <ScreenFrame>
       <main className="flex items-start justify-center overflow-auto px-4 py-16">
         <section aria-labelledby="gate-heading" className="flex w-full max-w-md flex-col gap-3 rounded-md border border-rule bg-paper-raised px-6 py-5 text-ink">
           <h2 id="gate-heading" className="font-semibold text-lg">
@@ -88,6 +85,6 @@ export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
           </div>
         </section>
       </main>
-    </div>
+    </ScreenFrame>
   );
 }

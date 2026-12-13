@@ -229,7 +229,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await expect.poll(() => shows(user.email, /; will not renew$/m), { timeout: 60_000 }).toBe(true);
   await logStripe("cancelled in the portal", customer);
   const ending = await appAt(browser, context, third - 3 * day);
-  await expect(ending.page.getByText(/^Your plan ends on .+; your projects lock on .+$/)).toBeVisible();
+  await expect(ending.page.getByText(/^Your plan ends on .+\. You lose access to your projects 7 days after the plan ends\.$/)).toBeVisible();
   await ending.close();
 
   // 8. The owner deletes the account: Stripe deletes the customer, which cancels its subscription set to end, and the server keeps nothing.

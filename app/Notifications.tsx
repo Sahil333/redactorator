@@ -11,8 +11,11 @@ export interface Message {
   readonly id: string;
   readonly tone: Tone;
   readonly text: ReactNode;
-  /** Whether it is the open document's, and so shows again with it; other messages go when another document is opened. */
-  readonly ofDocument: boolean;
+  /**
+   * Whether it stays when another document is opened: the open document's own messages, which show
+   * again with it, and the files not added. Other messages go then.
+   */
+  readonly staysOnOpening: boolean;
   /** Buttons beside Dismiss, such as Run. */
   readonly actions?: readonly { readonly label: string; readonly disabled: boolean; readonly onClick: () => void }[];
   /** What dismissing it does beyond putting it away. */
@@ -54,7 +57,7 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 function track(was: Tracked, messages: readonly Message[], opening: string | undefined): Tracked {
   const present = new Set(messages.map((message) => message.id));
   const order = [...was.order.filter((id) => present.has(id)), ...messages.flatMap(({ id }) => (was.order.includes(id) ? [] : [id]))];
-  const goOnOpening = messages.filter((message) => !message.ofDocument && message.tone !== "progress").map((message) => message.id);
+  const goOnOpening = messages.filter((message) => !message.staysOnOpening && message.tone !== "progress").map((message) => message.id);
   const opened = opening !== was.opening;
   if (!opened && sameList(order, was.order) && sameList(goOnOpening, was.goOnOpening)) return was;
   return { opening, order, goOnOpening, hidden: opened ? new Set([...was.hidden, ...was.goOnOpening]) : was.hidden };
@@ -148,9 +151,9 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
             key={message.id}
             className={`pointer-events-auto flex items-start gap-2 rounded-md border px-3 py-2.5 shadow-[0_2px_8px_rgb(31_27_22/0.12)] ${toneClass[message.tone]}`}
           >
-            <p role={message.tone === "failure" ? "alert" : undefined} className="min-w-0 flex-1">
+            <div role={message.tone === "failure" ? "alert" : undefined} className="min-w-0 flex-1">
               {message.text}
-            </p>
+            </div>
             {message.actions?.map((action) => (
               <button
                 key={action.label}

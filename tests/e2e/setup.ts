@@ -27,7 +27,7 @@ export default async function setup(config: FullConfig): Promise<() => Promise<v
   try {
     const page = await browser.newPage({ ...(baseURL !== undefined && { baseURL }) });
     await signInAs(page, sharedAccount);
-    await expect(accountButton(page)).toHaveText(sharedAccount.email);
+    await expect(accountButton(page)).toHaveAccessibleName(`Account: ${sharedAccount.email}`);
     const tenYearsOn = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     account("grant", sharedAccount.email, "--until", tenYearsOn, "--note", "test", "--yes");
     await mkdir(dirname(signedInState), { recursive: true });

@@ -3,6 +3,7 @@ import type { Engine } from "../engine/api/facade";
 import type { ErrorCode } from "../engine/api/errors";
 import type { EngineState, Problem } from "../engine/api/state";
 import { errorText } from "./errors";
+import { occurrenceOf } from "./Notifications";
 
 /**
  * A problem the app found itself, and the engine's revision when it did. The newer of it and the
@@ -36,6 +37,8 @@ export function useProblem(engine: Engine | undefined) {
       const engines = enginesShown(state, own);
       return engines === undefined ? own.text : engines.flatMap((problem) => errorText(problem.error) ?? []).join(" ");
     },
+    /** Names the problem shown: a new name each time a problem is raised, even one with the same words. */
+    occurrence: (state: EngineState | undefined): string => occurrenceOf(enginesShown(state, own)?.[0] ?? own),
     /** Whether the problem shown is the engine's, with `code`. */
     shows: (state: EngineState | undefined, code: ErrorCode) => enginesShown(state, own)?.some(({ error }) => error.code === code) ?? false,
   };

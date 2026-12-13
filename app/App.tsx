@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Engine, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
+import type { AccountId } from "./account/client";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
 import { errorText, folderProblemText } from "./errors";
 import { Home } from "./Home";
@@ -16,6 +17,7 @@ import { useEngineError } from "./useEngineError";
 import { useEngineState } from "./useEngineState";
 import { useProblem } from "./useProblem";
 import { useProjectsFolder } from "./useProjectsFolder";
+import { pageFailures } from "./useMessages";
 
 // Labelling mode, for building the evaluation dataset: open the app with ?label.
 const labelling = new URLSearchParams(window.location.search).has("label");
@@ -165,6 +167,28 @@ async function importProject(library: Library, pick: () => Promise<Store | undef
   else if (text !== undefined) problem.raise(text);
 }
 
+/**
+ * Registers the app's leave step. Before the gate shows a page or another account in place of the
+ * app, the open project is saved and closed, and the address no longer names it, so another
+ * account's app does not open it. Left for anything but a sign-out, it opens again when this
+ * account's app comes back. On a trip to payment or to a new release, `openProject` as last shown
+ * stays on screen, unchanging and inert, while it is saved and closed and until the browser goes:
+ * no projects page shows in between. It is held as the same element, so React does not render it
+ * again. Returns the project to show, and whether it is held.
+ */
+function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, accountId: AccountId, openProject: ReactElement | undefined) {
+  const [held, setHeld] = useState<ReactElement | undefined>(undefined);
+  useLeaveStep(async (why) => {
+    if (why !== "sign-out" && project.session !== undefined) rememberOpenProject(accountId, project.session.projectId);
+    if (why === "trip") setHeld((current) => current ?? openProject);
+    const left = await project.leave("replace");
+    // Not saved, the project stays open, and shows its save problem.
+    if (!left) setHeld(undefined);
+    return left;
+  });
+  return { shown: held ?? openProject, held: held !== undefined };
+}
+
 export function App() {
   const [facade, setFacade] = useState<Engine | undefined>(undefined);
   const state = useEngineState(facade);
@@ -189,14 +213,6 @@ export function App() {
     problem.drop();
     setRefused([]);
   });
-  // Before the gate shows a page or another account in place of the app, the open project is saved
-  // and closed, and the address no longer names it, so another account's app does not open it. Left
-  // for anything but a sign-out, it opens again when this account's app comes back.
-  useLeaveStep((why) => {
-    if (why === "away" && project.session !== undefined) rememberOpenProject(account.id, project.session.projectId);
-    return project.leave("replace");
-  });
-
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);
   };
@@ -204,30 +220,37 @@ export function App() {
   // A change that went through clears the app's own problem too; one that failed has a newer problem of the engine's.
   const changed = (change: Promise<unknown> | undefined) => void change?.then(problem.drop);
 
-  if (project.session !== undefined && state?.session !== undefined) {
+  const openProject =
+    project.session !== undefined && state?.session !== undefined ? (
+      <ProjectView
+        key={state.session.folder}
+        session={project.session}
+        opened={state.session}
+        initialRefused={project.carried}
+        worker={state.worker}
+        failure={failure}
+        settings={state.library.settings}
+        onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
+        onAutoSettings={(change) => facade?.library.settings.update(change)}
+        model={{
+          state: state.model,
+          onDownload: () => facade?.model.download(),
+          onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
+          onRemove: () => facade?.model.remove(),
+        }}
+        labelling={labelling}
+        problem={problem.shown(state)}
+        problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
+        onClose={() => void project.leave("push")}
+      />
+    ) : undefined;
+  const { shown: shownProject, held } = useLeaveStepHolding(project, account.id, openProject);
+  if (shownProject !== undefined) {
     return (
       <>
-        <ProjectView
-          key={state.session.folder}
-          session={project.session}
-          opened={state.session}
-          initialRefused={project.carried}
-          worker={state.worker}
-          failure={failure}
-          settings={state.library.settings}
-          onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
-          onAutoSettings={(change) => facade?.library.settings.update(change)}
-          model={{
-            state: state.model,
-            onDownload: () => facade?.model.download(),
-            onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
-            onRemove: () => facade?.model.remove(),
-          }}
-          labelling={labelling}
-          problem={problem.shown(state)}
-          problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
-          onClose={() => void project.leave("push")}
-        />
+        <div inert={held} className="contents">
+          {shownProject}
+        </div>
         <UpdateReady />
       </>
     );
@@ -239,10 +262,14 @@ export function App() {
         library={library}
         waiting={projectsFolder.waiting}
         otherAccounts={projectsFolder.others}
+        onDismissOthers={projectsFolder.dismissOthers}
         status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
-        error={errorText(failure.error) ?? problem.shown(state)}
+        failures={pageFailures(failure, problem.shown(state), problem.occurrence(state))}
         refused={refused}
-        onDismissRefused={() => setRefused([])}
+        onForget={(dismissed) => {
+          const gone = new Set(dismissed);
+          setRefused((current) => current.filter((each) => !gone.has(each)));
+        }}
         onFiles={(files) => withLibrary((library) => createProject(library, files, project, setRefused))()}
         later={later}
         folder={{

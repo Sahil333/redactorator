@@ -257,7 +257,8 @@ lists no breaking change to invoices, invoice lines, subscriptions, Checkout or 
 `pnpm account <command>` reads `DATABASE_PATH` from the environment, or from `.env`:
 
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
-  Stripe customer, whether its last charge failed and whether it renews, and its last 20 events.
+  Stripe customer, whether its last charge failed and whether it renews, and, under "Recent events,
+  newest first:", its last 20 events but the record issued at every check-in.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
   UTC. For an account with no paid time yet it first says that the account will lock 7 days after
   its paid time ends, documents added while free included, and asks; `--yes` skips the question.

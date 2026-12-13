@@ -42,7 +42,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
   if (willNotRenew && paidUntil - now <= grace)
     return (
       <p className={className}>
-        Your plan ends on {dateOf(paidUntil)}; your projects lock on {lock}
+        Your plan ends on {dateOf(paidUntil)}. You lose access to your projects {grace / (24 * 60 * 60)} days after the plan ends.
       </p>
     );
   if (now > paidUntil) return <p className={className}>We can't confirm your renewal. Connect before {lock} to keep working.</p>;
@@ -50,14 +50,13 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
 }
 
 /**
- * Beside where files are added: for a free account, how many documents it may still add and that
- * removing one gives nothing back, with a way to pay once none are left; for a paid account, a
- * warning in the 7 days before it locks.
+ * Beside where files are added: for a free account, how many documents it may still add, with a
+ * way to pay once none are left; for a paid account, a warning in the 7 days before it locks.
  */
 export function PlanNotice({ className }: { readonly className: string }) {
   const { account } = useSignedIn();
   if (account.state === "paid") return <PaidWarning account={account} className={className} />;
-  if (account.remaining > 0) return <p className={className}>{plural(account.remaining, "free document")} left. Each file you add uses one, and removing it won't give it back.</p>;
+  if (account.remaining > 0) return <p className={className}>{plural(account.remaining, "free document")} left.</p>;
   return (
     <p className={className}>
       You have used your {freeDocuments} free documents.{" "}

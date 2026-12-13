@@ -11,7 +11,7 @@ import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
-import { downloadIn, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
+import { downloadIn, expectNotAdded, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, vectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -53,7 +53,7 @@ for (const vector of vectors) {
       await openApp(page);
       await openPdf(page, fixture);
       const sentence = refusalSentence(expected.refusal, vector.mark?.page);
-      await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(`${basename(fixture)}: ${sentence}`);
+      await expectNotAdded(page, sentence, [basename(fixture)]);
       await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
     });
     continue;

@@ -92,7 +92,7 @@ export async function signInAs(page: Page, identity: StandInIdentity): Promise<v
   await page.unroute(signInRoute);
 }
 
-/** The account menu's button, which shows the signed-in address. */
+/** The account menu's round button, named for the signed-in address. */
 export const accountButton = (page: Page) => page.getByRole("button", { name: /^Account: / });
 
 /** Signs out through the account menu. */

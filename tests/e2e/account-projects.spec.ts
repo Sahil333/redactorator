@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { firstProject, inAccount, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFolder, saved, standInForFolderPicker, storedNamesIn } from "./app";
+import { firstProject, inAccount, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFolder, saved, standInForFolderPicker, storedNamesIn } from "./app";
 import { accountButton, accountIdOf, newIdentity, signedOut, signInAs, signOut } from "./account";
 import type { StandInIdentity } from "../../server/standins/oidc";
 
@@ -11,7 +11,7 @@ import type { StandInIdentity } from "../../server/standins/oidc";
 test.use(signedOut);
 
 const otherAccountsNote = (page: Page) =>
-  page.getByText("This folder also holds projects made by another account. Sign in with that account to see them.", { exact: true });
+  notifications(page).locator(":scope > li").filter({ hasText: "This folder also holds projects made by another account. Sign in with that account to see them." });
 const projectButton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, place: string) => page.getByRole("heading", { name: `Projects / ${place}` });
 
@@ -26,7 +26,7 @@ async function signedIn(page: Page, person: StandInIdentity = newIdentity("email
 /** Signs `person` in again, as an account that has projects, and waits until the page shows it. */
 async function signedInAgain(page: Page, person: StandInIdentity) {
   await signInAs(page, person);
-  await expect(accountButton(page)).toHaveText(person.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 }
 
 /** Makes a project of one-word.pdf, saved, and goes back to the projects. */
@@ -73,6 +73,16 @@ test("a second account that chooses the same folder sees none of the first accou
   await expect(heading(page, "Shared")).toBeVisible();
   await expect(otherAccountsNote(page)).toBeVisible();
   await expect(page.getByRole("list").getByRole("button", { name: /^Unnamed/ })).toHaveCount(1);
+
+  // A notice: Dismiss puts it away until the next load, also while a project is opened and left.
+  await otherAccountsNote(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+  await page.getByRole("list").getByRole("button", { name: /^Unnamed/ }).click();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await expect(heading(page, "Shared")).toBeVisible();
+  await expect(otherAccountsNote(page)).toHaveCount(0);
+  await page.reload();
+  await expect(otherAccountsNote(page)).toBeVisible();
 });
 
 /** Makes the folder named `name` unreadable to the page, now and after a reload, as a folder the browser can't list. */
@@ -174,12 +184,12 @@ test("when another tab signs in as someone else, this tab lists that account's p
   const other = newIdentity("email");
   const second = await context.newPage();
   await signInAs(second, other);
-  await expect(accountButton(second)).toHaveText(other.email);
+  await expect(accountButton(second)).toHaveAccessibleName(`Account: ${other.email}`);
 
   // A check-in, as the browser coming back online runs one, finds the other account.
   await page.evaluate(() => dispatchEvent(new Event("online")));
 
-  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   await expect(projectButton(page, firstProject)).toHaveCount(0);
 });
@@ -214,7 +224,7 @@ test("a folder refused as one project's own leaves no subfolder behind in it", a
 
   await page.getByRole("button", { name: "Choose a folder for projects" }).click();
 
-  await expect(page.getByRole("alert")).toHaveText(`“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`);
+  await expect(notifications(page).getByRole("alert")).toHaveText(`“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`);
   expect(await storedNamesIn(page, inAccount(folder, person.id))).toEqual([".redactorator", "one-word.pdf"]);
 });
 
@@ -263,7 +273,7 @@ test("a picked folder that is another account's own is refused, and nothing is m
   await standInForFolderPicker(page, theirs);
   await page.getByRole("button", { name: "Choose a folder for projects" }).click();
 
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(notifications(page).getByRole("alert")).toHaveText(
     `“${first.id}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`,
   );
   expect(await storedNamesIn(page, theirs)).toEqual(before);

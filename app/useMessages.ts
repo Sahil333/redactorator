@@ -7,6 +7,7 @@ import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
+import type { useEngineError } from "./useEngineError";
 import type { Findings } from "./useFindings";
 import { notSavedLine, type RestoredNotice } from "./useRestore";
 
@@ -19,15 +20,15 @@ function restoredText(count: number): string {
 /** The last restore's count, and why the last save of a restore result saved nothing. */
 function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message | undefined)[] {
   return [
-    notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), ofDocument: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
+    notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), staysOnOpening: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
   ];
 }
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
   readonly findings: Findings;
-  /** The PDF worker's error while a document's pages show, such as a refused cleaned file; dismissing it puts away the refusal's highlight too. */
+  /** The PDF worker's error, such as a refused cleaned file, or the engine stopping; dismissing it puts away the refusal's highlight too. */
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
   /** Whether the open document's cleaned file is being made and checked. */
   readonly making: boolean;
@@ -35,6 +36,8 @@ interface Sources {
   readonly mode: Mode;
   /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from. */
   readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
+  /** Why the document in front can't be shown: its original is missing. */
+  readonly missing: string | undefined;
   /** Why the last download saved nothing. */
   readonly saveProblem: SaveProblem | undefined;
   readonly saveFailed: boolean;
@@ -56,8 +59,8 @@ interface Sources {
  * and the findings panel's section headers show it (owner, 11 December 2026).
  */
 function runMessages({ refusal, lines }: Findings): Message[] {
-  if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
-  return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, ofDocument: true }));
+  if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: true }];
+  return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, staysOnOpening: true }));
 }
 
 /**
@@ -75,7 +78,7 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
         id: occurrenceOf(notice),
         tone: "info",
         text,
-        ofDocument: true,
+        staysOnOpening: true,
         // A model stage cut off before any page may mean too little memory: no Run beside it invites the same crash (owner, 10 Dec).
         ...(first.reason !== "interrupted" && { actions: [{ label: "Run", disabled: !first.canRun, onClick: first.onRun }] }),
         onDismiss: () => {
@@ -88,18 +91,31 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
 
 function errorMessage(error: Sources["error"]): Message | undefined {
   const text = errorText(error?.error);
-  return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, ofDocument: false, onDismiss: error.onDismiss } : undefined;
+  return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, staysOnOpening: false, onDismiss: error.onDismiss } : undefined;
 }
 
-/** Why something outside the project failed; `again`, a new occurrence each time a refusal it explains shows it again, put away or not. */
-function problemMessage(problem: string | undefined, occurrence: number, again: number): Message | undefined {
+/**
+ * The projects page's failures: the PDF worker's error, and the problem outside a project, named
+ * by `occurrence` so each time it is raised shows again.
+ */
+export function pageFailures(failure: Pick<ReturnType<typeof useEngineError>, "error" | "clear">, problem: string | undefined, occurrence: string): Message[] {
+  const failures: (Message | undefined)[] = [
+    errorMessage(failure.error && { error: failure.error, onDismiss: failure.clear }),
+    problemMessage(problem, occurrence),
+  ];
+  return failures.filter((message) => message !== undefined);
+}
+
+/** Why something outside the project failed, named by `occurrence`: a new one each time it is to show again, put away or not. */
+function problemMessage(problem: string | undefined, occurrence: string): Message | undefined {
   if (problem === undefined || problem === "") return undefined;
-  return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, ofDocument: false };
+  return { id: `problem-${occurrence}`, tone: "failure", text: problem, staysOnOpening: false };
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
   const makings = useOccurrence(making);
+  const missings = useOccurrence(missing);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
   const openings = useOccurrence(newMarks?.document);
@@ -109,14 +125,16 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
     ...runMessages(findings),
     ...droppedMessages(findings),
     errorMessage(error),
-    making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
+    missing === undefined ? undefined : { id: `missing-${missings}`, tone: "failure", text: missing, staysOnOpening: true },
+    making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
-    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
-    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
-    problemMessage(problem, problems, problemAgain),
-    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
-    newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
+    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), staysOnOpening: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
+    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
+    // Each refusal the problem explains shows it again.
+    problemMessage(problem, `${problems}-${problemAgain}`),
+    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, staysOnOpening: false },
+    newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), staysOnOpening: true },
     ...restoreMessages(restore),
   ];
   return messages.filter((message) => message !== undefined);

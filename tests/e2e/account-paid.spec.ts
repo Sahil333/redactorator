@@ -1,15 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, explorer, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, projectFile, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf } from "./app";
+import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
 import { account, accountButton, accountIdOf, customerOf, day, documentsUsed, newIdentity, secondsNow, signedOut, signInAs, stripe, stripeEvent, stripeStandInOrigin } from "./account";
-import { holdWrites } from "./fakes";
+import { failWrites, holdWrites } from "./fakes";
 
 // Payment, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md, CUJs 4, 6
 // and 9, Technical Plan, sections 5 and 7), against the Stripe stand-in. Every test here signs in
 // its own account: the shared account is paid by a grant.
 test.use(signedOut);
 
-const notAdded = (page: Page) => page.getByRole("region", { name: "1 file not added" });
+const limitReason = "Not added: you have used your 10 free documents.";
 const payPage = (page: Page) => page.getByRole("heading", { name: "Your plan has lapsed" });
 const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name });
 const markCount = ["documents", "0", "marks", "length"];
@@ -26,6 +26,9 @@ async function signedIn(page: Page, used = 0) {
   await openApp(page, "/", { account: id });
   return { ...person, id };
 }
+
+/** The warning of a plan that will not renew, which ends at `until`. */
+const planEnds = (until: number) => `Your plan ends on ${dateOf(until)}. You lose access to your projects 7 days after the plan ends.`;
 
 /** Opens the account menu and picks `item`. */
 async function fromMenu(page: Page, item: string) {
@@ -55,11 +58,14 @@ test("journey 4: at 10, an add is refused with a way to pay; paying on Stripe's 
   await saved(page);
 
   await addDocuments(page, twoPagePdf);
-  await expect(notAdded(page)).toContainText("Not added: you have used your 10 free documents. Upgrade");
-  await notAdded(page).getByRole("link", { name: "Upgrade" }).click();
+  const refused = await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
+  await expect(refused).toContainText(`${limitReason} Upgrade`);
+  await watchForProjectsPage(page);
+  await refused.getByRole("link", { name: "Upgrade" }).click();
 
   // The stand-in's checkout completes at once and sends the browser back through the server.
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  expect(await projectsPageShown(page)).toBe(false);
   expect(new URL(page.url()).hash).toMatch(/^#project=/);
   await accountButton(page).click();
   await expect(page.getByRole("menu")).toContainText("Paid plan");
@@ -85,6 +91,7 @@ test("upgrading from the free documents' note and from the account menu each go 
   await openPdf(page, oneWordPdf);
   await saved(page);
   const customer = await customerOf(page, person.email);
+  await watchForProjectsPage(page);
 
   await fromMenu(page, "Manage plan");
 
@@ -93,6 +100,7 @@ test("upgrading from the free documents' note and from the account menu each go 
   await expect(page.getByText(`Customer ${customer}`)).toBeVisible();
   await page.getByRole("link", { name: "Return" }).click();
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  expect(await projectsPageShown(page)).toBe(false);
 });
 
 test("an account whose subscription has not ended is sent to the portal, not to a second checkout", async ({ page }) => {
@@ -132,7 +140,7 @@ test("journey 6: a failed renewal warns with the lock date and a link to update 
   await expect(payPage(page)).toBeVisible();
   await expect(page.getByText("Code: lapsed")).toBeVisible();
   await page.getByRole("link", { name: "Pay for the plan" }).click();
-  await expect(accountButton(page)).toHaveText(lapsed.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${lapsed.email}`);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   expect(account("show", lapsed.email)).toContain("State:      paid");
 });
@@ -159,7 +167,7 @@ test("the three warnings: a failed charge, a plan that will not renew, and a ren
   await fromMenu(page, "Manage plan");
   await page.getByRole("link", { name: "Cancel plan" }).click();
   const until = secondsNow() + 3 * day;
-  await expect(page.getByText(`Your plan ends on ${dateOf(until)}; your projects lock on ${dateOf(until + 7 * day)}`)).toBeVisible();
+  await expect(page.getByText(planEnds(until))).toBeVisible();
 });
 
 test("journey 9: a grant opens the app as paid at the next check-in, shows its end date from 7 days before it, and locks 7 days after it", async ({ page }) => {
@@ -172,7 +180,7 @@ test("journey 9: a grant opens the app as paid at the next check-in, shows its e
   await checkInNow(page);
 
   await expect(page.getByText(/free documents/)).toHaveCount(0);
-  const warning = page.getByText(`Your plan ends on ${dateOf(until)}; your projects lock on ${dateOf(until + 7 * day)}`);
+  const warning = page.getByText(planEnds(until));
   await expect(warning).toHaveCount(0);
   await page.clock.fastForward((until - 7 * day - secondsNow() + 60) * 1000);
   await expect(warning).toBeVisible();
@@ -200,6 +208,25 @@ test("a lapsed answer during a session saves and closes the open project, then s
   expect(await projectFile(page, firstProject, person.id)).toHaveProperty(markCount, 1);
   await page.getByRole("link", { name: "Pay for the plan" }).click();
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+});
+
+test("when the open project cannot be saved, Manage plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
+  const person = await signedIn(page);
+  account("grant", person.email, "--until", "2099-01-01", "--note", "pilot", "--yes");
+  await page.reload();
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  await failWrites(page);
+  await markText(page, 1, janeRoe, "Person");
+  await expect(page.getByRole("banner").getByText("Not saved")).toBeVisible();
+
+  await fromMenu(page, "Manage plan");
+
+  // The project is neither held inert nor left: Undo works on it.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveCount(0);
+  await expect(notifications(page)).toContainText("Your latest changes could not be saved.");
+  expect(new URL(page.url()).origin).not.toBe(stripeStandInOrigin);
 });
 
 test("with a restore tab open, the portal link and Sign out ask first, since a restore's results are not saved", async ({ page }) => {
@@ -244,11 +271,11 @@ test("a restore question left open goes with the app when another account takes 
   const other = newIdentity("email");
   const second = await context.newPage();
   await signInAs(second, other);
-  await expect(accountButton(second)).toHaveText(other.email);
+  await expect(accountButton(second)).toHaveAccessibleName(`Account: ${other.email}`);
 
   await checkInNow(page);
 
-  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
   await expect(question).toHaveCount(0);
 });
 
