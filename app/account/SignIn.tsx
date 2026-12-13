@@ -26,9 +26,11 @@ type Fault = keyof typeof faultTexts;
 // The same check as the server's: one "@", no spaces, and a dot in the domain.
 const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
-const card = "flex w-full max-w-sm flex-col gap-4 rounded-lg border border-rule bg-paper-raised px-7 py-7 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.10)]";
+const card = "flex w-full max-w-sm flex-col gap-4 rounded-lg border border-rule border-t-4 border-t-brand bg-paper-raised px-7 pt-6 pb-7 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.10)]";
 const heading = "font-display font-semibold text-2xl tracking-tight text-brand-ink";
-const field = "h-10 w-full rounded-md border bg-white px-3 text-base focus:border-accent focus:shadow-[0_0_0_1px_var(--color-accent)]";
+// A field in fault stays red while it has focus, so the fault under it still has its mark.
+const field =
+  "h-10 w-full rounded-md border border-field bg-white px-3 text-base focus:border-accent focus:shadow-[0_0_0_1px_var(--color-accent)] aria-invalid:border-mark aria-invalid:focus:shadow-[0_0_0_1px_var(--color-mark)]";
 const primary = "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 font-medium text-paper hover:bg-ink/85 aria-disabled:cursor-progress aria-disabled:hover:bg-ink";
 const quiet = "rounded text-accent underline underline-offset-2 hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:text-ink-muted aria-disabled:no-underline";
 
@@ -65,7 +67,7 @@ function Field({
         onChange={(event) => input.onChange(event.target.value)}
         aria-invalid={fault !== undefined}
         aria-describedby={fault === undefined ? undefined : `${id}-fault`}
-        className={`${field} ${fault === undefined ? "border-field" : "border-mark"}`}
+        className={field}
       />
       {fault !== undefined && (
         <p id={`${id}-fault`} role="alert" className="text-mark">
