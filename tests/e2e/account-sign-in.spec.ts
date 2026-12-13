@@ -2,7 +2,23 @@ import { expect, type Page, type Route } from "@playwright/test";
 import { tokens } from "../../server/session";
 import { test } from "./coverage";
 import { firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, projectFile, saved } from "./app";
-import { account, accountButton, accountIdOf, keepRecordAs, keptRecordOf, newIdentity, noAnswer, sessionSecret, signedOut, signInAs, signingInNextAs, signOut, withKeyValue } from "./account";
+import {
+  account,
+  accountButton,
+  accountIdOf,
+  keepRecordAs,
+  keptRecordOf,
+  newIdentity,
+  noAnswer,
+  sessionSecret,
+  signedOut,
+  signInAs,
+  signInHeading,
+  signingInNextAs,
+  signInWithCode,
+  signOut,
+  withKeyValue,
+} from "./account";
 import { holdWrites } from "./fakes";
 
 // Sign-in, the session and the gate's pages (docs/designs/accounts-and-offline.md, CUJs 1 and 8,
@@ -10,7 +26,6 @@ import { holdWrites } from "./fakes";
 test.use(signedOut);
 
 const day = 24 * 60 * 60;
-const signInHeading = (page: Page) => page.getByRole("heading", { name: "Sign in to continue" });
 const markCount = ["documents", "0", "marks", "length"];
 
 /** Signs a new person in and opens a project made of one-word.pdf, saved; with the id that names the person's subfolder of storage. */
@@ -36,17 +51,20 @@ async function signedInWithNoRecord(page: Page) {
   await keepRecordAs(page, undefined);
 }
 
-test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing the round account button, whose menu starts with their address, and 10 free documents left", async ({ page }) => {
+test("a new visitor sees the sign-in page, signs in with Google, and reaches an empty project list showing the round account button, whose menu starts with their address, and 10 free documents left", async ({ page }) => {
   await page.goto("/");
 
   await expect(signInHeading(page)).toBeVisible();
-  await expect(page.getByText("Code: signed-out")).toBeVisible();
+  await expect(page.getByText("New here? Signing in makes your account.")).toBeVisible();
+  // The page shows no code and does not repeat the promise about documents (the owner, 2026-12-13).
+  await expect(page.getByText(/^Code:/)).toHaveCount(0);
+  await expect(page.getByText(/never leave/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   await expect(page.getByLabel("Choose PDFs")).toHaveCount(0);
 
   const visitor = newIdentity("google");
   await signingInNextAs(page, visitor);
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Continue with Google" }).click();
 
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
@@ -59,18 +77,20 @@ test("a new visitor sees the sign-in page, signs in, and reaches an empty projec
   expect(account("show", visitor.email)).toContain("State:      free");
 });
 
-test("Google and then an emailed code at another spelling of the same Gmail address reach the same account", async ({ page }) => {
+test("journey 8: Google and then an emailed code at another spelling of the same Gmail address, both on the app's own page, reach the same account", async ({ page }) => {
   const id = crypto.randomUUID().slice(0, 8);
   const google = { subject: `google-oauth2|${id}`, email: `jane.roe.${id}@gmail.com`, verified: true };
-  const code = { subject: `email|${id}`, email: `janeroe${id}+work@gmail.com`, verified: false };
+  const codeAddress = `JaneRoe${id}+work@gmail.com`;
+  await page.goto("/");
 
-  await signInAs(page, google);
+  await signingInNextAs(page, google);
+  await page.getByRole("link", { name: "Continue with Google" }).click();
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${google.email}`);
   await signOut(page);
-  await signInAs(page, code);
+  await signInWithCode(page, codeAddress);
 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${google.email}`);
-  const shown = account("show", code.email);
+  const shown = account("show", codeAddress);
   expect(shown).toContain(`Address:    ${google.email}`);
   expect(shown.match(/identity-linked/g)).toHaveLength(2);
 });
@@ -106,7 +126,7 @@ test("signing out in an open project, from the account button at the foot of the
 });
 
 test("signing out shows the sign-in page before the server answers; a sign-out it does not answer is sent again before the next check-in", async ({ page, context }) => {
-  const person = newIdentity("email");
+  const person = newIdentity("google");
   await signInAs(page, person);
   const held: Route[] = [];
   await page.route("**/api/v1/auth/signout", (route) => void held.push(route));
@@ -125,7 +145,7 @@ test("signing out shows the sign-in page before the server answers; a sign-out i
   await expect(signInHeading(page)).toBeVisible();
   expect((await context.cookies()).map(({ name }) => name)).not.toContain("rd_session");
   await signingInNextAs(page, person);
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Continue with Google" }).click();
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 });
 
@@ -186,7 +206,6 @@ test("a session past its 30 days shows the sign-in page, and the record is kept"
   await session(now - 31 * day);
   await page.reload();
   await expect(signInHeading(page)).toBeVisible();
-  await expect(page.getByText("Code: signed-out")).toBeVisible();
   expect(await keptRecordOf(page)).toMatchObject({ version: 1, email: person.email });
 });
 
@@ -310,19 +329,29 @@ test("a new person whose Google address Google does not report verified is refus
   await expect(page.getByRole("heading", { name: "We could not confirm your address" })).toBeVisible();
   await expect(page.getByText("Confirm your email address with the service you signed in with, or sign in with a code sent to your email.")).toBeVisible();
   await expect(page.getByText("Code: address-unproven")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
   expect(new URL(page.url()).search).toBe("");
   expect(() => account("show", person.email)).toThrow();
   await page.reload();
   await expect(signInHeading(page)).toBeVisible();
 });
 
-test("a sign-in that does not finish says so, and Sign in starts again", async ({ page }) => {
+test("a sign-in that does not finish says so above both ways in, and either signs in", async ({ page }) => {
   await page.goto("/api/v1/auth/callback?code=made-up&state=made-up");
 
   await expect(page.getByRole("heading", { name: "Sign-in did not finish" })).toBeVisible();
+  await expect(page.getByText("Something went wrong on the way back from the sign-in page. Sign in again.")).toBeVisible();
   await expect(page.getByText("Code: sign-in-failed")).toBeVisible();
-  const person = newIdentity("email");
+  const person = newIdentity("google");
   await signingInNextAs(page, person);
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Continue with Google" }).click();
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
+
+  await signOut(page);
+  await page.goto("/api/v1/auth/callback?code=made-up&state=made-up");
+  await expect(page.getByText("Code: sign-in-failed")).toBeVisible();
+  const address = `failed-then-code-${crypto.randomUUID()}@example.com`;
+  await signInWithCode(page, address);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
 });

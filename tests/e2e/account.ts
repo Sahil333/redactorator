@@ -7,7 +7,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { SignJWT, type JWTPayload } from "jose";
-import { signingInAs, type StandInIdentity } from "../../server/standins/oidc";
+import { codeControls, signingInAs, type StandInIdentity } from "../../server/standins/oidc";
 import { standInControls } from "../../server/standins/stripe";
 import { testRecordKeyId } from "./recordKeys";
 
@@ -71,12 +71,14 @@ export function newIdentity(kind: "google" | "email" | "password", verified = tr
   return { subject: `${prefix}|${id}`, email: `person-${id}@example.com`, verified };
 }
 
-const signInRoute = "**/api/v1/auth/start";
+// Auth0's own page, which no page of the app links to, and Google through it.
+const signInRoute = /\/api\/v1\/auth\/(start|google)$/;
 
 /**
  * Has the next sign-in this page starts report `identity`: the server's redirect to the stand-in
  * gains the identity on the way. Playwright routes the first request of a redirect only, so it is
- * the server's answer that changes, not the request to the stand-in.
+ * the server's answer that changes, not the request to the stand-in. The stand-in refuses a
+ * Google sign-in for an identity that is not Google's.
  */
 export async function signingInNextAs(page: Page, identity: StandInIdentity): Promise<void> {
   await page.route(signInRoute, async (route) => {
@@ -92,6 +94,27 @@ export async function signInAs(page: Page, identity: StandInIdentity): Promise<v
   await page.unroute(signInRoute);
 }
 
+/** The sign-in page's heading. */
+export const signInHeading = (page: Page) => page.getByRole("heading", { name: "Sign in", exact: true });
+
+/** The sign-in stand-in's controls for the emailed code: the code it "sent", and its answers. */
+export const codes = codeControls(`${standInOrigin}/`);
+
+/** Asks for a code at `email` on the sign-in card, and lands on its second step. */
+export async function askForCode(page: Page, email: string): Promise<void> {
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+}
+
+/** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app. */
+export async function signInWithCode(page: Page, email: string): Promise<void> {
+  await askForCode(page, email);
+  await page.getByLabel("Code").fill((await codes.sent(email)).code);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(accountButton(page)).toBeVisible();
+}
+
 /** The account menu's round button, named for the signed-in address. */
 export const accountButton = (page: Page) => page.getByRole("button", { name: /^Account: / });
 
@@ -99,7 +122,7 @@ export const accountButton = (page: Page) => page.getByRole("button", { name: /^
 export async function signOut(page: Page): Promise<void> {
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
 }
 
 /** Runs the owner's `account` command, built by the server's start command, on the test server's database. */

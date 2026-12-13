@@ -41,6 +41,7 @@ beforeAll(async () => {
     databasePath: ":memory:",
     publicUrl: "http://app.test",
     provider: { issuer: "http://127.0.0.1:9/", clientId: "client", clientSecret: "secret", allowHttp: true },
+    clientIpHeader: undefined,
     sessionSecret: "s".repeat(32),
     record: recordKeyPair(),
     stripe: stripeSettings("http://127.0.0.1:9/"),

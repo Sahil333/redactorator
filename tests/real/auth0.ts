@@ -19,12 +19,13 @@ export const show = (email: string) => spawnSync("node", ["server/.build/cli.mjs
 export const shows = (email: string, what: RegExp) => what.test(show(email));
 
 /**
- * Goes through Auth0's pages from the app's "Sign in" link until the browser is sent back: the
- * sign-in form, unless Auth0 still holds a sign-in of this browser, and the confirmation the tenant
- * asks for a return to localhost.
+ * Goes through Auth0's own pages until the browser is sent back: the sign-in form, unless Auth0
+ * still holds a sign-in of this browser, and the confirmation the tenant asks for a return to
+ * localhost. The app links to Auth0's page nowhere, so the test opens the server's route to it,
+ * `/api/v1/auth/start`, itself (docs/designs/accounts-and-offline.md, section 11).
  */
 export async function signInOnAuth0(page: Page, back: () => ReturnType<Page["getByRole"]>) {
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.goto("/api/v1/auth/start");
   const form = page.getByRole("textbox", { name: "Email address" });
   const confirm = page.getByRole("button", { name: "Accept" });
   await expect(form.or(confirm).or(back())).toBeVisible();

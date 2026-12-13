@@ -29,8 +29,8 @@ export type CheckedIn = {
 /** The check-in's outcome: the account, no session, this copy of the app too old for the server, or no answer the app can use. */
 export type CheckIn = CheckedIn | "signed-out" | "update" | "no-answer";
 
-/** Where the browser goes to sign in; the server sends it on to the sign-in page and back to the app. */
-export const signInAddress = "/api/v1/auth/start";
+/** Where the browser goes to sign in with Google; the server sends it on to Google, through the provider, and back to the app. */
+export const googleSignInAddress = "/api/v1/auth/google";
 
 /** Where the browser goes to pay, or to Stripe's portal for an account already paying; the server sends it on and back. */
 export const checkoutAddress = "/api/v1/billing/checkout";
@@ -140,4 +140,48 @@ export async function claim(ids: readonly string[], allOrNothing: boolean): Prom
   } catch {
     return "no-answer";
   }
+}
+
+const codeSentRefusals = ["bad-address", "too-many-codes", "provider-unreachable"] as const;
+const codeSignInRefusals = ["bad-request", "wrong-code", "code-expired", "too-many-codes", "provider-unreachable", "sign-in-failed"] as const;
+
+/** What asking for an emailed code came to: sent, or why not, as the server words it; "no-answer" when our server gave none. */
+export type CodeSent = "sent" | (typeof codeSentRefusals)[number] | "no-answer";
+
+/** What offering an emailed code came to: signed in, or why not, as the server words it; "no-answer" when our server gave none. */
+export type CodeSignIn = "signed-in" | (typeof codeSignInRefusals)[number] | "no-answer";
+
+/**
+ * Sends `body` to the sign-in call at `path`: "done" for its `204`, the server's fixed word among
+ * `refusals`, or "no-answer" for a failed request, one that takes over 10 seconds, or an answer
+ * the app does not recognise.
+ */
+async function signInCall<Refusal extends string>(path: string, body: object, refusals: readonly Refusal[]): Promise<Refusal | "done" | "no-answer"> {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(limit),
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+    if (response.status === 204) return "done";
+    const answer: unknown = await response.json();
+    return refusals.find((refusal) => isRecord(answer) && answer.error === refusal) ?? "no-answer";
+  } catch {
+    return "no-answer";
+  }
+}
+
+/** Has the server email a sign-in code to `email`; the server keeps the address in a cookie of its own for the code that follows. */
+export async function sendCode(email: string): Promise<CodeSent> {
+  const outcome = await signInCall("/api/v1/auth/code", { email }, codeSentRefusals);
+  return outcome === "done" ? "sent" : outcome;
+}
+
+/** Signs in with the code emailed to the address this browser asked for. */
+export async function signInWithCode(code: string): Promise<CodeSignIn> {
+  const outcome = await signInCall("/api/v1/auth/code/sign-in", { code }, codeSignInRefusals);
+  return outcome === "done" ? "signed-in" : outcome;
 }

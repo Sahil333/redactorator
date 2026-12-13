@@ -28,7 +28,7 @@ import {
   twoPagePdf,
   watchForProjectsPage,
 } from "./app";
-import { accountButton, accountIdOf, accountSettings, newIdentity, signedOut, signInAs, signingInNextAs } from "./account";
+import { accountButton, accountIdOf, accountSettings, newIdentity, signedOut, signInAs, signInHeading, signingInNextAs } from "./account";
 import { judge } from "./oracle";
 
 // The service worker (docs/designs/accounts-and-offline.md, Technical Plan, section 9). Every other
@@ -127,7 +127,7 @@ test.describe("signed out at first", () => {
     page.on("request", (request) => requests.push(request));
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+    await expect(signInHeading(page)).toBeVisible();
     // The gate has shown its page; a worker registered after it would have started by now.
     await page.waitForTimeout(1000);
 
@@ -135,8 +135,8 @@ test.describe("signed out at first", () => {
     const fetched = requests.filter((request) => !["document", "stylesheet", "font"].includes(request.resourceType())).map((request) => new URL(request.url()).pathname);
     expect(fetched.map((path) => path.replace(/-[\w-]{8}\.js$/, ".js")).sort()).toEqual(["/api/v1/account", "/assets/index.js", "/favicon.svg"]);
 
-    await signingInNextAs(page, newIdentity("email"));
-    await page.getByRole("link", { name: "Sign in" }).click();
+    await signingInNextAs(page, newIdentity("google"));
+    await page.getByRole("link", { name: "Continue with Google" }).click();
     await expect(accountButton(page)).toBeVisible();
     await savedCopyInstalled(page);
   });
@@ -203,7 +203,7 @@ test("/api/ and /models/ are never answered from the saved copy: online they rea
   await context.setOffline(true);
   // In a tab of its own, run by the same worker, so the browser's error page is not left in the test's page.
   const offline = await context.newPage();
-  for (const path of ["/api/v1/auth/start", "/api/v1/billing/checkout", "/api/v1/billing/portal", "/models/no-such-piece"]) {
+  for (const path of ["/api/v1/auth/start", "/api/v1/auth/google", "/api/v1/billing/checkout", "/api/v1/billing/portal", "/models/no-such-piece"]) {
     await expect(offline.goto(path)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
   }
   await offline.close();

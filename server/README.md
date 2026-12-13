@@ -4,8 +4,9 @@
 
 The Node server (`docs/designs/accounts-and-offline.md`, Technical Plan, section 2). It serves the
 built app with the security headers, the model's published pieces at `/models/`, and the account
-calls at `/api/v1/`: sign-in through an OpenID Connect provider (Auth0, or the stand-in in the
-tests), the session cookie, the check-in, which answers an account's state and its signed record,
+calls at `/api/v1/`: sign-in through Auth0 (or the stand-in in the tests), by Google through
+OpenID Connect's code flow or by a code emailed to the person and typed into the app's own page,
+the session cookie, the check-in, which answers an account's state and its signed record,
 the claim, which counts a free account's documents, and payment through Stripe's hosted pages, with
 Stripe's webhook. The browser tests and the parity test run against it, so they check the headers
 that ship. It keeps its accounts in one SQLite file.
@@ -25,7 +26,8 @@ It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-clien
 | `events.ts` | Writes and reads `account_events`; an event's detail holds only numbers and fixed words |
 | `identity.ts` | An address's compared form, and the account a sign-in reaches: found by its subject, linked by a proven address, or made |
 | `session.ts` | The signed session cookie `rd_session`, the check that loads its account (401 otherwise), and the check that a `POST` comes from the app's own origin (403 otherwise) |
-| `auth.ts` | `auth/start`, `auth/callback` and `auth/signout`; the only file that speaks the provider's protocol |
+| `auth.ts` | `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`; the only file that speaks the provider's protocol |
+| `clientIp.ts` | The browser's IP address, which goes to Auth0 with the emailed-code calls: the connection's own, or the header `CLIENT_IP_HEADER` names |
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
 | `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; between paid-until and the lock date it syncs with Stripe first (see "Payment") |
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
@@ -102,6 +104,7 @@ rehearsed on a computer the same way:
 | `PUBLIC_URL` | The app's own address as the browser sees it, such as `https://app.example`: where sign-in returns to, and the only `Origin` a `POST` may carry |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The sign-in provider: the issuer exactly as its discovery document gives it (Auth0's ends in `/`), and the application's client id and secret |
 | `OIDC_ALLOW_HTTP` | Tests only: `1` accepts a provider without HTTPS. The real server never sets it |
+| `CLIENT_IP_HEADER` | Optional. The header a proxy in front of the server sets to the browser's IP address, such as `Fly-Client-IP` or `CF-Connecting-IP`; for a list such as `X-Forwarded-For`, its last entry is taken. Unset, the server takes the connection's own address. See "The person's IP address" |
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Stripe's secret key, the webhook endpoint's signing secret, and the id of the $15 monthly price |
@@ -110,12 +113,48 @@ rehearsed on a computer the same way:
 
 ## Sign-in
 
-The server is a regular web application to the provider and uses the authorisation-code flow, with
-state, nonce and PKCE, through the provider's hosted page. `auth/start` keeps one sign-in's values
-in the cookie `rd_signin` (10 minutes, `Path=/api/v1/auth`) and sends the browser to the provider;
-`auth/callback` checks them, finds or makes the account, sets `rd_session` and sends the browser to
-`/`. The provider's settings are fetched on first use, so the server starts while the provider
-cannot be reached.
+The app shows its own sign-in page, with two ways in (the design's section 4).
+
+**Google.** The server is a regular web application to the provider and uses the
+authorisation-code flow, with state, nonce and PKCE. `auth/google` keeps one sign-in's values in
+the cookie `rd_signin` (10 minutes, `Path=/api/v1/auth`) and sends the browser to the provider with
+`connection=google-oauth2`, so the provider goes straight on to Google; `auth/callback` checks
+them, finds or makes the account, sets `rd_session` and sends the browser to `/`. `auth/start`
+does the same with no connection named, which shows Auth0's own page: the app links to it nowhere,
+and the real suite's password user signs in through it. The provider's settings are fetched on
+first use, so the server starts while the provider cannot be reached.
+
+**The emailed code.** Two calls from the app's page, each refused without the app's own `Origin`:
+
+| Call | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/auth/code` | `{ email }` | `204` once Auth0 has sent a code, with the cookie `rd_code` (the address, signed, 10 minutes, `Path=/api/v1/auth/code`); `400` `bad-address`; `429` `too-many-codes`; `502` `provider-unreachable`. The same whether or not the address has an account |
+| `POST /api/v1/auth/code/sign-in` | `{ code }` | `204` with `rd_session` set and `rd_code` cleared; `400` `bad-request`; `401` `wrong-code`, or `code-expired` for a code that ran out or was tried too often, or for no `rd_code`; `429` `too-many-codes`; `502` `provider-unreachable`, or `sign-in-failed` for an identity token that does not check |
+
+The first calls Auth0's `POST /passwordless/start` (`connection: "email"`, `send: "code"`); the
+second exchanges the address from `rd_code` and the code at Auth0's token address with the grant
+`http://auth0.com/oauth/grant-type/passwordless/otp`, and checks the identity token's signature
+against the keys Auth0 publishes, its issuer, audience and expiry, and that its subject is an
+emailed code's (`email|…`) for the same address. Auth0's documentation names no error for a wrong
+or expired code: an `invalid_grant` whose description speaks of an expired code or the maximum
+number of attempts is `code-expired`, any other `wrong-code`. Neither the address nor the code is
+stored, logged or put in an event.
+
+**The person's IP address.** Both emailed-code calls send Auth0 the browser's IP address, exactly
+one IPv4 or IPv6 address, in `auth0-forwarded-for`. Auth0 uses it for its logs and its attack
+protection (brute-force protection and suspicious IP throttling on the token endpoint), not for its
+rate limits: our calls carry the client secret, so they count against Auth0's general
+Authentication API limit (300 a minute on the Free plan), shared by every user, and not the 50 an
+hour per IP address of unauthenticated `passwordless/start` calls. Auth0 reads the header only when
+the application authenticates with a secret and trusts it ("Trust Token Endpoint IP Header", see
+"What to set up in Auth0"); until then its logs and attack protection see every request as this
+server's. With `CLIENT_IP_HEADER` unset the address is the connection's own, which is right when
+nothing stands in front of the server. Behind a proxy or load balancer, every request's connection
+is the proxy's: set `CLIENT_IP_HEADER` to the header that proxy sets to the browser's address, and
+only if every request reaches the server through it and it replaces any value the browser sent. A
+header the browser can set itself would let anyone pose as another address to Auth0's attack
+protection. A value that is not an IP address is not sent. Run locally, the address is
+`127.0.0.1`, the browser's connection to the server on the same computer.
 
 **Finding the account.** A known subject reaches its account whatever its address. A new subject
 needs a proven address: an emailed code proves it by itself; any other way of signing in (Google,
@@ -134,8 +173,25 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
   `<PUBLIC_URL>/api/v1/auth/callback`; `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are its client id
   and secret, and `OIDC_ISSUER` is `https://<tenant>/`.
 - The `google-oauth2` connection with the product's own Google client (Auth0's development keys
-  are for trying it only), and the passwordless `email` connection with the product's email
-  provider, both switched on for the application.
+  are for trying it only), and the passwordless `email` connection, both switched on for the
+  application.
+- In the application's Advanced Settings: under Grant Types, **Passwordless OTP** switched on (the
+  token call for the emailed code is refused without it); under OAuth, **Trust Token Endpoint IP
+  Header** switched on (without it Auth0 ignores `auth0-forwarded-for`, and its logs and attack
+  protection see every attempt as this server's).
+  - Auth0's documentation says the toggle exists only for Regular Web and machine-to-machine
+    applications and "will not be available for non-authenticated applications": the
+    application's authentication method, under Credentials, must be a secret ("Client Secret
+    (Post)", which `openid-client` uses for a secret given as text), not "None". It names no plan
+    the toggle needs.
+  - If the dashboard still does not show it, the Management API sets it: the client field
+    `is_token_endpoint_ip_header_trusted`, `true`, with `PATCH /api/v2/clients/<client id>`
+    (default `false`; "trust that the IP specified in the `auth0-forwarded-for` header is the
+    end-user's IP for brute-force-protection on token endpoint").
+- In the `email` connection's settings, the code's lifetime left at Auth0's default, three minutes:
+  the app's page says "It works for 3 minutes.", and a change to the lifetime there is made in
+  `codeMinutes` in `app/account/SignIn.tsx` too. The page names no code length, so that can change
+  freely. An email provider of the product's own: Auth0's built-in sender is for testing only.
 - Nothing is linked inside Auth0: this server links the two ways of signing in by address.
 
 ### What the owner sets up for the real suite
@@ -436,23 +492,28 @@ before the first user. Each item names where it is described.
       "What to set up in Auth0". Its allowed callback URL is `<PUBLIC_URL>/api/v1/auth/callback`
       and nothing else: no `localhost` address.
 - [ ] Sign-out: the app's "Sign out" ends only this server's session cookie. It does not send the
-      browser to Auth0's sign-out, so no allowed sign-out URL is needed today, and Auth0 keeps its
-      own sign-in in that browser: the next "Sign in" there can go through without a code. Decide
-      whether that is wanted; changing it is new work.
+      browser to Auth0's sign-out, so no allowed sign-out URL is needed today. An emailed-code
+      sign-in leaves no sign-in at Auth0 in the browser: it never visits Auth0's pages. A Google
+      sign-in passes through them, so Auth0 (and Google) may keep a sign-in in that browser, and the
+      next "Continue with Google" there can go through without asking. Decide whether that is
+      wanted; changing it is new work.
 - [ ] Google sign-in with the product's own Google client, not Auth0's development keys.
 - [ ] The emailed code, through the production email provider: a code reaches a real mailbox, from
       the product's address, and not as spam.
-- [ ] Both ways are switched on for the application **and both show on the sign-in page**: look at
-      the page by hand. On the development tenant the emailed-code choice did not show on the
-      sign-in page even with its connection switched on, so this must be looked at on the real
-      tenant.
+- [ ] Both ways are switched on for the application, with the **Passwordless OTP** grant type and
+      **Trust Token Endpoint IP Header** ("What to set up in Auth0"). On the app's own page,
+      "Continue with Google" goes straight to Google, with no page of Auth0's between, and a code
+      typed on the page signs in.
+- [ ] `CLIENT_IP_HEADER`: unset when nothing stands in front of the server; otherwise the header the
+      host's proxy sets and replaces ("The person's IP address"). Check it once: ask for a code and
+      find the browser's own address, not the proxy's, in Auth0's log of that request.
 - [ ] Google and an emailed code at the same address reach one account: the steps of
       `tests/real/README.md`, "Checks done by hand", on the real tenant. Note whether Auth0 reports
       an emailed-code user's address as verified (the design's open question).
 - [ ] No password connection is switched on for the application: the product has no passwords.
-- [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, whether
-      a sign-in page on the product's own domain is included, and whether Auth0 limits how often a
-      code can be asked for.
+- [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, and
+      whether Auth0 limits how often a code can be asked for at one address (its documentation
+      gives only limits per IP address).
 
 **Stripe, live mode**
 
@@ -504,7 +565,13 @@ The stand-in (`standins/oidc.ts`) is a small OpenID Connect provider: its discov
 and token address, and a sign-in address that sends the browser straight back with a code. A test
 names who signs in by adding `test_subject`, `test_email` and `test_verified` to that address
 (`signingInAs`); Auth0's subjects name their way of signing in, so `email|…` is an emailed code,
-`google-oauth2|…` Google and `auth0|…` a password.
+`google-oauth2|…` Google and `auth0|…` a password. A sign-in that names a `connection` is refused
+for an identity of another connection. It also does what Auth0 does for an emailed code: its
+`passwordless/start` keeps a six-digit code that lasts three minutes, and its token address takes
+the passwordless grant, answering a wrong code, an expired one and one tried three times with
+`403 invalid_grant` and Auth0's descriptions. Its controls under `/test/` (`codeControls`) give a
+test the code sent to an address and the `auth0-forwarded-for` that came with it, make a code
+expire, and have the next request about an address answered `429` or not at all (`503`).
 
 The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
 of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions,

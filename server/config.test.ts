@@ -44,6 +44,7 @@ test("the settings are read from the environment", () => {
     databasePath: "/data/accounts.sqlite",
     publicUrl: "http://localhost:4173",
     provider: { issuer: "https://tenant.example/", clientId: "client", clientSecret: "client-secret", allowHttp: true },
+    clientIpHeader: undefined,
     sessionSecret: secret,
     stripe: { secretKey: "sk_test_x", apiBase: new URL("http://127.0.0.1:4175"), webhookSecret: "whsec_test", priceId: "price_x", testClock: "clock_1" },
   });
@@ -94,4 +95,9 @@ test("the account command needs the database's path, and for end Stripe's key", 
   expect(() => readDatabasePath({})).toThrow("Missing settings: DATABASE_PATH");
   expect(readStripeAccess({ STRIPE_SECRET_KEY: "sk_test_x" })).toEqual({ secretKey: "sk_test_x", apiBase: undefined });
   expect(() => readStripeAccess({})).toThrow("Missing settings: STRIPE_SECRET_KEY");
+});
+
+test("CLIENT_IP_HEADER names a header in lower case, and anything but a header's name stops the server", () => {
+  expect(readConfig({ ...complete, CLIENT_IP_HEADER: "Fly-Client-IP" }).clientIpHeader).toBe("fly-client-ip");
+  expect(() => readConfig({ ...complete, CLIENT_IP_HEADER: "X-Real-IP: 1" })).toThrow("Not the name of a header: CLIENT_IP_HEADER");
 });

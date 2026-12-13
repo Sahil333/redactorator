@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import Stripe from "stripe";
-import { accountButton } from "../e2e/account";
+import { accountButton, signInHeading } from "../e2e/account";
 import { show, shows, signInOnAuth0 } from "./auth0";
 import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
@@ -48,6 +48,9 @@ function paidTime(email: string) {
   const at = (text: string | undefined) => Date.parse(`${(text ?? "").replace(" ", "T")}Z`) / 1000;
   return { until: at(match[1]), lock: at(match[2]) };
 }
+
+/** The test user's paid-until, seconds since 1970; 0 when `account show` gives none. */
+const paidUntil = (email: string): number => paidTime(email)?.until ?? 0;
 
 const customerOf = (email: string) => {
   const customer = /^Stripe: +(cus_\S+)$/m.exec(show(email))?.[1];
@@ -163,10 +166,10 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   expect(paidTime(user.email)).toEqual(paid);
 
   // 3. Past the renewal, paid-until moves by one period.
-  const first = paid?.until ?? 0;
+  const first = paidUntil(user.email);
   await advanceTo(first + 2 * hour);
-  await expect.poll(() => paidTime(user.email)?.until, { timeout: 120_000 }).toBeGreaterThan(first + 27 * day);
-  const second = paidTime(user.email)?.until ?? 0;
+  await expect.poll(() => paidUntil(user.email), { timeout: 120_000 }).toBeGreaterThan(first + 27 * day);
+  const second = paidUntil(user.email);
   await logStripe("renewed", customer);
 
   // 4. A card that fails: past the next renewal paid-until stays, and the app warns of the failed payment.
@@ -175,7 +178,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   for (const subscription of (await stripe.subscriptions.list({ customer })).data) await stripe.subscriptions.update(subscription.id, { default_payment_method: failing.id });
   await advanceTo(second + 2 * hour);
   await expect.poll(() => shows(user.email, /^Renewal: +charge failed /m), { timeout: 120_000 }).toBe(true);
-  expect(paidTime(user.email)?.until).toBe(second);
+  expect(paidUntil(user.email)).toBe(second);
   await logStripe("failed renewal", customer);
   const failedAt = await appAt(browser, context, await clockTime());
   await expect(failedAt.page.getByText(/^Your payment failed\. Update your card before /)).toBeVisible();
@@ -208,7 +211,7 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   // 6. With no live subscription, paying again goes to Checkout and starts a new one.
   await page.goto("/api/v1/billing/checkout");
   await payOnCheckout(page, paysCard);
-  const third = paidTime(user.email)?.until ?? 0;
+  const third = paidUntil(user.email);
   expect(third).toBeGreaterThan(second);
   expect(shows(user.email, /^Renewal: +no failed charge; renews$/m)).toBe(true);
 
@@ -248,5 +251,5 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await expect(stripe.customers.del(customer)).rejects.toMatchObject({ statusCode: 404, code: "resource_missing" });
   // The deleted account's session cookie is refused: the app shows the sign-in page.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
 });

@@ -20,8 +20,16 @@ account in:
   comes back online, once an hour, and when the record the app runs from
   passes its good-until. The answer decides what shows: the app for a free
   or paid account, or a page (`account/GatePage.tsx`) that says why it shows,
-  with its code and the one action that fixes it: sign in, pay, retry or
-  reload. With no answer, the record kept in this browser decides. A page or
+  with its code and the one action that fixes it: pay, retry or reload. A
+  browser with no session gets the sign-in card instead.
+- **The sign-in card** (`account/SignIn.tsx`) has two ways in: "Continue with
+  Google", with Google's mark drawn by `account/GoogleMark.tsx` so nothing is
+  fetched from Google, which goes through the server to Google; and an
+  emailed code, asked for and typed on the card itself in two steps, through
+  `sendCode` and `signInWithCode` in `account/client.ts`. A fault in the form
+  is said under its field and announced, never in the notification area. A
+  sign-in the server refused shows the same card under its reason and
+  code. With no answer, the record kept in this browser decides. A page or
   another account that replaces a running app waits for the app's leave
   step, which saves and closes the open project. No store is opened until
   the gate lets the app in.

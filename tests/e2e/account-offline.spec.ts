@@ -16,6 +16,7 @@ import {
   signedOut,
   signedRecord,
   signInAs,
+  signInHeading,
   withKeyValue,
 } from "./account";
 
@@ -144,7 +145,7 @@ test("a 401 keeps the record, so the browser still opens from it with no answer;
   const person = await signedIn(page);
   await context.clearCookies({ name: "rd_session" });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
   expect(await keptRecordOf(page)).toMatchObject({ email: person.email });
 
   await signInAs(page, person);
@@ -167,7 +168,7 @@ test("signing out with no connection deletes the record and this account's remem
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
   await expect.poll(() => keptRecordOf(page)).toBeUndefined();
   await expect.poll(() => keepsFolderFor(page, person.id)).toBe(false);
 });
