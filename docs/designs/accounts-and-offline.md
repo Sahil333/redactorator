@@ -193,13 +193,27 @@ the decision for each.
     suite was first set up. Still open at slice 7: the development tenant's
     sign-in page did not show the emailed-code choice even with its
     connection switched on, so the check was not done. It is on the
-    checklist for the real host in `server/README.md`, "Before launch",
-    with the check that both ways show on the production tenant's page.
-*   **Requests for emailed codes.** Auth0's documentation states a limit of
-    three wrong attempts per code but no limit on how often a code can be
-    requested. Whether Auth0 throttles requests is to be confirmed on a real
-    tenant. Still open at slice 7; an item for the owner on the checklist in
-    `server/README.md`.
+    checklist for the real host in `server/README.md`, "Before launch".
+    Since the app's own sign-in page (2026-12-13) the emailed code no longer
+    depends on Auth0's page showing it, and the server does not read the
+    flag for it.
+*   **Requests for emailed codes.** Partly settled 2026-12-13 from Auth0's
+    documentation: `passwordless/start` is limited to 50 requests an hour per
+    IP address, counted per person when the server sends
+    `auth0-forwarded-for` (section 4); a code allows three wrong tries, and
+    only the newest code works. No limit per address is documented. An item
+    for the owner on the checklist in `server/README.md`.
+*   **Auth0's answers to a wrong or expired code.** Auth0's documentation
+    (read 2026-12-13) gives the token call's statuses but no `error` or
+    description for a wrong code, an expired one, or one tried too often.
+    The server maps them as section 4 says, and the stand-in answers as
+    Auth0 is reported to; the owner checks the page's words by hand against
+    the real tenant (`tests/real/README.md`, "Checks done by hand").
+*   **The `connection` parameter skipping Auth0's page.** Auth0's
+    documentation says the parameter "prompts users to authenticate with the
+    specified connection" but does not say in so many words that its own
+    page is skipped. The owner checks by hand that "Continue with Google"
+    goes straight to Google (`tests/real/README.md`).
 *   **Auth0's plan limits.** The free tier's user limit and whether a custom
     sign-in domain is included were not checked against a current price page.
     Still open at slice 7; an item for the owner on the checklist in
@@ -263,8 +277,9 @@ the decision for each.
 
 *   **Given**: a visitor with no account, online.
 *   **When**: they open the app and sign in with Google or an emailed code.
-*   **Then**: the browser goes to the sign-in page and returns to the app. The
-    app shows an empty project list and "10 free documents left". Nothing about
+*   **Then**: with Google, the browser goes to Google and returns to the app;
+    with an emailed code, they type the code into the app's own page and
+    never leave it (changed 2026-12-13, section 4). The app shows an empty project list and "10 free documents left". Nothing about
     any file has been sent.
 
 ### CUJ 2: A free user adds documents
@@ -413,8 +428,11 @@ binary for its system or a compiler; this is checked when the host is chosen.
 
 | Route | Kind | What it does |
 | --- | --- | --- |
-| `GET /api/v1/auth/start` | navigation | Redirects to Auth0 |
-| `GET /api/v1/auth/callback` | navigation | Finishes sign-in, sets the session cookie, redirects to `/` |
+| `GET /api/v1/auth/google` | navigation | Redirects to Auth0 naming the Google connection, which sends the browser straight on to Google |
+| `POST /api/v1/auth/code` | call | Has Auth0 email a sign-in code to an address |
+| `POST /api/v1/auth/code/sign-in` | call | Checks the emailed code with Auth0 and sets the session cookie |
+| `GET /api/v1/auth/start` | navigation | Redirects to Auth0's own sign-in page. The app does not link to it; the real suite's password user and copies of the app from before the app's own sign-in page use it |
+| `GET /api/v1/auth/callback` | navigation | Finishes a sign-in begun at `auth/google` or `auth/start`, sets the session cookie, redirects to `/` |
 | `POST /api/v1/auth/signout` | call | Clears the session cookie |
 | `GET /api/v1/account` | call | The check-in: the account's state and its signed record |
 | `POST /api/v1/documents/claim` | call | Counts document ids for a free account |
@@ -433,6 +451,9 @@ tests can be written from this table.
 | `POST /api/v1/documents/claim` | Cookie; body `{ ids: string[], allOrNothing: boolean }`, at most 200 ids, each a UUID in the form the engine makes | `200` with `{ granted: string[], remaining: number }`, the granted ids in the request's order (a refused `allOrNothing` claim still lists the ids counted before); `400` `{ error: "bad-request" }` for any other field, a wrong type, too many ids or a malformed id; `401`; `403` `{ error: "bad-origin" }` or `{ error: "lapsed" }` |
 | `POST /api/v1/auth/signout` | Cookie | `204`, cookie cleared; `403` `{ error: "bad-origin" }` |
 | `GET /api/v1/auth/start` | Nothing | `302` to the provider, setting cookie `rd_signin` |
+| `GET /api/v1/auth/google` | Nothing | `302` to the provider with `connection=google-oauth2`, setting cookie `rd_signin` |
+| `POST /api/v1/auth/code` | `Origin`; body `{ email }`, an address of at most 254 characters | `204`, Auth0 has sent a code, and cookie `rd_code` is set; `400` `{ error: "bad-address" }` for any other field, a wrong type or a value that is not an address; `403` `{ error: "bad-origin" }`; `429` `{ error: "too-many-codes" }` when Auth0 answers 429; `502` `{ error: "provider-unreachable" }` for any other answer of Auth0's, or none. The same whether or not the address has an account |
+| `POST /api/v1/auth/code/sign-in` | Cookie `rd_code`, `Origin`; body `{ code }`, 1 to 32 digits | `204`, the session cookie set and `rd_code` cleared; `400` `{ error: "bad-request" }`; `401` `{ error: "wrong-code" }`; `401` `{ error: "code-expired" }` for a code that has run out or been tried too often, and for a missing or old `rd_code`; `403` `{ error: "bad-origin" }`; `429` `{ error: "too-many-codes" }`; `502` `{ error: "provider-unreachable" }`, or `{ error: "sign-in-failed" }` for an identity token that does not check |
 | `POST /api/v1/stripe/webhook` | Stripe's signed body | `200`, also for a customer the server does not know; `400` for a bad signature; `500` when Stripe does not answer the sync, so that Stripe sends the event again |
 
 `id` is the server's account id (`acct-` and 20 lowercase base32 characters,
@@ -510,24 +531,103 @@ each grant, and each change of state.
 
 ### 4. Sign-in and identity
 
+The app shows its own sign-in page (section 5) with two ways in. Google goes
+through Auth0 to Google and back; the emailed code never leaves the app's page,
+and the server talks to Auth0 for it. (Changed after the owner's testing,
+2026-12-13: the app's "Sign in" sent the browser to Auth0's own page, which the
+owner found unwanted; rejected alternative: A38.)
+
 ```text
- app                server                     Auth0
-  │ navigate /auth/start │                        │
-  │─────────────────────▶│ redirect (state,       │
-  │                      │ nonce, PKCE)           │
-  │◀─────────────────────│───────────────────────▶│  user signs in: Google
-  │                      │                        │  or emailed code
-  │   navigate /auth/callback?code=...            │
-  │─────────────────────▶│ exchange code ────────▶│
-  │                      │◀──── identity token ───│
-  │                      │ find or make account   │
-  │◀── set cookie, redirect to / ─────────────────│
+ Google
+ app                  server                     Auth0              Google
+  │ navigate /auth/google │                        │                    │
+  │──────────────────────▶│ redirect (state, nonce,│                    │
+  │                       │ PKCE, connection=      │                    │
+  │                       │ google-oauth2)         │                    │
+  │◀──────────────────────│───────────────────────▶│ redirect ─────────▶│ user signs in
+  │                       │                        │◀───────────────────│
+  │   navigate /auth/callback?code=...             │                    │
+  │──────────────────────▶│ exchange code ────────▶│                    │
+  │                       │◀──── identity token ───│                    │
+  │                       │ find or make account   │                    │
+  │◀── set cookie, redirect to / ──────────────────│                    │
+
+ Emailed code
+ app                   server                          Auth0
+  │ POST /auth/code         │                             │
+  │ { email } ─────────────▶│ POST /passwordless/start ──▶│ emails a code
+  │                         │ (address, IP address)       │
+  │◀── 204, cookie rd_code ─│◀──────────── 200 ───────────│
+  │   (the address, signed) │                             │
+  │                         │                             │
+  │ POST /auth/code/sign-in │                             │
+  │ { code } + rd_code ────▶│ POST /oauth/token ─────────▶│ checks the code
+  │                         │ (address, code, IP address) │
+  │                         │◀──── identity token ────────│
+  │                         │ check it; find or make      │
+  │                         │ account                     │
+  │◀── 204, set rd_session ─│                             │
+  │ check-in, the app opens │                             │
 ```
 
-*   The server is a regular web application to Auth0 and uses the
-    authorisation-code flow through Auth0's hosted login page. The state, nonce
-    and PKCE values for one sign-in are kept in a short-lived cookie limited to
-    `/api/v1/auth`.
+*   **Google.** The server is a regular web application to Auth0 and uses the
+    authorisation-code flow. `auth/google` names the connection
+    (`connection=google-oauth2`), so Auth0 sends the browser straight on to
+    Google without showing its own page. The state, nonce and PKCE values for
+    one sign-in are kept in a short-lived cookie limited to `/api/v1/auth`,
+    and the callback is the same for both navigations. `auth/start`, with no
+    connection, still sends the browser to Auth0's own page; the app links to
+    it nowhere (section 11 says who uses it).
+*   **The emailed code.** Two calls, both under the own-origin rule below.
+    *   `POST /api/v1/auth/code` takes `{ email }`. The server checks that it
+        looks like an address, has Auth0 send a code to it
+        (`POST /passwordless/start` with `connection: "email"`,
+        `send: "code"`, authenticated with the client secret), and sets the
+        cookie `rd_code`: the address, signed with the server's secret, for
+        10 minutes, `HttpOnly`, `Secure`, `SameSite=Lax`, limited to
+        `/api/v1/auth/code`. A new request replaces it, as Auth0's new code
+        replaces the old one. The answer does not depend on whether the
+        address has an account; the server does not look.
+    *   `POST /api/v1/auth/code/sign-in` takes `{ code }` and nothing else:
+        the address comes from `rd_code`, so a code can only be used from the
+        browser that asked for it. The server exchanges the address and code
+        at Auth0's token address (the grant
+        `http://auth0.com/oauth/grant-type/passwordless/otp`, `realm: "email"`,
+        `scope: "openid email"`, the client secret, and the callback address
+        as `redirect_uri`, which Auth0 requires for this grant). It checks
+        the identity token it gets back: the signature against the keys
+        Auth0 publishes, the issuer, the audience (our client id) and the
+        expiry. The subject must name the emailed code (`email|…`) and the
+        address in the token, if any, must be the cookie's in lower case.
+        The account is then found or made as below, with the address as
+        proven, the `signed-in` event is recorded as for Google, the session
+        cookie is set, `rd_code` is cleared, and the server answers `204`.
+        The app then checks in, which opens it.
+    *   **Auth0's answers, and what the page is told.** Auth0's answer to
+        `passwordless/start` is `200` or a failure; a `429` is its limit on
+        codes. Auth0's documentation (read 2026-12-13) gives no error words
+        for the token call; what Auth0 sends is `403` with
+        `error: "invalid_grant"` and a description. The server maps a
+        description that speaks of an expired code or of the maximum number
+        of attempts to `code-expired`, and any other `invalid_grant` to
+        `wrong-code`; the page's words for a wrong code also say what to do
+        if it ran out, so they stay true if Auth0 words an expired code as a
+        wrong one. A `429` from either call is `too-many-codes`; any other
+        answer, or none in 10 seconds, is `provider-unreachable`.
+    *   **What the server keeps.** Neither the address nor the code outlives
+        the request and the cookie: neither is stored, logged, or put in an
+        event. The request log names the path, which holds neither.
+*   **The user's IP address goes to Auth0** with both emailed-code calls, in
+    the header Auth0 names, `auth0-forwarded-for`, so that Auth0's limit on
+    codes (50 requests an hour per IP address for `passwordless/start`)
+    applies to each person and not to our server as a whole. Auth0 reads it
+    only for a confidential application that authenticates with its secret
+    and has "Trust Token Endpoint IP Header" switched on. The address is the
+    connection's own by default. When a proxy stands in front of the server,
+    the setting `CLIENT_IP_HEADER` names the header that proxy sets, and the
+    server reads the address from it (the last entry, for a list); never
+    from a header a browser could set unasked. A value that is not an IP
+    address is not sent.
 *   **Finding the account.** The identity token carries Auth0's subject for
     this way of signing in, and the address.
     1.  If `identities` has the subject, that is the account.
@@ -562,8 +662,8 @@ each grant, and each change of state.
     costs. Every account call also loads the account's row, so a deleted
     account's cookie is refused at once. And changing the signing secret signs
     everyone out, which is the tool for a leaked secret.
-*   **Calls from other sites.** Every `POST` call the app makes (the claim and
-    sign-out) must carry an `Origin` header equal to the app's own address, or
+*   **Calls from other sites.** Every `POST` call the app makes (the claim,
+    sign-out and the two emailed-code calls) must carry an `Origin` header equal to the app's own address, or
     the server answers `403`. The cookie's same-site rule works per site, not
     per origin, so the check is made as well. Stripe's webhook is not subject
     to it; it is checked by Stripe's signature.
@@ -576,10 +676,20 @@ each grant, and each change of state.
 *   **One module talks to the provider.** `server/auth.ts` is the only file
     that knows Auth0's protocol, so moving to another provider changes that
     file and the `identities` rows.
-*   **No limit of our own on sign-in.** Emailed codes are requested on Auth0's
-    page, which a person can reach without passing through our server, so a
-    limit on our route would not limit them. Protection against a flood of
-    code requests is Auth0's (see Open Questions).
+*   **No limit of our own on sign-in.** Auth0's own page, which asks for
+    codes itself, stays reachable without our server, so a limit on our
+    routes would not limit codes. Auth0's limits, applied per person through
+    the IP address above, are the protection; the sign-in page makes a person
+    wait 30 seconds before "Send a new code" can be pressed again. What is
+    left is in Risks and Mitigations. (The second design review removed a
+    sign-in limit of ours that protected nothing; it is not added back.)
+*   **What signing out leaves behind.** "Sign out" clears this server's
+    session cookie and nothing else. An emailed-code sign-in leaves nothing
+    else behind: it never visits Auth0's pages, so the browser holds no
+    sign-in at Auth0. A Google sign-in passes through Auth0's pages, which may
+    keep a sign-in at Auth0 in that browser, and Google keeps its own; the
+    next "Continue with Google" there can then go through without asking.
+    Whether that is wanted is on the owner's list before launch.
 
 ### 5. The account gate in the app
 
@@ -594,7 +704,7 @@ store is opened until the account is known.
    ├─ 200 paid ────────────▶ the app                      (store the paid record)
    ├─ 200 lapsed ──────────▶ pay page       code: lapsed  (delete the record)
    ├─ 200 { update: true } ▶ update page    code: update
-   ├─ 401 ─────────────────▶ sign-in page   code: signed-out   (record kept)
+   ├─ 401 ─────────────────▶ sign-in page   (no code shown)    (record kept)
    └─ no answer
           │ read the stored record and check its signature
           ├─ good, now ≤ good-until, state paid ─▶ the app, as paid
@@ -634,8 +744,52 @@ store is opened until the account is known.
     The owner confirmed the sign-in page for this case in the review
     (rejected alternative: A31). Both rules have the same worst case for an
     account the owner has ended: its record runs out, at most 38 days later.
-*   **Every page states its reason, shows its code and offers "Sign out"**, so
-    that on a shared computer another person can sign in. Signing out with no
+*   **The sign-in page** (changed after the owner's testing, 2026-12-13; the
+    owner approved a sketch of it). One card on the projects page's
+    background, in the app's own type and colours:
+    *   First step: the heading "Sign in"; "New here? Signing in makes your
+        account."; the button "Continue with Google", which goes to
+        `auth/google`; "or"; a field labelled "Email address" and the button
+        "Email me a code".
+    *   Second step, in the same card once the code is sent: the heading
+        "Check your email"; "We sent a code to [address]. It works for a few
+        minutes."; a field labelled "Code"; the button "Sign in"; and two
+        quieter buttons, "Send a new code" and "Use another address". The
+        sentence names no number of digits or minutes: both are settings in
+        Auth0's dashboard, which the page cannot read (Auth0's default is a
+        code that lasts three minutes). "Send a new code" waits 30 seconds
+        after each code is sent, with "You can send a new code in N
+        seconds." beside it, and once pressed says "We sent a new code."
+    *   The page shows no code line and does not repeat that documents never
+        leave the browser.
+    *   **The Google button** follows Google's published rules for a sign-in
+        button: the words "Continue with Google", Google's standard
+        four-colour "G" (kept in the repo, `app/account/GoogleMark.tsx`, so
+        nothing is fetched from Google) on a white button with a 1-pixel
+        grey border (#747775) and dark text (#1F1F1F), 12 pixels before the
+        mark, 10 after it and 12 after the words. It uses the app's own
+        typeface, not Google Sans, which the app does not carry; it is no
+        less prominent than the email form.
+    *   **A fault in the form** is said under the field it concerns, in the
+        card, and announced to a screen reader: an address that is not an
+        address, a code that is wrong or has run out, too many codes, our
+        sign-in provider or our server not answering. These are the form's
+        own checks, not messages about an action elsewhere, so they do not
+        go to the notification area. The words are in entry 54.
+    *   **Accessibility** (WCAG 2.2 AA): real labels; the address field has
+        `autocomplete="email"`, the code field `autocomplete="one-time-code"`
+        and a numeric keyboard; focus moves to the code field on the second
+        step and back to the address on "Use another address"; Enter sends
+        each step; each button says what it is doing while it waits
+        ("Sending…", "Signing in…", "Going to Google…") and cannot be
+        pressed twice.
+    *   **The two fault pages** for a sign-in the server refused,
+        `sign-in-failed` ("Sign-in did not finish") and `address-unproven`
+        ("We could not confirm your address"), are the same card with their
+        heading, their reason and their code line above the same two ways
+        in.
+*   **Every other page states its reason, shows its code and offers "Sign
+    out"**, so that on a shared computer another person can sign in. Signing out with no
     connection deletes the record and the saved projects folder's handle for
     that account on this browser; the session cookie is cleared the next time
     the server is reached.
@@ -1141,7 +1295,14 @@ alternative: A27), which generates the worker from the Workbox library.
     headers that ship.
 *   **Stand-ins**, in `server/standins/`: a small OpenID Connect provider
     that signs a test identity in without a page to fill and can be told
-    which address and method to report, and a small imitation of the Stripe
+    which address and method to report, refuses a sign-in whose `connection`
+    names another way of signing in than the identity's, and does what
+    Auth0 does for the emailed code: it "sends" a code it keeps for the test
+    to read, answers a wrong code, an expired code and a code tried too
+    often as Auth0 does, and can be told to answer the next request with
+    Auth0's limit (`429`) or not at all (`503`); it records the
+    `auth0-forwarded-for` it was sent. So the everyday suite covers both ways
+    of signing in with no network. A small imitation of the Stripe
     calls the server makes. The server takes the provider's address and
     Stripe's address from its settings, so the same program runs against the
     stand-ins and the real services. The stand-ins live under `server/`
@@ -1167,8 +1328,9 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **The network test** keeps its rule that every request goes to the app's
     origin, with one exception added: a page navigation to the two stand-in
     origins. It gains checks that the claim's body holds only ids and the
-    flag, and that no request to `/api/` carries anything that is not on the
-    published list in section 12.
+    flag, that the two emailed-code calls carry exactly what section 12 says,
+    with no request to the provider but the server's, and that no request to
+    `/api/` carries anything that is not on the published list in section 12.
 *   **"No answer" in a browser test** is produced by making the test fail the
     page's requests to `/api/v1/account` while the page itself still loads.
     Opening the app with no connection at all needs the saved copy, so those
@@ -1200,9 +1362,19 @@ alternative: A27), which generates the worker from the Workbox library.
     *   **Sign-in.** Google blocks automated browsers and an emailed code
         needs a mailbox a test can read, so the suite signs in as one
         test-only user with a password, which exists in the development
-        tenant only. The product still has no passwords. Google sign-in, the
-        emailed code, and the two reaching one account are checked by hand
-        from a short list in `tests/real/README.md`.
+        tenant only. The product still has no passwords. The app no longer
+        links to Auth0's own page, so the suite opens `/api/v1/auth/start`
+        itself, which sends the browser there (changed with the app's own
+        sign-in page, 2026-12-13). That address stays open to anyone, and
+        that is safe: Auth0's page offers only the connections switched on
+        for the application, and the production tenant has only Google and
+        the emailed code, the same two ways the app's page offers, under the
+        same account rules. A setting that hid the route outside tests was
+        rejected because it would be one more setting to get wrong on the
+        real host for no protection. Google sign-in, the emailed code, and
+        the two reaching one account are checked by hand from a short list
+        in `tests/real/README.md`; the emailed code is the owner's to test,
+        since a test sends no real email.
     *   **Payment.** The server calls Stripe's real test API. The test pays
         on Stripe's real Checkout page with a test card. Stripe's
         command-line tool forwards real webhook events to the local server
@@ -1238,8 +1410,15 @@ This is the published list that goal G9 and the network test enforce.
 | `GET /api/v1/account` | The session cookie |
 | `POST /api/v1/documents/claim` | The session cookie, the `Origin` header the browser adds, document ids, one flag |
 | `POST /api/v1/auth/signout` | The session cookie, the `Origin` header |
-| Navigations to `/api/v1/auth/...` and `/api/v1/billing/...` | The session or sign-in cookie, and the browser's default referrer: the app's page address without its `#` part, or the provider's origin. On the way back from sign-in, the code and state the provider added; the way back from Stripe carries nothing added (corrected in slice 7: the server's return address has no session id, and the network test checks the empty query) |
-| Navigations to Auth0 and Stripe | What those pages ask the user for: an email address, a card |
+| `POST /api/v1/auth/code` | The `Origin` header, and the body `{ email }`: the address the person typed |
+| `POST /api/v1/auth/code/sign-in` | The cookie `rd_code` (the address, signed by the server), the `Origin` header, and the body `{ code }`: the code the person typed |
+| Navigations to `/api/v1/auth/google`, `/api/v1/auth/start`, `/api/v1/auth/callback` and `/api/v1/billing/...` | The session or sign-in cookie, and the browser's default referrer: the app's page address without its `#` part, or the provider's origin. On the way back from sign-in, the code and state the provider added; the way back from Stripe carries nothing added (corrected in slice 7: the server's return address has no session id, and the network test checks the empty query) |
+| Navigations to Auth0 (and through it to Google) and Stripe | What those pages ask the user for: a Google account, a card |
+
+**What the server sends on to Auth0** for an emailed code: the address and,
+for the sign-in, the code, each with the application's client id and secret
+and the person's IP address in `auth0-forwarded-for` (section 4). Nothing
+else goes from the server to Auth0 but the code flow's own exchange.
 
 A document id is a random value made in the browser when a file is added. It is
 not derived from the file. No file name, text, finding, hash or project name is
@@ -1249,6 +1428,8 @@ sent anywhere.
 document beyond the random ids in `counted`. The server's request log holds
 the time, the method, the path without its query string, and the status; it
 holds no request body, no query string, no cookie and no network address.
+An address or code given for an emailed code is kept nowhere: not in the
+database, the log or an event (section 4).
 Whatever a hosting provider logs in front of the server is checked when the
 host is chosen.
 
@@ -1679,6 +1860,18 @@ of this design on 2026-12-12.
     endpoints for this development not some imitation." Record: the brief,
     decision 29.
 
+#### A38. Sign in on Auth0's own page (this design's first form)
+
+*   **Pros**: Nothing of sign-in to build or test in the app; Auth0's page
+    asks for the address and the code itself, so the server never handles
+    either and needs no calls of its own for them.
+*   **Cons**: The person leaves the app for a page that does not look like
+    it, and Google needs one more click there.
+*   **Reason for Rejection**: Rejected by author after testing the built
+    app (2026-12-13): the sign-in page was bland and the trip to Auth0's own
+    page unwanted; the app shows its own page, and the server talks to
+    Auth0 where needed. Record: the brief of feedback slice 2.
+
 --------------------------------------------------------------------------------
 
 ## Risks and Mitigations
@@ -1707,6 +1900,8 @@ of this design on 2026-12-12.
 | The stand-ins drift from the real services | The everyday tests pass against behaviour the real services do not have | The real suite runs the same sign-in and payment journeys against the real services; a difference is fixed in the stand-in in the same change |
 | The real suite depends on outside services | It can fail for reasons outside the code: no network, a rate limit, a changed page at Auth0 or Stripe | It is separate from `pnpm test`, so it never blocks the everyday run; a failure is read before it is acted on |
 | Auth0's or Stripe's limits and prices | Costs rise with free accounts | Open question; checked before launch |
+| Someone uses the emailed-code calls against other people | `POST /auth/code` makes Auth0 email a code to any address typed in, so it can fill a stranger's inbox with our codes, and run up our email provider's sending. `POST /auth/code/sign-in` lets someone guess codes for an address they asked a code for | Both calls need the app's own `Origin`, so another site cannot make a visitor's browser send them; a script can still send them directly. Auth0 limits `passwordless/start` to 50 requests an hour per IP address (the person's, through `auth0-forwarded-for`), allows three wrong tries per code and accepts only the newest code, which lasts three minutes by default. A guess needs the `rd_code` of the browser that asked, so it is three tries per code sent. The page waits 30 seconds before "Send a new code". Not stopped: one person with many IP addresses can send many codes to many inboxes; the server adds no limit of its own (section 4). Accepted; watched in Auth0's logs, where its attack protection can be tightened |
+| The proxy header named by `CLIENT_IP_HEADER` can be set by the browser | A person sends a made-up IP address with each request and escapes Auth0's limit per IP address | Name a header only when every request reaches the server through a proxy that replaces it; with no setting, the connection's own address is used. The server reads the last entry of a list. On the checklist for the real host |
 
 --------------------------------------------------------------------------------
 
@@ -1720,8 +1915,9 @@ of this design on 2026-12-12.
     runs, with a checked-in example that has test values only. `pnpm test`
     fails when a tracked file holds a live Stripe key, a webhook signing
     secret or a private key.
-*   **Abuse of sign-in.** Limits on emailed codes belong to Auth0 (see Open
-    Questions); the server adds none of its own (section 4).
+*   **Abuse of sign-in.** Limits on emailed codes belong to Auth0, per
+    person through the IP address the server passes on (section 4); the
+    server adds none of its own. What is left is in Risks and Mitigations.
 *   **Backups.** Litestream replicates the SQLite file continuously to object
     storage. A restore is practised before launch. A restore can lose the
     latest counts and grants; an account's payments come back from Stripe at
@@ -1751,6 +1947,15 @@ of this design on 2026-12-12.
 *   Auth0 documentation read on 2026-12-12: passwordless and email one-time
     codes, user account linking, verified email usage, the Google connection,
     developer keys.
+*   Auth0 documentation read on 2026-12-13, for the app's own sign-in page:
+    the Authentication API's "Get code or link" (`POST /passwordless/start`)
+    and "Authenticate user" (`POST /oauth/token` with the passwordless
+    grant), "Embedded passwordless login in regular web applications" and
+    its "Relevant API endpoints", email one-time codes and passwordless best
+    practices, the rate limits of the free tier, the application settings
+    ("Trust Token Endpoint IP Header"), `/authorize` and Universal Login on
+    the `connection` parameter. Google's sign-in branding guidelines, read
+    the same day.
 
 ## Future Improvements
 
@@ -1841,6 +2046,11 @@ suite, were added last and sit with the other test entries, after entry 33.
         checklist for the manual pass on the real host, with what phase 8
         learned only a person can set up or check; and the `delete`
         command.
+    *   Feedback 2: the Auth0 settings the emailed code needs (the
+        "Passwordless OTP" grant type, "Trust Token Endpoint IP Header", the
+        email connection, an email provider before launch), the setting
+        `CLIENT_IP_HEADER` and what the host must set, and the two new
+        calls.
 
 #### 2. `server/tsconfig.json` (Create)
 
@@ -1878,6 +2088,7 @@ suite, were added last and sit with the other test entries, after entry 33.
     | S5 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Stripe |
     | S5 | `STRIPE_API_BASE` | Optional. Stripe's address; set only to point at the stand-in |
     | S5 | `STRIPE_TEST_CLOCK` | Optional, the real suite only: the id of a Stripe test clock; new customers are created on it |
+    | F2 | `CLIENT_IP_HEADER` | Optional. The header a proxy in front of the server sets to the browser's IP address, replacing any the browser sent; unset, the connection's own address is used (section 4) |
 
 #### 5. `server/headers.ts` (Create)
 
@@ -1965,6 +2176,14 @@ suite, were added last and sit with the other test entries, after entry 33.
     (10 minutes, `Path=/api/v1/auth`). Passes `proven: false` to entry 11 for
     a Google address that Google does not report as verified, and `true` for
     an emailed-code sign-in.
+    Feedback 2 (the app's own sign-in page, 2026-12-13): `auth/google`,
+    which starts the same flow naming the Google connection, and
+    `auth/code` and `auth/code/sign-in` for the emailed code, with the
+    cookie `rd_code` and Auth0's answers mapped as section 4 says. The
+    identity token from the token call is checked with `jose` against the
+    keys in the provider's discovery document. `server/clientIp.ts` (new)
+    takes the person's IP address from the connection, or from the header
+    `CLIENT_IP_HEADER` names.
 
 #### 14. `server/plan.ts` (Create)
 
@@ -2039,6 +2258,12 @@ suite, were added last and sit with the other test entries, after entry 33.
     test sets which subject, address, method and verified flag the next sign-in
     reports. It listens on the port it is given: `127.0.0.1:4174` under
     Playwright, a free port in each unit test.
+    Feedback 2: `POST /passwordless/start` and the passwordless grant of
+    `POST /oauth/token`, as section 11 says, with controls under `/test/`
+    to read the code sent to an address and the `auth0-forwarded-for` it
+    came with, to make an address's code expire, and to have the next
+    request answered `429` or `503`; and a sign-in address that refuses a
+    `connection` that is not the identity's.
 
 #### 22. `server/standins/stripe.ts` (Create)
 
@@ -2105,6 +2330,16 @@ suite, were added last and sit with the other test entries, after entry 33.
         live subscription; Stripe unreachable; a checkout during the delete;
         signing up again. `session.test.ts`'s test of a deleted account's
         cookie now deletes it with the command.
+    *   Feedback 2: `auth.test.ts` gains `auth/google` naming the connection,
+        and both emailed-code calls with every outcome: a code sent for any
+        address alike, a bad address, a wrong code then the right one, an
+        expired code, a code tried too often, too many codes, the provider
+        not answering, a token that does not check, a code offered from a
+        browser that did not ask, another origin; and that neither the
+        address nor the code reaches the log or an event.
+        `clientIp.test.ts` (new): the connection's address by default, the
+        named header's last entry only when the setting names it, and
+        nothing for a value that is not an IP address.
 
 **Test setup and browser tests**
 
@@ -2184,6 +2419,11 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S6: a test with service workers on checks that the worker asks the
         app's own origin for the app's built files and nothing else, each a
         plain `GET` with no cookie or body.
+    *   Feedback 2: the two emailed-code calls carry exactly the `Origin`,
+        the body and (for the second) the cookie `rd_code`, with no query or
+        referrer; a sign-in by emailed code makes no request to another
+        origin, and a Google sign-in leaves only by the page's navigation to
+        the provider.
 
     The existing test "a PDF opens and renders with the network off" opens
     the app online and then goes offline; it needs no change, because a
@@ -2278,6 +2518,13 @@ suite, were added last and sit with the other test entries, after entry 33.
         inside, on a later visit and after Chrome asks again; picking
         another account's folder is refused, and nothing is made, moved or
         remembered.
+    *   Feedback 2, `tests/e2e/account-sign-in.spec.ts` and a new
+        `tests/e2e/account-sign-in-form.spec.ts`: sign-in by Google and by
+        emailed code on the app's own page; journey 8 through that page; a
+        wrong code, then the right one; an expired code and "Send a new
+        code"; "Use another address"; too many codes; the provider not
+        answering; the two fault pages offering both ways in; the whole form
+        by keyboard alone.
 
 #### 78. `playwright.real.config.ts` (Create)
 
@@ -2322,6 +2569,10 @@ suite, were added last and sit with the other test entries, after entry 33.
         steps run as one test, since they share the one test customer. Each test records the dates Stripe
         reports, which answers the open question about a failed renewal.
     *   S5, `tests/real/README.md` gains the Stripe setup.
+    *   Feedback 2: the sign-in tests open `/api/v1/auth/start` themselves,
+        since the app no longer links to Auth0's page (section 11); the
+        checks done by hand gain the emailed code on the app's own page,
+        with the two Auth0 settings it needs switched on first.
     *   S7, `tests/real/payment.spec.ts` ends with `account delete`: the
         customer is deleted in Stripe's test mode with its subscription, the
         server keeps nothing of the account, and the session cookie is
@@ -2503,6 +2754,10 @@ suite, were added last and sit with the other test entries, after entry 33.
         whether the server answered.
     *   S6: `checkIn()` also returns `"update"` for an answer that parses as
         `{ update: true }`.
+    *   Feedback 2: the address for "Continue with Google"; `sendCode(email)`
+        and `signInWithCode(code)`, each returning a fixed word the sign-in
+        page shows: the server's outcome, or `"no-answer"` for a failed
+        request, one over 10 seconds, or an answer it does not recognise.
 
 #### 51. `app/account/state.ts` (Create)
 
@@ -2558,6 +2813,30 @@ suite, were added last and sit with the other test entries, after entry 33.
         and `server-unreachable` pages.
     *   S5: the pay page's link to checkout; the `record-ended` page.
     *   S6: the `update` page.
+    *   Feedback 2: the sign-in page and the two fault pages show the card
+        of entry 80 in place of the "Sign in" link; the sign-in page loses
+        its code line and its sentence about documents.
+
+#### 80. `app/account/SignIn.tsx` and `app/account/GoogleMark.tsx` (Create)
+
+*   **Type / Scope**: React components. Feedback 2.
+*   **Proposed Changes**: The two ways in of section 5: the Google button,
+    with Google's mark from `GoogleMark.tsx`, and the emailed-code form in
+    its two steps. Its sentences:
+
+    | When | Words |
+    | --- | --- |
+    | The sign-in page | "Sign in"; "New here? Signing in makes your account."; "Continue with Google"; "or"; "Email address"; "Email me a code" |
+    | The second step | "Check your email"; "We sent a code to [address]. It works for a few minutes."; "Code"; "Sign in"; "Send a new code"; "Use another address" |
+    | While waiting | "Going to Google…"; "Sending…"; "Signing in…"; "You can send a new code in N seconds."; once sent again, "We sent a new code." |
+    | No address, or not an address | "Enter your email address, such as name@example.com." |
+    | No code, or not digits | "Enter the code from the email. It is digits only." |
+    | `wrong-code` | "That code did not work. Check it against our newest email, or send a new code." |
+    | `code-expired` | "That code has run out. Send a new code and use the newest email." |
+    | `too-many-codes` | "Too many codes were asked for. Wait a few minutes, then try again." |
+    | `provider-unreachable` | "We can't reach our sign-in provider. Try again shortly." |
+    | `sign-in-failed` | "Sign-in did not finish. Send a new code and try again." |
+    | No answer from our server | "We can't reach our server. Try again shortly." |
 
 #### 55. `app/account/AccountMenu.tsx` (Create)
 
@@ -2721,7 +3000,7 @@ suite, were added last and sit with the other test entries, after entry 33.
 
 *   **Type / Scope**: Documentation. S7.
 *   **Proposed Changes**: Describes the gate, the account folder, the record
-    and the service worker.
+    and the service worker. Feedback 2: the sign-in page.
 
 **Build, rules and documents**
 
@@ -2805,7 +3084,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Settings.
 *   **Proposed Changes**: `.env.example` lists the settings of entry 4 with
     test values, growing with each slice (S1, S2, S5); for
-    `RECORD_PRIVATE_KEY` it gives the path of the test key, not a key. S1:
+    `RECORD_PRIVATE_KEY` it gives the path of the test key, not a key.
+    Feedback 2 adds `CLIENT_IP_HEADER`, commented out. S1:
     `.gitignore` gains `.env`, `server/.build/` and `.test-data/`.
 
 #### 75. `README.md` (Modify)
@@ -2813,7 +3093,8 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: Documentation.
 *   **Proposed Changes**: S1: describes the `server` folder and its commands,
     and says the browser tests run against the Node server. S7: adds, under
-    Global Invariants, the list of what leaves the browser.
+    Global Invariants, the list of what leaves the browser. Feedback 2: the
+    emailed-code calls and the navigation to `auth/google` join the list.
 
 #### 76. `AGENTS.md` (Modify)
 
