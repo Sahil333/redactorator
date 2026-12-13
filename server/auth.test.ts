@@ -167,7 +167,8 @@ test("a Google account and an emailed code at another spelling of the Gmail addr
   const google = await server.signIn({ subject: "google-oauth2|jo", email: "jo.lee@gmail.com", verified: true });
   const { answer } = await codeSignIn("JoLee+code@gmail.com");
 
-  expect(await accountOf(answer)).toMatchObject({ id: (await accountOf(google)).id, email: "jo.lee@gmail.com" });
+  expect(await accountOf(google)).toMatchObject({ id: idOf("jo.lee@gmail.com") });
+  expect(await accountOf(answer)).toMatchObject({ id: idOf("jo.lee@gmail.com"), email: "jo.lee@gmail.com" });
 });
 
 test.each([

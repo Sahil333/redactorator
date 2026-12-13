@@ -84,7 +84,7 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
       .sign(privateKey);
 
   /** The answer the test set for the next request about `address`, used once. */
-  const setAnswer = (address: string) => {
+  const takeNextAnswer = (address: string) => {
     const status = nextAnswers.get(address);
     nextAnswers.delete(address);
     return status;
@@ -128,7 +128,7 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
     if (field("client_id") !== clientId || field("client_secret") !== clientSecret) return c.json({ error: "invalid_client" }, 401);
     if (field("connection") !== "email" || field("send") !== "code" || typeof email !== "string") return c.json({ error: "bad.request" }, 400);
     const address = email.toLowerCase();
-    const status = setAnswer(address);
+    const status = takeNextAnswer(address);
     if (status === 429) return c.json({ error: "too_many_requests", error_description: "Too many requests" }, 429);
     if (status === 503) return c.text("unavailable", 503);
     // As Auth0 does, a new code replaces the one before.
@@ -142,7 +142,7 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
       if (form.client_id !== clientId || form.client_secret !== clientSecret) return c.json({ error: "invalid_client" }, 401);
       if (form.realm !== "email" || typeof form.username !== "string" || typeof form.otp !== "string" || typeof form.redirect_uri !== "string") return c.json({ error: "invalid_request" }, 400);
       const address = form.username.toLowerCase();
-      const status = setAnswer(address);
+      const status = takeNextAnswer(address);
       if (status === 429) return c.json({ error: "too_many_attempts", error_description: "Too many requests" }, 429);
       if (status === 503) return c.text("unavailable", 503);
       const sent = codes.get(address);

@@ -141,8 +141,9 @@ number of attempts is `code-expired`, any other `wrong-code`. Neither the addres
 stored, logged or put in an event.
 
 **The person's IP address.** Both emailed-code calls send Auth0 the browser's IP address in
-`auth0-forwarded-for`, so Auth0's limit on codes (50 requests an hour per IP address) counts each
-person, not this server. With `CLIENT_IP_HEADER` unset the address is the connection's own, which
+`auth0-forwarded-for`, so Auth0's limits and attack protection count each person, not this server
+(Auth0's documentation gives `passwordless/start` 50 requests an hour per IP address; with the
+client secret, as here, Auth0 applies its general limit, 300 a minute on the Free plan). With `CLIENT_IP_HEADER` unset the address is the connection's own, which
 is right when nothing stands in front of the server. Behind a proxy or load balancer, every
 request's connection is the proxy's: set `CLIENT_IP_HEADER` to the header that proxy sets to the
 browser's address, and only if every request reaches the server through it and it replaces any
@@ -497,7 +498,7 @@ before the first user. Each item names where it is described.
 - [ ] No password connection is switched on for the application: the product has no passwords.
 - [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, and
       whether Auth0 limits how often a code can be asked for at one address (its documentation
-      gives only 50 requests an hour per IP address).
+      gives only limits per IP address).
 
 **Stripe, live mode**
 

@@ -197,12 +197,17 @@ the decision for each.
     Since the app's own sign-in page (2026-12-13) the emailed code no longer
     depends on Auth0's page showing it, and the server does not read the
     flag for it.
-*   **Requests for emailed codes.** Partly settled 2026-12-13 from Auth0's
-    documentation: `passwordless/start` is limited to 50 requests an hour per
-    IP address, counted per person when the server sends
-    `auth0-forwarded-for` (section 4); a code allows three wrong tries, and
-    only the newest code works. No limit per address is documented. An item
-    for the owner on the checklist in `server/README.md`.
+*   **Requests for emailed codes.** Partly settled 2026-12-13. Auth0's
+    documentation gives `passwordless/start` a limit of 50 requests an hour
+    per IP address; the owner's setup of the development tenant found that
+    a call made with the client secret, as ours are, falls under Auth0's
+    general limit instead (300 a minute on the Free plan; issue 145, item
+    12). Either way Auth0 counts by the IP address the server sends in
+    `auth0-forwarded-for` (section 4), once "Trust Token Endpoint IP Header"
+    is on, which the development tenant's dashboard did not yet show. A
+    code allows three wrong tries, and only the newest code works. No limit
+    per address is documented. An item for the owner on the checklist in
+    `server/README.md`.
 *   **Auth0's answers to a wrong or expired code.** Auth0's documentation
     (read 2026-12-13) gives the token call's statuses but no `error` or
     description for a wrong code, an expired one, or one tried too often.
@@ -618,9 +623,9 @@ owner found unwanted; rejected alternative: A38.)
         the request and the cookie: neither is stored, logged, or put in an
         event. The request log names the path, which holds neither.
 *   **The user's IP address goes to Auth0** with both emailed-code calls, in
-    the header Auth0 names, `auth0-forwarded-for`, so that Auth0's limit on
-    codes (50 requests an hour per IP address for `passwordless/start`)
-    applies to each person and not to our server as a whole. Auth0 reads it
+    the header Auth0 names, `auth0-forwarded-for`, so that Auth0's limits
+    and attack protection count each person and not our server as a whole
+    (see Open Questions for which limit applies). Auth0 reads it
     only for a confidential application that authenticates with its secret
     and has "Trust Token Endpoint IP Header" switched on. The address is the
     connection's own by default. When a proxy stands in front of the server,
@@ -1900,7 +1905,7 @@ of this design on 2026-12-12.
 | The stand-ins drift from the real services | The everyday tests pass against behaviour the real services do not have | The real suite runs the same sign-in and payment journeys against the real services; a difference is fixed in the stand-in in the same change |
 | The real suite depends on outside services | It can fail for reasons outside the code: no network, a rate limit, a changed page at Auth0 or Stripe | It is separate from `pnpm test`, so it never blocks the everyday run; a failure is read before it is acted on |
 | Auth0's or Stripe's limits and prices | Costs rise with free accounts | Open question; checked before launch |
-| Someone uses the emailed-code calls against other people | `POST /auth/code` makes Auth0 email a code to any address typed in, so it can fill a stranger's inbox with our codes, and run up our email provider's sending. `POST /auth/code/sign-in` lets someone guess codes for an address they asked a code for | Both calls need the app's own `Origin`, so another site cannot make a visitor's browser send them; a script can still send them directly. Auth0 limits `passwordless/start` to 50 requests an hour per IP address (the person's, through `auth0-forwarded-for`), allows three wrong tries per code and accepts only the newest code, which lasts three minutes by default. A guess needs the `rd_code` of the browser that asked, so it is three tries per code sent. The page waits 30 seconds before "Send a new code". Not stopped: one person with many IP addresses can send many codes to many inboxes; the server adds no limit of its own (section 4). Accepted; watched in Auth0's logs, where its attack protection can be tightened |
+| Someone uses the emailed-code calls against other people | `POST /auth/code` makes Auth0 email a code to any address typed in, so it can fill a stranger's inbox with our codes, and run up our email provider's sending. `POST /auth/code/sign-in` lets someone guess codes for an address they asked a code for | Both calls need the app's own `Origin`, so another site cannot make a visitor's browser send them; a script can still send them directly. Auth0 limits requests per IP address (the person's, through `auth0-forwarded-for`; 50 an hour for `passwordless/start` by its documentation, its general limit of 300 a minute for a call with the client secret by the owner's setup, see Open Questions), allows three wrong tries per code and accepts only the newest code, which lasts three minutes by default. A guess needs the `rd_code` of the browser that asked, so it is three tries per code sent. The page waits 30 seconds before "Send a new code". Not stopped: one person with many IP addresses can send many codes to many inboxes; the server adds no limit of its own (section 4). Accepted; watched in Auth0's logs, where its attack protection can be tightened |
 | The proxy header named by `CLIENT_IP_HEADER` can be set by the browser | A person sends a made-up IP address with each request and escapes Auth0's limit per IP address | Name a header only when every request reaches the server through a proxy that replaces it; with no setting, the connection's own address is used. The server reads the last entry of a list. On the checklist for the real host |
 
 --------------------------------------------------------------------------------
