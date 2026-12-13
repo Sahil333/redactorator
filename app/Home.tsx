@@ -7,7 +7,7 @@ import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
 import { Menu, MenuItem } from "./Menu";
 import { notAddedMessages } from "./NotAdded";
-import { Notifications } from "./Notifications";
+import { Notifications, type Message } from "./Notifications";
 import { PickFiles } from "./PickFiles";
 import { Spinner } from "./Spinner";
 import { ScreenFrame } from "./ScreenFrame";
@@ -34,10 +34,13 @@ interface HomeProps extends ProjectActions {
   readonly library: LibraryState | undefined;
   /** The remembered folder, when the page can't use it until the user acts. */
   readonly waiting: Waiting | undefined;
-  /** Whether the folder in use also holds projects made by another account. */
-  readonly otherAccounts: boolean;
+  /** How many times the folder in use was found to hold projects made by another account; undefined while it holds none or the note was dismissed. */
+  readonly otherAccounts: number | undefined;
+  /** Puts the note about another account's projects away until a folder is found to hold them again. */
+  readonly onDismissOthers: () => void;
   readonly status: string;
-  readonly error: string | undefined;
+  /** The page's failures, for the notification area: the PDF worker's error and the problem outside a project. */
+  readonly failures: readonly Message[];
   /** The files chosen that were not made into a project, for the notification area. */
   readonly refused: readonly Refusal[];
   /** Forgets refused files whose message was put away. */
@@ -162,23 +165,28 @@ function FolderCard({ where, later, folder, canChoose }: { readonly where: Where
   );
 }
 
-/** Says that the folder in use holds projects this account can't see, so its list is not taken for all there is. */
-function OtherAccountsNote() {
-  return <p className={card}>This folder also holds projects made by another account. Sign in with that account to see them.</p>;
-}
+/**
+ * The notice that the folder in use holds projects this account can't see, so its list is not taken
+ * for all there is; `found` counts the times the folder was found to hold them, so it shows again.
+ */
+const otherAccountsNotice = (found: number, onDismiss: () => void): Message => ({
+  id: `other-accounts-${found}`,
+  tone: "info",
+  text: "This folder also holds projects made by another account. Sign in with that account to see them.",
+  staysOnOpening: true,
+  onDismiss,
+});
 
-function EmptyHome({ canAdd, canImport, onFiles, folder, where, otherAccounts }: {
+function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
   readonly canAdd: boolean;
   readonly canImport: boolean;
   readonly onFiles: HomeProps["onFiles"];
   readonly folder: FolderActions;
   readonly where: Whereabouts | undefined;
-  readonly otherAccounts: boolean;
 }) {
   const link = "underline hover:text-ink disabled:opacity-50";
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
-      {otherAccounts && <OtherAccountsNote />}
       <h2 id={HOME_HEADING_ID} tabIndex={-1} className="font-display font-semibold text-3xl text-balance">
         Hide personal data across a whole project
       </h2>
@@ -429,13 +437,13 @@ function placeName(where: Whereabouts | undefined): string | undefined {
 }
 
 /** The projects, under a heading that names where they are kept, with the folder card when it asks something of the user. */
-function ProjectsPage({ library, where, later, folder, actions, onFiles, making, otherAccounts }: {
+function ProjectsPage({ library, where, later, folder, actions, onFiles, making }: {
   readonly library: LibraryState | undefined;
   readonly where: Whereabouts | undefined;
   readonly actions: ProjectActions;
   /** The project being made of the files chosen, if any. */
   readonly making: Creating | undefined;
-} & Pick<HomeProps, "later" | "folder" | "onFiles" | "otherAccounts">) {
+} & Pick<HomeProps, "later" | "folder" | "onFiles">) {
   const place = placeName(where);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
@@ -450,7 +458,6 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making,
         )}
       </div>
       <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />
-      {otherAccounts && <OtherAccountsNote />}
       <PlanNotice className="text-ink-muted" />
       {library?.projects !== undefined && (
         <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
@@ -467,7 +474,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making,
 }
 
 export function Home(props: HomeProps) {
-  const { library, status, error, refused, onForget, onFiles, folder, otherAccounts } = props;
+  const { library, status, failures, refused, onForget, onFiles, folder, otherAccounts, onDismissOthers } = props;
   const projects = library?.projects;
   const where = whereabouts(library, props.waiting);
   const making = library?.creating !== undefined && library.creating.of > 0 ? library.creating : undefined;
@@ -493,13 +500,18 @@ export function Home(props: HomeProps) {
         </>
       }
     >
-      <DropZone error={error} onFiles={onFiles}>
-        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} otherAccounts={otherAccounts} />}
+      <DropZone onFiles={onFiles}>
+        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} />}
         {!empty && (projects !== undefined || asking) && (
-          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} otherAccounts={otherAccounts} />
+          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} />
         )}
       </DropZone>
-      <Notifications messages={notAddedMessages(refused, onForget)} opening={undefined} right={0} onEmpty={() => document.getElementById(HOME_HEADING_ID)?.focus()} />
+      <Notifications
+        messages={[...failures, ...(otherAccounts === undefined ? [] : [otherAccountsNotice(otherAccounts, onDismissOthers)]), ...notAddedMessages(refused, onForget)]}
+        opening={undefined}
+        right={0}
+        onEmpty={() => document.getElementById(HOME_HEADING_ID)?.focus()}
+      />
       {deleting && <DeleteDialog listed={deleting} onDelete={() => props.onDelete(deleting)} onClose={() => setDeleting(undefined)} />}
     </ScreenFrame>
   );

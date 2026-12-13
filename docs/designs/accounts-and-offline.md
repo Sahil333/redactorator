@@ -1123,7 +1123,10 @@ alternative: A27), which generates the worker from the Workbox library.
 *   **Other accounts in the same folder.** After choosing a folder, the app
     looks for sibling folders whose names have the account-id shape and that
     hold projects. If any exist it shows "This folder also holds projects made
-    by another account. Sign in with that account to see them."
+    by another account. Sign in with that account to see them." After the
+    owner's testing (2026-12-13) this is a notice in the notification area,
+    not a card on the projects page: it shows at each load, on choosing the
+    folder and after Reopen, and Dismiss puts it away until the next load.
 *   **Where the account id comes from.** Online, from the check-in's `id`
     (section 2), from slice 2. With no answer, from the record's `sub` claim,
     which the gate has already checked, from slice 5.
@@ -2630,7 +2633,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     *   S2: receives the account id and state from the gate and registers its
         existing leave step with the gate's context.
     *   S3: passes the account id to `useProjectsFolder` and shows the notice
-        about another account's projects.
+        about another account's projects (in the notification area since the
+        owner's testing of 2026-12-13).
     *   S4: receives the allowance port and passes it to
         `createBrowserEngine`; shows `PlanNotice`; passes dropped files to
         `incomingFiles` in their new shape (entry 65).
@@ -2666,6 +2670,17 @@ suite, were added last and sit with the other test entries, after entry 33.
     either a `File` or that pair, and uses the given path before the one a
     picked folder supplies. The two callers of `onFiles`, in entries 62 and
     64, pass the pairs through; files from `PickFiles` stay plain `File`s.
+    *   After the owner's testing (2026-12-13) `DropZone.tsx` shows no block at
+        the top: every message that used it goes to the notification area as
+        a failure, with the same sentence. On the projects page: the PDF
+        engine's error, a refused import (`import-over-limit` and
+        `count-unreachable` among them), a refused projects folder, projects
+        that could not be read, and the engine's other problems outside a
+        project. In a project: the PDF engine's error when the document in
+        front could not be opened, and a document whose original is missing.
+        The owner chose the notification area for the three that stand in
+        for the page's content (the engine stopped, the projects could not be
+        read, an original that is missing).
 
 #### 66. `app/NotAdded.tsx` (Modify)
 
@@ -2680,8 +2695,9 @@ suite, were added last and sit with the other test entries, after entry 33.
         added show in the notification area, on the projects page and in a
         project, one message for each reason. A message says how many files
         were not added and why, with "Upgrade" after the `free-limit` reason,
-        and lists the files' names behind "Show files", so a long list does
-        not crowd the area. A fault's message has a failure's colours and is
+        and lists the files' names: in the message for up to three, behind
+        "Show files" for four or more, so a long list does not crowd the
+        area. A fault's message has a failure's colours and is
         read out at once; an allowance's has a notice's. Each stays until
         Dismiss or the next add, also while another document is opened.
 

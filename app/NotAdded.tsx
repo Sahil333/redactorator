@@ -17,8 +17,18 @@ interface LeftOut {
   readonly refusals: readonly Refusal[];
 }
 
-/** How many files were left out and why, with their names behind "Show files", so a long list does not crowd the area. */
+/** Up to this many files not added are named in the message itself; more go behind "Show files". */
+const MOST_NAMED = 3;
+
+/** How many files were left out and why, with their names, behind "Show files" when there are many, so a long list does not crowd the area. */
 function NotAddedText({ code, reason, files }: Omit<LeftOut, "refusals">) {
+  const names = (
+    <ul className="flex max-h-40 flex-col gap-0.5 overflow-auto font-medium [overflow-wrap:anywhere]">
+      {files.map((file, index) => (
+        <li key={index}>{file}</li>
+      ))}
+    </ul>
+  );
   return (
     <>
       <strong className="block font-semibold">{filesNotAdded(files.length)}</strong>
@@ -31,17 +41,17 @@ function NotAddedText({ code, reason, files }: Omit<LeftOut, "refusals">) {
           </TripLink>
         </>
       )}
-      <details className="group mt-1">
-        <summary className="min-h-6 w-fit cursor-pointer underline">
-          <span className="group-open:hidden">Show files</span>
-          <span className="hidden group-open:inline">Hide files</span>
-        </summary>
-        <ul className="flex max-h-40 flex-col gap-0.5 overflow-auto font-medium [overflow-wrap:anywhere]">
-          {files.map((file, index) => (
-            <li key={index}>{file}</li>
-          ))}
-        </ul>
-      </details>
+      {files.length <= MOST_NAMED ? (
+        <div className="mt-1">{names}</div>
+      ) : (
+        <details className="group mt-1">
+          <summary className="min-h-6 w-fit cursor-pointer underline">
+            <span className="group-open:hidden">Show files</span>
+            <span className="hidden group-open:inline">Hide files</span>
+          </summary>
+          {names}
+        </details>
+      )}
     </>
   );
 }

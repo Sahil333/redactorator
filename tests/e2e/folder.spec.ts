@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
+import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -237,7 +237,7 @@ test("when Chrome is not allowed to use the projects folder, Reopen says so", as
   await permissionBlocked(page);
   await page.reload();
   await card(page, "Reopen your projects folder").getByRole("button", { name: "Reopen your projects folder" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(notifications(page).getByRole("alert")).toHaveText(
     "Chrome didn't allow this page to use “Picked”. Allow it in Chrome's settings for this site, then click Reopen again.",
   );
 });
@@ -249,7 +249,7 @@ test("one project's own folder is refused as the projects folder", async ({ page
   await standInForFolderPicker(page, inAccount(folder));
 
   await keepInFolder(page).getByRole("button", { name: "Choose a folder for projects" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(notifications(page).getByRole("alert")).toHaveText(
     `“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`,
   );
   await expect(keepInFolder(page)).toBeVisible();
@@ -286,7 +286,7 @@ test("a project open in another tab stays in the browser, and moves into the fol
   await expect(projectName(other)).toContainText(firstProject);
 
   await chooseFolder(page);
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(notifications(page).getByRole("alert")).toHaveText(
     `“${firstProject}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
   );
   await other.close();
@@ -329,8 +329,8 @@ test("Import a project copies in a project folder, which opens with the same mar
   // A folder of projects, and a folder of none, are refused, each with the reason.
   await standInForFolderPicker(page, "Brought");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(page.getByRole("alert")).toContainText("That folder holds projects rather than being one.");
+  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds projects rather than being one.");
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(page.getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
+  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
 });

@@ -11,6 +11,7 @@ import {
   expectNotAdded,
   explorer,
   firstProject,
+  imagePdf,
   inAccount,
   janeRoe,
   markText,
@@ -164,16 +165,19 @@ test("at 10, the projects still open and clean, and a further add is refused wit
 test("on the projects page, files the allowance leaves out show in the notification area with Upgrade: Dismiss puts the message away, and Upgrade goes to checkout", async ({ page }) => {
   const person = await signedIn(page, 10);
 
-  await openPdf(page, oneWordPdf, twoPagePdf);
+  await openPdf(page, oneWordPdf, twoPagePdf, crossPagePdf);
 
-  const refused = await expectNotAdded(page, limitReason, ["one-word.pdf", "two-pages.pdf"]);
+  // Up to three names show in the message itself.
+  const refused = await expectNotAdded(page, limitReason, ["cross-page.pdf", "one-word.pdf", "two-pages.pdf"]);
   await expect(notifications(page)).toHaveAttribute("aria-live", "polite");
   await expect(refused).toContainText(`${limitReason} Upgrade`);
   await refused.getByRole("button", { name: "Dismiss" }).click();
   await expect(refused).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeFocused();
 
-  await openPdf(page, oneWordPdf);
+  // Four or more go behind "Show files".
+  await openPdf(page, oneWordPdf, twoPagePdf, crossPagePdf, imagePdf);
+  await expectNotAdded(page, limitReason, ["cross-page.pdf", "image.pdf", "one-word.pdf", "two-pages.pdf"]);
   await notAdded(page, limitReason).getByRole("link", { name: "Upgrade" }).click();
 
   // The stand-in's checkout completes at once and sends the browser back through the server.
@@ -239,7 +243,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   await copyStored(page, folder, "Brought/Own");
   tries = [];
   await importFrom(page, "Brought/Own");
-  await expect(page.getByRole("alert")).toHaveText(noAnswerReason);
+  await expect(notifications(page).getByRole("alert")).toHaveText(noAnswerReason);
   expect(tries).toHaveLength(3);
   expect(await projectsOf(page, person.id)).toHaveLength(1);
 });
@@ -316,7 +320,7 @@ test("importing one's own project is free; another account's is counted, or refu
 
   await importFrom(page, `${owner.id}/${ownProject}`);
 
-  await expect(page.getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("This project has 2 documents you have not added before, and you have 1 free document left.");
   expect(await projectsOf(page, other.id)).toHaveLength(1);
   expect(countedFor(other.email)).toBe(9);
 });
@@ -336,7 +340,7 @@ test("an import whose folder changes while its documents are claimed, to hold an
 
   await importFrom(page, "Brought/Changing");
 
-  await expect(page.getByRole("alert")).toHaveText("That project could not be copied in. Check that the disk has space, then import it again.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("That project could not be copied in. Check that the disk has space, then import it again.");
   expect(await projectsOf(page, person.id)).toHaveLength(1);
   expect(countedFor(person.email)).toBe(1);
 });

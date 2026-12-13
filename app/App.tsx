@@ -17,6 +17,7 @@ import { useEngineError } from "./useEngineError";
 import { useEngineState } from "./useEngineState";
 import { useProblem } from "./useProblem";
 import { useProjectsFolder } from "./useProjectsFolder";
+import { pageFailures } from "./useMessages";
 
 // Labelling mode, for building the evaluation dataset: open the app with ?label.
 const labelling = new URLSearchParams(window.location.search).has("label");
@@ -261,8 +262,9 @@ export function App() {
         library={library}
         waiting={projectsFolder.waiting}
         otherAccounts={projectsFolder.others}
+        onDismissOthers={projectsFolder.dismissOthers}
         status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
-        error={errorText(failure.error) ?? problem.shown(state)}
+        failures={pageFailures(failure, problem.shown(state), problem.occurrence(state))}
         refused={refused}
         onForget={(dismissed) => {
           const gone = new Set(dismissed);

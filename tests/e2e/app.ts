@@ -91,16 +91,21 @@ export const marks = (page: Page) => page.getByRole("complementary", { name: "Ma
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
 
 /** The notification area's message for the files not added for `reason`. */
-export const notAdded = (page: Page, reason: string) => notifications(page).locator(":scope > li").filter({ hasText: reason });
+export const notAdded = (page: Page, reason: string) =>
+  notifications(page)
+    .locator(":scope > li")
+    .filter({ hasText: /\d+ files? not added/ })
+    .filter({ hasText: reason });
 
 /**
- * Checks that the notification area says `files` were not added for `reason`, then shows their
- * names with "Show files" and checks them. Returns the message.
+ * Checks that the notification area says `files` were not added for `reason`, and names them: in
+ * the message for up to three, behind "Show files" for more. Returns the message.
  */
 export async function expectNotAdded(page: Page, reason: string, files: readonly string[]): Promise<Locator> {
   const message = notAdded(page, reason);
   await expect(message).toContainText(`${files.length === 1 ? "1 file" : `${files.length} files`} not added${reason}`);
-  await message.getByText("Show files").click();
+  if (files.length > 3) await message.getByText("Show files").click();
+  else await expect(message.getByText("Show files")).toHaveCount(0);
   await expect(message.getByRole("listitem")).toHaveText(files);
   return message;
 }

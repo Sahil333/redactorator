@@ -1,13 +1,13 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { oneWordPdf, openApp, openPdf, twoPagePdf } from "./app";
+import { notifications, oneWordPdf, openApp, openPdf, twoPagePdf } from "./app";
 import { errorAfterOpen, errorAfterReady, failWorkerStart, replyWith, staleOpenReply } from "./fakes";
 
 test("an engine that fails to start says so and disables the picker", async ({ page }) => {
   await failWorkerStart(page);
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toHaveText("The PDF engine stopped. Reload the page to try again.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("The PDF engine stopped. Reload the page to try again.");
   await expect(page.getByRole("status")).toHaveText("The PDF engine is not running.");
   await expect(page.getByLabel("Choose PDFs")).toBeDisabled();
 });
@@ -16,7 +16,7 @@ test("an engine reply the app cannot read stops the engine", async ({ page }) =>
   await replyWith(page, { type: "nonsense" });
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(notifications(page).getByRole("alert")).toHaveText(
     "The PDF engine sent something unexpected. Reload the page to try again.",
   );
   await expect(page.getByRole("status")).toHaveText("The PDF engine is not running.");
@@ -28,7 +28,7 @@ test("a request the engine could not read is reported with the engine's own sent
   await replyWith(page, { type: "error", error: { code: "bad-message", message: sentence } });
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toHaveText(sentence);
+  await expect(notifications(page).getByRole("alert")).toHaveText(sentence);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 });
 
@@ -36,7 +36,7 @@ test("an error whose data holds more than a page and boxes stops the engine, so 
   await replyWith(page, { type: "error", error: { code: "bad-message", message: "Unread.", data: { page: 0, text: "Jane Roe" } } });
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toHaveText("The PDF engine sent something unexpected. Reload the page to try again.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("The PDF engine sent something unexpected. Reload the page to try again.");
   await expect(page.getByLabel("Choose PDFs")).toBeDisabled();
 });
 
@@ -46,7 +46,7 @@ test("an error that says where it applies, with a page and boxes, is taken", asy
   await replyWith(page, { type: "error", error: { code: "bad-message", message: sentence, data: { page: 0, boxes } } });
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toHaveText(sentence);
+  await expect(notifications(page).getByRole("alert")).toHaveText(sentence);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 });
 
@@ -54,7 +54,7 @@ test("an error the engine reports about no document goes once a document opens, 
   const sentence = "The engine got a message it does not know. Reload the page to try again.";
   await errorAfterReady(page, sentence);
   await openApp(page);
-  await expect(page.getByRole("alert")).toHaveText(sentence);
+  await expect(notifications(page).getByRole("alert")).toHaveText(sentence);
 
   await openPdf(page, oneWordPdf);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
@@ -72,7 +72,7 @@ test("a reply about a document the user has since left is ignored", async ({ pag
   await openPdf(page, twoPagePdf, oneWordPdf);
   await page.getByRole("navigation", { name: "Documents" }).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("Second file failed.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("Second file failed.");
   // The first document's late answer shows none of its pages, which the fake never draws.
   await expect(page.getByRole("status")).not.toHaveText(/^Page \d+ of \d+$/);
   await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
@@ -84,5 +84,5 @@ test("an error about the open document that answers no request is still shown", 
   await openPdf(page, oneWordPdf);
 
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveText("Something went wrong with this document.");
+  await expect(notifications(page).getByRole("alert")).toHaveText("Something went wrong with this document.");
 });

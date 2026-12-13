@@ -65,8 +65,12 @@ export function useProjectsFolder(
   onProblem: (error: FolderProblem | undefined) => void,
 ) {
   const [waiting, setWaiting] = useState<Waiting | undefined>(undefined);
-  // Whether the folder in use also holds projects made by another account.
-  const [others, setOthers] = useState(false);
+  // Whether the folder in use also holds projects made by another account, and how many times a
+  // folder was found to hold them: counted, never reset, so the note shows again each time.
+  const [others, setOthers] = useState({ holds: false, found: 0 });
+  // The count whose note was dismissed: it stays away until a folder is found to hold them again.
+  const [othersDismissed, setOthersDismissed] = useState<number | undefined>(undefined);
+  const foundOthers = (holds: boolean) => setOthers(({ found: count }) => ({ holds, found: holds ? count + 1 : count }));
   // The remembered folder, to ask Chrome for again.
   const folderRef = useRef<FileSystemDirectoryHandle | undefined>(undefined);
   const found = useEffectEvent(onFirst);
@@ -83,7 +87,7 @@ export function useProjectsFolder(
         ({ first, waiting: card, others: shared }) => {
           if (!live) return;
           setWaiting(card);
-          setOthers(shared);
+          foundOthers(shared);
           found(first);
         },
         () => {
@@ -108,14 +112,17 @@ export function useProjectsFolder(
     const { store, others: shared } = await inFolder(folder, accountId);
     folderRef.current = folder;
     setWaiting(undefined);
-    setOthers(shared);
+    foundOthers(shared);
     await library.folders.switchTo(store, { name: folder.name, adoptFrom: await inBrowser(accountId) });
     onProblem(undefined);
   }
 
   return {
     waiting,
-    others,
+    /** The count of the note about another account's projects to show, or undefined for none. */
+    others: others.holds && others.found !== othersDismissed ? others.found : undefined,
+    /** Puts the note away until the folder is found to hold them again. */
+    dismissOthers: () => setOthersDismissed(others.found),
     /** Asks for a folder to keep the projects in, remembers it, and moves the projects there. */
     chooseFolder: async (library: Library) => {
       try {
