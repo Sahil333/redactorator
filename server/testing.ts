@@ -7,7 +7,7 @@ import type { Config, RecordKey, StripeSettings } from "./config";
 import { openDatabase, type Db } from "./db";
 import { accountByEmail } from "./identity";
 import { secondsNow } from "./plan";
-import { signingInAs, startOidcStandIn, type StandInIdentity } from "./standins/oidc";
+import { codeControls, signingInAs, startOidcStandIn, type StandInIdentity } from "./standins/oidc";
 import { standInControls, startStripeStandIn } from "./standins/stripe";
 
 // What the server's route tests share: the app on an in-memory database, the sign-in and Stripe
@@ -42,6 +42,14 @@ export interface TestServer {
   readonly db: Db;
   readonly clock: { now: number };
   readonly recordKey: ReturnType<typeof recordKeyPair>;
+  /** The sign-in stand-in's issuer. */
+  readonly issuer: string;
+  /** The sign-in stand-in's controls for the emailed code. */
+  readonly codes: ReturnType<typeof codeControls>;
+  /** A call from the app's own page to `path` with the JSON `body` and the cookies `cookie`. */
+  readonly post: (path: string, body: unknown, cookie?: string) => Promise<Response>;
+  /** The server's log, a line a request. */
+  readonly logged: readonly string[];
   /** The Stripe stand-in's address and its controls. */
   readonly stripeBase: string;
   readonly stripe: ReturnType<typeof standInControls>;
@@ -65,9 +73,10 @@ interface TestServerOptions {
   readonly stripeBase?: string;
   /** The real suite's setting. */
   readonly testClock?: string;
+  readonly clientIpHeader?: string;
 }
 
-export async function startTestServer({ issuer, stripeBase, testClock }: TestServerOptions = {}): Promise<TestServer> {
+export async function startTestServer({ issuer, stripeBase, testClock, clientIpHeader }: TestServerOptions = {}): Promise<TestServer> {
   const standIn = await startOidcStandIn({ clientId, clientSecret, port: 0 });
   const stripe = await startStripeStandIn({ secretKey: stripeSecretKey, port: 0 });
   const recordKey = recordKeyPair();
@@ -81,11 +90,13 @@ export async function startTestServer({ issuer, stripeBase, testClock }: TestSer
     databasePath: ":memory:",
     publicUrl,
     provider: { issuer: issuer ?? standIn.issuer, clientId, clientSecret, allowHttp: true },
+    clientIpHeader,
     sessionSecret,
     record: recordKey,
     stripe: stripeSettings(stripeBase ?? stripe.base, testClock),
   };
-  const app = createApp(config, { db, log: () => undefined, now: () => clock.now });
+  const logged: string[] = [];
+  const app = createApp(config, { db, log: (line) => logged.push(line), now: () => clock.now });
 
   async function startSignIn(identity: StandInIdentity) {
     const start = await app.request("/api/v1/auth/start");
@@ -109,6 +120,11 @@ export async function startTestServer({ issuer, stripeBase, testClock }: TestSer
     db,
     clock,
     recordKey,
+    issuer: standIn.issuer,
+    codes: codeControls(standIn.issuer),
+    post: async (path, body, cookie) =>
+      app.request(path, { method: "POST", headers: { Origin: publicUrl, "Content-Type": "application/json", ...(cookie !== undefined && { Cookie: cookie }) }, body: JSON.stringify(body) }),
+    logged,
     stripeBase: stripe.base,
     stripe: standInControls(stripe.base),
     startSignIn,

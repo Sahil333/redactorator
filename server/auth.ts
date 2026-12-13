@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { JWTPayload } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import {
   allowInsecureRequests,
   authorizationCodeGrant,
@@ -12,19 +12,27 @@ import {
   randomState,
   type Configuration,
 } from "openid-client";
+import { clientIp } from "./clientIp";
 import type { Provider } from "./config";
 import type { Db } from "./db";
 import { record, type SignInMethod } from "./events";
 import { accountFor } from "./identity";
 import { requireOwnOrigin, type sessions, type tokens } from "./session";
 
-// The only file that speaks the provider's protocol (OpenID Connect's code flow, with state, nonce
-// and PKCE). Moving to another provider changes this file and the `identities` rows.
+// The only file that speaks the provider's protocol: OpenID Connect's code flow, with state, nonce
+// and PKCE, for Google; Auth0's passwordless calls for the emailed code. Moving to another provider
+// changes this file and the `identities` rows.
 
 const signInCookie = "rd_signin";
 const signInLifetime = 10 * 60;
 const signInCookieOptions = { httpOnly: true, secure: true, sameSite: "Lax", path: "/api/v1/auth" } as const;
 const callbackPath = "/api/v1/auth/callback";
+
+// The address an emailed code was sent to, so that only the browser that asked can use the code.
+const codeCookie = "rd_code";
+const codeCookieOptions = { httpOnly: true, secure: true, sameSite: "Lax", path: "/api/v1/auth/code" } as const;
+const providerLimit = 10_000;
+const otpGrant = "http://auth0.com/oauth/grant-type/passwordless/otp";
 
 /** Auth0 names a subject by its connection: `email|…` for an emailed code, `google-oauth2|…` for Google. */
 function methodOf(subject: string): SignInMethod {
@@ -58,17 +66,49 @@ function signInState(claims: JWTPayload | undefined): SignInState | undefined {
   return typeof state === "string" && typeof nonce === "string" && typeof verifier === "string" ? { state, nonce, verifier } : undefined;
 }
 
+/** What the emailed-code calls answer besides success, each a fixed word the app's page shows. */
+type CodeRefusal = "wrong-code" | "code-expired" | "too-many-codes" | "provider-unreachable" | "sign-in-failed";
+
+const refusalStatus = { "wrong-code": 401, "code-expired": 401, "too-many-codes": 429, "provider-unreachable": 502, "sign-in-failed": 502 } as const;
+
+const refusedCode = (c: Context, why: CodeRefusal) => c.json({ error: why }, refusalStatus[why]);
+
+/** The single field `name` of a JSON body that holds nothing else, if it is a string. */
+function onlyField(body: unknown, name: string): string | undefined {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
+  const keys = Object.keys(body);
+  const value: unknown = Reflect.get(body, name);
+  return keys.length === 1 && keys[0] === name && typeof value === "string" ? value : undefined;
+}
+
+const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+/**
+ * What Auth0's token call answered for an emailed code. Its documentation names no error for a
+ * wrong or expired code; it answers `invalid_grant` with a description, which tells an expired code
+ * or one tried too often from a wrong one.
+ */
+async function otpRefusal(answer: Response): Promise<CodeRefusal> {
+  if (answer.status === 429) return "too-many-codes";
+  const body: unknown = await answer.json().catch(() => undefined);
+  const error: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "error") : undefined;
+  const description: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "error_description") : undefined;
+  if (error !== "invalid_grant") return "provider-unreachable";
+  return typeof description === "string" && /expired|maximum number of attempts/i.test(description) ? "code-expired" : "wrong-code";
+}
+
 interface AuthSettings {
   readonly db: Db;
   readonly provider: Provider;
   readonly publicUrl: string;
+  readonly clientIpHeader: string | undefined;
   readonly signed: ReturnType<typeof tokens>;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
 }
 
-/** `auth/start`, `auth/callback` and `auth/signout`, under `/api/v1/auth`. */
-export function authRoutes({ db, provider, publicUrl, signed, session, now }: AuthSettings): Hono {
+/** `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`, under `/api/v1/auth`. */
+export function authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }: AuthSettings): Hono {
   // Fetched on first use, so the server starts while the provider is unreachable; a failed fetch is tried again next time.
   let configured: Promise<Configuration> | undefined;
   const providerConfig = () =>
@@ -78,10 +118,38 @@ export function authRoutes({ db, provider, publicUrl, signed, session, now }: Au
         throw error;
       },
     ));
+  let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-  const routes = new Hono();
+  /** One of Auth0's calls for the emailed code, with the client's secret and the person's IP address; undefined with no answer in time. */
+  async function askProvider(c: Context, url: string, body: string, contentType: string): Promise<Response | undefined> {
+    const ip = clientIp(c, clientIpHeader);
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": contentType, ...(ip !== undefined && { "auth0-forwarded-for": ip }) },
+        body,
+        signal: AbortSignal.timeout(providerLimit),
+      });
+    } catch {
+      return undefined;
+    }
+  }
 
-  routes.get("/start", async (c) => {
+  /** The subject and address of an identity token from the token call, once its signature, issuer, audience and expiry check. */
+  async function checkedIdentity(config: Configuration, idToken: unknown): Promise<{ readonly subject: string; readonly email: unknown } | undefined> {
+    const { issuer, jwks_uri: keysAt } = config.serverMetadata();
+    if (typeof idToken !== "string" || keysAt === undefined) return undefined;
+    keys ??= createRemoteJWKSet(new URL(keysAt));
+    try {
+      const { payload } = await jwtVerify(idToken, keys, { issuer, audience: provider.clientId, requiredClaims: ["sub", "exp"] });
+      return payload.sub === undefined ? undefined : { subject: payload.sub, email: payload.email };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Starts the code flow at the provider; with `connection`, the provider goes straight on to that way of signing in. */
+  async function begin(c: Context, connection: string | undefined) {
     let config: Configuration;
     try {
       config = await providerConfig();
@@ -99,9 +167,16 @@ export function authRoutes({ db, provider, publicUrl, signed, session, now }: Au
       nonce,
       code_challenge: await calculatePKCECodeChallenge(verifier),
       code_challenge_method: "S256",
+      ...(connection !== undefined && { connection }),
     });
     return c.redirect(to.href, 302);
-  });
+  }
+
+  const routes = new Hono();
+
+  routes.get("/google", (c) => begin(c, "google-oauth2"));
+  // Auth0's own page: the real suite's password user, and copies of the app from before its own sign-in page.
+  routes.get("/start", (c) => begin(c, undefined));
 
   routes.get("/callback", async (c) => {
     const started = signInState(await signed.check("signin", getCookie(c, signInCookie)));
@@ -129,6 +204,56 @@ export function authRoutes({ db, provider, publicUrl, signed, session, now }: Au
     record(db, account.id, now(), "signed-in", { method });
     await session.start(c, account.id);
     return c.redirect("/", 302);
+  });
+
+  // The answer is the same whether or not the address has an account: nothing here looks.
+  routes.post("/code", requireOwnOrigin(publicUrl), async (c) => {
+    const email = onlyField(await c.req.json().catch(() => undefined), "email");
+    if (email === undefined || !isAddress(email)) return c.json({ error: "bad-address" }, 400);
+    const body = JSON.stringify({ client_id: provider.clientId, client_secret: provider.clientSecret, connection: "email", email, send: "code" });
+    const answer = await askProvider(c, new URL("passwordless/start", provider.issuer).href, body, "application/json");
+    if (answer?.status === 429) return refusedCode(c, "too-many-codes");
+    if (answer?.status !== 200) return refusedCode(c, "provider-unreachable");
+    setCookie(c, codeCookie, await signed.sign("code", { email }, signInLifetime), { ...codeCookieOptions, maxAge: signInLifetime });
+    return c.body(null, 204);
+  });
+
+  routes.post("/code/sign-in", requireOwnOrigin(publicUrl), async (c) => {
+    const code = onlyField(await c.req.json().catch(() => undefined), "code");
+    if (code === undefined || !/^\d{1,32}$/.test(code)) return c.json({ error: "bad-request" }, 400);
+    const sentTo = (await signed.check("code", getCookie(c, codeCookie)))?.email;
+    if (typeof sentTo !== "string") return refusedCode(c, "code-expired");
+    let config: Configuration;
+    try {
+      config = await providerConfig();
+    } catch {
+      return refusedCode(c, "provider-unreachable");
+    }
+    const form = new URLSearchParams({
+      grant_type: otpGrant,
+      client_id: provider.clientId,
+      client_secret: provider.clientSecret,
+      username: sentTo,
+      otp: code,
+      realm: "email",
+      scope: "openid email",
+      // Auth0 requires a registered callback address for this grant, though it sends no browser there.
+      redirect_uri: `${publicUrl}${callbackPath}`,
+    }).toString();
+    const answer = await askProvider(c, config.serverMetadata().token_endpoint ?? "", form, "application/x-www-form-urlencoded");
+    if (answer === undefined) return refusedCode(c, "provider-unreachable");
+    if (answer.status !== 200) return refusedCode(c, await otpRefusal(answer));
+    const tokens: unknown = await answer.json().catch(() => undefined);
+    const identity = await checkedIdentity(config, typeof tokens === "object" && tokens !== null ? Reflect.get(tokens, "id_token") : undefined);
+    // The token must be an emailed code's, for the address the code went to.
+    const sameAddress = identity !== undefined && (identity.email === undefined || (typeof identity.email === "string" && identity.email.toLowerCase() === sentTo.toLowerCase()));
+    if (identity === undefined || methodOf(identity.subject) !== "email" || !sameAddress) return refusedCode(c, "sign-in-failed");
+    const account = accountFor(db, { subject: identity.subject, email: sentTo, proven: true, method: "email" }, now());
+    if (account === "unproven") return refusedCode(c, "sign-in-failed");
+    record(db, account.id, now(), "signed-in", { method: "email" });
+    deleteCookie(c, codeCookie, codeCookieOptions);
+    await session.start(c, account.id);
+    return c.body(null, 204);
   });
 
   routes.post("/signout", requireOwnOrigin(publicUrl), (c) => {

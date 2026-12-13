@@ -45,6 +45,11 @@ export interface Config {
   /** The app's own origin, as the browser sees it: where sign-in returns to, and the only `Origin` a call may carry. */
   readonly publicUrl: string;
   readonly provider: Provider;
+  /**
+   * The header a proxy in front of the server sets to the browser's IP address, replacing any the
+   * browser sent, in lower case; undefined to take the connection's own address.
+   */
+  readonly clientIpHeader: string | undefined;
   /** Signs the session cookie. */
   readonly sessionSecret: string;
   readonly record: RecordKey;
@@ -132,10 +137,18 @@ export function readConfig(env: Env): Config {
     databasePath: readDatabasePath(env),
     publicUrl: originOf(env.PUBLIC_URL ?? "", "PUBLIC_URL"),
     provider: { issuer: env.OIDC_ISSUER ?? "", clientId: env.OIDC_CLIENT_ID ?? "", clientSecret: env.OIDC_CLIENT_SECRET ?? "", allowHttp: env.OIDC_ALLOW_HTTP === "1" },
+    clientIpHeader: readClientIpHeader(env.CLIENT_IP_HEADER ?? ""),
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
     stripe: readStripeSettings(env),
   };
+}
+
+/** `CLIENT_IP_HEADER` in lower case, a header's name of letters, digits and hyphens; undefined when unset. */
+function readClientIpHeader(value: string): string | undefined {
+  if (value === "") return undefined;
+  if (!/^[A-Za-z0-9-]+$/.test(value)) throw new SettingsError(["CLIENT_IP_HEADER"], "Not the name of a header");
+  return value.toLowerCase();
 }
 
 function readStripeSettings(env: Env): StripeSettings {

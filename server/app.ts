@@ -25,7 +25,7 @@ interface Services {
 }
 
 /** The account calls under `/api/v1/`, none of which a browser may keep; any other path under `/api/` is a 404 in JSON. */
-function api({ provider, publicUrl, sessionSecret, record, stripe: settings }: Config, { db, now }: Services): Hono {
+function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, stripe: settings }: Config, { db, now }: Services): Hono {
   const signed = tokens(sessionSecret, now);
   const session = sessions(db, signed);
   const stripe = stripeClient(settings);
@@ -34,7 +34,7 @@ function api({ provider, publicUrl, sessionSecret, record, stripe: settings }: C
     await next();
     c.res.headers.set("Cache-Control", "no-store");
   });
-  routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, signed, session, now }));
+  routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
   routes.route("/v1/account", accountRoutes({ db, stripe, recordKey: record, session, now }));
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now));
   routes.route("/v1/billing", billingRoutes({ db, stripe, settings, publicUrl, session, now }));
