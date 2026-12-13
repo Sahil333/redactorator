@@ -778,12 +778,15 @@ store is opened until the account is known.
         `auth/google`; "or"; a field labelled "Email address" and the button
         "Email me a code".
     *   Second step, in the same card once the code is sent: the heading
-        "Check your email"; "We sent a code to [address]. It works for a few
+        "Check your email"; "We sent a code to [address]. It works for 3
         minutes."; a field labelled "Code"; the button "Sign in"; and two
-        quieter buttons, "Send a new code" and "Use another address". The
-        sentence names no number of digits or minutes: both are settings in
-        Auth0's dashboard, which the page cannot read (Auth0's default is a
-        code that lasts three minutes). "Send a new code" waits 30 seconds
+        quieter buttons, "Send a new code" and "Use another address". The 3
+        minutes are Auth0's default lifetime for a code (the owner's
+        decision, 2026-12-13). The lifetime and the code's length are
+        settings of the email connection in Auth0's dashboard, which the page
+        cannot read: the sentence names no number of digits, and a change to
+        the lifetime there is made in the page too (`codeMinutes` in
+        `app/account/SignIn.tsx`). "Send a new code" waits 30 seconds
         after each code is sent, with "You can send a new code in N
         seconds." beside it, and once pressed says "We sent a new code."
     *   The page shows no code line and does not repeat that documents never
@@ -2855,7 +2858,7 @@ suite, were added last and sit with the other test entries, after entry 33.
     | When | Words |
     | --- | --- |
     | The sign-in page | "Sign in"; "New here? Signing in makes your account."; "Continue with Google"; "or"; "Email address"; "Email me a code" |
-    | The second step | "Check your email"; "We sent a code to [address]. It works for a few minutes."; "Code"; "Sign in"; "Send a new code"; "Use another address" |
+    | The second step | "Check your email"; "We sent a code to [address]. It works for 3 minutes."; "Code"; "Sign in"; "Send a new code"; "Use another address" |
     | While waiting | "Going to Google…"; "Sending…"; "Signing in…"; "You can send a new code in N seconds."; once sent again, "We sent a new code." |
     | No address, or not an address (`bad-address`) | "Enter your email address, such as name@example.com." |
     | No code, or not digits (`bad-request`) | "Enter the code from the email. It is digits only." |

@@ -19,7 +19,7 @@ test("a new person signs in with a code emailed to them, typed into the app's ow
   await page.goto("/");
 
   await askForCode(page, address);
-  await expect(page.getByText(`We sent a code to ${address}. It works for a few minutes.`)).toBeVisible();
+  await expect(page.getByText(`We sent a code to ${address}. It works for 3 minutes.`)).toBeVisible();
   await expect(codeField(page)).toBeFocused();
   await expect(codeField(page)).toHaveAttribute("autocomplete", "one-time-code");
   await expect(codeField(page)).toHaveAttribute("inputmode", "numeric");

@@ -6,6 +6,13 @@ import { GoogleMark } from "./GoogleMark";
 // The sign-in card's two ways in (docs/designs/accounts-and-offline.md, Technical Plan, section 5):
 // Google, through the server, and a code emailed to an address, typed into this page.
 
+/**
+ * How long a code works: Auth0's default (docs/designs/accounts-and-offline.md, section 5). The
+ * email connection's settings in Auth0 can change it; the page cannot read them, so a change there
+ * is made here too.
+ */
+const codeMinutes = 3;
+
 /** How long "Send a new code" waits after each code is sent, so one press does not ask for many. */
 const resendWait = 30;
 
@@ -217,7 +224,7 @@ function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: str
   return (
     <>
       <p>
-        We sent a code to <strong className="font-semibold [overflow-wrap:anywhere]">{sentTo}</strong>. It works for a few minutes.
+        We sent a code to <strong className="font-semibold [overflow-wrap:anywhere]">{sentTo}</strong>. It works for {codeMinutes} minutes.
       </p>
       <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
         <Field label="Code" type="text" inputMode="numeric" autoComplete="one-time-code" fault={fault} inputRef={input} value={code} onChange={setCode} />

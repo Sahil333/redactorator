@@ -154,8 +154,7 @@ it would anyway. Only step 4 needs it.
      or send a new code."
    - "Send a new code" is greyed for 30 seconds, then sends a second email. The first code then
      fails, and the second signs in.
-   - A code left for longer than its lifetime (three minutes, unless the email connection's settings
-     say otherwise), then typed: "That code has run out. Send a new code and use the newest email."
+   - The second step says "It works for 3 minutes." A code left for longer than that, then typed: "That code has run out. Send a new code and use the newest email."
      If the page says "That code did not work" instead, note it: Auth0 words an expired code as a
      wrong one, and the design's open question is answered that way.
    - Three wrong codes, then the right one: "That code has run out. …", as above.

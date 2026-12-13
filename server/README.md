@@ -188,9 +188,10 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
     `is_token_endpoint_ip_header_trusted`, `true`, with `PATCH /api/v2/clients/<client id>`
     (default `false`; "trust that the IP specified in the `auth0-forwarded-for` header is the
     end-user's IP for brute-force-protection on token endpoint").
-- In the `email` connection's settings, the code's lifetime and length as wanted (Auth0's default
-  code lasts three minutes); the app's page names neither, so either can change. An email provider
-  of the product's own: Auth0's built-in sender is for testing only.
+- In the `email` connection's settings, the code's lifetime left at Auth0's default, three minutes:
+  the app's page says "It works for 3 minutes.", and a change to the lifetime there is made in
+  `codeMinutes` in `app/account/SignIn.tsx` too. The page names no code length, so that can change
+  freely. An email provider of the product's own: Auth0's built-in sender is for testing only.
 - Nothing is linked inside Auth0: this server links the two ways of signing in by address.
 
 ### What the owner sets up for the real suite
