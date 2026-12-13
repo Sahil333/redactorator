@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { listen } from "./listen";
 
@@ -58,6 +58,9 @@ const codeErrors = {
 };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** A form body's fields, each read with a check of its type. */
+type Form = Readonly<Record<string, unknown>>;
 
 /** The client the stand-in knows, and where it listens: `127.0.0.1:4174` under Playwright, a free port (0) in a unit test. */
 interface StandInSettings {
@@ -139,29 +142,37 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
     return c.json({ _id: randomBytes(12).toString("hex"), email: address, email_verified: false });
   });
 
-  app.post("/oauth/token", async (c) => {
-    const form = await c.req.parseBody();
-    if (form.grant_type === otpGrant) {
-      if (form.client_id !== clientId || form.client_secret !== clientSecret) return c.json({ error: "invalid_client" }, 401);
-      if (form.realm !== "email" || typeof form.username !== "string" || typeof form.otp !== "string" || typeof form.redirect_uri !== "string") return c.json({ error: "invalid_request" }, 400);
-      const address = form.username.toLowerCase();
-      const status = takeNextAnswer(address);
-      if (status === 429) return c.json({ error: "too_many_attempts", error_description: "Too many requests" }, 429);
-      if (status === 503) return c.text("unavailable", 503);
-      const sent = codes.get(address);
-      const refuse = (why: keyof typeof codeErrors) => c.json({ error: "invalid_grant", error_description: codeErrors[why] }, 403);
-      if (sent === undefined) return refuse("wrong");
-      if (sent.tries >= codeTries) return refuse("tried");
-      if (nowSeconds() > sent.expires) return refuse("expired");
-      if (form.otp !== sent.code) {
-        sent.tries += 1;
-        return refuse("wrong");
-      }
-      codes.delete(address);
-      const subject = `email|${createHash("sha256").update(address).digest("hex").slice(0, 24)}`;
-      const idToken = await signedIdToken(subject, { email: address, email_verified: true });
-      return c.json({ access_token: randomBytes(16).toString("hex"), token_type: "Bearer", expires_in: lifetime, id_token: idToken });
+  /** Auth0's verdict on `otp` for `address`: right, or why not, a wrong try counted as Auth0 counts it. */
+  const checkCode = (address: string, otp: string): keyof typeof codeErrors | "right" => {
+    const sent = codes.get(address);
+    if (sent === undefined) return "wrong";
+    if (sent.tries >= codeTries) return "tried";
+    if (nowSeconds() > sent.expires) return "expired";
+    if (otp !== sent.code) {
+      sent.tries += 1;
+      return "wrong";
     }
+    codes.delete(address);
+    return "right";
+  };
+
+  /** The passwordless grant: an identity token for the address an emailed code went to, or Auth0's refusal. */
+  const otpGrantAnswer = async (c: Context, form: Form) => {
+    if (form.client_id !== clientId || form.client_secret !== clientSecret) return c.json({ error: "invalid_client" }, 401);
+    if (form.realm !== "email" || typeof form.username !== "string" || typeof form.otp !== "string" || typeof form.redirect_uri !== "string") return c.json({ error: "invalid_request" }, 400);
+    const address = form.username.toLowerCase();
+    const status = takeNextAnswer(address);
+    if (status === 429) return c.json({ error: "too_many_attempts", error_description: "Too many requests" }, 429);
+    if (status === 503) return c.text("unavailable", 503);
+    const verdict = checkCode(address, form.otp);
+    if (verdict !== "right") return c.json({ error: "invalid_grant", error_description: codeErrors[verdict] }, 403);
+    const subject = `email|${createHash("sha256").update(address).digest("hex").slice(0, 24)}`;
+    const idToken = await signedIdToken(subject, { email: address, email_verified: true });
+    return c.json({ access_token: randomBytes(16).toString("hex"), token_type: "Bearer", expires_in: lifetime, id_token: idToken });
+  };
+
+  /** The code flow's grant: an identity token for the code the sign-in address gave out, once the client and PKCE check. */
+  const codeGrantAnswer = async (c: Context, form: Form) => {
     const basic = c.req.header("Authorization")?.match(/^Basic (.+)$/)?.[1];
     const [id, secret] = basic === undefined ? [form.client_id, form.client_secret] : Buffer.from(basic, "base64").toString().split(":").map(decodeURIComponent);
     const code = typeof form.code === "string" ? form.code : "";
@@ -173,6 +184,11 @@ export async function startOidcStandIn({ clientId, clientSecret, port }: StandIn
     if (form.grant_type !== "authorization_code" || !proven || form.redirect_uri !== sent.redirectUri) return c.json({ error: "invalid_grant" }, 400);
     const idToken = await signedIdToken(sent.identity.subject, { email: sent.identity.email, email_verified: sent.identity.verified, ...(sent.nonce !== undefined && { nonce: sent.nonce }) });
     return c.json({ access_token: randomBytes(16).toString("hex"), token_type: "Bearer", expires_in: lifetime, id_token: idToken });
+  };
+
+  app.post("/oauth/token", async (c) => {
+    const form = await c.req.parseBody();
+    return form.grant_type === otpGrant ? otpGrantAnswer(c, form) : codeGrantAnswer(c, form);
   });
 
   // The test's controls: the code sent to an address and the IP address its request named; making it expire; the next answer about an address.
