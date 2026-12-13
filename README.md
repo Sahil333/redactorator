@@ -142,7 +142,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   | Page navigations to Auth0, on the way to Google, and to Stripe | What those pages ask the person for: a Google account, a card | The same two tests: these are the only requests to another origin, and each is a navigation |
 
   For an emailed code the server sends Auth0 the address and the code, with
-  the person's IP address so that Auth0's limit on codes counts each person;
+  the person's IP address so that Auth0's logs and attack protection see each
+  person;
   it keeps neither. The server keeps the tables of the design's section 3 and
   nothing about a document beyond the random ids it counted; its request log holds the time,
   method, path without its query string, and status

@@ -140,15 +140,21 @@ or expired code: an `invalid_grant` whose description speaks of an expired code 
 number of attempts is `code-expired`, any other `wrong-code`. Neither the address nor the code is
 stored, logged or put in an event.
 
-**The person's IP address.** Both emailed-code calls send Auth0 the browser's IP address in
-`auth0-forwarded-for`, so Auth0's limits and attack protection count each person, not this server
-(Auth0's documentation gives `passwordless/start` 50 requests an hour per IP address; with the
-client secret, as here, Auth0 applies its general limit, 300 a minute on the Free plan). With `CLIENT_IP_HEADER` unset the address is the connection's own, which
-is right when nothing stands in front of the server. Behind a proxy or load balancer, every
-request's connection is the proxy's: set `CLIENT_IP_HEADER` to the header that proxy sets to the
-browser's address, and only if every request reaches the server through it and it replaces any
-value the browser sent. A header the browser can set itself would let anyone escape the limit. A
-value that is not an IP address is not sent.
+**The person's IP address.** Both emailed-code calls send Auth0 the browser's IP address, exactly
+one IPv4 or IPv6 address, in `auth0-forwarded-for`. Auth0 uses it for its logs and its attack
+protection (brute-force protection and suspicious IP throttling on the token endpoint), not for its
+rate limits: our calls carry the client secret, so they count against Auth0's general
+Authentication API limit (300 a minute on the Free plan), shared by every user, and not the 50 an
+hour per IP address of unauthenticated `passwordless/start` calls. Auth0 reads the header only when
+the application authenticates with a secret and trusts it ("Trust Token Endpoint IP Header", see
+"What to set up in Auth0"); until then its logs and attack protection see every request as this
+server's. With `CLIENT_IP_HEADER` unset the address is the connection's own, which is right when
+nothing stands in front of the server. Behind a proxy or load balancer, every request's connection
+is the proxy's: set `CLIENT_IP_HEADER` to the header that proxy sets to the browser's address, and
+only if every request reaches the server through it and it replaces any value the browser sent. A
+header the browser can set itself would let anyone pose as another address to Auth0's attack
+protection. A value that is not an IP address is not sent. Run locally, the address is
+`127.0.0.1`, the browser's connection to the server on the same computer.
 
 **Finding the account.** A known subject reaches its account whatever its address. A new subject
 needs a proven address: an emailed code proves it by itself; any other way of signing in (Google,
@@ -171,9 +177,17 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
   application.
 - In the application's Advanced Settings: under Grant Types, **Passwordless OTP** switched on (the
   token call for the emailed code is refused without it); under OAuth, **Trust Token Endpoint IP
-  Header** switched on (without it Auth0 ignores `auth0-forwarded-for` and counts its limit on
-  codes against this server as a whole). The token endpoint authentication method stays a secret
-  (Post), which Auth0 needs to read the header.
+  Header** switched on (without it Auth0 ignores `auth0-forwarded-for`, and its logs and attack
+  protection see every attempt as this server's).
+  - Auth0's documentation says the toggle exists only for Regular Web and machine-to-machine
+    applications and "will not be available for non-authenticated applications": the
+    application's authentication method, under Credentials, must be a secret ("Client Secret
+    (Post)", which `openid-client` uses for a secret given as text), not "None". It names no plan
+    the toggle needs.
+  - If the dashboard still does not show it, the Management API sets it: the client field
+    `is_token_endpoint_ip_header_trusted`, `true`, with `PATCH /api/v2/clients/<client id>`
+    (default `false`; "trust that the IP specified in the `auth0-forwarded-for` header is the
+    end-user's IP for brute-force-protection on token endpoint").
 - In the `email` connection's settings, the code's lifetime and length as wanted (Auth0's default
   code lasts three minutes); the app's page names neither, so either can change. An email provider
   of the product's own: Auth0's built-in sender is for testing only.

@@ -197,17 +197,27 @@ the decision for each.
     Since the app's own sign-in page (2026-12-13) the emailed code no longer
     depends on Auth0's page showing it, and the server does not read the
     flag for it.
-*   **Requests for emailed codes.** Partly settled 2026-12-13. Auth0's
-    documentation gives `passwordless/start` a limit of 50 requests an hour
-    per IP address; the owner's setup of the development tenant found that
-    a call made with the client secret, as ours are, falls under Auth0's
-    general limit instead (300 a minute on the Free plan; issue 145, item
-    12). Either way Auth0 counts by the IP address the server sends in
-    `auth0-forwarded-for` (section 4), once "Trust Token Endpoint IP Header"
-    is on, which the development tenant's dashboard did not yet show. A
-    code allows three wrong tries, and only the newest code works. No limit
-    per address is documented. An item for the owner on the checklist in
-    `server/README.md`.
+*   **Requests for emailed codes.** Partly settled 2026-12-13 from Auth0's
+    documentation. The Free plan's limits list `passwordless/start` at 50
+    requests an hour "From an IP address" and the Authentication API as a
+    whole at 300 a minute. Auth0's page on migrating to the authenticated
+    passwordless endpoint says an authenticated `passwordless/start` request
+    is treated as a regular authenticated API request, under the global
+    Authentication API limit. Our calls send the client secret, so the
+    reading is that the 50 an hour does not hold them to a shared limit for
+    all users; no page says so outright. A code allows three wrong tries,
+    and only the newest code works. No limit per address is documented. An
+    item for the owner on the checklist in `server/README.md`.
+*   **"Trust Token Endpoint IP Header" not shown in the dashboard.** Found
+    on the development tenant on 2026-12-13, while its application still
+    authenticated with "None". Auth0's documentation puts the toggle under
+    the application's Settings, Advanced Settings, OAuth, says it exists
+    only for Regular Web and machine-to-machine applications and "will not
+    be available for non-authenticated applications", and names no plan
+    that it needs. The Management API's client field is
+    `is_token_endpoint_ip_header_trusted` (default `false`). The method is
+    now "Client Secret (Post)"; whether the toggle then shows, or must be set
+    through that field, is for the owner to see (`server/README.md`).
 *   **Auth0's answers to a wrong or expired code.** Auth0's documentation
     (read 2026-12-13) gives the token call's statuses but no `error` or
     description for a wrong code, an expired one, or one tried too often.
@@ -623,16 +633,26 @@ owner found unwanted; rejected alternative: A38.)
         the request and the cookie: neither is stored, logged, or put in an
         event. The request log names the path, which holds neither.
 *   **The user's IP address goes to Auth0** with both emailed-code calls, in
-    the header Auth0 names, `auth0-forwarded-for`, so that Auth0's limits
-    and attack protection count each person and not our server as a whole
-    (see Open Questions for which limit applies). Auth0 reads it
-    only for a confidential application that authenticates with its secret
-    and has "Trust Token Endpoint IP Header" switched on. The address is the
-    connection's own by default. When a proxy stands in front of the server,
-    the setting `CLIENT_IP_HEADER` names the header that proxy sets, and the
-    server reads the address from it (the last entry, for a list); never
-    from a header a browser could set unasked. A value that is not an IP
-    address is not sent.
+    the header Auth0 names, `auth0-forwarded-for`. Auth0 uses it for its
+    logs and its attack protection (brute-force protection and suspicious
+    IP throttling on the token endpoint), so that these see each person and
+    not our server; it is not what Auth0's rate limits count. Auth0 accepts
+    it only on an authenticated call from a confidential application, with
+    an authentication method other than "None" and "Trust Token Endpoint IP
+    Header" switched on (Management API field
+    `is_token_endpoint_ip_header_trusted`). Until that is on, Auth0 ignores
+    the header: its logs and its attack protection see every code request
+    and every code tried as coming from our server's own address, so a
+    flood from one person throttles everyone, and Auth0 cannot tell one
+    person from another. The address sent is the connection's own by
+    default. When a proxy stands in front of the server, the setting
+    `CLIENT_IP_HEADER` names the header that proxy sets, and the server
+    reads the address from it (the last entry, for a list); never from a
+    header a browser could set unasked. The header carries exactly one IPv4
+    or IPv6 address; a value that is not one is not sent. (Changed
+    2026-12-13: the brief took the header to make Auth0's limit of 50 an
+    hour count each person; Auth0's documentation says otherwise, see Open
+    Questions.)
 *   **Finding the account.** The identity token carries Auth0's subject for
     this way of signing in, and the address.
     1.  If `identities` has the subject, that is the account.
@@ -683,8 +703,9 @@ owner found unwanted; rejected alternative: A38.)
     file and the `identities` rows.
 *   **No limit of our own on sign-in.** Auth0's own page, which asks for
     codes itself, stays reachable without our server, so a limit on our
-    routes would not limit codes. Auth0's limits, applied per person through
-    the IP address above, are the protection; the sign-in page makes a person
+    routes would not limit codes. Auth0's limits and its attack protection,
+    which sees each person through the IP address above once Auth0 trusts
+    it, are the protection; the sign-in page makes a person
     wait 30 seconds before "Send a new code" can be pressed again. What is
     left is in Risks and Mitigations. (The second design review removed a
     sign-in limit of ours that protected nothing; it is not added back.)
@@ -1907,8 +1928,8 @@ of this design on 2026-12-12.
 | The stand-ins drift from the real services | The everyday tests pass against behaviour the real services do not have | The real suite runs the same sign-in and payment journeys against the real services; a difference is fixed in the stand-in in the same change |
 | The real suite depends on outside services | It can fail for reasons outside the code: no network, a rate limit, a changed page at Auth0 or Stripe | It is separate from `pnpm test`, so it never blocks the everyday run; a failure is read before it is acted on |
 | Auth0's or Stripe's limits and prices | Costs rise with free accounts | Open question; checked before launch |
-| Someone uses the emailed-code calls against other people | `POST /auth/code` makes Auth0 email a code to any address typed in, so it can fill a stranger's inbox with our codes, and run up our email provider's sending. `POST /auth/code/sign-in` lets someone guess codes for an address they asked a code for | Both calls need the app's own `Origin`, so another site cannot make a visitor's browser send them; a script can still send them directly. Auth0 limits requests per IP address (the person's, through `auth0-forwarded-for`; 50 an hour for `passwordless/start` by its documentation, its general limit of 300 a minute for a call with the client secret by the owner's setup, see Open Questions), allows three wrong tries per code and accepts only the newest code, which lasts three minutes by default. A guess needs the `rd_code` of the browser that asked, so it is three tries per code sent. The page waits 30 seconds before "Send a new code". Not stopped: one person with many IP addresses can send many codes to many inboxes; the server adds no limit of its own (section 4). Accepted; watched in Auth0's logs, where its attack protection can be tightened |
-| The proxy header named by `CLIENT_IP_HEADER` can be set by the browser | A person sends a made-up IP address with each request and escapes Auth0's limit per IP address | Name a header only when every request reaches the server through a proxy that replaces it; with no setting, the connection's own address is used. The server reads the last entry of a list. On the checklist for the real host |
+| Someone uses the emailed-code calls against other people | `POST /auth/code` makes Auth0 email a code to any address typed in, so it can fill a stranger's inbox with our codes and run up our email provider's sending. `POST /auth/code/sign-in` lets someone guess codes for an address they asked a code for | Both calls need the app's own `Origin`, so another site cannot make a visitor's browser send them; a script can still send them directly. Auth0 allows three wrong tries per code and accepts only the newest code, which lasts three minutes by default; a guess also needs the `rd_code` of the browser that asked. Our calls carry the client secret, so they fall under Auth0's general Authentication API limit (300 a minute on the Free plan), which is shared by all our users, not the 50 an hour per IP address of unauthenticated calls. Auth0's attack protection sees each person through `auth0-forwarded-for` only once "Trust Token Endpoint IP Header" is on; until then it sees every request as our server's, so one abuser can get everyone throttled. The page waits 30 seconds before "Send a new code". Not stopped: a script can ask for codes to many inboxes up to Auth0's general limit, and the server adds no limit of its own (section 4). Accepted; watched in Auth0's logs |
+| The proxy header named by `CLIENT_IP_HEADER` can be set by the browser | A person sends a made-up IP address with each request and escapes Auth0's attack protection, or gets another address blocked | Name a header only when every request reaches the server through a proxy that replaces it; with no setting, the connection's own address is used. The server reads the last entry of a list. On the checklist for the real host |
 
 --------------------------------------------------------------------------------
 

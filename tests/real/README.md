@@ -134,8 +134,11 @@ at `http://localhost:4173`.
 
 First, in the tenant's application, Advanced Settings: switch on the grant type **Passwordless
 OTP**, and under OAuth **Trust Token Endpoint IP Header** (`server/README.md`, "What to set up in
-Auth0"). Without the first, every code is refused and the page says "We can't reach our sign-in
-provider"; without the second, the IP address the server sends is ignored.
+Auth0", says what to do if the dashboard does not show it). Without the first, every code is
+refused and the page says "We can't reach our sign-in provider". Without the second, steps 1 to 3
+work the same: Auth0 ignores the address the server sends and sees every request as coming from
+the server, which here is this computer, so its attack protection counts the hand test's tries as
+it would anyway. Only step 4 needs it.
 
 1. **Google.** On the app's sign-in page, press "Continue with Google". The browser goes straight
    to Google, with no page of Auth0's between (the design's open question on the `connection`
@@ -156,9 +159,12 @@ provider"; without the second, the IP address the server sends is ignored.
      If the page says "That code did not work" instead, note it: Auth0 words an expired code as a
      wrong one, and the design's open question is answered that way.
    - Three wrong codes, then the right one: "That code has run out. …", as above.
-4. **The IP address.** In Auth0's dashboard, Monitoring, Logs, open the log of a code sent in step 2
-   and note the IP address: with Trust Token Endpoint IP Header on it is this computer's, not
-   another.
+4. **The IP address** (only once Trust Token Endpoint IP Header is on). In Auth0's dashboard,
+   Monitoring, Logs, open the log of a code sent in step 2. Run locally the server sends
+   `127.0.0.1`, so the log's `ip` should be `127.0.0.1` and its `client_ip` this computer's public
+   address. With the setting off, both are the public address. If codes fail only once the setting
+   is on, Auth0 is refusing a loopback address in the header; note it, as the real host sends the
+   person's public address.
 5. **Whether Auth0 reports an emailed-code user as verified** (the design's open question). In
    Auth0's dashboard, open the user the emailed code made and note its "Email verified". The server
    treats a finished emailed code as proof of the address whatever this flag says; the answer is
