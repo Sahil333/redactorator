@@ -12,19 +12,29 @@ const resendWait = 30;
 /** The words for a fault in the form, by the fault, said under the field it concerns. */
 const faultTexts = {
   "bad-address": "Enter your email address, such as name@example.com.",
-  "no-code": "Enter the code from the email. It is digits only.",
+  "bad-request": "Enter the code from the email. It is digits only.",
   "wrong-code": "That code did not work. Check it against our newest email, or send a new code.",
   "code-expired": "That code has run out. Send a new code and use the newest email.",
   "too-many-codes": "Too many codes were asked for. Wait a few minutes, then try again.",
   "provider-unreachable": "We can't reach our sign-in provider. Try again shortly.",
   "sign-in-failed": "Sign-in did not finish. Send a new code and try again.",
   "no-answer": "We can't reach our server. Try again shortly.",
-} as const satisfies Record<Exclude<CodeSent | CodeSignIn, "sent" | "signed-in"> | "no-code", string>;
+} as const satisfies Record<Exclude<CodeSent | CodeSignIn, "sent" | "signed-in">, string>;
 
 type Fault = keyof typeof faultTexts;
 
-// The same check as the server's: one "@", no spaces, and a dot in the domain.
-const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+/** A fault as said, counted, so that the same fault said again is announced again. */
+interface Said {
+  readonly fault: Fault;
+  readonly count: number;
+}
+
+/** The form's fault, and how to say one or clear it. The server checks what is typed; the page does not repeat its checks. */
+function useFault() {
+  const [said, setSaid] = useState<Said | undefined>(undefined);
+  const say = (fault: Fault | undefined) => setSaid((before) => (fault === undefined ? undefined : { fault, count: (before?.count ?? 0) + 1 }));
+  return [said, say] as const;
+}
 
 const card = "flex w-full max-w-sm flex-col gap-4 rounded-lg border border-rule border-t-4 border-t-brand bg-paper-raised px-7 pt-6 pb-7 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.10)]";
 const heading = "font-display font-semibold text-2xl tracking-tight text-brand-ink";
@@ -42,7 +52,7 @@ function Field({
   ...input
 }: {
   readonly label: string;
-  readonly fault: Fault | undefined;
+  readonly fault: Said | undefined;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -70,8 +80,9 @@ function Field({
         className={field}
       />
       {fault !== undefined && (
-        <p id={`${id}-fault`} role="alert" className="text-mark">
-          {faultTexts[fault]}
+        // A new element each time, since an alert whose words do not change is not read again.
+        <p key={fault.count} id={`${id}-fault`} role="alert" className="text-mark">
+          {faultTexts[fault.fault]}
         </p>
       )}
     </div>
@@ -111,6 +122,8 @@ function GoogleButton() {
       aria-disabled={going}
       onClick={(event) => {
         if (going) return event.preventDefault();
+        // A click that opens Google in another tab or window leaves this page where it is.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         forgetPendingSignOut();
         setGoing(true);
       }}
@@ -125,16 +138,11 @@ function GoogleButton() {
 /** The first step's email form: sends a code to the address typed, then hands the address on. */
 function AddressForm({ address, setAddress, inputRef, onSent }: { readonly address: string; readonly setAddress: (address: string) => void; readonly inputRef: RefObject<HTMLInputElement | null>; readonly onSent: (address: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const [fault, setFault] = useState<Fault | undefined>(undefined);
+  const [fault, setFault] = useFault();
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     const typed = address.trim();
-    if (!isAddress(typed)) {
-      setFault("bad-address");
-      inputRef.current?.focus();
-      return;
-    }
     setBusy(true);
     const outcome = await sendCode(typed);
     setBusy(false);
@@ -170,7 +178,7 @@ function useWaitLeft(sentAt: number): number {
 function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: string; readonly onSignedIn: () => Promise<void>; readonly onOtherAddress: () => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"signing-in" | "sending" | undefined>(undefined);
-  const [fault, setFault] = useState<Fault | undefined>(undefined);
+  const [fault, setFault] = useFault();
   const [sentAt, setSentAt] = useState(() => Date.now());
   const [sentAgain, setSentAgain] = useState(false);
   const waitLeft = useWaitLeft(sentAt);
@@ -182,16 +190,12 @@ function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: str
     if (busy !== undefined) return;
     // A code pasted from the email may carry spaces.
     const typed = code.replace(/\s/g, "");
-    if (!/^\d{1,32}$/.test(typed)) {
-      setFault("no-code");
-      input.current?.focus();
-      return;
-    }
     setBusy("signing-in");
     const outcome = await signInWithCode(typed);
-    if (outcome === "signed-in") return onSignedIn();
+    if (outcome === "signed-in") await onSignedIn();
+    // Still here once signed in: the server's session did not let the app in.
     setBusy(undefined);
-    setFault(outcome);
+    setFault(outcome === "signed-in" ? "sign-in-failed" : outcome);
     input.current?.focus();
   };
 

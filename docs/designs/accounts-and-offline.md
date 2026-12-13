@@ -436,7 +436,7 @@ binary for its system or a compiler; this is checked when the host is chosen.
 | `GET /api/v1/auth/google` | navigation | Redirects to Auth0 naming the Google connection, which sends the browser straight on to Google |
 | `POST /api/v1/auth/code` | call | Has Auth0 email a sign-in code to an address |
 | `POST /api/v1/auth/code/sign-in` | call | Checks the emailed code with Auth0 and sets the session cookie |
-| `GET /api/v1/auth/start` | navigation | Redirects to Auth0's own sign-in page. The app does not link to it; the real suite's password user and copies of the app from before the app's own sign-in page use it |
+| `GET /api/v1/auth/start` | navigation | Redirects to Auth0's own sign-in page. The app does not link to it; the real suite's password user signs in through it |
 | `GET /api/v1/auth/callback` | navigation | Finishes a sign-in begun at `auth/google` or `auth/start`, sets the session cookie, redirects to `/` |
 | `POST /api/v1/auth/signout` | call | Clears the session cookie |
 | `GET /api/v1/account` | call | The check-in: the account's state and its signed record |
@@ -776,8 +776,10 @@ store is opened until the account is known.
         typeface, not Google Sans, which the app does not carry; it is no
         less prominent than the email form.
     *   **A fault in the form** is said under the field it concerns, in the
-        card, and announced to a screen reader: an address that is not an
-        address, a code that is wrong or has run out, too many codes, our
+        card, and announced to a screen reader, again each time it is said
+        again. The page sends what is typed and shows the server's answer;
+        it does not repeat the server's checks of an address or a code. The
+        faults: an address that is not an address, a code that is wrong or has run out, too many codes, our
         sign-in provider or our server not answering. These are the form's
         own checks, not messages about an action elsewhere, so they do not
         go to the notification area. The words are in entry 54.
@@ -2834,8 +2836,8 @@ suite, were added last and sit with the other test entries, after entry 33.
     | The sign-in page | "Sign in"; "New here? Signing in makes your account."; "Continue with Google"; "or"; "Email address"; "Email me a code" |
     | The second step | "Check your email"; "We sent a code to [address]. It works for a few minutes."; "Code"; "Sign in"; "Send a new code"; "Use another address" |
     | While waiting | "Going to Google…"; "Sending…"; "Signing in…"; "You can send a new code in N seconds."; once sent again, "We sent a new code." |
-    | No address, or not an address | "Enter your email address, such as name@example.com." |
-    | No code, or not digits | "Enter the code from the email. It is digits only." |
+    | No address, or not an address (`bad-address`) | "Enter your email address, such as name@example.com." |
+    | No code, or not digits (`bad-request`) | "Enter the code from the email. It is digits only." |
     | `wrong-code` | "That code did not work. Check it against our newest email, or send a new code." |
     | `code-expired` | "That code has run out. Send a new code and use the newest email." |
     | `too-many-codes` | "Too many codes were asked for. Wait a few minutes, then try again." |

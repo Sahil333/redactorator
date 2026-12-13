@@ -120,10 +120,8 @@ test("Use another address goes back to the address, with focus on it, and a code
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${second}`);
 });
 
-test("an address that is not an address is said under the field, and nothing is sent", async ({ page }) => {
+test("an address that is not an address is refused by the server and said under the field, and no code is sent", async ({ page }) => {
   await page.goto("/");
-  const asked: string[] = [];
-  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
 
   for (const typed of ["", "jane", "jane@example"]) {
     await addressField(page).fill(typed);
@@ -134,22 +132,57 @@ test("an address that is not an address is said under the field, and nothing is 
   }
   await expect(addressField(page)).toHaveAttribute("autocomplete", "email");
 
-  expect(asked).not.toContain("/api/v1/auth/code");
+  await expect(codes.sent("jane@example")).rejects.toThrow();
 });
 
-test("a code field left empty or holding letters is said under it, and nothing is sent", async ({ page }) => {
+test("a code field left empty or holding letters is refused by the server and said under it", async ({ page }) => {
   await page.goto("/");
   await askForCode(page, newAddress());
-  const asked: string[] = [];
-  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
 
   for (const typed of ["", "12ab"]) {
     await codeField(page).fill(typed);
     await signInButton(page).click();
     await expect(fault(page)).toHaveText("Enter the code from the email. It is digits only.");
   }
+});
 
-  expect(asked).not.toContain("/api/v1/auth/code/sign-in");
+test("the same fault said again is announced again: its alert is a new one each time", async ({ page }) => {
+  await page.goto("/");
+  await askForCode(page, newAddress());
+  await codeField(page).fill("1234567");
+  await signInButton(page).click();
+  await expect(fault(page)).toHaveText(/^That code did not work/);
+  const first = await fault(page).elementHandle();
+
+  await signInButton(page).click();
+
+  await expect.poll(() => first?.evaluate((alert) => alert.isConnected)).toBe(false);
+  await expect(fault(page)).toHaveText(/^That code did not work/);
+});
+
+test("a code the server takes, followed by a check-in that does not let the app in, says sign-in did not finish rather than waiting for ever", async ({ page }) => {
+  const address = newAddress();
+  await page.goto("/");
+  await askForCode(page, address);
+  await page.route("**/api/v1/account", (route) => route.fulfill({ status: 401, json: { error: "signed-out" } }));
+
+  await codeField(page).fill((await codes.sent(address)).code);
+  await signInButton(page).click();
+
+  await expect(fault(page)).toHaveText("Sign-in did not finish. Send a new code and try again.");
+  await expect(signInButton(page)).toHaveAttribute("aria-disabled", "false");
+});
+
+test("a click that opens Google in another tab leaves this page's button as it was", async ({ page, context }) => {
+  await page.goto("/");
+  const google = page.getByRole("link", { name: "Continue with Google" });
+
+  const opened = context.waitForEvent("page");
+  await google.click({ modifiers: ["ControlOrMeta"] });
+  await (await opened).close();
+
+  await expect(google).toHaveAttribute("aria-disabled", "false");
+  await expect(google).toHaveText("Continue with Google");
 });
 
 test("too many codes asked for, the provider not answering, and our server not answering are each said under the field", async ({ page }) => {

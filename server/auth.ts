@@ -89,7 +89,10 @@ const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[
  * or one tried too often from a wrong one.
  */
 async function otpRefusal(answer: Response): Promise<CodeRefusal> {
-  if (answer.status === 429) return "too-many-codes";
+  if (answer.status === 429) {
+    await answer.body?.cancel();
+    return "too-many-codes";
+  }
   const body: unknown = await answer.json().catch(() => undefined);
   const error: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "error") : undefined;
   const description: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "error_description") : undefined;
@@ -175,7 +178,7 @@ export function authRoutes({ db, provider, publicUrl, clientIpHeader, signed, se
   const routes = new Hono();
 
   routes.get("/google", (c) => begin(c, "google-oauth2"));
-  // Auth0's own page: the real suite's password user, and copies of the app from before its own sign-in page.
+  // Auth0's own page, which the app links to nowhere: the real suite's password user signs in through it.
   routes.get("/start", (c) => begin(c, undefined));
 
   routes.get("/callback", async (c) => {
@@ -212,6 +215,8 @@ export function authRoutes({ db, provider, publicUrl, clientIpHeader, signed, se
     if (email === undefined || !isAddress(email)) return c.json({ error: "bad-address" }, 400);
     const body = JSON.stringify({ client_id: provider.clientId, client_secret: provider.clientSecret, connection: "email", email, send: "code" });
     const answer = await askProvider(c, new URL("passwordless/start", provider.issuer).href, body, "application/json");
+    // Nothing of the answer but its status is read; an unread body would hold its connection open.
+    await answer?.body?.cancel();
     if (answer?.status === 429) return refusedCode(c, "too-many-codes");
     if (answer?.status !== 200) return refusedCode(c, "provider-unreachable");
     setCookie(c, codeCookie, await signed.sign("code", { email }, signInLifetime), { ...codeCookieOptions, maxAge: signInLifetime });
