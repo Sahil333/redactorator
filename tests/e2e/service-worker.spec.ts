@@ -11,6 +11,7 @@ import {
   addDocuments,
   applyAndDownload,
   builtApp,
+  expectNotAdded,
   explorer,
   firstProject,
   janeRoe,
@@ -18,12 +19,14 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectsPageShown,
   restorePasted,
   restoreResult,
   saved,
   setMode,
   showCleaned,
   twoPagePdf,
+  watchForProjectsPage,
 } from "./app";
 import { accountButton, accountIdOf, accountSettings, newIdentity, signedOut, signInAs, signingInNextAs } from "./account";
 import { judge } from "./oracle";
@@ -96,7 +99,7 @@ const refusedImage = (page: Page): Promise<string> =>
 const markPage = (page: Page) => page.evaluate(() => Reflect.set(window, "notReloaded", true));
 const notReloaded = (page: Page) => page.evaluate(() => Reflect.get(window, "notReloaded") === true);
 
-const noAnswerReason = "Not added: our server did not answer. Try again.";
+const noAnswerReason = "Not added: we couldn't reach our server to check how many free documents you have left. Your files stay on this computer. Try again.";
 
 test.describe("signed out at first", () => {
   test.use(signedOut);
@@ -116,7 +119,7 @@ test.describe("signed out at first", () => {
     const output = await applyAndDownload(page);
     await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe"] }]);
     await addDocuments(page, twoPagePdf);
-    await expect(page.getByRole("region", { name: "1 file not added" })).toContainText(noAnswerReason);
+    await expectNotAdded(page, noAnswerReason, ["two-pages.pdf"]);
   });
 
   test("a visitor who is not signed in gets the start page and its script, and no worker; signing in registers one", async ({ page }) => {
@@ -324,10 +327,13 @@ releaseTest("a new release shows “A new version is ready” and reloads no tab
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(restoreResult(page)).toBeVisible();
   expect(await notReloaded(page)).toBe(true);
+  await watchForProjectsPage(page);
   await newVersion(page).getByRole("button", { name: "Update" }).click();
   await question.getByRole("button", { name: "Leave" }).click();
   await expect.poll(() => isNextRelease(page)).toBe(true);
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  // The project stayed on screen until the page reloaded: no projects page between.
+  expect(await projectsPageShown(page)).toBe(false);
   await expect(restoreResult(page)).toHaveCount(0);
   await other.close();
 });
@@ -377,8 +383,7 @@ releaseTest("journey 10: with our server down, a paid account and a free one tha
   await free.getByRole("button", { name: firstProject, exact: true }).click();
   await expect(explorer(free).getByRole("button")).toHaveText([/^one-word\.pdf/]);
   await addDocuments(free, twoPagePdf);
-  const notAdded = free.getByRole("region", { name: "1 file not added" });
-  await expect(notAdded).toContainText(noAnswerReason);
-  await expect(notAdded.getByRole("link", { name: "Upgrade" })).toHaveCount(0);
+  const refused = await expectNotAdded(free, noAnswerReason, ["two-pages.pdf"]);
+  await expect(refused.getByRole("link", { name: "Upgrade" })).toHaveCount(0);
   await freeContext.close();
 });

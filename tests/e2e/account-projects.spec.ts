@@ -26,7 +26,7 @@ async function signedIn(page: Page, person: StandInIdentity = newIdentity("email
 /** Signs `person` in again, as an account that has projects, and waits until the page shows it. */
 async function signedInAgain(page: Page, person: StandInIdentity) {
   await signInAs(page, person);
-  await expect(accountButton(page)).toHaveText(person.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 }
 
 /** Makes a project of one-word.pdf, saved, and goes back to the projects. */
@@ -174,12 +174,12 @@ test("when another tab signs in as someone else, this tab lists that account's p
   const other = newIdentity("email");
   const second = await context.newPage();
   await signInAs(second, other);
-  await expect(accountButton(second)).toHaveText(other.email);
+  await expect(accountButton(second)).toHaveAccessibleName(`Account: ${other.email}`);
 
   // A check-in, as the browser coming back online runs one, finds the other account.
   await page.evaluate(() => dispatchEvent(new Event("online")));
 
-  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   await expect(projectButton(page, firstProject)).toHaveCount(0);
 });

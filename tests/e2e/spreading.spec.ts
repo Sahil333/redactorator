@@ -13,6 +13,7 @@ import {
   drawBox,
   dropFiles,
   encryptedPdf,
+  expectNotAdded,
   firstProject,
   inAccount,
   inExplorer,
@@ -246,9 +247,7 @@ test("a document that can't be searched for the approved values isn't added, and
 
   await addDocuments(page, letterB);
 
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText([
-    "letter-b.pdf: This file could not be searched for the project's hidden values, so it wasn't added. Reload the page, then add it again.",
-  ]);
+  await expectNotAdded(page, "This file could not be searched for the project's hidden values, so it wasn't added. Reload the page, then add it again.", ["letter-b.pdf"]);
   await expect(inExplorer(page, "letter-b.pdf")).toHaveCount(0);
 });
 
@@ -608,7 +607,12 @@ test("a file dropped while other files are being added isn't added, and says why
 
   await dropFiles(page, page.locator("#page-1"), [letterA]);
 
-  await expect(page.getByText("letter-a.pdf: Documents are being added. Try again once they are in the project.")).toBeVisible();
+  const busy = "Documents are being added. Try again once they are in the project.";
+  const refused = await expectNotAdded(page, busy, ["letter-a.pdf"]);
+  // Dismissed, it does not come back with the next file refused for the same reason.
+  await refused.getByRole("button", { name: "Dismiss" }).click();
+  await dropFiles(page, page.locator("#page-1"), [letterA]);
+  await expectNotAdded(page, busy, ["letter-a.pdf"]);
   await release();
   await expect(inExplorer(page, "letter-b.pdf")).toBeVisible();
   await expect(inExplorer(page, "letter-a.pdf")).toHaveCount(0);

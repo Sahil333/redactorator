@@ -11,6 +11,7 @@ import {
   crossPagePdf,
   dropFiles,
   dear,
+  expectNotAdded,
   firstProject,
   encryptedPdf,
   explorer,
@@ -34,6 +35,7 @@ import {
   printTypes,
   rotatedCroppedPdf,
   saved,
+  show,
   showPageList,
   standInForFolderPicker,
   storedNames,
@@ -151,7 +153,7 @@ test("PDFs dropped on the projects page show the new project's tile at once, cou
   await dropFiles(page, page.getByRole("main"), [crossPagePdf, twoPagePdf]);
 
   await expect(page.getByRole("listitem").filter({ hasText: unnamed(2) })).toContainText("Adding 2 of 2 documents…");
-  await expect(page.locator("[aria-live=polite]")).toHaveText("Adding 2 of 2 documents…");
+  await expect(page.getByRole("banner").locator("[aria-live=polite]")).toHaveText("Adding 2 of 2 documents…");
   await expect(page.getByLabel("New project")).toBeDisabled();
   await release();
   await expect(projectName(page)).toContainText(unnamed(2));
@@ -192,19 +194,25 @@ test("a chosen folder becomes a project, and files that cannot be added are list
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 
   await expect(explorer(page).getByRole("button")).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
-  const notAdded = page.getByRole("region", { name: "2 files not added" });
-  await expect(notAdded.getByRole("listitem")).toHaveText([
-    "c-locked.pdf: This PDF is encrypted. Remove its password in the app that made it, then open it again.",
-    "d-notes.txt: This is not a PDF.",
-  ]);
+  const locked = await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["c-locked.pdf"]);
+  const notPdf = await expectNotAdded(page, "This is not a PDF.", ["d-notes.txt"]);
+  // A fault is read out at once, and its message stays while another document opens, until Dismiss.
+  await expect(locked.getByRole("alert")).toBeVisible();
+  await show(page, "b-report.pdf");
+  await expect(locked).toBeVisible();
+  await locked.getByRole("button", { name: "Dismiss" }).click();
+  await expect(locked).toHaveCount(0);
+  await expect(notPdf).toBeVisible();
 });
 
 test("when no chosen file can be added, no project is made", async ({ page }) => {
   await openApp(page, "/", { auto: "untouched" });
   await openPdf(page, encryptedPdf);
 
-  await expect(page.getByRole("region", { name: "1 file not added" })).toContainText("encrypted.pdf");
+  const refused = await expectNotAdded(page, "This PDF is encrypted.", ["encrypted.pdf"]);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await refused.getByRole("button", { name: "Dismiss" }).click();
+  await expect(refused).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
 });
 
@@ -216,8 +224,8 @@ test("files that cannot be saved as a new project say so, still list those that 
 
   await page.getByLabel("Choose PDFs").setInputFiles([oneWordPdf, notes]);
 
-  await expect(page.getByRole("alert")).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(["notes.txt: This is not a PDF."]);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
+  await expectNotAdded(page, "This is not a PDF.", ["notes.txt"]);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   expect(await storedNames(page)).toEqual([]);
 });
@@ -680,7 +688,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
 
   await addDocuments(page, twoPagePdf, crossPagePdf);
 
-  await expect(page.getByRole("region", { name: "2 files not added" })).toContainText("could not be saved in the project");
+  await expectNotAdded(page, "This file could not be saved in the project.", ["cross-page.pdf", "two-pages.pdf"]);
   await expect(explorer(page).getByRole("button")).toHaveCount(1);
   expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf"]);
 });
@@ -769,8 +777,6 @@ test("if the engine stops while files are being added, the rest are listed as no
   await openApp(page);
   await openPdf(page, crossPagePdf, oneWordPdf, twoPagePdf);
 
-  await expect(page.getByRole("region", { name: "2 files not added" }).getByRole("listitem")).toHaveText([
-    "one-word.pdf: The PDF engine stopped. Reload the page to try again.",
-    "two-pages.pdf: The PDF engine is not running. Reload the page to try again.",
-  ]);
+  await expectNotAdded(page, "The PDF engine stopped. Reload the page to try again.", ["one-word.pdf"]);
+  await expectNotAdded(page, "The PDF engine is not running. Reload the page to try again.", ["two-pages.pdf"]);
 });

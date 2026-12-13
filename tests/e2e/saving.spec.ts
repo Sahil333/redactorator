@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, openSettings, pickType, projectFile, saved, selectText, storedText, twoPagePdf } from "./app";
+import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, notAdded, oneWordPdf, openApp, openPdf, openSettings, pickType, projectFile, saved, selectText, storedText, twoPagePdf } from "./app";
 import { countWrites, failWrites, holdWrites, stopWorkerAfter } from "./fakes";
 
 /** The project made from one-word.pdf, as stored. */
@@ -45,7 +45,7 @@ test("after the PDF engine stops, a mark removed from the open document is still
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, dear, "Redacted");
   await addDocuments(page, twoPagePdf);
-  await expect(page.getByRole("region", { name: "1 file not added" })).toBeVisible();
+  await expect(notAdded(page, "1 file not added")).toBeVisible();
 
   await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
 
@@ -58,7 +58,7 @@ test("a mark being typed when the PDF engine stops is still added and saved", as
   await openOneWord(page);
   await selectText(page, 1, janeRoe);
   await addDocuments(page, twoPagePdf);
-  await expect(page.getByRole("region", { name: "1 file not added" })).toBeVisible();
+  await expect(notAdded(page, "1 file not added")).toBeVisible();
 
   await pickType(page, "Person");
 

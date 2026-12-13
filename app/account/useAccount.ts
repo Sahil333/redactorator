@@ -10,11 +10,12 @@ const minute = 60 * 1000;
 const hour = 60 * minute;
 
 /**
- * Why the app is left: "away" when a page or another account takes its place, or the browser goes
- * to sign-in or payment and will come back; "sign-out" when the person signs out. The app's step
- * closes the open project, writing its unsaved changes; false when they could not be written.
+ * Why the app is left: "away" when a page or another account takes its place; "trip" when the
+ * browser goes to payment, or loads a new release, and will come back; "sign-out" when the person
+ * signs out. The app's step closes the open project, writing its unsaved changes; false when they
+ * could not be written.
  */
-export type LeaveStep = (why: "away" | "sign-out") => Promise<boolean>;
+export type LeaveStep = (why: "away" | "trip" | "sign-out") => Promise<boolean>;
 
 /** The account of the record kept in this browser, once its signature checks; undefined when there is none or it does not check. */
 async function keptAccount(): Promise<RunningAccount | undefined> {
@@ -57,7 +58,7 @@ export function useAccount() {
   // Counts sign-outs, so a check-in that started before one cannot bring the app back after it.
   const signOuts = useRef(0);
 
-  const leftApp = useCallback(async (why: "away" | "sign-out") => shown.current?.page !== "app" || (await (leaveStep.current?.(why) ?? Promise.resolve(true))), []);
+  const leftApp = useCallback(async (why: Parameters<LeaveStep>[0]) => shown.current?.page !== "app" || (await (leaveStep.current?.(why) ?? Promise.resolve(true))), []);
 
   const show = useCallback(
     async (next: Gate) => {
@@ -130,17 +131,17 @@ export function useAccount() {
     if (!(await answered) && signedIn !== undefined) await forgetFolder(signedIn);
   }, [leftApp]);
 
-  /** Goes to `address`, sign-in's or payment's, once the open project is saved and closed. */
+  /** Goes to `address`, payment's, once the open project is saved and closed. */
   const leaveFor = useCallback(
     async (address: string) => {
-      if (await leftApp("away")) location.assign(address);
+      if (await leftApp("trip")) location.assign(address);
     },
     [leftApp],
   );
 
   /** Loads the new release once the open project is saved and closed. */
   const leaveForUpdate = useCallback(async () => {
-    if (await leftApp("away")) await loadNewVersion();
+    if (await leftApp("trip")) await loadNewVersion();
   }, [leftApp]);
 
   /** Leaves a page the person reads and goes back to the app, as the server's answer has it. */

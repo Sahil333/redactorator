@@ -144,10 +144,19 @@ an open review still decides the button first.
   dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
   A file in a picked or a dropped folder keeps its path inside the folder, so
   both sort alike. The bytes are read lazily, in `read()`.
-- `PickFiles`, `DropZone`, `NotAdded`: pick PDFs or folders, take dropped files
-  and folders, and list the files that were refused. Files a free account's
-  allowance left out (`free-limit`, `count-unreachable`) are listed under
-  their reason in a block with a notice's colours, apart from the faults.
+- `PickFiles`, `DropZone`: pick PDFs or folders, and take dropped files and
+  folders.
+- `notAddedMessages` (NotAdded.tsx): the notification area's messages for the
+  files that were refused, on the projects page and in a project: one for
+  each reason, saying how many files were not added and why, with their
+  names behind "Show files" so a long list does not crowd the area. A fault
+  is a failure; a reason of a free account's allowance (`free-limit`,
+  `count-unreachable`) is a notice, after the faults, and `free-limit` has
+  "Upgrade". Each stays until dismissed or until the next add replaces it,
+  also while another document is opened.
+- `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
+  no project open, the projects page or a page of the gate, on the projects
+  page's background.
 - `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
   the text that says what is under way; still when less motion is asked for.
 
@@ -167,9 +176,12 @@ an open review still decides the button first.
 - `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
-- `GatePage`, `AccountMenu`, `AccountRailButton`, `PlanNotice`, `TripLink`:
-  the gate's pages, the account's menu, the plan's notices, and a link to
-  payment that leaves the app the gate's way.
+- `GatePage`, `AccountMenu`, `PlanNotice`, `TripLink`: the gate's pages; the
+  account's round button, which shows the first character of its address and
+  is named "Account: <address>", in the projects page's header and at the
+  foot of an open project's panel strip, and its menu, whose first line is
+  the address; the plan's notices; and a link to payment that leaves the app
+  the gate's way.
 - `rememberOpenProject`, `takeOpenProject` (account/reopen.ts): the project
   to open again when the app comes back from sign-in, payment or a page.
 - `registerWorker`, `useNewVersionReady`, `loadNewVersion`,
@@ -277,12 +289,13 @@ an open review still decides the button first.
   model downloads (T28). It stays focusable, so the reason can be reached.
 - `Notifications`, `Message`, `occurrenceOf`, `useOccurrence`
   (Notifications.tsx): the one notification area, at the bottom-right of the
-  pages. A success goes by itself after about six seconds, unless the pointer
-  is over it; other messages stay until dismissed, until a newer one of the
-  same kind takes their place, or, for those not the open document's own,
-  until another document is opened. At most three show, newest at the bottom,
-  with older ones folded into "{n} more". The list is a live region; a
-  failure's text is an alert.
+  pages of a project and of the projects page. A success goes by itself after
+  about six seconds, unless the pointer is over it; other messages stay until
+  dismissed, until a newer one of the same kind takes their place, or, for
+  those that do not stay on opening (`staysOnOpening`: the open document's
+  own, and the files not added), until another document is opened. At most
+  three show, newest at the bottom, with older ones folded into "{n} more".
+  The list is a live region; a failure's text is an alert.
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
   the open document's line per stage or its refusal, none while a run goes;
   its dropped findings with Run, one
@@ -622,7 +635,10 @@ an open review still decides the button first.
   sees only the pay page.
 - A page or another account replaces a running app only after the app's
   leave step has saved and closed the open project; while that step fails,
-  the app stays (`account/useAccount.ts`).
+  the app stays (`account/useAccount.ts`). A trip to payment or to a new
+  release runs the same step, but the project stays on screen, unchanging
+  and inert, until the browser leaves, so no projects page shows in between
+  (`App.tsx`).
 - The record is stored as the exact text the server sent. A lapsed answer
   and every sign-out forget it; a sign-out the server did not answer also
   forgets the account's remembered folder, as on a shared computer.

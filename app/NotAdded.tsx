@@ -1,95 +1,74 @@
-import { useId, type ReactNode } from "react";
 import type { ErrorCode, Refusal } from "../engine/api/errors";
 import { checkoutAddress } from "./account/client";
 import { TripLink } from "./account/TripLink";
 import { errorText } from "./errors";
+import { occurrenceOf, type Message } from "./Notifications";
 
-interface NotAddedProps {
-  readonly refused: readonly Refusal[];
-  readonly onDismiss: () => void;
-}
-
-/** The reasons a free account's allowance gives for leaving a file out: not faults, so shown apart from them. */
-const allowanceCodes: readonly ErrorCode[] = ["free-limit", "count-unreachable"];
+/** The reasons a free account's allowance gives for leaving a file out: not faults, so shown as notices. */
+const allowanceCodes: ReadonlySet<ErrorCode> = new Set(["free-limit", "count-unreachable"]);
 
 const filesNotAdded = (count: number) => (count === 1 ? "1 file not added" : `${count} files not added`);
 
-/** A block's colours: a fault's, or a notice's. */
-const tones = {
-  fault: { block: "border-mark/40 bg-fail-wash", heading: "text-mark" },
-  notice: { block: "border-accent/25 bg-accent-wash", heading: "" },
-} as const;
+/** The files left out for one reason, and their refusals. */
+interface LeftOut {
+  readonly code: ErrorCode;
+  readonly reason: string | undefined;
+  readonly files: readonly string[];
+  readonly refusals: readonly Refusal[];
+}
 
-/** One block of the notice: a heading, Dismiss, and what it says of its files. */
-function Block({ heading, tone, onDismiss, children }: {
-  readonly heading: string;
-  readonly tone: keyof typeof tones;
-  readonly onDismiss: () => void;
-  readonly children: ReactNode;
-}) {
-  const headingId = useId();
+/** How many files were left out and why, with their names behind "Show files", so a long list does not crowd the area. */
+function NotAddedText({ code, reason, files }: Omit<LeftOut, "refusals">) {
   return (
-    <section aria-labelledby={headingId} className={`m-4 mb-0 flex flex-col gap-1.5 rounded-md border px-4 py-3 text-ink ${tones[tone].block}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={headingId} className={`font-semibold ${tones[tone].heading}`}>
-          {heading}
-        </h2>
-        <button type="button" onClick={onDismiss} className="min-h-6 rounded px-2 text-ink-muted hover:bg-paper-raised hover:text-ink">
-          Dismiss
-        </button>
-      </div>
-      {children}
-    </section>
+    <>
+      <strong className="block font-semibold">{filesNotAdded(files.length)}</strong>
+      {reason}
+      {code === "free-limit" && (
+        <>
+          {" "}
+          <TripLink address={checkoutAddress} className="underline hover:text-ink-muted">
+            Upgrade
+          </TripLink>
+        </>
+      )}
+      <details className="group mt-1">
+        <summary className="min-h-6 w-fit cursor-pointer underline">
+          <span className="group-open:hidden">Show files</span>
+          <span className="hidden group-open:inline">Hide files</span>
+        </summary>
+        <ul className="flex max-h-40 flex-col gap-0.5 overflow-auto font-medium [overflow-wrap:anywhere]">
+          {files.map((file, index) => (
+            <li key={index}>{file}</li>
+          ))}
+        </ul>
+      </details>
+    </>
   );
 }
 
 /**
- * DOC-4: the files the user chose that were not added, each with the reason. Files the allowance
- * left out are listed under their reason, in a block of their own with the colours of a notice.
+ * DOC-4: the notification area's messages for the files the user chose that were not added, one
+ * for each reason: a fault's as a failure, and the allowance's as a notice, after the faults. Each
+ * stays until dismissed or until the next add replaces `refused`; dismissing one gives its
+ * refusals to `onDismiss`, to be forgotten, so they do not show again with a later one.
  */
-export function NotAdded({ refused, onDismiss }: NotAddedProps) {
-  if (refused.length === 0) return null;
-  const faults: Refusal[] = [];
-  const leftOut = new Map<ErrorCode, string[]>();
+export function notAddedMessages(refused: readonly Refusal[], onDismiss: (refusals: readonly Refusal[]) => void): readonly Message[] {
+  const byReason = new Map<string, LeftOut>();
   for (const each of refused) {
-    if (allowanceCodes.includes(each.error.code)) leftOut.set(each.error.code, [...(leftOut.get(each.error.code) ?? []), each.file]);
-    else faults.push(each);
+    const reason = errorText(each.error);
+    // A code with no sentence is a reason of its own.
+    const key = reason ?? each.error.code;
+    const { files = [], refusals = [] } = byReason.get(key) ?? {};
+    byReason.set(key, { code: each.error.code, reason, files: [...files, each.file], refusals: [...refusals, each] });
   }
-  return (
-    <>
-      {faults.length > 0 && (
-        <Block heading={filesNotAdded(faults.length)} tone="fault" onDismiss={onDismiss}>
-          <ul className="flex flex-col gap-0.5">
-            {faults.map(({ file, error }, index) => (
-              <li key={index}>
-                <span className="font-medium">{file}</span>: {errorText(error)}
-              </li>
-            ))}
-          </ul>
-        </Block>
-      )}
-      {[...leftOut].map(([code, files]) => (
-        <Block key={code} heading={filesNotAdded(files.length)} tone="notice" onDismiss={onDismiss}>
-          <p>
-            {errorText({ code })}
-            {code === "free-limit" && (
-              <>
-                {" "}
-                <TripLink address={checkoutAddress} className="underline hover:text-ink-muted">
-                  Upgrade
-                </TripLink>
-              </>
-            )}
-          </p>
-          <ul className="flex flex-col gap-0.5">
-            {files.map((file, index) => (
-              <li key={index} className="font-medium">
-                {file}
-              </li>
-            ))}
-          </ul>
-        </Block>
-      ))}
-    </>
-  );
+  return [...byReason.values()]
+    .toSorted((a, b) => Number(allowanceCodes.has(a.code)) - Number(allowanceCodes.has(b.code)))
+    .map(({ refusals, ...leftOut }) => ({
+      // Named by its latest refusal: a message is new when a file joins it, and the others keep their place.
+      id: occurrenceOf(refusals.at(-1) ?? refusals),
+      tone: allowanceCodes.has(leftOut.code) ? "info" : "failure",
+      text: <NotAddedText {...leftOut} />,
+      staysOnOpening: true,
+      onDismiss: () => onDismiss(refusals),
+    }));
 }

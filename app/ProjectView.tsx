@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { useRestoreOpen } from "./account/AccountGate";
-import { AccountRailButton } from "./account/AccountMenu";
+import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
@@ -12,7 +12,7 @@ import { Explorer } from "./Explorer";
 import type { DocumentFacts } from "../engine/model/groundTruth";
 import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
-import { NotAdded } from "./NotAdded";
+import { notAddedMessages } from "./NotAdded";
 import type { DocumentId, Project, ProjectDocument, Settings } from "../engine/model/project";
 import type { Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
@@ -106,7 +106,7 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
         </button>
       ))}
       <div className="mt-auto">
-        <AccountRailButton />
+        <AccountMenu placement="beside" />
       </div>
     </div>
   );
@@ -318,7 +318,12 @@ function useAddFiles(session: Session, initialRefused: readonly Refusal[], onAdd
       }
     });
   }
-  return { refused, add, dismiss: () => setRefused([]) };
+  /** Forgets `dismissed`, whose message was put away. */
+  const forget = (dismissed: readonly Refusal[]) => {
+    const gone = new Set(dismissed);
+    setRefused((current) => current.filter((each) => !gone.has(each)));
+  };
+  return { refused, add, forget };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -507,7 +512,6 @@ export function ProjectView(props: ProjectViewProps) {
           </Explorer>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <NotAdded refused={adder.refused} onDismiss={adder.dismiss} />
           <DocumentTabs
             tabs={tabs.row}
             front={front}
@@ -543,7 +547,7 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={messages} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
+            <Notifications messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
           </DocumentPanel>
         </div>
       </div>

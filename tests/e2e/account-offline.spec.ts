@@ -1,7 +1,7 @@
 import { expect, type Page, type Request } from "@playwright/test";
 import type { JWTPayload } from "jose";
 import { test } from "./coverage";
-import { addDocuments, explorer, oneWordPdf, openApp, openPdf, saved, standInForFolderPicker, twoPagePdf } from "./app";
+import { addDocuments, expectNotAdded, explorer, oneWordPdf, openApp, openPdf, saved, standInForFolderPicker, twoPagePdf } from "./app";
 import {
   account,
   accountButton,
@@ -27,7 +27,6 @@ test.use(signedOut);
 
 const recordEnded = (page: Page) => page.getByRole("heading", { name: "Connect and sign in to continue" });
 const unreachable = (page: Page) => page.getByText("Code: server-unreachable");
-const notAdded = (page: Page) => page.getByRole("region", { name: "1 file not added" });
 
 /** Signs a new person in and lets the app check in once, which keeps their record; with their id and address. */
 async function signedIn(page: Page) {
@@ -61,8 +60,8 @@ test("journey 11 and 10: a free record opens the app and its projects with no an
   const calls = accountCalls(page);
   await addDocuments(page, twoPagePdf);
 
-  await expect(notAdded(page)).toContainText("Not added: our server did not answer. Try again.");
-  await expect(notAdded(page).getByRole("link", { name: "Upgrade" })).toHaveCount(0);
+  const refused = await expectNotAdded(page, "Not added: we couldn't reach our server to check how many free documents you have left. Your files stay on this computer. Try again.", ["two-pages.pdf"]);
+  await expect(refused.getByRole("link", { name: "Upgrade" })).toHaveCount(0);
   expect(calls.filter((call) => new URL(call.url()).pathname === "/api/v1/documents/claim")).toEqual([]);
 });
 
@@ -126,8 +125,8 @@ test("an answer the app does not recognise is no answer, so the kept record open
   const person = await signedIn(page);
   await page.route("**/api/v1/account", (route) => route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>Not found</title>" }));
   await page.reload();
-  await expect(accountButton(page)).toHaveText(person.email);
-  await expect(page.getByText("10 free documents left. Each file you add uses one, and removing it won't give it back.")).toBeVisible();
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
+  await expect(page.getByText("10 free documents left.")).toBeVisible();
 
   await page.unroute("**/api/v1/account");
   const other = await signedRecord({ sub: "acct-aaaaaaaaaaaaaaaaaaaa", state: "free", iat: secondsNow(), good_until: secondsNow() + 7 * day });

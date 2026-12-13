@@ -8,6 +8,7 @@ import {
   editLockedPdf,
   encryptedPdf,
   crossPagePdf,
+  expectNotAdded,
   firstProject,
   imagePdf,
   janeRoe,
@@ -267,9 +268,7 @@ test("an encrypted PDF is refused with a reason", async ({ page }) => {
   await openApp(page);
   await openPdf(page, encryptedPdf);
 
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(
-    "encrypted.pdf: This PDF is encrypted. Remove its password in the app that made it, then open it again.",
-  );
+  await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["encrypted.pdf"]);
   await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
 });
 
@@ -314,9 +313,7 @@ test("while apply runs, no document can be added, a dropped one says why, and on
 
   await expect(page.getByLabel("Add documents")).toBeDisabled();
   await dropFiles(page, page.locator("#page-1"), [twoPagePdf]);
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText([
-    "two-pages.pdf: This file wasn't added while a document was being previewed. Add it again once the preview is done.",
-  ]);
+  await expectNotAdded(page, "This file wasn't added while a document was being previewed. Add it again once the preview is done.", ["two-pages.pdf"]);
   await expect(page.getByText("Checked:")).toBeVisible();
   await expect(inExplorer(page, "two-pages.pdf")).toHaveCount(0);
 

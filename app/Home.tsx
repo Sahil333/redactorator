@@ -6,11 +6,15 @@ import { PlanNotice } from "./account/PlanNotice";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
 import { Menu, MenuItem } from "./Menu";
-import { NotAdded } from "./NotAdded";
+import { notAddedMessages } from "./NotAdded";
+import { Notifications } from "./Notifications";
 import { PickFiles } from "./PickFiles";
 import { Spinner } from "./Spinner";
-import { Logo } from "./Logo";
+import { ScreenFrame } from "./ScreenFrame";
 import type { Waiting } from "./useProjectsFolder";
+
+/** The page's heading, which takes focus when the last message in the notification area is dismissed. */
+const HOME_HEADING_ID = "home-heading";
 
 /** A project on the list that can be read. */
 type Listed = Extract<ProjectSummary, { readonly id: string }>;
@@ -34,8 +38,10 @@ interface HomeProps extends ProjectActions {
   readonly otherAccounts: boolean;
   readonly status: string;
   readonly error: string | undefined;
+  /** The files chosen that were not made into a project, for the notification area. */
   readonly refused: readonly Refusal[];
-  readonly onDismissRefused: () => void;
+  /** Forgets refused files whose message was put away. */
+  readonly onForget: (dismissed: readonly Refusal[]) => void;
   readonly onFiles: (files: readonly ChosenFile[]) => void;
   /** Whether the user put off moving the projects into a folder, on this visit. */
   readonly later: boolean;
@@ -173,7 +179,9 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where, otherAccounts }:
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
       {otherAccounts && <OtherAccountsNote />}
-      <h2 className="font-display font-semibold text-3xl text-balance">Hide personal data across a whole project</h2>
+      <h2 id={HOME_HEADING_ID} tabIndex={-1} className="font-display font-semibold text-3xl text-balance">
+        Hide personal data across a whole project
+      </h2>
       <Steps />
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
         <p className="font-display font-semibold text-xl">Drop PDFs here to start a project</p>
@@ -432,7 +440,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making,
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="flex-1 font-display font-semibold text-2xl">
+        <h2 id={HOME_HEADING_ID} tabIndex={-1} className="flex-1 font-display font-semibold text-2xl">
           Projects{place !== undefined && <span className="font-normal text-ink-muted"> / {place}</span>}
         </h2>
         {library?.projects !== undefined && (
@@ -459,7 +467,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making,
 }
 
 export function Home(props: HomeProps) {
-  const { library, status, error, refused, onDismissRefused, onFiles, folder, otherAccounts } = props;
+  const { library, status, error, refused, onForget, onFiles, folder, otherAccounts } = props;
   const projects = library?.projects;
   const where = whereabouts(library, props.waiting);
   const making = library?.creating !== undefined && library.creating.of > 0 ? library.creating : undefined;
@@ -469,28 +477,30 @@ export function Home(props: HomeProps) {
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
-        <Logo />
-        <p role="status" className="text-ink-muted">
-          {status}
-        </p>
-        {/* Mounted before any progress, so a screen reader announces the first count too. */}
-        <p aria-live="polite" className="sr-only">
-          {making !== undefined && addingText(making)}
-        </p>
-        <div className="ml-auto">
-          <AccountMenu />
-        </div>
-      </header>
+    <ScreenFrame
+      header={
+        <>
+          <p role="status" className="text-ink-muted">
+            {status}
+          </p>
+          {/* Mounted before any progress, so a screen reader announces the first count too. */}
+          <p aria-live="polite" className="sr-only">
+            {making !== undefined && addingText(making)}
+          </p>
+          <div className="ml-auto">
+            <AccountMenu placement="under" />
+          </div>
+        </>
+      }
+    >
       <DropZone error={error} onFiles={onFiles}>
-        <NotAdded refused={refused} onDismiss={onDismissRefused} />
         {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} otherAccounts={otherAccounts} />}
         {!empty && (projects !== undefined || asking) && (
           <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} otherAccounts={otherAccounts} />
         )}
       </DropZone>
+      <Notifications messages={notAddedMessages(refused, onForget)} opening={undefined} right={0} onEmpty={() => document.getElementById(HOME_HEADING_ID)?.focus()} />
       {deleting && <DeleteDialog listed={deleting} onDelete={() => props.onDelete(deleting)} onClose={() => setDeleting(undefined)} />}
-    </div>
+    </ScreenFrame>
   );
 }

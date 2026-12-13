@@ -19,8 +19,8 @@ function restoredText(count: number): string {
 /** The last restore's count, and why the last save of a restore result saved nothing. */
 function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message | undefined)[] {
   return [
-    notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), ofDocument: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
+    notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), staysOnOpening: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
   ];
 }
 
@@ -56,8 +56,8 @@ interface Sources {
  * and the findings panel's section headers show it (owner, 11 December 2026).
  */
 function runMessages({ refusal, lines }: Findings): Message[] {
-  if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, ofDocument: true }];
-  return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, ofDocument: true }));
+  if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: true }];
+  return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, staysOnOpening: true }));
 }
 
 /**
@@ -75,7 +75,7 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
         id: occurrenceOf(notice),
         tone: "info",
         text,
-        ofDocument: true,
+        staysOnOpening: true,
         // A model stage cut off before any page may mean too little memory: no Run beside it invites the same crash (owner, 10 Dec).
         ...(first.reason !== "interrupted" && { actions: [{ label: "Run", disabled: !first.canRun, onClick: first.onRun }] }),
         onDismiss: () => {
@@ -88,13 +88,13 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
 
 function errorMessage(error: Sources["error"]): Message | undefined {
   const text = errorText(error?.error);
-  return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, ofDocument: false, onDismiss: error.onDismiss } : undefined;
+  return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, staysOnOpening: false, onDismiss: error.onDismiss } : undefined;
 }
 
 /** Why something outside the project failed; `again`, a new occurrence each time a refusal it explains shows it again, put away or not. */
 function problemMessage(problem: string | undefined, occurrence: number, again: number): Message | undefined {
   if (problem === undefined || problem === "") return undefined;
-  return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, ofDocument: false };
+  return { id: `problem-${occurrence}-${again}`, tone: "failure", text: problem, staysOnOpening: false };
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
@@ -109,14 +109,14 @@ export function useMessages({ findings, error, making, mode, checked, saveProble
     ...runMessages(findings),
     ...droppedMessages(findings),
     errorMessage(error),
-    making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), ofDocument: false } : undefined,
+    making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
-    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), ofDocument: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, ofDocument: false },
-    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, ofDocument: false } : undefined,
+    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), staysOnOpening: false },
+    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
+    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
     problemMessage(problem, problems, problemAgain),
-    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, ofDocument: false },
-    newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), ofDocument: true },
+    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, staysOnOpening: false },
+    newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), staysOnOpening: true },
     ...restoreMessages(restore),
   ];
   return messages.filter((message) => message !== undefined);

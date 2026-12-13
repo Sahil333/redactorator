@@ -36,7 +36,7 @@ async function signedInWithNoRecord(page: Page) {
   await keepRecordAs(page, undefined);
 }
 
-test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing their address and 10 free documents left", async ({ page }) => {
+test("a new visitor sees the sign-in page, signs in, and reaches an empty project list showing the round account button, whose menu starts with their address, and 10 free documents left", async ({ page }) => {
   await page.goto("/");
 
   await expect(signInHeading(page)).toBeVisible();
@@ -50,8 +50,12 @@ test("a new visitor sees the sign-in page, signs in, and reaches an empty projec
 
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
-  await expect(accountButton(page)).toHaveText(visitor.email);
-  await expect(page.getByText("10 free documents left. Each file you add uses one, and removing it won't give it back.")).toBeVisible();
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${visitor.email}`);
+  await expect(accountButton(page)).toHaveText(visitor.email.charAt(0).toUpperCase());
+  await accountButton(page).click();
+  await expect(page.getByRole("menu", { name: `Account: ${visitor.email}` })).toHaveText(`${visitor.email}Free planUpgradeSign out`);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("10 free documents left.")).toBeVisible();
   expect(account("show", visitor.email)).toContain("State:      free");
 });
 
@@ -61,11 +65,11 @@ test("Google and then an emailed code at another spelling of the same Gmail addr
   const code = { subject: `email|${id}`, email: `janeroe${id}+work@gmail.com`, verified: false };
 
   await signInAs(page, google);
-  await expect(accountButton(page)).toHaveText(google.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${google.email}`);
   await signOut(page);
   await signInAs(page, code);
 
-  await expect(accountButton(page)).toHaveText(google.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${google.email}`);
   const shown = account("show", code.email);
   expect(shown).toContain(`Address:    ${google.email}`);
   expect(shown.match(/identity-linked/g)).toHaveLength(2);
@@ -82,15 +86,16 @@ test("signing out shows the sign-in page and clears the session, so a reload sta
   expect((await context.cookies()).map(({ name }) => name)).not.toContain("rd_session");
 });
 
-test("signing out in an open project, from the person icon at the foot of the panel strip, first saves its unsaved changes", async ({ page }) => {
+test("signing out in an open project, from the account button at the foot of the panel strip, first saves its unsaved changes", async ({ page }) => {
   const { accountId, ...person } = await signedInWithProject(page);
   const release = await holdWrites(page, "project.json");
   await markText(page, 1, janeRoe, "Person");
 
-  // In an open project the account is the person icon at the foot of the panel strip.
+  // In an open project the account's round button is at the foot of the panel strip.
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
+  await expect(accountButton(page)).toHaveText(person.email.charAt(0).toUpperCase());
   await accountButton(page).click();
-  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toContainText(person.email);
+  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toHaveText(`${person.email}Free planUpgradeSign out`);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(signInHeading(page)).toHaveCount(0);
@@ -121,7 +126,7 @@ test("signing out shows the sign-in page before the server answers; a sign-out i
   expect((await context.cookies()).map(({ name }) => name)).not.toContain("rd_session");
   await signingInNextAs(page, person);
   await page.getByRole("link", { name: "Sign in" }).click();
-  await expect(accountButton(page)).toHaveText(person.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 });
 
 test("the app checks in once an hour, and a session ended meanwhile shows the sign-in page", async ({ page, context }) => {
@@ -176,7 +181,7 @@ test("a session past its 30 days shows the sign-in page, and the record is kept"
 
   await session(now - 29 * day);
   await page.reload();
-  await expect(accountButton(page)).toHaveText(person.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 
   await session(now - 31 * day);
   await page.reload();
@@ -206,13 +211,13 @@ test("when another tab signs in as someone else, this tab saves and closes its o
   const other = newIdentity("email");
   const second = await context.newPage();
   await signInAs(second, other);
-  await expect(accountButton(second)).toHaveText(other.email);
+  await expect(accountButton(second)).toHaveAccessibleName(`Account: ${other.email}`);
 
   await checkInNow(page);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await release();
 
-  await expect(accountButton(page)).toHaveText(other.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
   expect(await projectFile(page, firstProject, accountId)).toHaveProperty(markCount, 1);
 });
@@ -246,6 +251,24 @@ test("a lapsed account sees only the pay page, with its reason and code, and can
   await expect(signInHeading(page)).toBeVisible();
   await page.reload();
   await expect(signInHeading(page)).toBeVisible();
+});
+
+test("the sign-in page and the pay page show the projects page's background", async ({ page }) => {
+  /** The colour at the left edge of the page, below its header, where only the page's background shows. */
+  const background = () => page.screenshot({ clip: { x: 4, y: 400, width: 1, height: 1 } });
+  await page.goto("/");
+  await expect(signInHeading(page)).toBeVisible();
+  const signInPage = await background();
+  const person = newIdentity("email");
+  await signInAs(page, person);
+  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  const projectsPage = await background();
+  account("grant", person.email, "--until", "2020-01-01", "--note", "ended", "--yes");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
+
+  expect(signInPage).toEqual(projectsPage);
+  expect(await background()).toEqual(projectsPage);
 });
 
 test("with no answer at start, no record and a connection, the server-unreachable page shows, and Try again opens the app once the server answers", async ({ page }) => {
@@ -301,5 +324,5 @@ test("a sign-in that does not finish says so, and Sign in starts again", async (
   const person = newIdentity("email");
   await signingInNextAs(page, person);
   await page.getByRole("link", { name: "Sign in" }).click();
-  await expect(accountButton(page)).toHaveText(person.email);
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 });

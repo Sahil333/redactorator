@@ -14,7 +14,7 @@ test("the test user signs in on Auth0's page, reaches the app, signs out, and si
 
   await signInOnAuth0(page, () => accountButton(page));
   // Auth0 may report the address in another case than the settings file gives it.
-  expect((await accountButton(page).textContent())?.toLowerCase()).toBe(user.email.toLowerCase());
+  expect((await accountButton(page).getAttribute("aria-label"))?.toLowerCase()).toBe(`account: ${user.email.toLowerCase()}`);
   const first = show(user.email);
   expect(first.includes("State:      free")).toBe(true);
 

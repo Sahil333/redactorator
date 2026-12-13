@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { firstProject, fixturePath, inkedPixels, noPagesPdf, openApp, openPdf, removedKinds, saved, twoPagePdf, workingCopy } from "./app";
+import { expectNotAdded, firstProject, fixturePath, inkedPixels, noPagesPdf, notAdded, openApp, openPdf, removedKinds, saved, twoPagePdf, workingCopy } from "./app";
 import { judge } from "./oracle";
 
 test("opening a PDF renders page 1, at its printed size when there is room", async ({ page }) => {
@@ -20,9 +20,7 @@ test("a PDF with no pages is not added, and says why", async ({ page }) => {
   await openApp(page);
   await openPdf(page, noPagesPdf);
 
-  await expect(page.getByRole("region", { name: "1 file not added" }).getByRole("listitem")).toHaveText(
-    "no-pages.pdf: This PDF has no pages. Choose another file.",
-  );
+  await expectNotAdded(page, "This PDF has no pages. Choose another file.", ["no-pages.pdf"]);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 });
 
@@ -34,7 +32,7 @@ test("a file named .pdf that is not a PDF is not added, and says why", async ({ 
     buffer: Buffer.from("not a pdf"),
   });
 
-  await expect(page.getByRole("region", { name: "1 file not added" })).toContainText("could not be opened as a PDF");
+  await expect(notAdded(page, "could not be opened as a PDF")).toContainText("1 file not added");
   await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
 });
 
