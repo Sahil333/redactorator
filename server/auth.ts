@@ -90,7 +90,7 @@ const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[
  */
 async function otpRefusal(answer: Response): Promise<CodeRefusal> {
   if (answer.status === 429) {
-    await answer.body?.cancel();
+    await answer.body?.cancel().catch(() => undefined);
     return "too-many-codes";
   }
   const body: unknown = await answer.json().catch(() => undefined);
@@ -216,7 +216,7 @@ export function authRoutes({ db, provider, publicUrl, clientIpHeader, signed, se
     const body = JSON.stringify({ client_id: provider.clientId, client_secret: provider.clientSecret, connection: "email", email, send: "code" });
     const answer = await askProvider(c, new URL("passwordless/start", provider.issuer).href, body, "application/json");
     // Nothing of the answer but its status is read; an unread body would hold its connection open.
-    await answer?.body?.cancel();
+    await answer?.body?.cancel().catch(() => undefined);
     if (answer?.status === 429) return refusedCode(c, "too-many-codes");
     if (answer?.status !== 200) return refusedCode(c, "provider-unreachable");
     setCookie(c, codeCookie, await signed.sign("code", { email }, signInLifetime), { ...codeCookieOptions, maxAge: signInLifetime });
