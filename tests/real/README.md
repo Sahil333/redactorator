@@ -81,8 +81,9 @@ with service workers blocked: `sign-in.spec.ts` first, while the test user is a 
 
 `sign-in.spec.ts`:
 
-- The test user clicks "Sign in", types the address and the password into Auth0's real page, passes
-  the confirmation screen, and reaches the app as a free account. They sign out, sign in again,
+- The test user opens `/api/v1/auth/start`, which sends the browser to Auth0's own page (the app
+  links to it nowhere since it has its own sign-in page), types the address and the password there,
+  passes the confirmation screen, and reaches the app as a free account. They sign out, sign in again,
   and reach the same account: `pnpm account show` lists one linked identity and two sign-ins.
 - A sign-in whose `state` on the way back is not the one the server sent is refused with "Sign-in
   did not finish", and no session is set.
@@ -127,17 +128,38 @@ waited 60 seconds for none), so the test now asks the server to sync through
 ## Checks done by hand
 
 These need a person: Google blocks automated browsers, and an emailed code arrives in a mailbox.
-Run them against the same tenant, with `pnpm test:real`'s server, or `pnpm server` with the
-tenant's settings and `PUBLIC_URL=http://localhost:4173`, and the app opened at
-`http://localhost:4173`:
+No test sends a real email. Run them against the same tenant, with `pnpm test:real`'s server, or
+`pnpm server` with the tenant's settings and `PUBLIC_URL=http://localhost:4173`, and the app opened
+at `http://localhost:4173`.
 
-1. **Google.** Sign in with "Continue with Google". The app opens with the Google address in the
-   account menu.
-2. **The emailed code at the same address.** Sign out. Sign in with a code sent to the same address
-   (or, for a Gmail address, another spelling of it: dots in the name, or a `+tag`). The account
-   menu shows the address of the first sign-in, and `pnpm account show <address>` lists two linked
-   identities on one account.
-3. **Whether Auth0 reports an emailed-code user as verified** (the design's open question). In
+First, in the tenant's application, Advanced Settings: switch on the grant type **Passwordless
+OTP**, and under OAuth **Trust Token Endpoint IP Header** (`server/README.md`, "What to set up in
+Auth0"). Without the first, every code is refused and the page says "We can't reach our sign-in
+provider"; without the second, the IP address the server sends is ignored.
+
+1. **Google.** On the app's sign-in page, press "Continue with Google". The browser goes straight
+   to Google, with no page of Auth0's between (the design's open question on the `connection`
+   parameter). The app opens with the Google address in the account menu.
+2. **The emailed code at the same address.** Sign out. Type the same address (or, for a Gmail
+   address, another spelling of it: dots in the name, or a `+tag`) into "Email address" and press
+   "Email me a code". The card asks for the code, with the address. Type the code from the email
+   and press "Sign in". The account menu shows the address of the first sign-in, and
+   `pnpm account show <address>` lists two linked identities on one account.
+3. **The code's faults, as Auth0 answers them** (its documentation names no error words, so the
+   server reads them from Auth0's answer; the design's open question). Each on the card:
+   - A wrong code (change one digit): "That code did not work. Check it against our newest email,
+     or send a new code."
+   - "Send a new code" is greyed for 30 seconds, then sends a second email. The first code then
+     fails, and the second signs in.
+   - A code left for longer than its lifetime (three minutes, unless the email connection's settings
+     say otherwise), then typed: "That code has run out. Send a new code and use the newest email."
+     If the page says "That code did not work" instead, note it: Auth0 words an expired code as a
+     wrong one, and the design's open question is answered that way.
+   - Three wrong codes, then the right one: "That code has run out. …", as above.
+4. **The IP address.** In Auth0's dashboard, Monitoring, Logs, open the log of a code sent in step 2
+   and note the IP address: with Trust Token Endpoint IP Header on it is this computer's, not
+   another.
+5. **Whether Auth0 reports an emailed-code user as verified** (the design's open question). In
    Auth0's dashboard, open the user the emailed code made and note its "Email verified". The server
    treats a finished emailed code as proof of the address whatever this flag says; the answer is
    recorded in the design's open questions.

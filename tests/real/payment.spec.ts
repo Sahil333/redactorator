@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import Stripe from "stripe";
-import { accountButton } from "../e2e/account";
+import { accountButton, signInHeading } from "../e2e/account";
 import { show, shows, signInOnAuth0 } from "./auth0";
 import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
@@ -248,5 +248,5 @@ test("the test user pays on Stripe's Checkout page and returns paid; renewals, a
   await expect(stripe.customers.del(customer)).rejects.toMatchObject({ statusCode: 404, code: "resource_missing" });
   // The deleted account's session cookie is refused: the app shows the sign-in page.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
 });

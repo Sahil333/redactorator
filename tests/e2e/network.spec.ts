@@ -7,7 +7,7 @@ import { builtApp, fixturePath, inkedPixels, markText, oneWordPdf, openApp, open
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { accountIdOf, documentsUsed, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, standIn, stripeStandInOrigin } from "./account";
+import { accountIdOf, codes, documentsUsed, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, stripeStandInOrigin } from "./account";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -24,13 +24,13 @@ const fetchOtherOrigin = (url: string) =>
 test.describe("from sign-in", () => {
   test.use(signedOut);
 
-  test("every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider", async ({ page, context, baseURL }) => {
+  test("every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider for Google", async ({ page, context, baseURL }) => {
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
 
     await page.goto("/");
-    await signingInNextAs(page, newIdentity("email"));
-    await page.getByRole("link", { name: "Sign in" }).click();
+    await signingInNextAs(page, newIdentity("google"));
+    await page.getByRole("link", { name: "Continue with Google" }).click();
     await openApp(page);
     await openPdf(page, twoPagePdf);
     await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(0);
@@ -40,6 +40,43 @@ test.describe("from sign-in", () => {
     // The engine worker fetches the WebAssembly file, so seeing it shows worker traffic is recorded too.
     expect(requested.some((request) => request.url().endsWith(".wasm"))).toBe(true);
     expect(elsewhere.map((request) => [new URL(request.url()).origin, request.isNavigationRequest()])).toEqual([[`http://127.0.0.1:${standIn.port}`, true]]);
+  });
+});
+
+test.describe("signing in with an emailed code", () => {
+  test.use(signedOut);
+
+  test("every request goes to the app's own origin, and the two calls carry the Origin, the address or the code, and the code's cookie, nothing else", async ({ page, context, baseURL }) => {
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+    const address = `network-${crypto.randomUUID()}@example.com`;
+    await page.goto("/");
+
+    await signInWithCode(page, address);
+    await openApp(page, "/", { account: await accountIdOf(page) });
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    expect(requested.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
+    const calls = requested.filter((request) => new URL(request.url()).pathname.startsWith("/api/v1/auth/"));
+    expect(calls.map((request) => new URL(request.url()).pathname)).toEqual(["/api/v1/auth/code", "/api/v1/auth/code/sign-in"]);
+    const [ask, signIn] = calls;
+    const askHeaders = await ask?.allHeaders();
+    expect({ ...(await carried(ask)), origin: askHeaders?.origin, body: ask?.postDataJSON() }).toEqual({ method: "POST", body: { email: address }, query: "", cookie: undefined, referrer: undefined, origin: appOrigin });
+    const signInHeaders = await signIn?.allHeaders();
+    const sentCookie = (await (await ask?.response())?.allHeaders())?.["set-cookie"]?.split(";")[0];
+    expect(sentCookie).toMatch(/^rd_code=[\w-]+\.[\w-]+\.[\w-]+$/);
+    expect({ ...(await carried(signIn)), origin: signInHeaders?.origin, body: signIn?.postDataJSON() }).toEqual({
+      method: "POST",
+      body: { code: expect.stringMatching(/^\d{6}$/) },
+      query: "",
+      cookie: sentCookie,
+      referrer: undefined,
+      origin: appOrigin,
+    });
+    // The code's cookie is limited to the code's calls: the check-in never carries it.
+    const checkIns = requested.filter((request) => new URL(request.url()).pathname === "/api/v1/account");
+    for (const checkIn of checkIns) expect((await checkIn.allHeaders()).cookie ?? "").not.toContain("rd_code");
+    await expect(codes.sent(address)).rejects.toThrow();
   });
 });
 
@@ -255,8 +292,9 @@ test("a restore of a reply that holds a remote image and a link sends no request
   await expect.poll(tried).toEqual(["https://example.com/control.png"]);
 });
 
-/** What a request for one of the model's pieces carries beyond its address. */
-async function carried(request: Request) {
+/** What a request carries beyond its address. */
+async function carried(request: Request | undefined) {
+  if (request === undefined) throw new Error("No such request was made");
   const headers = await request.allHeaders();
   return { method: request.method(), body: request.postDataBuffer(), query: new URL(request.url()).search, cookie: headers.cookie, referrer: headers.referer };
 }

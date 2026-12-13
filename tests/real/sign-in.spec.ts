@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accountButton } from "../e2e/account";
+import { accountButton, signInHeading } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
 import { realSettings } from "./settings";
 
@@ -20,7 +20,7 @@ test("the test user signs in on Auth0's page, reaches the app, signs out, and si
 
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
   await signInOnAuth0(page, () => accountButton(page));
 
   const again = show(user.email);

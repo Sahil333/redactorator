@@ -1,11 +1,13 @@
 import { ScreenFrame } from "../ScreenFrame";
 import { fromSavedCopy } from "../serviceWorker";
-import { checkoutAddress, forgetPendingSignOut, signInAddress } from "./client";
+import { checkoutAddress } from "./client";
+import { SignIn } from "./SignIn";
 import type { AccountPage } from "./state";
 
 interface GatePageProps {
   readonly gate: AccountPage;
-  readonly onRetry: () => void;
+  /** Checks in again; done once the server has answered. */
+  readonly onRetry: () => Promise<void>;
   /** Leaves the page for the app, as the server's answer has it. */
   readonly onBack: () => void;
   readonly onSignOut: () => void;
@@ -15,7 +17,7 @@ const action = "rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink/85";
 const quiet = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
 
 const texts: Record<AccountPage["page"], { readonly heading: string; readonly text?: string }> = {
-  "signed-out": { heading: "Sign in to continue", text: "Sign in with Google or with a code sent to your email. Your documents never leave this browser." },
+  "signed-out": { heading: "Sign in", text: "New here? Signing in makes your account." },
   "sign-in-failed": { heading: "Sign-in did not finish", text: "Something went wrong on the way back from the sign-in page. Sign in again." },
   "address-unproven": {
     heading: "We could not confirm your address",
@@ -34,14 +36,8 @@ const updateText = () => (fromSavedCopy() ? "The page reloads by itself once the
 /** The pages of a browser with no session, whose fix is to sign in. */
 const signedOutPages: ReadonlySet<AccountPage["page"]> = new Set(["signed-out", "sign-in-failed", "address-unproven"]);
 
-/** The page's one action that fixes what it says: sign in, pay, go back to the app, or try the server again. */
+/** The page's one action that fixes what it says: pay, go back to the app, or try the server again. */
 function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRetry" | "onBack">) {
-  if (signedOutPages.has(gate.page))
-    return (
-      <a href={signInAddress} onClick={forgetPendingSignOut} className={action}>
-        Sign in
-      </a>
-    );
   if (gate.page === "update")
     return fromSavedCopy() ? null : (
       <button type="button" onClick={() => location.reload()} className={action}>
@@ -55,16 +51,30 @@ function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRe
       </a>
     );
   return (
-    <button type="button" onClick={gate.page === "payment-unavailable" ? onBack : onRetry} className={action}>
+    <button type="button" onClick={gate.page === "payment-unavailable" ? onBack : () => void onRetry()} className={action}>
       {gate.page === "payment-unavailable" ? "Back to the app" : "Try again"}
     </button>
   );
 }
 
-/** What the gate shows in place of the app: why, the code, the one action that fixes it, and "Sign out" where someone may be signed in. */
+/**
+ * What the gate shows in place of the app: the sign-in card for a browser with no session, with a
+ * refused sign-in's reason and code above its two ways in; otherwise why, the code, the one action
+ * that fixes it, and "Sign out".
+ */
 export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
   const { heading, text = gate.page === "update" ? updateText() : undefined } = texts[gate.page];
-  const signedIn = !signedOutPages.has(gate.page);
+  if (signedOutPages.has(gate.page))
+    return (
+      <ScreenFrame>
+        <main className="flex items-start justify-center overflow-auto px-4 py-16 sm:py-24">
+          <SignIn title={heading} onSignedIn={onRetry}>
+            <p className={gate.page === "signed-out" ? "text-ink-muted" : undefined}>{text}</p>
+            {gate.page !== "signed-out" && <p className="text-ink-muted">Code: {gate.page}</p>}
+          </SignIn>
+        </main>
+      </ScreenFrame>
+    );
   return (
     <ScreenFrame>
       <main className="flex items-start justify-center overflow-auto px-4 py-16">
@@ -77,11 +87,9 @@ export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
           <p className="text-ink-muted">Code: {gate.page}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <FixAction gate={gate} onRetry={onRetry} onBack={onBack} />
-            {signedIn && (
-              <button type="button" onClick={onSignOut} className={quiet}>
-                Sign out
-              </button>
-            )}
+            <button type="button" onClick={onSignOut} className={quiet}>
+              Sign out
+            </button>
           </div>
         </section>
       </main>

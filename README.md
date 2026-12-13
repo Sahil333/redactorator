@@ -122,7 +122,7 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 - **What leaves the browser** is this list and nothing else
   (`docs/designs/accounts-and-offline.md`, Technical Plan, section 12; goal
   G9). Every request goes to the app's own origin, but for page navigations
-  to the sign-in provider (Auth0) and to Stripe. A document id is a random
+  to the sign-in provider (Auth0, on the way to Google) and to Stripe. A document id is a random
   UUID made in the browser when a file is added, never derived from the file;
   no file name, text, finding, hash or project name is sent anywhere. The
   last column names the test in `tests/e2e/network.spec.ts` that checks the
@@ -135,12 +135,16 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   | `GET /api/v1/account`, the check-in | The session cookie; no body, query, referrer or `Origin` | "the check-in carries the session cookie and nothing else" |
   | `POST /api/v1/documents/claim`, a free account's claim | The session cookie, the `Origin` header the browser adds, and the body `{ ids, allOrNothing }`: the new documents' ids and one flag; no query or referrer | "the claim carries the session cookie and a body of the new documents' ids and allOrNothing" (the `Origin` header is checked by the server's tests, which refuse a claim without it) |
   | `POST /api/v1/auth/signout` | The session cookie and the `Origin` header; no body or referrer | Not checked by the network test |
-  | Navigations to `/api/v1/auth/start` and back to `/api/v1/auth/callback` | The session or sign-in cookie, the browser's default referrer, and on the way back the code and state the provider added | Only that they stay on the app's origin or the provider's: "every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider" |
+  | `POST /api/v1/auth/code`, asking for an emailed code | The `Origin` header and the body `{ email }`: the address the person typed; no cookie, query or referrer | "the two calls carry the Origin, the address or the code, and the code's cookie, nothing else" |
+  | `POST /api/v1/auth/code/sign-in`, signing in with it | The cookie `rd_code` (the address, signed by the server), the `Origin` header and the body `{ code }`: the code the person typed; no query or referrer | The same test |
+  | Navigations to `/api/v1/auth/google` (or `/api/v1/auth/start`, which the app links to nowhere) and back to `/api/v1/auth/callback` | The session or sign-in cookie, the browser's default referrer, and on the way back the code and state the provider added | Only that they stay on the app's origin or the provider's: "every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider for Google" |
   | Navigations to `/api/v1/billing/checkout`, `/portal` and `/return` | The session cookie and the browser's default referrer: the app's page address without its `#` part, or Stripe's origin. No query: Stripe's way back adds nothing | "the trip to pay leaves only by page navigations to the Stripe stand-in" |
-  | Page navigations to Auth0 and Stripe | What those pages ask the person for: an email address, a code, a card | The same two tests: these are the only requests to another origin, and each is a navigation |
+  | Page navigations to Auth0, on the way to Google, and to Stripe | What those pages ask the person for: a Google account, a card | The same two tests: these are the only requests to another origin, and each is a navigation |
 
-  The server keeps the tables of the design's section 3 and nothing about a
-  document beyond the random ids it counted; its request log holds the time,
+  For an emailed code the server sends Auth0 the address and the code, with
+  the person's IP address so that Auth0's limit on codes counts each person;
+  it keeps neither. The server keeps the tables of the design's section 3 and
+  nothing about a document beyond the random ids it counted; its request log holds the time,
   method, path without its query string, and status
   ([server/README.md](./server/README.md)).
 - Every PDF is prepared once, when it is added and again only when the reader

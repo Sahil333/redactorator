@@ -27,7 +27,7 @@ import {
   storedNamesIn,
   twoPagePdf,
 } from "./app";
-import { account, accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signOut } from "./account";
+import { account, accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signInHeading, signOut } from "./account";
 import { holdPreparation } from "./fakes";
 
 // A free account's 10 documents (docs/designs/accounts-and-offline.md, CUJs 2 and 3, Technical
@@ -258,7 +258,7 @@ test("a claim the server turns away, 401 or 403, is not tried again: the app che
 
   await openPdf(page, oneWordPdf);
 
-  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(signInHeading(page)).toBeVisible();
   expect(claims).toBe(1);
   expect(await projectsOf(page, person.id)).toEqual([]);
 

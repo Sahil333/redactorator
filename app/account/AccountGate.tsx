@@ -100,7 +100,7 @@ function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, check, backToApp, ...running } = useAccount();
   if (gate === undefined) return null;
-  const actions = { onRetry: () => void check(), onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
+  const actions = { onRetry: check, onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
   if (gate.page === "update") return <UpdatePage {...actions} />;
   if (gate.page !== "app") return <GatePage gate={gate} {...actions} />;
   // Another account gets an app of its own, started afresh.
