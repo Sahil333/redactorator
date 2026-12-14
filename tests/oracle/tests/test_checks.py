@@ -882,6 +882,68 @@ def test_a_crop_of_the_value_on_another_fill_is_found():
     assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, crop.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
 
 
+def test_an_earlier_revision_that_blanked_a_neighbour_whose_slice_meets_the_value_is_found():
+    # Value A's ink at (2, 2)-(10, 10), value B's beside it; B's slice reaches into A's box.
+    picture = letter(GREY).convert("L")
+    picture.paste(picture.crop((1, 1, 11, 11)), (15, 1))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]},
+            {"value": "B", "regions": [{"picture": {"page": 1, "index": 0}, "box": [14, 1, 26, 11]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 13, 12]}, {"picture": {"page": 1, "index": 0}, "box": [10, 0, 30, 12]}]
+    neighbour_gone, all_gone = picture.copy(), picture.copy()
+    neighbour_gone.paste(255, (12, 0, 30, 12))
+    all_gone.paste(255, (0, 0, 30, 12))
+    source = one_picture(fx.stream(GREY_HEAD, picture.tobytes(), compress=True))
+    earlier = one_picture(fx.stream(GREY_HEAD, neighbour_gone.tobytes(), compress=True))
+    revised = fx.append_revision(earlier, 6, fx.stream(GREY_HEAD, all_gone.tobytes(), compress=True), 7, "/Root 1 0 R")
+    assert any("of 'A'" in reason for reason in stored_left(checks.ink(source, revised, must, may, 0)))
+
+
+def test_a_copy_repainted_around_the_letters_or_cropped_to_them_is_found():
+    letter_grey = letter(GREY).convert("L")
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    repainted = letter_grey.copy()
+    for fill in (255, 200):
+        repainted.paste(fill, (0, 0, 12, 1))
+        repainted.paste(fill, (0, 11, 12, 12))
+        repainted.paste(fill, (0, 0, 1, 12))
+        repainted.paste(fill, (11, 0, 12, 12))
+        assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, repainted.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    cropped = fx.Image.new("L", (40, 20), 255)
+    cropped.paste(letter_grey.crop((2, 2, 10, 10)), (2, 2))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, cropped.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+
+
+def test_a_copy_under_steep_light_written_again_is_found():
+    # Paper falling from 250 to 190 across the page; the letter in the middle; quality 95, then 85.
+    steep = fx.Image.linear_gradient("L").rotate(90, expand=True).resize((40, 20)).point(lambda level: 250 - level * 60 // 255)
+    moved = lambda box: [box[0] + 10, box[1], box[2] + 10, box[3]]
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": moved([1, 1, 11, 11])}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": moved([0, 0, 12, 12])}]
+    picture = steep.copy()
+    mask = letter(GREY).convert("L").point(lambda level: 255 if level != fx.PAPER else 0).crop((0, 0, 30, 20))
+    picture.paste(letter(GREY).convert("L").crop((0, 0, 30, 20)), (10, 0), mask)
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(picture, 95)
+    blank = fx.decoded(original)
+    blank.paste(255, (10, 0, 22, 12))
+    source = one_picture(fx.stream(jpeg_head, original))
+    reasons = checks.ink(source, one_picture(fx.stream(jpeg_head, fx.jpeg_bytes(blank, 95)), fx.stream(jpeg_head, fx.jpeg_bytes(fx.decoded(original), 85))), must, may, 0)
+    assert stored_left(reasons)
+
+
+def test_light_letters_on_a_dark_fill_blanked_white_are_removed():
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(60, (0, 0, 30, 16))
+    picture.paste(245, (3, 3, 11, 11))
+    blanked = picture.copy()
+    blanked.paste(255, (0, 0, 12, 12))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(blanked)), must, may, 0) == []
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()

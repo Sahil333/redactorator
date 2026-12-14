@@ -2288,14 +2288,25 @@ def ink_of(picture: Image.Image, paper: tuple[int, ...] | int, noise: int) -> Im
 
 def paper_around(picture: Image.Image, ring: Image.Image) -> tuple[int, ...] | int:
     """The paper's colour as the outside checker takes it: each channel's most common level among the
-    pixels of a value's slices outside its letters' boxes."""
-    levels = picture.histogram(mask=ring)
+    pixels of the ring (`ring_around`), or of the whole picture where the ring is empty."""
+    levels = picture.histogram(mask=ring if held(ring) else None)
     colour = tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
     return colour if len(colour) > 1 else colour[0]
 
 
 def held(mask: Image.Image) -> int:
     return mask.histogram()[255]
+
+
+def ring_around(sheet: Sheet, value: str) -> Image.Image:
+    """The pixels the outside checker reads a value's paper from: the slices of the sheet that meet its
+    letters' boxes and no other value's, outside every value's boxes."""
+    boxes = sheet.must(value)
+    others = [box for other in sheet.values if other != value for box in sheet.must(other)]
+    def meets(each: list[float], among: list[list[int]]) -> bool:
+        return any(each[0] < box[2] and box[0] < each[2] and each[1] < box[3] and box[1] < each[3] for box in among)
+    own = [each for other in sheet.values for each in sheet.may(other) if meets(each, boxes) and not meets(each, others)]
+    return ImageChops.subtract(mask_of(sheet.size, own), mask_of(sheet.size, boxes + others))
 
 
 def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noise: int) -> None:
@@ -2307,7 +2318,7 @@ def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noi
     for value in sheet.values:
         own = set(map(id, sheet.value_letters(value)))
         must, may = mask_of(sheet.size, sheet.must(value)), mask_of(sheet.size, sheet.may(value))
-        paper = paper_around(whole, ImageChops.subtract(may, must))
+        paper = paper_around(whole, ring_around(sheet, value))
         alone = ink_of(draw(sheet.value_letters(value)), paper, noise)
         others = ink_of(draw([letter for letter in sheet.all_letters() if id(letter) not in own]), paper, noise)
         assert held(ImageChops.subtract(alone, must)) == 0, f"{value!r} has ink outside its letters' boxes"
