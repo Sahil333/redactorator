@@ -820,7 +820,8 @@ def pictures(pdf: bytes) -> dict[Picture, Drawn]:
     return found
 
 
-BOOLEAN = re.compile(rb"(?<![^\s/<>\[\]()])(true|false)(?![^\s/<>\[\]()%])")
+# `true` or `false` as a word: after and before PDF white space (NUL included) or a delimiter.
+BOOLEAN = re.compile(rb"(?<![^\0\t\n\f\r /<>\[\]()])(true|false)(?![^\0\t\n\f\r /<>\[\]()%])")
 
 
 def every_stream(pdf: bytes) -> list[tuple[int, Samples]]:
@@ -899,23 +900,29 @@ def left_in_pixels(before: Image.Image, after: Image.Image, levels: int) -> Imag
     return ImageChops.invert(removed.convert("L"))
 
 
-def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, outside: Image.Image, ink_outside: Image.Image) -> Image.Image | None:
+def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, region: Image.Image) -> Image.Image | None:
     """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or within
-    `levels` where a lossy filter stores either. Samples the checker can't decode are kept only when
-    their encoded bytes are the same. None where `after` stores another picture: of another size or
-    channels, or one that does not keep `before` outside the regions (`outside`): more than half its
-    ink there (`ink_outside`), or where it has none there, every pixel. So another page of a scan,
-    whose ink falls on some of the same places, is not taken for this one."""
+    `levels` where a lossy filter stores either; None where `after` does not hold the value whose
+    `must` regions `region` marks. Samples the checker can't decode are held when their encoded
+    bytes are the same.
+
+    `after` holds the value when it is stored at the same size, with the same channels and the same
+    paper (the most common sample) as `before`, and when, inside the value's regions, it keeps more
+    than half of the pixels that are ink in either: a copy keeps them all, kept whole, re-encoded or
+    under another palette or /Decode; another page of a scan, whose ink falls on some of the same
+    places, keeps few."""
     if before.image is None or after.image is None:
-        return Image.new("L", outside.size, 255) if before.encoded == after.encoded else None
+        return Image.new("L", region.size, 255) if before.encoded == after.encoded else None
     if before.image.size != after.image.size or before.image.mode != after.image.mode:
         return None
     within = levels if before.lossy or after.lossy else 0
-    kept = ImageChops.invert(changed(turned(before.image, turn), turned(after.image, turn), within))
-    there = counted(ink_outside)
-    if there and counted(ImageChops.multiply(ink_outside, kept)) * 2 <= there:
+    was, now = turned(before.image, turn), turned(after.image, turn)
+    paper_was, paper_now = Image.new(was.mode, was.size, paper(was)), Image.new(now.mode, now.size, paper(now))
+    if counted(changed(paper_was, paper_now, within)):
         return None
-    if not there and counted(ImageChops.subtract(outside, kept)):
+    kept = ImageChops.invert(changed(was, now, within))
+    either = ImageChops.multiply(ImageChops.lighter(changed(was, paper_was, within), changed(now, paper_now, within)), region)
+    if counted(ImageChops.multiply(either, kept)) * 2 <= counted(either):
         return None
     return kept
 
@@ -961,16 +968,15 @@ def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Pic
         name, ink, left, kept_by = value["value"], 0, 0, {}
         for picture, boxes in by_picture(value["regions"], at).items():
             was, now = before[picture], after[picture]
-            mine = ImageChops.multiply(ink_of(was.pixels, levels), region_mask(was.pixels.size, boxes))
-            outside = ImageChops.invert(region_mask(was.pixels.size, every[picture]))
-            ink_outside = ImageChops.multiply(ink_of(was.pixels, levels), outside)
+            region = region_mask(was.pixels.size, boxes)
+            mine = ImageChops.multiply(ink_of(was.pixels, levels), region)
             here = left_in_pixels(was.pixels, now.pixels, levels)
-            kept = left_in_samples(was.stored, now.stored, was.turn, levels, outside, ink_outside) if was.stored and now.stored else None
+            kept = left_in_samples(was.stored, now.stored, was.turn, levels, region) if was.stored and now.stored else None
             if kept is not None:
                 here = ImageChops.lighter(here, kept)
             ink, left = ink + counted(mine), left + counted(ImageChops.multiply(mine, here))
             for start, other in streams or []:
-                kept = left_in_samples(was.stored, other, was.turn, levels, outside, ink_outside) if was.stored else None
+                kept = left_in_samples(was.stored, other, was.turn, levels, region) if was.stored else None
                 if kept is not None:
                     kept_by[start] = kept_by.get(start, 0) + counted(ImageChops.multiply(mine, kept))
         if ink == 0:

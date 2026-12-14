@@ -2320,9 +2320,10 @@ image-data  { }                                                                 
     its samples under another `/Decode` or palette fails **(author, S0)**.
 *   **No stream may still hold the picture.** `ink` fails when any stream of
     the output, drawn or not, reachable or not, in the last revision or an
-    earlier one, stores samples that still hold a value's ink. A stream is
-    taken for the picture only when it also keeps the picture outside the
-    regions, so another page of a scan is not **(author, S0)**.
+    earlier one, stores samples that still hold a value's ink: stored at the
+    picture's size, channels and paper, it keeps more than half of the pixels
+    that are ink in either inside the value's regions. Another page of a scan
+    keeps few **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its
     `must` regions is at most `tolerance` of that value's ink. `tolerance` is
     0.05 unless the entry says less.

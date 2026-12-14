@@ -149,10 +149,13 @@ paired by the order the page draws its pictures in, and must read each at the sa
   filter stores either. So a picture that keeps its samples and only changes its `/Decode` or its
   palette still holds the value. A picture whose filters the checker can't decode (JBIG2, CCITT)
   keeps them when its encoded bytes are the same; a picture stored at another size or with other
-  channels has had its samples written anew. A stored picture counts as this one only when it keeps
-  more than half of this one's ink outside every region (or, where there is none there, every pixel
-  there): another page of a scan, whose ink falls on some of the same places, or a picture written
-  anew without its `/Decode`, is another picture.
+  channels has had its samples written anew.
+- **What holds a value.** A stream, the drawn picture's own included, holds a value when it is
+  stored at the input picture's size, with its channels and its paper (the most common sample), and
+  when inside the value's `must` regions it keeps more than half of the pixels that are ink in either
+  of the two. A copy keeps them all, whole, re-encoded, cropped to the value, or under another
+  palette or `/Decode`; another page of a scan, whose ink falls on some of the same places, keeps
+  few; a picture written anew without its `/Decode` stores another paper.
 - **No stream may still hold the picture.** `ink` reads every stream in the output's bytes with a
   width and a height, in any revision, drawn or not, reachable or not (the raw scan's walk), and
   fails when one keeps more than `tolerance` of a value's ink in its samples. An inline image lives
@@ -165,8 +168,9 @@ paired by the order the page draws its pictures in, and must read each at the sa
 **The fixtures' ink** is mid grey (90) on grey 245, and pure blue (0, 0, 255) on a cream paper.
 For the ink and each of its blends with the paper that counts as ink, a black box and a white blank
 each move it by more than 15 levels, the largest noise level, and by at least half its contrast:
-`make_fixtures.py` asserts this for every ink it draws (`assert_ink_colour`). On pure blue a grey
-stand-in or box label drawn into an image file's pixels also removes the ink; a faint edge pixel,
+`make_fixtures.py` asserts this for every ink it draws (`assert_ink_colour`). On pure blue an
+anti-aliased black stand-in, or a white label on a black box, drawn into an image file's pixels
+also removes the ink; a faint edge pixel,
 close to the paper, can still be matched by a drawn pixel by chance, which a tolerance of 0 refuses. A one-bit scan is the
 one exception: its ink can only be black, and in a PDF nothing is drawn into a picture's own pixels,
 so a black box never meets it there; a white blank still removes it. Before it writes a picture,

@@ -746,6 +746,71 @@ def test_a_kept_original_is_found_with_a_boolean_before_its_width():
     assert reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
 
 
+def stored_left(reasons: list[str]) -> list[str]:
+    return [reason for reason in reasons if reason.startswith("the stream at byte") and "still stores" in reason]
+
+
+def with_more_ink(picture: "fx.Image.Image") -> "fx.Image.Image":
+    """The letter, and another one outside every region, as a page has other words."""
+    more = picture.copy()
+    more.paste(picture.crop((0, 0, 12, 12)), (20, 4))
+    return more
+
+
+def test_a_kept_copy_is_found_whatever_else_it_changed():
+    letter_grey = letter(GREY).convert("L")
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    # One paper pixel changed in the copy.
+    nudged = letter_grey.copy()
+    nudged.putpixel((30, 15), 244)
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, nudged.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    # Only the value's slice kept, on paper, as a crop or an overlay layer would hold it.
+    crop = fx.Image.new("L", (40, 20), fx.PAPER)
+    crop.paste(letter_grey.crop((0, 0, 12, 12)), (0, 0))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, crop.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    # A JPEG original, and a copy of it written again at quality 90.
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(letter_grey)
+    copy = fx.jpeg_bytes(fx.decoded(original), 90)
+    jpeg_blank = fx.jpeg_bytes(fx.Image.frombytes("L", (40, 20), grey_letter(blank=True)))
+    source = one_picture(fx.stream(jpeg_head, original))
+    assert stored_left(checks.ink(source, one_picture(fx.stream(jpeg_head, jpeg_blank), fx.stream(jpeg_head, copy)), LETTER_MUST, LETTER_MAY, 0))
+    # A stencil mask of the letter, kept apart: one bit a sample.
+    stencil = letter_grey.point(lambda level: 0 if level < 200 else 255).convert("1")
+    stencil_head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /ImageMask true"
+    source = one_picture(fx.stream(stencil_head, stencil.tobytes(), compress=True))
+    blank_stencil = stencil.copy()
+    blank_stencil.paste(1, (0, 0, 12, 12))
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]}]
+    reasons = checks.ink(source, one_picture(fx.stream(stencil_head, blank_stencil.tobytes(), compress=True),
+                                             fx.stream(stencil_head, stencil.tobytes())), must, LETTER_MAY, 0)
+    assert stored_left(reasons)
+
+
+def test_a_palette_renumbered_to_hide_the_value_is_found():
+    # Index 0 paper, 1 ink. The output maps index 1 to the paper and draws the ink outside every
+    # region with a new index 2, so the page looks clean; the region still holds index 1.
+    indexes = with_more_ink(letter(GREY)).convert("L").point(lambda level: 0 if level == fx.PAPER else 1)
+    head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceRGB {} <{}>]"
+    source = one_picture(fx.stream(head.format(1, "F5F5F55A5A5A"), indexes.tobytes(), compress=True))
+    renumbered = indexes.copy()
+    renumbered.paste(indexes.crop((12, 0, 40, 20)).point(lambda index: 2 * index), (12, 0))
+    output = one_picture(fx.stream(head.format(2, "F5F5F5F5F5F55A5A5A"), renumbered.tobytes(), compress=True))
+    reasons = checks.ink(source, output, LETTER_MUST, LETTER_MAY, 0)
+    assert reasons[0] == "100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%" and stored_left(reasons)
+
+
+def test_a_scan_page_kept_whole_beside_its_cleaned_copy_is_found():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    cleaned = fx.scan_blanked("ocr-tilt-5.pdf", 1, regions_of(check))
+    original = fx.picture_xobject(fx.SCANS["ocr-tilt-5.pdf"][0])
+    kept = fx.append_revision(cleaned, 7, original, 8, "/Root 1 0 R")
+    [reason] = judge_ink(source, kept, check)
+    assert reason.startswith("the stream at byte") and "still stores" in reason
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()
