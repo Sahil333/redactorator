@@ -984,6 +984,46 @@ def test_a_copy_written_again_at_a_low_jpeg_quality_is_found():
         assert stored_left(checks.ink(source, kept, must, may, 0)), quality
 
 
+def test_another_indexed_page_is_not_taken_for_the_page_cleaned():
+    head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceGray 1 <F55A>]"
+    indexes = lambda picture: picture.point(lambda level: 0 if level == fx.PAPER else 1).tobytes()
+    page_1 = letter(GREY).convert("L").point(lambda level: fx.PAPER if level == fx.PAPER else 90)
+    page_2 = fx.Image.new("L", (40, 20), fx.PAPER)
+    page_2.paste(90, (3, 2, 5, 10))
+    page_2.paste(90, (6, 6, 12, 8))
+    cleaned = page_1.copy()
+    cleaned.paste(fx.PAPER, (0, 0, 12, 12))
+    stream = lambda picture: fx.stream(head, indexes(picture), compress=True)
+    assert checks.ink(pages_of(stream(page_1), stream(page_2)), pages_of(stream(cleaned), stream(page_2)), LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_blank_drawn_short_of_the_letters_leaves_those_beyond_it():
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(60, (0, 0, 30, 16))
+    picture.paste(250, (3, 3, 11, 11))
+    short = picture.copy()
+    short.paste(255, (0, 0, 12, 9))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(short)), must, may, 0)[0].startswith("16 of the 64 ink pixels of 'A' are left")
+
+
+def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
+    page = fx.SCANS["ocr-scan.pdf"][2]
+    value = page.sheet.values[0]
+    must = [{"value": value, "regions": [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.sheet.must(value)]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.sheet.may(value)]
+    source = fx.scan_pdf([page])
+    cleaned = fx.scan_pdf([fx.ScanPage(page.sheet, "jpeg", blank=tuple(tuple(box) for box in page.sheet.may(value)))])
+    original = fx.decoded(fx.jpeg_bytes(fx.coloured(page.sheet.picture())))
+    w, h = page.sheet.size
+    for quality in (95, 75):
+        copy = fx.stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+                         fx.jpeg_bytes(original, quality, subsampling=2))
+        assert stored_left(checks.ink(source, fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R"), must, may, 0)), quality
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()

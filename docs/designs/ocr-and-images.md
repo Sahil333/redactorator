@@ -2326,7 +2326,7 @@ image-data  { }                                                                 
     the output, drawn or not, reachable or not, in the last revision or an
     earlier one, stores samples that still hold a value's ink: stored at the
     picture's size and channels, it keeps more of the value's ink inside its
-    regions than it changes pixels there by half the ink's contrast, and a
+    regions than it changes pixels there by half the ink's median contrast, and a
     larger share of the ink than it changes of the paper in those regions.
     Another page of a scan changes more than it keeps **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its

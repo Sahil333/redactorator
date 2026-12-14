@@ -142,7 +142,9 @@ paired by the order the page draws its pictures in, and must read each at the sa
 - **Ink is removed** where the output moved it by more than the noise level and by at least half of
   its own contrast with the paper, the largest of its channels' differences; or, in a `must` box
   whose own paper (its pixels that are not ink) the output changed by more than the noise level,
-  where it now matches that box's paper in the output. Anything less is ink left: a white blank,
+  where it now matches that changed paper and most of the box's paper within 2 pixels of it changed
+  (most of the box's paper, where none is that near). A blank or box drawn short of the letters
+  leaves those beyond it. Anything less is ink left: a white blank,
   and a black box or a stand-in drawn into an image file's pixels, remove it, as does a white blank
   over light letters on a dark fill; a veil, such as 12% of white, a letter whose dark body is
   whitened and whose edge is not, or letters recoloured with the padding around them while their
@@ -158,8 +160,10 @@ paired by the order the page draws its pictures in, and must read each at the sa
   channels has had its samples written anew.
 - **What holds a value.** A stream, the drawn picture's own included, holds a value when it is
   stored at the input picture's size and with its channels; keeps more of the value's ink inside
-  the value's `must` boxes than it changes pixels there by half the ink's median contrast (so a
-  JPEG's ringing is no change); and, where the boxes hold paper, keeps a larger share of the ink
+  the value's `must` boxes than it changes pixels there by half the ink's median contrast, measured
+  in the samples (a step of one index in a palette's indexes), so that a JPEG's ringing is no
+  change; in a lossy copy, ink moved by less than that counts as kept, as JPEG's chroma
+  subsampling blurs a letter's edges and colours; and, where the boxes hold paper, keeps a larger share of the ink
   than it changes of that paper (light letters whose dark fill was blanked keep their own samples,
   but no longer show). A copy keeps the value: whole, re-encoded even at a low quality, cropped to
   the letters, repainted around them, or under another palette or `/Decode`. Another page of a
