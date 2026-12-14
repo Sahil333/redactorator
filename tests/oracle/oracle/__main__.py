@@ -60,8 +60,9 @@ CHECKS: dict[str, Check] = {
 
 
 def kind(data: bytes) -> str:
-    """A PDF, as a reader finds its header in the first kilobyte; an image file; or neither."""
-    return "pdf" if b"%PDF-" in data[:1024] else "image" if images.kind(data) else "unknown"
+    """An image file, by its signature at its start; a PDF, as a reader finds its header in the first
+    kilobyte; or neither."""
+    return "image" if images.kind(data) else "pdf" if b"%PDF-" in data[:1024] else "unknown"
 
 
 def run(spec: dict) -> list[str]:

@@ -714,16 +714,11 @@ def upright(picture: Image.Image, matrix: Matrix) -> Image.Image:
     return picture if turn is None else picture.transpose(turn)
 
 
-def pdfium_images(pdf: bytes) -> list[list[tuple[Box, Image.Image]]]:
-    """Every image each page draws, in the order it draws them, form XObjects included: where PDFium
-    places it, in pdfminer's layout space, and its own pixels as PDFium decodes them, unturned."""
-    document = pypdfium2.PdfDocument(pdf)
-    found = []
-    for page in document:
-        ctm = pdfminer_ctm(page)
-        found.append([(transformed(ctm, image.get_bounds()), image.get_bitmap(render=False).to_pil().convert("RGB"))
-                      for image in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE])])
-    return found
+def pdfium_images(pdf: bytes) -> list[list[Image.Image]]:
+    """Every image each page draws, in the order it draws them, form XObjects included: its own
+    pixels as PDFium decodes them, unturned."""
+    return [[image.get_bitmap(render=False).to_pil().convert("RGB") for image in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE])]
+            for page in pypdfium2.PdfDocument(pdf)]
 
 
 def pictures(pdf: bytes) -> Pictures:
@@ -733,9 +728,11 @@ def pictures(pdf: bytes) -> Pictures:
     for number, (placed, decoded) in enumerate(zip(map(page_images, pages(pdf)), pdfium_images(pdf), strict=True), start=1):
         if len(placed) != len(decoded):
             raise LookupError(f"pdfminer finds {len(placed)} pictures on page {number} and PDFium {len(decoded)}")
-        for index, ((matrix, item), (bounds, picture)) in enumerate(zip(placed, decoded)):
-            if any(abs(a - b) > TOLERANCE for a, b in zip(item.bbox, bounds)):
-                raise LookupError(f"pdfminer and PDFium place picture {index} of page {number} differently")
+        for index, ((matrix, item), picture) in enumerate(zip(placed, decoded)):
+            # PDFium gives the place of a picture inside a form XObject in the form's own space, so the
+            # two are paired by their order and checked by their size in pixels.
+            if tuple(item.srcsize) != picture.size:
+                raise LookupError(f"pdfminer and PDFium read picture {index} of page {number} at different sizes")
             found[(number, index)] = upright(picture, matrix)
     return found
 

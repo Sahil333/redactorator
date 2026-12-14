@@ -1,7 +1,8 @@
 """Reads an image file, PNG, JPEG or WebP: its pixels as a viewer shows them, its pieces (PNG
-chunks, JPEG segments or WebP chunks) in order, its frames, and the bytes after its end marker.
+chunks, JPEG segments or WebP chunks) in order, and the bytes after its end marker.
 
-The pieces and the end are walked with code of its own; the pixels and the frames are Pillow's.
+The pieces and the end are walked with code of its own; the pixels are Pillow's. A file of more than
+one frame is refused by the app when it is added, so the checker reads no frame count.
 """
 
 import io
@@ -106,11 +107,6 @@ def pieces(data: bytes) -> Pieces:
     if walk is None:
         raise ValueError("it is not a PNG, JPEG or WebP file")
     return walk(data)
-
-
-def frames(data: bytes) -> int:
-    with Image.open(io.BytesIO(data)) as picture:
-        return getattr(picture, "n_frames", 1)
 
 
 def pixels(data: bytes) -> Image.Image:

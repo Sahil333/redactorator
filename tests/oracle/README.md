@@ -117,8 +117,8 @@ top-left. Upright means turned to the quarter turn at which the page draws it an
 region when it overlaps the box by more than an edge.
 
 pdfminer finds each picture and the matrix that places it (`page_images`, under `placed_images`);
-PDFium decodes its pixels, so one-bit, JBIG2 and JPEG 2000 pictures are read too. The two must
-agree on where each picture is drawn.
+PDFium decodes its pixels, so one-bit, JBIG2 and JPEG 2000 pictures are read too. The two are
+paired by the order the page draws its pictures in, and must read each at the same size in pixels.
 
 - **`must`** lists, for each value, one upright box around each of its letters as
   `make_fixtures.py` drew them, small enough to hold no other letter's ink.

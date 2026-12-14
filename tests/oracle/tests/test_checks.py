@@ -607,6 +607,24 @@ def test_fixture_ink_obeys_the_colour_rule():
             fx.assert_ink_colour(ink)
 
 
+def test_ink_reads_a_picture_drawn_inside_a_form_xobject():
+    def page(blank: bool) -> bytes:
+        picture = fx.Image.new("L", (40, 20), 245)
+        picture.paste(90, (5, 5, 15, 15))
+        if blank:
+            picture.paste(255, (4, 4, 16, 16))
+        image = fx.stream("/Type /XObject /Subtype /Image /Width 40 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                          picture.tobytes(), compress=True)
+        form = fx.stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /Im 7 0 R >> >>", b"/Im Do")
+        return fx.write_pdf(fx.page_objects("/MediaBox [0 0 612 792]", fx.stream("", b"q 200 0 0 100 100 300 cm /Fm Do Q"),
+                                            "/XObject << /Fm 6 0 R >>") + [form, image], "/Root 1 0 R")
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [5, 5, 15, 15]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [4, 4, 16, 16]}]
+    assert checks.ink(page(False), page(True), must, may, 0) == []
+    assert checks.ink(page(False), page(False), must, may, 0) == [
+        "100 of the 100 dark pixels of 'Jane Roe' are left unchanged in its regions, more than 0%"]
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()
