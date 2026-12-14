@@ -314,8 +314,8 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   app.get("/v1/subscriptions", (c) => {
     const refused = Object.keys(c.req.query()).map((name) => name.replace(/^notes.*$/, "notes")).find((name) => name === "customer_id" || name === "notes");
     if (refused !== undefined) return refusal(c, `${refused} is/are not required and should not be sent`);
-    const plan = c.req.query("plan_id") ?? planId;
-    const listed = [...subscriptions.keys()].flatMap((id) => subscriptionOf(id) ?? []).filter((s) => s.planId === plan);
+    const plan = c.req.query("plan_id");
+    const listed = [...subscriptions.keys()].flatMap((id) => subscriptionOf(id) ?? []).filter((s) => plan === undefined || s.planId === plan);
     return c.json(collection(page(c, listed.toReversed()).map(subscriptionShape)));
   });
   app.get("/v1/subscriptions/:id", (c) => {

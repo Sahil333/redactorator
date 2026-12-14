@@ -29,14 +29,14 @@ export function storedSubscriptions(db: Db, accountId: string): readonly StoredS
 }
 
 /**
- * The account's stored subscriptions not known to have ended: any status but `cancelled`,
- * `completed` and `expired`, one this release does not know included, so the owner's commands
- * read and cancel every one that might still charge.
+ * The account's stored subscriptions not known to have ended, newest first: one with a status this
+ * release does not know included, so the owner's commands read and cancel every one that might still charge.
  */
 export const openSubscriptionIds = (db: Db, accountId: string): readonly string[] =>
   db
-    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? and status not in ('cancelled', 'completed', 'expired') order by created_at desc, rowid desc")
+    .prepare<[string], { readonly id: string; readonly status: string }>("select id, status from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc")
     .all(accountId)
+    .filter(({ status }) => !isSubscriptionStatus(status) || !isFinal(status))
     .map(({ id }) => id);
 
 /** The account a stored subscription belongs to; undefined for one the server does not have. */
@@ -192,8 +192,9 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
   const stored = new Map(rows.filter(({ source }) => source === "razorpay").map((row) => [row.reference, row]));
   const reads: Read[] = [];
   for (const { id } of storedSubscriptions(db, accountId)) {
+    const subscription = await razorpay.subscription(id);
     const invoices = await razorpay.invoicesOf(id);
-    reads.push({ subscription: await razorpay.subscription(id), invoices, refunded: await refundedOf(razorpay, invoices, stored, now, thorough) });
+    reads.push({ subscription, invoices, refunded: await refundedOf(razorpay, invoices, stored, now, thorough) });
   }
   const until = paidUntilAfter(rows, reads);
   const live = reads.filter(({ subscription, invoices }) => canCharge(subscription.status, invoices.some(({ status }) => status === "paid")));
@@ -238,6 +239,9 @@ function writeInvoice(db: Db, accountId: string, subscriptionId: string, invoice
 const hasEvent = (db: Db, accountId: string, type: string): boolean =>
   db.prepare<[string, string], { readonly n: number }>("select count(*) as n from account_events where account_id = ? and kind = 'razorpay' and json_extract(detail, '$.type') = ?").get(accountId, type)?.n !== 0;
 
+/** A subscription never paid whose pay link has expired: Razorpay refuses its payment (E29). */
+const expiredLink = ({ status, expireBy }: Subscription, now: number): boolean => status === "created" && expireBy !== undefined && expireBy < now;
+
 /**
  * Cancels the subscription at once in Razorpay, then its unpaid invoices, so nothing is left that
  * could be paid with no subscription behind it, and writes its status. A cancel refused because the
@@ -245,9 +249,6 @@ const hasEvent = (db: Db, accountId: string, type: string): boolean =>
  * `created` (E29), counts as done; an invoice cancel refused, as for one paid meanwhile, is left.
  * Throws when Razorpay does not answer, or refuses a subscription that might still charge.
  */
-/** A subscription never paid whose pay link has expired: Razorpay refuses its payment (E29). */
-const expiredLink = ({ status, expireBy }: Subscription, now: number): boolean => status === "created" && expireBy !== undefined && expireBy < now;
-
 export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: string, subscriptionId: string, now: number): Promise<void> {
   let status: SubscriptionStatus;
   try {
