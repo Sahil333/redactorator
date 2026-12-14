@@ -820,19 +820,23 @@ def pictures(pdf: bytes) -> dict[Picture, Drawn]:
     return found
 
 
+BOOLEAN = re.compile(rb"(?<![^\s/<>\[\]()])(true|false)(?![^\s/<>\[\]()%])")
+
+
 def every_stream(pdf: bytes) -> list[tuple[int, Samples]]:
     """Every stream in the file's bytes that has a width and a height, in any revision, drawn or not,
     reachable or not, by where it starts and with its stored samples."""
     found, previous = [], 0
     for match in raw.STREAM.finditer(pdf):
-        head = raw.dictionary(pdf[previous : match.start()])
+        # raw.py's tokens read no booleans, which would set the keys after one out of step.
+        head = raw.dictionary(BOOLEAN.sub(lambda word: b"1" if word.group(1) == b"true" else b"0", pdf[previous : match.start()]))
         previous = match.end()
         width, height, bits = head.get("Width"), head.get("Height"), head.get("BitsPerComponent")
         if not (isinstance(width, float) and isinstance(height, float)):
             continue
         parms = head.get("DecodeParms")
         parms = parms if isinstance(parms, list) and not (parms and isinstance(parms[0], str)) else [parms]
-        bits = 1 if head.get("ImageMask") is True else int(bits) if isinstance(bits, float) else 8
+        bits = 1 if head.get("ImageMask") == 1 else int(bits) if isinstance(bits, float) else 8
         found.append((match.start(), samples(match.group(1), raw.filters_of(head), parms, (int(width), int(height)), bits)))
     return found
 
@@ -895,16 +899,25 @@ def left_in_pixels(before: Image.Image, after: Image.Image, levels: int) -> Imag
     return ImageChops.invert(removed.convert("L"))
 
 
-def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, size: tuple[int, int]) -> Image.Image | None:
+def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, outside: Image.Image, ink_outside: Image.Image) -> Image.Image | None:
     """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or within
     `levels` where a lossy filter stores either. Samples the checker can't decode are kept only when
-    their encoded bytes are the same. None where `after` stores another picture."""
+    their encoded bytes are the same. None where `after` stores another picture: of another size or
+    channels, or one that does not keep `before` outside the regions (`outside`): more than half its
+    ink there (`ink_outside`), or where it has none there, every pixel. So another page of a scan,
+    whose ink falls on some of the same places, is not taken for this one."""
     if before.image is None or after.image is None:
-        return Image.new("L", size, 255) if before.encoded == after.encoded else None
+        return Image.new("L", outside.size, 255) if before.encoded == after.encoded else None
     if before.image.size != after.image.size or before.image.mode != after.image.mode:
         return None
     within = levels if before.lossy or after.lossy else 0
-    return ImageChops.invert(changed(turned(before.image, turn), turned(after.image, turn), within))
+    kept = ImageChops.invert(changed(turned(before.image, turn), turned(after.image, turn), within))
+    there = counted(ink_outside)
+    if there and counted(ImageChops.multiply(ink_outside, kept)) * 2 <= there:
+        return None
+    if not there and counted(ImageChops.subtract(outside, kept)):
+        return None
+    return kept
 
 
 def by_picture(regions: list[dict], at: Callable[[dict], Picture]) -> dict[Picture, list[list[float]]]:
@@ -943,18 +956,21 @@ def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Pic
         return [f"a region names a picture the input has not: {sorted(unknown - before.keys())}"]
     if not 0 <= tolerance <= INK_TOLERANCE:
         return [f"a tolerance of {tolerance} is not between 0 and {INK_TOLERANCE}"]
+    every = by_picture([region for value in must for region in value["regions"]] + may, at)
     for value in must:
         name, ink, left, kept_by = value["value"], 0, 0, {}
         for picture, boxes in by_picture(value["regions"], at).items():
             was, now = before[picture], after[picture]
             mine = ImageChops.multiply(ink_of(was.pixels, levels), region_mask(was.pixels.size, boxes))
+            outside = ImageChops.invert(region_mask(was.pixels.size, every[picture]))
+            ink_outside = ImageChops.multiply(ink_of(was.pixels, levels), outside)
             here = left_in_pixels(was.pixels, now.pixels, levels)
-            kept = left_in_samples(was.stored, now.stored, was.turn, levels, was.pixels.size) if was.stored and now.stored else None
+            kept = left_in_samples(was.stored, now.stored, was.turn, levels, outside, ink_outside) if was.stored and now.stored else None
             if kept is not None:
                 here = ImageChops.lighter(here, kept)
             ink, left = ink + counted(mine), left + counted(ImageChops.multiply(mine, here))
             for start, other in streams or []:
-                kept = left_in_samples(was.stored, other, was.turn, levels, was.pixels.size) if was.stored else None
+                kept = left_in_samples(was.stored, other, was.turn, levels, outside, ink_outside) if was.stored else None
                 if kept is not None:
                     kept_by[start] = kept_by.get(start, 0) + counted(ImageChops.multiply(mine, kept))
         if ink == 0:
@@ -964,7 +980,6 @@ def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Pic
             reasons.append(f"{left} of the {ink} ink pixels of {name!r} are left in its regions, more than {tolerance:.0%}")
         reasons += [f"the stream at byte {start} still stores {count} of the {ink} ink pixels of {name!r}"
                     for start, count in sorted(kept_by.items()) if count > tolerance * ink]
-    every = by_picture([region for value in must for region in value["regions"]] + may, at)
     for picture in sorted(before):
         moved = counted(ImageChops.subtract(changed(before[picture].pixels, after[picture].pixels, levels),
                                             region_mask(before[picture].pixels.size, every.get(picture, []))))

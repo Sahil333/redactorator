@@ -2097,9 +2097,10 @@ POINTS_A_PIXEL = 612 / 1020
 # The outside checker counts ink removed where it moved by at least half its contrast with the paper,
 # and by more than the noise level. The ink, and each of its blends with the paper at a letter's
 # edge, is drawn so that a black box or stand-in over it, and a white blank, each move it that far
-# (`assert_ink_colour`): mid grey in a grey picture, dark blue in a colour one.
+# (`assert_ink_colour`): mid grey in a grey picture, pure blue in a colour one. A grey stand-in or
+# box label drawn into an image file's pixels over blue ink moves it by at least half too.
 PAPER, INK = 245, 90
-BLUE_INK = (20, 30, 140)
+BLUE_INK = (0, 0, 255)
 REMOVED_SHARE = 0.5
 # The largest noise level a check of these fixtures uses: `outside` for a JPEG file.
 LARGEST_NOISE = 15

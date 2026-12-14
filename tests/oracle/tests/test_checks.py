@@ -635,11 +635,12 @@ def test_jpeg_noise_neither_removes_ink_nor_leaves_it():
         return picture.point(lambda level: max(0, level - 12))
     assert ink_left(COLOUR, shifted, levels=15) == ["100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"]
     def blanked_with_noise(picture):
-        # The letter blanked white, and the paper around it in its box moved by 12 levels.
-        picture = painted((255, 255, 255), (1, 1, 11, 11))(picture)
-        picture.paste(tuple(level - 12 for level in COLOUR[0]), (0, 0, 12, 1))
-        return picture
+        # The slice blanked white, and the paper outside every region moved by 12 levels.
+        noisy = picture.point(lambda level: level - 12)
+        noisy.paste((255, 255, 255), (0, 0, 12, 12))
+        return noisy
     assert ink_left(COLOUR, blanked_with_noise, levels=15) == []
+    assert ink_left(COLOUR, blanked_with_noise, levels=8) == ["656 pixels of picture 0 on page 1 changed outside its regions"]
 
 
 def test_fixture_ink_obeys_the_colour_rule():
@@ -717,6 +718,34 @@ def test_no_stream_in_the_output_may_still_hold_the_picture():
     assert reason.startswith("the stream at byte") and reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
 
 
+def test_another_page_of_the_scan_is_not_taken_for_the_page_cleaned():
+    # Two pages whose lines fall at the same heights, so some of page 1's ink lies where page 2's
+    # value is; page 2's slices blanked, page 1 as it was.
+    check = ink_of("ocr-scan-name-on-page-2")
+    for encoding in ("grey", "one-bit"):
+        pages = [fx.ScanPage(fx.OCR_SCAN[0], encoding), fx.ScanPage(fx.OCR_SCAN[1], encoding)]
+        source = fx.scan_pdf(pages)
+        cleaned = fx.scan_pdf([pages[0], fx.ScanPage(fx.OCR_SCAN[1], encoding, blank=tuple(tuple(box) for box in regions_of(check)))])
+        assert judge_ink(source, cleaned, check) == [], encoding
+
+
+def test_a_picture_written_anew_without_its_decode_array_is_not_taken_for_the_original():
+    # The input stores its samples inverted under /Decode [1 0]; the output stores the blanked picture
+    # plainly, so its white is stored as the input's black was.
+    inverted = letter(GREY).convert("L").point(lambda level: 255 - level).tobytes()
+    source = one_picture(fx.stream(GREY_HEAD + " /Decode [1 0]", inverted, compress=True))
+    blank = one_picture(fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True))
+    assert checks.ink(source, blank, LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_kept_original_is_found_with_a_boolean_before_its_width():
+    original = fx.stream("/Type /XObject /Subtype /Image /Interpolate true /Width 40 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                         grey_letter(), compress=True)
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    [reason] = checks.ink(one_picture(original), one_picture(blank, original), LETTER_MUST, LETTER_MAY, 0)
+    assert reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()
@@ -775,6 +804,29 @@ def test_image_ink_finds_a_one_percent_veil_on_a_png():
         veiled(0.01, checks.pixel_span(box))(pixels)
     assert judge_image(source, fx.plain(pixels, "png"), check)[0].endswith(
         "ink pixels of 'Gideon Ferreira-Lowe' are left in its regions, more than 0%")
+
+
+def drawn_over(fill: tuple[int, int, int], text: str, colour: tuple[int, int, int]):
+    """The value's slices filled, and `text` drawn over them anti-aliased, as Pseudonymise draws a
+    stand-in into an image file's pixels, or Redact a box with its label."""
+    sheet, value = fx.PICTURE_META, fx.PICTURE_META.values[0]
+    def draw(picture):
+        picture.paste(fill, mask=fx.mask_of(sheet.size, sheet.may(value)))
+        x0, y0, x1, y1 = fx.select_box(sheet, value, 1)
+        fx.ImageDraw.Draw(picture).text((x0 + 2, (y0 + y1) / 2), text, font=fx.ImageFont.load_default(size=int(y1 - y0) - 4), fill=colour, anchor="lm")
+        return picture
+    return draw
+
+
+def test_image_ink_passes_a_stand_in_or_a_labelled_box_drawn_into_the_pixels():
+    check, source = image_ink_of("picture-meta-png"), fx.picture_meta("png")
+    stand_in = fx.plain(drawn_over((255, 255, 255), "PERSON_1", (0, 0, 0))(checks.images.pixels(source)), "png")
+    assert judge_image(source, stand_in, check) == []
+    labelled = fx.plain(drawn_over((0, 0, 0), "PERSON", (255, 255, 255))(checks.images.pixels(source)), "png")
+    # One anti-aliased pixel of the label happens to be within 3 levels of a faint edge of the ink,
+    # 17 levels from the paper: drawn text can match ink by chance, which a tolerance of 0 refuses.
+    assert judge_image(source, labelled, check) == ["1 of the 2020 ink pixels of 'Gideon Ferreira-Lowe' are left in its regions, more than 0%"]
+    assert judge_image(source, labelled, check | {"tolerance": 0.01}) == []
 
 
 def test_image_ink_judges_outside_within_its_own_levels():

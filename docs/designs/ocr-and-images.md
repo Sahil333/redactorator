@@ -2320,14 +2320,15 @@ image-data  { }                                                                 
     its samples under another `/Decode` or palette fails **(author, S0)**.
 *   **No stream may still hold the picture.** `ink` fails when any stream of
     the output, drawn or not, reachable or not, in the last revision or an
-    earlier one, stores samples that still hold a value's ink **(author,
-    S0)**.
+    earlier one, stores samples that still hold a value's ink. A stream is
+    taken for the picture only when it also keeps the picture outside the
+    regions, so another page of a scan is not **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its
     `must` regions is at most `tolerance` of that value's ink. `tolerance` is
     0.05 unless the entry says less.
 *   **The fixtures' ink** is drawn so that a black box and a white blank each
     move it, and each of its blends with the paper, by at least half its
-    contrast and by more than the noise level: mid grey on grey paper, dark
+    contrast and by more than the noise level: mid grey on grey paper, pure
     blue on a cream one. `make_fixtures.py` asserts it for each value it
     draws **(author, S0)**.
 *   **Outside every region,** a PDF's picture is unchanged within 8 levels a
