@@ -2313,12 +2313,12 @@ image-data  { }                                                                 
     image file. In an input with transparency, colour is judged without it
     **(author, S0)**.
 *   **Ink is removed** where the output moved it by more than the noise
-    level and by at least half its contrast with the paper, or, in a box
-    whose paper the output changed, now matches that paper and is joined by
-    no unchanged pixels to the picture outside every region. Anything less
-    is ink left, the letters beyond a blank drawn short of them included: a white blank, a black box or a stand-in removes it; a veil, or
+    level and by at least half its contrast with the paper. Anything less is
+    ink left: a white blank, a black box or a stand-in removes it; a veil, or
     a letter whose dark body is whitened and whose light edge is not, leaves
-    it **(author, S0)**.
+    it. Ink that what covers it leaves where it was, black ink under a black
+    box, can't be told from ink left and counts as left; the fixtures' colour
+    rule keeps their ink from it **(author, S0)**.
 *   **`ink` also reads the stored samples,** before the colour space and
     `/Decode` are applied. Ink is left if either the picture as PDFium
     decodes it or its stored samples still hold it, so a picture that keeps

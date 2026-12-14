@@ -932,26 +932,28 @@ def test_a_copy_under_steep_light_written_again_is_found():
     assert stored_left(reasons)
 
 
-def test_light_letters_on_a_dark_fill_blanked_white_are_removed():
+def test_ink_what_covers_it_leaves_where_it_was_counts_as_left():
+    # Light letters on a dark fill blanked white, and black letters under a black box with a white
+    # label: under the cover the ink is as it was, which can't be told from ink left, so it fails
+    # closed. The fixtures' colour rule keeps their ink from either case.
     picture = fx.Image.new("L", (40, 20), 255)
     picture.paste(60, (0, 0, 30, 16))
-    picture.paste(245, (3, 3, 11, 11))
+    picture.paste(250, (3, 3, 11, 11))
     blanked = picture.copy()
     blanked.paste(255, (0, 0, 12, 12))
     must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
     may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
     stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
-    assert checks.ink(one_picture(stream(picture)), one_picture(stream(blanked)), must, may, 0) == []
-    # Only the letters' box blanked, and letters of pure white, whose own samples stay.
-    only_box = picture.copy()
-    only_box.paste(255, (2, 2, 12, 12))
-    assert checks.ink(one_picture(stream(picture)), one_picture(stream(only_box)), must, may, 0) == []
-    white = picture.copy()
-    white.paste(255, (3, 3, 11, 11))
-    white_blanked = white.copy()
-    white_blanked.paste(255, (0, 0, 12, 12))
-    assert checks.ink(one_picture(stream(white)), one_picture(stream(white_blanked)), must, may, 0) == []
-
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(blanked)), must, may, 0)[0].startswith("64 of the 64 ink pixels of 'A' are left")
+    digits = fx.Image.new("L", (40, 20), 255)
+    digits.paste(0, (3, 3, 5, 11))
+    digits.paste(0, (7, 3, 9, 11))
+    boxed = digits.copy()
+    boxed.paste(0, (0, 0, 12, 12))
+    boxed.paste(255, (5, 5, 7, 9))
+    check = {"must": [{"value": "11", "regions": [{"box": [2, 2, 10, 12]}]}], "may": [{"box": [0, 0, 12, 12]}], "outside": 0, "tolerance": 0}
+    png = lambda each: fx.plain(each.convert("RGB"), "png")
+    assert judge_image(png(digits), png(boxed), check)[0].startswith("32 of the 32 ink pixels of '11' are left")
 
 def test_letters_recoloured_with_their_ring_but_not_their_box_paper_are_left():
     # An H at 90 on 245; the writer makes only the letter pixels 60 and paints the slice's padding 60,
@@ -1024,20 +1026,6 @@ def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
         copy = fx.stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
                          fx.jpeg_bytes(original, quality, subsampling=2))
         assert stored_left(checks.ink(source, fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R"), must, may, 0)), quality
-
-
-def test_letters_under_a_black_box_with_a_white_label_are_removed():
-    # Black digits on white; the writer fills the slice black and draws a white label inside it, whose
-    # pixels over the paper are as they were.
-    picture = fx.Image.new("L", (40, 20), 255)
-    picture.paste(0, (3, 3, 5, 11))
-    picture.paste(0, (7, 3, 9, 11))
-    boxed = picture.copy()
-    boxed.paste(0, (0, 0, 12, 12))
-    boxed.paste(255, (5, 5, 7, 9))
-    check = {"must": [{"value": "11", "regions": [{"box": [2, 2, 10, 12]}]}], "may": [{"box": [0, 0, 12, 12]}], "outside": 0, "tolerance": 0}
-    png = lambda each: fx.plain(each.convert("RGB"), "png")
-    assert judge_image(png(picture), png(boxed), check) == []
 
 
 def test_thick_strokes_beyond_a_box_drawn_short_are_left():

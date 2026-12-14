@@ -140,15 +140,12 @@ paired by the order the page draws its pictures in, and must read each at the sa
 - **Ink** is every pixel in a `must` region whose largest channel differs from the paper's by more
   than the noise level: the light anti-aliased edge of a letter as well as its body.
 - **Ink is removed** where the output moved it by more than the noise level and by at least half of
-  its own contrast with the paper, the largest of its channels' differences; or, in a `must` box
-  whose own paper (its pixels that are not ink) the output changed by more than the noise level,
-  where it now matches that changed paper and no unchanged pixels join it to the picture outside
-  every region. Anything less is ink left: a white blank, and a black box or a stand-in drawn into
-  an image file's pixels, remove it, as do a white blank over light letters on a dark fill and a
-  label drawn inside a box; a veil, such as 12% of white, a letter whose dark body is whitened and
-  whose edge is not, letters recoloured with the padding around them while their box's paper
-  stays, and the letters a blank or box drawn short of them does not reach, joined to them, leave
-  it.
+  its own contrast with the paper, the largest of its channels' differences. Anything less is ink
+  left: a white blank, and a black box or a stand-in drawn into an image file's pixels, remove it;
+  a veil, such as 12% of white, a letter whose dark body is whitened and whose edge is not, or
+  letters recoloured a little, leave it. Ink that what covers it leaves where it was (black ink
+  under a black box, white letters under a white blank) can't be told from ink left, and counts as
+  left: the check fails closed there, and the fixtures' ink is drawn so that it never happens.
 - **`ink` also reads the stored samples.** A picture's samples are read as its stream stores them,
   before its colour space and `/Decode` are applied: an Indexed picture's samples are its palette's
   indexes. Its leading lossless filters are undone with the raw scan's decoders, a JPEG or JPEG
