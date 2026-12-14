@@ -129,6 +129,16 @@ test("a paid account with a live subscription is sent back to the app, not to a 
   expect(storedSubscriptions(server.db, id)).toHaveLength(1);
 });
 
+test("an account whose subscription Razorpay still reads `created` with its invoice paid, as for a few seconds after paying, is not sent to pay again", async () => {
+  const { id, cookie } = await server.signedIn("just-paid@example.com");
+  const { subscription } = await server.pay(cookie);
+  await server.razorpay.setStatus(subscription, "created");
+
+  expect(await server.navigate("/api/v1/billing/checkout", cookie)).toBe("/");
+  expect(await server.navigate("/api/v1/billing/portal", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
+  expect(storedSubscriptions(server.db, id)).toHaveLength(1);
+});
+
 test("a live subscription none of whose invoices is paid yet sends the account back as still confirming", async () => {
   const { cookie } = await server.signedIn("confirming@example.com");
   const { subscription } = await server.checkout(cookie);

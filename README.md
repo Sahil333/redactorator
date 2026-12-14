@@ -96,8 +96,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 - app: [./app/README.md](./app/README.md) - The browser UI. It starts the engine once a store is chosen, shows the project list or an open project, and draws engine-rendered pages on canvases. Outputs leave only as local saves.
 - engine: [./engine/README.md](./engine/README.md) - Everything below the UI: the public API, the core (Library and Session), the data model, the storage port, the PDF worker and its protocol, and the browser host.
-- server: [./server/README.md](./server/README.md) - The Node server: it serves the built app with the security headers, the model's pieces at `/models/`, and the account calls at `/api/v1/`: sign-in through Auth0, the check-in and its signed record, the count of a free account's documents, and payment through Stripe. `pnpm build:server` builds it, `pnpm server` runs it, and `pnpm account` is the owner's command. Its README holds the release steps and the checklist for the pass on the real host. It imports nothing from the app or the engine.
-- tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, `tools/packs` compiles Auto mode's rules (`pnpm packs`), and `tools/secrets` fails `pnpm test` when a tracked file holds a live Stripe key, a webhook secret or a private key.
+- server: [./server/README.md](./server/README.md) - The Node server: it serves the built app with the security headers, the model's pieces at `/models/`, and the account calls at `/api/v1/`: sign-in through Auth0, the check-in and its signed record, the count of a free account's documents, and payment through Razorpay. `pnpm build:server` builds it, `pnpm server` runs it, and `pnpm account` is the owner's command. Its README holds the release steps and the checklist for the pass on the real host. It imports nothing from the app or the engine.
+- tools: [./tools/README.md](./tools/README.md) - Developer tools that run outside the app. `tools/dataset` validates ground-truth files, `tools/packs` compiles Auto mode's rules (`pnpm packs`), and `tools/secrets` fails `pnpm test` when a tracked file holds a live Stripe key, a webhook secret, a Razorpay key id or secret, or a private key.
 - tests/e2e - The Playwright browser tests, one per behaviour a user sees. They call the outside checker through `tests/e2e/oracle.ts`.
 - tests/oracle: [./tests/oracle/README.md](./tests/oracle/README.md) - The outside checker that judges written outputs. It shares no code with the app or MuPDF.
 - fixtures - Synthetic test PDFs, written by `tests/oracle/make_fixtures.py`; `fixtures/packs/`, one PDF and truth file per pack and the 100-page speed file, written by `tests/oracle/make_pack_fixtures.py` through `pnpm packs` and not committed; and `fixtures/golden/`: storage this build and the build before reader tags (`pre-phase-3/`) wrote, with the records expected after reading each, used by `tests/e2e/golden.spec.ts` and `tests/e2e/anchoring.spec.ts` to prove old projects still open, with their marks on their words.
@@ -121,8 +121,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   of the spec's `base` only when that is not the app's own.
 - **What leaves the browser** is this list and nothing else
   (`docs/designs/accounts-and-offline.md`, Technical Plan, section 12; goal
-  G9). Every request goes to the app's own origin, but for page navigations
-  to the sign-in provider (Auth0, on the way to Google) and to Stripe. A document id is a random
+  G9; for payment, `docs/designs/payments-razorpay.md`, section 8). Every
+  request goes to the app's own origin, but for page navigations to the
+  sign-in provider (Auth0, on the way to Google) and to Razorpay, and the
+  hand-off page's form, which posts to Razorpay's Hosted Checkout. A document id is a random
   UUID made in the browser when a file is added, never derived from the file;
   no file name, text, finding, hash or project name is sent anywhere. The
   last column names the test in `tests/e2e/network.spec.ts` that checks the
@@ -138,8 +140,12 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   | `POST /api/v1/auth/code`, asking for an emailed code | The `Origin` header and the body `{ email }`: the address the person typed; no cookie, query or referrer | "the two calls carry the Origin, the address or the code, and the code's cookie, nothing else" |
   | `POST /api/v1/auth/code/sign-in`, signing in with it | The cookie `rd_code` (the address, signed by the server), the `Origin` header and the body `{ code }`: the code the person typed; no query or referrer | The same test |
   | Navigations to `/api/v1/auth/google` (or `/api/v1/auth/start`, which the app links to nowhere) and back to `/api/v1/auth/callback` | The session or sign-in cookie, the browser's default referrer, and on the way back the code and state the provider added | Only that they stay on the app's origin or the provider's: "every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider for Google" |
-  | Navigations to `/api/v1/billing/checkout`, `/portal` and `/return` | The session cookie and the browser's default referrer: the app's page address without its `#` part, or Stripe's origin. No query: Stripe's way back adds nothing | "the trip to pay leaves only by page navigations to the Stripe stand-in" |
-  | Page navigations to Auth0, on the way to Google, and to Stripe | What those pages ask the person for: a Google account, a card | The same two tests: these are the only requests to another origin, and each is a navigation |
+  | Navigation to `/api/v1/billing/checkout` (and, until "Your plan", `/api/v1/billing/portal`) | The session cookie and the browser's default referrer: the app's page address without its `#` part; no query | "the trip to pay leaves only by the hand-off page's form and navigations to Razorpay's stand-in" (checkout; the portal is not checked) |
+  | `GET /api/v1/billing/pay.js`, from the hand-off page | The session cookie, which the browser adds for its path and the server does not read, and the referrer `<PUBLIC_URL>/api/v1/billing/checkout` | The same test, which also checks that the hand-off page loads nothing else |
+  | The hand-off page's form post to Razorpay's Hosted Checkout | `key_id`, `subscription_id`, `amount`, `currency`, `recurring`, `name`, `description`, `callback_url` and `cancel_url`, all set by the server; the referrer `<PUBLIC_URL>/`; no cookie | The same test |
+  | Razorpay's post to `/api/v1/billing/return/<subscription>` | `razorpay_payment_id`, `razorpay_subscription_id` and `razorpay_signature`, or the `error[...]` fields; Razorpay's origin as referrer; no cookie | The same test |
+  | Razorpay's navigation to `/api/v1/billing/cancelled/<subscription>` | Nothing added | The same test |
+  | Page navigations to Auth0, on the way to Google, and to Razorpay | What those pages ask the person for: a Google account; a phone number, an email address, a card or a UPI id | The same two tests: these are the only requests to another origin, and each is a navigation or the hand-off page's form |
 
   For an emailed code the server sends Auth0 the address and the code, with
   the person's IP address so that Auth0's logs and attack protection see each

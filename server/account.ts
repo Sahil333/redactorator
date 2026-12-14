@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record } from "./events";
-import { hasPaidInvoice, inAccountQueue, storedSubscriptions, syncAccount } from "./paidTime";
+import { hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, syncAccount } from "./paidTime";
 import { lockDate, paidUntil, remainingOf, stateOf } from "./plan";
-import { isLive, type RazorpayClient } from "./razorpay";
+import type { RazorpayClient } from "./razorpay";
 import { issueRecord } from "./record";
 import type { SignedIn, sessions } from "./session";
 
@@ -27,10 +27,9 @@ function lastState(db: Db, accountId: string): string {
  * paid-until and the lock date with a live subscription, so a renewal whose event was missed counts.
  */
 function syncDue(db: Db, accountId: string, now: number): boolean {
-  const subscriptions = storedSubscriptions(db, accountId);
-  if (subscriptions.some(({ id, createdAt }) => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id))) return true;
+  if (storedSubscriptions(db, accountId).some(({ id, createdAt }) => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id))) return true;
   const until = paidUntil(db, accountId);
-  return until !== undefined && now > until && now <= lockDate(until) && subscriptions.some(({ status }) => isLive(status));
+  return until !== undefined && now > until && now <= lockDate(until) && liveSubscriptionsOf(db, accountId).length > 0;
 }
 
 /** Syncs when due, waiting at most 5 seconds; a sync that takes longer goes on after the answer. */

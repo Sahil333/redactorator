@@ -67,9 +67,10 @@ account id. Messages go to the app's notification area.
     paid-until minus one second, since a paid period ends at midnight IST
     (Q13): "paid until the end of 13 January 2027".
 *   A **live subscription** is one that can still charge: its status is
-    `authenticated`, `active`, `pending`, `halted` or `paused`. One that is
-    `created` has not been paid yet; `cancelled`, `completed` and `expired`
-    have ended.
+    `authenticated`, `active`, `pending`, `halted` or `paused`, or it is
+    `created` with an invoice already paid, which Razorpay shows for a few
+    seconds after the first payment (E57). Any other `created` one has not
+    been paid yet; `cancelled`, `completed` and `expired` have ended.
 *   The **hand-off page** is the one page of our server that is not the app:
     it holds the form that posts the person on to Hosted Checkout (section 1).
     The **pay page** is, as in AO, the app's page for a lapsed account, with
@@ -79,7 +80,7 @@ account id. Messages go to the app's notification area.
 *   **Section N** means section N of this document's Technical Plan; "AO
     section N" means one of `accounts-and-offline.md`'s.
 *   **IST** is India Standard Time, UTC+05:30.
-*   **E1** to **E56** name the facts in the appendix "Evidence", each with its
+*   **E1** to **E61** name the facts in the appendix "Evidence", each with its
     source and whether it is confirmed. **Observed** means seen in the
     business's Razorpay test account on 2026-12-14; **documented** means the
     named body's own publication says so (Razorpay's documentation, unless
@@ -695,10 +696,13 @@ the second:
     }
     ```
 
-    The check for "back_forward" stops a trap: a person who presses Back on
-    Razorpay's page returns to this page, which would otherwise post them
-    straight back to Razorpay. They see "The payment was not finished." with a
-    way back to the app, and the button.
+    The check for "back_forward" guards against a trap: a person who pressed
+    Back on Razorpay's page and returned to this page would otherwise be posted
+    straight back to Razorpay; they would see "The payment was not finished."
+    with a way back to the app, and the button. In Chrome the trap does not
+    arise: the form is submitted before the page has finished loading, so
+    Chrome replaces the page's history entry, and Back from Razorpay's page
+    goes to the app's page (E61). The check stays as a guard.
 *   **The button** submits the same form when scripts do not run.
 *   **The one-line change to the policy.** In `securityHeaders` in
     `server/headers.ts`, the line `"form-action 'none'"` becomes
@@ -720,9 +724,10 @@ the second:
 **What the person sees** after the post: Razorpay's Hosted Checkout in the
 same tab, with "LocalGuard AI", "Amount payable is ₹1,299", a request for a
 mobile number and an email address, then card details or UPI, then Razorpay's
-one-time code page and the bank's check, all in the same tab (E10). UPI on a
-desktop browser is offered as a QR code only (E24). The page shows no "Test
-Mode" mark in test mode (E52).
+one-time code page and the bank's check, all in the same tab (E10). On Hosted
+Checkout UPI is a field for a UPI id, not the QR code of the subscription's own
+page (E24), and Razorpay can refuse it from a page whose website it does not
+have registered (E60). The page shows no "Test Mode" mark in test mode (E52).
 
 ### 2. Coming back
 
@@ -896,7 +901,8 @@ account:
     rule does not wait for `pending` or `halted`, which the test account never
     showed for cards (E23, Q3).
 5.  **`will_not_renew`** is 1 when the account has no live subscription, and
-    0 when it has one. With the record's rule that a grant never renews (AO
+    0 when it has one; a `created` subscription whose invoice this sync found
+    paid is live (E57). With the record's rule that a grant never renews (AO
     section 6), S3, "Your plan is paid until the end of…", shows for a cancelled plan, an ended one
     and a grant.
 6.  **Events**: `payment` with the new paid-until for each new row; `refund`
@@ -1489,7 +1495,8 @@ code (AO section 11) and browser tests:
     and 10, with the stand-in's Pay, Fail and Cancel Payment; the warnings
     with the browser's clock moved; the lapse and the server's cancel, seen
     through the check-in of a lapsed account (the sweep itself is tested in
-    `paidTime.test.ts`). A new `tests/e2e/account-plan.spec.ts`
+    `paidTime.test.ts`). Back from Razorpay's page goes to the app's page,
+    not the hand-off page (E61). A new `tests/e2e/account-plan.spec.ts`
     for CUJs 8 and 9 and the payments list. `tests/e2e/network.spec.ts`
     checks every row of section 8, that the only requests to another origin
     are the form POST and navigations to the stand-in, and that the hand-off page
@@ -1514,8 +1521,10 @@ Razorpay's. In one test, on one test user, as today:
     browser's clock moved.
 5.  Refunds the payment with the test key's refund call and runs
     `account sync`: paid-until is the period's start.
-6.  `account end`: lapsed; the pay page shows. Pays by UPI (the QR completes
-    by itself in test mode in about 15 seconds, E24): paid again.
+6.  `account end`: lapsed; the pay page shows. Pays by UPI with the test id
+    `success@razorpay` (on Hosted Checkout UPI is a field for a UPI id, not a
+    QR code; E60), or by the test card should Razorpay refuse UPI for an
+    unregistered website, saying so in the run's log: paid again.
 7.  `account delete`: the UPI subscription reads `cancelled`, the server keeps
     nothing, the session is refused, and the command printed the subscription
     ids for an erasure request.
@@ -1809,6 +1818,7 @@ outside the repository; the facts used here are in the appendix.
 | The server's memory queue and timers are lost on a restart | A sync is delayed | Every sync is also triggered by the check-in and the hourly sweep |
 | Razorpay's rate limit (E30) | Syncs fail for a while | Retries after `Retry-After`; nothing is written from a failed sync; the next trigger reads again; the plan panel reads only our database |
 | The return arrives with a cookie in tests but not in production | A bug that needs the cookie passes the tests | The stand-in's page is on another site (`localhost` against `127.0.0.1`), and the route never reads the cookie |
+| Hosted Checkout refuses UPI from a website Razorpay does not have registered (E60) | Nobody can pay by UPI on the real host | The product's website is registered with Razorpay before launch, and one UPI payment is made on the real host (Before launch, items 14 and 23) |
 | Our 10-second limit, 1-hour expiry and the return's wait are guesses (Q10, Q18) | People see "still confirming" more than needed | Measured on the real host; each is one constant |
 | UPI rules for revoke and pause (Q7, E44) | The business breaks an NPCI rule | Both are now in the message to support, and the accountant is asked (issue 145, items 20 and 21) |
 | Razorpay's checkout loads third parties' frames (E36) | A person's browser talks to Stripe and hCaptcha on Razorpay's page | It is on Razorpay's page, not ours; the privacy wording names Razorpay as the processor |
@@ -1913,8 +1923,9 @@ above.
     API. R1.
 *   **Proposed Changes**: `razorpayClient({ keyId, keySecret, apiBase })`
     with one function per call of section 3 and 1 (`createSubscription`,
-    `subscription`, `invoicesOf`, `payment`, `orderPayments`,
-    `cancelSubscription`, `cancelInvoice`, `plan`, `subscriptionsOfPlan`),
+    `subscription`, `invoicesOf`, `invoice`, `payment`, `orderPayments`,
+    `cancelSubscription`, `cancelInvoice`, `plan`; `subscriptionsOfPlan`, used
+    only by `account sync --all`, comes with R5),
     each checking the fields it reads and returning a narrow type. One
     `request` function with Basic authentication, a 10-second limit and the
     `429` handling of section 3, throwing `RazorpayUnavailable` for anything
@@ -2028,9 +2039,10 @@ above.
     statuses `pending` and `halted` and the settling delay; this includes the
     subscription's page (for R1's temporary portal redirect) and the control
     that renews a subscription, paying or failing, with chosen invoice dates.
-    R2: the subscription's page can pay the newest unpaid invoice when a test
-    asks. R3: the status control and the settling delay's `created`
-    payments on renewal.
+    The status control is in R1 too: the checkout's rule for a live
+    subscription with no paid invoice needs it. R2: the subscription's page can
+    pay the newest unpaid invoice when a test asks. R3: the settling delay's
+    `created` payments on renewal.
 
 #### 17. `server/testing.ts` (Modify)
 
@@ -2208,12 +2220,16 @@ above.
 *   **Proposed Changes**: The settings of section 10 with test values
     (`rzp_test_replace-me`), in place of `STRIPE_*`.
 
-#### 37. `tools/secrets/scan.ts`, `tools/README.md` (Check)
+#### 37. `tools/secrets/scan.ts`, `tools/README.md` (Modify)
 
-*   R1. Razorpay's key secret has no fixed form a pattern could catch, so the
-    check gains nothing. The Stripe patterns stay, as a guard that costs
-    nothing. The defence for Razorpay's secrets is that they are read only
-    from the environment (AO, Non-Functional Requirements).
+*   R1. Razorpay's key secret has no fixed form of its own, so the check finds
+    it beside the setting that names it (`RAZORPAY_KEY_SECRET` or
+    `RAZORPAY_WEBHOOK_SECRET` with 16 or more letters or digits), and finds a
+    key id of either mode (`rzp_live_` or `rzp_test_` and 14 letters or
+    digits), which is public but names the business's account. The Stripe
+    patterns stay, as a guard that costs nothing. The main defence for
+    Razorpay's secrets is still that they are read only from the environment
+    (AO, Non-Functional Requirements).
 
 #### 38. `README.md` (Modify)
 
@@ -2339,6 +2355,11 @@ entry says so.
 | E54 | Subscriptions must be switched on, in test and live mode, before create calls work; an account goes through `under_review` to `activated` | Documented: [subscriptions](https://razorpay.com/docs/payments/subscriptions/), [set up](https://razorpay.com/docs/payments/set-up/) | Confirmed by documentation |
 | E55 | Stripe: Indian businesses "are not able to sign up for a new Stripe account through our website" | Stripe: [support](https://support.stripe.com/questions/stripe-accounts-are-invite-only-in-india) | Confirmed |
 | E56 | Payment events `payment.captured` and `payment.failed` carry the payment under `payload.payment.entity`, with its `invoice_id`; refund events, such as `refund.processed`, carry the refund under `payload.refund.entity`, with its `payment_id` | Documented: [payment webhooks](https://razorpay.com/docs/webhooks/payments/), [refund webhooks](https://razorpay.com/docs/webhooks/refunds/); read by the drafter on 2026-12-14, after the test-account investigation (their sample payloads have these paths) | Confirmed by documentation; not observed, since no event could be received; checked on the real host (Before launch, item 6) |
+| E57 | After a first payment on Hosted Checkout the invoice read `paid` within about 2.5 seconds of the post back, while the subscription read `created` until about 4 seconds, then `authenticated`, then `active`; a cancel in that time was refused with "Request failed because another subscription operation is in progress" | Observed in slice R1, 2026-12-15 | Confirmed |
+| E58 | A subscription still `created` can be cancelled at once; its issued invoice stays issued until it is cancelled too | Observed in slice R1, 2026-12-15 | Confirmed |
+| E59 | Hosted Checkout asks for the phone number and the email address on its own page, beside the card or UPI fields; a failure posts back only the `error[...]` fields; "Cancel Payment" comes back by GET with nothing added and no referrer, for a subscription too | Observed in slice R1, 2026-12-15 | Confirmed |
+| E60 | Hosted Checkout offers UPI as a field for a UPI id, not a QR code; the test id `success@razorpay` pays at once. A payment by UPI from a hand-off page at `http://127.0.0.1:4192` was refused with "Payment blocked as website does not match registered website(s)", while cards from it were taken; from the real suite's page at `http://localhost:4184` UPI was taken | Observed in slice R1, 2026-12-15 | Confirmed; why one local address is taken and not the other is not known (the account's registered websites decide); the real host is checked before launch |
+| E61 | In Chrome, Back from Razorpay's page goes to the app's page, not to the hand-off page: a form submitted before its page has finished loading replaces the page's history entry | Observed in slice R1, 2026-12-15 (the browser tests, against the stand-in) | Confirmed for Chrome |
 
 The comparison's facts about other gateways (A1 to A4, A7) come from each
 provider's own pages, read on 2026-12-14; they are summarised, not relied

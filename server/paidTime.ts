@@ -55,6 +55,17 @@ function writeStatus(db: Db, accountId: string, subscriptionId: string, status: 
 export const hasPaidInvoice = (db: Db, subscriptionId: string): boolean =>
   db.prepare<[string], { readonly n: number }>("select count(*) as n from entitlements where source = 'razorpay' and subscription = ?").get(subscriptionId)?.n !== 0;
 
+/**
+ * Whether a subscription can still charge: live by its status, or `created` with an invoice already
+ * paid. Razorpay shows the first payment's invoice paid a few seconds before the subscription leaves
+ * `created` (seen in Test Mode on 2026-12-15), and such a subscription is not one to pay again.
+ */
+const canCharge = (status: SubscriptionStatus, paid: boolean): boolean => isLive(status) || (status === "created" && paid);
+
+/** The account's subscriptions that can still charge, as last read, newest first. */
+export const liveSubscriptionsOf = (db: Db, accountId: string): readonly StoredSubscription[] =>
+  storedSubscriptions(db, accountId).filter(({ id, status }) => canCharge(status, hasPaidInvoice(db, id)));
+
 const queues = new Map<string, Promise<void>>();
 
 /**
@@ -159,7 +170,7 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
     reads.push({ subscription, invoices, refunded });
   }
   const until = paidUntilAfter(rows, reads);
-  const live = reads.filter(({ subscription }) => isLive(subscription.status));
+  const live = reads.filter(({ subscription, invoices }) => canCharge(subscription.status, invoices.some(({ status }) => status === "paid")));
   let chargeFailed = false;
   if (until !== undefined && now > until) for (const read of live) chargeFailed ||= await chargeFailedOn(razorpay, read);
 

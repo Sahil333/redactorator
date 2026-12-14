@@ -4,13 +4,14 @@
 
 The real suite (`docs/designs/accounts-and-offline.md`, Technical Plan, section 11): the sign-in
 journey against the owner's real Auth0 development tenant, and the payment journeys against the
-owner's Stripe sandbox in test mode, where the everyday browser tests use the stand-ins in
+business's Razorpay account in Test Mode (`docs/designs/payments-razorpay.md`, Technical Plan,
+section 11), where the everyday browser tests use the stand-ins in
 `server/standins/`. It is the check on those stand-ins: when a test here fails where the same
 journey passes against a stand-in, the stand-in is wrong and is corrected in the same change.
 
 `pnpm test:real` runs it. It is not part of `pnpm test`. A change to sign-in or payment runs it
 before it is finished. It needs a network, and it can fail for reasons outside the code: a rate
-limit or a changed page at Auth0 or Stripe. Read a failure before acting on it.
+limit or a changed page at Auth0 or Razorpay. Read a failure before acting on it.
 
 ## What the owner sets up once
 
@@ -27,12 +28,11 @@ In a free Auth0 development tenant, used for nothing else:
 - The tenant's setting "Non-Verifiable Callback URI End-User Confirmation" may stay on: the test
   passes the confirmation screen Auth0 then shows for a return to `localhost`.
 
-For payment, in Stripe:
+For payment, in Razorpay's dashboard, in Test Mode:
 
-- A sandbox in test mode, used for nothing else, with a product and one price of $15.00 USD a month,
-  and the retry, cancel and portal settings `server/README.md` lists under "What the owner sets in
-  Stripe's dashboard". No webhook endpoint is needed: the suite uses Stripe's command-line tool.
-- Stripe's command-line tool, `stripe`, installed and signed in to that sandbox (`stripe login`).
+- Subscriptions switched on, and a monthly plan in rupees.
+- An API key in Test Mode. No webhook is needed: Razorpay sends no events to a developer's machine,
+  and the suite gives the server a random webhook secret of its own.
 
 The product has no passwords. The test user exists only because a test cannot sign in with Google,
 which blocks automated browsers, or with an emailed code, which needs a mailbox the test can read.
@@ -49,8 +49,8 @@ first `=`, exactly as written, with no quotes, comments or spaces stripped, so a
 | `OIDC_ISSUER` | The tenant's address as its discovery document gives it, `https://<tenant>.auth0.com/` |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The application's client id and secret |
 | `REAL_TEST_USER_EMAIL`, `REAL_TEST_USER_PASSWORD` | The test-only user |
-| `STRIPE_SECRET_KEY` | The sandbox's secret key; it must be a test-mode key (`sk_test_…`), or the run stops |
-| `STRIPE_PRICE_ID` | The id of the $15 monthly price |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | The Test Mode API key's id and secret; the id must start `rzp_test_`, or the run stops |
+| `RAZORPAY_PLAN_ID` | The id of the monthly rupee plan |
 
 When the file is missing, or a value is blank, `pnpm test:real` stops before it starts anything
 and names the file or the settings, never a value. The tests read the password from the file as
@@ -61,23 +61,18 @@ the repository; delete it after a run, with `.test-data/real/`.
 ## What a run does
 
 The global setup, `setup.ts`, builds the app (with the browser tests' record key) and the server,
-empties `.test-data/real/`, and starts:
+empties `.test-data/real/`, and starts the server on `127.0.0.1:4173` with
+`PUBLIC_URL=http://localhost:4173`, the tenant's and Razorpay's settings, a random webhook secret, a
+new database and a new session secret. It masks subscription and invoice ids in the server's log
+as it prints it.
 
-- `stripe listen`, forwarding the events of subscriptions, invoices and Checkout sessions to
-  `http://127.0.0.1:4173/api/v1/stripe/webhook` (the server listens on `127.0.0.1` alone); the
-  setup takes the webhook's signing secret from what the tool prints, and prints nothing of it;
-- a new Stripe test clock, on which the server makes the test user's customer;
-- the server on `127.0.0.1:4173` with `PUBLIC_URL=http://localhost:4173`, the tenant's and Stripe's
-  settings, the signing secret, the clock, a new database and a new session secret.
-
-`REAL_PORT` moves all of this from 4173 to another port, for a run while another checkout holds
-4173; the Auth0 application must then also allow `http://localhost:<port>/api/v1/auth/callback`.
-The setup does this itself, not through Playwright's `webServer`, which starts before any global setup and
-so could not be given the secret or the clock. Its teardown stops the server and the tool and
-deletes the clock, which deletes the customer on it. The browser opens the app as
-`http://localhost:4173`, the address the tenant allows to come back to. The tests run one at a time,
-with service workers blocked: `sign-in.spec.ts` first, while the test user is a free account, then
-`payment.spec.ts`.
+`REAL_PORT` moves this from 4173 to another port, for a run while another checkout holds 4173; the
+Auth0 application must then also allow `http://localhost:<port>/api/v1/auth/callback` (4184 is
+allowed today). The setup does this itself, not through Playwright's `webServer`, so it can stop
+before starting anything when a setting is missing or the port is taken. Its teardown stops the
+server. The browser opens the app as `http://localhost:4173`, the address the tenant allows to come
+back to. The tests run one at a time, with service workers blocked: `sign-in.spec.ts` first, while
+the test user is a free account, then `payment.spec.ts`.
 
 `sign-in.spec.ts`:
 
@@ -88,46 +83,50 @@ with service workers blocked: `sign-in.spec.ts` first, while the test user is a 
 - A sign-in whose `state` on the way back is not the one the server sent is refused with "Sign-in
   did not finish", and no session is set.
 
-`payment.spec.ts`, one journey in steps, logging the dates and statuses Stripe reports at each, never
-an id:
+`payment.spec.ts`, one journey in steps (the design's steps 1 to 3, 6 and 7), logging the statuses and
+dates Razorpay reports at each, never an id. On Razorpay's Hosted Checkout it types the phone number
+`9000090000` and an address at `example.com`, and pays with Razorpay's Indian test card
+`4718 6091 0820 4366`, through Razorpay's one-time code page ("Complete on bank's page") and its demo
+bank page:
 
-1. The test user chooses Upgrade, pays on Stripe's real Checkout page with Stripe's test card
-   `4242 4242 4242 4242`, and comes back to the app as paid. Their customer is on the test clock.
-2. Stripe's event reaches the webhook through the tool and changes nothing further.
-3. Moving the clock past the renewal moves paid-until by one period.
-4. With Stripe's test card that fails every charge as the default, moving the clock past the next
-   renewal leaves paid-until where it was, marks the failed charge, and the app, seen at the clock's
-   time, shows "Your payment failed. Update your card before …".
-5. Moving the clock past the end of the retries leaves the subscription cancelled by Stripe, and the
-   lock date passed by the clock. The server voids the cancelled subscription's unpaid invoice, and
-   Stripe's portal then offers nothing to pay. The server keeps real time while the clock runs ahead, so it still
-   answers `paid`; the pay page itself is checked by the everyday suite.
-6. Paying again from checkout starts a new subscription.
-7. Cancelling in Stripe's real portal sets the plan not to renew, and the app, seen in its last 7
-   days, shows "Your plan ends on …. You lose access to your projects 7 days after the plan ends."
-8. `pnpm account delete` deletes the account: Stripe deletes the customer, which cancels its
-   subscription set to end, the command says one live subscription was cancelled, the server keeps
-   nothing of the account, and the browser's session cookie is refused, so the app shows the
-   sign-in page. Stripe still lists the deleted customer's cancelled subscriptions, and answers a
-   second delete with `404 resource_missing`; its reference says neither, and the first run
-   (2026-12-13) found both, so the stand-in now does the same.
+1. "Upgrade", then **Failure** on the demo bank page: back at `/?payment=failed`, still free, with
+   one subscription stored, `created`.
+2. "Upgrade" again, on the same subscription, then **Cancel Payment**: back at `/?payment=cancelled`.
+3. "Upgrade" again, on the same subscription, then **Success**: back at `/?payment=paid`, paid at
+   once with no event. The hand-off page was served with `form-action https://api.razorpay.com`.
+   `pnpm account sync` reads the subscription `active`, and paid-until equals the paid invoice's
+   `billing_end`.
+4. `pnpm account end`: the subscription reads `cancelled` in Razorpay and the app shows the pay page.
+   "Pay for the plan" makes a new subscription, paid by UPI with the test id `success@razorpay`
+   when Razorpay's page takes it, by the test card otherwise (below); back as paid.
+5. `pnpm account delete --yes`: the new subscription reads `cancelled`, the command names both
+   subscriptions for an erasure request, the server keeps nothing, and the browser's session is
+   refused, so the app shows the sign-in page.
 
-What the first full run recorded (2026-12-12): Stripe accepted a Checkout session for a customer on
-the test clock. At a failed renewal the invoice stays `open` and the subscription becomes `past_due`.
-Stripe tried 9 times and cancelled the subscription about 7 days after the renewal, leaving the
-invoice `open`, which the server now voids. Its portal cancels by setting `cancel_at` to the period's
-end. Adaptive Pricing has since been turned off, so Checkout shows USD and offers more than one way
-to pay; the test chooses Card.
+The design's steps 4 and 5, cancelling in "Your plan" and a refund, come with "Your plan" (slice R4).
+Test Mode leaves the suite's subscriptions in the account, each cancelled.
 
-While the test clock is still advancing, Stripe refuses changes to the objects on it ("Test clock
-advancement underway"), so the void the cancellation's own event asks for can be refused. A later
-sync, from a later event, voids the invoice. A later event did not always come (slice 7's second run
-waited 60 seconds for none), so the test now asks the server to sync through
-`/api/v1/billing/return` once the clock has stopped. Live mode has no clock.
+What the first runs recorded (2026-12-15):
+
+- Hosted Checkout asks for the phone number and the email address on its own page, with the card or
+  the UPI id, and shows no "Test Mode" mark.
+- A failure posts back the `error[...]` fields only, unsigned and naming no subscription. "Cancel
+  Payment" comes back by GET with nothing added and no referrer.
+- After a success the invoice reads `paid` within about 2.5 seconds of the post back, while the
+  subscription reads `created` until about 4 seconds, then `authenticated`, then `active`. A cancel
+  in that time is refused with "Request failed because another subscription operation is in
+  progress". The server counts a `created` subscription whose invoice is paid as live.
+- A subscription still `created` can be cancelled at once; its issued invoice stays issued until it
+  is cancelled too.
+- Hosted Checkout offers UPI as a field for a UPI id, not a QR code; `success@razorpay` pays at once.
+  It refused UPI from a hand-off page at `http://127.0.0.1:4192` ("Payment blocked as website does
+  not match registered website(s)") and took it from the suite's page at `http://localhost:4184`.
+  Should it refuse, the suite pays by card and says so in its log.
 
 ## Checks done by hand
 
-These need a person: Google blocks automated browsers, and an emailed code arrives in a mailbox.
+These need a person: Google blocks automated browsers, an emailed code arrives in a mailbox, and a
+renewal is charged from Razorpay's dashboard.
 No test sends a real email. Run them against the same tenant, with `pnpm test:real`'s server, or
 `pnpm server` with the tenant's settings and `PUBLIC_URL=http://localhost:4173`, and the app opened
 at `http://localhost:4173`.
@@ -168,3 +167,10 @@ it would anyway. Only step 4 needs it.
    Auth0's dashboard, open the user the emailed code made and note its "Email verified". The server
    treats a finished emailed code as proof of the address whatever this flag says; the answer is
    recorded in the design's open questions.
+6. **A renewal** (the design's section 11; Razorpay's Test Mode has no clock). After a run that
+   stops before step 5 of `payment.spec.ts`, or with any paid Test Mode subscription the server
+   stores: in Razorpay's dashboard (Test Mode, Subscriptions), open the subscription and press
+   "Charge this now". The dashboard may say "Charge attempt failed" even after a success; it is
+   wrong and is ignored. About six minutes later run `pnpm account sync <address>` (with the run's
+   `DATABASE_PATH` and the Test Mode key): paid-until moves by a month, to the new invoice's
+   `billing_end`. It can be done once per period per subscription.

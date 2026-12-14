@@ -6,7 +6,7 @@ import { realSettings } from "./tests/real/settings";
 
 // The real suite (docs/designs/accounts-and-offline.md, Technical Plan, section 11), run by
 // `pnpm test:real` only: sign-in against the owner's real Auth0 development tenant, and payment
-// against the owner's Stripe sandbox in test mode. The settings come from a file outside the
+// against the business's Razorpay account in Test Mode (docs/designs/payments-razorpay.md, section 11). The settings come from a file outside the
 // repository; without it, or a value the tests need, the run stops here and names what is missing.
 // tests/real/README.md says how to set it up.
 realSettings();
@@ -15,10 +15,9 @@ export default defineConfig({
   testDir: "tests/real",
   workers: 1,
   fullyParallel: false,
-  // Pages from outside services take their time, and Stripe's test clock moves in steps.
+  // Pages from outside services take their time.
   timeout: 60_000,
-  // The setup builds the app and the server, and starts the server with Stripe's command-line tool
-  // forwarding events to it and a new test clock; its teardown stops both and deletes the clock.
+  // The setup builds the app and the server and starts the server; its teardown stops it.
   globalSetup: "./tests/real/setup.ts",
   // Outside the repository: on a failure Playwright writes the page as it was, which can hold an address typed into it.
   outputDir: join(tmpdir(), "redactorator-real-results"),

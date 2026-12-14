@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { openDatabase, type Db } from "./db";
 import { recent } from "./events";
 import { accountFor } from "./identity";
-import { cancelAtOnce, hasPaidInvoice, inAccountQueue, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
+import { cancelAtOnce, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
 import { day, paidUntil, secondsNow, stateOf } from "./plan";
 import { razorpayClient, RazorpayUnavailable, type RazorpayClient } from "./razorpay";
 import { razorpayControls, startRazorpayStandIn } from "./standins/razorpay";
@@ -221,6 +221,16 @@ test("will_not_renew is 0 while a subscription is live and 1 once none is; paid 
 
   expect(accountRow()?.will_not_renew).toBe(1);
   expect(paidUntil(db, accountId)).toBe(now + 30 * day);
+});
+
+test("a subscription Razorpay still reads `created` once its first invoice is paid, as it does for a few seconds, counts as live", async () => {
+  const subscription = await paidFor(now, now + 30 * day);
+  await controls.setStatus(subscription, "created");
+
+  await sync();
+
+  expect(accountRow()?.will_not_renew).toBe(0);
+  expect(liveSubscriptionsOf(db, accountId).map(({ id }) => id)).toEqual([subscription]);
 });
 
 test("cancelAtOnce cancels the subscription and its unpaid invoices, writes its status, and counts a subscription already ended as cancelled", async () => {

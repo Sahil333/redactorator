@@ -5,10 +5,10 @@ import { record } from "./events";
 import { securityHeaders } from "./headers";
 import { accountById } from "./identity";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, cancelAtOnce, hasPaidInvoice, inAccountQueue, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
+import { accountOfSubscription, cancelAtOnce, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
 import { payPage, payScript } from "./payPage";
 import { stateOf } from "./plan";
-import { checkoutReturnOf, isLive, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
+import { checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
 import type { sessions } from "./session";
 
 // Paying and coming back (docs/designs/payments-razorpay.md, Technical Plan, sections 1 and 2). The
@@ -67,8 +67,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   async function checkout(c: Context, accountId: string): Promise<Response> {
     const at = now();
     await syncAccount(db, razorpay, accountId, at);
-    const subscriptions = storedSubscriptions(db, accountId);
-    const live = subscriptions.filter(({ status }) => isLive(status));
+    const live = liveSubscriptionsOf(db, accountId);
     if (stateOf(db, accountId, at) !== "lapsed") {
       // Nothing to buy: a payment still being confirmed would be paid twice, and a failing renewal is fixed from its warning.
       if (live.length > 0) return c.redirect(live.every(({ id }) => hasPaidInvoice(db, id)) ? "/" : "/?payment=confirming", 302);
@@ -81,7 +80,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     }
     const { amount, currency } = await planOf();
     // A second tab, a "Try again" or a quick second visit reuses an unfinished subscription with time left.
-    const unfinished = subscriptions.find(({ id, status, expireBy }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && !hasPaidInvoice(db, id));
+    const unfinished = storedSubscriptions(db, accountId).find(({ id, status, expireBy }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && !hasPaidInvoice(db, id));
     let subscriptionId = unfinished?.id;
     if (subscriptionId === undefined) {
       const made = await razorpay.createSubscription({ planId: settings.planId, accountId, expireBy: at + linkLife });
@@ -172,9 +171,9 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     const account = await session.accountOf(c);
     if (account === undefined) return c.redirect("/", 302);
     try {
-      for (const { id } of storedSubscriptions(db, account.id).filter(({ status }) => isLive(status))) {
+      for (const { id } of liveSubscriptionsOf(db, account.id)) {
         const read = await razorpay.subscription(id);
-        if (isLive(read.status)) return c.redirect(read.shortUrl, 302);
+        if (!isFinal(read.status)) return c.redirect(read.shortUrl, 302);
       }
     } catch {
       return unavailable(c);

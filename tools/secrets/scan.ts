@@ -1,6 +1,7 @@
-// What the secrets check looks for (docs/designs/accounts-and-offline.md, entry 73): a Stripe live
-// key, a Stripe webhook signing secret or a private key block, in any file git tracks, except the
-// test keys under tests/e2e/keys/. A finding names the file and line and the kind of secret, never
+// What the secrets check looks for (docs/designs/accounts-and-offline.md, entry 73, and
+// docs/designs/payments-razorpay.md, entry 37): a Stripe live key or webhook signing secret, a
+// Razorpay key id or a Razorpay secret given as its setting, or a private key block, in any file git
+// tracks, except the test keys under tests/e2e/keys/. A finding names the file and line and the kind of secret, never
 // the value, so the check's own output can be shared.
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
@@ -9,6 +10,11 @@ import { join } from "node:path";
 const kinds = [
   { kind: "a Stripe live key", pattern: /[rs]k_live_[A-Za-z0-9]{16,}/ },
   { kind: "a Stripe webhook signing secret", pattern: /whsec_[A-Za-z0-9]{16,}/ },
+  // A key id is public, but it names the business's account, whose ids stay out of the repository;
+  // Razorpay's are 14 letters or digits after the mode. The tests' made-up ids are shorter.
+  { kind: "a Razorpay key id", pattern: /rzp_(?:live|test)_[A-Za-z0-9]{14}(?![A-Za-z0-9])/ },
+  // A Razorpay secret has no form of its own, so it is found beside the setting that names it.
+  { kind: "a Razorpay secret", pattern: /RAZORPAY_(?:KEY|WEBHOOK)_SECRET\s*[=:]\s*["'`]?[A-Za-z0-9]{16,}(?![A-Za-z0-9.])/ },
   { kind: "a private key block", pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
 ] as const;
 
