@@ -47,8 +47,8 @@ something stayed, so it passes there.
 | `positions` | keep | `words`, `exceptions`? | Every glyph of the input outside the given words, and not centred in an exception, is in the output at the same place (0.5 pt) |
 | `unchanged` | keep | `at` | Every pixel of the image drawn over `at` is as it was (within 8 levels) |
 | `rendered` | keep | `exceptions`? | Every page, drawn by PDFium as for printing with annotations and form fields at 72 dpi, looks as it did (within 8 levels a channel), outside the exceptions |
-| `ink` | leak | `must`, `may`, `tolerance`? | A PDF's pictures, judged by their own pixels: for each value, at most `tolerance` (0.05 unless the entry says less) of the dark pixels of its `must` regions are left unchanged within 8 levels a channel; every picture is unchanged within 8 levels outside every region; nothing is asked of a `may` region (below) |
-| `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and for JPEG what the JPEG writer moves |
+| `ink` | leak | `must`, `may`, `tolerance`? | A PDF's pictures, judged by their own pixels and stored samples: for each value, at most `tolerance` (0.05 unless the entry says less) of its ink in its `must` regions is left, in the pictures and in any stream of the file; every picture is unchanged within 8 levels a channel outside every region; nothing is asked of a `may` region (below) |
+| `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file's pixels, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and for JPEG what the JPEG writer moves |
 | `image-data` | leak | — | The image file holds only the pieces its format needs and its encoder's own, and nothing after its end marker (below) |
 
 A check judges either PDFs or image files (`judges` in `CHECKS`); given the other kind as input or
@@ -130,23 +130,45 @@ paired by the order the page draws its pictures in, and must read each at the sa
   > on each side across it; cut the grown box into the fewest slices of equal length no longer
   > than 0.5 *H*, that is ceil((*L* + 0.5 *H*) / 0.5 *H*) slices; each slice's upright box is a
   > region, rounded outwards to a hundredth of a pixel.
-- **A pixel is dark** when its luminance (ITU-R 601: 0.299 R + 0.587 G + 0.114 B) is below 128,
-  its colour taken without transparency.
-- **Ink is left** where a pixel dark in the input is unchanged in the output: every channel within
-  the level tolerance of the input's, 8 for a PDF's pictures and `outside` for an image file. A
-  white blank changes it, and so does a black box or a stand-in drawn over it, as Redact and
-  Pseudonymise draw them into an image file's pixels.
+- **The noise level** is 8 levels a channel for a PDF's pictures and `outside` for an image file: a
+  change no larger is no change.
+- **The paper's colour** is the input picture's most common colour. Colour is taken without
+  transparency.
+- **Ink** is every pixel in a `must` region whose largest channel differs from the paper's by more
+  than the noise level: the light anti-aliased edge of a letter as well as its body.
+- **Ink is removed** where the output moved it by more than the noise level and by at least half of
+  its own contrast with the paper, the largest of its channels' differences. Anything less is ink
+  left: a white blank, and a black box or a stand-in drawn into an image file's pixels, remove it;
+  a veil, such as 12% of white, or a letter whose dark body is whitened and whose edge is not, leaves
+  it.
+- **`ink` also reads the stored samples.** A picture's samples are read as its stream stores them,
+  before its colour space and `/Decode` are applied: an Indexed picture's samples are its palette's
+  indexes. Its leading lossless filters are undone with the raw scan's decoders, a JPEG or JPEG
+  2000 picture is decoded by Pillow, and its channels are found from its length. Ink is also left
+  where the drawn picture keeps the input's samples: equal, or within the noise level where a lossy
+  filter stores either. So a picture that keeps its samples and only changes its `/Decode` or its
+  palette still holds the value. A picture whose filters the checker can't decode (JBIG2, CCITT)
+  keeps them when its encoded bytes are the same; a picture stored at another size or with other
+  channels has had its samples written anew.
+- **No stream may still hold the picture.** `ink` reads every stream in the output's bytes with a
+  width and a height, in any revision, drawn or not, reachable or not (the raw scan's walk), and
+  fails when one keeps more than `tolerance` of a value's ink in its samples. An inline image lives
+  inside a content stream, so this clause does not reach one.
 - **`ink` and `image-ink` pass** when, for each value, the ink left in its `must` regions is at
-  most `tolerance` of those regions' dark pixels in the input; when every picture is there at its
-  size, unchanged within the level tolerance outside every region; and whatever a `may` region
-  holds. A value whose regions hold no dark pixel in the input fails, as a fixture fault.
+  most `tolerance` of its ink there; when every picture is there at its size, unchanged within the
+  noise level outside every region; and whatever a `may` region holds. A value whose regions hold
+  no ink in the input fails, as a fixture fault.
 
-**The fixtures' ink** is dark and, in at least one channel, further than any level tolerance a
-check uses (15) from both black and white: mid grey (90) in a grey picture, dark blue
-(20, 30, 140) in a colour one. So a box or a blank over ink changes it, and ink left behind does
-not. `make_fixtures.py` asserts the rule for every ink it draws. A one-bit scan is the one
-exception: its ink can only be black, and in a PDF nothing is drawn into a picture's own pixels, so
-a black box never meets it there.
+**The fixtures' ink** is mid grey (90) on grey 245, and dark blue (20, 30, 140) on a cream paper.
+For the ink and each of its blends with the paper that counts as ink, a black box and a white blank
+each move it by more than 15 levels, the largest noise level, and by at least half its contrast:
+`make_fixtures.py` asserts this for every ink it draws (`assert_ink_colour`). A one-bit scan is the
+one exception: its ink can only be black, and in a PDF nothing is drawn into a picture's own pixels,
+so a black box never meets it there; a white blank still removes it. Before it writes a picture,
+`make_fixtures.py` checks on the picture as stored that every pixel of a value's ink lies in its
+`must` boxes, that no other letter's does, and that every ink pixel in a `must` box lies in a `may`
+slice. Its JPEGs are written at quality 98 with every channel at full resolution, so the ringing
+around a letter stays in the letter's box.
 
 **`image-data`'s pieces** were fixed from what the app's encoders write (T39), each run on a
 drawn page:
@@ -286,12 +308,12 @@ rotation and crop applied):
 
 Pictures of made-up text, drawn letter by letter in Aileron Regular, the font Pillow carries, so
 every letter's place is known. A scan page is a picture of 1020 × 1320 pixels drawn over a whole
-612 × 792 page, 0.6 points a pixel; the paper is grey 245. Image files are drawn on a warm paper
-with a soft shading, and their regions are in upright pixels. `make_fixtures.py` also writes
+612 × 792 page, 0.6 points a pixel; the paper is grey 245. Image files are drawn on an even, warm
+paper, and their regions are in upright pixels. `make_fixtures.py` also writes
 phase 7's entries at the end of `leak-vectors.json`, with each entry's `words`, `must` boxes,
-`may` slices and the box its mark is selected by: edit them there, not in the JSON. Before it
-writes a picture it checks, on the picture as stored, that every dark pixel of each value lies in
-its `must` boxes and its `may` slices, and that no other letter's lies in its `must` boxes.
+`may` slices and the box its mark is selected by: edit them there, not in the JSON; the meta-test
+fails when the entries or the files differ from what it writes. It checks each picture's regions
+before it writes it, as "The fixtures' ink" above says.
 
 | Fixture | Contents | Value |
 | --- | --- | --- |

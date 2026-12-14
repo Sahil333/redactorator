@@ -2300,20 +2300,33 @@ image-data  { }                                                                 
     entry's `words` with T26's numbers. The rule is written twice on purpose,
     once in the app and once in the fixture maker, and the checker's README
     states it.
-*   **A pixel is dark** when its luminance is below 128. In an input with
-    transparency, colour is judged without it.
-*   **Ink is left** where a pixel that was dark in the input is unchanged in
-    the output: every channel within the level tolerance of the input's
-    value, 8 for a PDF's pictures and `outside` for an image file. A white
-    blank changes it, and so does a black box or a stand-in drawn into an
-    image file's pixels **(author, S0)**.
+*   **Ink** is every pixel in a `must` region that differs from the paper
+    by more than the noise level in a channel, a letter's light edge
+    included; the paper's colour is the input picture's most common colour.
+    The noise level is 8 levels for a PDF's pictures and `outside` for an
+    image file. In an input with transparency, colour is judged without it
+    **(author, S0)**.
+*   **Ink is removed** where the output moved it by more than the noise
+    level and by at least half its contrast with the paper. Anything less is
+    ink left: a white blank, a black box or a stand-in removes it; a veil, or
+    a letter whose dark body is whitened and whose light edge is not, leaves
+    it **(author, S0)**.
+*   **`ink` also reads the stored samples,** before the colour space and
+    `/Decode` are applied. Ink is left if either the picture as PDFium
+    decodes it or its stored samples still hold it, so a picture that keeps
+    its samples under another `/Decode` or palette fails **(author, S0)**.
+*   **No stream may still hold the picture.** `ink` fails when any stream of
+    the output, drawn or not, reachable or not, in the last revision or an
+    earlier one, stores samples that still hold a value's ink **(author,
+    S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its
-    `must` regions is at most `tolerance` of those regions' dark pixels in
-    the input. `tolerance` is 0.05 unless the entry says less.
-*   **The fixtures' ink** is dark and, in at least one channel, further than
-    the level tolerance from both black and white, such as a dark blue: a
-    box or a blank drawn over it changes it, and ink left behind does not.
-    `make_fixtures.py` asserts it for each value it draws **(author, S0)**.
+    `must` regions is at most `tolerance` of that value's ink. `tolerance` is
+    0.05 unless the entry says less.
+*   **The fixtures' ink** is drawn so that a black box and a white blank each
+    move it, and each of its blends with the paper, by at least half its
+    contrast and by more than the noise level: mid grey on grey paper, dark
+    blue on a cream one. `make_fixtures.py` asserts it for each value it
+    draws **(author, S0)**.
 *   **Outside every region,** a PDF's picture is unchanged within 8 levels a
     channel, as today's `pixels` check allows. An image file is unchanged
     within `outside`, the largest change of any channel: 0 for PNG and WebP,
@@ -2604,6 +2617,17 @@ refused in each mode on the probes' four sets.
 change outside a region, which sets `outside` for the JPEG entries; each
 format's change in size; and the time and the PDF worker's peak memory for an
 image at the limit, in Chrome, from which the limit is kept or lowered (Q6).
+
+**Open points S8 settles (author, S0):**
+
+*   **EXIF orientation in PNG and WebP.** The outside checker turns a PNG or
+    WebP file upright by an orientation tag in its `eXIf` or `EXIF` chunk.
+    An image file comes out upright as the browser shows it (T38), so S8
+    finds out with a fixture in each format whether Chrome applies the tag,
+    and the checker follows Chrome.
+*   **Colour profiles.** Whether an image file with a colour profile other
+    than sRGB is converted on the way out is a product rule not yet decided.
+    The checker compares the pixels as stored and reads no profile.
 
 #### S9. Mixed pages, strips and the documents
 
