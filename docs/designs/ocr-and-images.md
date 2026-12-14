@@ -1176,7 +1176,10 @@ content is drawn: what is drawn after covers what was drawn before.
 
 *   **T38 (drafted).** An image file is decoded by the browser, which applies
     its orientation and reads WebP, and wrapped as a one-page PDF, one point
-    per pixel. Transparency is flattened onto white; 16 bits become 8.
+    per pixel. A file with a colour profile other than sRGB has its colours
+    converted to sRGB as it is decoded, so the cleaned picture looks the
+    same; the profile itself is not written out **(author, 15 December
+    2026)**. Transparency is flattened onto white; 16 bits become 8.
     *   More than one frame, or more than 40 million pixels, is refused at
         add. The size and the frames are known only once the browser has
         decoded the file, so the refusal comes after decoding.
@@ -2618,16 +2621,17 @@ change outside a region, which sets `outside` for the JPEG entries; each
 format's change in size; and the time and the PDF worker's peak memory for an
 image at the limit, in Chrome, from which the limit is kept or lowered (Q6).
 
-**Open points S8 settles (author, S0):**
+**Also in S8 (author, S0):** one point open, one decided.
 
 *   **EXIF orientation in PNG and WebP.** The outside checker turns a PNG or
     WebP file upright by an orientation tag in its `eXIf` or `EXIF` chunk.
     An image file comes out upright as the browser shows it (T38), so S8
     finds out with a fixture in each format whether Chrome applies the tag,
     and the checker follows Chrome.
-*   **Colour profiles.** Whether an image file with a colour profile other
-    than sRGB is converted on the way out is a product rule not yet decided.
-    The checker compares the pixels as stored and reads no profile.
+*   **Colour profiles.** S8 adds a fixture with a wide-colour profile
+    (Display P3) in each format that can carry one, and the outside checker
+    converts the input by its profile before it compares pixels outside the
+    regions, within a tolerance S8 measures.
 
 #### S9. Mixed pages, strips and the documents
 
