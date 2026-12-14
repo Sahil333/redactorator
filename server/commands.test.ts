@@ -256,7 +256,7 @@ test("when Razorpay cannot cancel the subscription, end says so and ends nothing
 
   expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, unreachable)).toBe(1);
 
-  expect(said[0]).toMatch(/^Razorpay did not cancel the subscription, so nothing was ended: /);
+  expect(said[0]).toMatch(/^Razorpay did not cancel the subscription, so nothing was ended\. Run the command again shortly: /);
   expect(stateOf(db, id, now)).toBe("paid");
 });
 
@@ -342,7 +342,7 @@ test("when Razorpay cannot be reached, delete says so, deletes nothing and exits
 
   expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, unreachable)).toBe(1);
 
-  expect(said.at(-1)).toMatch(/^Razorpay could not be asked to cancel the subscriptions, so nothing was deleted: /);
+  expect(said.at(-1)).toMatch(/^Razorpay could not be asked to cancel the subscriptions, so nothing was deleted\. Run the command again shortly: /);
   expect(rowsOf(id)).toEqual(before);
 });
 

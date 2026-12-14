@@ -164,7 +164,7 @@ async function chargeFailedOn(razorpay: RazorpayClient, { subscription, invoices
 
 /**
  * The paid invoices whose payment is fully refunded, of those whose refund can still matter: not
- * stored yet, or of the last 7 days, or every one for a thorough sync. A refund leaves the invoice
+ * stored yet, or ended within the grace, or every one for a thorough sync. A refund leaves the invoice
  * paid, so only the payment shows it (E16); an older period cannot decide paid-until.
  */
 async function refundedOf(razorpay: RazorpayClient, invoices: readonly Invoice[], stored: ReadonlyMap<string, StoredRow>, now: number, thorough: boolean): Promise<ReadonlySet<string>> {
@@ -188,7 +188,7 @@ async function anyChargeFailed(razorpay: RazorpayClient, live: readonly Read[]):
 }
 
 interface SyncOptions {
-  /** Reads the refund of every paid invoice, not only those not yet stored or of the last 7 days: for `account sync`. */
+  /** Reads the refund of every paid invoice, not only those not yet stored or ended within the grace: for `account sync`. */
   readonly thorough?: boolean;
 }
 

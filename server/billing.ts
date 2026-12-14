@@ -22,7 +22,7 @@ const billingPaths = { checkout: "/api/v1/billing/checkout", return: "/api/v1/bi
 const reuseMargin = 10 * 60;
 /** The return's form body is no longer than this; a longer one is read as empty. */
 const returnLimit = 8 * 1024;
-/** A signed return reads Razorpay up to 3 times, 2 seconds apart, while the payment is not yet shown paid (Q18). */
+/** How often, and how far apart, a signed return reads Razorpay while the payment is not yet shown paid (Q18). */
 const returnReads = 3;
 const returnPauseMs = 2_000;
 /** A return for a subscription another return synced this recently does not read again, unless it is a new signed payment. */

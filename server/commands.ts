@@ -167,7 +167,7 @@ async function end(db: Db, email: string, now: number, razorpay: () => RazorpayC
   try {
     cancelled = await cancelOpen(db, razorpay, account.id, now);
   } catch (error) {
-    say(`Razorpay did not cancel the subscription, so nothing was ended: ${messageOf(error)}`);
+    say(`Razorpay did not cancel the subscription, so nothing was ended. Run the command again shortly: ${messageOf(error)}`);
     return 1;
   }
   const ended = db.transaction(() => {
@@ -237,7 +237,7 @@ async function remove(db: Db, email: string, yes: boolean, now: number, razorpay
   try {
     cancelled = await cancelOpen(db, razorpay, account.id, now);
   } catch (error) {
-    say(`Razorpay could not be asked to cancel the subscriptions, so nothing was deleted: ${messageOf(error)}`);
+    say(`Razorpay could not be asked to cancel the subscriptions, so nothing was deleted. Run the command again shortly: ${messageOf(error)}`);
     return 1;
   }
   const removed = deleteRows(db, account.id, subscriptions);

@@ -63,7 +63,6 @@ export interface Invoice {
 const paymentStatuses = ["created", "authorized", "captured", "refunded", "failed"] as const;
 
 interface Payment {
-  readonly id: string;
   readonly status: (typeof paymentStatuses)[number];
   readonly fullyRefunded: boolean;
   readonly invoiceId: string | undefined;
@@ -148,7 +147,7 @@ function invoiceOf(value: unknown): Invoice {
 
 function paymentOf(value: unknown): Payment {
   const read = readerOf(value);
-  return { id: text(read, "id"), status: oneOf(read, "status", paymentStatuses), fullyRefunded: read("refund_status") === "full", invoiceId: optionalText(read, "invoice_id") };
+  return { status: oneOf(read, "status", paymentStatuses), fullyRefunded: read("refund_status") === "full", invoiceId: optionalText(read, "invoice_id") };
 }
 
 function planOf(value: unknown): Plan {
