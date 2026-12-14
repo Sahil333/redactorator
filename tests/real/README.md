@@ -167,10 +167,11 @@ it would anyway. Only step 4 needs it.
    Auth0's dashboard, open the user the emailed code made and note its "Email verified". The server
    treats a finished emailed code as proof of the address whatever this flag says; the answer is
    recorded in the design's open questions.
-6. **A renewal** (the design's section 11; Razorpay's Test Mode has no clock). After a run that
-   stops before step 5 of `payment.spec.ts`, or with any paid Test Mode subscription the server
-   stores: in Razorpay's dashboard (Test Mode, Subscriptions), open the subscription and press
-   "Charge this now". The dashboard may say "Charge attempt failed" even after a success; it is
-   wrong and is ignored. About six minutes later run `pnpm account sync <address>` (with the run's
-   `DATABASE_PATH` and the Test Mode key): paid-until moves by a month, to the new invoice's
-   `billing_end`. It can be done once per period per subscription.
+6. **A renewal** (the design's section 11; Razorpay's Test Mode has no clock and sends no events
+   here). With `pnpm server` and the Test Mode settings (the key, the plan and any webhook secret),
+   sign in as the test user, choose "Upgrade" and pay with the test card. In Razorpay's dashboard
+   (Test Mode, Subscriptions), open that subscription and press "Charge this now"; the dashboard may
+   say "Charge attempt failed" even after a success, which is wrong and is ignored. About six minutes
+   later run `pnpm account sync <address>` with the same settings: paid-until moves by a month, to
+   the new invoice's `billing_end`. It can be done once per period per subscription. Then
+   `pnpm account delete <address>` cancels the subscription.

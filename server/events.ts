@@ -15,7 +15,7 @@ const isRazorpayEventType = (type: string): type is RazorpayEventType => /^[a-z_
 export const razorpayEventTypeOf = (type: string): RazorpayEventType | "other" => (isRazorpayEventType(type) ? type : "other");
 
 /** Why the server cancelled a subscription: the person asked, the account lapsed, it was a second live one, or the owner's command. */
-export type CancelledWhy = "by-person" | "lapsed" | "duplicate" | "owner";
+type CancelledWhy = "by-person" | "lapsed" | "duplicate" | "owner";
 
 /**
  * What one event says. Only numbers and fixed words, so neither an address, a note nor any other

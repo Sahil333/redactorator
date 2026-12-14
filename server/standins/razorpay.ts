@@ -18,7 +18,7 @@ const newId = (prefix: string) => `${prefix}_${Array.from({ length: 14 }, () => 
 /** India Standard Time's offset from UTC, in seconds. */
 const ist = 19_800;
 /** A month on from `at`, at midnight IST: where Razorpay ends a monthly period (E11). */
-export function monthOnAtMidnightIst(at: number): number {
+function monthOnAtMidnightIst(at: number): number {
   const day = new Date((at + ist) * 1000);
   return Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()) / 1000 - ist;
 }
@@ -126,7 +126,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   /** Each API call, as its method and path, for a test that a route made none. */
   const calls: string[] = [];
   /** The next API calls a test has answered 429, or not at all. */
-  const trouble = { tooMany: 0, retryAfter: undefined as string | undefined, silent: 0 };
+  const trouble: { tooMany: number; retryAfter: string | undefined; silent: number } = { tooMany: 0, retryAfter: undefined, silent: 0 };
   let pages = "";
 
   const subscriptionOf = (id: string) => {
@@ -511,7 +511,6 @@ export function razorpayControls(base: string) {
     fail: (subscription: string) => fields("POST", `subscriptions/${subscription}/fail`),
     /** A renewal of the subscription for the period from `start` to `end`, paid or failed. */
     renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
-    /** Sets the subscription's status. */
     setStatus: (subscription: string, status: SubscriptionStatus) => send("POST", `subscriptions/${subscription}/status`, { status }),
     /** Refunds the subscription's newest paid invoice, fully unless `full` is false. */
     refund: (subscription: string, full = true) => send("POST", `subscriptions/${subscription}/refund`, { full }),

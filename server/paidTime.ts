@@ -127,7 +127,6 @@ function paidUntilAfter(rows: readonly StoredRow[], reads: readonly Read[]): num
   return ends.size === 0 ? undefined : Math.max(...ends.values());
 }
 
-/** The subscription's newest invoice. */
 const newestOf = (invoices: readonly Invoice[]): Invoice | undefined => invoices.reduce<Invoice | undefined>((newest, invoice) => (newest === undefined || invoice.createdAt > newest.createdAt ? invoice : newest), undefined);
 
 const isUnpaid = (invoice: Invoice): boolean => invoice.status === "issued" || invoice.status === "partially_paid";

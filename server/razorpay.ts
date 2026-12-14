@@ -6,7 +6,7 @@ import type { RazorpayAccess } from "./config";
 // with the key id and secret; every answer read is checked here and given back as a narrow type.
 
 /** Razorpay's own API address, when no other is set. */
-export const razorpayApi = "https://api.razorpay.com";
+const razorpayApi = "https://api.razorpay.com";
 /** Where the hand-off page's form posts: Razorpay's Hosted Checkout. */
 export const razorpayCheckout = "https://api.razorpay.com/v1/checkout/embedded";
 
@@ -62,7 +62,7 @@ export interface Invoice {
 
 const paymentStatuses = ["created", "authorized", "captured", "refunded", "failed"] as const;
 
-export interface Payment {
+interface Payment {
   readonly id: string;
   readonly status: (typeof paymentStatuses)[number];
   readonly fullyRefunded: boolean;

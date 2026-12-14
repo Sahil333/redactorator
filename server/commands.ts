@@ -40,6 +40,9 @@ function endOfDay(date: string): number | undefined {
   return start.getTime() / 1000 + 24 * 60 * 60 - 1;
 }
 
+const stateLine = (db: Db, accountId: string, now: number) => `State:      ${stateOf(db, accountId, now)}`;
+const paidUntilLine = (until: number | undefined) => `Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`;
+
 function show(db: Db, email: string, now: number, { say }: Terminal): number {
   const account = accountByEmail(db, email);
   if (account === undefined) {
@@ -49,8 +52,8 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   const until = paidUntil(db, account.id);
   say(`Account:    ${account.id}`);
   say(`Address:    ${account.email}`);
-  say(`State:      ${stateOf(db, account.id, now)}`);
-  say(`Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`);
+  say(stateLine(db, account.id, now));
+  say(paidUntilLine(until));
   say(`Counted:    ${countedIds(db, account.id).size} documents`);
   for (const line of subscriptionLines(db, account.id)) say(`Razorpay:   ${line}`);
   say(`Renewal:    ${renewalOf(db, account.id)}`);
@@ -260,8 +263,8 @@ async function remove(db: Db, email: string, yes: boolean, now: number, razorpay
 function syncedLines(db: Db, accountId: string, now: number): readonly string[] {
   const until = paidUntil(db, accountId);
   return [
-    `State:      ${stateOf(db, accountId, now)}`,
-    `Paid until: ${until === undefined ? "never paid" : `${when(until)}, locks ${when(lockDate(until))}`}`,
+    stateLine(db, accountId, now),
+    paidUntilLine(until),
     ...subscriptionLines(db, accountId).map((line) => `Razorpay:   ${line.replace(/, read .*$/, "")}`),
     `Renewal:    ${renewalOf(db, accountId)}`,
   ];
