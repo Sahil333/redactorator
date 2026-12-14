@@ -1,5 +1,7 @@
 """Each check passes on a hand-made clean file and fails on the uncleaned fixture."""
 
+import pytest
+
 import make_fixtures as fx
 from oracle import checks
 
@@ -496,3 +498,247 @@ def test_link_finds_the_address_of_a_link_on_the_page():
     assert checks.link(fx.form_and_link(), 1, "mailto:t.blackwood@example.net") == [
         "no link on page 1 goes to 'mailto:t.blackwood@example.net'; the links go to ['mailto:EMAIL_1']"]
     assert checks.link(field_file("x", "x", "mailto:t.blackwood@example.net?x"), 1, "mailto:t.blackwood@example.net") != []
+
+
+# Phase 7: pictures judged by their own pixels, and image files (docs/designs/ocr-and-images.md).
+OCR_ENTRIES = {entry["id"]: entry for entry in fx.leak_entries()}
+
+
+def ink_of(entry_id: str) -> dict:
+    return next(check for check in OCR_ENTRIES[entry_id]["checks"] if check["check"] == "ink")
+
+
+def regions_of(check: dict) -> list[list[float]]:
+    return [region["box"] for region in check["may"]]
+
+
+def judge_ink(source: bytes, output: bytes, check: dict, tolerance: float = 0) -> list[str]:
+    return checks.ink(source, output, check["must"], check["may"], tolerance)
+
+
+def test_ink_passes_a_scan_whose_slices_are_blanked_and_fails_the_scan_as_it_came():
+    for entry_id, name in (("ocr-neighbours-close", "ocr-neighbours.pdf"), ("ocr-tilt-5-degrees", "ocr-tilt-5.pdf")):
+        check, source = ink_of(entry_id), fx.PHASE_7[name]()
+        assert judge_ink(source, fx.scan_blanked(name, 1, regions_of(check)), check) == []
+        [reason] = judge_ink(source, source, check)
+        held, left = reason.split(" dark pixels")[0].split(" of the ")
+        assert held == left and reason.endswith("are left unchanged in its regions, more than 0%"), reason
+
+
+def test_ink_reads_one_bit_and_jpeg_pictures_through_pdfium():
+    check, source = ink_of("ocr-scan-name-on-page-2"), fx.PHASE_7["ocr-scan.pdf"]()
+    # The value is on page 2, a one-bit picture; pages 1 (grey) and 3 (a JPEG) must come out as they were.
+    assert judge_ink(source, fx.scan_blanked("ocr-scan.pdf", 2, regions_of(check)), check) == []
+    jpeg_value = fx.OCR_SCAN[2].values[0]
+    on_jpeg = {"must": [{"value": jpeg_value, "regions": [{"picture": {"page": 3, "index": 0}, "box": box} for box in fx.OCR_SCAN[2].must(jpeg_value)]}],
+               "may": []}
+    assert judge_ink(source, source, on_jpeg)[0].endswith("dark pixels of 'Ottilie Brannagh-Moss' are left unchanged in its regions, more than 0%")
+
+
+def test_ink_needs_every_pixel_outside_the_regions_unchanged_and_nothing_of_a_may_region():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    must = [region["box"] for value in check["must"] for region in value["regions"]]
+    # Only the letters' boxes blanked: the rest of each slice is left, which is allowed.
+    assert judge_ink(source, fx.scan_blanked("ocr-tilt-5.pdf", 1, must), check) == []
+    # A pixel blanked outside every region is a change the check finds.
+    stray = fx.scan_blanked("ocr-tilt-5.pdf", 1, regions_of(check) + [[40, 40, 41, 41]])
+    assert judge_ink(source, stray, check) == ["1 pixels of picture 0 on page 1 changed outside its regions"]
+
+
+def test_ink_passes_at_most_the_tolerance_of_a_values_ink_left():
+    # 100 dark pixels in the value's region; 5 of them left.
+    before = fx.Image.new("RGB", (40, 20), (250, 250, 250))
+    before.paste((0, 0, 0), (0, 0, 10, 10))
+    after = fx.Image.new("RGB", (40, 20), (250, 250, 250))
+    after.paste((0, 0, 0), (0, 0, 5, 1))
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 10, 10]}]}]
+    def judge(tolerance: float) -> list[str]:
+        return checks.judged(must, [], tolerance, {(1, 0): before}, {(1, 0): after}, checks.picture_at, 8)
+    assert judge(0.05) == []
+    assert judge(0.04) == ["5 of the 100 dark pixels of 'Jane Roe' are left unchanged in its regions, more than 4%"]
+    assert judge(0.06) == ["a tolerance of 0.06 is not between 0 and 0.05"]
+    blank = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [20, 10, 30, 20]}]}]
+    assert checks.judged(blank, [], 0, {(1, 0): before}, {(1, 0): before}, checks.picture_at, 8) == [
+        "the regions of 'Jane Roe' hold no dark pixel in the input"]
+
+
+def ink_left_in(after_paint: object, levels: int = 8, tolerance: float = 0) -> list[str]:
+    """The measure of ink left on a 40 x 20 picture: a blue letter of 100 pixels in the value's region,
+    then `after_paint` (a function of the picture) applied as a writer would."""
+    before = fx.Image.new("RGB", (40, 20), (242, 238, 226))
+    before.paste(fx.BLUE_INK, (0, 0, 10, 10))
+    after = after_paint(before.copy())
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 10, 10]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    return checks.judged(must, may, tolerance, {(1, 0): before}, {(1, 0): after}, checks.picture_at, levels)
+
+
+def painted(colour: tuple[int, int, int], box: tuple[int, int, int, int] = (0, 0, 12, 12)):
+    def paint(picture):
+        picture.paste(colour, box)
+        return picture
+    return paint
+
+
+def test_ink_left_is_dark_ink_the_output_leaves_unchanged():
+    # A black box drawn over the region, as Redact draws one into an image file's pixels, changes the ink.
+    assert ink_left_in(painted((0, 0, 0))) == []
+    # So does a white blank.
+    assert ink_left_in(painted((255, 255, 255))) == []
+    # The region left as it was keeps all its ink.
+    assert ink_left_in(lambda picture: picture) == ["100 of the 100 dark pixels of 'Jane Roe' are left unchanged in its regions, more than 0%"]
+    # Part of the letter left: 20 pixels, above a tolerance of 5%.
+    part = painted((255, 255, 255), (0, 2, 12, 12))
+    assert ink_left_in(part, tolerance=0.05) == ["20 of the 100 dark pixels of 'Jane Roe' are left unchanged in its regions, more than 5%"]
+
+
+def test_ink_left_counts_ink_a_jpeg_moved_by_less_than_its_levels():
+    shifted = painted(tuple(channel + 12 for channel in fx.BLUE_INK), (0, 0, 10, 10))
+    assert ink_left_in(shifted, levels=15) == ["100 of the 100 dark pixels of 'Jane Roe' are left unchanged in its regions, more than 0%"]
+    assert ink_left_in(shifted, levels=8) == []
+
+
+def test_fixture_ink_obeys_the_colour_rule():
+    for ink in (fx.INK, fx.BLUE_INK):
+        fx.assert_ink_colour(ink)
+    for ink in (0, (0, 0, 0), (5, 5, 250), 200):
+        with pytest.raises(AssertionError, match="breaks the colour rule"):
+            fx.assert_ink_colour(ink)
+
+
+def test_ink_finds_a_picture_gone_or_resized():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    assert judge_ink(source, fx.one_word(cleaned=True), check) == ["the output has no picture 0 on page 1"]
+
+
+def reddest(picture: "fx.Image.Image") -> tuple[float, float]:
+    """The middle of the red pixels, as a share of the picture's width and height."""
+    red = [(x + 0.5, y + 0.5) for y in range(picture.height) for x in range(picture.width)
+           if picture.getpixel((x, y))[0] - picture.getpixel((x, y))[1] > 100]
+    return sum(x for x, _ in red) / len(red) / picture.width, sum(y for _, y in red) / len(red) / picture.height
+
+
+def test_upright_turns_a_picture_as_the_page_draws_it():
+    # A 3 x 2 picture with one red pixel, drawn in each of the eight ways a quarter turn and a mirror
+    # can place it: the upright picture has its red pixel where PDFium draws it on the page.
+    picture = fx.Image.new("RGB", (3, 2), (200, 200, 200))
+    picture.putpixel((0, 0), (255, 0, 0))
+    for a, b, c, d in [(30, 0, 0, 20), (-30, 0, 0, 20), (30, 0, 0, -20), (-30, 0, 0, -20),
+                       (0, 30, 20, 0), (0, -30, 20, 0), (0, 30, -20, 0), (0, -30, -20, 0)]:
+        page = fx.write_pdf(
+            fx.page_objects("/MediaBox [-40 -40 40 40]", fx.stream("", f"q {a} {b} {c} {d} 0 0 cm /Im Do Q".encode()), "/XObject << /Im 6 0 R >>")
+            + [fx.image_stream(picture.tobytes(), (3, 2))], "/Root 1 0 R")
+        drawn = checks.renders(page)[0]
+        drawn = drawn.crop(drawn.convert("L").point(lambda level: 255 if level < 250 else 0).getbbox())
+        turned = checks.upright(picture, (a, b, c, d, 0, 0))
+        assert turned.size[0] / turned.size[1] == pytest.approx(drawn.size[0] / drawn.size[1], rel=0.1), (a, b, c, d)
+        assert reddest(turned) == pytest.approx(reddest(drawn), abs=0.15), (a, b, c, d)
+
+
+def image_ink_of(entry_id: str) -> dict:
+    return next(check for check in OCR_ENTRIES[entry_id]["checks"] if check["check"] == "image-ink")
+
+
+def judge_image(source: bytes, output: bytes, check: dict) -> list[str]:
+    return checks.image_ink(source, output, check["must"], check["may"], check["outside"], check["tolerance"])
+
+
+# Pillow's JPEG writer moves the blue ink's blue channel by up to 17 levels outside the regions; the
+# entries' 15 is what MuPDF's writer did in probe 5, until slice S8 measures its own.
+PILLOW_JPEG_OUTSIDE = 20
+
+
+def test_image_ink_passes_each_format_written_anew_with_the_slices_blanked_and_fails_it_as_it_came():
+    for kind in ("png", "jpeg", "webp"):
+        check, source = image_ink_of(f"picture-meta-{kind}"), fx.picture_meta(kind)
+        written = check | {"outside": PILLOW_JPEG_OUTSIDE} if kind == "jpeg" else check
+        assert judge_image(source, fx.picture_meta(kind, cleaned=True), written) == [], kind
+        assert judge_image(source, source, check)[0].endswith("are left unchanged in its regions, more than 0%"), kind
+
+
+def test_image_ink_judges_outside_within_its_own_levels():
+    check = image_ink_of("picture-meta-jpeg")
+    source, cleaned = fx.picture_meta("jpeg"), fx.picture_meta("jpeg", cleaned=True)
+    assert judge_image(source, cleaned, check | {"outside": 0})[0].endswith("changed outside its regions")
+    assert judge_image(source, cleaned, check | {"outside": PILLOW_JPEG_OUTSIDE}) == []
+
+
+def test_image_ink_judges_the_colour_of_transparent_pixels():
+    check = image_ink_of("picture-alpha-png")
+    for kind in ("png", "webp"):
+        source = fx.PHASE_7[f"picture-alpha.{kind}"]()
+        with fx.Image.open(fx.io.BytesIO(source)) as picture:
+            flattened = fx.Image.new("RGB", picture.size, (255, 255, 255))
+            flattened.paste(picture.convert("RGB"), mask=picture.getchannel("A"))
+        # Flattened onto white, as the app reads a picture with transparency, the hidden value is gone.
+        assert judge_image(source, fx.plain(flattened, kind), check) == [], kind
+        assert judge_image(source, source, check)[0].endswith("are left unchanged in its regions, more than 0%"), kind
+
+
+def test_image_ink_reads_regions_in_upright_pixels():
+    check = image_ink_of("picture-sideways-jpeg")
+    source = fx.picture_sideways()
+    upright = checks.images.pixels(source)
+    written = fx.plain(fx.blanked(upright, [region["box"] for region in check["may"]], (255, 255, 255)), "jpeg")
+    assert judge_image(source, written, check | {"outside": PILLOW_JPEG_OUTSIDE}) == []
+    # Written sideways, as it was stored, the picture is the wrong size.
+    stored = fx.plain(fx.decoded(source), "jpeg")
+    assert judge_image(source, stored, check) == ["picture 0 of page 1 is (280, 560) pixels, not (560, 280)"]
+
+
+def test_image_data_passes_what_the_encoders_write_and_nothing_else():
+    for kind in ("png", "jpeg", "webp"):
+        assert checks.image_data(fx.picture_meta(kind, cleaned=True)) == [], kind
+
+
+def test_image_data_finds_every_piece_of_metadata_and_bytes_after_the_end():
+    assert checks.image_data(fx.picture_meta("png")) == [
+        "the output holds a 'iCCP' chunk", "the output holds a 'tEXt' chunk", "the output holds a 'eXIf' chunk",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_meta("jpeg")) == [
+        "the output holds an APP1 segment", "the output holds an APP2 segment", "the output holds a comment segment",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_meta("webp")) == [
+        "the output holds a 'ICCP' chunk", "the output holds a 'EXIF' chunk", "the output holds a 'XMP ' chunk",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_sideways()) == ["the output holds an APP1 segment"]
+
+
+def jfif(thumbnail: tuple[int, int] = (0, 0)) -> bytes:
+    """A JPEG of the cleaned picture whose JFIF header is replaced by one with a thumbnail of that size."""
+    jpeg = fx.picture_meta("jpeg", cleaned=True)
+    w, h = thumbnail
+    body = b"JFIF\x00\x01\x01\x01\x00\x60\x00\x60" + bytes([w, h]) + bytes(3 * w * h)
+    return jpeg[:2] + fx.segment(0xE0, body) + jpeg[4 + int.from_bytes(jpeg[4:6], "big"):]
+
+
+def test_image_data_keeps_a_bare_jfif_header_alone():
+    assert checks.image_data(jfif()) == []
+    assert checks.image_data(jfif((2, 1))) == ["the output holds an APP0 segment"]
+    adobe = fx.segment(0xEE, b"Adobe\x00\x64\x00\x00\x00\x00\x01")
+    after_jfif = 4 + int.from_bytes(jfif()[4:6], "big")
+    assert checks.image_data(jfif()[:after_jfif] + adobe + jfif()[after_jfif:]) == ["the output holds an APP14 segment"]
+
+
+def test_image_data_finds_the_colour_profile_chrome_writes():
+    # Chrome's lossless WebP: VP8X, ICCP and VP8L. The app cuts ICCP; left, it is found.
+    webp = fx.picture_meta("webp", cleaned=True)
+    simple = webp[12:]
+    profile = fx.colour_profile()
+    chunks = (b"VP8X" + (10).to_bytes(4, "little") + bytes([0x20, 0, 0, 0]) + (639).to_bytes(3, "little") + (239).to_bytes(3, "little")
+              + b"ICCP" + len(profile).to_bytes(4, "little") + profile + simple)
+    assert checks.image_data(b"RIFF" + (4 + len(chunks)).to_bytes(4, "little") + b"WEBP" + chunks) == ["the output holds a 'ICCP' chunk"]
+
+
+def test_a_check_given_the_wrong_kind_of_file_says_so(tmp_path):
+    from oracle.__main__ import run
+
+    image, pdf = tmp_path / "picture.png", tmp_path / "page.pdf"
+    image.write_bytes(fx.picture_meta("png", cleaned=True))
+    pdf.write_bytes(fx.one_word(cleaned=True))
+    assert run({"input": str(image), "output": str(image), "checks": [{"check": "metadata"}]}) == [
+        "metadata judges a pdf file, and the input or the output is not one"]
+    assert run({"input": str(pdf), "output": str(pdf), "checks": [{"check": "image-data"}]}) == [
+        "image-data judges a image file, and the input or the output is not one"]

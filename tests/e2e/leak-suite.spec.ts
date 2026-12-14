@@ -5,7 +5,7 @@
 // preparation stored: what the app shows, marks and writes from, and what a document with no marks
 // downloads as. Each also checks that preparing it recorded the entry's kind, which the app reports
 // as removed. A refusal entry is one test: the file is refused with its sentence at its stage, and
-// nothing is downloaded.
+// nothing is downloaded. An entry with `since` is skipped until its slice has merged (leakVectors.ts).
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
@@ -13,7 +13,7 @@ import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
 import { downloadIn, expectNotAdded, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
-import { makeMark, vectors } from "./leakVectors";
+import { makeMark, runs, vectors, type Mode } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
 // The reader's own sentences, which it sends with these refusals (engine/pdf/read.ts); `open-failed`
@@ -33,7 +33,6 @@ function refusalSentence(refusal: string, page: number | undefined): string {
 }
 
 type Expected = (typeof vectors)[number]["expect"];
-type Mode = "Redact" | "Pseudonymise";
 
 /**
  * How an entry is judged in `mode`: in Redact by its `expect` and `checks`; in Pseudonymise by its
@@ -48,7 +47,7 @@ function judgedIn(vector: (typeof vectors)[number], mode: Mode): { readonly expe
 for (const vector of vectors) {
   const { expect: expected } = vector;
   if (typeof expected !== "string" && expected.at === "add") {
-    test(`${vector.id} is refused when added: ${vector.howItLeaks}`, async ({ page }) => {
+    (runs(vector) ? test : test.skip)(`${vector.id} is refused when added: ${vector.howItLeaks}`, async ({ page }) => {
       const fixture = fixturePath(vector.fixture);
       await openApp(page);
       await openPdf(page, fixture);
@@ -62,8 +61,9 @@ for (const vector of vectors) {
   for (const mode of ["Redact", "Pseudonymise"] as const) {
     const judged = judgedIn(vector, mode);
     const { expect: outcome } = judged;
+    const declare = runs(vector, mode) ? test : test.skip;
     if (typeof outcome !== "string") {
-      test(`${vector.id} is refused in ${mode} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
+      declare(`${vector.id} is refused in ${mode} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
         await openApp(page);
         await openPdf(page, fixturePath(vector.fixture));
         await setMode(page, mode);
@@ -74,7 +74,7 @@ for (const vector of vectors) {
       });
       continue;
     }
-    test(`${vector.id} in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
+    declare(`${vector.id} in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
       const fixture = fixturePath(vector.fixture);
       await openApp(page);
       await openPdf(page, fixture);
@@ -84,10 +84,10 @@ for (const vector of vectors) {
   }
 }
 
-const unmarked = Map.groupBy(
-  vectors.filter((vector) => vector.mark === null && typeof vector.expect === "string"),
-  (vector) => vector.fixture,
-);
+const markless = vectors.filter((vector) => vector.mark === null && typeof vector.expect === "string");
+const unmarked = Map.groupBy(markless.filter((vector) => runs(vector)), (vector) => vector.fixture);
+
+for (const vector of markless.filter((each) => !runs(each))) test.skip(`${vector.id}: ${vector.howItLeaks}`, () => {});
 
 for (const [fixture, entries] of unmarked) {
   test(`preparing ${fixture} cleans it, or keeps what it keeps by decision: ${entries.map((entry) => entry.id).join(", ")}`, async ({ page }) => {

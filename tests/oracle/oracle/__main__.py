@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from . import checks
+from . import checks, images
 
 
 class Check(NamedTuple):
@@ -18,6 +18,8 @@ class Check(NamedTuple):
     # A leak check proves something is gone, so it fails on the uncleaned file; a keep check proves
     # something visible stayed, so it passes there (docs/designs/pdf-leak-suite.md, part 9).
     sort: Literal["leak", "keep"]
+    # The kind of file it judges: a PDF, or an image file (PNG, JPEG or WebP).
+    judges: Literal["pdf", "image"] = "pdf"
 
 
 def box(values: list[float] | None) -> checks.Box | None:
@@ -48,7 +50,18 @@ CHECKS: dict[str, Check] = {
         source, output, check["words"], check.get("exceptions", [])), "keep"),
     "unchanged": Check(lambda source, output, check: checks.unchanged(source, output, box(check["at"])), "keep"),
     "rendered": Check(lambda source, output, check: checks.rendered(source, output, check.get("exceptions", [])), "keep"),
+    # Pictures judged by their own pixels (docs/designs/ocr-and-images.md, "The outside checker").
+    "ink": Check(lambda source, output, check: checks.ink(
+        source, output, check["must"], check["may"], check.get("tolerance", checks.INK_TOLERANCE)), "leak"),
+    "image-ink": Check(lambda source, output, check: checks.image_ink(
+        source, output, check["must"], check["may"], check["outside"], check.get("tolerance", checks.INK_TOLERANCE)), "leak", "image"),
+    "image-data": Check(lambda source, output, check: checks.image_data(output), "leak", "image"),
 }
+
+
+def kind(data: bytes) -> str:
+    """A PDF, as a reader finds its header in the first kilobyte; an image file; or neither."""
+    return "pdf" if b"%PDF-" in data[:1024] else "image" if images.kind(data) else "unknown"
 
 
 def run(spec: dict) -> list[str]:
@@ -57,7 +70,12 @@ def run(spec: dict) -> list[str]:
     reasons = []
     for check in spec["checks"]:
         known = CHECKS.get(check["check"])
-        reasons += [f"unknown check {check['check']!r}"] if known is None else known.run(source, output, check)
+        if known is None:
+            reasons.append(f"unknown check {check['check']!r}")
+        elif {kind(source), kind(output)} != {known.judges}:
+            reasons.append(f"{check['check']} judges a {known.judges} file, and the input or the output is not one")
+        else:
+            reasons += known.run(source, output, check)
     return reasons
 
 

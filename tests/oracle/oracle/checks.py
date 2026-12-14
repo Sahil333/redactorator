@@ -6,6 +6,7 @@ are always read the same way, so a check never depends on the app's box conventi
 """
 
 import io
+import math
 import re
 import unicodedata
 import zlib
@@ -26,7 +27,7 @@ import pypdfium2
 from pypdf import PdfReader
 from PIL import Image, ImageChops
 
-from . import raw
+from . import images, raw
 from .structure import FULL_NAMES, structure  # noqa: F401  (structure: a check, run by name from __main__)
 
 Box = tuple[float, float, float, float]
@@ -405,10 +406,14 @@ def colour_image(space: object, bits: int, size: tuple[int, int], data: bytes) -
     return Image.frombytes(MODES[components(space)], size, data)
 
 
+def page_images(page: LTPage) -> list[tuple[Matrix, LTImage]]:
+    """Every image the page draws, in the order it draws them, each with the matrix that places its unit square."""
+    return [(item.matrix, child) for item in walk(page) if isinstance(item, LTFigure) for child in item if isinstance(child, LTImage)]
+
+
 def placed_images(pdf: bytes) -> list[tuple[Matrix, LTImage]]:
     """Every image drawn in the file, each with the matrix that places its unit square on the page."""
-    return [(item.matrix, child) for page in pages(pdf) for item in walk(page)
-            if isinstance(item, LTFigure) for child in item if isinstance(child, LTImage)]
+    return [placed for page in pages(pdf) for placed in page_images(page)]
 
 
 def image_of(pdf: bytes, mask: bool = False, at: Box | None = None) -> tuple[Matrix, Image.Image]:
@@ -673,4 +678,205 @@ def image_metadata(output: bytes) -> list[str]:
             continue
         found = jpeg_metadata(data) if kind == "DCTDecode" else jpx_metadata(data)
         reasons += [f"image object {number} holds {each}" for each in found]
+    return reasons
+
+
+# The checks on pictures by their own pixels (docs/designs/ocr-and-images.md, "The outside checker").
+# A region is `{ "picture": { "page": n, "index": i }, "box": [x0, y0, x1, y1] }`: a 1-based page, the
+# picture's place among those the page draws, and a box in the picture's own pixels after it is
+# turned upright as the page draws it, origin top-left. An image file's regions leave `picture` out.
+INK_TOLERANCE = 0.05
+DARK = 128
+PICTURE_LEVELS = 8
+Picture = tuple[int, int]
+Pictures = dict[Picture, Image.Image]
+
+
+def snapped(x: float, y: float) -> str:
+    """The way a direction in pdfminer's layout space points on the drawn page."""
+    if abs(x) >= abs(y):
+        return "right" if x > 0 else "left"
+    return "up" if y > 0 else "down"
+
+
+# How to turn a picture upright, by where its columns and its rows run on the drawn page.
+UPRIGHT = {("right", "down"): None, ("left", "down"): Image.Transpose.FLIP_LEFT_RIGHT,
+           ("right", "up"): Image.Transpose.FLIP_TOP_BOTTOM, ("left", "up"): Image.Transpose.ROTATE_180,
+           ("down", "right"): Image.Transpose.TRANSPOSE, ("up", "left"): Image.Transpose.TRANSVERSE,
+           ("down", "left"): Image.Transpose.ROTATE_270, ("up", "right"): Image.Transpose.ROTATE_90}
+
+
+def upright(picture: Image.Image, matrix: Matrix) -> Image.Image:
+    """The picture turned to the quarter turn the page draws it at, and un-mirrored (T10). Its first
+    row is at the top of its unit square, so its rows run along the square's y axis downwards."""
+    a, b, c, d, _, _ = matrix
+    turn = UPRIGHT[(snapped(a, b), snapped(-c, -d))]
+    return picture if turn is None else picture.transpose(turn)
+
+
+def pdfium_images(pdf: bytes) -> list[list[tuple[Box, Image.Image]]]:
+    """Every image each page draws, in the order it draws them, form XObjects included: where PDFium
+    places it, in pdfminer's layout space, and its own pixels as PDFium decodes them, unturned."""
+    document = pypdfium2.PdfDocument(pdf)
+    found = []
+    for page in document:
+        ctm = pdfminer_ctm(page)
+        found.append([(transformed(ctm, image.get_bounds()), image.get_bitmap(render=False).to_pil().convert("RGB"))
+                      for image in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE])])
+    return found
+
+
+def pictures(pdf: bytes) -> Pictures:
+    """Every picture of the file by (1-based page, index), upright. pdfminer finds each and where it is
+    drawn; PDFium, which reads one-bit, JBIG2 and JPEG 2000 pictures, decodes it."""
+    found = {}
+    for number, (placed, decoded) in enumerate(zip(map(page_images, pages(pdf)), pdfium_images(pdf), strict=True), start=1):
+        if len(placed) != len(decoded):
+            raise LookupError(f"pdfminer finds {len(placed)} pictures on page {number} and PDFium {len(decoded)}")
+        for index, ((matrix, item), (bounds, picture)) in enumerate(zip(placed, decoded)):
+            if any(abs(a - b) > TOLERANCE for a, b in zip(item.bbox, bounds)):
+                raise LookupError(f"pdfminer and PDFium place picture {index} of page {number} differently")
+            found[(number, index)] = upright(picture, matrix)
+    return found
+
+
+def pixel_span(box: list[float]) -> tuple[int, int, int, int]:
+    """The pixels a box overlaps by more than an edge, as a Pillow box."""
+    x0, y0, x1, y1 = box
+    return math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1)
+
+
+def region_mask(size: tuple[int, int], boxes: list[list[float]]) -> Image.Image:
+    """255 on every pixel a box overlaps, 0 elsewhere."""
+    mask = Image.new("L", size, 0)
+    for box in boxes:
+        mask.paste(255, pixel_span(box))
+    return mask
+
+
+def counted(mask: Image.Image) -> int:
+    return mask.histogram()[255]
+
+
+def changed(before: Image.Image, after: Image.Image, levels: int) -> Image.Image:
+    """255 on every pixel with a channel changed by more than `levels`, 0 elsewhere."""
+    return ImageChops.difference(before, after).point(lambda level: 255 if level > levels else 0).convert("L").point(
+        lambda level: 255 if level else 0)
+
+
+def ink_held_and_left(before: Image.Image, after: Image.Image, boxes: list[list[float]], levels: int) -> tuple[int, int]:
+    """Among the pixels the boxes overlap: those dark in the input, luminance below 128, and of those
+    the ink left, unchanged in the output within `levels` a channel. A blank, a box or a stand-in drawn
+    over the ink changes it; ink left behind is unchanged."""
+    dark = ImageChops.multiply(before.convert("L").point(lambda level: 255 if level < DARK else 0), region_mask(before.size, boxes))
+    return counted(dark), counted(ImageChops.subtract(dark, changed(before, after, levels)))
+
+
+def changed_outside(before: Image.Image, after: Image.Image, boxes: list[list[float]], levels: int) -> int:
+    """Pixels outside every box with a channel changed by more than `levels`."""
+    return counted(ImageChops.subtract(changed(before, after, levels), region_mask(before.size, boxes)))
+
+
+def blank_enough(must: list[dict], tolerance: float, before: Pictures, after: Pictures, at: Callable[[dict], Picture],
+                 levels: int) -> list[str]:
+    """For each value, the ink left in its regions is at most `tolerance` of those regions' dark
+    pixels in the input."""
+    if not 0 <= tolerance <= INK_TOLERANCE:
+        return [f"a tolerance of {tolerance} is not between 0 and {INK_TOLERANCE}"]
+    reasons = []
+    for value in must:
+        counts = [ink_held_and_left(before[picture], after[picture], boxes, levels) for picture, boxes in by_picture(value["regions"], at).items()]
+        held, left = sum(each for each, _ in counts), sum(each for _, each in counts)
+        if held == 0:
+            reasons.append(f"the regions of {value['value']!r} hold no dark pixel in the input")
+        elif left > tolerance * held:
+            reasons.append(f"{left} of the {held} dark pixels of {value['value']!r} are left unchanged in its regions, more than {tolerance:.0%}")
+    return reasons
+
+
+def by_picture(regions: list[dict], at: Callable[[dict], Picture]) -> dict[Picture, list[list[float]]]:
+    grouped: dict[Picture, list[list[float]]] = {}
+    for region in regions:
+        grouped.setdefault(at(region), []).append(region["box"])
+    return grouped
+
+
+def picture_at(region: dict) -> Picture:
+    return region["picture"]["page"], region["picture"]["index"]
+
+
+def the_file(region: dict) -> Picture:
+    return 1, 0
+
+
+def judged(must: list[dict], may: list[dict], tolerance: float, before: Pictures, after: Pictures,
+           at: Callable[[dict], Picture], levels: int) -> list[str]:
+    """`ink` and `image-ink` once their pictures are read: every picture is there at its size, each
+    value's ink is changed, and every pixel outside the regions is unchanged, both within `levels`."""
+    reasons = []
+    for picture in before.keys() - after.keys():
+        reasons.append(f"the output has no picture {picture[1]} on page {picture[0]}")
+    for picture in after.keys() - before.keys():
+        reasons.append(f"the output has a picture {picture[1]} on page {picture[0]} the input has not")
+    for picture in before.keys() & after.keys():
+        if before[picture].size != after[picture].size:
+            reasons.append(f"picture {picture[1]} of page {picture[0]} is {after[picture].size} pixels, not {before[picture].size}")
+    if reasons:
+        return reasons
+    unknown = {at(region) for value in must for region in value["regions"]} | {at(region) for region in may}
+    if unknown - before.keys():
+        return [f"a region names a picture the input has not: {sorted(unknown - before.keys())}"]
+    reasons = blank_enough(must, tolerance, before, after, at, levels)
+    every = by_picture([region for value in must for region in value["regions"]] + may, at)
+    for picture in sorted(before):
+        moved = changed_outside(before[picture], after[picture], every.get(picture, []), levels)
+        if moved:
+            reasons.append(f"{moved} pixels of picture {picture[1]} on page {picture[0]} changed outside its regions")
+    return reasons
+
+
+def ink(source: bytes, output: bytes, must: list[dict], may: list[dict], tolerance: float = INK_TOLERANCE) -> list[str]:
+    """A PDF's pictures: at most `tolerance` of each value's dark pixels in its `must` regions are left
+    unchanged within 8 levels a channel, and every picture is unchanged within 8 levels outside the
+    regions. Nothing is asked of a `may` region."""
+    return judged(must, may, tolerance, pictures(source), pictures(output), picture_at, PICTURE_LEVELS)
+
+
+def image_ink(source: bytes, output: bytes, must: list[dict], may: list[dict], outside: int, tolerance: float = INK_TOLERANCE) -> list[str]:
+    """`ink` for an image file, whose regions name no picture, with `outside` levels a channel in place
+    of 8: the box or stand-in drawn into its pixels changes the ink it covers."""
+    if images.kind(output) is None:
+        return ["the output is not a PNG, JPEG or WebP file"]
+    return judged(must, may, tolerance, {(1, 0): images.pixels(source)}, {(1, 0): images.pixels(output)}, the_file, outside)
+
+
+# The pieces each encoder the app uses writes (docs/designs/ocr-and-images.md, T39): MuPDF's PNG writer
+# IHDR, pHYs, IDAT and IEND; MuPDF's JPEG writer a JFIF APP0 with no thumbnail, then DQT, SOF2, DHT and
+# SOS; Chrome's lossless WebP VP8X, ICCP and VP8L, the ICCP cut by the app. PLTE is the one other
+# piece a PNG needs to be drawn.
+IMAGE_PIECES = {"png": {"IHDR", "PLTE", "IDAT", "IEND", "pHYs"}, "webp": {"VP8X", "VP8L"}}
+BARE_JFIF = re.compile(rb"JFIF\x00\x01[\x00-\x02][\x00-\x02].{4}\x00\x00", re.DOTALL)
+
+
+def image_data(output: bytes) -> list[str]:
+    """The image file holds only the pieces its format needs and its encoder's own, and nothing after
+    its end marker."""
+    found = images.kind(output)
+    if found is None:
+        return ["the output is not a PNG, JPEG or WebP file"]
+    try:
+        walked = images.pieces(output)
+    except ValueError as error:
+        return [f"the output's pieces can't be read: {error}"]
+    if found == "jpeg":
+        # The JPEG writer's own JFIF header, first and alone, is the one APPn segment kept.
+        segments = [name for name, _ in walked.pieces]
+        reasons = jpeg_metadata(output)
+        if segments[0] == "APP0" and segments.count("APP0") == 1 and BARE_JFIF.fullmatch(walked.pieces[0][1]):
+            reasons.remove("an APP0 segment")
+        # jpeg_metadata keeps Adobe's APP14 inside a PDF; the JPEG writer writes none.
+        return [f"the output holds {each}" for each in reasons] + ["the output holds an APP14 segment" for name in segments if name == "APP14"]
+    reasons = [f"the output holds a {name!r} chunk" for name, _ in walked.pieces if name not in IMAGE_PIECES[found]]
+    if walked.after_end:
+        reasons.append(f"the output holds {walked.after_end} bytes after its end")
     return reasons

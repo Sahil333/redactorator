@@ -1,7 +1,9 @@
 """The meta-test of leak-vectors.json (docs/designs/pdf-leak-suite.md, Detailed item 30).
 
 Each entry's checks run with its uncleaned fixture as both input and output: what an export would be
-if the app removed nothing. Every leak check must then fail, as its negative control, except
+if the app removed nothing. For a scan whose entry has `words`, the output is the fixture with those
+words added as an invisible text layer, which the app's working copy holds once the scan is read
+(docs/designs/ocr-and-images.md, "A leak entry's new fields"). Every leak check must then fail, as its negative control, except
 `structure`, which may pass where the fixture holds only kept keys, as a guard on what the app writes
 (owner, 25 Nov 2026). That each entry passes on the app's output is `tests/e2e/leak-suite.spec.ts`'s job.
 
@@ -11,24 +13,33 @@ rules (docs/designs/pseudonyms-and-restore.md, slice S1). Every other entry is j
 both modes.
 """
 
+import dataclasses
 import json
+import math
 import re
 from pathlib import Path
 
 import pytest
 
+import make_fixtures as fx
 from oracle.__main__ import CHECKS, run
 
 ROOT = Path(__file__).resolve().parents[3]
 VECTORS = json.loads((ROOT / "tests/oracle/leak-vectors.json").read_text())
 FIELDS = {"id", "spec", "howItLeaks", "rule", "kind", "fixture", "value", "mark", "markType", "expect", "checks"}
-OPTIONAL = {"pseudonymise"}
+# `words` is the fixed reading a test gives the fake OCR engine, and `since` the slice from which each
+# mode runs the entry (docs/designs/ocr-and-images.md, "A leak entry's new fields").
+OPTIONAL = {"pseudonymise", "words", "since"}
 RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026). text-moved, check-failed and
 # apply-failed are reached through the fake worker, and mark-lost through edited stored text.
 REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "encrypted": "add", "open-failed": "add",
             "extra-text-removed": "preview", "partly-covered-drawing": "preview",
-            "drawing-under-value": "preview", "stand-in-missing": "preview"}
+            "drawing-under-value": "preview", "stand-in-missing": "preview",
+            # A chosen file that is not a PDF or an image file, an image over the size limit, and one of
+            # more than one frame (docs/designs/ocr-and-images.md, T38).
+            "unsupported-file": "add", "image-too-large": "add", "image-frames": "add"}
+SLICE = re.compile(r"S[0-9]")
 # The types a mark can take, by the label the app shows: the dataset's general types and identifiers.
 SCHEMA_TYPES = json.loads((ROOT / "dataset/ground-truth.schema.json").read_text())["$defs"]
 MARK_TYPES = {kind["title"] for types in ("generalType", "identifierType") for kind in SCHEMA_TYPES[types]["oneOf"]}
@@ -53,10 +64,12 @@ def malformed(entry: dict) -> list[str]:
     # Whether a kind is one the app records is leak-suite.spec.ts's check, against the app's own list.
     if entry["kind"] is not None and not isinstance(entry["kind"], str):
         problems.append("kind must be text or null")
-    if not (isinstance(entry["fixture"], str) and re.fullmatch(r"fixtures/[a-z0-9-]+\.pdf", entry["fixture"])):
-        problems.append("fixture is not a path under fixtures/")
+    if not (isinstance(entry["fixture"], str) and re.fullmatch(r"fixtures/[a-z0-9-]+\.(pdf|png|jpg|webp)", entry["fixture"])):
+        problems.append("fixture is not a PDF, PNG, JPEG or WebP file under fixtures/")
     elif not (ROOT / entry["fixture"]).is_file():
         problems.append(f"{entry['fixture']} does not exist")
+    else:
+        problems += kind_problems(entry)
     if entry["value"] is not None and not isinstance(entry["value"], str):
         problems.append("value must be text or null")
     if mark is not None and not (isinstance(mark, dict) and isinstance(mark.get("page"), int) and mark["page"] >= 1
@@ -77,6 +90,10 @@ def malformed(entry: dict) -> list[str]:
     elif (expect == "kept") != (entry["rule"] == "keep"):
         problems.append("rule 'keep' goes with expect 'kept'")
     problems += checks_problems(entry["checks"])
+    if "words" in entry:
+        problems += words_problems(entry["words"])
+    if "since" in entry:
+        problems += since_problems(entry["since"])
     if "pseudonymise" in entry:
         problems += pseudonymise_problems(entry)
     elif takes_stand_in(entry):
@@ -97,6 +114,46 @@ def checks_problems(checks: object) -> list[str]:
     if isinstance(checks, list) and all(isinstance(check, dict) and isinstance(check.get("check"), str) for check in checks):
         return []
     return ["checks must be a list of { check, ... }"]
+
+
+def kind_problems(entry: dict) -> list[str]:
+    """A PDF fixture is judged by checks of PDFs, and an image file by checks of image files."""
+    judges = "pdf" if entry["fixture"].endswith(".pdf") else "image"
+    field = entry.get("pseudonymise")
+    listed = [*(entry["checks"] if isinstance(entry["checks"], list) else []),
+              *(field["checks"] if isinstance(field, dict) and isinstance(field.get("checks"), list) else [])]
+    wrong = [check["check"] for check in listed if isinstance(check, dict) and check.get("check") in CHECKS
+             and CHECKS[check["check"]].judges != judges]
+    return [f"the checks {wrong} do not judge a {judges} file"] if wrong else []
+
+
+def is_quad(value: object) -> bool:
+    return isinstance(value, list) and len(value) == 4 and all(isinstance(corner, list) and len(corner) == 2
+                                                               and all(isinstance(v, (int, float)) for v in corner) for corner in value)
+
+
+def words_problems(words: object) -> list[str]:
+    """`words`: { page, picture, words: { text, quad, line }[] }[], a 1-based page and a picture's
+    index on it, each quad four corners in the picture's own pixels."""
+    if not isinstance(words, list) or not words:
+        return ["words must be a list of { page, picture, words }"]
+    problems = []
+    for each in words:
+        if not (isinstance(each, dict) and set(each) == {"page", "picture", "words"} and isinstance(each["page"], int) and each["page"] >= 1
+                and isinstance(each["picture"], int) and each["picture"] >= 0 and isinstance(each["words"], list)):
+            problems.append("words must be a list of { page, picture, words }")
+            continue
+        if not all(isinstance(word, dict) and set(word) == {"text", "quad", "line"} and isinstance(word["text"], str) and word["text"]
+                   and is_quad(word["quad"]) and isinstance(word["line"], int) for word in each["words"]):
+            problems.append(f"a word on page {each['page']} is not {{ text, quad, line }}")
+    return problems
+
+
+def since_problems(since: object) -> list[str]:
+    if isinstance(since, dict) and set(since) == {"redact", "pseudonymise"} and all(
+            isinstance(value, str) and SLICE.fullmatch(value) for value in since.values()):
+        return []
+    return ["since must be { redact, pseudonymise }, each a slice such as 'S2'"]
 
 
 def takes_stand_in(entry: dict) -> bool:
@@ -131,22 +188,52 @@ def test_ids_are_unique():
 
 
 @pytest.mark.parametrize("entry", VECTORS, ids=[entry["id"] for entry in VECTORS])
-def test_entry(entry: dict):
+def test_entry(entry: dict, tmp_path: Path):
     assert malformed(entry) == []
-    judged(entry["fixture"], entry["expect"], entry["checks"])
+    output = read_as_the_app_holds_it(entry, tmp_path)
+    judged(entry["fixture"], entry["expect"], entry["checks"], output)
     if "pseudonymise" in entry:
-        judged(entry["fixture"], entry["pseudonymise"]["expect"], entry["pseudonymise"]["checks"])
+        judged(entry["fixture"], entry["pseudonymise"]["expect"], entry["pseudonymise"]["checks"], output)
 
 
-def judged(fixture: str, expect: object, checks: list[dict]):
-    """The checks' negative control: each is run on the uncleaned fixture."""
+def invisible_layer(words: list[dict]) -> str:
+    """A page's words as invisible Helvetica text (render mode 3), each at the bottom-left corner of
+    its quad and as tall as it, in a page picture of 0.6 points a pixel drawn over the whole page."""
+    shows = []
+    for word in words:
+        (x, y), height = word["quad"][3], math.dist(word["quad"][0], word["quad"][3])
+        size = height * fx.POINTS_A_PIXEL
+        shows.append(f"BT 3 Tr /F1 {size:.2f} Tf {x * fx.POINTS_A_PIXEL:.2f} {792 - y * fx.POINTS_A_PIXEL:.2f} Td {fx.literal(word['text'])} Tj ET")
+    return "\n".join(shows) + "\n"
+
+
+def read_as_the_app_holds_it(entry: dict, folder: Path) -> str:
+    """The file an export would be if the app removed nothing. For a scan with `words`, that is the
+    fixture with those words added as an invisible text layer, as the app's working copy holds them
+    once the scan is read; otherwise the fixture itself."""
+    if "words" not in entry or not entry["fixture"].endswith(".pdf"):
+        return str(ROOT / entry["fixture"])
+    name = entry["fixture"].removeprefix("fixtures/")
+    pages = list(fx.SCANS[name])
+    assert fx.scan_pdf(pages) == (ROOT / entry["fixture"]).read_bytes(), "make_fixtures.py no longer makes the committed fixture"
+    for each in entry["words"]:
+        page = pages[each["page"] - 1]
+        pages[each["page"] - 1] = dataclasses.replace(page, after=page.after + invisible_layer(each["words"]))
+    layered = folder / name
+    layered.write_bytes(fx.scan_pdf(pages))
+    return str(layered)
+
+
+def judged(fixture: str, expect: object, checks: list[dict], output: str | None = None):
+    """The checks' negative control: each is run with the uncleaned fixture as the input and, as the
+    output, `output` (the fixture itself unless given)."""
     if isinstance(expect, dict):
         return
     unknown = [check["check"] for check in checks if check["check"] not in CHECKS]
     assert unknown == [], "checks not in CHECKS"
     leaks = [check for check in checks if CHECKS[check["check"]].sort == "leak"]
     path = str(ROOT / fixture)
-    passing = [check["check"] for check in checks if not run({"input": path, "output": path, "checks": [check]})]
+    passing = [check["check"] for check in checks if not run({"input": path, "output": output or path, "checks": [check]})]
     if expect == "kept":
         assert leaks == [], "an entry whose value is kept by decision has no leak check"
         assert any(check["check"] == "kept" for check in checks), "an entry whose value is kept has a kept check"
@@ -156,6 +243,15 @@ def judged(fixture: str, expect: object, checks: list[dict]):
     assert [check["check"] for check in leaks if check["check"] in passing and check["check"] != "structure"] == [], \
         "a leak check passes on the uncleaned fixture, so it can't fail"
     assert any(check["check"] not in passing for check in leaks), "no leak check fails on the uncleaned fixture"
+
+
+def test_a_scans_control_is_judged_on_the_text_layer_the_app_adds(tmp_path: Path):
+    # A scan arrives with no text, so `absent` passes on the fixture itself; with the words the app
+    # reads added as its invisible layer, every name is found again.
+    scan = next(entry for entry in VECTORS if entry["id"] == "ocr-scan-no-mark")
+    check = {"input": str(ROOT / scan["fixture"]), "checks": scan["checks"]}
+    assert run(check | {"output": str(ROOT / scan["fixture"])}) == []
+    assert len(run(check | {"output": read_as_the_app_holds_it(scan, tmp_path)})) == 3 * 2
 
 
 TYPED = next(entry for entry in VECTORS if entry["id"] == "text-in-marked-content-with-properties")

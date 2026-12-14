@@ -1,7 +1,7 @@
 # The outside checker
 
-Judges every file the app exports, with tools that share no code with the app or
-MuPDF: pdfminer.six for text and geometry, Pillow for image pixels, PDFium
+Judges every file the app exports, PDFs and image files (PNG, JPEG and WebP), with tools that
+share no code with the app or MuPDF: pdfminer.six for text and geometry, Pillow for image pixels, PDFium
 (pypdfium2) to draw pages and read their text, pypdf to read text in the order of the
 content stream, and our own raw scan (`oracle/raw.py`). The raw scan
 finds streams, their filters and strings with its own code, and decodes them with
@@ -47,6 +47,14 @@ something stayed, so it passes there.
 | `positions` | keep | `words`, `exceptions`? | Every glyph of the input outside the given words, and not centred in an exception, is in the output at the same place (0.5 pt) |
 | `unchanged` | keep | `at` | Every pixel of the image drawn over `at` is as it was (within 8 levels) |
 | `rendered` | keep | `exceptions`? | Every page, drawn by PDFium as for printing with annotations and form fields at 72 dpi, looks as it did (within 8 levels a channel), outside the exceptions |
+| `ink` | leak | `must`, `may`, `tolerance`? | A PDF's pictures, judged by their own pixels: for each value, at most `tolerance` (0.05 unless the entry says less) of the dark pixels of its `must` regions are left unchanged within 8 levels a channel; every picture is unchanged within 8 levels outside every region; nothing is asked of a `may` region (below) |
+| `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and for JPEG what the JPEG writer moves |
+| `image-data` | leak | — | The image file holds only the pieces its format needs and its encoder's own, and nothing after its end marker (below) |
+
+A check judges either PDFs or image files (`judges` in `CHECKS`); given the other kind as input or
+output, it fails with a reason. `oracle/images.py` reads an image file: its pixels through Pillow,
+turned upright by its orientation tag and taken without transparency, and with code of its own its
+pieces (PNG chunks, JPEG segments, WebP chunks) and the bytes after its end marker.
 
 `boxes`, `regions` and `exceptions` are lists of `{ "page": n, "box": [x0, y0, x1, y1] }`:
 a 1-based page and points from the drawn page's bottom-left corner; the `region` of
@@ -95,6 +103,62 @@ or as JPEGs, inline or not, and compared as RGB.
 `region` and `at` are PDF user space as pdfminer lays out the page: points, origin
 bottom-left. Input and output are always read the same way, so no check depends
 on the app's own box convention.
+
+## Pictures judged by their own pixels
+
+Phase 7 (`docs/designs/ocr-and-images.md`, "The outside checker") judges a scan or a photo by the
+pixels of the picture itself, not by the page as drawn.
+
+**A region** is `{ "picture": { "page": n, "index": i }, "box": [x0, y0, x1, y1] }`: a 1-based
+page, the picture's place among the pictures that page draws (in the order it draws them, form
+XObjects included), and a box in the picture's own pixels after it is turned upright, origin
+top-left. Upright means turned to the quarter turn at which the page draws it and un-mirrored
+(T10), the space OCR reads it in. An image file's regions leave `picture` out. A pixel is in a
+region when it overlaps the box by more than an edge.
+
+pdfminer finds each picture and the matrix that places it (`page_images`, under `placed_images`);
+PDFium decodes its pixels, so one-bit, JBIG2 and JPEG 2000 pictures are read too. The two must
+agree on where each picture is drawn.
+
+- **`must`** lists, for each value, one upright box around each of its letters as
+  `make_fixtures.py` drew them, small enough to hold no other letter's ink.
+- **`may`** is the padded region of each of the value's words, cut into slices, as the writer
+  blanks it (T26). The rule is written twice on purpose, once in the app (slice S2) and once in
+  `make_fixtures.py` (`slices`), so that neither is checked against itself:
+  > From the word's quad (four corners from its start, clockwise), its length *L* along the line
+  > and its height *H* across it: grow the box by 0.25 *H* at each end along the line and 0.10 *H*
+  > on each side across it; cut the grown box into the fewest slices of equal length no longer
+  > than 0.5 *H*, that is ceil((*L* + 0.5 *H*) / 0.5 *H*) slices; each slice's upright box is a
+  > region, rounded outwards to a hundredth of a pixel.
+- **A pixel is dark** when its luminance (ITU-R 601: 0.299 R + 0.587 G + 0.114 B) is below 128,
+  its colour taken without transparency.
+- **Ink is left** where a pixel dark in the input is unchanged in the output: every channel within
+  the level tolerance of the input's, 8 for a PDF's pictures and `outside` for an image file. A
+  white blank changes it, and so does a black box or a stand-in drawn over it, as Redact and
+  Pseudonymise draw them into an image file's pixels.
+- **`ink` and `image-ink` pass** when, for each value, the ink left in its `must` regions is at
+  most `tolerance` of those regions' dark pixels in the input; when every picture is there at its
+  size, unchanged within the level tolerance outside every region; and whatever a `may` region
+  holds. A value whose regions hold no dark pixel in the input fails, as a fixture fault.
+
+**The fixtures' ink** is dark and, in at least one channel, further than any level tolerance a
+check uses (15) from both black and white: mid grey (90) in a grey picture, dark blue
+(20, 30, 140) in a colour one. So a box or a blank over ink changes it, and ink left behind does
+not. `make_fixtures.py` asserts the rule for every ink it draws. A one-bit scan is the one
+exception: its ink can only be black, and in a PDF nothing is drawn into a picture's own pixels, so
+a black box never meets it there.
+
+**`image-data`'s pieces** were fixed from what the app's encoders write (T39), each run on a
+drawn page:
+
+| Format | Encoder | Writes | Allowed |
+| --- | --- | --- | --- |
+| PNG | MuPDF (`asPNG`) | `IHDR`, `pHYs`, `IDAT`, `IEND` | those, and `PLTE`, the one other chunk a PNG needs to be drawn |
+| JPEG | MuPDF (`asJPEG(95)`) | a JFIF `APP0` of 14 bytes with no thumbnail, `DQT`, `SOF2`, `DHT`, `SOS` | one bare JFIF header, first, and the coding segments `jpeg_metadata` keeps; not Adobe's `APP14`, which the writer does not write |
+| WebP | Chrome, lossless (`convertToBlob` at quality 1) | `VP8X`, `ICCP`, `VP8L` | `VP8X` and `VP8L`: the app cuts `ICCP`. `VP8X`'s flags are not judged; they carry no data |
+
+Nothing may follow the end marker: PNG's `IEND`, JPEG's end of image, or the end of WebP's `RIFF`.
+More than one frame is not a check but a refusal entry, `image-frames`.
 
 ## Fixtures
 
@@ -217,6 +281,31 @@ rotation and crop applied):
 | `auto-pages.pdf` | 612 × 792, twelve pages | "Statement page N" on each page, and a different card number on pages 1, 5 and 12: `4666 6666 6666 6669`, `4777 7777 7777 7778` and `4888 8888 8888 8887` |
 | `auto-edges.pdf` | 612 × 792 | Six lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held", "Member 4471-2290-5531 since 2019", "Member card 4471 2290 5531 renewed" and "Card 4471.2290 issued", for moving the edges of a found value |
 | `auto-moves.pdf` | 612 × 792 | Five lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290" and "Member No: 44718290", for moving the edges of one place of a found value |
+
+### Phase 7's fixtures
+
+Pictures of made-up text, drawn letter by letter in Aileron Regular, the font Pillow carries, so
+every letter's place is known. A scan page is a picture of 1020 × 1320 pixels drawn over a whole
+612 × 792 page, 0.6 points a pixel; the paper is grey 245. Image files are drawn on a warm paper
+with a soft shading, and their regions are in upright pixels. `make_fixtures.py` also writes
+phase 7's entries at the end of `leak-vectors.json`, with each entry's `words`, `must` boxes,
+`may` slices and the box its mark is selected by: edit them there, not in the JSON. Before it
+writes a picture it checks, on the picture as stored, that every dark pixel of each value lies in
+its `must` boxes and its `may` slices, and that no other letter's lies in its `must` boxes.
+
+| Fixture | Contents | Value |
+| --- | --- | --- |
+| `ocr-scan.pdf` | Three scanned pages, a name on each: a grey picture, a one-bit one and a colour JPEG | "Marisol Quintero-Hale", "Desmond Achterberg" (marked, page 2), "Ottilie Brannagh-Moss" |
+| `ocr-neighbours.pdf` | A grey scan, lines 28 pixels apart and words half a space apart: "and is held for Florian Weisskopf only by" between two lines | "Florian Weisskopf" |
+| `ocr-tilt-2.pdf`, `ocr-tilt-5.pdf` | Scans turned 2 degrees (a colour JPEG) and 5 degrees (grey) about the picture's centre | "Caspar Lindqvist", "Ines Varga" |
+| `ocr-stamp-in-word.pdf` | A grey scan, and "PAID" typed in red Helvetica 8 pt inside the box of the scanned word "today", beside the value | "Benedikt Sorensen" |
+| `ocr-typed-turned.pdf` | Typed Helvetica, no picture: "Notice of transfer", then "Copy to Rosamund Okafor and the bank" turned 5 degrees about its start (72, 640) | "Rosamund Okafor" |
+| `ocr-foreign-displaced.pdf` | A grey scan, and the same lines as invisible Helvetica text set off 6 pt right and 9 pt down from the print | "Annika Strandberg" |
+| `ocr-foreign-stamp.pdf` | Invisible Helvetica text of the lines drawn before the scan, then "APPROVED 4400 7301" typed after it | "Teodor Malinowski" |
+| `picture-meta.png`, `.jpg`, `.webp` | A 640 × 240 visitor pass, with EXIF holding a GPS position and a 64 × 24 JPEG thumbnail in IFD1, a text block (PNG `tEXt`, JPEG comment, WebP `XMP `) holding `4400 7302`, an sRGB profile, and `Tail 4400 7303` after the end | "Gideon Ferreira-Lowe" |
+| `picture-alpha.png`, `.webp` | An opaque 480 × 180 picture, and the value's letters as fully transparent pixels in the ink's colour; no mark | "Leontyne Abara" |
+| `picture-sideways.jpg` | A 560 × 280 parcel label stored a quarter turn anticlockwise, with EXIF orientation 6 | "Ottoline Varga-Mbeki" |
+| `picture-frames.png`, `.webp` | Two frames, "Frame one" and "Frame two"; refused when added | — |
 
 ### Phase 5's fixtures
 
@@ -349,6 +438,23 @@ fails an entry with a malformed field, a check not in `CHECKS`, or no fixture fi
 rules hold for `pseudonymise`'s checks, and the field has a shape check of its own: it is on
 exactly the entries with a typed text mark.
 
+Phase 7's entries carry two more fields (`docs/designs/ocr-and-images.md`, "A leak entry's new
+fields"):
+
+- `words`: `{ page, picture, words: { text, quad, line }[] }[]`, the fixed reading a browser test
+  gives the fake OCR engine for each picture: a 1-based page, the picture's index on it, and each
+  word's quad, four corners from its start, clockwise, in the picture's own upright pixels.
+- `since`: `{ redact, pseudonymise }`, the slice from which the leak suite runs the entry in each
+  mode. `tests/e2e/leakVectors.ts` holds the slices merged so far; until a mode's slice is there
+  the entry is skipped in that mode. A test that runs in no mode, an entry with no mark or one
+  refused when added, waits for both. Entries without `since` run as before.
+
+For an entry with `words` on a PDF, the meta-test's negative control judges the fixture with those
+words added as an invisible text layer, which the app's working copy holds once the scan is read:
+a scan arrives with no text, so `absent` could not fail on it alone. An image fixture takes only the
+checks that judge image files, and a PDF only those that judge PDFs. The refusals a chosen file
+reaches also include `unsupported-file`, `image-too-large` and `image-frames`, at add.
+
 The list covers:
 
 - what MuPDF patch 0003 changed on the write path: image redaction in CMYK, Indexed and
@@ -374,7 +480,13 @@ The list covers:
   names, an image's intent, a palette, graphics-state function names and the file ID;
 - one entry per refusal a synthetic file reaches: an XFA form, an encrypted file, a file with
   no pages, each `prepare-failed` rule of Appendix A.1 and A.2, letters declared taller than
-  drawn (CUJ 8) and a partly covered drawing (CUJ 3).
+  drawn (CUJ 8) and a partly covered drawing (CUJ 3);
+- phase 7's pictures of text: a value read by OCR on a scan of several pages and kinds of picture,
+  with neighbours set close, on lines tilted 2 and 5 degrees, beside a typed stamp inside a scanned
+  word, under another program's text layer set off from the print or drawn under the picture, and a
+  scan with no mark, whose layer must not leave with it; a value on a typed line turned 5 degrees;
+  and in each image format, metadata, bytes after the end, a value in transparent pixels, an
+  orientation tag and a second frame.
 
 Two refusal rules have no entry: no array the walk reaches can hold a PostScript XObject, so
 "a role we delete met as an array element" can't be reached, and a JP2 file with no `jp2c` box

@@ -2302,9 +2302,18 @@ image-data  { }                                                                 
     states it.
 *   **A pixel is dark** when its luminance is below 128. In an input with
     transparency, colour is judged without it.
-*   **`ink` and `image-ink` pass** when, for each value, the dark pixels left
-    in its `must` regions are at most `tolerance` of those regions' dark
-    pixels in the input. `tolerance` is 0.05 unless the entry says less.
+*   **Ink is left** where a pixel that was dark in the input is unchanged in
+    the output: every channel within the level tolerance of the input's
+    value, 8 for a PDF's pictures and `outside` for an image file. A white
+    blank changes it, and so does a black box or a stand-in drawn into an
+    image file's pixels **(author, S0)**.
+*   **`ink` and `image-ink` pass** when, for each value, the ink left in its
+    `must` regions is at most `tolerance` of those regions' dark pixels in
+    the input. `tolerance` is 0.05 unless the entry says less.
+*   **The fixtures' ink** is dark and, in at least one channel, further than
+    the level tolerance from both black and white, such as a dark blue: a
+    box or a blank drawn over it changes it, and ink left behind does not.
+    `make_fixtures.py` asserts it for each value it draws **(author, S0)**.
 *   **Outside every region,** a PDF's picture is unchanged within 8 levels a
     channel, as today's `pixels` check allows. An image file is unchanged
     within `outside`, the largest change of any channel: 0 for PNG and WebP,
@@ -2331,7 +2340,10 @@ since: { redact: slice, pseudonymise: slice }
 `tests/e2e/leakVectors.ts` holds the list of slices merged so far, and each
 slice adds its own name. The leak suite skips an entry in a mode until that
 mode's slice is in the list. An entry with no mark, and an image file, is
-judged on the downloaded file, not on the stored working copy.
+judged on the downloaded file, not on the stored working copy. The meta-test's
+negative control for an entry with `words` runs on the fixture with those
+words added as an invisible text layer, which the app's working copy holds
+once the scan is read **(author, S0)**.
 
 **The fixtures** (S0 makes all but the last):
 
@@ -2381,6 +2393,7 @@ Both results are given to the author, and S1's pull request records them.
 | `tests/oracle/tests/test_manifest.py` | Modify | Accepts `.png`, `.jpg` and `.webp` fixtures, the fields `words` and `since`, and the refusals `unsupported-file`, `image-too-large` and `image-frames` |
 | `tests/oracle/README.md` | Modify | The new checks, the region, and T26's rule for `may` |
 | The fixture files of P3's table, but `ocr-strips.pdf` | Create | As the table lists |
+| `tests/e2e/leakVectors.ts`, `leak-suite.spec.ts` | Modify | Reads an entry's `since`; the list of merged slices, empty. An entry with `since` is skipped in a mode until that mode's slice is in the list; one run in no mode, with no mark or refused when added, waits for both. Entries without `since` run as today, so `pnpm test` passes with S0's entries skipped **(author, S0)** |
 
 **Done when** each new check passes `test_checks.py`, and the manifest test's
 existing control holds for each new entry: its leak checks fail on the fixture
@@ -2424,7 +2437,7 @@ before it is cleaned.
 | `app/errors.ts`, `app/useMessages.ts` | Modify | Section 16's sentences for `still-reading` and `busy-joining`, for pages not read, and for a reading that stopped |
 | `tests/e2e/app.ts` | Modify | `openApp` takes `ocr`, off unless asked; one constant for the tag folder's name |
 | `tests/e2e/fakes.ts` | Modify | `fakeOcrEngine(page, table)`: serves the fake in place of the engine's file. The table is P3's fixed words, and may name a picture that fails, holds or ends the tab |
-| `tests/e2e/leakVectors.ts` | Modify | Reads an entry's `words` and `since`; the list of merged slices, empty |
+| `tests/e2e/leakVectors.ts` | Modify | Reads an entry's `words` |
 | `tests/e2e/reading.spec.ts` | Create | CUJ 1, 2, 3, 8, 15, 18 and 19; CUJ 17 on a scan with no foreign layer; and the cases under this table |
 | The 15 browser tests and helpers that name `pdf-3`: `account-free.spec.ts`, `anchoring.spec.ts`, `app.ts`, `approval.spec.ts`, `auto-edit.spec.ts`, `auto-review.spec.ts`, `auto-stored.spec.ts`, `auto.ts`, `folder.spec.ts`, `golden.spec.ts`, `kept-file.spec.ts`, `projects.spec.ts`, `pseudonymise.spec.ts`, `spreading.spec.ts`, `stand-ins.spec.ts`, all in `tests/e2e/` | Modify | They use the constant |
 | `fixtures/golden/project/`, `expected/`, `expected-old/` | Modify | Recorded again with `GOLDEN_UPDATE=1`: the tag folder's name, and `ocr` in the settings file |
@@ -2473,7 +2486,7 @@ before it is cleaned.
 | `engine/pdf/write/common.ts`, `redact.ts`, `check.ts`, `index.ts`, `README.md`, `check.test.ts` | Modify | T26, T27, T29, T34. `check.test.ts`: a character that is not OCR's, lying inside a word box, is judged as today; after export every OCR character is gone, no other letter is, and a stand-in stays |
 | `app/selection.ts`, `app/useTextSelection.ts`, `app/marks.ts`, `app/pageGeometry.ts` | Modify | Whole-word selection; a leaning mark drawn by its quad |
 | `tests/e2e/scan-redact.spec.ts` | Create | CUJ 4, once on lines at 2 degrees and once at 5; CUJ 10 |
-| `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; an entry is skipped in a mode until its slice has merged; S2 joins the list |
+| `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; S2 joins the list |
 | `tests/oracle/README.md` | Modify | Its notes on refused files, for scans |
 
 **Done when** the entries whose Redact slice is S2 pass the outside checker,
