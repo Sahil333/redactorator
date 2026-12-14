@@ -2314,8 +2314,9 @@ image-data  { }                                                                 
     **(author, S0)**.
 *   **Ink is removed** where the output moved it by more than the noise
     level and by at least half its contrast with the paper, or, in a box
-    whose paper the output changed, now matches that paper. Anything less is
-    ink left: a white blank, a black box or a stand-in removes it; a veil, or
+    whose paper the output changed, now matches that paper and is joined by
+    no unchanged pixels to the picture outside every region. Anything less
+    is ink left, the letters beyond a blank drawn short of them included: a white blank, a black box or a stand-in removes it; a veil, or
     a letter whose dark body is whitened and whose light edge is not, leaves
     it **(author, S0)**.
 *   **`ink` also reads the stored samples,** before the colour space and
@@ -2326,7 +2327,9 @@ image-data  { }                                                                 
     the output, drawn or not, reachable or not, in the last revision or an
     earlier one, stores samples that still hold a value's ink: stored at the
     picture's size and channels, it keeps more of the value's ink inside its
-    regions than it changes pixels there by half the ink's median contrast, and a
+    regions than it changes pixels there by half the ink's median contrast
+    in the samples (a step of one palette index), a lossy copy keeping ink
+    moved by less than that, and a
     larger share of the ink than it changes of the paper in those regions.
     Another page of a scan changes more than it keeps **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its

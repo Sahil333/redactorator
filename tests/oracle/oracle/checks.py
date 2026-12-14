@@ -691,9 +691,6 @@ INK_TOLERANCE = 0.05
 PICTURE_LEVELS = 8
 # Ink is removed only where it moved by at least this share of its contrast with the paper.
 SHARE = 0.5
-# How near, in pixels, the paper of a letter's box must be changed for the letter to count as blanked
-# with it.
-NEAR = 2
 Picture = tuple[int, int]
 Turn = Image.Transpose | None
 
@@ -902,39 +899,56 @@ def colour_among(picture: Image.Image, mask: Image.Image) -> tuple[int, ...]:
     return tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
 
 
-def left_in_pixels(before: Image.Image, after: Image.Image, levels: int, ring: Image.Image | None, boxes: list[list[float]]) -> Image.Image:
+def reached(unchanged: Image.Image, regions: Image.Image) -> Image.Image:
+    """255 on every pixel that output left unchanged and joined, through unchanged pixels, to the
+    picture outside every region: what a writer left as it was around and beyond the values."""
+    bounds = regions.getbbox()
+    if bounds is None:
+        return unchanged
+    x0, y0, x1, y1 = bounds
+    crop = (max(0, x0 - 2), max(0, y0 - 2), min(regions.width, x1 + 2), min(regions.height, y1 + 2))
+    kept, inside = unchanged.crop(crop), regions.crop(crop)
+    joined = ImageChops.subtract(kept, inside)
+    for _ in range(kept.width + kept.height):
+        grown = ImageChops.multiply(joined.filter(ImageFilter.MaxFilter(3)), kept)
+        if ImageChops.difference(grown, joined).getbbox() is None:
+            break
+        joined = grown
+    result = ImageChops.subtract(unchanged, regions)
+    result.paste(joined, crop[:2])
+    return result
+
+
+def left_in_pixels(before: Image.Image, after: Image.Image, levels: int, ring: Image.Image | None, boxes: list[list[float]],
+                   regions: Image.Image) -> Image.Image:
     """255 where ink is left. Ink is removed where it moved by more than `levels` and by at least SHARE
-    of its contrast with the paper; or, in a `must` box whose paper the output changed by more than
-    `levels`, where it now matches that box's paper in the output. A blank, a box or a stand-in
-    removes it, also light letters on a dark fill blanked white; a veil moves it by a little and
-    leaves it, and so does a writer that repaints only the letters or only the ring."""
+    of its contrast with the paper; or, in a `must` box whose own paper the output changed, where it
+    now matches that changed paper and no unchanged pixels join it to the picture outside every
+    region (`regions` marks them all). A blank, a box or a stand-in removes it, also light letters on
+    a dark fill blanked white and letters under a box with a label; a veil moves it by a little and
+    leaves it, and a blank or box drawn short of the letters leaves those it does not reach."""
     contrast = largest_change(before, paper(before, ring))
     moved = largest_change(before, after)
     needed = contrast.point(lambda level: math.ceil(level * SHARE))
     removed = ImageMath.lambda_eval(lambda x: (x["moved"] > levels) * (x["moved"] >= x["needed"]) * 255, moved=moved, needed=needed).convert("L")
     ink = above(contrast, levels)
-    moved_paper = changed(before, after, levels)
+    moved_at_all = above(moved, levels)
+    cut_off = ImageChops.invert(reached(ImageChops.invert(moved_at_all), regions))
     for box in boxes:
         inside = region_mask(before.size, [box])
-        box_paper = ImageChops.subtract(inside, ink)
-        repainted = ImageChops.multiply(box_paper, moved_paper)
+        repainted = ImageChops.multiply(ImageChops.subtract(inside, ink), moved_at_all)
         if not counted(repainted):
             continue
         now = colour_among(after, repainted)
         on_paper = ImageChops.invert(changed(after, Image.new(after.mode, after.size, now if len(now) > 1 else now[0]), levels))
-        # Only where most of the box's paper within NEAR pixels was changed, so a box drawn short of the
-        # letters leaves those beyond it on their old paper; where no paper is that near, most of the
-        # box's paper.
-        most = 1 if counted(repainted) * 2 > counted(box_paper) else 0
-        near = ImageMath.lambda_eval(lambda x: ((x["repainted"] * 2 > x["paper"]) | ((x["paper"] == 0) * most)) * 255,
-                                     repainted=repainted.filter(ImageFilter.BoxBlur(NEAR)), paper=box_paper.filter(ImageFilter.BoxBlur(NEAR))).convert("L")
-        removed = ImageChops.lighter(removed, ImageChops.multiply(ImageChops.multiply(on_paper, near), inside))
+        removed = ImageChops.lighter(removed, ImageChops.multiply(ImageChops.multiply(on_paper, cut_off), inside))
     return ImageChops.invert(removed)
 
 
 def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, region: Image.Image, ink: Image.Image, ring: Image.Image | None) -> Image.Image | None:
-    """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or within
-    `levels` where a lossy filter stores either; None where `after` does not hold the value whose
+    """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or, where a
+    lossy filter stores either, moved by less than the threshold below; None where `after` does not
+    hold the value whose
     `must` regions `region` marks and whose ink `ink` marks. Samples the checker can't decode are
     held when their encoded bytes are the same.
 
@@ -1033,7 +1047,7 @@ def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Pic
             region = region_mask(was.pixels.size, boxes)
             ring = ring_of(was.pixels.size, boxes, letters[picture], slices.get(picture, []))
             mine = ImageChops.multiply(ink_of(was.pixels, levels, ring), region)
-            here = left_in_pixels(was.pixels, now.pixels, levels, ring, boxes)
+            here = left_in_pixels(was.pixels, now.pixels, levels, ring, boxes, region_mask(was.pixels.size, every[picture]))
             kept = left_in_samples(was.stored, now.stored, was.turn, levels, region, mine, ring) if was.stored and now.stored else None
             if kept is not None:
                 here = ImageChops.lighter(here, kept)

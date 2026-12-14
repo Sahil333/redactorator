@@ -142,19 +142,18 @@ paired by the order the page draws its pictures in, and must read each at the sa
 - **Ink is removed** where the output moved it by more than the noise level and by at least half of
   its own contrast with the paper, the largest of its channels' differences; or, in a `must` box
   whose own paper (its pixels that are not ink) the output changed by more than the noise level,
-  where it now matches that changed paper and most of the box's paper within 2 pixels of it changed
-  (most of the box's paper, where none is that near). A blank or box drawn short of the letters
-  leaves those beyond it. Anything less is ink left: a white blank,
-  and a black box or a stand-in drawn into an image file's pixels, remove it, as does a white blank
-  over light letters on a dark fill; a veil, such as 12% of white, a letter whose dark body is
-  whitened and whose edge is not, or letters recoloured with the padding around them while their
-  box's paper stays, leave it.
+  where it now matches that changed paper and no unchanged pixels join it to the picture outside
+  every region. Anything less is ink left: a white blank, and a black box or a stand-in drawn into
+  an image file's pixels, remove it, as do a white blank over light letters on a dark fill and a
+  label drawn inside a box; a veil, such as 12% of white, a letter whose dark body is whitened and
+  whose edge is not, letters recoloured with the padding around them while their box's paper
+  stays, and the letters a blank or box drawn short of them does not reach, joined to them, leave
+  it.
 - **`ink` also reads the stored samples.** A picture's samples are read as its stream stores them,
   before its colour space and `/Decode` are applied: an Indexed picture's samples are its palette's
   indexes. Its leading lossless filters are undone with the raw scan's decoders, a JPEG or JPEG
   2000 picture is decoded by Pillow, and its channels are found from its length. Ink is also left
-  where the drawn picture keeps the input's samples: equal, or within the noise level where a lossy
-  filter stores either. So a picture that keeps its samples and only changes its `/Decode` or its
+  where the drawn picture holds the value in its samples (below). So a picture that keeps its samples and only changes its `/Decode` or its
   palette still holds the value. A picture whose filters the checker can't decode (JBIG2, CCITT)
   keeps them when its encoded bytes are the same; a picture stored at another size or with other
   channels has had its samples written anew.

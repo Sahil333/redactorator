@@ -1006,7 +1006,9 @@ def test_a_blank_drawn_short_of_the_letters_leaves_those_beyond_it():
     must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
     may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
     stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
-    assert checks.ink(one_picture(stream(picture)), one_picture(stream(short)), must, may, 0)[0].startswith("16 of the 64 ink pixels of 'A' are left")
+    # The letters' lower rows still show; their upper rows, white under the white blank, are joined to
+    # them through unchanged pixels and count as left too.
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(short)), must, may, 0)[0].startswith("64 of the 64 ink pixels of 'A' are left")
 
 
 def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
@@ -1022,6 +1024,30 @@ def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
         copy = fx.stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
                          fx.jpeg_bytes(original, quality, subsampling=2))
         assert stored_left(checks.ink(source, fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R"), must, may, 0)), quality
+
+
+def test_letters_under_a_black_box_with_a_white_label_are_removed():
+    # Black digits on white; the writer fills the slice black and draws a white label inside it, whose
+    # pixels over the paper are as they were.
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(0, (3, 3, 5, 11))
+    picture.paste(0, (7, 3, 9, 11))
+    boxed = picture.copy()
+    boxed.paste(0, (0, 0, 12, 12))
+    boxed.paste(255, (5, 5, 7, 9))
+    check = {"must": [{"value": "11", "regions": [{"box": [2, 2, 10, 12]}]}], "may": [{"box": [0, 0, 12, 12]}], "outside": 0, "tolerance": 0}
+    png = lambda each: fx.plain(each.convert("RGB"), "png")
+    assert judge_image(png(picture), png(boxed), check) == []
+
+
+def test_thick_strokes_beyond_a_box_drawn_short_are_left():
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(0, (2, 2, 10, 18))
+    short = picture.copy()
+    short.paste(0, (0, 0, 12, 12))
+    check = {"must": [{"value": "I", "regions": [{"box": [1, 1, 11, 19]}]}], "may": [{"box": [0, 0, 12, 20]}], "outside": 0, "tolerance": 0.05}
+    png = lambda each: fx.plain(each.convert("RGB"), "png")
+    assert judge_image(png(picture), png(short), check)[0].startswith("128 of the 128 ink pixels of 'I' are left")
 
 
 def test_ink_finds_a_picture_gone_or_resized():
