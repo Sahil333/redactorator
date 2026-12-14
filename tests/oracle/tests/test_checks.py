@@ -762,3 +762,9 @@ def test_a_check_given_the_wrong_kind_of_file_says_so(tmp_path):
         "metadata judges a pdf file, and the input or the output is not one"]
     assert run({"input": str(pdf), "output": str(pdf), "checks": [{"check": "image-data"}]}) == [
         "image-data judges a image file, and the input or the output is not one"]
+
+
+def test_image_pixels_reads_sixteen_bits_as_eight():
+    out = fx.io.BytesIO()
+    fx.Image.new("I;16", (4, 2), 40000).save(out, "PNG")
+    assert checks.images.pixels(out.getvalue()).getpixel((0, 0)) == (155, 155, 155)

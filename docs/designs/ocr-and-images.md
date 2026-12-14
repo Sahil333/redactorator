@@ -2393,7 +2393,7 @@ Both results are given to the author, and S1's pull request records them.
 | `tests/oracle/tests/test_manifest.py` | Modify | Accepts `.png`, `.jpg` and `.webp` fixtures, the fields `words` and `since`, and the refusals `unsupported-file`, `image-too-large` and `image-frames` |
 | `tests/oracle/README.md` | Modify | The new checks, the region, and T26's rule for `may` |
 | The fixture files of P3's table, but `ocr-strips.pdf` | Create | As the table lists |
-| `tests/e2e/leakVectors.ts`, `leak-suite.spec.ts` | Modify | Reads an entry's `since`; the list of merged slices, empty. An entry with `since` is skipped in a mode until that mode's slice is in the list; one run in no mode, with no mark or refused when added, waits for both. Entries without `since` run as today, so `pnpm test` passes with S0's entries skipped **(author, S0)** |
+| `tests/e2e/leakVectors.ts`, `leak-suite.spec.ts`, `redact-unchanged.spec.ts` | Modify | Reads an entry's `since`; the list of merged slices, empty. An entry with `since` is skipped in a mode until that mode's slice is in the list; one run in no mode, with no mark or refused when added, waits for both. `redact-unchanged.spec.ts` records an entry once its Redact slice is in the list. Entries without `since` run as today, so `pnpm test` passes with S0's entries skipped **(author, S0)** |
 
 **Done when** each new check passes `test_checks.py`, and the manifest test's
 existing control holds for each new entry: its leak checks fail on the fixture
