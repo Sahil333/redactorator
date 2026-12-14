@@ -1,5 +1,6 @@
 import type { Db } from "./db";
 import type { AccountState } from "./plan";
+import type { SubscriptionStatus } from "./razorpay";
 
 /** How a person signed in: Google, an emailed code, or any other way the provider has. */
 export type SignInMethod = "google" | "email" | "other";
@@ -13,13 +14,40 @@ const isStripeEventType = (type: string): type is StripeEventType => /^[a-z_]+(\
 /** `type` as a Stripe event type, lowercase words joined by dots; "other" for anything else. */
 export const stripeEventTypeOf = (type: string): StripeEventType | "other" => (isStripeEventType(type) ? type : "other");
 
+declare const razorpayEventType: unique symbol;
+/** The type of an event Razorpay sent, such as `invoice.paid`: a fixed word of Razorpay's, checked to be one. */
+export type RazorpayEventType = string & { readonly [razorpayEventType]: true };
+
+const isRazorpayEventType = (type: string): type is RazorpayEventType => /^[a-z_]+(\.[a-z_]+)+$/.test(type);
+
+/** `type` as a Razorpay event type, lowercase words joined by dots; "other" for anything else. */
+export const razorpayEventTypeOf = (type: string): RazorpayEventType | "other" => (isRazorpayEventType(type) ? type : "other");
+
+/** Why the server cancelled a subscription: the person asked, the account lapsed, it was a second live one, or the owner's command. */
+export type CancelledWhy = "by-person" | "lapsed" | "duplicate" | "owner";
+
 /**
  * What one event says. Only numbers and fixed words, so neither an address, a note nor any other
  * free text can reach the log.
  */
-type Detail = Readonly<Record<string, number | AccountState | SignInMethod | StripeEventType | "other">>;
+type Detail = Readonly<Record<string, number | AccountState | SignInMethod | StripeEventType | RazorpayEventType | SubscriptionStatus | CancelledWhy | "invoice-without-period" | "other">>;
 
-type EventKind = "account-made" | "identity-linked" | "signed-in" | "grant" | "state" | "claim" | "uncount" | "record" | "stripe" | "payment" | "end";
+type EventKind =
+  | "account-made"
+  | "identity-linked"
+  | "signed-in"
+  | "grant"
+  | "state"
+  | "claim"
+  | "uncount"
+  | "record"
+  | "stripe"
+  | "razorpay"
+  | "subscription"
+  | "refund"
+  | "cancelled"
+  | "payment"
+  | "end";
 
 /** Writes one event of `accountId` at `at`, seconds since 1970. */
 export function record(db: Db, accountId: string, at: number, kind: EventKind, detail: Detail = {}): void {
