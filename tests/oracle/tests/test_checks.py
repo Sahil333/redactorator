@@ -737,7 +737,9 @@ def test_image_data_keeps_a_bare_jfif_header_alone():
     assert checks.image_data(jfif((2, 1))) == ["the output holds an APP0 segment"]
     adobe = fx.segment(0xEE, b"Adobe\x00\x64\x00\x00\x00\x00\x01")
     after_jfif = 4 + int.from_bytes(jfif()[4:6], "big")
-    assert checks.image_data(jfif()[:after_jfif] + adobe + jfif()[after_jfif:]) == ["the output holds an APP14 segment"]
+    assert checks.image_data(jfif()[:after_jfif] + adobe + jfif()[after_jfif:]) == ["the output holds an Adobe APP14 segment"]
+    other = fx.segment(0xEE, b"Other 4400 7304")
+    assert checks.image_data(jfif()[:after_jfif] + other + jfif()[after_jfif:]) == ["the output holds an APP14 segment"]
 
 
 def test_image_data_finds_the_colour_profile_chrome_writes():

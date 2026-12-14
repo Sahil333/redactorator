@@ -871,8 +871,9 @@ def image_data(output: bytes) -> list[str]:
         reasons = jpeg_metadata(output)
         if segments[0] == "APP0" and segments.count("APP0") == 1 and BARE_JFIF.fullmatch(walked.pieces[0][1]):
             reasons.remove("an APP0 segment")
-        # jpeg_metadata keeps Adobe's APP14 inside a PDF; the JPEG writer writes none.
-        return [f"the output holds {each}" for each in reasons] + ["the output holds an APP14 segment" for name in segments if name == "APP14"]
+        # jpeg_metadata keeps Adobe's APP14 inside a PDF, and reports any other; the JPEG writer writes none.
+        adobe = [body for name, body in walked.pieces if name == "APP14" and body.startswith(b"Adobe") and len(body) == 12]
+        return [f"the output holds {each}" for each in reasons] + ["the output holds an Adobe APP14 segment" for _ in adobe]
     reasons = [f"the output holds a {name!r} chunk" for name, _ in walked.pieces if name not in IMAGE_PIECES[found]]
     if walked.after_end:
         reasons.append(f"the output holds {walked.after_end} bytes after its end")

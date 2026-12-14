@@ -245,6 +245,15 @@ def judged(fixture: str, expect: object, checks: list[dict], output: str | None 
     assert any(check["check"] not in passing for check in leaks), "no leak check fails on the uncleaned fixture"
 
 
+def test_phase_7s_entries_and_fixtures_are_what_make_fixtures_writes():
+    # Their regions are checked against the drawn pictures only as make_fixtures.py writes them, so
+    # neither the entries nor the files may be edited by hand.
+    ours = {entry["id"] for entry in fx.leak_entries()}
+    assert [entry for entry in VECTORS if entry["id"] in ours] == fx.leak_entries()
+    for name, build in fx.PHASE_7.items():
+        assert build() == (ROOT / "fixtures" / name).read_bytes(), name
+
+
 def test_a_scans_control_is_judged_on_the_text_layer_the_app_adds(tmp_path: Path):
     # A scan arrives with no text, so `absent` passes on the fixture itself; with the words the app
     # reads added as its invisible layer, every name is found again.
