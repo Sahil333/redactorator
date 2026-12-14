@@ -6,6 +6,10 @@
 
 --------------------------------------------------------------------------------
 
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). That document replaces this one's payment parts: sections 2, 3, 5, 7, 11, 12 and 13 where they speak of Stripe, and the goals, journeys and alternatives about paying. The Stripe text is kept as the record of what was built
+> first.
+
 ## Overview
 
 Redactorator is a static app that runs in the browser. It has no server, no
@@ -422,6 +426,10 @@ back, so `connect-src 'self'` in the content security policy stays as it is.
 
 ### 2. The server
 
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). Its payment routes, its `stripe` library and its Stripe settings are replaced there. The Stripe text is kept as the record of what was built
+> first.
+
 **Stack (the owner chose third-party libraries over Node's built-in modules;
 rejected alternative: A26).** Node 24, TypeScript, in a
 new top-level folder `server/`. The drafter's picks within that choice, each
@@ -491,6 +499,10 @@ not change.
 forwards `/api` to the Node server running beside it.
 
 ### 3. Data
+
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). Its `stripe_customer` column is no longer used; the subscriptions and the new entitlement columns are there. The Stripe text is kept as the record of what was built
+> first.
 
 One SQLite file. Times are stored as whole seconds since 1970 in UTC.
 
@@ -718,6 +730,10 @@ owner found unwanted; rejected alternative: A38.)
     Whether that is wanted is on the owner's list before launch.
 
 ### 5. The account gate in the app
+
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). The pay page's return messages, the failed-charge warning's link and "Manage plan" are changed there. The Stripe text is kept as the record of what was built
+> first.
 
 A new module, `app/account/`, runs before the app mounts. Today the app reads
 the remembered projects folder as soon as it mounts; with the gate first, no
@@ -953,6 +969,10 @@ store is opened until the account is known.
     accepts it.
 
 ### 7. Payment and paid-until
+
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). This whole section is replaced there. The Stripe text is kept as the record of what was built
+> first.
 
 *   **One function brings an account's payment state up to date.**
     `syncCustomer(customer)` asks Stripe for that customer's subscriptions and
@@ -1321,6 +1341,10 @@ alternative: A27), which generates the worker from the Workbox library.
 
 ### 11. Tests and local stand-ins
 
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). The Stripe stand-in and the real suite's payment part are replaced there. The Stripe text is kept as the record of what was built
+> first.
+
 *   **The test server is the real server.** Playwright starts the Node server
     on the built app in place of Vite's preview server, so the tests check the
     headers that ship.
@@ -1433,6 +1457,10 @@ alternative: A27), which generates the worker from the Workbox library.
 
 ### 12. What leaves the browser, and what the server keeps
 
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). The payment rows of this list are replaced by section 8 there. The Stripe text is kept as the record of what was built
+> first.
+
 This is the published list that goal G9 and the network test enforce.
 
 | Request | Carries |
@@ -1465,6 +1493,10 @@ Whatever a hosting provider logs in front of the server is checked when the
 host is chosen.
 
 ### 13. The owner's commands
+
+> **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
+> 2026-12-14). `end` and `delete` call Razorpay there, and `sync` is added. The Stripe text is kept as the record of what was built
+> first.
 
 Run on the server with `pnpm account <command>`:
 
