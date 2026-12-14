@@ -2286,9 +2286,12 @@ def ink_of(picture: Image.Image, paper: tuple[int, ...] | int, noise: int) -> Im
     return largest.point(lambda level: 255 if level > noise else 0)
 
 
-def most_common(picture: Image.Image) -> tuple[int, ...] | int:
-    """The paper's colour as the outside checker takes it: the picture's most common colour."""
-    return max(picture.getcolors(picture.width * picture.height))[1]
+def paper_around(picture: Image.Image, ring: Image.Image) -> tuple[int, ...] | int:
+    """The paper's colour as the outside checker takes it: each channel's most common level among the
+    pixels of a value's slices outside its letters' boxes."""
+    levels = picture.histogram(mask=ring)
+    colour = tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
+    return colour if len(colour) > 1 else colour[0]
 
 
 def held(mask: Image.Image) -> int:
@@ -2301,10 +2304,10 @@ def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noi
     `must` boxes, no other letter's does, and every ink pixel in a `must` box lies in a `may` slice.
     So a writer that blanks the slices leaves none of the value's ink."""
     whole = draw(sheet.all_letters())
-    paper = most_common(whole)
     for value in sheet.values:
         own = set(map(id, sheet.value_letters(value)))
         must, may = mask_of(sheet.size, sheet.must(value)), mask_of(sheet.size, sheet.may(value))
+        paper = paper_around(whole, ImageChops.subtract(may, must))
         alone = ink_of(draw(sheet.value_letters(value)), paper, noise)
         others = ink_of(draw([letter for letter in sheet.all_letters() if id(letter) not in own]), paper, noise)
         assert held(ImageChops.subtract(alone, must)) == 0, f"{value!r} has ink outside its letters' boxes"

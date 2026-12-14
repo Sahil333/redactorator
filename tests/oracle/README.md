@@ -132,8 +132,10 @@ paired by the order the page draws its pictures in, and must read each at the sa
   > region, rounded outwards to a hundredth of a pixel.
 - **The noise level** is 8 levels a channel for a PDF's pictures and `outside` for an image file: a
   change no larger is no change.
-- **The paper's colour** is the input picture's most common colour. Colour is taken without
-  transparency.
+- **The paper's colour** around a value is, in each channel, the most common level among the
+  pixels of the value's own `may` slices (those that meet its `must` boxes) outside its `must`
+  boxes; over the whole picture where the entry has no slices. So a page's lighting, or a shaded
+  row the value sits in, is the paper there. Colour is taken without transparency.
 - **Ink** is every pixel in a `must` region whose largest channel differs from the paper's by more
   than the noise level: the light anti-aliased edge of a letter as well as its body.
 - **Ink is removed** where the output moved it by more than the noise level and by at least half of
@@ -151,7 +153,7 @@ paired by the order the page draws its pictures in, and must read each at the sa
   keeps them when its encoded bytes are the same; a picture stored at another size or with other
   channels has had its samples written anew.
 - **What holds a value.** A stream, the drawn picture's own included, holds a value when it is
-  stored at the input picture's size, with its channels and its paper (the most common sample), and
+  stored at the input picture's size, with its channels and the same paper around the value, and
   when inside the value's `must` regions it keeps more than half of the pixels that are ink in either
   of the two. A copy keeps them all, whole, re-encoded, cropped to the value, or under another
   palette or `/Decode`; another page of a scan, whose ink falls on some of the same places, keeps

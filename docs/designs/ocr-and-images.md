@@ -2305,7 +2305,9 @@ image-data  { }                                                                 
     states it.
 *   **Ink** is every pixel in a `must` region that differs from the paper
     by more than the noise level in a channel, a letter's light edge
-    included; the paper's colour is the input picture's most common colour.
+    included; the paper's colour is each channel's most common level in the
+    padding of the value's own slices, so a page's lighting or shading is
+    the paper there.
     The noise level is 8 levels for a PDF's pictures and `outside` for an
     image file. In an input with transparency, colour is judged without it
     **(author, S0)**.

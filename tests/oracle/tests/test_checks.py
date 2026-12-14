@@ -811,6 +811,77 @@ def test_a_scan_page_kept_whole_beside_its_cleaned_copy_is_found():
     assert reason.startswith("the stream at byte") and "still stores" in reason
 
 
+def pages_of(*pictures: bytes) -> bytes:
+    """One page for each picture stream, each drawn upright over user space [100 300 300 400]."""
+    count = len(pictures)
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Kids [{' '.join(f'{3 + 3 * at} 0 R' for at in range(count))}] /Count {count} >>".encode()]
+    for at, picture in enumerate(pictures):
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im {5 + 3 * at} 0 R >> >> "
+                    f"/Contents {4 + 3 * at} 0 R >>".encode(), fx.stream("", b"q 200 0 0 100 100 300 cm /Im Do Q"), picture]
+    return fx.write_pdf(objects, "/Root 1 0 R")
+
+
+def lit(paper: "fx.Image.Image") -> "fx.Image.Image":
+    """The letter's ink and edge on `paper` in place of an even grey."""
+    picture = paper.copy()
+    mask = letter(GREY).convert("L").point(lambda level: 255 if level != fx.PAPER else 0)
+    picture.paste(letter(GREY).convert("L"), mask=mask)
+    return picture
+
+
+GRADIENT = fx.Image.linear_gradient("L").rotate(90, expand=True).resize((40, 20)).point(lambda level: 250 - level * 40 // 255)
+
+
+def test_a_copy_under_uneven_light_written_again_is_found():
+    # Paper falling from 250 to 210 across the page; the original a JPEG at quality 90, the copy at 75.
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(lit(GRADIENT), 90)
+    blank = lit(GRADIENT)
+    blank.paste(255, (0, 0, 12, 12))
+    copy = fx.jpeg_bytes(fx.decoded(original), 75)
+    source = one_picture(fx.stream(jpeg_head, original))
+    reasons = checks.ink(source, one_picture(fx.stream(jpeg_head, fx.jpeg_bytes(blank, 90)), fx.stream(jpeg_head, copy)), LETTER_MUST, LETTER_MAY, 0)
+    assert stored_left(reasons)
+
+
+def test_an_earlier_revision_that_blanked_only_another_value_is_found():
+    both = with_more_ink(letter(GREY)).convert("L")
+    other_gone, all_gone = both.copy(), both.copy()
+    other_gone.paste(255, (20, 4, 32, 16))
+    all_gone.paste(255, (20, 4, 32, 16))
+    all_gone.paste(255, (0, 0, 12, 12))
+    may = LETTER_MAY + [{"picture": {"page": 1, "index": 0}, "box": [20, 4, 32, 16]}]
+    source = one_picture(fx.stream(GREY_HEAD, both.tobytes(), compress=True))
+    earlier = one_picture(fx.stream(GREY_HEAD, other_gone.tobytes(), compress=True))
+    revised = fx.append_revision(earlier, 6, fx.stream(GREY_HEAD, all_gone.tobytes(), compress=True), 7, "/Root 1 0 R")
+    assert stored_left(checks.ink(source, revised, LETTER_MUST, may, 0))
+
+
+def test_another_page_under_the_same_light_or_shading_is_not_taken_for_the_page_cleaned():
+    shaded = fx.Image.new("L", (40, 20), 255)
+    shaded.paste(225, (0, 0, 40, 12))
+    for paper in (GRADIENT, shaded):
+        page_1 = lit(paper)
+        # Page 2: other ink at the value's place, on the same paper.
+        page_2 = paper.copy()
+        page_2.paste(90, (3, 2, 5, 10))
+        page_2.paste(90, (6, 6, 12, 8))
+        cleaned = page_1.copy()
+        cleaned.paste(255, (0, 0, 12, 12))
+        stream = lambda picture: fx.stream(GREY_HEAD, picture.tobytes(), compress=True)
+        assert checks.ink(pages_of(stream(page_1), stream(page_2)), pages_of(stream(cleaned), stream(page_2)), LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_crop_of_the_value_on_another_fill_is_found():
+    letter_grey = letter(GREY).convert("L")
+    crop = fx.Image.new("L", (40, 20), 255)
+    crop.paste(letter_grey.crop((0, 0, 12, 12)), (0, 0))
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, crop.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+
+
 def test_ink_finds_a_picture_gone_or_resized():
     check = ink_of("ocr-tilt-5-degrees")
     source = fx.PHASE_7["ocr-tilt-5.pdf"]()
