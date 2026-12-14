@@ -262,26 +262,6 @@ test("G12: a subscription keeps its plan, and a row its currency", async () => {
   expect(rowsOf()).toMatchObject([{ currency: "INR", amount: 129_900 }]);
 });
 
-test("the account's queue runs its tasks one after another, whether the one before succeeded or failed, and other accounts' at once", async () => {
-  const order: string[] = [];
-  const step = (name: string, ms: number, fails = false) => async () => {
-    order.push(`${name} starts`);
-    await new Promise((resolve) => setTimeout(resolve, ms));
-    order.push(`${name} ends`);
-    if (fails) throw new Error(name);
-    return name;
-  };
-
-  const first = inAccountQueue("acct-a", step("first", 30, true));
-  const second = inAccountQueue("acct-a", step("second", 1));
-  const other = inAccountQueue("acct-b", step("other", 1));
-
-  await expect(first).rejects.toThrow("first");
-  expect(await second).toBe("second");
-  expect(await other).toBe("other");
-  expect(order).toEqual(["first starts", "other starts", "other ends", "first ends", "second starts", "second ends"]);
-});
-
 test("two syncs queued at once give the result of the later read", async () => {
   const subscription = await paidFor(now - 30 * day, now - day);
   await controls.renew(subscription, { start: now - day, end: now + 29 * day, paid: false });

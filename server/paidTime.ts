@@ -28,6 +28,17 @@ export function storedSubscriptions(db: Db, accountId: string): readonly StoredS
     .flatMap(({ id, status, expire_by, created_at }) => (isSubscriptionStatus(status) ? [{ id, status, expireBy: expire_by ?? undefined, createdAt: created_at }] : []));
 }
 
+/**
+ * The account's stored subscriptions not known to have ended: any status but `cancelled`,
+ * `completed` and `expired`, one this release does not know included, so the owner's commands
+ * read and cancel every one that might still charge.
+ */
+export const openSubscriptionIds = (db: Db, accountId: string): readonly string[] =>
+  db
+    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? and status not in ('cancelled', 'completed', 'expired') order by created_at desc, rowid desc")
+    .all(accountId)
+    .map(({ id }) => id);
+
 /** The account a stored subscription belongs to; undefined for one the server does not have. */
 export const accountOfSubscription = (db: Db, subscriptionId: string): string | undefined =>
   db.prepare<[string], { readonly account: string }>("select account_id as account from razorpay_subscriptions where id = ?").get(subscriptionId)?.account;
@@ -139,6 +150,31 @@ async function chargeFailedOn(razorpay: RazorpayClient, { subscription, invoices
   return (await razorpay.orderPayments(newest.orderId)).some(({ status }) => status === "failed");
 }
 
+/**
+ * The paid invoices whose payment is fully refunded, of those whose refund can still matter: not
+ * stored yet, or of the last 7 days, or every one for a thorough sync. A refund leaves the invoice
+ * paid, so only the payment shows it (E16); an older period cannot decide paid-until.
+ */
+async function refundedOf(razorpay: RazorpayClient, invoices: readonly Invoice[], stored: ReadonlyMap<string, StoredRow>, now: number, thorough: boolean): Promise<ReadonlySet<string>> {
+  const refunded = new Set<string>();
+  for (const { id, paymentId } of invoices.filter((invoice) => refundMatters(invoice, stored.get(invoice.id), now, thorough))) {
+    if (paymentId !== undefined && (await razorpay.payment(paymentId)).fullyRefunded) refunded.add(id);
+  }
+  return refunded;
+}
+
+/** Whether a refund of the invoice could still change paid time: it is paid, not already found refunded, and new, recent or read thoroughly. */
+function refundMatters({ status, billingEnd }: Invoice, row: StoredRow | undefined, now: number, thorough: boolean): boolean {
+  if (status !== "paid" || row?.refunded === true) return false;
+  return thorough || row === undefined || (billingEnd ?? now) > now - grace;
+}
+
+/** Whether the latest charge of any of the live subscriptions failed. */
+async function anyChargeFailed(razorpay: RazorpayClient, live: readonly Read[]): Promise<boolean> {
+  for (const read of live) if (await chargeFailedOn(razorpay, read)) return true;
+  return false;
+}
+
 interface SyncOptions {
   /** Reads the refund of every paid invoice, not only those not yet stored or of the last 7 days: for `account sync`. */
   readonly thorough?: boolean;
@@ -156,22 +192,12 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
   const stored = new Map(rows.filter(({ source }) => source === "razorpay").map((row) => [row.reference, row]));
   const reads: Read[] = [];
   for (const { id } of storedSubscriptions(db, accountId)) {
-    const subscription = await razorpay.subscription(id);
     const invoices = await razorpay.invoicesOf(id);
-    const refunded = new Set<string>();
-    for (const invoice of invoices) {
-      const row = stored.get(invoice.id);
-      // A refund leaves the invoice paid, so only the payment shows it (E16). Older periods cannot decide paid-until.
-      const recent = row === undefined || (invoice.billingEnd ?? now) > now - grace;
-      if (invoice.status !== "paid" || invoice.paymentId === undefined || row?.refunded === true || !(thorough || recent)) continue;
-      if ((await razorpay.payment(invoice.paymentId)).fullyRefunded) refunded.add(invoice.id);
-    }
-    reads.push({ subscription, invoices, refunded });
+    reads.push({ subscription: await razorpay.subscription(id), invoices, refunded: await refundedOf(razorpay, invoices, stored, now, thorough) });
   }
   const until = paidUntilAfter(rows, reads);
   const live = reads.filter(({ subscription, invoices }) => canCharge(subscription.status, invoices.some(({ status }) => status === "paid")));
-  let chargeFailed = false;
-  if (until !== undefined && now > until) for (const read of live) chargeFailed ||= await chargeFailedOn(razorpay, read);
+  const chargeFailed = until !== undefined && now > until && (await anyChargeFailed(razorpay, live));
 
   db.transaction(() => {
     // The account may have been deleted while Razorpay answered.
@@ -186,21 +212,27 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
 
 /** An entitlement for each paid invoice of one subscription, and the end of each fully refunded period. */
 function writePaid(db: Db, accountId: string, { subscription, invoices, refunded }: Read, now: number): void {
-  const insert = db.prepare(
-    "insert or ignore into entitlements (account_id, source, reference, paid_until, created_at, subscription, period_start, paid_at, amount, currency) values (?, 'razorpay', ?, ?, ?, ?, ?, ?, ?, ?)",
-  );
-  const refund = db.prepare("update entitlements set paid_until = min(paid_until, ?), refunded_at = ? where source = 'razorpay' and reference = ? and refunded_at is null");
-  for (const invoice of invoices.filter(({ status }) => status === "paid")) {
-    const { id, billingStart, billingEnd, paidAt, amountPaid, currency } = invoice;
-    if (billingEnd === undefined) {
-      // In Razorpay's samples but not its field tables (E12): the owner sees it in `account show`.
-      if (!hasEvent(db, accountId, "invoice-without-period")) record(db, accountId, now, "razorpay", { type: "invoice-without-period" });
-      continue;
-    }
-    if (insert.run(accountId, id, billingEnd, now, subscription.id, billingStart ?? null, paidAt ?? null, amountPaid, currency).changes > 0) record(db, accountId, now, "payment", { until: billingEnd });
-    const end = refundedEnd(invoice) ?? billingEnd;
-    if (refunded.has(id) && refund.run(end, now, id).changes > 0) record(db, accountId, now, "refund", { until: Math.min(end, billingEnd) });
+  const paid = invoices.filter(({ status }) => status === "paid");
+  // In Razorpay's samples but not its field tables (E12): the owner sees it in `account show`.
+  if (paid.some(({ billingEnd }) => billingEnd === undefined) && !hasEvent(db, accountId, "invoice-without-period")) record(db, accountId, now, "razorpay", { type: "invoice-without-period" });
+  for (const invoice of paid) {
+    if (invoice.billingEnd !== undefined) writeInvoice(db, accountId, subscription.id, { ...invoice, billingEnd: invoice.billingEnd }, refunded.has(invoice.id), now);
   }
+}
+
+/** One paid invoice's entitlement, to its `billing_end`, written once; a full refund ends it at its period's start. */
+function writeInvoice(db: Db, accountId: string, subscriptionId: string, invoice: Invoice & { readonly billingEnd: number }, refunded: boolean, now: number): void {
+  const { id, billingStart, billingEnd, paidAt, amountPaid, currency } = invoice;
+  const inserted = db
+    .prepare(
+      "insert or ignore into entitlements (account_id, source, reference, paid_until, created_at, subscription, period_start, paid_at, amount, currency) values (?, 'razorpay', ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(accountId, id, billingEnd, now, subscriptionId, billingStart ?? null, paidAt ?? null, amountPaid, currency);
+  if (inserted.changes > 0) record(db, accountId, now, "payment", { until: billingEnd });
+  if (!refunded) return;
+  const end = Math.min(refundedEnd(invoice) ?? billingEnd, billingEnd);
+  const ended = db.prepare("update entitlements set paid_until = min(paid_until, ?), refunded_at = ? where source = 'razorpay' and reference = ? and refunded_at is null").run(end, now, id);
+  if (ended.changes > 0) record(db, accountId, now, "refund", { until: end });
 }
 
 const hasEvent = (db: Db, accountId: string, type: string): boolean =>

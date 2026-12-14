@@ -107,6 +107,16 @@ test("two checkouts at the same moment get the same subscription", async () => {
   expect(storedSubscriptions(server.db, id)).toHaveLength(1);
 });
 
+test("a checkout that Razorpay did not answer, run at the same moment as another, does not hold up the other, which answers the hand-off page", async () => {
+  const { cookie } = await server.signedIn("queued@example.com");
+  await server.razorpay.tooMany(3, "0");
+
+  const [first, second] = await Promise.all([server.app.request("/api/v1/billing/checkout", { headers: { Cookie: cookie } }), server.checkout(cookie)]);
+
+  expect(first.headers.get("Location")).toBe("/?refused=payment-unavailable");
+  expect(second.page.status).toBe(200);
+});
+
 test("journey 1: paying comes back as paid at once, by a 303 with no cookie needed, and the app checks in as paid with no event", async () => {
   const { id, cookie, checkIn } = await server.signedIn("payer@example.com");
 

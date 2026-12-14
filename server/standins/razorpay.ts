@@ -66,8 +66,11 @@ interface Payment {
   readonly createdAt: number;
 }
 
-/** A visit to Hosted Checkout: the fields the hand-off page's form posted. */
-type Visit = Readonly<Record<string, string>>;
+/** A visit to Hosted Checkout: the fields the hand-off page's form posted, and the subscription it pays when the form carried this stand-in's key. */
+interface Visit {
+  readonly fields: Readonly<Record<string, string>>;
+  readonly paying: string | undefined;
+}
 
 interface StandInSettings {
   readonly keyId: string;
@@ -96,6 +99,9 @@ const postingPage = (action: string, fields: Readonly<Record<string, string>>) =
   `<!doctype html><title>Stand-in: returning</title><form method="post" action="${escaped(action)}">${Object.entries(fields)
     .map(([name, value]) => `<input type="hidden" name="${escaped(name)}" value="${escaped(value)}">`)
     .join("")}<button>Return</button></form><script>document.forms[0].submit()</script>`;
+
+/** What the checkout page shows as the amount: "₹NaN" without the amount and the currency, as Razorpay's does (E3). */
+const payableOf = ({ amount, currency }: Readonly<Record<string, string>>) => (amount !== undefined && currency === "INR" ? `₹${(Number(amount) / 100).toLocaleString("en-IN")}` : "₹NaN");
 
 /** What a test sent to a control, each field taken only when it is of its type. */
 async function controlOf(c: Context) {
@@ -193,6 +199,11 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     created_at: p.createdAt,
   });
   const collection = (items: readonly unknown[]) => ({ entity: "collection", count: items.length, items });
+  /** The page of `items` a list's `skip` and `count` ask for: 10 from the start unless they say otherwise. */
+  const page = <T,>(c: Context, items: readonly T[]) => {
+    const skip = Number(c.req.query("skip") ?? 0);
+    return items.slice(skip, skip + Number(c.req.query("count") ?? 10));
+  };
 
   function issueInvoice(subscription: Subscription, billingStart: number | null, billingEnd: number | null): Invoice {
     const invoice: Invoice = { id: newId("inv"), subscriptionId: subscription.id, orderId: newId("order"), status: "issued", billingStart, billingEnd, paymentId: null, paidAt: null, amount: planAmount, createdAt: seconds() };
@@ -291,11 +302,11 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   });
   // Subscriptions are listed by plan; a customer or a note is refused as a filter (E15).
   app.get("/v1/subscriptions", (c) => {
-    const refused = Object.keys(c.req.query()).find((name) => name === "customer_id" || name.startsWith("notes"));
-    if (refused !== undefined) return refusal(c, `${refused.startsWith("notes") ? "notes" : refused} is/are not required and should not be sent`);
-    const listed = [...subscriptions.keys()].flatMap((id) => subscriptionOf(id) ?? []).filter((s) => c.req.query("plan_id") === undefined || s.planId === c.req.query("plan_id"));
-    const skip = Number(c.req.query("skip") ?? 0);
-    return c.json(collection(listed.toReversed().slice(skip, skip + Number(c.req.query("count") ?? 10)).map(subscriptionShape)));
+    const refused = Object.keys(c.req.query()).map((name) => name.replace(/^notes.*$/, "notes")).find((name) => name === "customer_id" || name === "notes");
+    if (refused !== undefined) return refusal(c, `${refused} is/are not required and should not be sent`);
+    const plan = c.req.query("plan_id") ?? planId;
+    const listed = [...subscriptions.keys()].flatMap((id) => subscriptionOf(id) ?? []).filter((s) => s.planId === plan);
+    return c.json(collection(page(c, listed.toReversed()).map(subscriptionShape)));
   });
   app.get("/v1/subscriptions/:id", (c) => {
     const subscription = subscriptionOf(c.req.param("id"));
@@ -305,7 +316,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     const subscription = subscriptionOf(c.req.param("id"));
     if (subscription === undefined) return noSuchId(c);
     const body: unknown = await c.req.json().catch(() => ({}));
-    const atCycleEnd = typeof body === "object" && body !== null ? Reflect.get(body, "cancel_at_cycle_end") : undefined;
+    const atCycleEnd: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "cancel_at_cycle_end") : undefined;
     // Answered 200, and nothing readable changes (E17).
     if (atCycleEnd === true || atCycleEnd === 1) return c.json(subscriptionShape(subscription));
     if (["cancelled", "completed", "expired"].includes(subscription.status)) return refusal(c, `Subscription is not cancellable in ${subscription.status} status.`);
@@ -316,8 +327,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   app.get("/v1/invoices", (c) => {
     const subscription = c.req.query("subscription_id");
     if (subscription === undefined) return refusal(c, "The subscription id field is required.");
-    const skip = Number(c.req.query("skip") ?? 0);
-    return c.json(collection(invoicesOf(subscription).slice(skip, skip + Number(c.req.query("count") ?? 10)).map(invoiceShape)));
+    return c.json(collection(page(c, invoicesOf(subscription)).map(invoiceShape)));
   });
   app.get("/v1/invoices/:id", (c) => {
     const invoice = invoices.find(({ id }) => id === c.req.param("id"));
@@ -340,38 +350,35 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   // Hosted Checkout: a form posted from the hand-off page, which Razorpay's page shows with the amount it was sent.
   app.post("/v1/checkout/embedded", async (c) => {
     const posted = await c.req.parseBody();
-    const visit: Visit = Object.fromEntries(Object.entries(posted).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])));
+    const fields: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(posted).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])));
     const id = newId("visit");
-    visits.set(id, visit);
-    const { amount, currency } = visit;
-    // Without the amount and the currency Razorpay's page shows "₹NaN" (E3).
-    const payable = amount !== undefined && currency === "INR" ? `₹${(Number(amount) / 100).toLocaleString("en-IN")}` : "₹NaN";
+    visits.set(id, { fields, paying: fields.key_id === keyId ? fields.subscription_id : undefined });
     const button = (action: string, label: string) => `<form method="post" action="/checkout/${id}/${action}"><button>${label}</button></form>`;
     return c.html(
-      `<!doctype html><title>Stand-in checkout</title><h1>${escaped(visit.name ?? "")}</h1><p>${escaped(visit.description ?? "")}</p><p>Amount payable is ${payable}</p>${button("pay", "Pay")}${button("fail", "Fail")}${button("cancel", "Cancel Payment")}`,
+      `<!doctype html><title>Stand-in checkout</title><h1>${escaped(fields.name ?? "")}</h1><p>${escaped(fields.description ?? "")}</p><p>Amount payable is ${payableOf(fields)}</p>${button("pay", "Pay")}${button("fail", "Fail")}${button("cancel", "Cancel Payment")}`,
     );
   });
-  const visitOf = (c: Context) => {
-    const visit = visits.get(c.req.param("visit") ?? "");
-    const subscription = visit?.key_id === keyId ? subscriptionOf(visit.subscription_id ?? "") : undefined;
-    return { visit, subscription };
+  /** The fields of the visit a button of the checkout page names, and the subscription it pays. */
+  const visitOf = (id: string) => {
+    const visit = visits.get(id);
+    return { fields: visit?.fields, subscription: subscriptionOf(visit?.paying ?? "") };
   };
   // A subscription past its expire_by refuses payment with no more than this (E29).
   const wentWrong = (c: Context) => c.html("<!doctype html><title>Stand-in checkout</title><p>Something went wrong</p>", 400);
   app.post("/checkout/:visit/pay", (c) => {
-    const { visit, subscription } = visitOf(c);
-    if (visit?.callback_url === undefined || !payable(subscription)) return wentWrong(c);
-    return c.html(postingPage(visit.callback_url, pay(subscription)));
+    const { fields, subscription } = visitOf(c.req.param("visit"));
+    if (fields?.callback_url === undefined || !payable(subscription)) return wentWrong(c);
+    return c.html(postingPage(fields.callback_url, pay(subscription)));
   });
   app.post("/checkout/:visit/fail", (c) => {
-    const { visit, subscription } = visitOf(c);
-    if (visit?.callback_url === undefined || !payable(subscription)) return wentWrong(c);
-    return c.html(postingPage(visit.callback_url, fail(subscription)));
+    const { fields, subscription } = visitOf(c.req.param("visit"));
+    if (fields?.callback_url === undefined || !payable(subscription)) return wentWrong(c);
+    return c.html(postingPage(fields.callback_url, fail(subscription)));
   });
   // "Cancel Payment" goes to `cancel_url` by GET, with nothing added (E7).
   app.post("/checkout/:visit/cancel", (c) => {
-    const { visit } = visitOf(c);
-    return visit?.cancel_url === undefined ? wentWrong(c) : c.redirect(visit.cancel_url, 303);
+    const cancelUrl = visitOf(c.req.param("visit")).fields?.cancel_url;
+    return cancelUrl === undefined ? wentWrong(c) : c.redirect(cancelUrl, 303);
   });
 
   // The subscription's own page, its `short_url`: it never sends the person back (E9).
@@ -454,22 +461,28 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   app.get("/test/created", (c) => c.json(created));
   app.get("/test/calls", (c) => c.json(calls));
 
-  /** An event of `type` about `subscription`, with the entity Razorpay's payload for that type carries (E56). */
+  /** The newest invoice of the subscription, and its newest payment, paid or not. */
+  function newestOf(subscription: Subscription) {
+    const [invoice] = invoicesOf(subscription.id);
+    return { invoice, payment: [...payments.values()].findLast(({ invoiceId }) => invoiceId === invoice?.id) };
+  }
+
+  /** The entity an event's payload carries for `kind`, for the subscription (E56). */
+  function entityFor(kind: string, subscription: Subscription): object {
+    const { invoice, payment } = newestOf(subscription);
+    const entities = new Map<string, () => object | undefined>([
+      ["subscription", () => subscriptionShape(subscription)],
+      ["invoice", () => (invoice === undefined ? undefined : invoiceShape(invoice))],
+      ["payment", () => (payment === undefined ? undefined : paymentShape(payment))],
+      ["refund", () => (payment === undefined ? undefined : { id: newId("rfnd"), entity: "refund", payment_id: payment.id, amount: payment.amount, currency: "INR", status: "processed" })],
+    ]);
+    return entities.get(kind)?.() ?? {};
+  }
+
+  /** An event of `type` about `subscription`, as Razorpay's body for it. */
   function eventAbout(type: string, subscription: Subscription) {
-    const [newest] = invoicesOf(subscription.id);
-    const payment = newest?.paymentId === null || newest === undefined ? [...payments.values()].findLast(({ invoiceId }) => invoiceId === newest?.id) : payments.get(newest.paymentId);
-    const kind = type.split(".")[0];
-    const entity =
-      kind === "subscription"
-        ? subscriptionShape(subscription)
-        : kind === "invoice" && newest !== undefined
-          ? invoiceShape(newest)
-          : kind === "payment" && payment !== undefined
-            ? paymentShape(payment)
-            : kind === "refund" && payment !== undefined
-              ? { id: newId("rfnd"), entity: "refund", payment_id: payment.id, amount: payment.amount, currency: "INR", status: "processed" }
-              : {};
-    return JSON.stringify({ entity: "event", account_id: "acc_StandIn0000000", event: type, contains: [kind], payload: { [kind ?? "other"]: { entity } }, created_at: seconds() });
+    const kind = type.split(".")[0] ?? "other";
+    return JSON.stringify({ entity: "event", account_id: "acc_StandIn0000000", event: type, contains: [kind], payload: { [kind]: { entity: entityFor(kind, subscription) } }, created_at: seconds() });
   }
 
   // A signed event of `type` about the subscription: answered as its body and signature, and sent to the server's webhook when one is set.
@@ -530,8 +543,8 @@ export function razorpayControls(base: string) {
     /** A signed event of `type` about the subscription: its body, and the server's status when the stand-in has a webhook to send it to. */
     event: async (subscription: string, type: string): Promise<{ readonly body: string; readonly status: number | undefined }> => {
       const read = await json("POST", `subscriptions/${subscription}/events`, { type });
-      const body = typeof read === "object" && read !== null ? Reflect.get(read, "body") : undefined;
-      const status = typeof read === "object" && read !== null ? Reflect.get(read, "status") : undefined;
+      const body: unknown = typeof read === "object" && read !== null ? Reflect.get(read, "body") : undefined;
+      const status: unknown = typeof read === "object" && read !== null ? Reflect.get(read, "status") : undefined;
       return { body: typeof body === "string" ? body : "", status: typeof status === "number" ? status : undefined };
     },
   };

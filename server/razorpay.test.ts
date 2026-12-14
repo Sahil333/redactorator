@@ -23,11 +23,11 @@ afterAll(() => standIn.close());
 
 test("the checkout's signature checks against a known vector, and a wrong one, one of another length or another subscription's does not", () => {
   const { paymentId, subscriptionId, secret, signature } = checkoutVector;
-  expect(checkoutSignatureValid(paymentId, subscriptionId, signature, secret)).toBe(true);
-  expect(checkoutSignatureValid(paymentId, subscriptionId, signature.replace(/^d/, "e"), secret)).toBe(false);
-  expect(checkoutSignatureValid(paymentId, subscriptionId, signature.slice(1), secret)).toBe(false);
-  expect(checkoutSignatureValid(paymentId, "sub_00000000000002", signature, secret)).toBe(false);
-  expect(checkoutSignatureValid(paymentId, subscriptionId, signature, "another-secret")).toBe(false);
+  expect(checkoutSignatureValid({ paymentId, subscriptionId }, signature, secret)).toBe(true);
+  expect(checkoutSignatureValid({ paymentId, subscriptionId }, signature.replace(/^d/, "e"), secret)).toBe(false);
+  expect(checkoutSignatureValid({ paymentId, subscriptionId }, signature.slice(1), secret)).toBe(false);
+  expect(checkoutSignatureValid({ paymentId, subscriptionId: "sub_00000000000002" }, signature, secret)).toBe(false);
+  expect(checkoutSignatureValid({ paymentId, subscriptionId }, signature, "another-secret")).toBe(false);
 });
 
 test("an event's signature checks over the raw body", () => {

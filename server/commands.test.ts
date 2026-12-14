@@ -293,6 +293,16 @@ test("delete says what it deletes, asks, and on yes cancels the subscriptions in
   expect(db.prepare("select count(*) as n from account_events").get()).toEqual({ n: 0 });
 });
 
+test("delete reads and cancels a subscription stored with a status this release does not know, as one that might still charge", async () => {
+  const subscription = await subscribed();
+  db.prepare("update razorpay_subscriptions set status = 'reactivated' where id = ?").run(subscription);
+
+  expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
+
+  expect(await controls.subscription(subscription)).toMatchObject({ status: "cancelled" });
+  expect(rowsOf(id)).toEqual(noRows);
+});
+
 test("delete deletes nothing, and asks nothing of Razorpay, when the answer is no", async () => {
   await subscribed();
   answer = false;

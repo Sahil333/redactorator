@@ -3,9 +3,9 @@ import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail, accountById } from "./identity";
-import { cancelAtOnce, storedSubscriptions, syncAccount } from "./paidTime";
+import { cancelAtOnce, openSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
-import { isFinal, isLive, type RazorpayClient } from "./razorpay";
+import { isLive, type RazorpayClient } from "./razorpay";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13, and
 // docs/designs/payments-razorpay.md, section 9), run as `pnpm account <command>`.
@@ -137,11 +137,11 @@ function uncount(db: Db, email: string, n: string, now: number, { say }: Termina
  * when nothing stored is open, so a grant-only account needs no Razorpay settings.
  */
 async function cancelOpen(db: Db, razorpay: () => RazorpayClient, accountId: string, now: number): Promise<readonly string[]> {
-  const open = storedSubscriptions(db, accountId).filter(({ status }) => !isFinal(status));
+  const open = openSubscriptionIds(db, accountId);
   if (open.length === 0) return [];
   const client = razorpay();
   const cancelled: string[] = [];
-  for (const { id } of open) {
+  for (const id of open) {
     const { status } = await client.subscription(id);
     if (!isLive(status) && status !== "created") continue;
     await cancelAtOnce(db, client, accountId, id, now);
@@ -191,8 +191,13 @@ const ownRows = [
   ["account_events", "events"],
 ] as const;
 
-/** The ids of the account's stored subscriptions, in order. */
-const subscriptionIds = (db: Db, accountId: string): string => storedSubscriptions(db, accountId).map(({ id }) => id).toSorted().join(" ");
+/** The ids of every subscription stored for the account, in order. */
+const subscriptionIds = (db: Db, accountId: string): string =>
+  db
+    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? order by id")
+    .all(accountId)
+    .map(({ id }) => id)
+    .join(" ");
 
 /**
  * Deletes every row of the account, in one transaction, and answers its Auth0 subjects and how
@@ -299,30 +304,35 @@ async function sync(db: Db, email: string, now: number, razorpay: () => Razorpay
   return 0;
 }
 
-/** Runs one command; the answer is the process's exit code. `razorpay` is asked for only by a command that needs Razorpay. */
-export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal, razorpay: () => RazorpayClient): Promise<number> {
+/** The command line's command, address and count, and its options; undefined when it is not one the usage allows. */
+function commandLine(args: readonly string[]) {
   let parsed;
   try {
     parsed = parseArgs({ args: [...args], allowPositionals: true, options: { until: { type: "string" }, note: { type: "string" }, yes: { type: "boolean" } } });
   } catch {
-    terminal.say(usage);
-    return 2;
+    return undefined;
   }
   const [command, email, count, ...rest] = parsed.positionals;
-  if (email === undefined || rest.length > 0) {
-    terminal.say(usage);
-    return 2;
-  }
-  if (command === "uncount" && count !== undefined) return uncount(db, email, count, now, terminal);
-  if (count !== undefined) {
-    terminal.say(usage);
-    return 2;
-  }
-  if (command === "show") return show(db, email, now, terminal);
-  if (command === "grant") return grant(db, email, parsed.values, now, terminal);
-  if (command === "end") return end(db, email, now, razorpay, terminal);
-  if (command === "delete") return remove(db, email, parsed.values.yes === true, now, razorpay, terminal);
-  if (command === "sync") return sync(db, email, now, razorpay, terminal);
-  terminal.say(usage);
+  return email === undefined || rest.length > 0 ? undefined : { command, email, count, options: parsed.values };
+}
+
+const usageShown = ({ say }: Terminal) => {
+  say(usage);
   return 2;
+};
+
+/** Runs one command; the answer is the process's exit code. `razorpay` is asked for only by a command that needs Razorpay. */
+export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal, razorpay: () => RazorpayClient): Promise<number> {
+  const line = commandLine(args);
+  if (line === undefined) return usageShown(terminal);
+  const { command, email, count, options } = line;
+  if (count !== undefined) return command === "uncount" ? uncount(db, email, count, now, terminal) : usageShown(terminal);
+  const commands = new Map<string | undefined, () => number | Promise<number>>([
+    ["show", () => show(db, email, now, terminal)],
+    ["grant", () => grant(db, email, options, now, terminal)],
+    ["end", () => end(db, email, now, razorpay, terminal)],
+    ["delete", () => remove(db, email, options.yes === true, now, razorpay, terminal)],
+    ["sync", () => sync(db, email, now, razorpay, terminal)],
+  ]);
+  return (commands.get(command) ?? (() => usageShown(terminal)))();
 }

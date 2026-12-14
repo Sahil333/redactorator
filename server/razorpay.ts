@@ -118,7 +118,7 @@ function subscriptionOf(value: unknown): Subscription {
   const read = readerOf(value);
   const notes = read("notes");
   // Razorpay gives an empty list, not an object, for no notes.
-  const account = typeof notes === "object" && notes !== null && !Array.isArray(notes) ? Reflect.get(notes, "account") : undefined;
+  const account: unknown = typeof notes === "object" && notes !== null && !Array.isArray(notes) ? Reflect.get(notes, "account") : undefined;
   return {
     id: text(read, "id"),
     planId: text(read, "plan_id"),
@@ -181,6 +181,29 @@ function retryAfterOf(header: string | null): number {
 
 const pause = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+/** Razorpay's own words for a refusal: `error.description`. */
+function descriptionOf(read: unknown): string {
+  const error: unknown = typeof read === "object" && read !== null ? Reflect.get(read, "error") : undefined;
+  const description: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "description") : undefined;
+  return typeof description === "string" ? description : "no description";
+}
+
+/** The JSON body of an answer to `call` that is not a 429; a refusal, in Razorpay's words, or no answer for a 5xx or a body that is not JSON. */
+async function bodyOf(answer: Response, call: string): Promise<unknown> {
+  if (answer.status >= 500) {
+    await answer.body?.cancel();
+    throw new RazorpayUnavailable(`Razorpay answered ${answer.status} to ${call}`);
+  }
+  let read: unknown;
+  try {
+    read = await answer.json();
+  } catch {
+    throw new RazorpayUnavailable(`Razorpay's answer to ${call} is not JSON`);
+  }
+  if (answer.ok) return read;
+  throw new RazorpayRefused(answer.status, descriptionOf(read));
+}
+
 /** What the server sends Razorpay to create a subscription; nothing about a person but the random account id. */
 export interface NewSubscription {
   readonly planId: string;
@@ -193,39 +216,28 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
   const base = apiBase?.origin ?? razorpayApi;
   const authorization = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
 
+  /** One sending of a call: Razorpay's answer, whatever its status. */
+  async function send(method: "GET" | "POST", path: string, body: object | undefined): Promise<Response> {
+    try {
+      return await fetch(`${base}${path}`, {
+        method,
+        headers: { Authorization: authorization, ...(body !== undefined && { "Content-Type": "application/json" }) },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(callLimit),
+      });
+    } catch {
+      throw new RazorpayUnavailable(`No answer from Razorpay to ${method} ${path}`);
+    }
+  }
+
   /** One call, sent again after a 429 as Razorpay asks; the answer's JSON body. */
   async function request(method: "GET" | "POST", path: string, body?: object): Promise<unknown> {
-    for (let attempt = 0; ; attempt += 1) {
-      let answer: Response;
-      try {
-        answer = await fetch(`${base}${path}`, {
-          method,
-          headers: { Authorization: authorization, ...(body !== undefined && { "Content-Type": "application/json" }) },
-          ...(body !== undefined && { body: JSON.stringify(body) }),
-          signal: AbortSignal.timeout(callLimit),
-        });
-      } catch {
-        throw new RazorpayUnavailable(`No answer from Razorpay to ${method} ${path}`);
-      }
-      if (answer.status === 429 && attempt < retriesAfter429) {
-        await answer.body?.cancel();
-        await pause(retryAfterOf(answer.headers.get("Retry-After")));
-        continue;
-      }
-      if (answer.status === 429 || answer.status >= 500) {
-        await answer.body?.cancel();
-        throw new RazorpayUnavailable(`Razorpay answered ${answer.status} to ${method} ${path}`);
-      }
-      let read: unknown;
-      try {
-        read = await answer.json();
-      } catch {
-        throw new RazorpayUnavailable(`Razorpay's answer to ${method} ${path} is not JSON`);
-      }
-      if (answer.ok) return read;
-      const error = typeof read === "object" && read !== null ? Reflect.get(read, "error") : undefined;
-      const description = typeof error === "object" && error !== null ? Reflect.get(error, "description") : undefined;
-      throw new RazorpayRefused(answer.status, typeof description === "string" ? description : "no description");
+    for (let retries = 0; ; retries += 1) {
+      const answer = await send(method, path, body);
+      if (answer.status !== 429) return bodyOf(answer, `${method} ${path}`);
+      await answer.body?.cancel();
+      if (retries === retriesAfter429) throw new RazorpayUnavailable(`Razorpay answered 429 to ${method} ${path}`);
+      await pause(retryAfterOf(answer.headers.get("Retry-After")));
     }
   }
 
@@ -269,7 +281,8 @@ function signedBy(message: string | Buffer, signature: string, secret: string): 
 }
 
 /** The checkout's signature on a payment of a subscription: over `<payment id>|<subscription id>`, with the key secret. */
-export const checkoutSignatureValid = (paymentId: string, subscriptionId: string, signature: string, keySecret: string): boolean => signedBy(`${paymentId}|${subscriptionId}`, signature, keySecret);
+export const checkoutSignatureValid = ({ paymentId, subscriptionId }: { readonly paymentId: string; readonly subscriptionId: string }, signature: string, keySecret: string): boolean =>
+  signedBy(`${paymentId}|${subscriptionId}`, signature, keySecret);
 
 /** An event's signature, `X-Razorpay-Signature`: over the raw body, with the webhook's secret. */
 export const webhookSignatureValid = (body: Buffer, signature: string, secret: string): boolean => signedBy(body, signature, secret);
@@ -286,7 +299,7 @@ export function checkoutReturnOf(form: URLSearchParams, subscriptionId: string, 
   const paymentId = form.get("razorpay_payment_id");
   const signature = form.get("razorpay_signature");
   if (paymentId !== null && signature !== null && form.get("razorpay_subscription_id") === subscriptionId) {
-    return checkoutSignatureValid(paymentId, subscriptionId, signature, keySecret) ? { kind: "signed", paymentId } : { kind: "nothing" };
+    return checkoutSignatureValid({ paymentId, subscriptionId }, signature, keySecret) ? { kind: "signed", paymentId } : { kind: "nothing" };
   }
   return form.has("error[code]") ? { kind: "failure" } : { kind: "nothing" };
 }
