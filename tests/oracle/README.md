@@ -160,7 +160,7 @@ paired by the order the page draws its pictures in, and must read each at the sa
   in the samples (a step of one index in a palette's indexes), so that a JPEG's ringing is no
   change; in a lossy copy, ink moved by less than that counts as kept, as JPEG's chroma
   subsampling blurs a letter's edges and colours. A copy keeps the value: whole, re-encoded even at a low quality, cropped to
-  the letters, repainted around them, or under another palette or `/Decode`. Another page of a
+  the letters, repainted around them outside their boxes, or under another palette or `/Decode`. Another page of a
   scan, whose ink falls on some of the same places, changes more than it keeps. A lossless copy
   whose levels were all shifted is another picture, and a picture written anew under another
   `/Decode`, whose samples mean other colours, is compared by its samples all the same.

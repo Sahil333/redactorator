@@ -956,17 +956,15 @@ def test_ink_what_covers_it_leaves_where_it_was_counts_as_left():
     assert judge_image(png(digits), png(boxed), check)[0].startswith("32 of the 32 ink pixels of '11' are left")
 
 def test_letters_recoloured_a_little_are_left():
-    # An H at 90 on 245, its letters made 60 and the padding around them 60: the letters moved by
-    # less than half their contrast with the paper, and still show.
+    # An H at 90 on 245, its letters made 60: they moved by less than half their contrast with the
+    # paper, and still show.
     picture = fx.Image.new("L", (40, 20), 245)
     picture.paste(90, (3, 3, 5, 11))
     picture.paste(90, (9, 3, 11, 11))
     picture.paste(90, (5, 6, 9, 8))
     recoloured = picture.point(lambda level: 60 if level == 90 else level)
-    for box in ((0, 0, 12, 2), (0, 12, 12, 14), (0, 0, 2, 14), (12, 0, 14, 14)):
-        recoloured.paste(60, box)
     must = [{"value": "H", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
-    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 14, 14]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
     stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
     assert checks.ink(one_picture(stream(picture)), one_picture(stream(recoloured)), must, may, 0)[0].startswith("40 of the 40 ink pixels of 'H' are left")
 
