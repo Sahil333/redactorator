@@ -2,11 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { chromium, expect, type FullConfig } from "@playwright/test";
 import { startOidcStandIn } from "../../server/standins/oidc";
-import { startStripeStandIn } from "../../server/standins/stripe";
-import { account, accountButton, accountIdOf, sharedAccount, sharedAccountIdFile, signedInState, signInAs, standIn, stripeStandIn } from "./account";
+import { startRazorpayStandIn } from "../../server/standins/razorpay";
+import { account, accountButton, accountIdOf, razorpayStandIn, sharedAccount, sharedAccountIdFile, signedInState, signInAs, standIn } from "./account";
 
 /**
- * The global setup: starts the sign-in and Stripe stand-ins for the run, signs the shared test
+ * The global setup: starts the sign-in and Razorpay stand-ins for the run, signs the shared test
  * account in through the first, gives that account a grant ten years long with the built `account`
  * command, and saves the signed-in browser state every test starts from and the account's id. The
  * answer stops the stand-ins.
@@ -14,14 +14,11 @@ import { account, accountButton, accountIdOf, sharedAccount, sharedAccountIdFile
 export default async function setup(config: FullConfig): Promise<() => Promise<void>> {
   const baseURL = config.projects[0]?.use.baseURL;
   const oidc = await startOidcStandIn(standIn);
-  const stripe = await startStripeStandIn({
-    secretKey: stripeStandIn.secretKey,
-    port: stripeStandIn.port,
-    ...(baseURL !== undefined && { webhook: { url: `${baseURL}/api/v1/stripe/webhook`, secret: stripeStandIn.webhookSecret } }),
-  });
+  const { keyId, keySecret, planId, port, webhookSecret } = razorpayStandIn;
+  const razorpay = await startRazorpayStandIn({ keyId, keySecret, planId, port, ...(baseURL !== undefined && { webhook: { url: `${baseURL}/api/v1/razorpay/webhook`, secret: webhookSecret } }) });
   const stopStandIns = async () => {
     await oidc.close();
-    await stripe.close();
+    await razorpay.close();
   };
   const browser = await chromium.launch({ channel: "chrome" });
   try {
