@@ -5,7 +5,7 @@ import { recent, record } from "./events";
 import { accountByEmail, accountById } from "./identity";
 import { cancelAtOnce, openSubscriptionIds, storedSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
-import { isLive, type RazorpayClient } from "./razorpay";
+import { isFinal, isLive, type RazorpayClient } from "./razorpay";
 
 // The owner's commands (docs/designs/accounts-and-offline.md, Technical Plan, section 13, and
 // docs/designs/payments-razorpay.md, section 9), run as `pnpm account <command>`.
@@ -133,7 +133,8 @@ function uncount(db: Db, email: string, n: string, now: number, { say }: Termina
 /**
  * Cancels at once, with their unpaid invoices, the account's subscriptions that may still charge or
  * be paid: each stored one not in a final state is read first, since the database may be behind the
- * server's, and cancelled if it is live or still `created`. The ids cancelled; no call to Razorpay
+ * server's, and cancelled if it is live or still `created`. The ids Razorpay now shows ended (one
+ * whose expired pay link Razorpay would not cancel is not among them); no call to Razorpay
  * when nothing stored is open, so a grant-only account needs no Razorpay settings.
  */
 async function cancelOpen(db: Db, razorpay: () => RazorpayClient, accountId: string, now: number): Promise<readonly string[]> {
@@ -144,8 +145,7 @@ async function cancelOpen(db: Db, razorpay: () => RazorpayClient, accountId: str
   for (const id of open) {
     const { status } = await client.subscription(id);
     if (!isLive(status) && status !== "created") continue;
-    await cancelAtOnce(db, client, accountId, id, now);
-    cancelled.push(id);
+    if (isFinal(await cancelAtOnce(db, client, accountId, id, now))) cancelled.push(id);
   }
   return cancelled;
 }

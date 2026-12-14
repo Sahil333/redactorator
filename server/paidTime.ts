@@ -259,9 +259,10 @@ const expiredLink = ({ status, expireBy }: Subscription, now: number): boolean =
  * could be paid with no subscription behind it, and writes its status. A cancel refused because the
  * subscription has already ended, or because its pay link has expired while Razorpay still reads it
  * `created` (E29), counts as done; an invoice cancel refused, as for one paid meanwhile, is left.
- * Throws when Razorpay does not answer, or refuses a subscription that might still charge.
+ * Throws when Razorpay does not answer, or refuses a subscription that might still charge. The
+ * subscription's status as it is left.
  */
-export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: string, subscriptionId: string, now: number): Promise<void> {
+export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: string, subscriptionId: string, now: number): Promise<SubscriptionStatus> {
   let status: SubscriptionStatus;
   try {
     status = (await razorpay.cancelSubscription(subscriptionId)).status;
@@ -277,4 +278,5 @@ export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: 
     });
   }
   writeStatus(db, accountId, subscriptionId, status, now);
+  return status;
 }
