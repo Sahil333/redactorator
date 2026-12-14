@@ -1,10 +1,10 @@
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import { stripeClient } from "./billing";
 import { runAccount } from "./commands";
-import { readDatabasePath, readStripeAccess } from "./config";
+import { readDatabasePath, readRazorpayAccess } from "./config";
 import { openDatabase } from "./db";
 import { secondsNow } from "./plan";
+import { razorpayClient } from "./razorpay";
 
 const db = openDatabase(readDatabasePath(process.env));
 process.exitCode = await runAccount(process.argv.slice(2), db, secondsNow(), {
@@ -15,5 +15,5 @@ process.exitCode = await runAccount(process.argv.slice(2), db, secondsNow(), {
     terminal.close();
     return /^y(es)?$/i.test(answer.trim());
   },
-}, () => stripeClient(readStripeAccess(process.env)));
+}, () => razorpayClient(readRazorpayAccess(process.env)));
 db.close();

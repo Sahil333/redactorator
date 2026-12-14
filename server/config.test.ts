@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, test } from "vitest";
-import { readConfig, readDatabasePath, readStripeAccess } from "./config";
+import { readConfig, readDatabasePath, readRazorpayAccess } from "./config";
 
 // Any folder that exists will do for the app's folder.
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -27,13 +27,20 @@ const complete = {
   SESSION_SECRET: secret,
   RECORD_PRIVATE_KEY: keyFile,
   RECORD_KEY_ID: "record-1",
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_test",
-  STRIPE_PRICE_ID: "price_x",
+  RAZORPAY_KEY_ID: "rzp_test_x",
+  RAZORPAY_KEY_SECRET: "key-secret",
+  RAZORPAY_WEBHOOK_SECRET: "webhook-secret",
+  RAZORPAY_PLAN_ID: "plan_x",
 };
 
 test("the settings are read from the environment", () => {
-  const { record, ...config } = readConfig({ ...complete, REDACTORATOR_DATA: "/data", OIDC_ALLOW_HTTP: "1", STRIPE_API_BASE: "http://127.0.0.1:4175", STRIPE_TEST_CLOCK: "clock_1" });
+  const { record, ...config } = readConfig({
+    ...complete,
+    REDACTORATOR_DATA: "/data",
+    OIDC_ALLOW_HTTP: "1",
+    RAZORPAY_API_BASE: "http://127.0.0.1:4175",
+    RAZORPAY_CHECKOUT_URL: "http://localhost:4175/v1/checkout/embedded",
+  });
   expect(record.keyId).toBe("record-1");
   expect(record.privateKey.asymmetricKeyDetails?.namedCurve).toBe("prime256v1");
   expect(config).toEqual({
@@ -46,12 +53,24 @@ test("the settings are read from the environment", () => {
     provider: { issuer: "https://tenant.example/", clientId: "client", clientSecret: "client-secret", allowHttp: true },
     clientIpHeader: undefined,
     sessionSecret: secret,
-    stripe: { secretKey: "sk_test_x", apiBase: new URL("http://127.0.0.1:4175"), webhookSecret: "whsec_test", priceId: "price_x", testClock: "clock_1" },
+    razorpay: {
+      keyId: "rzp_test_x",
+      keySecret: "key-secret",
+      apiBase: new URL("http://127.0.0.1:4175"),
+      webhookSecret: "webhook-secret",
+      planId: "plan_x",
+      checkoutUrl: new URL("http://localhost:4175/v1/checkout/embedded"),
+    },
   });
 });
 
-test("Stripe is at its own address and new customers on no test clock unless the settings say otherwise", () => {
-  expect(readConfig(complete).stripe).toMatchObject({ apiBase: undefined, testClock: undefined });
+test("Razorpay is at its own address, and the hand-off page posts to its Hosted Checkout, unless the settings say otherwise", () => {
+  expect(readConfig(complete).razorpay).toMatchObject({ apiBase: undefined, checkoutUrl: new URL("https://api.razorpay.com/v1/checkout/embedded") });
+});
+
+test("a live key id is taken, and a key id of neither of Razorpay's modes stops the server", () => {
+  expect(readConfig({ ...complete, RAZORPAY_KEY_ID: "rzp_live_x" }).razorpay.keyId).toBe("rzp_live_x");
+  for (const keyId of ["rzp_x", "sk_test_x", "RZP_TEST_x", " rzp_test_x"]) expect(() => readConfig({ ...complete, RAZORPAY_KEY_ID: keyId })).toThrow("Not a Razorpay key id (rzp_test_… or rzp_live_…): RAZORPAY_KEY_ID");
 });
 
 test("the data folder defaults to ~/redactorator-data/phase-6, and a provider needs HTTPS unless OIDC_ALLOW_HTTP is 1", () => {
@@ -69,11 +88,12 @@ test.each([
   [{ ...complete, PORT: "" }, "Missing settings: PORT"],
   [
     {},
-    "Missing settings: HOST, PORT, APP_DIR, DATABASE_PATH, PUBLIC_URL, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, SESSION_SECRET, RECORD_PRIVATE_KEY, RECORD_KEY_ID, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ID",
+    "Missing settings: HOST, PORT, APP_DIR, DATABASE_PATH, PUBLIC_URL, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, SESSION_SECRET, RECORD_PRIVATE_KEY, RECORD_KEY_ID, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_ID",
   ],
   [{ ...complete, RECORD_PRIVATE_KEY: join(here, "no-such-key.pem") }, "Not the path of a readable private key: RECORD_PRIVATE_KEY"],
   [{ ...complete, RECORD_PRIVATE_KEY: rsaKeyFile }, "Not an ECDSA P-256 key: RECORD_PRIVATE_KEY"],
-  [{ ...complete, STRIPE_API_BASE: "127.0.0.1:4175" }, "Not an address of the form https://host[:port]: STRIPE_API_BASE"],
+  [{ ...complete, RAZORPAY_API_BASE: "127.0.0.1:4175" }, "Not an address of the form https://host[:port]: RAZORPAY_API_BASE"],
+  [{ ...complete, RAZORPAY_CHECKOUT_URL: "ftp://localhost/v1/checkout/embedded" }, "Not an http or https address: RAZORPAY_CHECKOUT_URL"],
   [{ ...complete, PORT: "http" }, "Not a port number: PORT"],
   [{ ...complete, PORT: "70000" }, "Not a port number: PORT"],
   [{ ...complete, PORT: "0" }, "Not a port number: PORT"],
@@ -90,11 +110,12 @@ test.each([
   expect(() => readConfig(env)).toThrow(message);
 });
 
-test("the account command needs the database's path, and for end Stripe's key", () => {
+test("the account command needs the database's path, and for end, delete and sync Razorpay's key", () => {
   expect(readDatabasePath({ DATABASE_PATH: "/data/accounts.sqlite" })).toBe("/data/accounts.sqlite");
   expect(() => readDatabasePath({})).toThrow("Missing settings: DATABASE_PATH");
-  expect(readStripeAccess({ STRIPE_SECRET_KEY: "sk_test_x" })).toEqual({ secretKey: "sk_test_x", apiBase: undefined });
-  expect(() => readStripeAccess({})).toThrow("Missing settings: STRIPE_SECRET_KEY");
+  expect(readRazorpayAccess({ RAZORPAY_KEY_ID: "rzp_test_x", RAZORPAY_KEY_SECRET: "key-secret" })).toEqual({ keyId: "rzp_test_x", keySecret: "key-secret", apiBase: undefined });
+  expect(() => readRazorpayAccess({})).toThrow("Missing settings: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET");
+  expect(() => readRazorpayAccess({ RAZORPAY_KEY_ID: "key", RAZORPAY_KEY_SECRET: "key-secret" })).toThrow("Not a Razorpay key id");
 });
 
 test("CLIENT_IP_HEADER names a header in lower case, and anything but a header's name stops the server", () => {

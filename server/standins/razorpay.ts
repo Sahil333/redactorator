@@ -26,7 +26,8 @@ export function monthOnAtMidnightIst(at: number): number {
 /** How long a subscription past its `expire_by` still reads `created` (E29). */
 const expiresAfter = 11 * 60;
 
-type SubscriptionStatus = "created" | "authenticated" | "active" | "pending" | "halted" | "paused" | "cancelled" | "completed" | "expired";
+const statuses = ["created", "authenticated", "active", "pending", "halted", "paused", "cancelled", "completed", "expired"] as const;
+type SubscriptionStatus = (typeof statuses)[number];
 
 interface Subscription {
   readonly id: string;
@@ -109,7 +110,8 @@ async function controlOf(c: Context) {
     return typeof value === "boolean" ? value : undefined;
   };
   const type = field("type");
-  return { start: number("start"), end: number("end"), paid: flag("paid"), full: flag("full"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
+  const status = field("status");
+  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), paid: flag("paid"), full: flag("full"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
 }
 
 export const signatureOf = (message: string, secret: string) => createHmac("sha256", secret).update(message).digest("hex");
@@ -425,6 +427,14 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     payment.refundStatus = full === false ? "partial" : "full";
     return c.body(null, 204);
   });
+  // Sets the subscription's status, as Razorpay's test mode cannot: `authenticated`, `pending`, `halted` and the rest.
+  app.post("/test/subscriptions/:id/status", async (c) => {
+    const subscription = controlled(c);
+    const { status } = await controlOf(c);
+    if (subscription === undefined || status === undefined) return c.text("A status needs a subscription and a status", 400);
+    subscription.status = status;
+    return c.body(null, 204);
+  });
   app.get("/test/subscriptions/:id", (c) => {
     const subscription = controlled(c);
     if (subscription === undefined) return c.text("No such subscription", 404);
@@ -501,6 +511,8 @@ export function razorpayControls(base: string) {
     fail: (subscription: string) => fields("POST", `subscriptions/${subscription}/fail`),
     /** A renewal of the subscription for the period from `start` to `end`, paid or failed. */
     renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
+    /** Sets the subscription's status. */
+    setStatus: (subscription: string, status: SubscriptionStatus) => send("POST", `subscriptions/${subscription}/status`, { status }),
     /** Refunds the subscription's newest paid invoice, fully unless `full` is false. */
     refund: (subscription: string, full = true) => send("POST", `subscriptions/${subscription}/refund`, { full }),
     /** The subscription's status, its invoices' statuses newest first, and how often its payment method was updated. */
