@@ -909,15 +909,13 @@ def left_in_pixels(before: Image.Image, after: Image.Image, levels: int, ring: I
 def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, region: Image.Image, ink: Image.Image, ring: Image.Image | None) -> Image.Image | None:
     """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or, where a
     lossy filter stores either, moved by less than the threshold below; None where `after` does not
-    hold the value whose
-    `must` regions `region` marks and whose ink `ink` marks. Samples the checker can't decode are
-    held when their encoded bytes are the same.
+    hold the value whose `must` regions `region` marks and whose ink `ink` marks. Samples the checker
+    can't decode are held when their encoded bytes are the same.
 
     `after` holds the value when it is stored at the same size and with the same channels as
     `before`, keeps more of the value's ink inside its regions than it changes pixels there by half
-    the ink's median contrast in the samples or more, so that a JPEG's ringing is no change, and
-    keeps a larger share of the ink than it changes of the paper inside the boxes: a
-    copy keeps the ink, whole, re-encoded, cropped, repainted around it, or under another palette
+    the ink's median contrast in the samples or more, so that a JPEG's ringing is no change: a copy
+    keeps the ink, whole, re-encoded, cropped, repainted around it, or under another palette
     or /Decode; another page of a scan, whose ink falls on some of the same places, changes more
     than it keeps. A lossless copy whose levels were all shifted is another picture."""
     if before.image is None or after.image is None:
@@ -933,11 +931,7 @@ def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, re
     # A lossy copy blurs the ink's edges and its colours (4:2:0 chroma), so there ink kept is ink
     # moved by less than the shift; a lossless one keeps it exactly.
     kept = ImageChops.invert(changed(was, now, shift if lossy else 0))
-    box_paper = ImageChops.subtract(region, ink)
-    ink_kept, paper_moved = counted(ImageChops.multiply(ink, kept)), counted(ImageChops.multiply(box_paper, moved))
-    # The letters keep their shape only where their paper is kept as well: light letters whose dark
-    # fill was blanked white keep their own samples, but no longer show.
-    if ink_kept <= counted(moved) or (counted(box_paper) and ink_kept * counted(box_paper) <= paper_moved * counted(ink)):
+    if counted(ImageChops.multiply(ink, kept)) <= counted(moved):
         return None
     return kept
 

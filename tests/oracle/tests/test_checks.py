@@ -955,9 +955,9 @@ def test_ink_what_covers_it_leaves_where_it_was_counts_as_left():
     png = lambda each: fx.plain(each.convert("RGB"), "png")
     assert judge_image(png(digits), png(boxed), check)[0].startswith("32 of the 32 ink pixels of '11' are left")
 
-def test_letters_recoloured_with_their_ring_but_not_their_box_paper_are_left():
-    # An H at 90 on 245; the writer makes only the letter pixels 60 and paints the slice's padding 60,
-    # leaving the box's own paper: the letters still show.
+def test_letters_recoloured_a_little_are_left():
+    # An H at 90 on 245, its letters made 60 and the padding around them 60: the letters moved by
+    # less than half their contrast with the paper, and still show.
     picture = fx.Image.new("L", (40, 20), 245)
     picture.paste(90, (3, 3, 5, 11))
     picture.paste(90, (9, 3, 11, 11))
@@ -970,6 +970,30 @@ def test_letters_recoloured_with_their_ring_but_not_their_box_paper_are_left():
     stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
     assert checks.ink(one_picture(stream(picture)), one_picture(stream(recoloured)), must, may, 0)[0].startswith("40 of the 40 ink pixels of 'H' are left")
 
+
+def test_a_blank_that_reaches_only_some_rows_leaves_the_rest():
+    picture = one_picture(fx.stream(GREY_HEAD, grey_letter(), compress=True))
+    short = letter(GREY).convert("L")
+    short.paste(255, (0, 0, 12, 6))
+    reasons = checks.ink(picture, one_picture(fx.stream(GREY_HEAD, short.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0)
+    assert reasons[0] == "50 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"
+
+
+def test_an_earlier_revision_blanked_around_light_letters_still_holds_them():
+    # Light letters on a dark fill. The drawn picture is boxed black; an earlier revision blanked the
+    # fill white around the letters, which keep their own samples there.
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(60, (0, 0, 30, 16))
+    picture.paste(250, (3, 3, 11, 11))
+    blanked, boxed = picture.copy(), picture.copy()
+    blanked.paste(255, (0, 0, 12, 12))
+    blanked.paste(250, (3, 3, 11, 11))
+    boxed.paste(0, (0, 0, 12, 12))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    revised = fx.append_revision(one_picture(stream(blanked)), 6, stream(boxed), 7, "/Root 1 0 R")
+    assert stored_left(checks.ink(one_picture(stream(picture)), revised, must, may, 0))
 
 def test_a_copy_written_again_at_a_low_jpeg_quality_is_found():
     check = ink_of("ocr-scan-name-on-page-2")
@@ -999,20 +1023,6 @@ def test_another_indexed_page_is_not_taken_for_the_page_cleaned():
     assert checks.ink(pages_of(stream(page_1), stream(page_2)), pages_of(stream(cleaned), stream(page_2)), LETTER_MUST, LETTER_MAY, 0) == []
 
 
-def test_a_blank_drawn_short_of_the_letters_leaves_those_beyond_it():
-    picture = fx.Image.new("L", (40, 20), 255)
-    picture.paste(60, (0, 0, 30, 16))
-    picture.paste(250, (3, 3, 11, 11))
-    short = picture.copy()
-    short.paste(255, (0, 0, 12, 9))
-    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
-    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
-    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
-    # The letters' lower rows still show; their upper rows, white under the white blank, are joined to
-    # them through unchanged pixels and count as left too.
-    assert checks.ink(one_picture(stream(picture)), one_picture(stream(short)), must, may, 0)[0].startswith("64 of the 64 ink pixels of 'A' are left")
-
-
 def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
     page = fx.SCANS["ocr-scan.pdf"][2]
     value = page.sheet.values[0]
@@ -1026,16 +1036,6 @@ def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
         copy = fx.stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
                          fx.jpeg_bytes(original, quality, subsampling=2))
         assert stored_left(checks.ink(source, fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R"), must, may, 0)), quality
-
-
-def test_thick_strokes_beyond_a_box_drawn_short_are_left():
-    picture = fx.Image.new("L", (40, 20), 255)
-    picture.paste(0, (2, 2, 10, 18))
-    short = picture.copy()
-    short.paste(0, (0, 0, 12, 12))
-    check = {"must": [{"value": "I", "regions": [{"box": [1, 1, 11, 19]}]}], "may": [{"box": [0, 0, 12, 20]}], "outside": 0, "tolerance": 0.05}
-    png = lambda each: fx.plain(each.convert("RGB"), "png")
-    assert judge_image(png(picture), png(short), check)[0].startswith("128 of the 128 ink pixels of 'I' are left")
 
 
 def test_ink_finds_a_picture_gone_or_resized():

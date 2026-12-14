@@ -2329,9 +2329,7 @@ image-data  { }                                                                 
     picture's size and channels, it keeps more of the value's ink inside its
     regions than it changes pixels there by half the ink's median contrast
     in the samples (a step of one palette index), a lossy copy keeping ink
-    moved by less than that, and a
-    larger share of the ink than it changes of the paper in those regions.
-    Another page of a scan changes more than it keeps **(author, S0)**.
+    moved by less than that. Another page of a scan changes more than it keeps **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its
     `must` regions is at most `tolerance` of that value's ink. `tolerance` is
     0.05 unless the entry says less.
