@@ -2306,14 +2306,16 @@ image-data  { }                                                                 
 *   **Ink** is every pixel in a `must` region that differs from the paper
     by more than the noise level in a channel, a letter's light edge
     included; the paper's colour is each channel's most common level in the
-    padding of the value's own slices (the whole picture where there is
-    none), so a page's lighting or shading is the paper there.
+    padding of the slices that meet the value's boxes and no other value's,
+    outside every value's boxes (the whole picture where there is none), so
+    a page's lighting or shading is the paper there.
     The noise level is 8 levels for a PDF's pictures and `outside` for an
     image file. In an input with transparency, colour is judged without it
     **(author, S0)**.
 *   **Ink is removed** where the output moved it by more than the noise
-    level and by at least half its contrast with the paper, or now matches
-    the output's own paper around the value. Anything less is ink left: a white blank, a black box or a stand-in removes it; a veil, or
+    level and by at least half its contrast with the paper, or, in a box
+    whose paper the output changed, now matches that paper. Anything less is
+    ink left: a white blank, a black box or a stand-in removes it; a veil, or
     a letter whose dark body is whitened and whose light edge is not, leaves
     it **(author, S0)**.
 *   **`ink` also reads the stored samples,** before the colour space and
@@ -2324,8 +2326,9 @@ image-data  { }                                                                 
     the output, drawn or not, reachable or not, in the last revision or an
     earlier one, stores samples that still hold a value's ink: stored at the
     picture's size and channels, it keeps more of the value's ink inside its
-    regions than it changes pixels there. Another page of a scan changes more
-    than it keeps **(author, S0)**.
+    regions than it changes pixels there by half the ink's contrast, and a
+    larger share of the ink than it changes of the paper in those regions.
+    Another page of a scan changes more than it keeps **(author, S0)**.
 *   **`ink` and `image-ink` pass** when, for each value, the ink left in its
     `must` regions is at most `tolerance` of that value's ink. `tolerance` is
     0.05 unless the entry says less.

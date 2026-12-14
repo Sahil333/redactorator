@@ -133,18 +133,20 @@ paired by the order the page draws its pictures in, and must read each at the sa
 - **The noise level** is 8 levels a channel for a PDF's pictures and `outside` for an image file: a
   change no larger is no change.
 - **The paper's colour** around a value is, in each channel, the most common level among the
-  pixels of its ring: the `may` slices that meet its `must` boxes and no other value's, outside
-  every value's boxes. Where the ring is empty, it is read over the whole picture. So a page's
+  pixels of its ring (`ring_of`): the `may` slices that meet its `must` boxes and no other value's,
+  outside every value's boxes. Where the ring is empty, it is read over the whole picture. So a page's
   lighting, or a shaded row the value sits in, is the paper there. Colour is taken without
   transparency.
 - **Ink** is every pixel in a `must` region whose largest channel differs from the paper's by more
   than the noise level: the light anti-aliased edge of a letter as well as its body.
 - **Ink is removed** where the output moved it by more than the noise level and by at least half of
-  its own contrast with the paper, the largest of its channels' differences, or where it moved by
-  more than the noise level and now matches the output's own paper around the value. Anything less
-  is ink left: a white blank, and a black box or a stand-in drawn into an image file's pixels,
-  remove it, as does a white blank over light letters on a dark fill; a veil, such as 12% of white,
-  or a letter whose dark body is whitened and whose edge is not, leaves it.
+  its own contrast with the paper, the largest of its channels' differences; or, in a `must` box
+  whose own paper (its pixels that are not ink) the output changed by more than the noise level,
+  where it now matches that box's paper in the output. Anything less is ink left: a white blank,
+  and a black box or a stand-in drawn into an image file's pixels, remove it, as does a white blank
+  over light letters on a dark fill; a veil, such as 12% of white, a letter whose dark body is
+  whitened and whose edge is not, or letters recoloured with the padding around them while their
+  box's paper stays, leave it.
 - **`ink` also reads the stored samples.** A picture's samples are read as its stream stores them,
   before its colour space and `/Decode` are applied: an Indexed picture's samples are its palette's
   indexes. Its leading lossless filters are undone with the raw scan's decoders, a JPEG or JPEG
@@ -155,12 +157,15 @@ paired by the order the page draws its pictures in, and must read each at the sa
   keeps them when its encoded bytes are the same; a picture stored at another size or with other
   channels has had its samples written anew.
 - **What holds a value.** A stream, the drawn picture's own included, holds a value when it is
-  stored at the input picture's size and with its channels, and keeps more of the value's ink inside
-  the value's `must` boxes than it changes pixels there. A copy keeps it all: whole, re-encoded,
-  cropped to the letters, repainted around them, or under another palette or `/Decode`. Another
-  page of a scan, whose ink falls on some of the same places, changes more than it keeps. A
-  picture written anew under another `/Decode`, whose samples mean other colours, is compared by
-  its samples all the same.
+  stored at the input picture's size and with its channels; keeps more of the value's ink inside
+  the value's `must` boxes than it changes pixels there by half the ink's median contrast (so a
+  JPEG's ringing is no change); and, where the boxes hold paper, keeps a larger share of the ink
+  than it changes of that paper (light letters whose dark fill was blanked keep their own samples,
+  but no longer show). A copy keeps the value: whole, re-encoded even at a low quality, cropped to
+  the letters, repainted around them, or under another palette or `/Decode`. Another page of a
+  scan, whose ink falls on some of the same places, changes more than it keeps. A lossless copy
+  whose levels were all shifted is another picture, and a picture written anew under another
+  `/Decode`, whose samples mean other colours, is compared by its samples all the same.
 - **No stream may still hold the picture.** `ink` reads every stream in the output's bytes with a
   width and a height, in any revision, drawn or not, reachable or not (the raw scan's walk), and
   fails when one keeps more than `tolerance` of a value's ink in its samples. An inline image lives

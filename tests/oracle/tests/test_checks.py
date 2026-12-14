@@ -942,6 +942,46 @@ def test_light_letters_on_a_dark_fill_blanked_white_are_removed():
     may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
     stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
     assert checks.ink(one_picture(stream(picture)), one_picture(stream(blanked)), must, may, 0) == []
+    # Only the letters' box blanked, and letters of pure white, whose own samples stay.
+    only_box = picture.copy()
+    only_box.paste(255, (2, 2, 12, 12))
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(only_box)), must, may, 0) == []
+    white = picture.copy()
+    white.paste(255, (3, 3, 11, 11))
+    white_blanked = white.copy()
+    white_blanked.paste(255, (0, 0, 12, 12))
+    assert checks.ink(one_picture(stream(white)), one_picture(stream(white_blanked)), must, may, 0) == []
+
+
+def test_letters_recoloured_with_their_ring_but_not_their_box_paper_are_left():
+    # An H at 90 on 245; the writer makes only the letter pixels 60 and paints the slice's padding 60,
+    # leaving the box's own paper: the letters still show.
+    picture = fx.Image.new("L", (40, 20), 245)
+    picture.paste(90, (3, 3, 5, 11))
+    picture.paste(90, (9, 3, 11, 11))
+    picture.paste(90, (5, 6, 9, 8))
+    recoloured = picture.point(lambda level: 60 if level == 90 else level)
+    for box in ((0, 0, 12, 2), (0, 12, 12, 14), (0, 0, 2, 14), (12, 0, 14, 14)):
+        recoloured.paste(60, box)
+    must = [{"value": "H", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 14, 14]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(recoloured)), must, may, 0)[0].startswith("40 of the 40 ink pixels of 'H' are left")
+
+
+def test_a_copy_written_again_at_a_low_jpeg_quality_is_found():
+    check = ink_of("ocr-scan-name-on-page-2")
+    page = fx.OCR_SCAN[0]
+    value = page.values[0]
+    must = [{"value": value, "regions": [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.must(value)]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.may(value)]
+    source = fx.scan_pdf([fx.ScanPage(page)])
+    cleaned = fx.scan_pdf([fx.ScanPage(page, blank=tuple(tuple(box) for box in page.may(value)))])
+    for quality in (60, 30):
+        copy = fx.stream(GREY_HEAD.replace("40", str(page.size[0])).replace("20", str(page.size[1])) + " /Filter /DCTDecode",
+                         fx.jpeg_bytes(page.picture(), quality))
+        kept = fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R")
+        assert stored_left(checks.ink(source, kept, must, may, 0)), quality
 
 
 def test_ink_finds_a_picture_gone_or_resized():

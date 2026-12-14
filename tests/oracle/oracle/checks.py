@@ -880,8 +880,8 @@ def changed(before: Image.Image, after: Image.Image, levels: int) -> Image.Image
 
 def paper(picture: Image.Image, ring: Image.Image | None) -> Image.Image:
     """The paper around a value, as a picture of its colour: each channel's most common level among
-    the pixels `ring` marks, the padding of its `may` slices outside its `must` boxes, so a page's
-    lighting or a shaded row is the paper there; over the whole picture where it marks none."""
+    the pixels `ring` marks (`ring_of`), so a page's lighting or a shaded row is the paper there;
+    over the whole picture where it marks none."""
     levels = picture.histogram(mask=ring if ring is not None and counted(ring) else None)
     colour = tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
     return Image.new(picture.mode, picture.size, colour if len(colour) > 1 else colour[0])
@@ -893,39 +893,76 @@ def ink_of(picture: Image.Image, levels: int, ring: Image.Image | None) -> Image
     return changed(picture, paper(picture, ring), levels)
 
 
-def left_in_pixels(before: Image.Image, after: Image.Image, levels: int, ring: Image.Image | None) -> Image.Image:
+def colour_among(picture: Image.Image, mask: Image.Image) -> tuple[int, ...]:
+    """Each channel's most common level among the pixels `mask` marks."""
+    levels = picture.histogram(mask=mask)
+    return tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
+
+
+def left_in_pixels(before: Image.Image, after: Image.Image, levels: int, ring: Image.Image | None, boxes: list[list[float]]) -> Image.Image:
     """255 where ink is left. Ink is removed where it moved by more than `levels` and by at least SHARE
-    of its contrast with the paper, or where it now matches the output's own paper around the value:
-    a blank, a box or a stand-in removes it, also light letters on a dark fill blanked white; a veil
-    moves it by a little and leaves it."""
+    of its contrast with the paper; or, in a `must` box whose paper the output changed by more than
+    `levels`, where it now matches that box's paper in the output. A blank, a box or a stand-in
+    removes it, also light letters on a dark fill blanked white; a veil moves it by a little and
+    leaves it, and so does a writer that repaints only the letters or only the ring."""
     contrast = largest_change(before, paper(before, ring))
     moved = largest_change(before, after)
     needed = contrast.point(lambda level: math.ceil(level * SHARE))
-    removed = ImageMath.lambda_eval(lambda x: (x["moved"] > levels) * (x["moved"] >= x["needed"]) * 255, moved=moved, needed=needed)
-    on_paper = ImageChops.invert(changed(after, paper(after, ring), levels))
-    return ImageChops.invert(ImageChops.lighter(removed.convert("L"), ImageChops.multiply(on_paper, above(moved, levels))))
+    removed = ImageMath.lambda_eval(lambda x: (x["moved"] > levels) * (x["moved"] >= x["needed"]) * 255, moved=moved, needed=needed).convert("L")
+    ink = above(contrast, levels)
+    for box in boxes:
+        inside = region_mask(before.size, [box])
+        box_paper = ImageChops.subtract(inside, ink)
+        if not counted(box_paper):
+            continue
+        was, now = colour_among(before, box_paper), colour_among(after, box_paper)
+        if max(abs(a - b) for a, b in zip(was, now)) <= levels:
+            continue
+        on_paper = ImageChops.invert(changed(after, Image.new(after.mode, after.size, now if len(now) > 1 else now[0]), levels))
+        removed = ImageChops.lighter(removed, ImageChops.multiply(on_paper, inside))
+    return ImageChops.invert(removed)
 
 
-def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, region: Image.Image, ink: Image.Image) -> Image.Image | None:
+def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, region: Image.Image, ink: Image.Image, shift: int) -> Image.Image | None:
     """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or within
     `levels` where a lossy filter stores either; None where `after` does not hold the value whose
     `must` regions `region` marks and whose ink `ink` marks. Samples the checker can't decode are
     held when their encoded bytes are the same.
 
     `after` holds the value when it is stored at the same size and with the same channels as
-    `before`, and keeps more of the value's ink inside its regions than it changes pixels there: a
-    copy keeps it all, whole, re-encoded, cropped, repainted around it, or under another palette
+    `before`, keeps more of the value's ink inside its regions than it changes pixels there by
+    `shift` or more, a real share of the ink's contrast, so that a JPEG's ringing is no change, and
+    keeps a larger share of the ink than it changes of the paper inside the boxes: a
+    copy keeps the ink, whole, re-encoded, cropped, repainted around it, or under another palette
     or /Decode; another page of a scan, whose ink falls on some of the same places, changes more
-    than it keeps."""
+    than it keeps. A lossless copy whose levels were all shifted is another picture."""
     if before.image is None or after.image is None:
         return Image.new("L", region.size, 255) if before.encoded == after.encoded else None
     if before.image.size != after.image.size or before.image.mode != after.image.mode:
         return None
     within = levels if before.lossy or after.lossy else 0
-    kept = ImageChops.invert(changed(turned(before.image, turn), turned(after.image, turn), within))
-    if counted(ImageChops.multiply(ink, kept)) <= counted(ImageChops.subtract(region, kept)):
+    was, now = turned(before.image, turn), turned(after.image, turn)
+    kept = ImageChops.invert(changed(was, now, within))
+    moved = ImageChops.multiply(region, changed(was, now, max(within, shift - 1)))
+    box_paper = ImageChops.subtract(region, ink)
+    ink_kept, paper_moved = counted(ImageChops.multiply(ink, kept)), counted(ImageChops.multiply(box_paper, moved))
+    # The letters keep their shape only where their paper is kept as well: light letters whose dark
+    # fill was blanked white keep their own samples, but no longer show.
+    if ink_kept <= counted(moved) or (counted(box_paper) and ink_kept * counted(box_paper) <= paper_moved * counted(ink)):
         return None
     return kept
+
+
+def median_shift(picture: Image.Image, ring: Image.Image | None, ink: Image.Image) -> int:
+    """SHARE of the median contrast of the value's ink with the paper: a change smaller than this,
+    such as a JPEG's ringing, is no change to the value's letters."""
+    counts = largest_change(picture, paper(picture, ring)).histogram(mask=ink)
+    half, seen = (sum(counts) + 1) // 2, 0
+    for level, count in enumerate(counts):
+        seen += count
+        if seen >= half:
+            return math.ceil(level * SHARE)
+    return 0
 
 
 def ring_of(size: tuple[int, int], boxes: list[list[float]], every_box: list[list[float]], slices: list[list[float]]) -> Image.Image:
@@ -982,13 +1019,14 @@ def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Pic
             region = region_mask(was.pixels.size, boxes)
             ring = ring_of(was.pixels.size, boxes, letters[picture], slices.get(picture, []))
             mine = ImageChops.multiply(ink_of(was.pixels, levels, ring), region)
-            here = left_in_pixels(was.pixels, now.pixels, levels, ring)
-            kept = left_in_samples(was.stored, now.stored, was.turn, levels, region, mine) if was.stored and now.stored else None
+            here = left_in_pixels(was.pixels, now.pixels, levels, ring, boxes)
+            shift = median_shift(was.pixels, ring, mine)
+            kept = left_in_samples(was.stored, now.stored, was.turn, levels, region, mine, shift) if was.stored and now.stored else None
             if kept is not None:
                 here = ImageChops.lighter(here, kept)
             ink, left = ink + counted(mine), left + counted(ImageChops.multiply(mine, here))
             for start, other in streams or []:
-                kept = left_in_samples(was.stored, other, was.turn, levels, region, mine) if was.stored else None
+                kept = left_in_samples(was.stored, other, was.turn, levels, region, mine, shift) if was.stored else None
                 if kept is not None:
                     kept_by[start] = kept_by.get(start, 0) + counted(ImageChops.multiply(mine, kept))
         if ink == 0:
