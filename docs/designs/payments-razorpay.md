@@ -1,7 +1,7 @@
 # Payments with Razorpay
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed
+*   **Status:** Proposed; every recommendation accepted by the owner on 2026-12-14 (Open Questions)
 *   **Date:** 2026-12-14
 
 --------------------------------------------------------------------------------
@@ -63,6 +63,9 @@ account id. Messages go to the app's notification area.
     opens Razorpay's own page for that subscription.
 *   **Paid-until**, the **lock date** (paid-until plus 7 days), the **record**
     and the **check-in** are as `accounts-and-offline.md` defines them.
+*   **[last day paid]**, in the sentences the app shows, is the day of
+    paid-until minus one second, since a paid period ends at midnight IST
+    (Q13): "paid until the end of 13 January 2027".
 *   A **live subscription** is one that can still charge: its status is
     `authenticated`, `active`, `pending`, `halted` or `paused`. One that is
     `created` has not been paid yet; `cancelled`, `completed` and `expired`
@@ -216,7 +219,7 @@ The owner decides each and edits the live documents (`docs/PRD.md`,
 | AO goal G5; HLD "Upgrade and billing" | $15 a month through Stripe's hosted Checkout; card change and cancel on Stripe's portal | A rupee plan (price open, Q4) through Razorpay's Hosted Checkout; "Change how you pay" on Razorpay's subscription page; cancel in the app, at once |
 | AO goal G9; AO section 12 | The only requests to other origins are navigations to the sign-in and payment pages | Kept. Added: one page of ours, the hand-off page, that posts a form to Razorpay; two new account calls (`billing/plan`, `billing/cancel`); navigations in a new tab to Razorpay's pages |
 | AO section 2, "Security headers in one place", and `securityHeaders` in `server/headers.ts` | The policy's text does not change; it holds `form-action 'none'` on every response | The hand-off page alone has `form-action` set to Razorpay's checkout origin |
-| AO section 2, stack table | `stripe` library | No library: plain HTTPS calls (section 10; Q15). Departs from the owner's preference for libraries in AO A26 |
+| AO section 2, stack table; AO A26 | `stripe` library; the owner chose libraries over hand-written code | No library: plain HTTPS calls (section 10). The owner decided this on 2026-12-14 (Q15), departing from the choice of libraries in AO A26 |
 | AO section 2, routes | `billing/checkout` redirects; `billing/return` is a GET; `billing/portal`; `stripe/webhook` | `billing/checkout` answers the hand-off page; `billing/return/<subscription>` is a POST from Razorpay; `billing/cancelled/<subscription>`; no portal; `razorpay/webhook`; and `billing/pay.js`, `billing/payment-method`, `billing/plan`, `billing/cancel` and `billing/invoice/<id>` (sections 1, 2 and 5) |
 | AO section 3 | `accounts.stripe_customer` keys an account's payments | A new table of the subscriptions the server created. The column stays, unused (the migration rule only adds) |
 | AO section 7 | Stripe retries for a week and cancels; cancel at the period's end in the portal | Our server cancels at the lock date; cancelling is at once |
@@ -233,135 +236,158 @@ The owner decides each and edits the live documents (`docs/PRD.md`,
 
 ## Open Questions
 
-Each says what depends on it and the drafter's recommendation. "Ask support" means a question in the message to Razorpay's support that the
-owner has drafted; each is named by its topic.
+On 2026-12-14 the owner accepted every recommendation of this document
+("I agree with all the recommendations in PR 151 with the required additions
+on issue 145"). The questions keep their numbers so that every reference to
+them still holds. Nine are now decisions. The other nine cannot be settled by
+a decision: each waits on Razorpay's support, a check in the test account,
+the accountant or the real host, and each says how it is settled. "Ask
+support" means a question in the owner's message to Razorpay's support, which
+now has twelve questions; each is named here by its topic.
+
+### Decided by the owner on 2026-12-14
+
+*   **Q5. Razorpay's own emails and text messages to the customer: on, once
+    the owner has read them.** Each subscription is created with
+    `customer_notify` true or false. When true, Razorpay sends the customer
+    messages when a charge succeeds, when it fails (with a link to update the
+    card), when the subscription is halted or cancelled, and others (E38).
+    They give the customer a receipt and a failure notice by email, which the
+    app has no way to send. The owner first reads each message Razorpay would
+    send, in test mode, and checks that none contradicts the app (for example
+    a "halted" message that does not mention our 7 days); until then the
+    server sends `false`, and from then `true` (issue 145, item 22). The
+    checkout's own one-time codes go to the phone number whatever this
+    setting is (E35).
+*   **Q11. A partial refund keeps its period.** A full refund ends its period
+    (section 3); a partial one changes nothing, since the owner gives one as
+    goodwill without ending the plan.
+*   **Q12. "We can't confirm your renewal" shows from 2 days after
+    paid-until.** Until now it showed as soon as paid-until passed. A UPI
+    renewal completes by 9 PM IST on the debit day and may slip to the next
+    day; an eMandate takes one to two days (E48). "Your payment failed" still
+    shows as soon as the server knows of a failure.
+*   **Q13. The app names the last day paid for.** A paid period's
+    `billing_end` falls at midnight IST (E11, E12), so paid-until falls at the
+    very start of a day: "Your plan ends on 14 January 2027" would mean the
+    plan ended as 14 January began. The app writes "paid until the end of
+    13 January 2027": the day of paid-until minus one second, in the
+    browser's own time zone, as the app writes dates today. A grant, which
+    ends at the last second of its day in UTC, keeps its own day. The lock
+    date ("before [lock date]", "on [lock date]") is not changed: the lock
+    falls at the start of that day. The sentences this changes are S3, S8,
+    S20, S21, S30, S32 and S34 (see "Every user-facing sentence").
+*   **Q14. Customers abroad are told before they leave the app.** Their card
+    is refused on Razorpay's page with Razorpay's own message (E26). The
+    sentence S33, "Payment is in Indian rupees, by an Indian card, UPI or bank
+    mandate.", shows on the pay page, in "Your plan", and in the free
+    documents' note beside "Upgrade". The account menu's "Upgrade" does not
+    show it. It is removed when section 12 is built.
+*   **Q15. Plain HTTPS calls, not Razorpay's library.** Section 10 gives the
+    reasons. This departs from the owner's earlier choice of libraries over
+    hand-written code (AO A26), and is recorded under Departures.
+*   **Q16. The two new account calls are approved:**
+    `GET /api/v1/billing/plan` and `POST /api/v1/billing/cancel`, which carry
+    the session cookie, the `Origin` header and nothing else (section 8).
+    `AGENTS.md` asks for approval before a new outbound request; this is it.
+*   **Q17. `account sync --all` is built.** Issue 145, item 7, asked whether a
+    command that syncs every account is wanted. It is, and it also finds again
+    the subscriptions a restored database lost (section 9).
+*   **Q18. The return waits as designed:** up to 3 reads, 2 seconds apart
+    (about 4 to 6 seconds with the reads themselves), before it sends the
+    person on as "still confirming" (section 2). It is measured on the real
+    host and changed there if needed.
+
+### Still open
 
 *   **Q1. Is Hosted Checkout supported for a subscription?** Razorpay
     documents Hosted Checkout for one-off orders only (E1). It worked for a
     subscription in the test account (E2), and the result was the same as
     paying on the subscription's own page. *Depends on it:* the whole of
-    section 1 and section 2. *Recommendation:* build on it now and ask
-    support (the message's question on Hosted Checkout). If support says it is not supported, move the
-    hand-off page to a separate origin of the business (for example
-    `pay.<the product's domain>`) that loads Razorpay's `checkout.js` with
-    `subscription_id`, `callback_url` and `redirect: true`, which Razorpay
-    documents for subscriptions and which returns the same three signed fields
-    by the same POST (E5). The return, the sync and everything after are
-    unchanged; only the hand-off page moves and gains Razorpay's script, on a page
-    that is not the app's. The owner must approve that fallback, since
-    Razorpay's script would then run on a page of the business's.
+    section 1 and section 2. *How it is settled:* the design is built on it
+    now, and support is asked (the message's question on Hosted Checkout;
+    issue 145, item 20). If support says it is not supported, the fallback
+    is to move the hand-off page to a separate origin of the business (for
+    example `pay.<the product's domain>`) that loads Razorpay's
+    `checkout.js` with `subscription_id`, `callback_url` and
+    `redirect: true`, which Razorpay documents for subscriptions and which
+    returns the same three signed fields by the same POST (E5). The return,
+    the sync and everything after are unchanged; only the hand-off page
+    moves and gains Razorpay's script, on a page that is not the app's. That
+    fallback still needs the owner's approval, since Razorpay's script would
+    then run on a page of the business's; so this stays a question.
 *   **Q2. Do dollar and pound subscriptions work once international payments
     are activated?** Today plans in USD, GBP and EUR are refused and foreign
     cards are refused (E26). Razorpay's documentation says card subscriptions
     work in its supported currencies, but also says Hosted Checkout is for
     India only (E50). *Depends on it:* section 12, and whether a second
-    provider is needed for customers abroad. *Recommendation:* ask support
-    (the message's question on plans in USD and GBP), request activation once the policy pages exist
-    (Before launch), then repeat the check: a USD plan, a USD subscription
-    paid through Hosted Checkout with an international test card, and one
-    renewal. Build section 12 only after that passes. If it fails, the
-    choice is between a second provider for customers abroad and rupee
-    pricing for everyone; that is the owner's.
+    provider is needed for customers abroad. *How it is settled:* support is
+    asked (the message's question on plans in USD and GBP); international
+    payments are requested once the policy pages exist (issue 145, items 15
+    and 16); then the check is repeated: a USD plan, a USD subscription paid
+    through Hosted Checkout with an international test card, and one renewal.
+    Section 12 is built only after that passes. If it fails, the choice is
+    between a second provider for customers abroad and rupee pricing for
+    everyone; that is the owner's.
 *   **Q3. How does a failed renewal behave in live mode?** Razorpay documents
     retries on the three days after a failure, then `halted` (E25). In the
     test account a failed card renewal could not be produced on purpose, the
     only failures left the subscription `active`, and its dates moved on
     regardless (E13, E23). The return also carried
-    `token_recurring_status=rejected`, unexplained, yet renewals worked (E49).
-    *Depends on it:* section 4's rule for "the charge failed". *Recommendation:*
-    the design does not depend on `pending` or `halted` appearing: it judges
-    by paid invoices and our clock, and treats a failed payment as failure
-    whatever the subscription's state. Ask support (the message's questions on
-    simulating a failed renewal and on Hosted Checkout, which asks what
-    `token_recurring_status` means), and record what live mode does in the
-    first month on the real host (Before launch).
-*   **Q4. The rupee price.** ₹1,299 a month is a placeholder. *Depends on it:*
-    only the plan created in Razorpay's dashboard; the app shows no price, and
-    the hand-off page takes the amount from the plan (section 1). *Recommendation:*
-    the owner sets it with the accountant's answer on whether the price
-    includes GST at 18% (Before launch).
-*   **Q5. Are Razorpay's own emails and text messages to the customer
-    switched on?** Each subscription is created with `customer_notify` true
-    or false. When true, Razorpay sends the customer messages when a charge
-    succeeds, when it fails (with a link to update the card), when the
-    subscription is halted or cancelled, and others (E38). The test account
-    used false. *Depends on it:* whether a customer gets a receipt and a
-    failure notice by email; the app has no email of its own. *Recommendation:*
-    true, after the owner has read each message Razorpay would send, in test
-    mode, and found none that contradicts the app (for example a "halted"
-    message that does not mention our 7 days). Until the owner answers, the
-    server sends false. The checkout's own one-time codes go to the phone
-    number whatever this setting is (E35).
-*   **Q6. Paying again before paid-until.** A person who cancels and then wants
-    the plan back gets a new subscription. Charged at once, its first period
-    overlaps the time already paid for. Razorpay documents a `start_at` that
-    starts a subscription later, with a ₹5 authorisation refunded by itself
-    (E47); it was not tried. *Depends on it:* the "Pay for the plan" button in
-    "Your plan" while paid-until is in the future (section 5). *Recommendation:*
-    try `start_at` set to paid-until in the test account before slice R4; if
-    it works, the new subscription starts at paid-until and nothing is paid
-    twice. If not, the panel says so before the person pays (sentence S32).
-*   **Q7. Does cancelling through the API revoke a UPI AutoPay mandate?**
-    NPCI's rules require a merchant to offer a revoke on its own site that is
-    sent through UPI, and to support pause (E44). *Depends on it:* whether the
-    app's "Cancel plan" meets that rule for UPI subscribers. *Recommendation:*
-    ask support (add to their message), and ask the accountant or Razorpay
-    whether "support pause" binds the merchant or only the payment provider.
-*   **Q8. What does "Update Payment Method" do during the 7 days?** The
-    subscription's own page offers it, with a ₹5 authorisation (E21). Whether
-    it also retries the unpaid invoice, and what the page shows for a
-    `pending` or `halted` subscription, is not known. *Depends on it:* whether
-    "Change how you pay" alone can rescue a failed renewal. *Recommendation:*
-    ask support; meanwhile the warning says to change how one pays, and the
-    sync picks up any payment that follows, whatever brought it.
+    `token_recurring_status=rejected`, unexplained, yet renewals worked
+    (E49). *Depends on it:* section 4's rule for "the charge failed". The
+    design does not depend on `pending` or `halted` appearing: it judges by
+    paid invoices and our clock, and treats a failed payment as failure
+    whatever the subscription's state. *How it is settled:* support is asked
+    (the message's questions on simulating a failed renewal and on Hosted
+    Checkout, which asks what `token_recurring_status` means), and what live
+    mode does in the first month on the real host is recorded (issue 145,
+    item 23).
+*   **Q4. The rupee price.** ₹1,299 a month stays a placeholder. *Depends on
+    it:* only the plan created in Razorpay's dashboard; the app shows no
+    price, and the hand-off page takes the amount from the plan (section 1).
+    *How it is settled:* the owner sets it with the accountant's answer on
+    whether the price includes GST at 18% (issue 145, items 17 and 21).
+*   **Q6. Paying again before paid-until.** A person who cancels and then
+    wants the plan back gets a new subscription. Charged at once, its first
+    period overlaps the time already paid for. Razorpay documents a
+    `start_at` that starts a subscription later, with a ₹5 authorisation
+    refunded by itself (E47); it was not tried. *Depends on it:* the "Pay for
+    the plan" button in "Your plan" while paid-until is in the future
+    (section 5), and sentence S32. *How it is settled:* `start_at` set to
+    paid-until is tried in the test account before slice R4. If it works, the
+    new subscription starts at paid-until and nothing is paid twice, and S32
+    is not needed. If not, the panel shows S32 before the person pays.
+*   **Q7. Does cancelling through the API revoke a UPI AutoPay mandate, and
+    must "pause" be offered?** NPCI's rules require a merchant to offer a
+    revoke on its own site that is sent through UPI, and to support pause
+    (E44). *Depends on it:* whether the app's "Cancel plan" meets that rule
+    for UPI subscribers. *How it is settled:* both are now in the message to
+    support; the accountant is asked whether "support pause" binds the
+    merchant or only the payment provider (issue 145, items 20 and 21).
+*   **Q8. What does "Update Payment Method" do after a failed renewal?** The
+    subscription's own page offers it, with a ₹5 authorisation (E21).
+    Whether it also retries the unpaid invoice, and what the page shows for a
+    `pending` or `halted` subscription, is not known. *Depends on it:*
+    whether "Change how you pay" alone can rescue a failed renewal. *How it
+    is settled:* it is now in the message to support. Meanwhile the warning
+    says to change how one pays, and the sync picks up any payment that
+    follows, whatever brought it.
 *   **Q9. Where does a customer find an invoice, and is it a tax invoice?**
     Each Razorpay invoice has its own `short_url`; whether that page shows a
-    readable invoice for a subscription is not confirmed, and whether it meets
-    India's rules for a GST invoice is the accountant's question.
-    *Depends on it:* the "Invoice" link in "Your plan" (section 5).
-    *Recommendation:* open one in the test account before slice R4. If it
-    shows an invoice, link it; if not, show the payments list without links
-    and rely on Razorpay's charge email (Q5).
-*   **Q10. How soon after a signed return does the invoice read as paid in live
-    mode?** In the test account it read paid when read after the return
+    readable invoice for a subscription is not confirmed, and whether it
+    meets India's rules for a GST invoice is the accountant's question.
+    *Depends on it:* the "Invoice" link in "Your plan" (section 5). *How it is
+    settled:* one is opened in the test account before slice R4. If it shows
+    an invoice, "Invoice" links it; if not, the payments list has no links
+    and Razorpay's charge email (Q5) is the receipt. The accountant answers
+    the second part (issue 145, item 21).
+*   **Q10. How soon after a signed return does the invoice read as paid in
+    live mode?** In the test account it read paid when read after the return
     (E2). Renewal charges took about six minutes to settle (E22). *Depends
-    on it:* how often the "still confirming" path of section 2 is seen.
-    *Recommendation:* build the path; measure on the real host.
-*   **Q11. A partial refund.** A full refund ends its period (section 3).
-    *Recommendation:* a partial refund keeps the period, since the owner gives
-    one as goodwill without ending the plan.
-*   **Q12. When to warn "We can't confirm your renewal".** Today it shows as
-    soon as paid-until passes. A UPI renewal completes by 9 PM IST on the debit
-    day and may slip to the next day; an eMandate takes one to two days (E48).
-    *Recommendation:* show it from 2 days after paid-until; "Your payment
-    failed" still shows as soon as the server knows of a failure.
-*   **Q13. Which day the app names as the end of the plan.** A paid period's
-    `billing_end` falls at midnight IST (E11, E12), so paid-until falls at the very start of a day, and
-    "Your plan ends on 14 January 2027" means the plan ended as 14 January
-    began. *Recommendation:* name the last day paid for: "Your plan is paid
-    until the end of 13 January 2027", computed as paid-until minus one
-    second. This touches S3, which is kept from today, and S8, S20, S21, S30
-    and S34; the owner decides.
-*   **Q14. What to tell a customer abroad today.** Their card is refused on
-    Razorpay's page with Razorpay's own message (E26). *Recommendation:* one
-    sentence, "Payment is in Indian rupees, by an Indian card, UPI or bank
-    mandate." (S33), on the pay page, in "Your plan", and in the free
-    documents' note beside "Upgrade", removed when section 12 is built. The
-    account menu's "Upgrade" does not show it.
-*   **Q15. Plain HTTPS calls instead of Razorpay's library.** The owner chose
-    libraries over hand-written code in AO A26. *Recommendation:* plain calls
-    (section 10 gives the reasons).
-*   **Q16. Two new account calls.** `AGENTS.md` says to ask before adding an
-    outbound request. *Recommendation:* approve `GET /api/v1/billing/plan` and
-    `POST /api/v1/billing/cancel`, which carry the session cookie, the
-    `Origin` header and nothing else (section 8).
-*   **Q17. A command that syncs every account.** Issue 145, item 7, asks
-    whether one is wanted. *Recommendation:* yes: `account sync --all`, which
-    also finds again the subscriptions a restored database lost (section 9).
-*   **Q18. How long the return waits.** The return waits up to 6 seconds
-    for Razorpay to show the payment before it sends the person on as "still
-    confirming" (section 2). *Recommendation:* keep 6 seconds; measure on the
-    real host.
+    on it:* how often the "still confirming" path of section 2 is seen. *How
+    it is settled:* the path is built, and the time is measured on the real
+    host (issue 145, item 23).
 
 ## Critical User Journeys (CUJs)
 
@@ -379,7 +405,8 @@ folders) are unchanged.
     number and email address, then a card or UPI. They pay, pass their bank's
     check, and Razorpay sends the tab back to us. The app opens as paid, the
     project opens again, and the notification area says "Your payment went
-    through. Your plan renews on [date]." The 11th add now works. No event
+    through. Your plan is paid until the end of [last day paid], and then
+    renews." The 11th add now works. No event
     from Razorpay was needed.
 
 ### CUJ 2: Coming back while the payment is still being confirmed
@@ -421,8 +448,7 @@ folders) are unchanged.
 *   **Then**: the server learns of it from Razorpay's event, or from its own
     hourly sweep, or at the person's next check-in. Paid-until moves to the
     end of the new period. Until then the app works as paid. If it has not
-    moved 2 days after paid-until (if Q12 is accepted; otherwise from
-    paid-until), the app shows "We can't confirm your
+    moved 2 days after paid-until (Q12), the app shows "We can't confirm your
     renewal. Connect before [lock date] to keep working."
 
 ### CUJ 6: A renewal that fails, through to the lock
@@ -459,11 +485,12 @@ folders) are unchanged.
 
 *   **Given**: a paid account, paid until the 14th.
 *   **When**: they open "Your plan", choose "Cancel plan", read "Cancel your
-    plan? Nothing more will be charged. You can use the app until [date].
-    Your projects lock 7 days after that, on [lock date], unless you pay
+    plan? Nothing more will be charged. You can use the app until the end of
+    [last day paid]. Your projects lock 7 days after that, on [lock date], unless you pay
     again." and confirm.
 *   **Then**: the server cancels the subscription in Razorpay at once. The
-    app says "Your plan is cancelled. It ends on [date]." and works until the
+    app says "Your plan is cancelled. It is paid until the end of [last day
+    paid]." and works until the
     lock date like any plan that ends, with the warning of AO section 5 from
     7 days before paid-until. "Your plan" now offers "Pay for the plan".
 
@@ -493,8 +520,8 @@ folders) are unchanged.
 
 *   **Today**: a person with a foreign card reaches Razorpay's page, which
     refuses the card with "International cards are not supported" (E26). If
-    the owner accepts Q14 and they came by the free documents' note or the pay
-    page, they were told before leaving the app. They come
+    they came by the free documents' note or the pay page, they were told
+    before leaving the app (S33, Q14). They come
     back with "Cancel Payment" or after the failure, as CUJ 3 or 4.
 *   **Once section 12 is built**: the app asks which currency to pay in,
     with rupees, US dollars or pounds offered and one suggested from the
@@ -575,7 +602,7 @@ in the account's queue (below):
     | `total_count` | `1200` | The most Razorpay allows for a monthly plan (E28): 100 years, so the plan never runs out |
     | `quantity` | `1` | One plan |
     | `expire_by` | now plus 1 hour | A pay link that is not used within the hour cannot be paid later (E29) |
-    | `customer_notify` | `false` until the owner answers Q5 | Razorpay's own messages to the customer |
+    | `customer_notify` | `false` until the owner has read Razorpay's messages in test mode, then `true` (Q5; issue 145, item 22) | Razorpay's own messages to the customer |
     | `notes` | `{ "account": "<account id>" }` | The only way to find an account from Razorpay's side after our database is lost (section 9) |
     | `start_at` | paid-until, only when paid-until is in the future and Q6 finds it works | A person who cancelled and pays again does not pay twice for the same days (section 5) |
 
@@ -870,7 +897,7 @@ account:
     showed for cards (E23, Q3).
 5.  **`will_not_renew`** is 1 when the account has no live subscription, and
     0 when it has one. With the record's rule that a grant never renews (AO
-    section 6), "Your plan ends on…" shows for a cancelled plan, an ended one
+    section 6), S3, "Your plan is paid until the end of…", shows for a cancelled plan, an ended one
     and a grant.
 6.  **Events**: `payment` with the new paid-until for each new row; `refund`
     for each period a refund ended; `subscription` with the new status when it
@@ -950,8 +977,8 @@ are those of AO sections 5 and 6, with the changes marked.
 
 | Time | What the server knows | What the app shows |
 | --- | --- | --- |
-| Before paid-until | — | Nothing; "Your plan ends on…" in the last 7 days if the plan will not renew |
-| Paid-until reached | Razorpay charges the renewal at the period's end; a card payment settles within minutes (E22), UPI by 9 PM IST that day or the next, an eMandate in one to two days (E48) | Nothing until 2 days after paid-until if Q12 is accepted (changed); otherwise S2 from paid-until, as today |
+| Before paid-until | — | Nothing; S3, "Your plan is paid until the end of…", in the last 7 days if the plan will not renew |
+| Paid-until reached | Razorpay charges the renewal at the period's end; a card payment settles within minutes (E22), UPI by 9 PM IST that day or the next, an eMandate in one to two days (E48) | Nothing until 2 days after paid-until (changed, Q12); until now S2 showed from paid-until |
 | A payment of the renewal failed | `charge_failed_at` set by the next sync | "Your payment failed. Change how you pay before [lock date]" (changed: S1), with the link of section 5 |
 | 2 days after paid-until, nothing known | No newer paid invoice | "We can't confirm your renewal. Connect before [lock date] to keep working." (kept) |
 | A renewal paid in the meantime | A new paid invoice | The warning goes at the next check-in |
@@ -1000,15 +1027,17 @@ opened, built like the app's other dialogs, and it never leaves the app.
 
 **What it shows**, for a paid account (sentences in the table at the end):
 
-*   The state of the plan, from the record already held: renews on
-    [paid-until] (S20); ends on [paid-until] with the lock sentence (S21);
+*   The state of the plan, from the record already held: paid until
+    the end of [last day paid] and then renews (S20); paid until then and
+    ending, with the lock sentence (S21);
     or the failed payment and the lock date (S22).
 *   "Change how you pay" (S23), when the account has a live subscription.
 *   "Cancel plan" (S24), when it has a live subscription.
 *   "Pay for the plan" (S25), when it has none: after a cancel, or on a grant.
 *   Under "Payments" (S26), the account's paid invoices, newest first: the day
     paid, the amount with its currency, the period, "Refunded" for a refunded
-    one, and "Invoice" (S27) if the owner accepts Q9. "No payments yet." (S28)
+    one, and "Invoice" (S27) if Q9 finds that Razorpay's page shows a readable
+    invoice. "No payments yet." (S28)
     when there are none.
 *   "Close".
 
@@ -1045,8 +1074,8 @@ invoices, records `cancelled` `{ why: "by-person" }`, syncs, and answers:
     nothing was cancelled. The panel says S31.
 
 After a `204` the app checks in at once, which brings a record with
-`will_not_renew`, closes the panel and says "Your plan is cancelled. It ends on
-[date]." (S34) in the notification area. Paid time is kept: it comes from the
+`will_not_renew`, closes the panel and says "Your plan is cancelled. It is paid until the end
+of [last day paid]." (S34) in the notification area. Paid time is kept: it comes from the
 paid invoices, which a cancel does not touch, and Razorpay keeps the
 subscription's period too (E18).
 
@@ -1056,7 +1085,7 @@ the API, cannot be undone, and did not stop a renewal in the test account
 person, because paid time does not depend on the subscription being live.
 
 **Paying again after a cancel**, before paid-until: "Pay for the plan" goes to
-`billing/checkout`. If the owner's answer to Q6 is that `start_at` works, the
+`billing/checkout`. If the test of Q6 finds that `start_at` works, the
 server creates the subscription with `start_at` set to paid-until and the new
 plan charges from then. If not, the panel first says S32 and the new
 subscription charges at once. After paid-until and during the 7 days, the new
@@ -1351,7 +1380,7 @@ becomes `readRazorpayAccess` (the key id, the key secret and the API base),
 which the `account` command reads only when a call is needed.
 
 **Plain HTTPS calls, not Razorpay's library** (Q15). The server makes about
-ten different calls to Razorpay. The drafter recommends calling them with
+ten different calls to Razorpay. The owner decided on 2026-12-14 (Q15) to call them with
 Node's own `fetch` from one module, `server/razorpay.ts`, because:
 
 *   the server needs its own handling of a `429` with `Retry-After`, its own
@@ -1366,8 +1395,9 @@ Node's own `fetch` from one module, `server/razorpay.ts`, because:
 *   the two signature checks are a few lines of `node:crypto`.
 
 How the library handles a different address and rate limits was not checked
-in this design; the owner preferred libraries in AO A26 and may choose it.
-If so, only `server/razorpay.ts` changes.
+in this design. This departs from the owner's earlier choice of libraries in
+AO A26, and is recorded under Departures. Should the library ever be wanted,
+only `server/razorpay.ts` changes.
 
 `server/razorpay.ts` is the only file that knows Razorpay's addresses, field
 names and signatures, as `server/auth.ts` is for Auth0.
@@ -1480,7 +1510,7 @@ Razorpay's. In one test, on one test user, as today:
     equal to the invoice's `billing_end`; the hand-off page was served with the
     real policy and the form went through.
 4.  Cancels in "Your plan": the subscription reads `cancelled` with the test
-    key, paid-until is unchanged, the "ends on" warning shows with the
+    key, paid-until is unchanged, S3, the "paid until the end of" warning, shows with the
     browser's clock moved.
 5.  Refunds the payment with the test key's refund call and runs
     `account sync`: paid-until is the period's start.
@@ -1567,42 +1597,52 @@ rupees has to be undone:
 
 ## Every user-facing sentence
 
-"Kept" means it is in the app today, word for word. The owner approves the
-changed and new ones. [date] is a date written as the app writes dates today
-("14 January 2027"); Q13 may change which day.
+"Kept" means it is in the app today, word for word. The owner approved every
+new and changed sentence on 2026-12-14, with the decisions of Q12, Q13 and
+Q14, except S32, which still depends on Q6. In the words:
+
+*   [date] is a date written as the app writes dates today ("14 January
+    2027").
+*   [last day paid] is the day of paid-until minus one second (Q13): for a
+    period paid until midnight IST on 14 January 2027, "13 January 2027".
+*   [lock date] is the day of the lock date (paid-until plus 7 days), as
+    today: "21 January 2027" in the same example. The lock falls as that day
+    begins, so "before [lock date]" and "on [lock date]" stay true.
 
 | # | Where | Words | Status |
 | --- | --- | --- | --- |
-| S1 | Paid warning, a failed charge (`PlanNotice.tsx`) | "Your payment failed. [Change how you pay] before [lock date]" | Changed: the link said "Update your card" and went to Stripe's portal; it now opens Razorpay's page in a new tab |
-| S2 | Paid warning, renewal not confirmed | "We can't confirm your renewal. Connect before [lock date] to keep working." | Kept; shown from 2 days after paid-until if Q12 is accepted |
-| S3 | Paid warning, plan will not renew | "Your plan ends on [paid-until]. You lose access to your projects 7 days after the plan ends." | Kept (Q13 may change the date) |
+| S1 | Paid warning, a failed charge (`PlanNotice.tsx`) | "Your payment failed. [Change how you pay] before [lock date]" | Changed, approved. It was "Your payment failed. [Update your card] before [lock date]", the link to Stripe's portal; the link now opens Razorpay's page in a new tab |
+| S2 | Paid warning, renewal not confirmed | "We can't confirm your renewal. Connect before [lock date] to keep working." | Kept words; shown from 2 days after paid-until, not from paid-until (Q12), approved |
+| S3 | Paid warning, plan will not renew | "Your plan is paid until the end of [last day paid]. You lose access to your projects 7 days after the plan ends." | Changed (Q13), approved. It was "Your plan ends on [paid-until]. You lose access to your projects 7 days after the plan ends." |
 | S4 | Pay page (lapsed) | "Your plan has lapsed"; "Your paid time and the 7 days after it have ended, so your projects are locked until the plan is paid."; "Signed in as [address]"; "Pay for the plan"; "Sign out"; "Code: lapsed" | Kept |
 | S5 | Page `payment-unavailable` | "We can't reach our payment provider"; "Nothing was charged. Try again shortly."; "Back to the app" | Kept |
 | S6 | Free note and not-added message | "You have used your 10 free documents." "Upgrade"; "Not added: you have used your 10 free documents." "Upgrade" | Kept |
 | S7 | Account menu | "Free plan"; "Paid plan"; "Upgrade"; "Manage plan"; "Sign out" | Kept; "Manage plan" now opens "Your plan" |
-| S8 | Return, paid (notification area, notice) | "Your payment went through. Your plan renews on [paid-until]." | New |
-| S9 | Return, confirming (notice) | "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." | New |
-| S10 | Confirming, after 10 minutes (notice) | "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again." | New |
-| S11 | Return, failed (failure) | "Your payment did not go through. Try again, or pay another way." with the action "Try again" | New |
-| S12 | Return, left (notice) | "You left Razorpay's page before paying. Nothing was charged." | New |
-| S13 | Hand-off page (ours, while posting) | Title "LocalGuard AI: payment"; "Taking you to Razorpay to pay…"; button "Continue to Razorpay" | New |
-| S14 | Hand-off page, reached with Back | "The payment was not finished." "Back to LocalGuard AI" | New |
-| S15 | Razorpay's page, from our form | Seller "LocalGuard AI"; description "Monthly plan" | New (Razorpay shows them) |
-| S20 | "Your plan", renewing | Heading "Your plan"; "Your plan renews on [paid-until]." | New |
-| S21 | "Your plan", ending (cancelled or grant) | "Your plan ends on [paid-until]. You lose access to your projects 7 days after the plan ends." | New place for S3's words |
-| S22 | "Your plan", a failed charge | "Your last payment failed. Change how you pay before [lock date]." | New |
-| S23 | "Your plan" | "Change how you pay" (opens Razorpay's page in a new tab) | New |
-| S24 | "Your plan" | "Cancel plan" | New |
-| S25 | "Your plan", nothing live | "Pay for the plan" | New place for S4's words |
-| S26 | "Your plan" | "Payments"; each row "[day paid]: [amount], for [from] to [until]", the amount written as "₹1,299.00", with "Refunded" where it applies; "Close" | New |
-| S27 | "Your plan", per payment (Q9) | "Invoice" | New |
-| S28 | "Your plan" | "No payments yet." | New |
+| S8 | Return, paid (notification area, notice) | "Your payment went through. Your plan is paid until the end of [last day paid], and then renews." | New, approved |
+| S9 | Return, confirming (notice) | "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." | New, approved |
+| S10 | Confirming, after 10 minutes (notice) | "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again." | New, approved |
+| S11 | Return, failed (failure) | "Your payment did not go through. Try again, or pay another way." with the action "Try again" | New, approved |
+| S12 | Return, left (notice) | "You left Razorpay's page before paying. Nothing was charged." | New, approved |
+| S13 | Hand-off page (ours, while posting) | Title "LocalGuard AI: payment"; "Taking you to Razorpay to pay…"; button "Continue to Razorpay" | New, approved |
+| S14 | Hand-off page, reached with Back | "The payment was not finished." "Back to LocalGuard AI" | New, approved |
+| S15 | Razorpay's page, from our form | Seller "LocalGuard AI"; description "Monthly plan" | New, approved (Razorpay shows them) |
+| S20 | "Your plan", renewing | Heading "Your plan"; "Your plan is paid until the end of [last day paid], and then renews." | New, approved |
+| S21 | "Your plan", ending (cancelled or grant) | "Your plan is paid until the end of [last day paid]. You lose access to your projects 7 days after the plan ends." | New place for S3's words, approved |
+| S22 | "Your plan", a failed charge | "Your last payment failed. Change how you pay before [lock date]." | New, approved |
+| S23 | "Your plan" | "Change how you pay" (opens Razorpay's page in a new tab) | New, approved |
+| S24 | "Your plan" | "Cancel plan" | New, approved |
+| S25 | "Your plan", nothing live | "Pay for the plan" | New place for S4's words, approved |
+| S26 | "Your plan" | "Payments"; each row "[day paid]: [amount], for [from] to [until]", the amount written as "₹1,299.00", with "Refunded" where it applies; "Close" | New, approved |
+| S27 | "Your plan", per payment, if Q9 finds a readable invoice | "Invoice" | New, approved |
+| S28 | "Your plan" | "No payments yet." | New, approved |
 | S29 | "Your plan", no answer | "We can't reach our server. Try again shortly." | Kept words (the sign-in page's), new place |
-| S30 | Cancel question | Heading "Cancel your plan?"; "Nothing more will be charged. You can use the app until [paid-until]. Your projects lock 7 days after that, on [lock date], unless you pay again."; "Cancel plan"; "Keep plan" | New |
-| S31 | Cancel, Razorpay not answering | "We can't reach our payment provider. Your plan is unchanged. Try again shortly." | New |
-| S32 | "Pay for the plan" before paid-until, if Q6 finds `start_at` does not work | "You have paid until [paid-until]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | New, conditional |
-| S33 | Pay page, "Your plan", and the free documents' note beside "Upgrade", if Q14 is accepted | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, conditional |
-| S34 | After cancelling (notice) | "Your plan is cancelled. It ends on [paid-until]." | New |
+| S30 | Cancel question | Heading "Cancel your plan?"; "Nothing more will be charged. You can use the app until the end of [last day paid]. Your projects lock 7 days after that, on [lock date], unless you pay again."; "Cancel plan"; "Keep plan" | New, approved |
+| S31 | Cancel, Razorpay not answering | "We can't reach our payment provider. Your plan is unchanged. Try again shortly." | New, approved |
+| S32 | "Pay for the plan" before paid-until, only if Q6 finds that `start_at` does not work | "Your plan is paid until the end of [last day paid]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | New; not yet approved, since it depends on Q6 |
+| S33 | Pay page, "Your plan", and the free documents' note beside "Upgrade" (Q14) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, approved; removed when section 12 is built |
+| S34 | After cancelling (notice) | "Your plan is cancelled. It is paid until the end of [last day paid]." | New, approved |
+
+In the "Payments" rows of S26, [until] is written as the last day paid too.
 
 Razorpay's own pages are in Razorpay's words, which the app does not set.
 The restore question before leaving the app ("Leave without your restored
@@ -1736,8 +1776,8 @@ outside the repository; the facts used here are in the appendix.
 *   **Pros**: Razorpay maintains it; fewer lines in our server.
 *   **Cons**: Brings `axios`; our rate-limit, time-limit and stand-in handling
     are needed anyway (section 10).
-*   **Reason for Rejection**: Recommended against by the drafter; the owner
-    decides (Q15).
+*   **Reason for Rejection**: Rejected by the owner on 2026-12-14, accepting
+    the drafter's recommendation (Q15).
 
 #### A11. Taking card details on our own page (server-to-server)
 
@@ -1769,60 +1809,35 @@ outside the repository; the facts used here are in the appendix.
 | The server's memory queue and timers are lost on a restart | A sync is delayed | Every sync is also triggered by the check-in and the hourly sweep |
 | Razorpay's rate limit (E30) | Syncs fail for a while | Retries after `Retry-After`; nothing is written from a failed sync; the next trigger reads again; the plan panel reads only our database |
 | The return arrives with a cookie in tests but not in production | A bug that needs the cookie passes the tests | The stand-in's page is on another site (`localhost` against `127.0.0.1`), and the route never reads the cookie |
-| Our 10-second limit, 1-hour expiry and 6-second wait are guesses (Q10, Q18) | People see "still confirming" more than needed | Measured on the real host; each is one constant |
-| UPI rules for revoke and pause (Q7, E44) | The business breaks an NPCI rule | Ask support and the accountant before launch |
+| Our 10-second limit, 1-hour expiry and the return's wait are guesses (Q10, Q18) | People see "still confirming" more than needed | Measured on the real host; each is one constant |
+| UPI rules for revoke and pause (Q7, E44) | The business breaks an NPCI rule | Both are now in the message to support, and the accountant is asked (issue 145, items 20 and 21) |
 | Razorpay's checkout loads third parties' frames (E36) | A person's browser talks to Stripe and hCaptcha on Razorpay's page | It is on Razorpay's page, not ours; the privacy wording names Razorpay as the processor |
 | The rupee plan's GST treatment | The price shown is wrong by 18% | The accountant answers before the plan is made (Q4) |
 | A customer abroad cannot pay | Lost sales abroad | Q14's sentence; section 12 once Q2 passes |
 
 ## Before launch
 
-What only the owner can do. Items marked **145** are proposed for the
-owner's list in GitHub issue 145 (this document does not edit the issue).
+What only the owner can do. Each is an item of GitHub issue 145, the owner's
+before-launch list, which the planning session updated on 2026-12-14 for this
+design.
 
-1.  **Razorpay's verification of the business** (KYC): the company's
-    documents, its bank account, and the account `activated` (E54). **145**
-2.  **Subscriptions switched on in live mode**, and UPI AutoPay and eMandate
-    confirmed for the account in live mode, with their price (the
-    message's question on UPI AutoPay and eMandate). **145**
-3.  **The four policy pages** on the product's website: Terms and Conditions,
-    Privacy Policy, Refund and Cancellation Policy, and Shipping Policy, which
-    Razorpay requires before it activates international payments (E40). The
-    privacy page carries the wording of section 8. **145**
-4.  **International payments** requested in the dashboard (Account &
-    Settings, International payments), with a purpose code chosen with the
-    accountant; then the check of Q2. **145**
-5.  **The live plan** in rupees, at the price of Q4, its id set as
-    `RAZORPAY_PLAN_ID`. **145**
-6.  **The live webhook endpoint** at `<PUBLIC_URL>/api/v1/razorpay/webhook`
-    with the events of section 6 and a new secret as
-    `RAZORPAY_WEBHOOK_SECRET`; one event checked in `account show`. **145**
-7.  **Live keys** in the host's secret store, never in a file; and, if
-    Razorpay's dashboard offers it, the live key limited to the server's
-    outgoing IP address (the owner's list for this design names it; Razorpay's
-    documentation of it was not part of the evidence). **145**
-8.  **Razorpay's support answers** to the owner's drafted message, with Q7's
-    question added: Hosted Checkout for subscriptions; dollars and pounds;
-    failed renewals; cancel at the end of the cycle; customer ids; erasure;
-    UPI and eMandate in live mode; `expire_by`; webhooks on a tunnel;
-    `token_recurring_status` (asked under Hosted Checkout). Each
-    answer goes into the open question it settles. **145**
-9.  **The accountant's answers**: GST on the rupee price and whether it
-    includes it; whether Razorpay's invoice can serve as a GST invoice (Q9);
-    registration; and, before section 12, exports, UK VAT and US sales tax.
-    **145**
-10. **Q5 answered** after reading Razorpay's customer messages in test mode;
-    the brand name and logo on Razorpay's pages set in its dashboard.
-11. **One real payment on the real host**: pay by card and by UPI, the return
-    as paid, the event in `account show`, "Change how you pay", cancel, a
-    refund in the dashboard, `account sync`, `account end`, `account delete`;
-    then watch the first live renewal (Q3, Q10). **145**, in place of the
-    Stripe part of issue 145's item 2.
-12. **Stripe's items removed** from the checklist in `server/README.md` and
-    from issue 145's item 2; the Stripe sandbox may be closed. **145**
+| Issue 145 | What | Settles |
+| --- | --- | --- |
+| Item 14 | **Razorpay's verification of the business** (KYC): the company's documents, its bank account, and the account `activated` (E54). Subscriptions switched on in live mode; UPI AutoPay and eMandate confirmed for the account in live mode, with their price (the message's question on UPI AutoPay and eMandate) | — |
+| Item 15 | **The four policy pages** on the product's website: Terms and Conditions, Privacy Policy, Refund and Cancellation Policy, and Shipping Policy, which Razorpay requires before it activates international payments (E40). The privacy page carries the wording of section 8 | — |
+| Item 16 | **International payments** requested in the dashboard (Account & Settings, International payments), with a purpose code chosen with the accountant; then the dollar and pound check repeated | Q2 |
+| Item 17 | **The live plan** in rupees, at the owner's price, its id set as `RAZORPAY_PLAN_ID` | Q4 |
+| Item 18 | **The live webhook endpoint** at `<PUBLIC_URL>/api/v1/razorpay/webhook` with the events of section 6 and its own secret as `RAZORPAY_WEBHOOK_SECRET`; one event checked in `account show`, which also checks E56 | — |
+| Item 19 | **Live keys** in the host's secret store, never in a file; and, if Razorpay's dashboard offers it, the live key limited to the server's outgoing IP address (Razorpay's documentation of this was not part of the evidence) | — |
+| Item 20 | **Razorpay's support answers** to the owner's message of twelve questions: Hosted Checkout for subscriptions (with `token_recurring_status`); dollars and pounds; failed renewals; cancel at the end of the cycle; customer ids; erasure; UPI and eMandate in live mode; the subscription's page; `expire_by`; webhooks on a tunnel; whether cancelling revokes a UPI AutoPay mandate and whether pause must be offered; what "Update Payment Method" does after a failed renewal. Each answer goes into the question it settles | Q1, Q2, Q3, Q7, Q8 |
+| Item 21 | **The accountant's answers**: GST on the rupee price and whether it includes it; whether Razorpay's invoice can serve as a GST invoice; registration; whether NPCI's "support pause" binds the merchant; and, before section 12, exports, UK VAT and US sales tax | Q4, Q7, Q9 |
+| Item 22 | **Razorpay's own messages to the customer**, switched on once the owner has read each in test mode; the brand name and logo on Razorpay's pages set in its dashboard | Q5 (decided) |
+| Item 23 | **One real payment on the real host**, the payment part of issue 145's item 2: pay by card and by UPI, the return as paid, the event in `account show`, "Change how you pay", cancel, a refund in the dashboard, `account sync`, `account end`, `account delete`; then the first live renewal watched and recorded | Q3, Q10, Q18 |
+| Item 24 | **Stripe removed**: the Stripe items leave `server/README.md`'s checklist when the Razorpay build lands, and the Stripe sandbox may then be closed | — |
 
-Issue 145 should also mark its item 13 as moved on to this design, and its item 7 as
-answered by `account sync --all` if the owner accepts Q17.
+Issue 145 also now has its item 2 without Stripe's settings (the payment
+provider's live mode is items 14 to 24), its item 7 recording the decision
+for `account sync --all` (Q17), and its item 13 pointing to this design.
 
 ## Detailed Implementation Plan
 
@@ -1860,7 +1875,7 @@ sixth, for dollars and pounds, waits for Q2.
 3.  **R3. Renewals, failures and the lock.** The settling timer, the hourly
     sweep, the lapse cancel, the duplicate rule, the cancelling of an ended
     subscription's invoices, the background enforcement at check-in, Q12's
-    warning delay if accepted. *Proves*: CUJs 5 and 6 and G7 against the
+    warning delay. *Proves*: CUJs 5 and 6 and G7 against the
     stand-in: the sweep in unit tests, the lapse cancel in the browser through
     a lapsed account's check-in.
 4.  **R4. Managing the plan.** `billing/plan`, `billing/cancel`,
@@ -2047,9 +2062,10 @@ above.
 
 #### 20. `app/account/PlanNotice.tsx` (Modify)
 
-*   **Type / Scope**: React component. R2 (S1's link) and R3 (S2's delay, if
-    Q12 is accepted).
-*   **Proposed Changes**: S33 beside "Upgrade" if Q14 is accepted (R2).
+*   **Type / Scope**: React component. R2 (S1's link, S3's words, S33) and R3
+    (S2's delay, Q12).
+*   **Proposed Changes**: R2: S33 beside "Upgrade" (Q14); S3 in its new
+    words (Q13), with [last day paid] computed as paid-until minus one second.
     S1's link opens `paymentMethodAddress` in a new tab
     in place of a `TripLink` to the portal.
 
@@ -2072,7 +2088,7 @@ above.
 
 *   **Type / Scope**: React component. R2.
 *   **Proposed Changes**: The pay page shows the payment return's sentence in
-    its card, under its own text; S33 if accepted.
+    its card, under its own text, and S33 (Q14).
 
 #### 24. `app/Home.tsx` and `app/ProjectView.tsx` (Modify)
 
