@@ -10,7 +10,7 @@ import type { SignedIn, sessions } from "./session";
 
 /** How long a check-in waits for Razorpay before it answers from what the server has. */
 const razorpayWaitMs = 5_000;
-/** A checkout is in progress while a subscription with no paid invoice is younger than this: its pay link's life, the time Razorpay took to mark one expired, and 4 minutes to spare. */
+/** A checkout is in progress while a subscription with no paid invoice is younger than this; the 4 minutes are to spare. */
 const checkoutWindow = payLinkLife + expiryLag + 4 * 60;
 
 /** The state the account's events last recorded; an account starts free. */
