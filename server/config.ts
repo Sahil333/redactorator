@@ -26,6 +26,23 @@ export interface StripeSettings extends StripeAccess {
   readonly testClock: string | undefined;
 }
 
+/** Where the server reaches Razorpay: with its API key, at its own address or the stand-in's in the tests. */
+export interface RazorpayAccess {
+  /** `rzp_test_…` or `rzp_live_…`; public, since the hand-off page's form carries it. */
+  readonly keyId: string;
+  readonly keySecret: string;
+  /** Razorpay's API address when it is not Razorpay's own: the stand-in's, in the tests. */
+  readonly apiBase: URL | undefined;
+}
+
+/** Razorpay as the server uses it: its access, the webhook's secret, the rupee plan, and where the hand-off page posts. */
+export interface RazorpaySettings extends RazorpayAccess {
+  readonly webhookSecret: string;
+  readonly planId: string;
+  /** Hosted Checkout's address; its origin is the hand-off page's `form-action`. */
+  readonly checkoutUrl: URL;
+}
+
 /** The key that signs the account's record, and the id the app knows it by. */
 export interface RecordKey {
   readonly privateKey: KeyObject;
