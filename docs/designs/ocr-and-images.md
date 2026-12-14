@@ -1,0 +1,2648 @@
+# OCR and images
+
+*   **Author:** Sahil Chaddha
+*   **Status:** Draft. Revised on 14 December 2026 after each of two design
+    reviews, and again after a re-check of the second. What changed is in
+    Appendix B.
+*   **Date:** 2026-12-13
+
+This is the design for phase 7 of the Implementation Plan
+(`docs/Implementation-Plan.md`). It covers the whole phase in one document:
+reading scanned PDFs, image files, files that arrive with another program's
+text layer, stand-ins on scans, pictures inside pages of typed text, and
+removing a document.
+
+*   **Where it came from.** A brainstorm with two reviews of its own, an
+    engine spike and nine write-path probes; then two design reviews of this
+    document. The brainstorm's brief is the author's working file and is not
+    part of the repository. "(brief 15)" in brackets is the number of a
+    decision in that brief, given to show where a rule came from. Each rule is
+    restated here, and where the two differ this document takes precedence.
+*   **Numbers.** G1 to G32 are this design's goals and T1 to T46 its
+    decisions. A bullet with no number states a fact, or what follows from a
+    numbered decision. Earlier designs have their own numbers; they are
+    written "phase 5 G4".
+*   **Code.** Written against `main` at `087cf66`, which holds phase 8
+    (`docs/designs/accounts-and-offline.md`).
+*   **Measurements.** Every OCR number is from the engine spike or the
+    probes. The spike's report is `phase-7-research/engine-spike.md` on the
+    branch `claude/awesome-jang-b7c44a` at commit `b80d1ba`. The probes'
+    report, probes 1 to 9, is `phase-7-research/probes.md` on the branch
+    `claude/nervous-swirles-dc2d4f` at commit `5f0861e`. All of it ran on one
+    machine, an Apple M3 Pro with 18 GB. The spike and probes 7 to 9 used
+    program-made scans of the synthetic forms phase 6 measured on: blank
+    public forms that a program filled with made-up values. Probes 1 to 6
+    used small files made for each probe. No real scan was measured. The
+    model worker's 2.5 GB is phase 6's figure (`model-stage.md`).
+*   **Where the data is.** Outside the repository, in the author's data
+    folder (`~/redactorator-data/phase-7/`). No page of it enters the
+    repository.
+*   **Issue 6.**
+    [GitHub issue 6](https://github.com/Sahil333/redactorator/issues/6),
+    "Scanned PDFs with an OCR text layer: marks follow the invisible text".
+*   **Earlier designs it rests on.** `docs/designs/pdf-leak-suite.md`
+    (phase 3: how output is written and checked), `auto-mode.md` (phase 4),
+    `pseudonyms-and-restore.md` (phase 5: stand-ins and restore),
+    `model-stage.md` (phase 6: the model worker) and
+    `accounts-and-offline.md` (phase 8: accounts, the count of documents,
+    settings for each account, the service worker).
+
+--------------------------------------------------------------------------------
+
+## Overview
+
+Redactorator takes PDFs only, and it can find, select and mark only the text a
+PDF carries as text. A scanned page is a picture. The app shows it and the user
+can draw a box on it, and nothing else works: Auto finds nothing, an approved
+value does not spread to it, and no stand-in can be written.
+
+Phase 7 adds OCR, which reads the words in a picture and says where each one
+is, and it adds image files. A scanned PDF page, a picture inside a PDF page,
+and a PNG, JPEG or WebP file then behave like any other document.
+
+The OCR engine is PaddleOCR PP-OCRv5. It runs in the browser, in a worker, on
+the runtime the app already ships. Its words are stored as a record and written
+into the app's own working copy of the PDF as invisible text, so the rest of
+the app reads them as it reads any text. A document that needs reading cannot
+be worked on until OCR has finished with it, and adding files no longer locks
+the project while that happens.
+
+## Terms
+
+Terms of the earlier phases, as this design uses them. The last column says
+where each is defined.
+
+| Term | Meaning | Defined in |
+| :--- | :--- | :--- |
+| Session | The part of the engine that holds one open project: its record, its queue of saves, and the commands the app can give it | `engine/core/session/README.md` |
+| Gate | The Session's one check of whether a command may run now. It answers with a code when it may not | `engine/core/session/gate.ts` |
+| Operation | A piece of work during which the gate refuses others. Today: adding, planning and confirming an approval, marking, writing a file, and updating (documents prepared again for a new build). This design adds joining. Removing a document is a command the gate refuses during an operation; it is not one itself | `engine/api/state.ts` |
+| Preparation | What the PDF worker does to a file when it is added: it removes what is not visible, lists the kinds of thing it removed, and gives the working copy and its page text | `pdf-leak-suite.md`, part 3 |
+| Working copy | The prepared copy of a document, which all code that reads page text reads. It holds every marked value until export | `engine/core/stored/README.md` |
+| Reader tag, tag folder | A version name for how a build reads a PDF, today `pdf-3`. Each tag has its own folder with the project record, working copies and page texts. When the tag changes, the app makes them again from the originals | `engine/core/stored/README.md` |
+| Approve, spread, hidden values | Approving a document marks its values in every other document where the same text is found; that is spread. The project record keeps the list of hidden values, each with the document whose approval added it. Adding a document spreads the list into it | `engine/model/spread.ts` |
+| Auto | The search for personal data, in a pattern stage and a model stage. The model stage's worker holds about 2.5 GB | `auto-mode.md`, `model-stage.md` |
+| Redact, Pseudonymise | The two modes of a cleaned file: a box over each value, or a stand-in in its place | `pseudonyms-and-restore.md` |
+| Stand-in, restore, table of stand-ins | A made-up token such as `PERSON_1` written where a value was. Restore puts the real values back into an AI's reply from the project's table of stand-ins, which never loses a record | `pseudonyms-and-restore.md`, Technical Plan, section 3 |
+| Writer, in-app check | The code that writes a cleaned file, and the check it runs on the result before giving it out. A failed check refuses the file. Section 9 lists the check's rules | `engine/pdf/write/README.md` |
+| Half-degree rule | In Pseudonymise, today's writer refuses the file when a marked value's line is turned more than half a degree from a quarter turn, because no stand-in can be written there. Redact has no such rule | phase 5 D21; `engine/pdf/write/redact.ts` |
+| Outside checker | A separate program, `tests/oracle/`, that shares no code with the app and judges cleaned files in tests | `tests/oracle/README.md` |
+| Leak fixture | A test file with one way data could stay in a cleaned file, and the checks the outside checker runs on its output | `tests/oracle/README.md` |
+| Allowance, claim | A free account may add 10 documents, ever. When documents are written, the app sends their ids, and nothing else, to the server: that is the claim. The server counts each new id once, and grants an id it has counted before at no cost. The allowance is the number left, as the server last said | `accounts-and-offline.md`, section 8 |
+| Account's folder | Each account has its own folder in the browser's storage. It holds the account's settings file and its projects | `accounts-and-offline.md` |
+
+Terms this design adds:
+
+| Term | Meaning |
+| :--- | :--- |
+| Scan | A page whose content is a picture, with or without text drawn with it |
+| Picture | An image drawn on a page, or the whole of an image file |
+| Visible letter | A letter a person sees on the page as it is drawn |
+| Real text | Text a PDF carries whose letters are visible |
+| Foreign layer | Text another program put on a page with a picture, whose letters are not visible, usually from that program's own OCR |
+| Our layer | The invisible text this app writes over a picture from its own OCR |
+| OCR character | A character of our layer, known as such from the stored words |
+| Stored words | The record of what OCR read: each word's text and box, a file a page, with a stamp of the engine that read it |
+| A reading | OCR's pass over one document's pictures, from add to join. In the code, `Reading` already names a document's stored text and images, so this design's code names use `ocr` |
+| Still reading | A document whose reading has not ended. No work can be done on it |
+| Joined | A document that takes part in the project's work. Its text does not change |
+| Word box | The four-corner box OCR gives for a word. It may lean |
+| Padded region | A word box grown by 25% of its height at each end and 10% above and below |
+| Pixel-only region | An upright box in which the writer blanks picture pixels and removes no text |
+| Value | A piece of personal data the user or Auto marks |
+| Heavy worker | The OCR worker or the model worker |
+| Recognition model | The second of PaddleOCR's two models. The detector finds lines of writing; the recognition model reads the letters in each |
+| Fake engine | In browser tests, a replacement for the engine that returns the words a test gives it (T45) |
+
+## The Problem
+
+The users in view are accountants: US CPAs and Indian CAs. Their files include
+flatbed scans, phone photos of forms, and typed PDFs with a scanned page or a
+pasted picture inside. Four things fail on those files today.
+
+**A scanned page cannot be searched or selected.** The app's only tool on a
+picture is a hand-drawn box. Auto's pattern and model stages read stored page
+text, and a scan has none. A value approved in one document spreads by its
+text, so it never reaches a scan. The user has to find and box every value on
+every scanned page by eye.
+
+**A scan that already has a text layer is cleaned wrongly.** Some scanners and
+PDF tools put invisible text over the picture. The app treats that text as the
+page's text. Its letters do not sit on the printed letters, so a mark's box can
+miss part of a word, and the cleaned file can still show part of it. No check
+sees this (GitHub issue 6). Phase 3 left it to this phase.
+
+**Image files are refused.** The app refuses anything that is not a PDF. The
+PRD asks for image in, image out.
+
+**The writer refuses what a scan needs.** The writer and its checks were built
+for typed, level text, and MuPDF removes text and pixels by upright
+rectangles. The probes measured what happens with OCR's words in place and no
+other change. A Redact is refused for 9.5% of values on pages tilted 2
+degrees and for 30% at 5 degrees, because the upright rectangle takes or
+touches a neighbour's letters. A Pseudonymise is refused for 88% to 99% of
+values on the three tilted sets the probes used (2 degrees, 5 degrees, and
+imitated phone photos), by the half-degree rule. One refused value refuses
+the file.
+
+Two more things have to change for OCR to fit:
+
+*   **Adding files is one batch that locks the project.** Today that takes
+    seconds. Reading a 20-page scan takes about a minute and a 100-page scan
+    about five, at the 3.2 seconds a page the spike measured.
+*   **A document cannot be removed from a project.** When a reading fails, the
+    user has no way to take the file out and add it again.
+
+## Goals
+
+### Reading
+
+*   **G1. A scanned PDF page is read.** OCR reads printed Latin text on it into
+    words, each with its text and its box.
+*   **G2. What is read is decided from what the file contains**, with no
+    model (brief 5). OCR reads each picture a page draws that is big enough to
+    hold a line of writing, from the picture's own pixels (T8, T9). A page
+    that draws no such picture is not read, and behaves as today.
+*   **G3. The engine is PaddleOCR PP-OCRv5**, its mobile detector and its
+    Latin recognition model (brief 1). It runs on WebAssembly only (brief 4),
+    in a worker, on the ONNX Runtime Web build the app already ships. Its
+    files are the app's own files. OCR makes no request to any other address.
+*   **G4. Pictures inside a page of real text are read too** (brief 5): a
+    pasted ID card, a screenshot, a scanned signature block. Real text is not
+    read a second time.
+
+### A document's reading
+
+*   **G5. A reading never locks the project** (brief 7). Adding files locks
+    it only while they are prepared. The target is seconds, as today. Two
+    steps this design adds to preparation are not yet measured: recognising a
+    foreign layer (Q5) and wrapping an image file (Q6).
+*   **G6. A document is either still reading or joined** (brief 6, 7). A
+    document that needs no reading is joined at once. A still-reading document
+    cannot be opened for marking, marked, approved, run through Auto or
+    downloaded, and it takes no part in the approval, spread, Auto or export
+    of other documents.
+*   **G7. The documents list shows that a document is being read**, with how
+    far it has got, in the way it shows "Auto is running" and "Findings to
+    review" today (brief 8).
+*   **G8. The user chooses what is read next.** Clicking a waiting document
+    moves it to the front (brief 9).
+*   **G9. A document becomes joined in one short step when its reading has
+    ended.** The project's hidden values, as they are at that moment, are
+    spread into the pages that were read (brief 7, 10). After that its text
+    never changes (brief 6).
+*   **G10. A reading that fails still leaves the document usable** (brief
+    10). A document OCR could not read, or with pages it could not read,
+    still becomes joined. Those pages take hand-drawn boxes, as a scan does
+    today. The user is told which pages were not read, and "found nothing" is
+    not shown bare for such a document. Single words and regions get no flag.
+*   **G11. A reload in the middle of a reading loses no finished page.** The
+    reading picks up at the first page with no outcome; the page that was
+    being read is read again (brief 12, T15).
+*   **G12. Only one heavy worker is alive at a time, and Auto's model stage
+    goes first** (brief 11). When a run of Auto reaches its model stage, the
+    reading stops at the end of its page and its worker is ended, the model
+    runs, and the reading then picks up again. Approval, export and the
+    pattern stage do not stop a reading.
+
+### Words and text
+
+*   **G13. What OCR read is stored as a record** (brief 12): each word's text
+    and box, a file a page, with a stamp of the engine and its settings,
+    outside the folder the app rebuilds. The app never reads a joined
+    document again; the user removes it and adds the file again (T20). When
+    the working copy is rebuilt, our layer is made again from the record.
+*   **G14. OCR's words are in the working copy as invisible text**, one text
+    object per word, each at its own word box (brief 12, 14). Selection, Auto's
+    two stages and spread then read them as they read any text.
+*   **G15. On a picture the user selects whole words**, or draws a box
+    (brief 13).
+
+### Deleting on a picture
+
+*   **G16. A deletion blanks the padded region** (brief 14). The value's
+    text is removed by its own letters' areas, and every picture pixel in the
+    padded region is blank. Where OCR placed a word badly, some of its ink can
+    lie outside the region and stay: with the chosen padding, on 1% to 3% of
+    values in the spike.
+*   **G17. The areas follow a leaning word** (brief 15): one small area per
+    letter for the text, and the padded region cut into short slices along the
+    line for the pixels. In Redact one leaning black box is drawn over the
+    value.
+*   **G18. A cleaned file of a scan is not refused because the page is tilted
+    or its lines are set close** (brief 15). For OCR characters the
+    half-degree rule is lifted, and a neighbour's OCR character that is lost
+    with a value, or lies partly under a drawn box, is no reason to refuse
+    (T27). A letter of the marked value itself, and every visible letter, is
+    judged as strictly as today. The app knows its own letters from the
+    stored words, never from where a letter lies.
+*   **G19. Every change to how output is written has a leak fixture the
+    outside checker judges.** For a picture the checker gets two kinds of
+    region, what must be blank (the value's true ink) and what may be blank
+    (the blanked region), in a list, and passes when at most 5% of a value's
+    true ink is left.
+
+### Files that arrive with a text layer
+
+*   **G20. A page with a foreign layer over a picture always uses our
+    reading** (brief 17). The foreign layer is recognised and deleted from
+    the working copy, whether OCR is on or off. With OCR on, ours is written.
+    No setting chooses between them in this phase.
+*   **G21. A cleaned file carries a text layer when, and only when, the
+    original had a foreign layer and our reading gave words** (brief 18). The
+    layer it carries is ours, without the marked words. A scan that arrived
+    with no layer leaves with none, and so does one that had a layer and was
+    not read.
+
+### Image files
+
+*   **G22. PNG, JPEG and WebP files are documents like any other** (brief 19):
+    marks, Auto, approval, spread, stand-ins.
+*   **G23. An image file leaves as an image**: the same format, the same pixel
+    size, its orientation applied, and with none of the input's metadata. It
+    holds no EXIF, XMP, colour profile, comment or thumbnail, and nothing
+    after its end marker. What the encoder itself writes stays (T39).
+*   **G24. Each way an image file can carry data besides its pixels has a leak
+    fixture**, and the outside checker reads image files to judge them.
+
+### Stand-ins
+
+*   **G25. Pseudonymise and restore work on scanned pages and image files**
+    (brief 20). A stand-in is written along its line, leaning with it.
+*   **G26. A Pseudonymise is not refused by the stand-in's own check where a
+    Redact of the same marks would be written** (brief 20). A stand-in that
+    does not show or does not read back is left as written, on typed PDFs as
+    on pictures, with no notice (T35). A file is still refused when a letter
+    is left in a stand-in's box or on its line, or a visible letter is lost,
+    as a Redact is. T35 lists two refusals that Pseudonymise alone keeps.
+
+### Removing a document
+
+*   **G27. The user can remove a document from a project** (brief 21), joined
+    or still reading, so that a file whose reading failed can be added again.
+*   **G28. The same file, removed and added again, is not a new document for
+    phase 8's count** (brief 21), also when the account has no free document
+    left. Nothing new leaves the browser to tell (T43).
+
+### Proof and measures
+
+*   **G29. The network test still sees only the app's own address and the
+    phase 6 model's pieces.**
+*   **G30. Recorded, not gated:** recall of Auto on the scanned forms against
+    the same forms as typed PDFs; seconds a page, with four threads and with
+    two; peak memory; the wait for a document with one small picture; and the
+    share of values refused in each mode on the probes' four sets (level,
+    tilted 2 degrees, tilted 5 degrees, and imitated phone photos).
+
+### Other documents
+
+*   **G31. The live PRD, HLD and Implementation Plan are not edited here.**
+    Appendix A lists the changes this design asks their owner to make.
+
+### The setting
+
+*   **G32. One setting turns OCR on or off** (the author, in review). It is
+    on by default. With it off, files join unread, and their pictures take
+    hand-drawn boxes as today. T7 lists what the setting does not turn off.
+
+## Non-Goals
+
+*   **Handwriting.** No separate recognition model for it. The app shows what
+    PaddleOCR reads of it, 36% of block-letter words and 47% of cursive words
+    in the spike, with no promise (brief 2).
+*   **Scripts other than Latin** (brief 3).
+*   **A setting to keep a foreign layer's text.** It moves to a later phase
+    (brief 17).
+*   **Merging two text layers word by word.**
+*   **WebGPU for OCR** (brief 4).
+*   **Flags on single words or regions OCR read with low confidence.**
+*   **Matching a misread value to its correct spelling** (brief 16). Spread and
+    "mark every repeat" match exact text. The spike measured that 48.1% of
+    repeated values are read the same way twice.
+*   **Looking for writing drawn as shapes on a typed page** (brief 5). A box
+    over part of a drawing refuses the file today, so such text could not be
+    removed if it were found.
+*   **Reading a document, or a failed page, again in place** (brief 10). The
+    user removes the document and adds the file again (T20, A52).
+*   **A notice for stand-ins that did not pass their check** (brief 20).
+*   **A redaction box in place of a stand-in that could not be checked**
+    (brief 20).
+*   **Telling a logo from other pictures.** A typed PDF with a logo waits to
+    be read, as any file with a picture does.
+*   **Ordering the reading queue by anything but the order of adding** (A53).
+    "Read next" is the user's way to change it.
+*   **Deleting stand-ins when a document is removed.** The table of stand-ins
+    never loses a record.
+*   **Clearing a removed document out of older builds' tag folders** (T40).
+*   **Levelling a tilted page** by turning how its picture is drawn (probe 8).
+*   **TIFF and HEIC files.** The app cannot write either, so the same format
+    could not come out.
+*   **Viewing a document while it is still being read** (T4).
+*   **Reading a scan stored as strips from the page as drawn.** Each strip is
+    read on its own (T8).
+*   **Limits on a cleaned file's size, or on the pictures in one document.**
+    They are measured first (Q6, Q7).
+*   **Real documents in the repository.**
+
+## Open Questions
+
+*   **Q1. The memory of MuPDF and the engine in one worker** (T37). Measured
+    in M0, before slice S1.
+*   **Q2. Single digits and letters in comb boxes.** PaddleOCR leaves some
+    unread or gives them a box far smaller than the digit, at any padding. Tax
+    forms are full of them. No answer was found; the user boxes them by hand.
+    It is closed only by a later phase.
+*   **Q3. Whether MuPDF reads back a layer written in a font that draws
+    nothing** (T22). Answered beside M0, before S1, by the layer step's unit
+    test.
+*   **Q4. What reading strip by strip costs** (T8). Measured in slice S9.
+*   **Q5. What recognising a foreign layer adds to the time of an add** (T30).
+    Measured in slice S6.
+*   **Q6. How long a large image file holds the add's lock, and what it needs
+    in memory** (T38). Probe 5 measured 10 to 35 seconds and 1.5 to 1.7 GB
+    for a 48-megapixel picture, in Node. Measured in a Chrome worker in slice
+    S8, and the limit of 40 million pixels is set from it.
+*   **Q7. How large a cleaned scan is, and what writing it needs in memory,
+    now that blanking a picture is routine** (T26). In probe 5 a 16 MB JPEG
+    became a 120 MB PDF. Measured in slice S2 on a 100-page scan with one
+    mark a page. A limit is designed only if the numbers call for one.
+*   **Q8. How long the layer step takes on a 100-page scan** (T13). Measured
+    in slice S1.
+*   **Q9. Whether a browser test can replace the engine's file as the OCR
+    worker loads it** (T45). Proved first in slice S1. If it cannot, T45's
+    fallback is used.
+*   **Q10. How our layer is taken out of a page that MuPDF's redaction has
+    rewritten, with the stand-ins left in** (T34). Settled by a test of
+    MuPDF's behaviour before slice S2. Slice S2 does not start until one of
+    T34's three ways holds.
+
+## Critical User Journeys (CUJs)
+
+### CUJ 1: Adding a scanned PDF
+
+*Goals: G1, G2, G5, G6, G7, G9.*
+
+*   **Given**: a project with two joined documents. The user has approved a
+    name in one of them.
+*   **When**: the user adds a 20-page scanned PDF.
+*   **Then**: the file shows in the documents list at once, marked as being
+    read, with its progress. It cannot be opened for marking. After about a
+    minute it becomes joined. The approved name is marked on every page where
+    OCR read it. The document shows as In review with those marks shown as
+    new, as a document does today when values spread into it at add.
+
+### CUJ 2: Working while a scan is read
+
+*Goals: G5, G6, G8.*
+
+*   **Given**: three scans were added and the first is being read.
+*   **When**: the user opens a joined document, marks a value by hand and
+    approves it. Then the user clicks the third scan in the list.
+*   **Then**: the mark and the approval are not refused and do not wait for
+    the reading. The third scan is read next, after the page in hand. When
+    each scan joins, it gets the approved value as it stands then.
+
+### CUJ 3: A typed PDF with no pictures
+
+*Goals: G2, G6.*
+
+*   **Given**: any project.
+*   **When**: the user adds a typed PDF that holds no picture.
+*   **Then**: it is joined at once, as today. OCR does not run.
+
+### CUJ 4: Selecting and redacting on a scan
+
+*Goals: G14, G15, G16, G17, G18.*
+
+*   **Given**: a joined scan whose lines lean by 2 degrees.
+*   **When**: the user drags across a name, approves, and downloads the
+    cleaned file in Redact.
+*   **Then**: the selection takes whole words. The file is written, not
+    refused. One black box leans with the name. Under and around it, the
+    picture's pixels are blank over the padded region, and the name's text is
+    gone from the file. Ink of the name that OCR placed outside the region,
+    if any, stays. The words on the lines above and below are printed as
+    before.
+
+### CUJ 5: Auto on a scan
+
+*Goals: G12, G14.*
+
+*   **Given**: a joined scan of a tax form, with "patterns and the model"
+    chosen, while another scan is still being read.
+*   **When**: the user presses Auto.
+*   **Then**: the reading of the other scan stops at the end of its page. The
+    pattern stage and the model stage run on the scan's stored text and offer
+    their findings as on a typed PDF. When the run ends, the reading of the
+    other scan picks up where it stopped.
+
+### CUJ 6: A page OCR could not read
+
+*Goals: G10.*
+
+*   **Given**: a 10-page scan on which OCR fails on pages 4 and 5.
+*   **When**: its reading ends.
+*   **Then**: the document becomes joined. The user is told that pages 4 and 5
+    were not read. On those pages the user can draw boxes by hand. On the
+    other pages everything works. When Auto finishes on this document, the
+    same sentence is shown with its result (section 16).
+
+### CUJ 7: A document OCR could not read at all
+
+*Goals: G10, G27.*
+
+*   **Given**: a scan on which OCR fails on every page.
+*   **When**: its reading ends.
+*   **Then**: the document becomes joined with every page named as not read.
+    The user can box by hand, or remove the document and add the file again.
+
+### CUJ 8: A reload during a reading
+
+*Goals: G11, G13.*
+
+*   **Given**: a 100-page scan with 40 pages read and page 41 being read.
+*   **When**: the user reloads the page and opens the project.
+*   **Then**: the scan shows as being read, at page 41. The first 40 pages are
+    not read again. Page 41 is read again.
+
+### CUJ 9: A scan that came with a text layer
+
+*Goals: G20, G21.*
+
+*   **Given**: a scan with another program's invisible text over it, whose
+    letters sit a little off the printed letters.
+*   **When**: the user adds it, marks a name and downloads the cleaned file.
+*   **Then**: the marks rest on our reading. The padded region around the
+    name is blank in the picture, sized from our reading and not from the
+    other program's letters. The cleaned file carries a text layer, which is
+    ours, without the name. The other program's text is nowhere in the file.
+
+### CUJ 10: A scan that came with no text layer
+
+*Goals: G21.*
+
+*   **Given**: a scan with no text over it.
+*   **When**: the user downloads its cleaned file, with or without marks.
+*   **Then**: the cleaned file has no text layer.
+
+### CUJ 11: An image file
+
+*Goals: G22, G23, G24.*
+
+*   **Given**: a phone photo of a form as a JPEG, taken sideways, with
+    location data in its metadata.
+*   **When**: the user adds it, runs Auto, approves and downloads.
+*   **Then**: it is read and shown upright. The download is a JPEG of the same
+    pixel size, upright. The padded region around each marked value is blank;
+    ink of a value that OCR placed outside its region, if any, stays. The
+    file holds no location data, no thumbnail and nothing after the image's
+    end.
+
+### CUJ 12: A picture inside a typed page
+
+*Goals: G4.*
+
+*   **Given**: a typed letter with a photo of an ID card pasted into it.
+*   **When**: the user adds it and runs Auto.
+*   **Then**: the words on the ID card are found and can be selected. The typed
+    sentences are found once, not twice.
+
+### CUJ 13: Pseudonymise and restore on a scan
+
+*Goals: G25, G26.*
+
+*   **Given**: a joined scan with leaning lines, in Pseudonymise.
+*   **When**: the user marks a name, downloads the cleaned file, gives it to an
+    AI, and pastes the AI's reply into Restore.
+*   **Then**: the padded region around the name is blank and a stand-in is
+    written along the line in its place. Ink of the name that OCR placed
+    outside the region, if any, stays. The file is not refused because the
+    stand-in does not show or read back. The reply comes back with the name
+    restored.
+
+### CUJ 14: Removing a document and adding it again
+
+*Goals: G27, G28.*
+
+*   **Given**: a joined document whose reading failed on some pages, on a
+    free account with no free document left. A name was approved in it.
+*   **When**: the user removes it, confirms, and adds the same file again.
+*   **Then**: the document, its marks, its stored words and its working copy
+    are gone. The table of stand-ins, the project's list of hidden values and
+    the file's fingerprint stay (T40, T43). The file is taken, under the id
+    it had, and read afresh; the account's count does not change. When it
+    joins, the name is marked where the new reading finds the same text.
+
+### CUJ 15: A project made from files
+
+*Goals: G5, G6, G7.*
+
+*   **Given**: the home screen.
+*   **When**: the user makes a project from a folder that holds typed PDFs and
+    scans.
+*   **Then**: once the files are prepared, as today, the project opens. The
+    typed PDFs with no picture are joined, and the other files are marked as
+    being read or waiting. The user starts work on the joined ones.
+
+### CUJ 16: A name on a turned line of typed text
+
+*Goals: G26.*
+
+*   **Given**: a typed PDF with a line turned by 5 degrees, a name on it and
+    a word close beside the name, in Pseudonymise.
+*   **When**: the user marks the name and downloads the cleaned file.
+*   **Then**: the file is written. The name is gone and the word beside it is
+    printed as before. No stand-in can be written on that line, so nothing
+    is written in the name's place.
+
+### CUJ 17: OCR turned off
+
+*Goals: G32, G20.*
+
+*   **Given**: the setting "Read scanned pages and pictures" is off.
+*   **When**: the user adds a scan that came with another program's text
+    layer.
+*   **Then**: the scan joins at once. It has no text: the other program's
+    layer was deleted and nothing was read. The user draws boxes by hand.
+
+### CUJ 18: Reading cannot start
+
+*Goals: G10.*
+
+*   **Given**: a machine on which the OCR engine cannot be loaded.
+*   **When**: the user adds a scan.
+*   **Then**: the scan shows as "Not read yet". The user is told that reading
+    could not start, and can try again or turn the setting off, after which
+    the scan joins unread.
+
+### CUJ 19: A page that ends the tab
+
+*Goals: G10, G11.*
+
+*   **Given**: a scan whose page 7 makes the tab run out of memory each time
+    it is read.
+*   **When**: the user opens the project again after each crash.
+*   **Then**: on the first opening, page 7 is read once more, and the tab
+    crashes again. On the second, page 7 is named as not read and the scan
+    shows as "Not read yet" with "Try again". Reading goes on from page 8
+    only when the user asks.
+
+## Technical Plan (Architecture)
+
+T1 to T46 are this design's decisions. Each carries one of two labels.
+**(author)** means the author chose it, among options put to them, in the
+brainstorm, in drafting or in a review. **(drafted)** means the drafting
+session wrote it and the author approved it with its section; the author may
+change it. T41 to T46 were numbered in the second review; each sits in the
+section it belongs to, so the numbers are not in order everywhere.
+
+This plan is written against `main` at `087cf66`, which holds phase 8
+(accounts, counting, the service worker). Section 17 says where the two meet.
+
+### 1. The shape of the change
+
+```text
+ add files                                      the app (page)
+     |                                               |
+     v                                               v
+ +--------+  prepare     +------------+        +--------------+
+ | intake |------------->| PDF worker |<------>|   Session    |
+ | (core) |  lists the   | (MuPDF)    | open,  | gate, record,|
+ +--------+  pictures,   +------------+ draw,  | save queue   |
+     |       deletes a                  apply  +--------------+
+     |       foreign layer                       |    ^
+     | write, then claim (phase 8)        a page,|    | words; then the
+     v                                  the layer|    | new working copy
+ project record: each kept document              v    |
+ joined, or `ocr: "pending"` when it        +--------------+  never alive
+ has pictures and OCR is on                 |  OCR worker  |  together
+                                            |  MuPDF + the |<-----------> model worker
+                                            |  engine      |              (phase 6)
+                                            +--------------+
+
+ The Session, and only the Session, writes what a reading gives:
+
+   .redactorator/ocr/<documentId>/<page>.json    the stored words, a file a page
+   .redactorator/<tag>/working, text             the working copy with our layer
+
+ Then the join, an operation of its own: spread, and the state "joined".
+```
+
+New: an OCR worker; a setting that turns OCR on or off; a per-document reading
+state with a queue; the stored words; removing a document; image files.
+
+Changed:
+
+*   preparation: it lists pictures and deletes a foreign layer;
+*   the gate: the operation `joining` and the code `still-reading`;
+*   phase 8's intake: a file the project has held uses none of the allowance;
+*   the write path and its check: pictures, and the stand-in check on typed
+    PDFs too (T28, T35);
+*   the outside checker;
+*   the documents list.
+
+### 2. Where a still-reading document is kept
+
+*   **T1 (author).** A document is written into the project's documents list
+    when it is added, with a state that says it is still being read.
+*   **T2 (drafted).** The state is one optional field on the document in the
+    project record, `ocr: "pending"`. A document without it is joined. How
+    far a reading has got is read from the stored words (section 7).
+*   **T3 (drafted).** Code reaches the documents list through three functions
+    only: `joined(project)`, `pending(project)` and `everyDocument(project)`.
+    The places that change:
+
+    | Place | With this design |
+    | :--- | :--- |
+    | The gate | refuses its commands `add`, `mark`, `history`, `open`, `apply`, `approve`, `run` and the findings commands on a still-reading document, with `still-reading`. Its check that a document exists uses every document |
+    | Approval's plan and its spread | joined documents only |
+    | Reading stored texts, and the update that prepares documents again | joined documents; a still-reading one is prepared again and its reading starts again at step 1 (T16) |
+    | Stand-ins, restore, labelling, the selectors | joined documents only, each named in the plan |
+    | Removal, "read next", the record's parser, the store, the saver | every document |
+    | The documents list on screen | every document; a still-reading one has a row of its own (section 16) |
+    | Phase 8's count | unchanged: a document is counted when it is written (section 17) |
+
+    The typecheck does not enforce the rule. A unit test fails when any file
+    but `engine/model/project.ts` reads `project.documents`. It has no
+    exceptions: code that needs every document asks for `everyDocument`.
+*   **T4 (drafted).** A still-reading document cannot be viewed. One rule
+    keeps it out of everything until its text is final, and a tab opened on
+    it would have to load again when the join replaces its working copy.
+
+### 3. Adding files
+
+*   **T5 (drafted; changed in review).** Adding stays the batch phase 8 built:
+    intake within the allowance, preparation, the search for hidden values,
+    then "write, then claim". Its lock lasts as long as preparing the files
+    takes, and never as long as a reading.
+    *   A kept document with nothing to read joins in that step, with the
+        project's hidden values spread into it, as today.
+    *   A kept document with pictures to read, when OCR is on, is written with
+        `ocr: "pending"`, with no spread, and goes into the queue.
+    *   Making a project from files is unchanged from phase 8: the project is
+        made from the kept documents, and none kept makes no project.
+    *   Two steps this design adds run inside the lock and are not yet
+        measured: recognising a foreign layer (T30, Q5) and wrapping an image
+        file (T38, Q6).
+
+### 4. The setting
+
+*   **T6 (author).** One setting, `ocr`, `"on"` or `"off"`, kept in the
+    account's settings file with Auto's setting, and shown in the Settings
+    panel as "Read scanned pages and pictures". It is on by default. It
+    belongs to the account, not to a project.
+    *   **Off:** a file with pictures joins at once and unread. Its pictures
+        take hand-drawn boxes, as today. A foreign layer is still deleted
+        (T30), so such a scan has no text.
+    *   **Off, for a document already read:** its stored words stay. When its
+        working copy is made again, the layer step still runs (T19). That
+        starts the OCR worker, without the engine.
+    *   **Turned on later:** nothing already joined is read. The user removes
+        a document and adds the file again.
+    *   **Turned off during a reading:** the queue checks the setting before
+        each page and when the setting changes. The page in hand finishes.
+        The document being read goes to its layer step with its unread pages
+        recorded as `none`. Documents still waiting, or stopped, join unread,
+        their pages recorded as `none`.
+*   **T7 (drafted).** The browser tests' helper that opens the app writes the
+    setting off unless a test asks for it on, as it does for Auto's model. So
+    reading does not change existing tests. The setting does not turn off the
+    following, and each changes the tests its slice lists:
+    *   **Deleting a foreign layer** (T30, slice S6). Four leak entries of
+        phase 5 and one of its browser tests mark hidden text over a scan.
+        That text is deleted from S6 on, so they become S6's foreign-layer
+        fixtures, run with OCR on against our layer.
+    *   **The stand-in check and turned typed lines** (T28, T35, slice S7).
+        Tests that expect a refusal for a stand-in that does not show or read
+        back expect a written file.
+    *   **Image files** (slice S8) and **removing a document** (slice S4).
+
+### 5. Which pictures are read
+
+*   **T8 (author).** OCR reads each picture's own pixels. It does not read a
+    drawing of the page.
+*   **T9 (drafted).** Preparation lists, for each page, the pictures to read:
+    where each is drawn, its size in pixels, how it is turned, and a key
+    that is the same wherever one picture object is drawn. A picture is
+    listed when it is drawn at least 18 points high and wide and is at least
+    32 pixels on its shorter side. Both numbers are starting values. The rule
+    is applied in the PDF worker, when the file is prepared, and the list is
+    stored with the page text. A page with no such picture has nothing to
+    read.
+*   **T10 (drafted).** Before a picture is read it is turned to the quarter
+    turn at which the page draws it, and un-mirrored. Words go back to the
+    page through the picture's placement.
+*   **T11 (drafted).** A picture drawn on several pages is read once per
+    document, by its key.
+*   **What follows:**
+    *   **A typed PDF with any such picture waits in the queue, a logo
+        included (author).** The app cannot tell a logo from an ID card
+        without reading it. The wait for one small picture is recorded in
+        slice S5 (G30).
+    *   **The queue reads in the order of adding (T12).** A letter with a
+        logo, added after a 100-page scan, waits for the scan unless the user
+        clicks it to be read next.
+    *   **A scan stored as strips is read strip by strip.** A line cut by a
+        strip's edge may be read wrongly or not at all, with no sign.
+    *   **OCR reads a picture's own pixels, including a part another drawing
+        covers,** such as a black rectangle drawn over a scan. A value found
+        there can be marked, and is then blanked in the picture. Pixels
+        outside the part a page shows are already blanked by preparation.
+    *   **The stored words depend on preparation and on T9's numbers.** A
+        change to either changes what a new reading gives; stored readings
+        are not remade (T20).
+
+### 6. A document's reading, from add to join
+
+*   **T12 (drafted).** One reading runs at a time, in the order documents
+    were added. `documents.readNext(id)` moves one to the front; the reading
+    in hand finishes its page first. A reading runs only while its project is
+    open: closing the project or the tab ends the worker, and T16 picks the
+    reading up at the next opening.
+
+    | State | Kept where | The user can |
+    | :--- | :--- | :--- |
+    | Waiting | record: `ocr: "pending"`; no page read | read it next, remove it |
+    | Reading | as above; stored words grow | remove it |
+    | Paused | Session state only | remove it |
+    | Stopped | Session state only: the engine could not start, a file could not be saved, or a page was interrupted twice | try again, turn OCR off, remove it |
+    | Joined | record: no field | everything |
+    | Joined, with pages not read | record: no field; stored words name the pages | everything; boxes by hand on those pages |
+
+*   **T13 (drafted; changed in the second review and its re-check).** The
+    reading of one document, in six steps:
+    1.  **Open.** The Session starts the OCR worker if needed and sends it
+        the working copy and the list of pictures, once.
+    2.  **The engine.** If the worker holds no engine yet, the Session
+        writes a mark, "the engine is loading" with the number of the
+        attempt, into the project's `ocr/` folder and **waits until that
+        write has landed**. It then asks the worker to load the engine and
+        run its self-test. When the worker answers, the mark is taken away.
+        No page is marked before the engine has loaded.
+    3.  **The pages.** For each page with pictures and no final outcome, the
+        Session:
+        *   writes the page's file with the outcome `progress` and the number
+            of the attempt, and **waits until that write has landed**;
+        *   asks the worker for the page;
+        *   writes the answer, its words and its outcome, and waits for that
+            write, before it asks for the next page.
+    4.  **The layer step.** When every page has a final outcome, the Session
+        asks the worker for the layer step (section 8). The worker answers
+        with the new working copy, its page text, and the words it could not
+        place.
+    5.  **Saving.** The Session saves the working copy and the text in the
+        tag folder, and marks the unplaced words in the stored words.
+    6.  **The join** (T14).
+
+    Three rules hold through all six:
+    *   **Closing the project in the app ends a reading in order.** The
+        Session takes the `progress` mark off the page in hand, waits for
+        that write, and then ends the worker. A closed tab, a reload or a
+        crash gives it no chance to; T15 covers those.
+    *   **Each request carries a number,** and an answer that carries an old
+        number is dropped (T16).
+    *   **The queue starts only when the update that prepares documents again
+        has settled.**
+*   **T14 (drafted; added in review).** The join is an operation of its own
+    in the gate, `joining`. It starts only when no other operation runs, and
+    while it runs approval, removal, adding and another join are refused, as
+    operations refuse each other today. It searches the document's text for
+    the project's hidden values as they are then, with the code the add uses
+    (`hiddenTextKeys`, `findPlaces`, `spreadToAdded`), and dispatches one
+    change that removes the `ocr` field and adds the spread marks. The review
+    state is set as adding sets it. If the record cannot be saved, the
+    document stays pending and the queue stops, as when a page's file cannot
+    be saved (T15).
+*   **T15 (drafted; changed in both reviews).** Failures, of three kinds:
+    *   **A page.** A picture that cannot be decoded, or an engine error on
+        that page: the Session asks for the page once more, then gives it the
+        outcome `failed` with a code. Final for that reading.
+    *   **A tab that went away during a page.** A page found with the outcome
+        `progress` when a project opens was being read when the tab closed,
+        reloaded or crashed. The app cannot tell which.
+        *   Found on its first attempt, the page is read again. A reload is
+            the usual cause, and no finished page is lost (G11).
+        *   Found on its second attempt, it gets `failed` with the code
+            `interrupted`. The queue opens Stopped, with "Try again", and
+            reads on only when the user asks.
+
+        So a page that crashes the tab does so twice at most, and a machine
+        on which every page crashes asks the user after each one. A user who
+        reloads twice while the same page is being read gets the same
+        result: that page stays unread.
+    *   **A tab that went away while the engine loaded.** The loading mark
+        of step 2 is found when the project opens. On its first attempt the
+        engine is loaded again. On its second, the queue opens Stopped with
+        the "could not start" sentence, and loads again only when the user
+        asks. So an engine that crashes the tab as it loads does so twice,
+        and no page is marked for it.
+    *   **The engine, or storage.** When the worker cannot start, runs out of
+        memory at load or fails its self-test, no page is marked. The queue
+        stops, and the user is told, with "Try again" and the setting. The
+        same holds when a page's file, the working copy or the record cannot
+        be saved.
+    *   A document whose every page failed still joins, with every page
+        named.
+*   **T16 (drafted).** Opening a project puts every document with the `ocr`
+    field back in the queue. Pages with a final outcome are not read again.
+    *   **A reading stopped after its last page and before the join** starts
+        again at the layer step.
+        The stored working copy may already hold our layer, so the Session
+        first has the PDF worker prepare the document again from its
+        original. The layer step then never meets its own layer. That costs
+        one preparation.
+    *   **Answers that come late are dropped.** When a document is removed,
+        or prepared again, any answer in flight for it, a page's or a layer
+        step's, is dropped. After its document was prepared again, a reading
+        starts again at step 1; pages with a final outcome keep it. An answer
+        is told from a later one by its request's number, which also covers a
+        document removed and added again under its old id (T43).
+*   **T17 (author, brief 11).** The OCR worker, in any state, is never alive
+    with the phase 6 model worker. The layer step counts too, in a reading
+    and when a document is prepared again.
+    *   Before the model worker starts, the reading stops at the end of its
+        page and the OCR worker is ended. A layer step in hand is ended too;
+        it starts again at step 4 when the run ends.
+    *   When the run ends, the reading picks up.
+    *   The worker is ended when the queue is empty.
+    *   The pattern stage alone does not stop a reading.
+
+### 7. The stored words
+
+*   **T18 (drafted; changed in the second review).** One file per page, in
+    one folder per document, beside the table of stand-ins and outside the
+    tag folders: `.redactorator/ocr/<documentId>/<page>.json`. Each is
+    written through the Session's save queue, and a write the reading depends
+    on is waited for (T13). A page's file is a few kilobytes, so the project
+    record's saves do not wait behind a large one. Its shape is in "Shapes
+    decided here".
+
+    ```text
+    <the account's folder>/
+      .redactorator/settings.json        the account's settings, `ocr` among them
+      <project>/
+        scan.pdf                         the original, under its own name
+        .redactorator/
+          stand-ins.json                 the table of stand-ins (phase 5)
+          ocr/<documentId>/<page>.json   the stored words (new)
+          <tag>/project.json             the project record
+          <tag>/text/, images/, working/, findings/
+                                         made from the original, and made
+                                         again when missing or damaged
+    ```
+
+    Copying, moving and importing a project copy its whole `.redactorator/`
+    folder today, so the stored words go with it.
+*   **T19 (drafted).** The stored words are data of record. Nothing remakes
+    them but a reading. When the working copy is made again, our layer is
+    written from them by the layer step. The step needs no engine, and the
+    worker loads none for it.
+*   **T20 (author; kept in the second review).** A document is read again
+    only by removing it and adding the file again (A52).
+
+### 8. Our layer
+
+*   **T21 (drafted).** The layer step writes each stored word into the
+    working copy as invisible text: text render mode 3, one text object per
+    word, at the word's own box, leaning with it, its length fitted with
+    horizontal scaling. Each stored word carries the number of its line, as
+    the engine gave it. Words of a line are written in reading order with
+    their gaps, so a space is read between them. Padding is never written.
+    The whole layer of a page goes into a content stream of its own, added
+    after the page's other content.
+*   **T22 (drafted).** The layer's font is one font for the document that
+    draws nothing and maps every character to its Unicode value.
+    *   **First construction tried:** a Type 0 font with the Identity-H
+        encoding, glyphs that draw nothing, one width for every code, and a
+        ToUnicode map. A Type 3 font is not used: it holds 256 codes at most.
+    *   **The proof (Q3):** the layer step's unit test writes words at 0, 2
+        and 5 degrees and asserts that MuPDF reads each letter back with its
+        text and, within half a point, its box, with a space between words.
+        It is run beside M0, before slice S1.
+    *   **If it fails:** Helvetica is used, and a word with a character
+        Helvetica lacks is left out of the layer and counted (T24).
+*   **T23 (drafted).** Which characters are OCR's is known from the stored
+    words. After writing, the worker reads the page text and records each
+    stored word's offsets in it; the stored page text carries those ranges
+    and each word's four corners. A letter that only lies inside a word box,
+    such as a typed stamp, is not OCR's.
+*   **T24 (drafted; changed in both reviews).** The layer step checks each
+    word: it reads back at its offsets with its text and, within half a
+    point, its box. A word that fails is left out of the layer and recorded
+    in the stored words as `unplaced`; the reading is kept. The step also
+    checks that no letter the working copy had before is gone and no picture
+    pixel changed. A failure there fails the step: the document joins with
+    every page named as not read, on the working copy as preparation made it.
+*   **T41 (drafted).** The reader tag moves twice in this phase: to `pdf-4`
+    in slice S1, where a working copy can first hold our layer, and to
+    `pdf-5` in slice S6, where preparation starts to delete foreign layers.
+    *   At each move, existing documents are prepared again, as today. A
+        document with stored words gets its layer again (T19).
+    *   **Re-preparation never makes a document still reading.** A document
+        with no stored words stays joined and unread, whatever the setting.
+    *   Browser tests name the tag through one constant, so a move changes
+        one line of the tests.
+    *   There are no users, so nothing else is migrated.
+
+### 9. Selecting and deleting on OCR text
+
+**Today's in-app check**, which the decisions below change. After a file is
+written, each page is read again and refused by the first rule that fails
+(`engine/pdf/write/check.ts`). A letter is "centred in" a box when the centre
+of its own box lies inside it. A "removal area" is an area the writer gave
+MuPDF to delete text in.
+
+| Code | Rule today |
+| :--- | :--- |
+| `extra-text-removed` | A letter the page had is gone, and it was centred in no removal area (`missingGlyphs`) |
+| `text-moved` | A letter that was kept has moved |
+| `check-failed` | Under a Redact box, any letter but the box's own label is left, or a letter not centred in the box has ink that reaches it (`textUnderBoxes`); or picture pixels under a box or a stand-in's line are not blank |
+| `stand-in-missing`, the stand-in's own check (`missingStandIn`, phase 5's rule 4) | Four clauses. **Reads back:** the letters centred in the stand-in's box spell the stand-in, and nothing else. **Other ink:** no letter that is not centred in that box has ink reaching it. **Shows:** at least half of each letter's ink changes the page as drawn. **Stray letter:** in every line box of the value, no letter is centred or has ink, outside the removal areas and outside the stand-ins' own boxes. A letter left behind inside a stand-in's box is therefore seen by "reads back" alone |
+| `stand-in-missing`, the half-degree rule (`refuseUnwritable`, phase 5 D21) | In Pseudonymise, a value on a line turned more than half a degree from a quarter turn, or whose first letter has no origin, refuses the file before anything is written |
+| `partly-covered-drawing`, `drawing-under-value` | The rules for drawings; unchanged here |
+
+*   **T25 (drafted).** A selection that touches OCR characters grows to whole
+    words. A mark on OCR text is a text mark like any other.
+*   **T26 (author, brief 14 and 15).** For a text edit on OCR characters:
+    *   **Text:** one removal area per letter, as high as the letter's ink on
+        its line.
+    *   **Pixels:** the word's box from the stored words, grown by 25% of its
+        height at each end along the line and 10% across it, cut into slices
+        about half its height long; each slice's upright box is blanked as a
+        pixel-only region.
+    *   **In Redact:** one filled four-corner box is drawn over the padded
+        region. What "may be blank" for the checker is the union of the
+        slices, which is slightly larger than the drawn box.
+*   **T27 (author, brief 15).** For OCR characters only, three of the rules
+    above change:
+    *   **The half-degree rule does not apply.** A stand-in on a tilted line
+        of a scan is written along the line (T36).
+    *   **`extra-text-removed` does not fire** for an OCR character that is
+        gone and was centred in no removal area: a neighbour's letter of our
+        layer that an upright area took.
+    *   **`textUnderBoxes` and the "other ink" clause do not fire** for an
+        OCR character whose ink reaches a box without the character being
+        centred in it.
+
+    A character centred in a mark's own box is judged as today, whatever it
+    is. Every character that is not OCR's is judged as today.
+*   **T28 (author, review).** A run of typed text on a turned line is also
+    removed one area per letter, so the upright area no longer takes the
+    letters beside the value. The check is not relaxed for typed text: a
+    visible letter that is lost still refuses the file.
+*   **T29 (drafted).** The in-app check learns pixel-only regions: every
+    picture pixel inside one must be blank, and no text rule applies to them.
+
+### 10. A file that arrives with a foreign layer
+
+"Drawn before" and "drawn after" below mean the order in which a page's
+content is drawn: what is drawn after covers what was drawn before.
+
+*   **T30 (drafted; moved in review; its test changed in the second
+    review).** Preparation recognises and deletes a foreign layer, in the PDF
+    worker, before its last check, on every page that draws a picture. It
+    does so whether OCR is on or off.
+    *   **What counts as a foreign layer:** a letter that is not visible and
+        whose box overlaps a picture the page draws. Text used only as a clip
+        is left out.
+    *   **Text in render mode 3** is invisible by definition, and MuPDF
+        reports it apart from other text.
+    *   **Other text** is tested with the device the writer's check uses for
+        "a stand-in shows", moved into a file both share. The page is drawn
+        four times: whole; without its text; its text alone on white; its
+        text alone on black. A letter is visible when at least half of the
+        pixels it inks, drawn alone, differ between the first two drawings.
+        That is four drawings for a page with a picture, however many letters
+        it has. A page with no picture is not tested.
+    *   **White space is not judged.** A space inks nothing, so the test
+        would call every space invisible. Only letters that are not white
+        space are tested, as the writer's check does today.
+    *   **A drawing holds 16 million pixels at most.** The writer's check
+        draws a stand-in's box at four pixels a point; a whole page at that
+        scale can be large, so the scale is lowered to fit. The number is a
+        starting value.
+    *   **Its known mistakes:**
+        *   A picture drawn after part of a typed line hides those letters.
+            They are taken for a layer and deleted. They were not visible.
+        *   An invisible letter that lies under a visible one is judged
+            visible and stays. Slice S6's fixtures show whether a test of
+            each letter on its own is needed.
+        *   Invisible text over shapes, not over a picture, is not
+            recognised and stays.
+        *   Tilted layers were not tried.
+    *   **Its cost is not measured** (Q5). G5's "seconds" is a target until
+        slice S6 has measured it.
+*   **T31 (author).** The layer is deleted, on the pages where T30 found
+    one and nowhere else.
+    *   **Letters in render mode 3, or filled with no opacity,** go by
+        MuPDF's removal mode that takes only such text ("text method 2" in
+        the probes), applied over the area of each picture on the page.
+    *   **Every other letter T30 found,** and any letter of the first kind
+        that the pass above left, such as one whose box only touches a
+        picture's edge, goes letter by letter, by area. **A visible letter
+        whose box such an area touches is lost with it.**
+    *   **Pictures and drawings are not touched** by either pass: the areas
+        take text only.
+    *   Preparation records two new kinds of removal, which the approval step
+        lists: `foreign-text-layer` and `text-over-foreign-layer`.
+    *   **Its last check** requires three things: every letter T30 found is
+        gone; no other letter is gone but the visible ones counted above; and
+        no picture pixel changed. A file that fails it is refused as a file
+        that could not be prepared, as today.
+*   **T32 (drafted).** Preparation reports `hadLayer` with the document's
+    text. A file this app cleaned, added again, is treated the same way: its
+    layer is deleted and it is read afresh.
+
+### 11. What a cleaned file carries
+
+*   **T33 (author, brief 18).** A cleaned file carries a text layer when, and
+    only when, `hadLayer` is set and our layer has words: our layer, without
+    the marked words. With OCR off, or nothing read, there is no layer to
+    carry.
+*   **T34 (drafted; changed in both reviews and the re-check).** Without
+    `hadLayer`, the writer removes our layer and no other text.
+    *   **What must hold:** every OCR character is gone, no other letter is
+        gone, and each stand-in the writer wrote is still there.
+    *   **How the result is judged:** by the stored ranges of OCR characters
+        (T23), never by a font. Phase 5's stand-ins are written in Helvetica,
+        which is also the layer's fallback font, so a font cannot tell ours
+        apart.
+    *   **How it is done is not settled (Q10).** MuPDF's redaction rewrites
+        the content of every page it touches, so a stream the layer step
+        added cannot be found again afterwards, and a stand-in is written at
+        the place of a deleted OCR character, inside the layer's own text.
+        Three ways are tried, in this order, by a test of MuPDF's behaviour
+        before slice S2: the layer inside a named mark in the content that
+        redaction keeps, with stand-ins written outside it; the layer in a
+        form of its own that the page draws; a second pass that deletes the
+        remaining OCR characters one area each.
+    *   A document with OCR characters and no marks goes through the writer
+        with no edits, so the layer is removed.
+
+### 12. Stand-ins
+
+*   **T35 (author; narrowed in review; corrected in the re-check of the
+    second review).** The stand-in's own check, `missingStandIn`, has the
+    four clauses of section 9. "Reads back" does two jobs today, and this
+    decision splits them.
+    *   **Kept as a refusal, as a rule of its own: no letter left.** No
+        letter the page had before, still at its old place, lies inside a
+        stand-in's box or inside the value's removal areas. This is the half
+        of "reads back" that catches a letter of the value left behind where
+        the other clauses do not look. It is matched against the page as it
+        was, the way moved letters are matched today.
+    *   **Relaxed, on typed PDFs and pictures alike, with no notice:** the
+        other half of "reads back", that the letters in the box spell the
+        stand-in; and "shows". A stand-in that fails either stays as
+        written. A stand-in squeezed into a short space is such a case;
+        there is no separate rule for fit.
+    *   **Kept as refusals, unchanged:** "other ink" and "stray letter". They
+        count any letter, not only the value's own. For neighbours' OCR
+        characters, T27 applies.
+    *   **Kept, and not part of that check:** `extra-text-removed`. A visible
+        letter that is lost refuses a Pseudonymise as it refuses a Redact.
+    *   **Where no stand-in can be written,** the value is deleted and
+        nothing is written in its place, and the half-degree rule no longer
+        refuses. The cases are phase 5's list "Text the patch writes no
+        stand-in for" and D21's two: a typed line turned off a quarter turn,
+        and a first letter with no origin. On a tilted line of a scan a
+        stand-in is written (T27, T36). The rules kept above still judge the
+        result, "no letter left" over the value's removal areas.
+    *   **Refusals that Pseudonymise alone keeps:** a value drawn as shapes
+        under its text (`drawing-under-value`), and a table of stand-ins that
+        cannot be read.
+    *   This amends the phase 5 design, as Appendix A lists.
+*   **T36 (drafted).** On OCR text a stand-in is written along its line by
+    the existing patch, at a size set from the word box's height. The check
+    reads its letters in a box that leans with the line and is as high as the
+    letters.
+*   The blanked region under a stand-in is white, as today.
+
+### 13. The OCR worker and the engine
+
+*   **T37 (author).** The OCR worker loads MuPDF itself: it decodes pictures,
+    runs the engine, and runs the layer step.
+*   The worker is a new zone, `engine/ocr`, with its messages in
+    `engine/ocr-protocol`. Its client, `engine/core/ocr-client`, is part of
+    the `core` zone, as the PDF and detection clients are. The worker may
+    import the PDF zone. It reads no storage.
+*   The engine is PaddleOCR PP-OCRv5's mobile detector and Latin recognition
+    model as ONNX files, 12.8 MB together, on the app's ONNX Runtime Web
+    build, on WebAssembly. They are assets of the build. The steps around the
+    models are written in TypeScript, ported from the spike's browser page,
+    and compared with a Python reference in tiers, as phase 6 did.
+*   **T42 (drafted).** Limits and threads.
+    *   **A picture longer than 3,300 pixels on a side** is scaled down for
+        reading. The spike measured a page of 2,550 by 3,300 pixels. A
+        picture 3,300 pixels square is larger, and M0 measures it.
+    *   **A picture of more than 40 million pixels** is not decoded for
+        reading: its page gets the outcome `failed` with `picture-too-large`.
+        The number is not measured.
+    *   **Threads:** the engine uses the machine's cores less two, at least
+        one and at most four. The spike's 3.2 seconds a page was measured
+        with four threads on an Apple M3 Pro. Slice S5 records seconds a
+        page with two threads, and how long a page view takes to draw during
+        a reading.
+*   **Memory.** 2.36 GB in the tab in the spike, without MuPDF in the worker.
+    The two together are measured in M0, before slice S1.
+*   **T45 (author, second review).** How tests replace the engine.
+    *   The engine is one module with one function, `read`. It is built as a
+        file of its own, which the OCR worker loads when the first page is
+        asked for.
+    *   A browser test replaces that file as the browser asks for it, the way
+        tests replace a worker's script today, and serves a fake engine that
+        returns the words the test gave it. The worker, its picture decoding
+        and its layer step are the shipped ones.
+    *   The shipped code holds no test path. Leak tests judge the worker
+        users get.
+    *   **Unproven (Q9):** today's tests intercept a worker's own script and
+        a worker's fetches. Whether they can intercept a module a worker
+        imports is proved first in slice S1.
+    *   **Fallback (author):** the worker reads one global when it starts and
+        uses the engine it names; a test sets the global with code run before
+        the worker's script. This puts one test path in shipped code.
+*   **T46 (author, second review).** Unit tests and the audit.
+    *   The OCR worker's code has unit tests. AGENTS.md allows unit tests
+        "only where a bug shows they help"; the author approved these because
+        no browser test's coverage reaches a worker that has ended.
+    *   The audit counts their coverage: the unit-test run collects it for
+        `engine/ocr/**` as it does for `server/**` today, and the browser
+        run's last step merges it. No folder is exempted.
+    *   A file that only `pnpm parity` can reach, because it runs the real
+        models, gets an exemption of its own. Its comment names what ends it.
+        Phase 6's standing exemption is not copied (GitHub issue 148).
+
+### 14. Image files
+
+*   **T38 (drafted).** An image file is decoded by the browser, which applies
+    its orientation and reads WebP, and wrapped as a one-page PDF, one point
+    per pixel. Transparency is flattened onto white; 16 bits become 8.
+    *   More than one frame, or more than 40 million pixels, is refused at
+        add. The size and the frames are known only once the browser has
+        decoded the file, so the refusal comes after decoding.
+    *   Wrapping and preparing run inside the add's lock (Q6).
+    *   When documents are prepared again, an image file's original is
+        wrapped again first.
+*   **T39 (drafted; changed in review).** The cleaned page is drawn at one
+    pixel per point and encoded in the file's own format. MuPDF writes PNG,
+    exactly, and JPEG at quality 95, which moved pixels outside a box by up
+    to 15 levels in probe 5. The browser writes WebP without loss, and the
+    colour-profile chunk it adds is cut from the bytes. The app decodes the
+    final bytes again and checks the regions on them.
+    *   **What the encoders write themselves stays:** PNG's `pHYs` chunk,
+        JPEG's JFIF header, WebP's `VP8X` chunk (probe 5). None comes from
+        the input.
+*   An image file passes through phase 8's write step, so it is counted as
+    any document.
+
+### 15. Removing a document
+
+*   **T40 (author).** `documents.remove(id)`:
+    *   asks first, in the app, and cannot be undone;
+    *   is refused while an operation runs, and while a run or an open
+        findings review is on that document; a document being read is taken
+        out of the queue, and any answer in flight for it is dropped (T16);
+    *   deletes the original's copy, the document's files in this build's tag
+        folder (text, images, working copy, findings), its stored words and
+        its entry in the record, with its marks;
+    *   **leaves the table of stand-ins as it is (author, review).** The
+        table never removes a record today, and restore uses every record;
+    *   **leaves every mark other documents hold (author);**
+    *   **keeps every value on the project's list of hidden values (drafted,
+        second review).** A value approved in the removed document is still
+        spread into documents added later, the same file added again
+        included. Each such value loses its note of which document it came
+        from. Today approving that document again would stop hiding a value
+        it no longer marks, found or not; with the note gone, a value stops
+        being hidden only when a document that holds it unmarked is approved;
+    *   **works in a fixed order (drafted, re-check).** The record is saved
+        first. Then the document's stored words and findings are deleted
+        through the Session's save queue, behind every write still waiting,
+        and its other files after that. A delete that fails is tried again
+        when the project next opens;
+    *   **leaves older builds' tag folders as they are (drafted).** The store
+        only ever adds files to them, and an older build's folder still holds
+        the document's working copy and its marks' text. There are no users
+        on older builds; the risk table records it.
+*   **T43 (the outcome: author, brief 21; the way: drafted).** The same file
+    again.
+    *   The project record keeps, for each file removed from it, the SHA-256
+        of its bytes and the document id it had: the list `held`.
+    *   Intake fingerprints a chosen file before it applies the allowance. A
+        file whose fingerprint is in `held` takes its old id and uses none of
+        the allowance, so it is taken even when none is left.
+    *   **One id, one document.** A held id goes to one file of an add, the
+        first with that fingerprint. A second copy chosen with it is a new
+        document with a new id. The entry leaves `held` in the change that
+        writes the document into the record, so a later copy is new too.
+    *   **Nothing of the old document is left for the new one.** Before a
+        held id is written, its folder of stored words and its findings files
+        are cleared, in case a delete of T40 had not landed.
+    *   The claim still runs. The server grants an id it has counted before
+        at no cost, so the count does not change.
+    *   A free account running from its stored record, with no connection,
+        cannot add any file today, and cannot add this one.
+    *   With `held` empty, intake reads no more files than it does today.
+    *   Nothing new leaves the browser.
+
+### 16. What the user sees
+
+| Where | When | Words |
+| :--- | :--- | :--- |
+| Settings | always | "Read scanned pages and pictures", on or off |
+| Documents list | waiting | "Waiting to be read" |
+| Documents list | reading | "Reading page 7 of 20", counting the pages that have pictures |
+| Documents list | paused | "Paused while Auto runs" |
+| Documents list | stopped | "Not read yet" |
+| Message area | a document joined with pages not read | "Pages 4, 5 and 9 of scan.pdf were not read. Draw boxes on them by hand." |
+| Message area | every page failed | "scan.pdf could not be read. Draw boxes by hand, or remove it and add it again." |
+| Message area | the engine could not start | "Reading scanned pages could not start. Try again, or turn it off in Settings." with "Try again" |
+| Message area | a page was interrupted twice | "Reading scan.pdf stopped at page 7. Try again to read the pages after it." with "Try again" |
+| Message area | a file could not be saved | "What was read could not be saved. Try again." with "Try again" |
+| A refused command | `still-reading` | "This document is still being read." |
+| A refused command | `busy-joining` | "A document is being added to the project's work. Try again in a moment." |
+| A refused command | `remove-while-busy` | "This document cannot be removed while work is running on it." |
+| A refused file | `unsupported-file` | "Not added: this is not a PDF, PNG, JPEG or WebP file." |
+| A refused file | `image-too-large`, `image-frames` | "Not added: this picture is too large." / "Not added: this picture has more than one frame." |
+| Remove's question | always | "Remove scan.pdf from this project? Its marks go with it. This cannot be undone." |
+| Approval's list | `foreign-text-layer` | "text another program read from the picture" |
+| Approval's list | `text-over-foreign-layer` | "visible text printed over that text" |
+
+*   **When the notices show.** The "were not read" and "could not be read"
+    sentences show when the document joins, and again when a run of Auto on
+    that document ends, with Auto's result. They go when the user dismisses
+    them, as today's notices do. Auto's own "Pages … were not searched" is
+    not changed.
+*   **The add control's name** stays "Choose PDFs" until slice S8, which
+    renames it "Choose files" and changes the tests that use the name.
+*   The words in the documents list are part of each row's name, so a screen
+    reader reads them.
+
+### 17. Where this meets phase 8
+
+*   **Counting.** A document is counted when it is written, joined or still
+    reading. A reading that fails is still counted. The same file added
+    again keeps its id and costs nothing (T43).
+*   **Offline.** The service worker saves every file the build emits. The OCR
+    model files are build assets under its 64 MiB limit, so OCR works
+    offline, and phase 8's test that every built file is in the list covers
+    them. Every account's browser downloads those 12.8 MB when the app is
+    installed, with OCR on or off.
+*   **The account's folder.** The stored words live in the project's own
+    `.redactorator/` folder and move with it (T18). The setting lives in the
+    account's settings file.
+*   **What leaves the browser.** Nothing new. OCR makes no request.
+
+### 18. Proof
+
+*   **A fake for the engine only** (T45). Browser tests in every slice
+    replace the engine with a fake that returns fixed words. The worker, its
+    picture decoding and its layer step run in every such test.
+*   **The outside checker** gains the checks named in "Shapes decided here":
+    regions of two kinds in a list, the tolerance, more picture encodings
+    read through the PDFium library it already loads, and image files.
+*   **T44 (author).** On a picture, "must be blank" passes when at most 5% of
+    one value's true ink is left. An entry may set less, and fixtures with
+    exact words set zero.
+*   **Leak fixtures,** each judged by the outside checker and each naming the
+    slice from which it passes: a padded deletion across a neighbour's word
+    and another line; lines at 2 and 5 degrees; lines set close; a typed
+    turned line with a visible neighbour; a displaced foreign layer; a
+    foreign layer under a picture with a typed stamp over it; a typed stamp
+    inside a word box; a cleaned file with and without `hadLayer`; a scan
+    with no marks; each image leak vector in each format. "Shapes decided
+    here" lists the image vectors.
+*   **The real engine** runs in `pnpm parity`, on demand, over the synthetic
+    set in the author's data folder, and in one browser test that reads one
+    made-up scan. `pnpm parity` records G30's measures.
+
+--------------------------------------------------------------------------------
+
+## Alternatives Considered
+
+Each alternative ends with why it was turned down, and by whom. "Rejected by
+author" is the author's decision, in the brainstorm, in drafting or in a
+review. "Not chosen in drafting" and "Not chosen in the second review" are
+choices written in this design that the author approved with their sections.
+"The author's first choice" marks a decision the author later changed. The
+numbers are kept from the first draft, so they are not in order everywhere,
+and A51 is no longer used.
+
+### The engine
+
+#### A1: docTR mobile
+
+*   **Pros**: its detector outlines single words, so 93% of values have all
+    their ink inside the box at 10% padding; 0.8 seconds a page; 0.85 GB.
+*   **Cons**: reads 77.2% of values exactly, against 91.4%.
+*   **Reason for Rejection**: Rejected by author: PaddleOCR reads more values
+    exactly, and its speed and memory are the trade-off taken.
+
+#### A2: docTR base
+
+*   **Pros**: reads 83.4% of values exactly, with detected word boxes.
+*   **Cons**: 139 MB; 6.5 to 15 seconds a page.
+*   **Reason for Rejection**: Rejected by author: ten times the size and two
+    to five times the wait for fewer values read exactly.
+
+#### A3: Tesseract.js
+
+*   **Pros**: the HLD's default; word and letter boxes; small.
+*   **Cons**: finds 19% of words on a page tilted 10 degrees; Auto loses 46
+    points of recall on phone photos.
+*   **Reason for Rejection**: Rejected by author: it misses most words on a
+    tilted page, and phone photos are tilted.
+
+#### A4: A vision-language model under 1B parameters as the engine
+
+*   **Pros**: GLM-OCR, PaddleOCR-VL and LightOnOCR read values a few points
+    better on small samples, and read handwriting best.
+*   **Cons**: 30 to 35 seconds a page on WebGPU; 650 to 900 MB; none says
+    where a word is.
+*   **Reason for Rejection**: Rejected by author: ten times the wait, and no
+    word positions to delete by.
+
+#### A5: GLM-OCR as an optional second model for handwriting
+
+*   **Pros**: it read handwriting best of the models measured.
+*   **Cons**: 54.5% of block-letter words and 56.2% of cursive, under the rule
+    of 80% and 60% set before measuring; 657 MB; about 35 seconds a page.
+*   **Reason for Rejection**: Rejected by author: no candidate met the rule.
+
+#### A6: OCR on WebGPU
+
+*   **Pros**: can be faster where the machine has a strong GPU.
+*   **Cons**: PaddleOCR was slower on WebGPU and held 6.88 GB; an existing
+    test allows only the WebAssembly runtime in the app.
+*   **Reason for Rejection**: Rejected by author for this phase: slower and
+    6.88 GB for this engine.
+
+### A document's reading
+
+#### A7: One batch for every chosen file, locking the project until done
+
+*   **Pros**: how adding works today; nothing to change.
+*   **Cons**: a 100-page scan would freeze every document for about five
+    minutes.
+*   **Reason for Rejection**: Rejected by author: an add shall not lock the
+    whole project.
+
+#### A8: Reading in the background, with the document open and usable
+
+*   **Pros**: the user starts work on a scan at once.
+*   **Cons**: the text of a page changes under the user when its reading
+    lands; spread meets documents not yet read.
+*   **Reason for Rejection**: Rejected by author: the text must not change
+    after OCR finishes.
+
+#### A9: Reading only while a document is open, or only when Auto runs
+
+*   **Pros**: no work is done for a document nobody opens.
+*   **Cons**: spread searches documents that are not open; hand selection
+    needs the words before Auto.
+*   **Reason for Rejection**: Rejected by author: spread and selection by
+    hand both need the words before a document is opened or Auto runs.
+
+#### A10: A waiting list in a file of its own
+
+*   **Pros**: every project document is complete, so approval, spread and Auto
+    need no new rule.
+*   **Cons**: two files can get out of step; its own format, identity and
+    saving.
+*   **Reason for Rejection**: Rejected by author, who chose the documents list
+    with a state (T1). Inside the record, a reload keeps the state with no
+    new file, format or identity. The cost taken is T3's: every walker of the
+    list must choose between joined documents and all of them, and one unit
+    test guards that.
+
+#### A11: A second list inside the project record
+
+*   **Pros**: walkers of the documents list never see a waiting file; joining
+    is one saved change.
+*   **Cons**: code that looks a document up by id must look in two lists; the
+    record's format changes.
+*   **Reason for Rejection**: Rejected by author, who chose the documents list
+    with a state (T1). One list keeps every lookup by id in one place, and a
+    document has one entry from add to join. The cost taken is T3's, as in
+    A10.
+
+#### A12: Keeping a document out when OCR cannot read it completely
+
+*   **Pros**: every joined document is fully read.
+*   **Cons**: a scan OCR cannot read could not be worked on at all, where
+    today it can be boxed by hand.
+*   **Reason for Rejection**: Rejected by author: the user must be able to
+    work on a document, or a page, that OCR cannot read.
+
+#### A13: Reading a failed page again inside a joined document
+
+*   **Pros**: no need to remove and add the file.
+*   **Cons**: a joined document's text would change, and marks may rest on it.
+*   **Reason for Rejection**: Rejected by author: a joined document's text
+    must not change (G9). Removing a document was added for this.
+
+#### A49: Adding one file at a time, and making a project before its files
+
+*   **Pros**: one file's failure never touches another.
+*   **Cons**: still locked while each file is prepared; a project made from
+    files is no longer all-or-nothing; phase 8's "write, then count" is built
+    for the batch.
+*   **Reason for Rejection**: The first draft's choice; dropped after the
+    review, keeping phase 8's flow (T5).
+
+#### A52: A "Read again" command on the document
+
+*   **Pros**: the user picks no file; the document keeps its id without a
+    list of removed files; one command covers a failed page, OCR turned on
+    later and a new engine.
+*   **Cons**: a second way into the queue beside adding; the document's marks
+    go all the same, since its text changes.
+*   **Reason for Rejection**: Rejected by author in the second review:
+    removing a document and adding the file again stays the one way (T20).
+
+#### A53: A queue ordered by how much there is to read
+
+*   **Pros**: a letter with a logo does not wait behind a 100-page scan.
+*   **Cons**: the order is no longer the one the user made; a long scan needs
+    a rule so it is not passed over for ever.
+*   **Reason for Rejection**: Not chosen in the second review: "read next"
+    lets the user choose, and the order of adding is the one they can
+    predict (T12).
+
+#### A14: Both heavy workers alive together
+
+*   **Pros**: a reading never waits for Auto.
+*   **Cons**: PaddleOCR and the phase 6 model together hold close to 5 GB.
+*   **Reason for Rejection**: Rejected by author: close to 5 GB on the 18 GB
+    machine measured.
+
+### What is read
+
+#### A15: Looking for writing on every page of every PDF
+
+*   **Pros**: finds writing drawn as shapes, and every picture.
+*   **Cons**: 0.25 to 1 second a page on ordinary files; PaddleOCR's detector
+    fired on 18 to 20% of ordinary form pages, mostly empty tick boxes.
+*   **Reason for Rejection**: Rejected by author, who narrowed it to pages
+    that hold a picture.
+
+#### A16: Only pictures that fill a page
+
+*   **Pros**: the smallest rule; the plan's own wording.
+*   **Cons**: a pasted ID card in a typed letter is never read.
+*   **Reason for Rejection**: Rejected by author: pictures inside typed pages
+    must be read (G4).
+
+#### A17: Reading the page as drawn, with its real text left out
+
+*   **Pros**: strips, stacked layers and clipped pictures need no special
+    case; words come out in page positions.
+*   **Cons**: a large photo drawn small is read at the page's resolution; a
+    letterhead on 100 pages is read 100 times.
+*   **Reason for Rejection**: Rejected by author in drafting, who chose each
+    picture's own pixels (T8) and took its costs: strips are read one by one.
+
+#### A18: Both, by the kind of page
+
+*   **Pros**: each way where it is strong.
+*   **Cons**: two paths to build and test, and a rule to pick between them.
+*   **Reason for Rejection**: Rejected by author in drafting (T8).
+
+### Workers
+
+#### A19: The PDF worker draws for OCR and writes the layer
+
+*   **Pros**: no extra worker and no second MuPDF in memory.
+*   **Cons**: a long step makes the user's page view and exports wait; the
+    worker's one-document rule ends.
+*   **Reason for Rejection**: Rejected by author in drafting, who chose the
+    OCR worker (T37): the user's page view must not wait for a layer step.
+
+#### A20: A second PDF worker for reading
+
+*   **Pros**: the user's worker is never blocked; the precedent of the restore
+    worker.
+*   **Cons**: a second MuPDF alive beside the OCR worker; three workers to
+    start and end in step.
+*   **Reason for Rejection**: Rejected by author in drafting, who chose the
+    OCR worker (T37): one worker fewer to keep in step.
+
+### Where the words live
+
+#### A21: Words kept beside the PDF and merged into what MuPDF returns
+
+*   **Pros**: redaction on a picture needs no layer; nothing is written into
+    the working copy.
+*   **Cons**: three places that read page text each need a merge; stand-ins
+    need a new writer.
+*   **Reason for Rejection**: Not chosen in drafting: probe 1 showed a
+    written layer works, and it needs no merge and no new writer.
+
+#### A22: Words kept only in the working copy
+
+*   **Pros**: no second file.
+*   **Cons**: the working copy sits in a folder the app rebuilds, so a new
+    reader tag would read every scan again or lose its words and marks.
+*   **Reason for Rejection**: Not chosen in drafting: a rebuilt working copy
+    would lose or change the words under marks (T18, T19).
+
+#### A58: One stored-words file for a whole document
+
+*   **Pros**: one file to read, copy and delete.
+*   **Cons**: it is written again in full twice for every page, several
+    megabytes each time for a 100-page scan, and the project record's saves
+    wait behind it.
+*   **Reason for Rejection**: The first draft's choice; changed in the second
+    review to a file a page (T18).
+
+### Deleting on a picture
+
+#### A23: 10% padding all round
+
+*   **Pros**: least neighbouring ink taken.
+*   **Cons**: part of a first or last letter shows in about one value in ten.
+*   **Reason for Rejection**: Rejected by author after seeing the results: one
+    value in ten showing part of a letter is too many.
+
+#### A24: 25% padding all round
+
+*   **Pros**: covers as the chosen padding does.
+*   **Cons**: takes a neighbour's ink for 36 to 58% of values; grows the box
+    up and down where nothing was missing.
+*   **Reason for Rejection**: Rejected by author: it takes more of the
+    neighbours' ink and covers no better than 25% at the ends only.
+
+#### A25: The padded box written into the layer, or as a box edit
+
+*   **Pros**: no change to the writer.
+*   **Cons**: MuPDF drops the space between overlapping words; today's writer
+    refuses 9% to 55% of values and writes no stand-in (probe 7).
+*   **Reason for Rejection**: Rejected on probe 7's numbers; the author took
+    the pixel-only region.
+
+#### A26: One upright removal area, with the rules relaxed and nothing else
+
+*   **Pros**: the smaller change to the writer; Redact never refused.
+*   **Cons**: our layer loses a neighbouring word for 12 to 38% of values on
+    tilted scans; a neighbour's ink blanked for 39 to 59%.
+*   **Reason for Rejection**: Rejected by author, who chose both together:
+    alone, it thins our layer on every tilted scan.
+
+#### A27: Areas that follow the word, with no rule relaxed
+
+*   **Pros**: every check as strict as today but the half-degree rule.
+*   **Cons**: 16% of flat documents still refused in Redact, from lines set
+    close.
+*   **Reason for Rejection**: Rejected by author, who chose both together:
+    alone, it still refuses one flat document in six.
+
+#### A28: A leaning area given to MuPDF
+
+*   **Pros**: one area per word.
+*   **Cons**: MuPDF takes a four-corner area by the upright rectangle around
+    it, for text and pixels (probe 9).
+*   **Reason for Rejection**: Not possible in the vendored build.
+
+#### A29: Levelling a tilted page by turning how its picture is drawn
+
+*   **Pros**: halves the last Pseudonymise refusals at 5 degrees and on the
+    imitated phone photos, though not at 2 degrees; no thinning of the layer.
+*   **Cons**: the page changes shape; an image file needs an exact turn back.
+*   **Reason for Rejection**: Not chosen in drafting: an image file would need
+    an exact turn back, and the author took areas that follow the word.
+
+### Foreign text layers
+
+#### A30: Merging the foreign layer with ours, word by word or finding by finding
+
+*   **Pros**: keeps what each reading has that the other lacks; the plan's and
+    the HLD's wording.
+*   **Cons**: a rule for every disagreement of text, box and existence.
+*   **Reason for Rejection**: Rejected by author: wholly one or the other.
+
+#### A31: A dialog, or a setting, to keep the foreign text
+
+*   **Pros**: a foreign reading may be better than ours.
+*   **Cons**: by first open the app has used the foreign text; deleting safely
+    under their text means pairing their words with our boxes, which is the
+    merge; OCR runs in both modes.
+*   **Reason for Rejection**: Rejected by author: this phase uses ours only,
+    and the setting moves to a later phase.
+
+#### A32: Deleting by the foreign layer's own boxes
+
+*   **Pros**: today's behaviour; no OCR needed for such files.
+*   **Cons**: the boxes miss ink (GitHub issue 6).
+*   **Reason for Rejection**: Rejected by author: it is issue 6.
+
+#### A33: Refusing a file whose foreign text cannot be deleted cleanly
+
+*   **Pros**: nothing visible is lost and no foreign text stays.
+*   **Cons**: a refusal at add, for an unknown share of real files.
+*   **Reason for Rejection**: Rejected by author in drafting (T31): the file
+    is taken and no foreign text stays.
+
+#### A34: Leaving such a page as it came
+
+*   **Pros**: the file is accepted and nothing visible is lost.
+*   **Cons**: marks on that page follow the foreign letters, which is issue 6.
+*   **Reason for Rejection**: Rejected by author in drafting (T31): the file
+    is taken and no foreign text stays.
+
+#### A35: Removing only the hidden text, by order of drawing
+
+*   **Pros**: no visible letter is lost.
+*   **Cons**: unproven; a new way of writing output over another program's
+    content.
+*   **Reason for Rejection**: Rejected by author in drafting, who chose a rule
+    that needs no proof first (T31).
+
+#### A48: Deleting a foreign layer in the OCR worker's layer step
+
+*   **Pros**: the worker that recognises the layer by drawing is not the
+    user's.
+*   **Cons**: the step's own check fails wherever a visible letter is lost
+    with the layer; a failed step brings issue 6 back; a restart reads our own
+    layer as foreign; with OCR off the layer would stay.
+*   **Reason for Rejection**: The first draft's choice; moved into
+    preparation after the review (T30).
+
+#### A56: Testing each text call for visibility on its own
+
+*   **Pros**: it finds an invisible letter that lies under a visible one.
+*   **Cons**: two drawings of the page for every text call, inside the add's
+    lock; a form typed over a background picture has thousands.
+*   **Reason for Rejection**: Not chosen in the second review: the page-level
+    test costs four drawings a page, whatever the page holds (T30).
+
+### Stand-ins
+
+#### A36: Refusing the file when a stand-in does not show or read back
+
+*   **Pros**: phase 5's rule; no wrong restores.
+*   **Cons**: 5% to 16% of scanned documents refused at best in the probes.
+*   **Reason for Rejection**: Rejected by author: no refusal for Pseudonymise
+    where Redact works.
+
+#### A37: A redaction box in place of such a stand-in, or a notice
+
+*   **Pros**: the user knows which values cannot be restored.
+*   **Cons**: a second look in one mode; one more notice.
+*   **Reason for Rejection**: Rejected by author: still write the stand-in,
+    and give no notice.
+
+#### A38: Relaxing the two conditions on pages read by OCR only
+
+*   **Pros**: phase 5's promise for typed PDFs is untouched.
+*   **Cons**: one mode refuses a typed page and writes a scanned one.
+*   **Reason for Rejection**: Rejected by author in drafting, who chose
+    everywhere (T35).
+
+#### A39: Relaxing all four conditions of the stand-in check
+
+*   **Pros**: Pseudonymise is never refused by that check.
+*   **Cons**: two of the four are the only check in Pseudonymise that a
+    marked value's letters are gone, so a letter left behind would be
+    exported with nothing to catch it.
+*   **Reason for Rejection**: The author's first choice, narrowed by the
+    author after the review found it (T35).
+
+### Removing a document
+
+#### A40: Removing its stand-ins with it
+
+*   **Pros**: the table holds no value of a document that is gone.
+*   **Cons**: the table never removes a record today, and restore uses every
+    record; replies the user already has could no longer be restored.
+*   **Reason for Rejection**: The author's first choice, made on a wrong
+    statement of phase 5's rule; rejected by author in the review (T40).
+
+#### A41: What the document spread goes with it
+
+*   **Pros**: the project looks as if the document was never added.
+*   **Cons**: values hidden in other documents become visible unseen.
+*   **Reason for Rejection**: Rejected by author: they stay hidden in the
+    other documents.
+
+#### A57: Taking a removed document's values off the list of hidden values
+
+*   **Pros**: the project hides exactly what its remaining marks hide.
+*   **Cons**: a value spread to other documents would stop reaching documents
+    added later; the same file added again would not get its values back.
+*   **Reason for Rejection**: Not chosen in the second review: leaving the
+    list alone errs toward hiding, and matches what removal does with the
+    table of stand-ins and with other documents' marks (T40).
+
+### Image files
+
+#### A42: A reader, writer and checker of their own for images
+
+*   **Pros**: no PDF in between.
+*   **Cons**: marks, Auto, spread and the writer's checks would be built a
+    second time; one reader tag names one folder of records.
+*   **Reason for Rejection**: Not chosen in drafting: the wrapped page reuses
+    marks, Auto, spread and the writer's checks as they are.
+
+### Proof
+
+#### A43: No tolerance in the checker, with placement only reported
+
+*   **Pros**: the leak rule stays exact.
+*   **Cons**: fixtures must use words placed better than real ones.
+*   **Reason for Rejection**: Rejected by author, who chose a tolerance: the
+    fixtures should use words placed as real ones are.
+
+#### A44: A real-engine test of placement with a set line
+
+*   **Pros**: catches an engine change that places words worse.
+*   **Cons**: 3 seconds a page in the test run; a line to keep choosing.
+*   **Reason for Rejection**: Rejected by author: it adds seconds to every
+    test run, and its pass line would be chosen again with each engine change.
+
+#### A45: A tolerance of 1% or 2%
+
+*   **Pros**: closer to "nothing readable left".
+*   **Cons**: ordinary placement error on short values goes over.
+*   **Reason for Rejection**: Rejected by author, who chose 5%: ordinary
+    placement error on short values goes over 1% or 2%.
+
+#### A54: A second build of the app for tests, with the fake engine built in
+
+*   **Pros**: nothing test-only in the shipped files; the build for tests
+    already swaps one file, the record's public key.
+*   **Cons**: the test build holds no real engine, so parity and the one
+    real-engine test need a third build; leak tests would judge a worker that
+    is not the one that ships.
+*   **Reason for Rejection**: Rejected by author in the second review, who
+    chose to replace the engine's file as it is loaded (T45).
+
+#### A55: A standing audit exemption for the OCR code, as phase 6's model code has
+
+*   **Pros**: no change to how coverage is collected.
+*   **Cons**: a part of the engine the audit never scores, with no end.
+*   **Reason for Rejection**: Rejected by author in the second review: an
+    exemption is temporary and names what ends it (T46).
+
+### Other
+
+#### A46: Flags on single words or regions OCR read with low confidence
+
+*   **Pros**: PRD DOC-4's and the HLD's wording.
+*   **Cons**: needs scores that tell errors apart, and a review of flags.
+*   **Reason for Rejection**: Rejected by author: the scores do not tell
+    errors apart. A whole page that was not read is named instead.
+
+#### A47: Matching a misread value to its correct spelling
+
+*   **Pros**: 48.1% of repeats are read the same way twice; the rest would be
+    reached.
+*   **Cons**: near matches mark the wrong thing.
+*   **Reason for Rejection**: Rejected by author for this phase: a near match
+    marks the wrong thing.
+
+### The setting
+
+#### A50: No setting for OCR
+
+*   **Pros**: one behaviour; nothing to explain.
+*   **Cons**: every existing test and fixture with a picture changes
+    behaviour; a user with no scans waits for logos.
+*   **Reason for Rejection**: Rejected by author in the review, who asked for
+    the setting (T6).
+
+--------------------------------------------------------------------------------
+
+## Risks and Mitigations
+
+| Risk | What is done |
+| :--- | :--- |
+| Ink left outside a padded region: some on 1% to 3% of values with the chosen padding, and the leak tests accept up to 5% of a value's ink | Accepted by the author. The rate is recorded by the real-engine run (G30) |
+| Single digits and letters in comb boxes unread or under-boxed (Q2) | Not solved. The user boxes them by hand, and nothing tells them which were missed |
+| Fewer than half of repeated values are read the same way twice | Not solved (non-goal). Auto's stages lost 3 to 6 points of recall to OCR in the spike |
+| A place that walks the documents list is missed (T3) | One unit test fails when a file other than the model's reads the list directly; a browser test approves a document while a scan is read |
+| A line cut by a strip's edge is read wrongly, with no sign (T8) | Recorded; measured in slice S9 |
+| A typed PDF with a logo waits, behind every file added before it (T9, T12) | Accepted by the author. "Read next" moves it forward; the setting turns reading off |
+| A page crashes the tab | T15: twice at most, then the user is asked |
+| The engine and MuPDF in one worker need more memory than the tab has | M0 measures it before slice S1; T15's engine rule tells the user |
+| Reading takes the processor from the user's own work | T42 leaves two cores free. Slice S5 records how long a page view takes to draw during a reading |
+| A decoder meets a hostile picture: MuPDF in the OCR worker, the browser for an image file | Both decoders already read untrusted files today. A crash is a failed page or a refused file (T15, T38); nothing decoded leaves the browser |
+| Visible letters lost with a foreign layer; a picture drawn after a typed line taken for a layer (T30, T31) | Listed at approval. How common either is in real files is unknown |
+| An invisible letter under a visible one is not recognised as a foreign layer (T30) | Recorded. Slice S6's fixtures show whether a finer test is needed |
+| With OCR off, a scan that came with a text layer loses all its text (T6, CUJ 17) | Accepted: marks on that text were issue 6. The user turns OCR on, or boxes by hand |
+| The cost of recognising a foreign layer during an add (Q5) | Four drawings a page with a picture. Measured in slice S6; the add's progress shows it |
+| A large image file holds the add's lock, and the PDF worker's memory, for tens of seconds (Q6) | Measured in slice S8, and the limit is set from it. A 48-megapixel phone photo is refused at the limit of 40 |
+| A cleaned scan is many times larger than the scan, and writing it needs that much memory in the PDF worker (Q7) | Measured in slice S2. A limit is designed only if the numbers call for one |
+| The layer step runs while documents are prepared again, when the project is locked (T19) | It happens when the reader tag moves, twice in this phase. Slice S1 measures the step (Q8) |
+| A stand-in that does not show or read back restores nothing, or the wrong value (T35) | Accepted by the author, with no notice |
+| WebP comes out larger than it went in | Accepted. Each format's size change is recorded in slice S8 |
+| The engine's port differs from the Python pipeline | Parity tiers, as in phase 6 |
+| Stored words outlive the build that read them (T19) | Their stamp names the engine; nothing re-reads silently |
+| Document text in new files (the stored words) | They stay in the project's folder, as the stored page text does; no error code carries text |
+| A removed document's working copy and marks stay in an older build's tag folder (T40) | Recorded. There are no users on older builds. Clearing those folders is a future improvement |
+| The tests cannot replace the engine's file (Q9) | Proved first in slice S1; T45 names the fallback |
+| None of T34's three ways takes our layer out and leaves the stand-ins (Q10) | Tried before slice S2. If none holds, the author decides before S2 starts: a cleaned scan would then carry our layer, against G21 |
+| Real files differ from the synthetic set | No real scan was measured. The author checks by hand (Verification Plan) |
+
+--------------------------------------------------------------------------------
+
+## Non-Functional Requirements
+
+*   **Privacy and security.** OCR makes no request. Its model files are
+    assets of the app's build. The stored words hold document text and stay
+    in the project's folder, as the stored page text does. The list of files
+    removed from a project, with their fingerprints, stays in the project
+    record. Error codes and stored outcomes carry no document text. Pictures
+    are decoded by MuPDF and, for image files, by the browser. A picture over
+    the limit is not decoded for reading (T42); an image file over the limit
+    is refused at add, after the browser has decoded it (T38).
+*   **Memory.** The OCR worker and the model worker are never alive together
+    (T17). The OCR worker holds MuPDF, one document and the engine; M0
+    measures that before slice S1. The PDF worker's memory while it wraps a
+    large image or writes a cleaned scan is measured in slices S8 and S2.
+*   **Time.** 3.2 seconds a page in the spike, on one machine, with four
+    threads. Nothing here makes a reading faster; the design keeps the wait
+    from blocking other work. Recognising a foreign layer and wrapping an
+    image file add to the time of an add by amounts not yet measured (Q5,
+    Q6).
+*   **File size.** A cleaned scan whose picture was blanked is stored again
+    without loss and can be several times larger than it came (Q7); a WebP
+    file can be larger too.
+*   **Download.** The OCR model files, 12.8 MB, are saved by the service
+    worker with the rest of the build, for every account, with OCR on or off.
+*   **Offline.** With those files saved, reading works with no connection
+    (section 17).
+*   **Rollout.** The reader tag moves to `pdf-4` and then to `pdf-5` (T41).
+    An older build keeps its own tag folder. The setting is on by default.
+    With it off, nothing is read; T7 lists what still changes. There are no
+    users, so no other migration is planned.
+
+## Additional Resources
+
+*   The engine spike's report: `phase-7-research/engine-spike.md`, branch
+    `claude/awesome-jang-b7c44a`, commit `b80d1ba`.
+*   The probes' report: `phase-7-research/probes.md`, branch
+    `claude/nervous-swirles-dc2d4f`, commit `5f0861e`.
+*   `docs/PRD.md` (DOC-4, DOC-7, DOC-9, RED-7), `docs/HLD.md` (the image row
+    of the format table, "How OCR output maps back to the image", D6),
+    `docs/Implementation-Plan.md` (the OCR spike, phase 7).
+*   [GitHub issue 6](https://github.com/Sahil333/redactorator/issues/6): the
+    foreign layer.
+    [GitHub issue 148](https://github.com/Sahil333/redactorator/issues/148):
+    phase 6's audit exemption.
+
+## Future Improvements
+
+*   **Reading strips from the page as drawn**, for scans stored as several
+    pictures (T8's cost).
+*   **A setting to keep a foreign layer's text.**
+*   **Showing what OCR read** and letting the user correct it, which would
+    also reach misread repeats.
+*   **A second recognition model for handwriting.**
+*   **Viewing a document while it is read.**
+*   **TIFF and HEIC**, once the app can write them.
+*   **Less memory for the detector**: a smaller input, or reading a large
+    page in overlapping tiles, if slice S5 shows either cuts memory without
+    losing words.
+*   **Ending a region at the nearest gap in the ink**, in place of fixed
+    padding. The spike reports 97.6% of values covered by word boxes ended
+    that way. It would be a new way of writing output, with its own leak
+    fixtures.
+*   **Clearing a removed document out of older builds' tag folders.**
+
+--------------------------------------------------------------------------------
+
+## Appendix A: Changes proposed to other documents
+
+The PRD, HLD and Implementation Plan are copies of live documents; these are
+proposals to their owner. The designs under `docs/designs/` are written in
+this repository, and the slice named in each of their rows makes the change.
+
+| Document | Where | Change |
+| :--- | :--- | :--- |
+| PRD | DOC-4 | A page OCR cannot read is named to the user and takes hand-drawn boxes; single regions are not flagged |
+| PRD | DOC-7, DOC-9 | MVP image formats are PNG, JPEG and WebP; TIFF moves with HEIC to a later phase |
+| PRD | RED-7 | An image is written from the cleaned page, in its own format, with none of the input's metadata |
+| HLD | D6 | The OCR engine is PaddleOCR PP-OCRv5, mobile detector and Latin recognition model, on WebAssembly |
+| HLD | format table, image row; "How OCR output maps back" | OCR reads each picture's own pixels; no 300 dpi page drawing, no deskew; words are stored and written as an invisible layer; the padded region is 25% at each end and 10% above and below |
+| HLD | "findings merged", "invisible OCR text kept" | A foreign layer is deleted and replaced by our reading |
+| HLD | "low-confidence OCR regions are flagged", "image pages default to review" | Removed |
+| Implementation Plan | phase 7 paragraph and exit | As this design's goals; "no ink left under any padded box" becomes "every pixel of the padded region blank, and at most 5% of a value's ink left outside it in the leak tests" |
+| Implementation Plan | the OCR spike | Done; candidates, data and result as the spike's report |
+| `docs/designs/pseudonyms-and-restore.md` | D21, P23, rule 4 of its check, the list "Text the patch writes no stand-in for", the exit condition | A stand-in that does not show or read back is left as written; where none can be written the value is deleted and nothing is put in its place; a turned run of typed text is removed one area per letter; a letter of the value left in a stand-in's box, the "other ink" and "stray letter" clauses, and a visible letter lost, still refuse (T28, T35). Slice S7 adds an appendix there that says so |
+| `docs/designs/accounts-and-offline.md` | section 8, "What is counted" | Image files are documents and are counted; a still-reading document is counted when written; intake fingerprints a file before it applies the allowance, and a file removed from the project and added again keeps its id and uses none (T43). Slice S4 for the last, slice S8 for image files |
+| `docs/designs/pdf-leak-suite.md` | the risk rows on issue 6 | Closed by this design; slice S9 edits them |
+| `docs/designs/model-stage.md` | P2, "To stay" | Not changed by this phase. GitHub issue 148 asks for that exemption to end |
+
+--------------------------------------------------------------------------------
+
+## Appendix B: Changes after the design reviews
+
+Two design reviews ran, each in five stages with eleven reviewer runs. Their
+reports were the author's working files and are not in the repository, so the
+ids below are given with what each found. Each review's count is of findings
+before duplicates were merged.
+
+### The first review, 13 December 2026
+
+It found 7 Blockers, 77 Majors and 51 Nits, merged into the items below.
+
+| Item | What the review found | What changed |
+| :--- | :--- | :--- |
+| C1 | Relaxing all four conditions of the stand-in check let a marked letter stay; on a turned typed line a visible neighbour was lost unseen | T35 relaxes two conditions and keeps two; T28 removes a turned typed run letter by letter; G26, CUJ 16, a leak fixture |
+| C2 | A page that crashes the tab was read again on every open | T13 and T15: a page is marked before it is read. Changed again in the second review |
+| C3 | The first slice started a worker the second built; where the test fake sat was told three ways | One slice, S1; the fake replaces the engine only (section 18, P2) |
+| C4 | Existing tests and fixtures changed behaviour | The setting (T6), off in existing tests (T7) |
+| C5 | No contracts between slices | P3, "Shapes decided here" |
+| M1 | The foreign layer was deleted in the wrong place | T30 to T32: in preparation |
+| M2 | The join could race; adding and creating changed for the worse | T14, the operation `joining`; T5 keeps phase 8's flow; every walker of the documents list named in S1 |
+| M3 | Thin failure rules | T15 and T24 |
+| M4 | Removal and the project's state | T40: the table of stand-ins untouched; marks elsewhere stay |
+| M5 | What the picture rule sends to OCR | Section 5's consequences; T10 |
+| M6 | The worker rule counted workers | T17 covers the worker in any state; M0 |
+| M7 | The notice for unread pages | Section 16: a sentence of its own |
+| M8 | Leftover ink not owned up to | G16, CUJ 4 and 9, the first risk row |
+| M9 | How a cleaned image file is encoded | T39 |
+| M10 | Scope | No piece moves (P1) |
+| M11 | The checker's checks undefined | P3 |
+| M12 | The plan's gaps | P1 to P5 |
+| M13 | Undefined terms, unnumbered decisions, unpinned evidence | Terms; numbered decisions; commits in the head |
+
+Two changes of that revision came from phase 8 becoming this design's base,
+not from a review item: T5 keeps phase 8's batch, and the same file added
+again keeps its id (now T43). Neither had been reviewed before the second
+review.
+
+### The second review, 14 December 2026
+
+It found 5 Blockers, 58 Majors and 58 Nits. The feature part had no Blocker;
+all five were in the implementation plan.
+
+| What the review found | What changed |
+| :--- | :--- |
+| The crash mark could not tell a reload from a crash, and was not saved before the page was read | T13 and T15: the mark carries the attempt, its write is waited for, and a page fails only on its second interrupted attempt; CUJ 8, CUJ 19 |
+| A joined document could be sent back to "still reading" after re-preparation | That clause is gone (T41) |
+| The same file added again was refused at the free limit | T43: intake fingerprints before it applies the allowance (author) |
+| Removing and adding is the only way to read a document again, and a "Read again" command was proposed | Kept as it is (author; T20, A52) |
+| Recognising a foreign layer drew the page twice for each piece of text | T30: four drawings a page, with the writer's own device; its wrong case stated |
+| Deleting a foreign layer, and the stand-in changes, apply with OCR off | T7 lists what the setting does not turn off, and the tests that change |
+| Our layer was found by its font, which stand-ins share | T34: taken out as its own content stream, judged by the stored ranges |
+| The project's list of hidden values on removal was unstated | T40: left as it is |
+| One stored-words file per document was rewritten twice a page | T18: a file a page |
+| Rules told unclearly: the half-degree rule, today's check, "over" and "under", the count, where files are stored | Terms; section 9's table; section 10 in terms of drawing order; T18's layout |
+| Sentences that claimed too much: "never refused", "gone", "blank", "behaves as before" | G26, CUJ 11, 13 and 14, T7, Rollout |
+| Costs with no measurement: cleaned files, large image files, the processor, the layer step | Q6 to Q8, T42, risk rows; limits are designed only after measuring |
+| Rejection reasons named a person and not a reason; decisions without numbers | Alternatives; T41 to T46 |
+| How tests replace the engine was told two ways, with no mechanism | T45 (author): the engine's file is replaced as it is loaded; fallback, a global read at start |
+| A standing audit exemption was planned for the OCR code | T46 (author): unit-test coverage is counted; an exemption is per file and temporary |
+| The plan: S0 and S1 needed each other; shapes undefined; six wrong statements about the code; S1's missing rows | P1 to P4, rewritten |
+
+### The re-check, 14 December 2026
+
+The second review asked for one reviewer to re-check the ten decisions it
+rewrote. That reviewer found 1 Blocker, 7 Majors and 5 Nits, each checked
+against the code before it was applied.
+
+| What the re-check found | What changed |
+| :--- | :--- |
+| Blocker. With "reads back" relaxed whole, a letter of a value left inside a stand-in's box was seen by no rule: the other two clauses do not look inside that box | T35: "reads back" is split, and "no letter left" stays a refusal; section 9's table |
+| A page was marked before the engine had loaded, so an engine that could not load, or a project closed twice, cost a page | T13: the engine loads first, under a mark of its own; closing in the app takes the page's mark off; T15 |
+| MuPDF's redaction rewrites a page's content, so the layer's own stream could not be found at export, and stand-ins sit inside the layer's text | T34 names what must hold and three ways to try; Q10 gates slice S2 |
+| The same file added again took its old id, so approving it stopped hiding every value that came from the old document and was not found again | T40: a removed document's values lose the note of where they came from |
+| Two copies of a removed file could take one id; nothing took an entry out of the list of removed files | T43: one id, one document |
+| Removal gave no order for its deletions; stale stored words met the same file added again | T40's order; T43 clears before it writes |
+| Nothing checked that every letter of a foreign layer was gone; a letter at a picture's edge stayed | T31: such letters go by area, and the last check requires all gone |
+| White space was judged invisible, so a typed form over a picture lost its spaces and the letters beside them | T30: white space is not judged |
+| Smaller points: the size of a page drawing; pictures and drawings under a deleted layer; answers that could not be told apart; a stamp required before any engine answered; "a typed line" | T30, T31, T16 and P3 |
+
+Not taken, on the second review's own advice or the author's:
+
+*   a queue ordered by cost (A53);
+*   a "Read again" command (A52);
+*   a limit on a cleaned file's size, a cap on a document's pictures, and a
+    parser of image headers, before anything is measured (Q6, Q7);
+*   a flag in Restore for a stand-in that failed its check, which the
+    author's "no notice" covers (A37);
+*   a line on scanned documents about comb boxes (A46);
+*   checking and keeping the layer page by page.
+
+--------------------------------------------------------------------------------
+
+## Detailed Implementation Plan
+
+**How paths are written.** A path is given in full the first time it appears
+in a table cell. A bare file name after it is in the same folder as the path
+before it. The second column says whether the row's files are made or
+changed; a row never mixes the two.
+
+### P1. The order of the work
+
+**(author)** The parts every later slice stands on come first, and the real
+engine comes after them. Browser tests in every slice replace the engine with
+a fake that returns fixed words (T45). The real engine arrives in S5 and runs
+only in `pnpm parity` and in one browser test. S6 to S8 do not need it; S9,
+the last slice, does. No piece of the phase moves to a later phase **(author,
+review)**.
+
+| Step | What it gives | Needs |
+| :--- | :--- | :--- |
+| M0 | Two answers and no product code: the tab's memory with the engine and MuPDF in one worker (Q1), and whether the layer's font reads back (Q3) | nothing |
+| S0 | The outside checker's new checks, and the fixtures, judged by the checker's own tests | nothing |
+| S1 | Reading end to end with the fake engine: the setting, the pictures list, the still-reading state, the queue, the OCR worker, the stored words, the layer step, the join, the documents list | M0, S0 |
+| S2 | Selecting and deleting on OCR text; our layer removed at export; the first leak entries run | S1, and Q10 answered |
+| S3 | Auto and spread on OCR text; the heavy-worker rule; the notice with Auto's result | S2 |
+| S4 | Removing a document; the same file again | S3 |
+| S5 | The engine: PaddleOCR in the worker, parity, measures | S1, M0 |
+| S6 | Foreign layers, in preparation | S2 |
+| S7 | Stand-ins: the narrowed check, turned typed lines, OCR text | S2 |
+| S8 | Image files | S2 |
+| S9 | Pages that mix real text and pictures; strips; the last measures and the documents | S5, S6, S7, S8 |
+
+**The re-check the second review asked for** was run on 14 December 2026, on
+the ten decisions that review rewrote. Appendix B lists what it found and
+what changed. One question it raised stays open and gates a slice: how our
+layer is taken out at export (Q10), which is settled before S2 starts.
+
+### P2. Rules for every slice
+
+*   **Base.** `main` at `087cf66` or later. Each slice is built in its own
+    session and worktree. It runs review loops, each followed by its fixes,
+    until a loop reports no finding.
+*   **Order.** Slices run one at a time, in the order of the table. S5
+    changes only `engine/ocr/`, `tools/ocr/`, the parity tests and the
+    build's settings, so it may run beside S2, S3 or S4. Its measure of
+    Auto's recall waits for S3.
+*   **A slice's table is the expected list.** A slice changes an unlisted
+    file when `pnpm test` needs it, and names it in its pull request. Under
+    `engine/pdf/write/` and `tests/oracle/`, which hold the write path and
+    the program that judges it, a slice changes only the files its table
+    lists. If it needs another file there, it stops and asks the author.
+*   **Tests.** Browser tests first. Every slice ends with `pnpm test`
+    passing, which includes the audit.
+*   **Unit tests (author, T46).** The OCR worker ends when its queue is
+    empty, so the browser run collects no coverage from it. These unit tests
+    cover its code: `engine/ocr/pictures.test.ts`, `layer.test.ts`,
+    `handler.test.ts`, `engine/core/formats/ocr.test.ts` and, from S5,
+    `engine/ocr/paddle/parity.test.ts`. Three more hold rules a browser test
+    cannot reach: `engine/model/project.test.ts` (T3's rule),
+    `engine/pdf/write/check.test.ts` and `engine/pdf/mupdfFacts.test.ts`,
+    the last two of which exist.
+*   **The audit (author, T46).** S1 has the unit-test run collect coverage
+    for `engine/ocr/**`, beside `server/**`, and the browser run's last step
+    merges it into the file the audit reads. No folder gets an exemption.
+    `engine/ocr/ocrWorker.ts` holds only the wiring of messages to
+    `handler.ts`, so it needs none. In S5, a file that only `pnpm parity` can
+    reach gets an entry of its own in `.fallowrc.json`, with a comment that
+    names what ends it.
+*   **READMEs.** A slice updates the README of every folder it changes.
+*   **The fake engine (T45).** A browser test with OCR on installs it. It
+    replaces the engine's file and nothing else. The one exception is S5's
+    `ocr-engine.spec.ts`, which runs the real engine on one made-up scan.
+*   **OCR is off in existing tests (T7).** `openApp` writes `ocr: "off"`
+    unless asked. Two kinds of test do not pass through that:
+    *   **A test that loads stored folders** keeps the settings it loads. Its
+        documents stay joined when they are prepared again (T41), so reading
+        does not start.
+    *   **A test that opens with `auto: "untouched"`** writes no settings, so
+        OCR is on. There are eight such calls, in `folder.spec.ts`,
+        `model-download.spec.ts`, `network.spec.ts` and `projects.spec.ts`.
+        S1 checks each: a test whose files hold a picture that T9 lists
+        either changes to a file without one or installs the fake engine.
+*   **Fixtures** are made from made-up text by `tests/oracle/make_fixtures.py`.
+    No page of the spike's or probes' data enters the repository. `pnpm
+    parity` reads that data from the author's data folder, named by the
+    variable `REDACTORATOR_DATA` as `tests/parity/README.md` describes.
+*   **Measures.** A slice writes what it measured in its pull request. S9
+    collects them in an appendix to this design.
+
+### P3. Shapes decided here
+
+Each shape names the slice that adds it. A slice adds only the shapes marked
+for it.
+
+**The project record** (`engine/model/project.ts`,
+`engine/core/formats/project.ts`):
+
+```text
+ProjectDocument.ocr?: "pending"                      absent when joined          (S1)
+ProjectDocument.format?: "png" | "jpeg" | "webp"     absent for a PDF            (S8)
+Project.held?: { sha256, id }[]                      files removed; absent when
+                                                     there are none              (S4)
+HiddenValue.from?: DocumentId                        optional from S4: absent once
+                                                     its document was removed    (S4)
+```
+
+Every field is optional, and a record without them reads as today's. No
+format version rises.
+
+**The account's settings** (the type `Settings` in `engine/model/project.ts`;
+the file `.redactorator/settings.json` in the account's folder):
+
+```text
+Settings.ocr: "on" | "off"       a file without it reads as "on"                 (S1)
+```
+
+**The stored page text** (`engine/model/document.ts`; the text file of the
+tag folder):
+
+```text
+Reading.pictures?: Picture[][]                       per page; absent reads as none   (S1)
+  Picture = { key, place (a matrix), width, height }
+Reading.hadLayer?: boolean                           absent reads as false            (S6)
+PageText.ocrWords?: { start, end, quad }[]           ranges of OCR characters, one
+                                                     per word; absent reads as none   (S1)
+```
+
+*   `key` is the number of the picture's object in the working copy, or the
+    page and position of a picture written inside the page's content. It is
+    the same wherever one picture object is drawn, and it is used only while
+    a document is read.
+*   `quad` is four corners in page points, from the start of the word,
+    clockwise.
+*   The fields pass through `engine/model/parse.ts` (`parseReading`,
+    `parsePageText`), `engine/core/formats/project.ts` (`StoredTexts`,
+    `textsJson`) and `engine/core/stored/projects.ts` (`savePrepared`). After
+    a reload the queue gets the pictures from the stored text.
+
+**The stored words**, one file per page that has pictures,
+`.redactorator/ocr/<documentId>/<page>.json`, the page counted from 0 (S1):
+
+```text
+format:  "redactorator-ocr-page", version: 1
+stamp?:  { engine, detector (sha256), recognizer (sha256), maxSide }
+outcome: "none" | { progress: 1 | 2 } | "read" | { failed: code }
+words[]: { text, quad (page points), line, score, unplaced? }
+```
+
+*   `stamp` is there once an engine has answered for the page. A page marked
+    `progress` or `none` has none.
+*   Beside the pages, `.redactorator/ocr/engine-loading.json` holds
+    `{ attempt: 1 | 2 }` while an engine is being loaded for the project, and
+    is deleted when the worker answers (T13 step 2).
+
+*   `none` means not read, with no notice: OCR was turned off before the page
+    was read. `none`, `read` and `failed` are final; `progress` carries the
+    attempt.
+*   Page failure codes: `picture-unreadable`, `picture-too-large`,
+    `engine-error`, `interrupted`, `layer-failed`.
+*   "Page 7 of 20" counts the pages that have pictures, from the stored
+    text, and the files with a final outcome.
+
+**The engine**, `engine/ocr/ocrEngine.ts`, the one seam tests replace (S1; the
+real one in S5):
+
+```text
+EnginePixels = { width, height, rgba }        the picture after T10's turn and T42's scaling
+EngineWord   = { text, quad, line, score }    quad in the pixels of EnginePixels
+OcrEngine    = { stamp, read(pixels, picture: { page, index }): Promise<EngineWord[]> }
+load(): Promise<OcrEngine>                    rejects with an engine code
+```
+
+`picture.index` is the picture's place in `Reading.pictures[page]`. The real
+engine does not use it; the fake finds its words by it.
+
+**The fixed words of a test**, in a leak entry's `words` field and in the
+table a test gives the fake (S0 writes them, S1 reads them):
+
+```text
+words: { page, picture, words: { text, quad, line }[] }[]
+```
+
+`picture` is the same index. `quad` is in the picture's own pixels after
+T10's turn, the space the engine answers in. A test's table may also name a
+picture that fails, holds or ends the tab.
+
+**The messages**, Session to OCR worker and back
+(`engine/ocr-protocol/messages.ts`, S1):
+
+```text
+open     { request, document, bytes (the working copy), pictures }   once per document; loads no engine
+opened   { request }
+engine   { request }                                       loads the engine and runs its self-test
+engineReady  { request, stamp }
+engineFailed { request, code: "engine-missing" | "engine-load" | "self-test" }
+page     { request, document, page }
+words    { request, words, outcome }
+layer    { request, document, pages (the stored words) }
+layered  { request, bytes, texts, unplaced: { page, word }[] }
+layerFailed  { request }
+close    { document }
+```
+
+`request` is a number the Session gives each request. An answer carries its
+request's number, and the Session drops an answer whose request it no longer
+waits for.
+
+The Session, not the worker, asks for a failed page a second time (T15).
+
+**The published state** (`engine/api/state.ts`, S1):
+
+```text
+SessionState.ocr: {
+  documents: { id, state: "waiting" | "reading" | "paused" | "stopped", page, of }[]    in queue order
+  stopped?: "engine-missing" | "engine-load" | "self-test" | "save-failed" | "interrupted"
+}
+SessionState.unread: { document, pages: number[], all: boolean }[]    joined documents with pages not read
+```
+
+The operation `joining` joins the union of operations in the same file, and
+`engine/core/session/slices/operation.ts` maps the changes to it.
+
+**Session changes** (`engine/core/session/changes.ts`):
+
+```text
+documentsAdded                 carries each document's `ocr` (S1), and
+                               takes the ids it used out of `held` (S4)
+ocrQueued      { documents }   at open and at add                         (S1)
+ocrStarted     { document, of }                                           (S1)
+ocrPageDone    { document, page, outcome }                                (S1)
+ocrNext        { document }                                               (S1)
+ocrStopped     { code }                                                   (S1)
+ocrPaused {}, ocrResumed {}                                               (S3)
+joinStarted    { document }                                               (S1)
+documentJoined { document, marks, review, unread }                        (S1)
+documentRemoved { document, held }                                        (S4)
+```
+
+`documentJoined` and `documentRemoved` change the project record. The record
+lives in `slices/marks.ts`, and both join `changesRecord` in
+`slices/operation.ts` so that they are saved. There is no change for a failed
+join: it is `ocrStopped` with `save-failed` (T14).
+
+**Commands** (`engine/api/facade.ts`): `documents.readNext(id)` and
+`documents.retryReading()` (S1), `documents.remove(id)` (S4), each a
+`Promise<Result<void>>`.
+
+**Codes:**
+
+| Codes | Where | Slice |
+| :--- | :--- | :--- |
+| `still-reading`, `busy-joining` | the gate's refusals, `engine/api/errors.ts` | S1 |
+| `remove-while-busy` | the same | S4 |
+| The page failure codes above, and the stop codes `engine-missing`, `engine-load`, `self-test`, `save-failed` | a new list in `engine/model/errors.ts` | S1 |
+| `unsupported-file` in place of `not-pdf`, `image-too-large`, `image-frames` | the codes for why a chosen file was not added, `engine/api/errors.ts`; the last two also join the reader's codes in `engine/model/errors.ts`, which the leak suite's refusal entries use | S8 |
+| The removal kinds `foreign-text-layer`, `text-over-foreign-layer` | `RemovalKind` in `engine/model/document.ts` | S6 |
+
+**The outside checker** (`tests/oracle/oracle/checks.py`, S0). Three new
+checks, each sorted as a leak check, none renaming an existing one:
+
+```text
+region      = { picture: { page, index }, box: [x0, y0, x1, y1] }
+              in that picture's own pixels; an image file's regions leave `picture` out
+ink         { must: { value, regions }[], may: region[], tolerance? }             a PDF's pictures
+image-ink   { must: { value, regions }[], may: region[], tolerance?, outside }    an image file
+image-data  { }                                                                   an image file
+```
+
+*   **`must`** lists, for each value, one upright box around each of its
+    letters as `make_fixtures.py` drew them. A letter's box is small enough
+    to hold no neighbour's ink on a line tilted 5 degrees.
+*   **`may`** is T26's slices. `make_fixtures.py` computes them from the
+    entry's `words` with T26's numbers. The rule is written twice on purpose,
+    once in the app and once in the fixture maker, and the checker's README
+    states it.
+*   **A pixel is dark** when its luminance is below 128. In an input with
+    transparency, colour is judged without it.
+*   **`ink` and `image-ink` pass** when, for each value, the dark pixels left
+    in its `must` regions are at most `tolerance` of those regions' dark
+    pixels in the input. `tolerance` is 0.05 unless the entry says less.
+*   **Outside every region,** a PDF's picture is unchanged within 8 levels a
+    channel, as today's `pixels` check allows. An image file is unchanged
+    within `outside`, the largest change of any channel: 0 for PNG and WebP,
+    and for JPEG the number S8 measures.
+*   **Nothing is required of a `may` region.**
+*   **`image-data` passes** when the file holds only the pieces its format
+    needs and the encoder's own (PNG: `IHDR`, `PLTE`, `IDAT`, `IEND`, `pHYs`;
+    JPEG: the JFIF header and the coding segments; WebP: `VP8X` and the image
+    data), and nothing after the end marker. S0 fixes each list from what the
+    two encoders write.
+*   **More than one frame** is not a check. It is a refusal entry,
+    `{ refusal: "image-frames" }`, which carries no check.
+*   Pictures are found with the existing `placed_images`, and JPEG segments
+    with the existing `jpeg_metadata`.
+
+**A leak entry's new fields** (`tests/oracle/leak-vectors.json`, S0):
+
+```text
+words: as above
+since: { redact: slice, pseudonymise: slice }
+```
+
+`since` names, for each mode, the slice from which the entry is run.
+`tests/e2e/leakVectors.ts` holds the list of slices merged so far, and each
+slice adds its own name. The leak suite skips an entry in a mode until that
+mode's slice is in the list. An entry with no mark, and an image file, is
+judged on the downloaded file, not on the stored working copy.
+
+**The fixtures** (S0 makes all but the last):
+
+| File | What it holds | Checks | Since (Redact / Pseudonymise) |
+| :--- | :--- | :--- | :--- |
+| `fixtures/ocr-scan.pdf` | A level scan of three pages, a name on each. Also run with no mark: the cleaned file has no layer | `ink`, `absent` | S2 / S7 |
+| `fixtures/ocr-neighbours.pdf` | A value with a word close on each side and lines set close above and below | `ink` | S2 / S7 |
+| `fixtures/ocr-tilt-2.pdf`, `ocr-tilt-5.pdf` | Lines at 2 and at 5 degrees | `ink` | S2 / S7 |
+| `fixtures/ocr-stamp-in-word.pdf` | A typed stamp inside a word box of the scan; a word beside the stamp is marked, and the stamp's letters stay | `ink`, `kept` | S2 / S7 |
+| `fixtures/ocr-typed-turned.pdf` | A typed page, no picture, with a line turned 5 degrees and a visible word beside the value | `absent`, `kept` | S7 / S7 |
+| `fixtures/ocr-foreign-displaced.pdf` | A scan with a foreign layer set off from the print. The cleaned file carries our layer without the name | `ink`, `absent` | S6 / S7 |
+| `fixtures/ocr-foreign-stamp.pdf` | A foreign layer drawn before a picture, with a typed stamp drawn after it | `ink`, `absent` | S6 / S7 |
+| The four phase 5 entries that mark hidden text over a scan (T7) | They gain `words` and run with OCR on, against our layer | as today | S6 / S7 |
+| `fixtures/picture-meta.png`, `.jpg`, `.webp` | A value in the picture; location data, a thumbnail, a text block, a colour profile, and bytes after the end marker | `image-ink`, `image-data` | S8 / S8 |
+| `fixtures/picture-alpha.png`, `.webp` | A value in the colour of fully transparent pixels | `image-ink` | S8 / S8 |
+| `fixtures/picture-sideways.jpg` | A photo with an orientation tag; its regions are in upright pixels | `image-ink`, `image-data` | S8 / S8 |
+| `fixtures/picture-frames.png`, `.webp` | Two frames | a refusal entry | S8 |
+| `fixtures/ocr-strips.pdf` (S9 makes it) | A scan in four strips, one edge through a line | none; read by `pnpm parity` | S9 |
+
+### P4. Target files, by slice
+
+#### M0. Memory and the font, before S1
+
+No file in the repository.
+
+*   **Memory (Q1).** On the spike's branch at `b80d1ba`, the worker
+    `tools/ocr-spike/browser/page/ocr-worker.mjs` is run with MuPDF loaded in
+    the same worker, on a picture 3,300 pixels square, and the tab's peak is
+    noted. If it is over what the author accepts, T42's limits are lowered
+    before S1 starts.
+*   **The font (Q3).** A short script against the vendored MuPDF writes three
+    words in T22's font at 0, 2 and 5 degrees and reads them back. Its answer
+    decides which font S1 builds.
+
+Both results are given to the author, and S1's pull request records them.
+
+#### S0. The outside checker and the fixtures
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `tests/oracle/oracle/checks.py` | Modify | The checks `ink`, `image-ink` and `image-data` of P3. Pictures are decoded through the PDFium library already loaded, which reads one-bit, JBIG2 and JPEG 2000 pictures and pages with several pictures |
+| `tests/oracle/oracle/images.py` | Create | Reads a PNG, JPEG or WebP file: pixels, chunks or segments, frames, bytes after the end marker |
+| `tests/oracle/oracle/__main__.py` | Modify | The three checks, each sorted as a leak check; an image file as the file to judge |
+| `tests/oracle/make_fixtures.py` | Modify | P3's fixtures, from made-up text: pictures with rasterised letters; each entry's `words`, its `must` boxes and its `may` slices |
+| `tests/oracle/leak-vectors.json` | Modify | One entry per fixture, with `words`, regions, checks and `since` |
+| `tests/oracle/tests/test_checks.py` | Modify | A passing and a failing case for each new check |
+| `tests/oracle/tests/test_manifest.py` | Modify | Accepts `.png`, `.jpg` and `.webp` fixtures, the fields `words` and `since`, and the refusals `unsupported-file`, `image-too-large` and `image-frames` |
+| `tests/oracle/README.md` | Modify | The new checks, the region, and T26's rule for `may` |
+| The fixture files of P3's table, but `ocr-strips.pdf` | Create | As the table lists |
+
+**Done when** each new check passes `test_checks.py`, and the manifest test's
+existing control holds for each new entry: its leak checks fail on the fixture
+before it is cleaned.
+
+#### S1. Reading end to end, with the fake engine
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/model/project.ts` | Modify | `ProjectDocument.ocr`, `Settings.ocr`, `joined(project)`, `pending(project)`, `everyDocument(project)` |
+| `engine/model/project.test.ts` | Create | Fails when a file other than `engine/model/project.ts` reads `project.documents` (T3) |
+| `engine/model/document.ts`, `parse.ts` | Modify | `Reading.pictures`, `PageText.ocrWords`, kept by `parseReading` and `parsePageText` |
+| `engine/model/errors.ts`, `engine/api/errors.ts` | Modify | P3's codes marked S1 |
+| `engine/core/formats/project.ts`, `project.test.ts` | Modify | The record's `ocr`; the setting; `StoredTexts` and `textsJson` carry the pictures and the OCR ranges; a record and a settings file without the new fields |
+| `engine/core/formats/ocr.ts`, `ocr.test.ts` | Create | A page's stored words |
+| `engine/core/stored/ocr.ts` | Create | The path of a page's file; reading a document's pages; the content the save queue writes |
+| `engine/core/stored/projects.ts` | Modify | `writeOriginals` writes `ocr`; `savePrepared` passes the pictures and the OCR ranges |
+| `engine/pdf/images.ts` | Modify | `drawnPictures(page)`, sharing the page walk with `placedImages`; T9's rule; P3's `key` |
+| `engine/pdf/prepare/index.ts`, `engine/pdf/prepareFile.ts` | Modify | The prepared reply carries the pictures |
+| `engine/pdf-protocol/messages.ts`, `parse.ts` | Modify | The pictures; `READER_TAG` is `pdf-4` |
+| `engine/ocr-protocol/messages.ts`, `parse.ts`, `README.md`, `tsconfig.json` | Create | P3's messages |
+| `engine/ocr/ocrWorker.ts`, `handler.ts`, `handler.test.ts`, `README.md`, `tsconfig.json`, `tsconfig.worker.json` | Create | The worker: one open document, one message at a time. `ocrWorker.ts` only passes messages to `handler.ts` |
+| `engine/ocr/pictures.ts`, `pictures.test.ts` | Create | Decodes a page's pictures with MuPDF, turns them (T10), scales them and refuses by T42, keeps words by key (T11). The test covers T9's two numbers, the turn and the mirror, the scale, a picture over 40 million pixels, and one picture on two pages |
+| `engine/ocr/ocrEngine.ts` | Create | P3's `load`. Until S5 it rejects with `engine-missing`; tests replace the file |
+| `engine/ocr/layer.ts`, `font.ts`, `layer.test.ts` | Create | The layer step (T21 to T24). How the layer is held in the page follows Q10's answer once S2 has it; until then it is a content stream of its own. It reuses `glyphsOf` and `missingGlyphs` (`engine/pdf/glyphs.ts`), `naturalWidth` (`engine/pdf/replace.ts`) and `readText` (`engine/pdf/text.ts`); a leaning word is tested on its quad. The test: the font reads back; boxes within half a point at 0, 2 and 5 degrees; a space between words; an unplaced word; a step that fails |
+| `engine/core/ocr-client/client.ts`, `README.md` | Create | Starts and ends the worker; one page at a time, in a loop of its own. Detection's page loop checks findings and stops at the first failed page, so it is not reused |
+| `engine/core/createEngine.ts` | Modify | The port that starts the OCR worker; intake is given the OCR setting |
+| `engine/host-browser/workerChannel.ts`, `createBrowserEngine.ts`; `engine/README.md` | Modify | `startOcrWorker`, with the boundary comment each worker's line has; the README's count of such lines |
+| `engine/core/intake.ts` | Modify | Marks a prepared file as to be read when OCR is on and its pictures list is not empty |
+| `engine/core/session/effects/add.ts` | Modify | Writes each kept document joined or pending (T5) |
+| `engine/core/session/effects/ocrQueue.ts` | Create | The queue; T13 to T16, with the loading mark, the request numbers and the ordered close; T6's check of the setting; the join, which reuses `hiddenTextKeys`, `findPlaces` and `spreadToAdded`. It starts once the update that prepares documents again has settled |
+| `engine/core/session/effects/reprepare.ts` | Modify | For a joined document with stored words: prepare, then the layer step on the prepared bytes, then `savePrepared` with the layered copy and its text. `workingChanged` compares the stored copy with the layered one, and marks are placed on the text after the layer. If the step fails, the prepared copy is saved and every page is named as not read. A pending document is prepared again and its reading starts again at step 1 |
+| `engine/core/session/changes.ts`, `slices/ocr.ts`, `slices/marks.ts`, `slices/operation.ts`, `slices/index.ts` | Modify, but `slices/ocr.ts` which is new | P3's changes marked S1; the queue's state; `documentJoined` changes the record and joins `changesRecord`; `joining` |
+| `engine/core/session/gate.ts` | Modify | T3's refusals; `joining` |
+| `engine/api/state.ts`, `facade.ts` | Modify | `joining`; P3's published state; `readNext`, `retryReading` |
+| `engine/core/session/selectors.ts`, `facade.ts`, `facade.test.ts`; `engine/core/library/effects/open.test.ts` | Modify | The state published; the two commands; opening queues pending documents; closing ends the reading; the OCR client on the Session's host, and the two tests that build a host by hand |
+| `engine/core/session/effects/apply.ts`, `detect.ts`, `findings.ts`, `open.ts`, `plan.ts`, `readings.ts`, `standIns.ts`; `engine/core/session/slices/history.ts`; `engine/core/library/effects/refresh.ts`; `engine/model/spread.ts` | Modify | Each reaches the documents list through T3's three functions. T3's unit test finds any other |
+| `engine/tsconfig.test.json` | Modify | The unit tests under `engine/ocr/` |
+| `app/Explorer.tsx`, `app/ProjectView.tsx`, `app/Home.tsx`, `app/StandInsTab.tsx` | Modify | Section 16's rows for waiting, reading and stopped; the lists read joined documents |
+| `app/SettingsPanel.tsx` | Modify | The setting |
+| `app/errors.ts`, `app/useMessages.ts` | Modify | Section 16's sentences for `still-reading` and `busy-joining`, for pages not read, and for a reading that stopped |
+| `tests/e2e/app.ts` | Modify | `openApp` takes `ocr`, off unless asked; one constant for the tag folder's name |
+| `tests/e2e/fakes.ts` | Modify | `fakeOcrEngine(page, table)`: serves the fake in place of the engine's file. The table is P3's fixed words, and may name a picture that fails, holds or ends the tab |
+| `tests/e2e/leakVectors.ts` | Modify | Reads an entry's `words` and `since`; the list of merged slices, empty |
+| `tests/e2e/reading.spec.ts` | Create | CUJ 1, 2, 3, 8, 15, 18 and 19; CUJ 17 on a scan with no foreign layer; and the cases under this table |
+| The 15 browser tests and helpers that name `pdf-3`: `account-free.spec.ts`, `anchoring.spec.ts`, `app.ts`, `approval.spec.ts`, `auto-edit.spec.ts`, `auto-review.spec.ts`, `auto-stored.spec.ts`, `auto.ts`, `folder.spec.ts`, `golden.spec.ts`, `kept-file.spec.ts`, `projects.spec.ts`, `pseudonymise.spec.ts`, `spreading.spec.ts`, `stand-ins.spec.ts`, all in `tests/e2e/` | Modify | They use the constant |
+| `fixtures/golden/project/`, `expected/`, `expected-old/` | Modify | Recorded again with `GOLDEN_UPDATE=1`: the tag folder's name, and `ocr` in the settings file |
+| `engine/model/README.md`, `engine/pdf-protocol/README.md`, `engine/core/stored/README.md`, `tests/parity/README.md` | Modify | The tag; the stored words in the store's layout |
+| `.fallowrc.json` | Modify | The zones `ocr-protocol`, which may import `model`, and `ocr`, which may import `model`, `ocr-protocol` and `pdf`. `core` and `tests` may import `ocr-protocol`; `tests` may import `ocr`. `engine/core/ocr-client` stays in the `core` zone |
+| `package.json`, `vitest.config.ts`, `tests/e2e/coverage.ts` | Modify | Each new tsconfig in `typecheck`; unit-test coverage for `engine/ocr/**`, merged for the audit (T46) |
+| `vite.config.ts` | Modify, only if Q9's proof needs it | The engine's file keeps a name tests can match. The worker itself needs no entry: workers are built from `workerChannel.ts` |
+
+**Cases `reading.spec.ts` names, beside the journeys:**
+
+*   OCR turned off during a reading (T6);
+*   a page that fails twice is named, and the rest are read (T15);
+*   an engine that cannot load marks no page, however often the project is
+    opened (T13 step 2, T15);
+*   an engine that ends the tab as it loads does so twice, then the reading
+    shows as stopped (T15);
+*   the project closed in the app during a page, twice, loses no page (T13);
+*   an answer that arrives for a request no longer waited for is dropped
+    (T16);
+*   a reading stopped after its last page starts again at the layer step
+    (T16);
+*   no OCR worker is alive once the queue is empty (T17);
+*   a tag folder's files are deleted, and the layer comes back with the
+    engine never asked (T19);
+*   a project copied while a scan is joined keeps its stored words.
+
+**Done when:**
+
+*   Q9 is answered first: the fake engine replaces the engine's file, or
+    T45's fallback is built and the author is told;
+*   a scan given fixed words joins, and its page text holds those words;
+*   a value approved in another document while the scan is read is marked in
+    the scan when it joins;
+*   after a reload, reading resumes at the first page with no final outcome;
+*   `layer.test.ts` passes with the font M0 chose;
+*   the layer step's time on a 100-page scan is recorded (Q8).
+
+#### S2. Selecting and deleting on OCR text
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/model/pageText.ts`, `selection.ts` | Modify | Whole words on OCR characters (T25) |
+| `engine/pdf-protocol/messages.ts`, `parse.ts`; `engine/pdf/handler.ts`; `engine/core/pdf-client/client.ts`; `engine/core/session/effects/apply.ts`, `open.ts` | Modify | The OCR ranges and quads travel with a page's text to the viewer and with `apply` |
+| `engine/pdf/apply.ts` | Modify | A document with OCR characters and no marks goes through the writer (T34) |
+| `engine/pdf/mupdfFacts.test.ts` | Modify | Q10, before anything else in the slice: which of T34's three ways takes our layer out of a page redaction has rewritten and leaves a stand-in. The slice stops and asks the author if none does |
+| `engine/pdf/write/common.ts`, `redact.ts`, `check.ts`, `index.ts`, `README.md`, `check.test.ts` | Modify | T26, T27, T29, T34. `check.test.ts`: a character that is not OCR's, lying inside a word box, is judged as today; after export every OCR character is gone, no other letter is, and a stand-in stays |
+| `app/selection.ts`, `app/useTextSelection.ts`, `app/marks.ts`, `app/pageGeometry.ts` | Modify | Whole-word selection; a leaning mark drawn by its quad |
+| `tests/e2e/scan-redact.spec.ts` | Create | CUJ 4, once on lines at 2 degrees and once at 5; CUJ 10 |
+| `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; an entry is skipped in a mode until its slice has merged; S2 joins the list |
+| `tests/oracle/README.md` | Modify | Its notes on refused files, for scans |
+
+**Done when** the entries whose Redact slice is S2 pass the outside checker,
+both runs of CUJ 4 pass, and the size of a cleaned 100-page scan and the PDF
+worker's peak memory while writing it are recorded (Q7).
+
+#### S3. Auto, spread and the heavy-worker rule
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/core/session/effects/detect.ts`, `ocrQueue.ts`; `engine/core/session/facade.ts`; `engine/core/session/slices/ocr.ts` | Modify | T17: pause before the model worker starts, end a layer step in hand, resume when the run ends |
+| `app/Explorer.tsx`, `app/useMessages.ts` | Modify | "Paused while Auto runs"; the pages-not-read sentence shown again with Auto's result |
+| `tests/e2e/reading-auto.spec.ts` | Create | CUJ 5 and 6; CUJ 7 up to "the user can box by hand"; a pattern identifier and a model finding on OCR text; the two workers never alive together |
+| `tests/e2e/spreading.spec.ts` | Modify | An approval reaches OCR text in a joined scan |
+
+**Done when** those tests pass.
+
+#### S4. Removing a document
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/api/facade.ts`, `errors.ts` | Modify | `documents.remove`; `remove-while-busy` |
+| `engine/core/session/effects/remove.ts` | Create | T40, in its order: the record saved first, then the deletions behind the save queue's waiting writes; a delete that failed is tried again at the next opening |
+| `engine/core/session/effects/ocrQueue.ts`; `engine/core/session/facade.ts` | Modify | A removed document leaves the queue, and answers in flight for it are dropped; the command |
+| `engine/core/session/changes.ts`, `gate.ts`; `engine/core/session/slices/ocr.ts`, `marks.ts`, `history.ts`, `output.ts`, `viewer.ts`, `findings.ts`, `detection.ts`, `approval.ts`, `operation.ts` | Modify | `documentRemoved`: each drops what it holds for the document, and the change joins `changesRecord` |
+| `engine/core/session/slices/standIns.ts` | Not changed | The table keeps every record (T40) |
+| `engine/core/stored/projects.ts`, `ocr.ts`, `findings.ts`, `modelFindings.ts`; `engine/core/stored/README.md` | Modify | Deleting a document's files in this build's tag folder, its original and its stored words; the README's "files are only ever added" gains this one case |
+| `engine/model/project.ts`, `engine/model/spread.ts`, `engine/core/formats/project.ts` | Modify | `held` (T43); `HiddenValue.from` is optional, removal clears it for the removed document, and `approve` reads a value without it as one that came from no document |
+| `engine/core/session/effects/add.ts`; `engine/core/stored/projects.ts` | Modify | A held id is given to one file of an add; its stored words and findings are cleared before the document is written; the change that writes it takes the id out of `held` |
+| `engine/core/intake.ts`; `engine/core/createEngine.ts`; `engine/core/library/host.ts`; the two tests that build a host by hand | Modify | Intake takes the project's `held`: it fingerprints a file before it applies the allowance, gives a held file its old id, and counts it against no allowance. `chosenPdfs`, which gives the number shown, cannot know a held file before it is read, so the progress stops at the files taken |
+| `app/RemoveDocumentDialog.tsx` | Create | The question |
+| `app/Explorer.tsx`, `app/ProjectView.tsx`, `app/useTabs.ts`, `app/errors.ts` | Modify | "Remove" on a row; the tab closes; the sentence for `remove-while-busy` |
+| `tests/e2e/remove.spec.ts` | Create | CUJ 14 and the end of CUJ 7: no file of the document is left in this build's folders; other documents keep their marks; the table of stand-ins is unchanged; a value approved in the removed document is marked in a document added afterwards. A value the same file no longer shows as text, added again and approved, stays hidden in the other documents. A scan removed while it is read, and added again, is read from its first page, with no finding of the old reading. Two copies of a removed file chosen together become two documents with two ids |
+| `tests/e2e/account-free.spec.ts` | Modify | With no free document left, a removed file is added again and the server's count is unchanged; a new file chosen with it is refused |
+
+**Done when** those tests pass.
+
+#### S5. The engine
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/ocr/assets/PP-OCRv5_mobile_det.onnx`, `latin_PP-OCRv5_mobile_rec.onnx`, `latin_dict.txt`, `manifest.json` | Create | The files the spike measured, from PaddleOCR's own release, with their SHA-256 and licence (Apache-2.0) |
+| `engine/ocr/paddle/detector.ts`, `boxes.ts`, `crops.ts`, `recognizer.ts`, `words.ts` | Create | Section 13's steps, ported from `tools/ocr-spike/browser/page/ocr-worker.mjs` at `b80d1ba`; T42's threads |
+| `engine/ocr/selfTest.ts` | Create | Reads one known picture at load |
+| `engine/ocr/ocrEngine.ts` | Modify | Loads the models and answers with the real engine |
+| `tools/ocr/reference.py`, `pyproject.toml`, `uv.lock`, `README.md`, `tests/test_reference.py` | Create | The Python reference, on the packages and versions the spike pinned; it makes the parity fixture from made-up pictures |
+| `engine/ocr/paddle/parity.fixture.json`, `parity.test.ts` | Create | Tiers, in `pnpm test`: each step's numbers from the fixture's recorded model outputs, within the tolerance phase 6's first tier uses; then words equal and boxes within one pixel |
+| `tests/parity/ocr.spec.ts` | Create | `pnpm parity` runs the built app's engine over the synthetic set in the data folder and records G30's measures. The parity configuration already runs every spec in its folder |
+| `package.json` | Modify | `parity` also runs the engine's tier that needs the models |
+| `tests/e2e/ocr-engine.spec.ts` | Create | In `pnpm test`: one made-up scan read by the real engine, its words found. The one test that does not install the fake |
+| `tests/e2e/bundle.spec.ts`, `network.spec.ts` | Modify | The OCR files are built files; no request but the app's own |
+| `.fallowrc.json` | Modify | An entry for each file of `engine/ocr/paddle/` that only `pnpm parity` reaches, with what ends it (T46) |
+
+**Done when** parity holds, `ocr-engine.spec.ts` passes, and these measures
+are in the pull request: seconds a page with four threads and with two; the
+tab's peak memory; the wait for a document with one small picture; how long a
+page view takes to draw during a reading; Auto's recall on the scanned forms
+against the typed ones.
+
+#### S6. Foreign layers
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/pdf/visible.ts` | Create | The drawing device and the test of whether a letter shows, moved from `engine/pdf/write/check.ts` with its behaviour for the writer unchanged, and opened to a whole page, at a scale that keeps a drawing within T30's limit |
+| `engine/pdf/prepare/foreign.ts` | Create | T30 and T31: white space not judged; both passes take text only |
+| `engine/pdf/prepare/index.ts`, `check.ts`, `README.md` | Modify | The step, before the last check. The check requires that every letter T30 found is gone, that no other letter is gone but the visible ones T31 counts, and that no picture pixel changed |
+| `engine/model/document.ts`, `parse.ts`; `engine/core/formats/project.ts`; `engine/core/stored/projects.ts`; `engine/pdf-protocol/messages.ts`, `parse.ts`; `engine/core/session/effects/apply.ts` | Modify | The two removal kinds; `Reading.hadLayer`, from the prepared reply to the stored text and on to `apply`; `READER_TAG` is `pdf-5` |
+| `engine/pdf/write/redact.ts`, `check.ts`, `README.md` | Modify | With `hadLayer` our layer stays without the marked words (T33); `check.ts` uses `visible.ts` |
+| `engine/pdf/mupdfFacts.test.ts` | Modify | Facts pinned: the mode that removes only invisible text, and over what area; a four-corner area taken by its upright rectangle |
+| `app/ApproveDialog.tsx` | Modify | The two kinds' words |
+| `tests/e2e/foreign-layer.spec.ts` | Create | CUJ 9 with OCR on; CUJ 17 with it off; a file the app cleaned, added again; a stamp drawn after a layer; text with no opacity drawn after the picture; a layer letter that only touches the picture's edge; a typed form over a background picture, whose spaces and letters all stay |
+| `tests/oracle/leak-vectors.json`, `fixtures/golden/redact-content.json`, `tests/e2e/pseudonymise.spec.ts` | Modify | The four phase 5 entries that mark hidden text over a scan, their recorded content, and the browser test of the same case: each runs with OCR on and fixed words, against our layer |
+| `tests/e2e/app.ts`; `fixtures/golden/project/`, `expected/`, `expected-old/` | Modify | The tag's constant; recorded again |
+| `tests/e2e/leakVectors.ts`; `tests/oracle/README.md` | Modify | S6 joins the list; the notes on files with a text layer |
+
+**Done when** those pass, and the time the step adds to an add is recorded
+for a typed form over a background picture and for a 100-page scan (Q5).
+
+#### S7. Stand-ins
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/pdf/write/redact.ts` | Modify | T28: a turned run of typed text removed one area per letter. T35: a value that can take no stand-in is deleted with none, and `refuseUnwritable` no longer refuses. T36: the size on OCR text |
+| `engine/pdf/write/check.ts`, `check.test.ts` | Modify | In `missingStandIn`, "reads back" is split (T35): a letter the page had, still at its place inside a stand-in's box or the value's removal areas, refuses; that the box spells the stand-in, and "shows", no longer refuse. "Other ink" and "stray letter" stay, with T27 for OCR characters; the leaning box (T36). The unit test's cases follow, and one is new: a letter of the value left inside the stand-in's box refuses, on a typed page and on a scan |
+| `engine/pdf/write/README.md` | Modify | Section 9's table as it stands after T27, T28 and T35 |
+| `docs/designs/pseudonyms-and-restore.md` | Modify | A new appendix with the changes Appendix A of this design lists for it |
+| `tests/oracle/leak-vectors.json`, `tests/oracle/README.md` | Modify | Entries that expect `stand-in-missing` for a stand-in that does not show or read back expect a written file; those that expect it for a letter left or lost still expect a refusal |
+| `tests/e2e/pseudonymise.spec.ts`, `stand-ins.spec.ts`, `overlap-stand-ins.spec.ts`, `round-trip.spec.ts`, `preview.spec.ts` | Modify | The same change. `preview.spec.ts` keeps its sentence and uses a case that still refuses |
+| `tests/e2e/scan-pseudonymise.spec.ts` | Create | CUJ 13 at 0, 2 and 5 degrees; CUJ 16 |
+| `tests/e2e/leakVectors.ts` | Modify | S7 joins the list |
+| `app/errors.ts` | Not changed | The sentence for `stand-in-missing` still fits the refusals that remain |
+
+**Done when** those pass, and `pnpm parity` records the share of values
+refused in each mode on the probes' four sets.
+
+#### S8. Image files
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `engine/host-browser/imageCodec.ts` | Create | `decode(bytes) -> { pixels, width, height, frames }`, with the orientation applied, transparency flattened onto white and 16 bits made 8; `encodeWebp(pixels) -> bytes` |
+| `engine/core/ports.ts`, `engine/core/createEngine.ts`, `engine/host-browser/createBrowserEngine.ts` | Modify | The `ImageCodec` port |
+| `engine/model/document.ts`, `project.ts`, `errors.ts`; `engine/core/formats/project.ts`; `engine/api/errors.ts` | Modify | `format`; which files can be added; P3's codes marked S8 |
+| `engine/core/intake.ts` | Modify | Tells an image by its first bytes; decodes; refuses by T38; has the PDF worker wrap it |
+| `engine/pdf/wrap.ts` | Create | A one-page PDF around the pixels |
+| `engine/pdf/handler.ts`, `render.ts`, `imageData.ts`; `engine/pdf-protocol/messages.ts`, `parse.ts` | Modify | `wrap`; the output drawn at one pixel per point and written as PNG or JPEG; the WebP colour-profile chunk cut |
+| `engine/core/session/effects/apply.ts`, `reprepare.ts` | Modify | Writing the cleaned image (T39) and its check on the final bytes; an image original is wrapped again before it is prepared again |
+| `engine/core/stored/projects.ts` | Modify | The original keeps its own name and type |
+| `app/errors.ts`, `app/NotAdded.tsx` | Modify | The sentences for the three codes |
+| `app/Home.tsx`, `app/PickFiles.tsx`, `app/DropZone.tsx`, `app/incomingFiles.ts`, `app/useCleanedView.ts`, `app/download.ts` | Modify | The three types can be chosen; the control is named "Choose files"; the download's name and type |
+| `tests/e2e/app.ts`, `tests/e2e/projects.spec.ts`, and each browser test that names "Choose PDFs" or "This is not a PDF." | Modify | The control's new name and the new sentence |
+| `tests/e2e/images.spec.ts` | Create | CUJ 11 in each format; a file with two frames and a file over the limit are refused |
+| `tests/e2e/account-free.spec.ts`, `tests/e2e/leakVectors.ts` | Modify | An image file is counted; S8 joins the list |
+
+**Done when** those pass, and these are recorded: each format's largest
+change outside a region, which sets `outside` for the JPEG entries; each
+format's change in size; and the time and the PDF worker's peak memory for an
+image at the limit, in Chrome, from which the limit is kept or lowered (Q6).
+
+#### S9. Mixed pages, strips and the documents
+
+| File | Change | Proposed changes |
+| :--- | :--- | :--- |
+| `tests/e2e/mixed-page.spec.ts` | Create | CUJ 12; a typed stamp over a scan: a word marked beside it leaves the stamp's letters, and the stamp's letters are never taken for OCR characters |
+| `tests/oracle/make_fixtures.py`; `fixtures/ocr-strips.pdf` | Modify; Create | A scan in four strips, one edge through a line |
+| `tests/parity/ocr.spec.ts` | Modify | The strips are read and the words lost at the edges recorded (Q4) |
+| `docs/designs/pdf-leak-suite.md` | Modify | Its risk rows on issue 6, closed |
+| `docs/designs/ocr-and-images.md` | Modify | A new appendix: what each slice changed from this plan, and every measure the slices recorded |
+
+**Done when** every test P5's table names passes, every leak entry passes the
+outside checker in both modes, and G30's measures are recorded.
+
+### P5. Verification Plan
+
+*   **Build**: `pnpm build`.
+*   **All tests**: `pnpm test` (typecheck of every zone, boundary check, unit
+    tests, tools' tests, browser tests with coverage, audit).
+*   **The real engine**: `pnpm parity`, on demand, from S5, with the data
+    folder.
+
+| Goals | Shown by |
+| :--- | :--- |
+| G1, G3 | `tests/parity/ocr.spec.ts`; `ocr-engine.spec.ts`; `bundle.spec.ts`, `network.spec.ts` |
+| G2, G4 | `pictures.test.ts`; `reading.spec.ts` (CUJ 3); `mixed-page.spec.ts` (CUJ 12) |
+| G5 to G9 | `reading.spec.ts` (CUJ 1, 2, 15) |
+| G10 | `reading.spec.ts` (CUJ 18, 19); `reading-auto.spec.ts` (CUJ 6, 7) |
+| G11 | `reading.spec.ts` (CUJ 8, 19) |
+| G12 | `reading-auto.spec.ts` (CUJ 5) |
+| G13 to G15 | `layer.test.ts`, `reading.spec.ts`, `scan-redact.spec.ts` |
+| G16 to G19 | `scan-redact.spec.ts`, `leak-suite.spec.ts` |
+| G20 | `foreign-layer.spec.ts`, `leak-suite.spec.ts` |
+| G21 | `foreign-layer.spec.ts` (CUJ 9), `scan-redact.spec.ts` (CUJ 10), `leak-suite.spec.ts` |
+| G22 to G24 | `images.spec.ts`, `leak-suite.spec.ts` |
+| G25, G26 | `scan-pseudonymise.spec.ts`, `pseudonymise.spec.ts`, `check.test.ts` |
+| G27, G28 | `remove.spec.ts`, `account-free.spec.ts` |
+| G29 | `network.spec.ts` |
+| G30 | `pnpm parity` and S5's pull request; recorded, not gated |
+| G31 | Appendix A; no test |
+| G32 | `reading.spec.ts` (CUJ 17), `foreign-layer.spec.ts` |
+
+**What the tests do not show.** How well the engine reads a scan from a
+scanner, a phone photo, handwriting or another program's layer: the synthetic
+set is program-made, and every leak fixture uses fixed words. By hand, once,
+the author takes one flatbed scan, one phone photo and one scan with another
+program's layer through add, Auto, Redact and Pseudonymise with restore. None
+of those documents enters the repository.
+
+**Done for the phase:** every test this table names passes, every leak entry
+passes the outside checker in both modes, and G30's measures are recorded.
+
+--------------------------------------------------------------------------------
+
+*Drafted with EGM*
