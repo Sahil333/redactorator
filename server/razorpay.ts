@@ -164,7 +164,7 @@ function itemsOf(value: unknown): readonly unknown[] {
 }
 
 /** The longest a call waits for an answer. */
-const callLimit = 10_000;
+const callLimitMs = 10_000;
 /** How many times a call is sent again after a 429. */
 const retriesAfter429 = 2;
 /** The wait after a 429 when Razorpay names none, and the longest wait the server accepts. */
@@ -223,7 +223,7 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
         method,
         headers: { Authorization: authorization, ...(body !== undefined && { "Content-Type": "application/json" }) },
         ...(body !== undefined && { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(callLimit),
+        signal: AbortSignal.timeout(callLimitMs),
       });
     } catch {
       throw new RazorpayUnavailable(`No answer from Razorpay to ${method} ${path}`);

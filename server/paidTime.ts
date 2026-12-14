@@ -241,17 +241,22 @@ const hasEvent = (db: Db, accountId: string, type: string): boolean =>
 /**
  * Cancels the subscription at once in Razorpay, then its unpaid invoices, so nothing is left that
  * could be paid with no subscription behind it, and writes its status. A cancel refused because the
- * subscription has already ended counts as done; an invoice cancel refused, as for one paid
- * meanwhile, is left. Throws when Razorpay does not answer, or refuses a subscription that has not ended.
+ * subscription has already ended, or because its pay link has expired while Razorpay still reads it
+ * `created` (E29), counts as done; an invoice cancel refused, as for one paid meanwhile, is left.
+ * Throws when Razorpay does not answer, or refuses a subscription that might still charge.
  */
+/** A subscription never paid whose pay link has expired: Razorpay refuses its payment (E29). */
+const expiredLink = ({ status, expireBy }: Subscription, now: number): boolean => status === "created" && expireBy !== undefined && expireBy < now;
+
 export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: string, subscriptionId: string, now: number): Promise<void> {
   let status: SubscriptionStatus;
   try {
     status = (await razorpay.cancelSubscription(subscriptionId)).status;
   } catch (error) {
     if (!(error instanceof RazorpayRefused)) throw error;
-    status = (await razorpay.subscription(subscriptionId)).status;
-    if (!isFinal(status)) throw error;
+    const read = await razorpay.subscription(subscriptionId);
+    status = read.status;
+    if (!isFinal(status) && !expiredLink(read, now)) throw error;
   }
   for (const invoice of (await razorpay.invoicesOf(subscriptionId)).filter(isUnpaid)) {
     await razorpay.cancelInvoice(invoice.id).catch((error: unknown) => {

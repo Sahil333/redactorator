@@ -41,6 +41,8 @@ interface Subscription {
   endedAt: number | null;
   /** "Update Payment Method" presses on its page, each a ₹5 authorisation. */
   methodUpdates: number;
+  /** How many reads after its first payment it still reads `created`, as Razorpay's do for a few seconds (E57); a test sets it. */
+  settlingReads: number;
 }
 
 interface Invoice {
@@ -219,6 +221,13 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     return payment;
   }
 
+  /** Counts one read of a subscription still settling after its first payment; at the last it turns `active`. */
+  function settle(subscription: Subscription): void {
+    if (subscription.settlingReads === 0 || subscription.status !== "created" || subscription.currentStart === null) return;
+    subscription.settlingReads -= 1;
+    if (subscription.settlingReads === 0) subscription.status = "active";
+  }
+
   /** Whether the subscription's first payment may be taken now: it is unpaid and its link has not expired. */
   const payable = (subscription: Subscription | undefined): subscription is Subscription =>
     subscription?.status === "created" && (subscription.expireBy === null || seconds() <= subscription.expireBy);
@@ -231,7 +240,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   function pay(subscription: Subscription, period: { readonly start?: number | undefined; readonly end?: number | undefined } = {}) {
     const now = seconds();
     const end = monthOnAtMidnightIst(now);
-    Object.assign(subscription, { status: "active", currentStart: now, currentEnd: end });
+    Object.assign(subscription, { status: subscription.settlingReads > 0 ? "created" : "active", currentStart: now, currentEnd: end });
     const invoice = invoicesOf(subscription.id).find(({ status }) => status === "issued") ?? issueInvoice(subscription, null, null);
     const payment = charge(invoice, true, period.start ?? now, period.end ?? end);
     return { razorpay_payment_id: payment.id, razorpay_subscription_id: subscription.id, razorpay_signature: signatureOf(`${payment.id}|${subscription.id}`, keySecret) };
@@ -294,6 +303,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
       currentEnd: null,
       endedAt: null,
       methodUpdates: 0,
+      settlingReads: 0,
     };
     subscriptions.set(subscription.id, subscription);
     // Its first invoice is issued at once, with no period until it is paid (E12).
@@ -310,7 +320,10 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   });
   app.get("/v1/subscriptions/:id", (c) => {
     const subscription = subscriptionOf(c.req.param("id"));
-    return subscription === undefined ? noSuchId(c) : c.json(subscriptionShape(subscription));
+    if (subscription === undefined) return noSuchId(c);
+    const shape = subscriptionShape(subscription);
+    settle(subscription);
+    return c.json(shape);
   });
   app.post("/v1/subscriptions/:id/cancel", async (c) => {
     const subscription = subscriptionOf(c.req.param("id"));
@@ -434,6 +447,13 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     payment.refundStatus = full === false ? "partial" : "full";
     return c.body(null, 204);
   });
+  // Has the subscription, once paid, read `created` for the next `times` reads, as Razorpay's do for a few seconds after the first payment (E57).
+  app.post("/test/subscriptions/:id/settling", async (c) => {
+    const subscription = controlled(c);
+    if (subscription === undefined) return c.text("No such subscription", 404);
+    subscription.settlingReads = (await controlOf(c)).times ?? 1;
+    return c.body(null, 204);
+  });
   // Sets the subscription's status, as Razorpay's test mode cannot: `authenticated`, `pending`, `halted` and the rest.
   app.post("/test/subscriptions/:id/status", async (c) => {
     const subscription = controlled(c);
@@ -524,6 +544,8 @@ export function razorpayControls(base: string) {
     fail: (subscription: string) => fields("POST", `subscriptions/${subscription}/fail`),
     /** A renewal of the subscription for the period from `start` to `end`, paid or failed. */
     renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
+    /** Has the subscription, once paid, read `created` for its next `times` reads (E57). */
+    settling: (subscription: string, times: number) => send("POST", `subscriptions/${subscription}/settling`, { times }),
     setStatus: (subscription: string, status: SubscriptionStatus) => send("POST", `subscriptions/${subscription}/status`, { status }),
     /** Refunds the subscription's newest paid invoice, fully unless `full` is false. */
     refund: (subscription: string, full = true) => send("POST", `subscriptions/${subscription}/refund`, { full }),

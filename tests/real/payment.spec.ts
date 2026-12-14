@@ -85,52 +85,49 @@ async function backWith(page: Page, word: string) {
   await expect(accountButton(page)).toBeVisible();
 }
 
-test("the test user fails a payment, leaves one, and pays on Razorpay's Hosted Checkout, coming back each time with what happened; ended by the owner, they pay again from the lock; deleting the account cancels the subscription in Razorpay", async ({ page }) => {
-  test.setTimeout(10 * 60_000);
-  await page.goto("/");
-  await signInOnAuth0(page, () => accountButton(page));
-
-  // 1. The demo bank refuses: back as failed, still free, with the subscription stored and not paid.
+/** Step 1: the demo bank refuses: back as failed, still free, with the subscription stored and not paid. Its id. */
+async function failedPayment(page: Page): Promise<string> {
   await toCheckout(page, fromMenu(page, "Upgrade"));
   await payByCard(page, "Failure");
   await backWith(page, "failed");
   expect(shows(user.email, /^State: +free$/m)).toBe(true);
-  const [made] = subscriptions();
   expect(subscriptions().map(({ status }) => status)).toEqual(["created"]);
-  await logRazorpay("failed", made?.id ?? "");
+  const made = subscriptions()[0]?.id ?? "";
+  await logRazorpay("failed", made);
+  return made;
+}
 
-  // 2. "Cancel Payment" on Razorpay's page, on the same subscription: back as cancelled (E7, checked for a subscription).
+/** Step 2: "Cancel Payment" on Razorpay's page, on the same subscription: back as cancelled (E7, checked for a subscription). */
+async function cancelledPayment(page: Page, made: string) {
   await toCheckout(page, fromMenu(page, "Upgrade"));
   await page.getByRole("button", { name: "Cancel Payment" }).click();
   await backWith(page, "cancelled");
   // Compared as whether each is the first, so a failure prints no id.
-  expect(subscriptions().map(({ id }) => id === made?.id)).toEqual([true]);
+  expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
+}
 
-  // 3. Paid, on the same subscription again: back as paid at once, with no event, the hand-off page served with the real policy.
+/** Step 3: paid, on the same subscription again: back as paid at once, with no event, the hand-off page served with the real policy. */
+async function paid(page: Page, made: string) {
   const handOff = await toCheckout(page, fromMenu(page, "Upgrade"));
   expect(handOff.headers()["content-security-policy"]).toContain("form-action https://api.razorpay.com;");
   await payByCard(page, "Success");
   await backWith(page, "paid");
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
-  expect(subscriptions().map(({ id }) => id === made?.id)).toEqual([true]);
-  await logRazorpay("paid", made?.id ?? "");
-  // Razorpay shows the subscription `created`, then `authenticated`, for a few seconds after the invoice reads paid; the owner's sync reads it again.
+  expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
+  await logRazorpay("paid", made);
+  // Razorpay shows the subscription `created`, then `authenticated`, for a few seconds after the invoice reads paid (E57); the owner's sync reads it again.
   await expect.poll(() => (account("sync", user.email).status === 0 ? subscriptions()[0]?.status : "no answer"), { timeout: 120_000, intervals: [5_000] }).toBe("active");
-  const paidInvoice = (await api.invoicesOf(made?.id ?? "")).find(({ status }) => status === "paid");
+  const paidInvoice = (await api.invoicesOf(made)).find(({ status }) => status === "paid");
   expect(paidInvoice?.billingEnd).toBeDefined();
   expect(paidUntil()).toBe(paidInvoice?.billingEnd);
+}
 
-  // 6. The owner ends the account: lapsed; the pay page; paying again from it makes a new subscription and opens the app.
-  const ended = account("end", user.email);
-  expect(ended.status).toBe(0);
-  expect(/^.+: 1 subscriptions cancelled in Razorpay; 1 entitlements ended\./m.test(ended.said)).toBe(true);
-  expect((await api.subscription(made?.id ?? "")).status).toBe("cancelled");
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
-  await toCheckout(page, () => page.getByRole("link", { name: "Pay for the plan" }).click());
-  // By UPI, as the design asks. Hosted Checkout refused UPI from a local page at 127.0.0.1 for a
-  // website it did not have registered, and took it from this one at localhost (E60); should it refuse,
-  // the run says so and pays by card.
+/**
+ * Pays by UPI, as the design asks. Hosted Checkout refused UPI from a local page at 127.0.0.1 for a
+ * website it did not have registered, and took it from the suite's page at localhost (E60); should it
+ * refuse, the run says so and pays by card.
+ */
+async function payByUpi(page: Page) {
   await page.getByText("UPI", { exact: true }).click();
   await page.locator('input[name="vpa"]').fill("success@razorpay");
   await page.locator("#pay-now").click();
@@ -139,28 +136,57 @@ test("the test user fails a payment, leaves one, and pays on Razorpay's Hosted C
     refused.waitFor({ timeout: 60_000 }).then(() => "refused" as const),
     page.waitForURL((url) => url.origin === appUrl, { timeout: 60_000 }).then(() => "back" as const),
   ]);
-  if (way === "refused") {
-    console.log("[pay again] Razorpay refused UPI: Payment blocked as website does not match registered website(s). Paying by card instead.");
-    await page.getByText("Credit/Debit Card").first().click();
-    await payByCard(page, "Success");
-  } else console.log("[pay again] paid by UPI");
+  if (way === "back") {
+    console.log("[pay again] paid by UPI");
+    return;
+  }
+  console.log("[pay again] Razorpay refused UPI: Payment blocked as website does not match registered website(s). Paying by card instead.");
+  await page.getByText("Credit/Debit Card").first().click();
+  await payByCard(page, "Success");
+}
+
+/** Step 6: the owner ends the account: lapsed; the pay page; paying again from it makes a new subscription and opens the app. The new one's id. */
+async function endedAndPaidAgain(page: Page, made: string): Promise<string> {
+  const ended = account("end", user.email);
+  expect(ended.status).toBe(0);
+  expect(/^.+: 1 subscriptions cancelled in Razorpay; 1 entitlements ended\./m.test(ended.said)).toBe(true);
+  expect((await api.subscription(made)).status).toBe("cancelled");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
+  await toCheckout(page, () => page.getByRole("link", { name: "Pay for the plan" }).click());
+  await payByUpi(page);
   await backWith(page, "paid");
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   const [again, old] = subscriptions();
-  expect(again?.id === made?.id).toBe(false);
+  expect(again?.id === made).toBe(false);
   expect(old?.status).toBe("cancelled");
   await logRazorpay("paid again", again?.id ?? "");
+  return again?.id ?? "";
+}
 
-  // 7. The owner deletes the account: the subscription is cancelled in Razorpay, the server keeps nothing, the session is refused.
-  const deleted = account("delete", user.email, "--yes");
+/** Step 7: the owner deletes the account: the subscription is cancelled in Razorpay, the server keeps nothing, the session is refused. */
+async function deleted(page: Page, again: string) {
+  const removed = account("delete", user.email, "--yes");
   // What it printed holds the test user's address and the subscriptions' ids, so only whether it says each thing is asserted.
-  expect(deleted.status).toBe(0);
-  expect(/ 1 subscriptions cancelled in Razorpay\.$/m.test(deleted.said)).toBe(true);
-  expect(/^Razorpay keeps the phone number and email address given on its payment page, on these subscriptions and their payments: sub_\w+, sub_\w+\. /m.test(deleted.said)).toBe(true);
-  await expect.poll(async () => (await api.subscription(again?.id ?? "")).status, { timeout: 30_000 }).toBe("cancelled");
+  expect(removed.status).toBe(0);
+  expect(/ 1 subscriptions cancelled in Razorpay\.$/m.test(removed.said)).toBe(true);
+  expect(/^Razorpay keeps the phone number and email address given on its payment page, on these subscriptions and their payments: sub_\w+, sub_\w+\. /m.test(removed.said)).toBe(true);
+  await expect.poll(async () => (await api.subscription(again)).status, { timeout: 30_000 }).toBe("cancelled");
   const gone = account("show", user.email);
   expect(gone.status).toBe(1);
   expect(gone.said.startsWith("No account has the address ")).toBe(true);
   await page.goto("/");
   await expect(signInHeading(page)).toBeVisible();
+}
+
+test("the test user fails a payment, leaves one, and pays on Razorpay's Hosted Checkout, coming back each time with what happened; ended by the owner, they pay again from the lock; deleting the account cancels the subscription in Razorpay", async ({ page }) => {
+  test.setTimeout(10 * 60_000);
+  await page.goto("/");
+  await signInOnAuth0(page, () => accountButton(page));
+
+  const made = await failedPayment(page);
+  await cancelledPayment(page, made);
+  await paid(page, made);
+  const again = await endedAndPaidAgain(page, made);
+  await deleted(page, again);
 });

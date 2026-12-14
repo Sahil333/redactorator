@@ -95,6 +95,22 @@ test("Back from Razorpay's page goes back to the app's page, not to the hand-off
   expect(subscriptionsOf(person.email)).toHaveLength(1);
 });
 
+test("paid while Razorpay still reads the subscription `created`, as it does for a few seconds: the app opens as paid, and the menu's Manage plan goes to the subscription's page, not to a second payment", async ({ page }) => {
+  const person = await signedIn(page, 10);
+  await fromMenu(page, "Upgrade");
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.settling(paying?.id ?? "", 2);
+  await onCheckout(page, "Pay");
+
+  await expect(page.getByText(/free documents/)).toHaveCount(0);
+  expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["created"]);
+  await fromMenu(page, "Manage plan");
+
+  await expect(page.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
+  expect(subscriptionsOf(person.email)).toHaveLength(1);
+});
+
 test("upgrading from the account menu goes to checkout; for slice R1 the portal link opens the subscription's own page on Razorpay, which does not come back", async ({ page }) => {
   const person = await signedIn(page, 10);
   await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();

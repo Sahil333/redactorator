@@ -4,7 +4,7 @@ import { recent } from "./events";
 import { accountFor } from "./identity";
 import { cancelAtOnce, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
 import { day, paidUntil, secondsNow, stateOf } from "./plan";
-import { razorpayClient, RazorpayUnavailable, type RazorpayClient } from "./razorpay";
+import { razorpayClient, RazorpayRefused, RazorpayUnavailable, type RazorpayClient } from "./razorpay";
 import { razorpayControls, startRazorpayStandIn } from "./standins/razorpay";
 
 const planId = "plan_paid_time";
@@ -243,6 +243,21 @@ test("cancelAtOnce cancels the subscription and its unpaid invoices, writes its 
   expect(storedSubscriptions(db, accountId)[0]?.status).toBe("cancelled");
   await cancelAtOnce(db, razorpay, accountId, subscription, now);
   expect(await controls.subscription(subscription)).toMatchObject({ status: "cancelled" });
+});
+
+test("cancelAtOnce counts as done a cancel Razorpay refuses for a subscription still read `created` after its link expired, since it can no longer be paid; one with time left is not", async () => {
+  const subscription = await made();
+  const refusing: RazorpayClient = {
+    ...razorpay,
+    cancelSubscription: async () => {
+      throw new RazorpayRefused(400, "Subscription is not cancellable in created status.");
+    },
+  };
+
+  await expect(cancelAtOnce(db, refusing, accountId, subscription, now)).rejects.toBeInstanceOf(RazorpayRefused);
+  await cancelAtOnce(db, refusing, accountId, subscription, now + 3601);
+
+  expect(await controls.subscription(subscription)).toMatchObject({ invoices: ["cancelled"] });
 });
 
 test("cancelAtOnce cancels a subscription not yet paid, so its link cannot be paid", async () => {

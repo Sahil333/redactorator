@@ -9,7 +9,7 @@ import { issueRecord } from "./record";
 import type { SignedIn, sessions } from "./session";
 
 /** How long a check-in waits for Razorpay before it answers from what the server has. */
-const razorpayWait = 5_000;
+const razorpayWaitMs = 5_000;
 /** A checkout is in progress while a subscription with no paid invoice is younger than this: its hour, the 11 minutes Razorpay took to mark one expired (E29), and 4 to spare. */
 const checkoutWindow = 75 * 60;
 
@@ -36,7 +36,7 @@ function syncDue(db: Db, accountId: string, now: number): boolean {
 async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, now: number): Promise<void> {
   if (!syncDue(db, accountId, now)) return;
   let timer: NodeJS.Timeout | undefined;
-  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, razorpayWait)));
+  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, razorpayWaitMs)));
   await Promise.race([inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now)).catch(() => undefined), waited]);
   clearTimeout(timer);
 }

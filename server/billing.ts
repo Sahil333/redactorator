@@ -25,7 +25,7 @@ const reuseMargin = 10 * 60;
 const returnLimit = 8 * 1024;
 /** A signed return reads Razorpay up to 3 times, 2 seconds apart, while the payment is not yet shown paid (Q18). */
 const returnReads = 3;
-const returnPause = 2_000;
+const returnPauseMs = 2_000;
 /** A return for a subscription another return synced this recently does not read again, unless it is a new signed payment. */
 const floodWindow = 10;
 
@@ -127,34 +127,35 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   // The subscriptions a return synced in the last 10 seconds, and the payment a signed one named; memory only.
   const recentReturns = new Map<string, { readonly at: number; readonly paymentId: string | undefined }>();
 
-  /**
-   * Whether a return would only repeat one that synced the subscription in the last 10 seconds: one
-   * that is not signed, or signed with the same payment. Otherwise it is remembered, for the next.
-   */
+  /** Whether a return would only repeat one that synced the subscription in the last 10 seconds: one that is not signed, or signed with the same payment. */
   function repeated(subscriptionId: string, paymentId: string | undefined, at: number): boolean {
     const last = recentReturns.get(subscriptionId);
-    if (last !== undefined && at - last.at < floodWindow && (paymentId === undefined || paymentId === last.paymentId)) return true;
-    for (const [id, { at: synced }] of recentReturns) if (at - synced >= floodWindow) recentReturns.delete(id);
-    recentReturns.set(subscriptionId, { at, paymentId });
-    return false;
+    return last !== undefined && at - last.at < floodWindow && (paymentId === undefined || paymentId === last.paymentId);
   }
 
-  /** Syncs the account; a signed return reads again, 2 seconds apart, up to 3 reads, until an invoice of the subscription shows paid. */
-  async function readUntilPaid(accountId: string, subscriptionId: string, signed: boolean): Promise<void> {
+  /** Remembers a return whose sync Razorpay answered, for the next return of the subscription. */
+  function remember(subscriptionId: string, paymentId: string | undefined, at: number): void {
+    for (const [id, { at: synced }] of recentReturns) if (at - synced >= floodWindow) recentReturns.delete(id);
+    recentReturns.set(subscriptionId, { at, paymentId });
+  }
+
+  /** Syncs the account; a signed return reads again, 2 seconds apart, up to 3 reads, until an invoice of the subscription shows paid. Whether Razorpay answered. */
+  async function readUntilPaid(accountId: string, subscriptionId: string, signed: boolean): Promise<boolean> {
     for (let read = 1; ; read += 1) {
       const answered = await syncAccount(db, razorpay, accountId, now()).then(
         () => true,
         () => false,
       );
-      if (!answered || !signed || read === returnReads || paidBy(db, accountId, subscriptionId, now())) return;
-      await new Promise((resolve) => setTimeout(resolve, returnPause));
+      if (!answered || !signed || read === returnReads || paidBy(db, accountId, subscriptionId, now())) return answered;
+      await new Promise((resolve) => setTimeout(resolve, returnPauseMs));
     }
   }
 
   /** In the account's queue: reads Razorpay as the return's kind asks, and where the browser goes. */
   async function afterReturn(accountId: string, subscriptionId: string, returned: Exclude<CheckoutReturn, { kind: "nothing" }>): Promise<string> {
     const paymentId = returned.kind === "signed" ? returned.paymentId : undefined;
-    if (!repeated(subscriptionId, paymentId, now())) await readUntilPaid(accountId, subscriptionId, paymentId !== undefined);
+    const at = now();
+    if (!repeated(subscriptionId, paymentId, at) && (await readUntilPaid(accountId, subscriptionId, paymentId !== undefined))) remember(subscriptionId, paymentId, at);
     if (returned.kind === "failure") return "/?payment=failed";
     return paidBy(db, accountId, subscriptionId, now()) ? "/?payment=paid" : "/?payment=confirming";
   }
