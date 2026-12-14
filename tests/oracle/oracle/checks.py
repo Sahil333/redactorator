@@ -11,6 +11,7 @@ import re
 import unicodedata
 import zlib
 from collections.abc import Callable, Iterator
+from typing import NamedTuple
 
 from pdfminer.high_level import extract_pages, extract_text
 from pdfminer.layout import LTChar, LTComponent, LTCurve, LTFigure, LTImage, LTLayoutContainer, LTLine, LTPage, LTRect
@@ -25,7 +26,7 @@ from pdfminer.psparser import PSLiteral, LIT
 from pdfminer.utils import decode_text
 import pypdfium2
 from pypdf import PdfReader
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageMath
 
 from . import images, raw
 from .structure import FULL_NAMES, structure  # noqa: F401  (structure: a check, run by name from __main__)
@@ -686,10 +687,29 @@ def image_metadata(output: bytes) -> list[str]:
 # picture's place among those the page draws, and a box in the picture's own pixels after it is
 # turned upright as the page draws it, origin top-left. An image file's regions leave `picture` out.
 INK_TOLERANCE = 0.05
-DARK = 128
+# The noise level of a PDF's pictures: a change of no more than this many levels a channel is no change.
 PICTURE_LEVELS = 8
+# Ink is removed only where it moved by at least this share of its contrast with the paper.
+SHARE = 0.5
 Picture = tuple[int, int]
-Pictures = dict[Picture, Image.Image]
+Turn = Image.Transpose | None
+
+
+class Samples(NamedTuple):
+    """A picture's samples as its stream stores them, before its colour space and /Decode are
+    applied: an image of one sample a channel, or None where the checker can't decode its filters;
+    its encoded bytes; and whether a lossy filter (DCT, JPX) stores them."""
+    image: Image.Image | None
+    encoded: bytes
+    lossy: bool
+
+
+class Drawn(NamedTuple):
+    """A picture a page draws: its pixels as PDFium decodes them, upright; the turn that made them
+    upright; and its stored samples."""
+    pixels: Image.Image
+    turn: Turn
+    stored: Samples | None
 
 
 def snapped(x: float, y: float) -> str:
@@ -706,12 +726,75 @@ UPRIGHT = {("right", "down"): None, ("left", "down"): Image.Transpose.FLIP_LEFT_
            ("down", "left"): Image.Transpose.ROTATE_270, ("up", "right"): Image.Transpose.ROTATE_90}
 
 
-def upright(picture: Image.Image, matrix: Matrix) -> Image.Image:
-    """The picture turned to the quarter turn the page draws it at, and un-mirrored (T10). Its first
-    row is at the top of its unit square, so its rows run along the square's y axis downwards."""
+def turn_of(matrix: Matrix) -> Turn:
+    """The turn to the quarter turn the page draws a picture at, un-mirrored (T10). Its first row is at
+    the top of its unit square, so its rows run along the square's y axis downwards."""
     a, b, c, d, _, _ = matrix
-    turn = UPRIGHT[(snapped(a, b), snapped(-c, -d))]
+    return UPRIGHT[(snapped(a, b), snapped(-c, -d))]
+
+
+def upright(picture: Image.Image, matrix: Matrix) -> Image.Image:
+    turn = turn_of(matrix)
     return picture if turn is None else picture.transpose(turn)
+
+
+def turned(picture: Image.Image, turn: Turn) -> Image.Image:
+    return picture if turn is None else picture.transpose(turn)
+
+
+def undo_lossless(data: bytes, filters: list[str | None], parms: list[object]) -> tuple[bytes, list[str | None]]:
+    """The stream's bytes with its leading lossless filters undone, predictors included, and the
+    filters left."""
+    for index, name in enumerate(filters):
+        if name == "FlateDecode":
+            data = zlib.decompressobj().decompress(data)
+        elif name in raw.DECODERS:
+            data = raw.DECODERS[name](data)
+        else:
+            return data, filters[index:]
+        data = raw.predicted(data, parms[index] if index < len(parms) else None)
+    return data, []
+
+
+SAMPLE_MODES = {1: "L", 3: "RGB", 4: "CMYK"}
+
+
+def samples(encoded: bytes, filters: list[str | None], parms: list[object], size: tuple[int, int], bits: int) -> Samples:
+    """A stream's stored samples. Its channels are found from its length, so no colour space need be
+    read: an Indexed picture's samples are its palette's indexes."""
+    try:
+        data, left = undo_lossless(encoded, filters, parms)
+    except Exception:
+        return Samples(None, encoded, False)
+    if left in (["DCTDecode"], ["JPXDecode"]):
+        try:
+            with Image.open(io.BytesIO(data)) as picture:
+                picture.load()
+                return Samples(picture if picture.mode in ("L", "RGB", "CMYK") else picture.convert("RGB"), encoded, True)
+        except Exception:
+            return Samples(None, encoded, True)
+    width, height = size
+    for channels, mode in SAMPLE_MODES.items():
+        if left == [] and bits in (1, 8) and len(data) == math.ceil(width * channels * bits / 8) * height:
+            if bits == 1:
+                return Samples(Image.frombytes("1", size, data).convert("L"), encoded, False) if channels == 1 else Samples(None, encoded, False)
+            return Samples(Image.frombytes(mode, size, data), encoded, False)
+    return Samples(None, encoded, False)
+
+
+def raw_parms(value: object) -> object:
+    """pdfminer's resolved parameters as raw.py writes a dictionary: keys and values alternating."""
+    value = resolve1(value)
+    return [item for key, each in value.items() for item in (key, resolve1(each))] if isinstance(value, dict) else None
+
+
+def stored(item: LTImage) -> Samples:
+    attrs = {INLINE_KEYS.get(key, key): value for key, value in item.stream.attrs.items()}
+    pairs = item.stream.get_filters()
+    filters = [FULL_NAMES.get(name.name, name.name) if isinstance(name, PSLiteral) else None for name, _ in pairs]
+    bits = 1 if resolve1(attrs.get("ImageMask", False)) else int(resolve1(attrs.get("BitsPerComponent", 8)))
+    return samples(item.stream.rawdata, filters, [raw_parms(parms) for _, parms in pairs],
+                   (int(resolve1(attrs["Width"])), int(resolve1(attrs["Height"]))), bits)
 
 
 def pdfium_images(pdf: bytes) -> list[list[Image.Image]]:
@@ -721,9 +804,9 @@ def pdfium_images(pdf: bytes) -> list[list[Image.Image]]:
             for page in pypdfium2.PdfDocument(pdf)]
 
 
-def pictures(pdf: bytes) -> Pictures:
-    """Every picture of the file by (1-based page, index), upright. pdfminer finds each and where it is
-    drawn; PDFium, which reads one-bit, JBIG2 and JPEG 2000 pictures, decodes it."""
+def pictures(pdf: bytes) -> dict[Picture, Drawn]:
+    """Every picture of the file by (1-based page, index). pdfminer finds each, where it is drawn and
+    its stream; PDFium, which reads one-bit, JBIG2 and JPEG 2000 pictures, decodes it."""
     found = {}
     for number, (placed, decoded) in enumerate(zip(map(page_images, pages(pdf)), pdfium_images(pdf), strict=True), start=1):
         if len(placed) != len(decoded):
@@ -733,7 +816,24 @@ def pictures(pdf: bytes) -> Pictures:
             # two are paired by their order and checked by their size in pixels.
             if tuple(item.srcsize) != picture.size:
                 raise LookupError(f"pdfminer and PDFium read picture {index} of page {number} at different sizes")
-            found[(number, index)] = upright(picture, matrix)
+            found[(number, index)] = Drawn(upright(picture, matrix), turn_of(matrix), stored(item))
+    return found
+
+
+def every_stream(pdf: bytes) -> list[tuple[int, Samples]]:
+    """Every stream in the file's bytes that has a width and a height, in any revision, drawn or not,
+    reachable or not, by where it starts and with its stored samples."""
+    found, previous = [], 0
+    for match in raw.STREAM.finditer(pdf):
+        head = raw.dictionary(pdf[previous : match.start()])
+        previous = match.end()
+        width, height, bits = head.get("Width"), head.get("Height"), head.get("BitsPerComponent")
+        if not (isinstance(width, float) and isinstance(height, float)):
+            continue
+        parms = head.get("DecodeParms")
+        parms = parms if isinstance(parms, list) and not (parms and isinstance(parms[0], str)) else [parms]
+        bits = 1 if head.get("ImageMask") is True else int(bits) if isinstance(bits, float) else 8
+        found.append((match.start(), samples(match.group(1), raw.filters_of(head), parms, (int(width), int(height)), bits)))
     return found
 
 
@@ -755,40 +855,56 @@ def counted(mask: Image.Image) -> int:
     return mask.histogram()[255]
 
 
+def largest_change(before: Image.Image, after: Image.Image) -> Image.Image:
+    """Each pixel's largest change of any channel, 0 to 255."""
+    bands = ImageChops.difference(before, after).split()
+    largest = bands[0]
+    for band in bands[1:]:
+        largest = ImageChops.lighter(largest, band)
+    return largest
+
+
+def above(levels: Image.Image, limit: int) -> Image.Image:
+    return levels.point(lambda level: 255 if level > limit else 0)
+
+
 def changed(before: Image.Image, after: Image.Image, levels: int) -> Image.Image:
     """255 on every pixel with a channel changed by more than `levels`, 0 elsewhere."""
-    return ImageChops.difference(before, after).point(lambda level: 255 if level > levels else 0).convert("L").point(
-        lambda level: 255 if level else 0)
+    return above(largest_change(before, after), levels)
 
 
-def ink_held_and_left(before: Image.Image, after: Image.Image, boxes: list[list[float]], levels: int) -> tuple[int, int]:
-    """Among the pixels the boxes overlap: those dark in the input, luminance below 128, and of those
-    the ink left, unchanged in the output within `levels` a channel. A blank, a box or a stand-in drawn
-    over the ink changes it; ink left behind is unchanged."""
-    dark = ImageChops.multiply(before.convert("L").point(lambda level: 255 if level < DARK else 0), region_mask(before.size, boxes))
-    return counted(dark), counted(ImageChops.subtract(dark, changed(before, after, levels)))
+def paper(picture: Image.Image) -> tuple[int, ...]:
+    """The paper's colour: the picture's most common colour."""
+    return max(picture.getcolors(picture.width * picture.height))[1]
 
 
-def changed_outside(before: Image.Image, after: Image.Image, boxes: list[list[float]], levels: int) -> int:
-    """Pixels outside every box with a channel changed by more than `levels`."""
-    return counted(ImageChops.subtract(changed(before, after, levels), region_mask(before.size, boxes)))
+def ink_of(picture: Image.Image, levels: int) -> Image.Image:
+    """255 on every pixel of ink: one that differs from the paper by more than `levels` in a channel,
+    the light edge of a letter included."""
+    return changed(picture, Image.new(picture.mode, picture.size, paper(picture)), levels)
 
 
-def blank_enough(must: list[dict], tolerance: float, before: Pictures, after: Pictures, at: Callable[[dict], Picture],
-                 levels: int) -> list[str]:
-    """For each value, the ink left in its regions is at most `tolerance` of those regions' dark
-    pixels in the input."""
-    if not 0 <= tolerance <= INK_TOLERANCE:
-        return [f"a tolerance of {tolerance} is not between 0 and {INK_TOLERANCE}"]
-    reasons = []
-    for value in must:
-        counts = [ink_held_and_left(before[picture], after[picture], boxes, levels) for picture, boxes in by_picture(value["regions"], at).items()]
-        held, left = sum(each for each, _ in counts), sum(each for _, each in counts)
-        if held == 0:
-            reasons.append(f"the regions of {value['value']!r} hold no dark pixel in the input")
-        elif left > tolerance * held:
-            reasons.append(f"{left} of the {held} dark pixels of {value['value']!r} are left unchanged in its regions, more than {tolerance:.0%}")
-    return reasons
+def left_in_pixels(before: Image.Image, after: Image.Image, levels: int) -> Image.Image:
+    """255 where ink is left: a pixel that moved by no more than `levels`, or by less than SHARE of its
+    contrast with the paper. A blank, a box or a stand-in moves ink by most of its contrast; a veil
+    moves it by a little."""
+    contrast = largest_change(before, Image.new(before.mode, before.size, paper(before)))
+    moved = largest_change(before, after)
+    needed = contrast.point(lambda level: math.ceil(level * SHARE))
+    removed = ImageMath.lambda_eval(lambda x: (x["moved"] > levels) * (x["moved"] >= x["needed"]) * 255, moved=moved, needed=needed)
+    return ImageChops.invert(removed.convert("L"))
+
+
+def left_in_samples(before: Samples, after: Samples, turn: Turn, levels: int, size: tuple[int, int]) -> Image.Image | None:
+    """255 on every pixel whose stored samples `after` keeps from `before`, upright: equal, or within
+    `levels` where a lossy filter stores either. Samples the checker can't decode are kept only when
+    their encoded bytes are the same. None where `after` stores another picture."""
+    if before.image is None or after.image is None:
+        return Image.new("L", size, 255) if before.encoded == after.encoded else None
+    if before.image.size != after.image.size or before.image.mode != after.image.mode:
+        return None
+    within = levels if before.lossy or after.lossy else 0
+    return ImageChops.invert(changed(turned(before.image, turn), turned(after.image, turn), within))
 
 
 def by_picture(regions: list[dict], at: Callable[[dict], Picture]) -> dict[Picture, list[list[float]]]:
@@ -806,45 +922,75 @@ def the_file(region: dict) -> Picture:
     return 1, 0
 
 
-def judged(must: list[dict], may: list[dict], tolerance: float, before: Pictures, after: Pictures,
-           at: Callable[[dict], Picture], levels: int) -> list[str]:
-    """`ink` and `image-ink` once their pictures are read: every picture is there at its size, each
-    value's ink is changed, and every pixel outside the regions is unchanged, both within `levels`."""
+def judged(must: list[dict], may: list[dict], tolerance: float, before: dict[Picture, Drawn], after: dict[Picture, Drawn],
+           at: Callable[[dict], Picture], levels: int, streams: list[tuple[int, Samples]] | None = None) -> list[str]:
+    """`ink` and `image-ink` once their pictures are read. Every picture is there at its size. For
+    each value, the ink left in its `must` regions is at most `tolerance` of its ink there: left in
+    the pixels as decoded, or in the drawn picture's stored samples, and in no other stream's samples
+    either. Every pixel outside the regions is unchanged within `levels`."""
     reasons = []
     for picture in before.keys() - after.keys():
         reasons.append(f"the output has no picture {picture[1]} on page {picture[0]}")
     for picture in after.keys() - before.keys():
         reasons.append(f"the output has a picture {picture[1]} on page {picture[0]} the input has not")
     for picture in before.keys() & after.keys():
-        if before[picture].size != after[picture].size:
-            reasons.append(f"picture {picture[1]} of page {picture[0]} is {after[picture].size} pixels, not {before[picture].size}")
+        if before[picture].pixels.size != after[picture].pixels.size:
+            reasons.append(f"picture {picture[1]} of page {picture[0]} is {after[picture].pixels.size} pixels, not {before[picture].pixels.size}")
     if reasons:
         return reasons
     unknown = {at(region) for value in must for region in value["regions"]} | {at(region) for region in may}
     if unknown - before.keys():
         return [f"a region names a picture the input has not: {sorted(unknown - before.keys())}"]
-    reasons = blank_enough(must, tolerance, before, after, at, levels)
+    if not 0 <= tolerance <= INK_TOLERANCE:
+        return [f"a tolerance of {tolerance} is not between 0 and {INK_TOLERANCE}"]
+    for value in must:
+        name, ink, left, kept_by = value["value"], 0, 0, {}
+        for picture, boxes in by_picture(value["regions"], at).items():
+            was, now = before[picture], after[picture]
+            mine = ImageChops.multiply(ink_of(was.pixels, levels), region_mask(was.pixels.size, boxes))
+            here = left_in_pixels(was.pixels, now.pixels, levels)
+            kept = left_in_samples(was.stored, now.stored, was.turn, levels, was.pixels.size) if was.stored and now.stored else None
+            if kept is not None:
+                here = ImageChops.lighter(here, kept)
+            ink, left = ink + counted(mine), left + counted(ImageChops.multiply(mine, here))
+            for start, other in streams or []:
+                kept = left_in_samples(was.stored, other, was.turn, levels, was.pixels.size) if was.stored else None
+                if kept is not None:
+                    kept_by[start] = kept_by.get(start, 0) + counted(ImageChops.multiply(mine, kept))
+        if ink == 0:
+            reasons.append(f"the regions of {name!r} hold no ink in the input")
+            continue
+        if left > tolerance * ink:
+            reasons.append(f"{left} of the {ink} ink pixels of {name!r} are left in its regions, more than {tolerance:.0%}")
+        reasons += [f"the stream at byte {start} still stores {count} of the {ink} ink pixels of {name!r}"
+                    for start, count in sorted(kept_by.items()) if count > tolerance * ink]
     every = by_picture([region for value in must for region in value["regions"]] + may, at)
     for picture in sorted(before):
-        moved = changed_outside(before[picture], after[picture], every.get(picture, []), levels)
+        moved = counted(ImageChops.subtract(changed(before[picture].pixels, after[picture].pixels, levels),
+                                            region_mask(before[picture].pixels.size, every.get(picture, []))))
         if moved:
             reasons.append(f"{moved} pixels of picture {picture[1]} on page {picture[0]} changed outside its regions")
     return reasons
 
 
 def ink(source: bytes, output: bytes, must: list[dict], may: list[dict], tolerance: float = INK_TOLERANCE) -> list[str]:
-    """A PDF's pictures: at most `tolerance` of each value's dark pixels in its `must` regions are left
-    unchanged within 8 levels a channel, and every picture is unchanged within 8 levels outside the
-    regions. Nothing is asked of a `may` region."""
-    return judged(must, may, tolerance, pictures(source), pictures(output), picture_at, PICTURE_LEVELS)
+    """A PDF's pictures: for each value, at most `tolerance` of its ink in its `must` regions is left,
+    in the pictures as PDFium decodes them, in their stored samples, or in any stream of the output;
+    every picture is unchanged within 8 levels a channel outside the regions. Nothing is asked of a
+    `may` region."""
+    return judged(must, may, tolerance, pictures(source), pictures(output), picture_at, PICTURE_LEVELS, every_stream(output))
+
+
+def file_picture(data: bytes) -> dict[Picture, Drawn]:
+    return {(1, 0): Drawn(images.pixels(data), None, None)}
 
 
 def image_ink(source: bytes, output: bytes, must: list[dict], may: list[dict], outside: int, tolerance: float = INK_TOLERANCE) -> list[str]:
     """`ink` for an image file, whose regions name no picture, with `outside` levels a channel in place
-    of 8: the box or stand-in drawn into its pixels changes the ink it covers."""
+    of 8, judged on its pixels."""
     if images.kind(output) is None:
         return ["the output is not a PNG, JPEG or WebP file"]
-    return judged(must, may, tolerance, {(1, 0): images.pixels(source)}, {(1, 0): images.pixels(output)}, the_file, outside)
+    return judged(must, may, tolerance, file_picture(source), file_picture(output), the_file, outside)
 
 
 # The pieces each encoder the app uses writes (docs/designs/ocr-and-images.md, T39): MuPDF's PNG writer

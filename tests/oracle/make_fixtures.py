@@ -2094,12 +2094,15 @@ SCAN_FONT = ImageFont.load_default(size=28)
 PAGE_PICTURE = (1020, 1320)
 # A letter-size page, 612 x 792 points, drawn by a picture of 1020 x 1320 pixels: 120 pixels an inch.
 POINTS_A_PIXEL = 612 / 1020
-# The ink is dark, luminance below 128, and in at least one channel further than any level tolerance
-# a check uses from both black and white: a black box or stand-in drawn over it, or a white blank,
-# changes it, and ink left behind is unchanged (the outside checker's measure of ink left). A grey
-# picture's ink is mid grey, and a colour picture's dark blue.
+# The outside checker counts ink removed where it moved by at least half its contrast with the paper,
+# and by more than the noise level. The ink, and each of its blends with the paper at a letter's
+# edge, is drawn so that a black box or stand-in over it, and a white blank, each move it that far
+# (`assert_ink_colour`): mid grey in a grey picture, dark blue in a colour one.
 PAPER, INK = 245, 90
 BLUE_INK = (20, 30, 140)
+REMOVED_SHARE = 0.5
+# The largest noise level a check of these fixtures uses: `outside` for a JPEG file.
+LARGEST_NOISE = 15
 # T26: a word's box grows by 25% of its height at each end along its line and 10% across it, and is
 # cut into slices no longer than half its height.
 PAD_ALONG, PAD_ACROSS, SLICE = 0.25, 0.10, 0.5
@@ -2242,16 +2245,22 @@ def slices(quad: list[list[float]]) -> list[list[float]]:
     return boxes
 
 
-def assert_ink_colour(ink: int | tuple[int, ...]) -> None:
-    """The colour rule above, for ink a fixture draws."""
-    levels = max(8, JPEG_OUTSIDE)
-    channels = (ink,) if isinstance(ink, int) else ink
-    luminance = channels[0] if len(channels) == 1 else 0.299 * channels[0] + 0.587 * channels[1] + 0.114 * channels[2]
-    assert luminance < 128 and any(levels < channel < 255 - levels for channel in channels), f"ink {ink} breaks the colour rule"
+def assert_ink_colour(ink: int | tuple[int, ...], paper: int | tuple[int, ...]) -> None:
+    """The colour rule above: for the ink and every blend of it with the paper that the checker counts
+    as ink, black and white each lie at least half its contrast away, and further than the noise."""
+    ink_channels = (ink,) if isinstance(ink, int) else ink
+    paper_channels = (paper,) if isinstance(paper, int) else paper
+    for step in range(1, 21):
+        blend = [round(p + step / 20 * (i - p)) for i, p in zip(ink_channels, paper_channels)]
+        contrast = max(abs(b - p) for b, p in zip(blend, paper_channels))
+        if contrast <= LARGEST_NOISE:
+            continue
+        for moved in (max(blend), max(255 - b for b in blend)):
+            assert moved > LARGEST_NOISE and moved >= REMOVED_SHARE * contrast, f"ink {ink} on {paper} breaks the colour rule"
 
 
 def on_paper(cover: Image.Image, paper: int | tuple[int, ...] = PAPER, ink: int | tuple[int, ...] = INK) -> Image.Image:
-    assert_ink_colour(ink)
+    assert_ink_colour(ink, paper)
     mode = "L" if isinstance(paper, int) else "RGB"
     picture = Image.new(mode, cover.size, paper)
     picture.paste(ink, mask=cover)
@@ -2266,27 +2275,42 @@ def mask_of(size: tuple[int, int], boxes: list[list[float]]) -> Image.Image:
     return mask
 
 
-def dark(picture: Image.Image) -> Image.Image:
-    return picture.convert("L").point(lambda level: 255 if level < 128 else 0)
+def ink_of(picture: Image.Image, paper: tuple[int, ...] | int, noise: int) -> Image.Image:
+    """255 on every pixel the outside checker counts as ink: one that differs from the paper by more
+    than the noise level in a channel."""
+    difference = ImageChops.difference(picture, Image.new(picture.mode, picture.size, paper))
+    largest = difference.split()[0]
+    for band in difference.split()[1:]:
+        largest = ImageChops.lighter(largest, band)
+    return largest.point(lambda level: 255 if level > noise else 0)
+
+
+def most_common(picture: Image.Image) -> tuple[int, ...] | int:
+    """The paper's colour as the outside checker takes it: the picture's most common colour."""
+    return max(picture.getcolors(picture.width * picture.height))[1]
 
 
 def held(mask: Image.Image) -> int:
     return mask.histogram()[255]
 
 
-def check_regions(sheet: Sheet, decode: Callable[[Image.Image], Image.Image] = lambda picture: picture) -> None:
-    """What the regions promise, on the picture as it is stored: every dark pixel of a value lies in its
-    `must` boxes and in its `may` slices, and no other letter's lies in its `must` boxes. So a writer
-    that blanks the slices leaves none of the value's ink."""
+def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noise: int) -> None:
+    """What the regions promise, on the picture as it is stored (`draw` draws some of the sheet's
+    letters so), with ink as the outside checker counts it: every pixel of a value's ink lies in its
+    `must` boxes, no other letter's does, and every ink pixel in a `must` box lies in a `may` slice.
+    So a writer that blanks the slices leaves none of the value's ink."""
+    whole = draw(sheet.all_letters())
+    paper = most_common(whole)
     for value in sheet.values:
         own = set(map(id, sheet.value_letters(value)))
-        must = mask_of(sheet.size, sheet.must(value))
-        alone = dark(decode(on_paper(sheet.layer(sheet.value_letters(value)))))
-        others = dark(decode(on_paper(sheet.layer([letter for letter in sheet.all_letters() if id(letter) not in own]))))
+        must, may = mask_of(sheet.size, sheet.must(value)), mask_of(sheet.size, sheet.may(value))
+        alone = ink_of(draw(sheet.value_letters(value)), paper, noise)
+        others = ink_of(draw([letter for letter in sheet.all_letters() if id(letter) not in own]), paper, noise)
         assert held(ImageChops.subtract(alone, must)) == 0, f"{value!r} has ink outside its letters' boxes"
         assert held(ImageChops.multiply(others, must)) == 0, f"another letter's ink is inside a box of {value!r}"
-        assert held(alone) > 0, f"{value!r} has no dark pixel"
-        assert held(ImageChops.subtract(alone, mask_of(sheet.size, sheet.may(value)))) == 0, f"the slices of {value!r} miss its ink"
+        assert held(alone) > 0, f"{value!r} has no ink"
+        counted_in_boxes = ImageChops.multiply(ink_of(whole, paper, noise), must)
+        assert held(ImageChops.subtract(counted_in_boxes, may)) == 0, f"the slices of {value!r} miss ink in its boxes"
 
 
 def flate_picture(picture: Image.Image) -> bytes:
@@ -2299,9 +2323,14 @@ def flate_picture(picture: Image.Image) -> bytes:
                   "/ColorSpace /DeviceGray /BitsPerComponent 8", picture.tobytes(), compress=True)
 
 
-def jpeg_bytes(picture: Image.Image, quality: int = 90, **options: object) -> bytes:
+# The fixtures' JPEGs: quality 98 and every channel at full resolution, so the ringing JPEG leaves
+# around a letter stays inside the letter's box.
+JPEG_QUALITY = 98
+
+
+def jpeg_bytes(picture: Image.Image, quality: int = JPEG_QUALITY, **options: object) -> bytes:
     out = io.BytesIO()
-    picture.save(out, "JPEG", quality=quality, **options)
+    picture.save(out, "JPEG", quality=quality, **({"subsampling": 0} | options))
     return out.getvalue()
 
 
@@ -2346,13 +2375,13 @@ def picture_xobject(page: ScanPage) -> bytes:
     sheet = page.sheet
     w, h = sheet.size
     if page.encoding == "one-bit":
-        check_regions(sheet, lambda drawn: to_one_bit(drawn).convert("L"))
+        check_regions(sheet, lambda letters: to_one_bit(on_paper(sheet.layer(letters))).convert("L"), 8)
         return flate_picture(to_one_bit(blanked(sheet.picture(), page.blank)))
     if page.encoding == "jpeg":
-        check_regions(sheet, lambda drawn: decoded(jpeg_bytes(coloured(drawn))))
+        check_regions(sheet, lambda letters: decoded(jpeg_bytes(coloured(on_paper(sheet.layer(letters))))), 8)
         data = jpeg_bytes(blanked(coloured(sheet.picture()), page.blank, (255, 255, 255)))
         return stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", data)
-    check_regions(sheet)
+    check_regions(sheet, lambda letters: on_paper(sheet.layer(letters)), 8)
     return flate_picture(blanked(sheet.picture(), page.blank))
 
 
@@ -2493,15 +2522,9 @@ PICTURE_SIDEWAYS = Sheet([Line(40, 80, "Parcel label"), Line(40, 150, "To: Ottol
 PHOTO_PAPER = (236, 230, 214)
 
 
-def photo(sheet: Sheet) -> Image.Image:
-    """The sheet on a warm paper with a soft shading across it, as a phone photo has."""
-    cover = sheet.layer(sheet.all_letters())
-    w, h = sheet.size
-    shade = Image.linear_gradient("L").resize((w, h)).point(lambda level: level // 12)
-    paper = Image.merge("RGB", [ImageChops.subtract(Image.new("L", (w, h), level), shade) for level in PHOTO_PAPER])
-    assert_ink_colour(BLUE_INK)
-    paper.paste(BLUE_INK, mask=cover)
-    return paper
+def photo(sheet: Sheet, letters: list[Letter] | None = None) -> Image.Image:
+    """The sheet's letters, all unless named, in blue ink on a warm, even paper."""
+    return on_paper(sheet.layer(sheet.all_letters() if letters is None else letters), PHOTO_PAPER, BLUE_INK)
 
 
 def tiff_ifd(entries: list[tuple[int, int, int, bytes]], at: int, next_ifd: int = 0) -> bytes:
@@ -2583,7 +2606,10 @@ def plain(picture: Image.Image, kind: str) -> bytes:
 def picture_meta(kind: str, cleaned: bool = False) -> bytes:
     """PICTURE_META with location data and a thumbnail in EXIF, a text block, a colour profile, and
     bytes after the end marker. Cleaned, the value's slices are white and the file holds its pixels alone."""
-    check_regions(PICTURE_META, (lambda drawn: decoded(jpeg_bytes(drawn, 92))) if kind == "jpeg" else (lambda drawn: drawn))
+    if kind == "jpeg":
+        check_regions(PICTURE_META, lambda letters: decoded(jpeg_bytes(photo(PICTURE_META, letters))), JPEG_OUTSIDE)
+    else:
+        check_regions(PICTURE_META, lambda letters: photo(PICTURE_META, letters), 0)
     if cleaned:
         # Read back as the app reads it, then written anew.
         return plain(blanked(decoded(picture_meta(kind)), PICTURE_META.may(PICTURE_META.values[0]), (255, 255, 255)), kind)
@@ -2598,7 +2624,7 @@ def picture_meta(kind: str, cleaned: bool = False) -> bytes:
         text.add_text("Comment", META_TEXT)
         picture.save(out, "PNG", exif=data, icc_profile=colour_profile(), pnginfo=text)
     elif kind == "jpeg":
-        picture.save(out, "JPEG", quality=92, exif=EXIF_HEADER + data, icc_profile=colour_profile(), comment=META_TEXT)
+        picture.save(out, "JPEG", quality=JPEG_QUALITY, subsampling=0, exif=EXIF_HEADER + data, icc_profile=colour_profile(), comment=META_TEXT)
     else:
         xmp = f'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>{META_TEXT}</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>'
         picture.save(out, "WEBP", lossless=True, exif=data, icc_profile=colour_profile(), xmp=xmp.encode())
@@ -2635,9 +2661,10 @@ def alpha_regions_hold_every_hidden_pixel(data: bytes) -> None:
 
 def picture_sideways() -> bytes:
     """A photo stored a quarter turn anticlockwise, with the orientation tag that turns it upright."""
-    check_regions(PICTURE_SIDEWAYS, lambda drawn: decoded(jpeg_bytes(drawn, 92)))
+    check_regions(PICTURE_SIDEWAYS, lambda letters: decoded(jpeg_bytes(photo(PICTURE_SIDEWAYS, letters).transpose(Image.Transpose.ROTATE_90))).transpose(
+        Image.Transpose.ROTATE_270), JPEG_OUTSIDE)
     out = io.BytesIO()
-    photo(PICTURE_SIDEWAYS).transpose(Image.Transpose.ROTATE_90).save(out, "JPEG", quality=92, exif=EXIF_HEADER + exif(orientation=6, location=False))
+    photo(PICTURE_SIDEWAYS).transpose(Image.Transpose.ROTATE_90).save(out, "JPEG", quality=JPEG_QUALITY, subsampling=0, exif=EXIF_HEADER + exif(orientation=6, location=False))
     return out.getvalue()
 
 
