@@ -10,6 +10,11 @@ import { isFinal, isLive, isSubscriptionStatus, RazorpayRefused, type Invoice, t
 // only from invoices Razorpay says are paid and whose payment is not fully refunded, never from a
 // subscription's own dates, which run ahead of payment (E13).
 
+/** How long a new subscription's pay link lasts (E29). */
+export const payLinkLife = 60 * 60;
+/** How long Razorpay still read a subscription `created` after its pay link expired (E29). */
+export const expiryLag = 11 * 60;
+
 /** A subscription as the server stores it. */
 export interface StoredSubscription {
   readonly id: string;
@@ -37,6 +42,13 @@ export const openSubscriptionIds = (db: Db, accountId: string): readonly string[
     .prepare<[string], { readonly id: string; readonly status: string }>("select id, status from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc")
     .all(accountId)
     .filter(({ status }) => !isSubscriptionStatus(status) || !isFinal(status))
+    .map(({ id }) => id);
+
+/** Every subscription stored for the account, a status this release does not know included, newest first. */
+export const storedSubscriptionIds = (db: Db, accountId: string): readonly string[] =>
+  db
+    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc")
+    .all(accountId)
     .map(({ id }) => id);
 
 /** The account a stored subscription belongs to; undefined for one the server does not have. */
@@ -191,7 +203,7 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
   const rows = storedRows(db, accountId);
   const stored = new Map(rows.filter(({ source }) => source === "razorpay").map((row) => [row.reference, row]));
   const reads: Read[] = [];
-  for (const { id } of storedSubscriptions(db, accountId)) {
+  for (const id of storedSubscriptionIds(db, accountId)) {
     const subscription = await razorpay.subscription(id);
     const invoices = await razorpay.invoicesOf(id);
     reads.push({ subscription, invoices, refunded: await refundedOf(razorpay, invoices, stored, now, thorough) });

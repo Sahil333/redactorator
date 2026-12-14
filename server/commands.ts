@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail, accountById } from "./identity";
-import { cancelAtOnce, openSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
+import { cancelAtOnce, openSubscriptionIds, storedSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import { isLive, type RazorpayClient } from "./razorpay";
 
@@ -192,12 +192,7 @@ const ownRows = [
 ] as const;
 
 /** The ids of every subscription stored for the account, in order. */
-const subscriptionIds = (db: Db, accountId: string): string =>
-  db
-    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? order by id")
-    .all(accountId)
-    .map(({ id }) => id)
-    .join(" ");
+const subscriptionIds = (db: Db, accountId: string): string => storedSubscriptionIds(db, accountId).toSorted().join(" ");
 
 /**
  * Deletes every row of the account, in one transaction, and answers its Auth0 subjects and how
@@ -294,7 +289,7 @@ async function sync(db: Db, email: string, now: number, razorpay: () => Razorpay
   try {
     await syncAccount(db, razorpay(), account.id, now, { thorough: true });
   } catch (error) {
-    say(`Razorpay did not answer, so nothing was synced: ${messageOf(error)}`);
+    say(`Razorpay did not answer, so nothing was synced. Run the command again shortly: ${messageOf(error)}`);
     return 1;
   }
   const after = syncedLines(db, account.id, now);

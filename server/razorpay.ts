@@ -173,7 +173,7 @@ const longestRetryAfter = 10;
 /** The most items Razorpay gives in one page of a list. */
 const pageSize = 100;
 
-/** The seconds a 429's `Retry-After` asks for: whole seconds, 2 when it gives none, never more than 10. */
+/** The seconds a 429's `Retry-After` asks for, in whole seconds, within the limits above. */
 function retryAfterOf(header: string | null): number {
   if (header === null || !/^\d+$/.test(header.trim())) return defaultRetryAfter;
   return Math.min(Number(header.trim()), longestRetryAfter);
@@ -241,7 +241,7 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
     }
   }
 
-  /** Every item of a list, a page of 100 at a time. */
+  /** Every item of a list, a page at a time. */
   async function all(path: string): Promise<readonly unknown[]> {
     const items: unknown[] = [];
     for (;;) {
@@ -251,30 +251,31 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
     }
   }
 
-  const id = (value: string) => encodeURIComponent(value);
-
   return {
     /** Creates a subscription to the plan, for a hundred years of months, which Razorpay will not notify the person of. */
     createSubscription: async ({ planId, accountId, expireBy }: NewSubscription) =>
       subscriptionOf(await request("POST", "/v1/subscriptions", { plan_id: planId, total_count: 1200, quantity: 1, expire_by: expireBy, customer_notify: false, notes: { account: accountId } })),
-    subscription: async (subscriptionId: string) => subscriptionOf(await request("GET", `/v1/subscriptions/${id(subscriptionId)}`)),
+    subscription: async (subscriptionId: string) => subscriptionOf(await request("GET", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`)),
     /** Every invoice of the subscription. */
-    invoicesOf: async (subscriptionId: string) => (await all(`/v1/invoices?subscription_id=${id(subscriptionId)}`)).map(invoiceOf),
-    invoice: async (invoiceId: string) => invoiceOf(await request("GET", `/v1/invoices/${id(invoiceId)}`)),
-    payment: async (paymentId: string) => paymentOf(await request("GET", `/v1/payments/${id(paymentId)}`)),
+    invoicesOf: async (subscriptionId: string) => (await all(`/v1/invoices?subscription_id=${encodeURIComponent(subscriptionId)}`)).map(invoiceOf),
+    invoice: async (invoiceId: string) => invoiceOf(await request("GET", `/v1/invoices/${encodeURIComponent(invoiceId)}`)),
+    payment: async (paymentId: string) => paymentOf(await request("GET", `/v1/payments/${encodeURIComponent(paymentId)}`)),
     /** The payments of an order: the only way to list an invoice's payments, since listing by invoice does not filter. */
-    orderPayments: async (orderId: string) => itemsOf(await request("GET", `/v1/orders/${id(orderId)}/payments`)).map(paymentOf),
+    orderPayments: async (orderId: string) => itemsOf(await request("GET", `/v1/orders/${encodeURIComponent(orderId)}/payments`)).map(paymentOf),
     /** Cancels at once: Razorpay's cancel at the cycle's end leaves no trace and did not stop a renewal. */
-    cancelSubscription: async (subscriptionId: string) => subscriptionOf(await request("POST", `/v1/subscriptions/${id(subscriptionId)}/cancel`, { cancel_at_cycle_end: false })),
-    cancelInvoice: async (invoiceId: string) => invoiceOf(await request("POST", `/v1/invoices/${id(invoiceId)}/cancel`)),
-    plan: async (planId: string) => planOf(await request("GET", `/v1/plans/${id(planId)}`)),
+    cancelSubscription: async (subscriptionId: string) => subscriptionOf(await request("POST", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { cancel_at_cycle_end: false })),
+    cancelInvoice: async (invoiceId: string) => invoiceOf(await request("POST", `/v1/invoices/${encodeURIComponent(invoiceId)}/cancel`)),
+    plan: async (planId: string) => planOf(await request("GET", `/v1/plans/${encodeURIComponent(planId)}`)),
   };
 }
 
 export type RazorpayClient = ReturnType<typeof razorpayClient>;
 
-/** Whether `signature` is the hexadecimal HMAC-SHA256 of `message` keyed with `secret`, compared in constant time. */
-function signedBy(message: string | Buffer, signature: string, secret: string): boolean {
+/**
+ * Whether `signature` is the hexadecimal HMAC-SHA256 of `message` keyed with `secret`, compared in
+ * constant time: an event's `X-Razorpay-Signature` over its raw body, with the webhook's secret (E31).
+ */
+export function signatureValid(message: string | Buffer, signature: string, secret: string): boolean {
   const expected = Buffer.from(createHmac("sha256", secret).update(message).digest("hex"));
   const given = Buffer.from(signature);
   return given.length === expected.length && timingSafeEqual(given, expected);
@@ -282,10 +283,7 @@ function signedBy(message: string | Buffer, signature: string, secret: string): 
 
 /** The checkout's signature on a payment of a subscription: over `<payment id>|<subscription id>`, with the key secret. */
 export const checkoutSignatureValid = ({ paymentId, subscriptionId }: { readonly paymentId: string; readonly subscriptionId: string }, signature: string, keySecret: string): boolean =>
-  signedBy(`${paymentId}|${subscriptionId}`, signature, keySecret);
-
-/** An event's signature, `X-Razorpay-Signature`: over the raw body, with the webhook's secret. */
-export const webhookSignatureValid = (body: Buffer, signature: string, secret: string): boolean => signedBy(body, signature, secret);
+  signatureValid(`${paymentId}|${subscriptionId}`, signature, keySecret);
 
 /** What Razorpay's checkout posted back: a signed payment, a failure, or nothing the server can use. */
 export type CheckoutReturn = { readonly kind: "signed"; readonly paymentId: string } | { readonly kind: "failure" } | { readonly kind: "nothing" };

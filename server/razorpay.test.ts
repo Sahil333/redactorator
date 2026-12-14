@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { checkoutReturnOf, checkoutSignatureValid, eventOf, razorpayClient, RazorpayRefused, RazorpayUnavailable, webhookSignatureValid } from "./razorpay";
+import { checkoutReturnOf, checkoutSignatureValid, eventOf, razorpayClient, RazorpayRefused, RazorpayUnavailable, signatureValid } from "./razorpay";
 import { listen } from "./standins/listen";
 import { razorpayControls, startRazorpayStandIn } from "./standins/razorpay";
 
@@ -32,9 +32,9 @@ test("the checkout's signature checks against a known vector, and a wrong one, o
 
 test("an event's signature checks over the raw body", () => {
   const { body, secret, signature } = webhookVector;
-  expect(webhookSignatureValid(Buffer.from(body), signature, secret)).toBe(true);
-  expect(webhookSignatureValid(Buffer.from(`${body} `), signature, secret)).toBe(false);
-  expect(webhookSignatureValid(Buffer.from(body), "", secret)).toBe(false);
+  expect(signatureValid(Buffer.from(body), signature, secret)).toBe(true);
+  expect(signatureValid(Buffer.from(`${body} `), signature, secret)).toBe(false);
+  expect(signatureValid(Buffer.from(body), "", secret)).toBe(false);
 });
 
 test("the checkout's post is signed only with all three fields, the path's subscription and a good signature; error fields make a failure; anything else is nothing", () => {

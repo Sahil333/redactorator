@@ -5,7 +5,7 @@ import { record } from "./events";
 import { securityHeaders } from "./headers";
 import { accountById } from "./identity";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, cancelAtOnce, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
+import { accountOfSubscription, cancelAtOnce, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
 import { payPage, payScript } from "./payPage";
 import { stateOf } from "./plan";
 import { checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
@@ -18,8 +18,7 @@ import type { sessions } from "./session";
 
 const billingPaths = { checkout: "/api/v1/billing/checkout", return: "/api/v1/billing/return", cancelled: "/api/v1/billing/cancelled" } as const;
 
-/** How long a new subscription's pay link lasts (E29), and how much of it must be left to reuse it. */
-const linkLife = 60 * 60;
+/** How much of a pay link's life must be left to reuse its subscription. */
 const reuseMargin = 10 * 60;
 /** The return's form body is no longer than this; a longer one is read as empty. */
 const returnLimit = 8 * 1024;
@@ -83,7 +82,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     const unfinished = storedSubscriptions(db, accountId).find(({ id, status, expireBy }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && !hasPaidInvoice(db, id));
     let subscriptionId = unfinished?.id;
     if (subscriptionId === undefined) {
-      const made = await razorpay.createSubscription({ planId: settings.planId, accountId, expireBy: at + linkLife });
+      const made = await razorpay.createSubscription({ planId: settings.planId, accountId, expireBy: at + payLinkLife });
       // Subscriptions cannot be listed by customer or note (E15): one not stored here could not be found again.
       storeSubscription(db, accountId, made, at);
       subscriptionId = made.id;
@@ -124,10 +123,10 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     return read.account;
   }
 
-  // The subscriptions a return synced in the last 10 seconds, and the payment a signed one named; memory only.
+  // The subscriptions a return synced within `floodWindow`, and the payment a signed one named; memory only.
   const recentReturns = new Map<string, { readonly at: number; readonly paymentId: string | undefined }>();
 
-  /** Whether a return would only repeat one that synced the subscription in the last 10 seconds: one that is not signed, or signed with the same payment. */
+  /** Whether a return would only repeat one that synced the subscription within `floodWindow`: one that is not signed, or signed with the same payment. */
   function repeated(subscriptionId: string, paymentId: string | undefined, at: number): boolean {
     const last = recentReturns.get(subscriptionId);
     return last !== undefined && at - last.at < floodWindow && (paymentId === undefined || paymentId === last.paymentId);
@@ -139,7 +138,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     recentReturns.set(subscriptionId, { at, paymentId });
   }
 
-  /** Syncs the account; a signed return reads again, 2 seconds apart, up to 3 reads, until an invoice of the subscription shows paid. Whether Razorpay answered. */
+  /** Syncs the account; a signed return reads again, up to `returnReads` reads, until an invoice of the subscription shows paid. Whether Razorpay answered. */
   async function readUntilPaid(accountId: string, subscriptionId: string, signed: boolean): Promise<boolean> {
     for (let read = 1; ; read += 1) {
       const answered = await syncAccount(db, razorpay, accountId, now()).then(

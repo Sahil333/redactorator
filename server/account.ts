@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record } from "./events";
-import { hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, syncAccount } from "./paidTime";
+import { expiryLag, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, payLinkLife, storedSubscriptions, syncAccount } from "./paidTime";
 import { lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import type { RazorpayClient } from "./razorpay";
 import { issueRecord } from "./record";
@@ -10,8 +10,8 @@ import type { SignedIn, sessions } from "./session";
 
 /** How long a check-in waits for Razorpay before it answers from what the server has. */
 const razorpayWaitMs = 5_000;
-/** A checkout is in progress while a subscription with no paid invoice is younger than this: its hour, the 11 minutes Razorpay took to mark one expired (E29), and 4 to spare. */
-const checkoutWindow = 75 * 60;
+/** A checkout is in progress while a subscription with no paid invoice is younger than this: its pay link's life, the time Razorpay took to mark one expired, and 4 minutes to spare. */
+const checkoutWindow = payLinkLife + expiryLag + 4 * 60;
 
 /** The state the account's events last recorded; an account starts free. */
 function lastState(db: Db, accountId: string): string {
@@ -32,7 +32,7 @@ function syncDue(db: Db, accountId: string, now: number): boolean {
   return until !== undefined && now > until && now <= lockDate(until) && liveSubscriptionsOf(db, accountId).length > 0;
 }
 
-/** Syncs when due, waiting at most 5 seconds; a sync that takes longer goes on after the answer. */
+/** Syncs when due, waiting for it no longer than `razorpayWaitMs`; a sync that takes longer goes on after the answer. */
 async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, now: number): Promise<void> {
   if (!syncDue(db, accountId, now)) return;
   let timer: NodeJS.Timeout | undefined;

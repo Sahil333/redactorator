@@ -1929,9 +1929,10 @@ above.
     each checking the fields it reads and returning a narrow type. One
     `request` function with Basic authentication, a 10-second limit and the
     `429` handling of section 3, throwing `RazorpayUnavailable` for anything
-    that is not an answer. `checkoutSignatureValid(paymentId, subscriptionId,
-    signature, keySecret)` and `webhookSignatureValid(body, signature,
-    secret)`, both in constant time.
+    that is not an answer. `checkoutSignatureValid({ paymentId, subscriptionId },
+    signature, keySecret)` and `signatureValid(message, signature, secret)`,
+    the webhook's check over the raw body, on which the checkout's builds;
+    both in constant time.
 
 #### 2. `server/billing.ts` (Modify: rewritten)
 

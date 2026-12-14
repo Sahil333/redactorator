@@ -3,7 +3,7 @@ import type { Db } from "./db";
 import { razorpayEventTypeOf, record } from "./events";
 import { limitedBody } from "./limitedBody";
 import { accountOfSubscription, inAccountQueue, syncAccount } from "./paidTime";
-import { eventOf, webhookSignatureValid, type EventReference, type RazorpayClient } from "./razorpay";
+import { eventOf, signatureValid, type EventReference, type RazorpayClient } from "./razorpay";
 
 // Events from Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section 6). An event is
 // only a reason to sync one account; what it says is never written, so a repeated, late or
@@ -48,7 +48,7 @@ export function razorpayWebhookRoutes({ db, razorpay, webhookSecret, now }: Webh
   const routes = new Hono();
   routes.post("/webhook", async (c) => {
     const body = await limitedBody(c.req.raw, eventLimit);
-    if (body === undefined || !webhookSignatureValid(body, c.req.header("X-Razorpay-Signature") ?? "", webhookSecret)) return c.json({ error: "bad-signature" }, 400);
+    if (body === undefined || !signatureValid(body, c.req.header("X-Razorpay-Signature") ?? "", webhookSecret)) return c.json({ error: "bad-signature" }, 400);
     let parsed: unknown;
     try {
       parsed = JSON.parse(body.toString("utf8"));

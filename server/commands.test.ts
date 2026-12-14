@@ -411,7 +411,7 @@ test("sync of an account with no subscription makes no call; when Razorpay does 
   await subscribed();
   said = [];
   expect(await runAccount(["sync", "jane.roe@gmail.com"], db, now, terminal, unreachable)).toBe(1);
-  expect(said[0]).toMatch(/^Razorpay did not answer, so nothing was synced: /);
+  expect(said[0]).toMatch(/^Razorpay did not answer, so nothing was synced\. Run the command again shortly: /);
 });
 
 test("a person who signs up again after a delete gets a new account with a new allowance", async () => {
