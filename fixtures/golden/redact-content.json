@@ -877,6 +877,78 @@
    ]
   }
  ],
+ "ocr-neighbours-close": [
+  {
+   "contents": "81b3c9918aa366dfdf56b07a40545a9a0e9ae276fe8296699eb2c67ff0f91d8f",
+   "images": [
+    "4f227663e5956817ee28fa60735307effa7419cf4f19bdda362db1a37b1a7157"
+   ]
+  }
+ ],
+ "ocr-scan-name-on-page-2": [
+  {
+   "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",
+   "images": [
+    "b130b05e0c63337a5557bcba8412c3422186c17f0f8774425bc13582f151196a"
+   ]
+  },
+  {
+   "contents": "dd9774bc08f9a42f792c7cdb8916f3444715c2912065530e0f7720aefa4e9fe7",
+   "images": [
+    "52c4563f0f3d56ff3afff549cff98758d7a32fc950a6df805a34c5c60ddb3489"
+   ]
+  },
+  {
+   "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",
+   "images": [
+    "dcbf821c582463a653f4918932c73e370a9169015216c850ac7ee97bb3987891"
+   ]
+  }
+ ],
+ "ocr-scan-no-mark": [
+  {
+   "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",
+   "images": [
+    "b130b05e0c63337a5557bcba8412c3422186c17f0f8774425bc13582f151196a"
+   ]
+  },
+  {
+   "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",
+   "images": [
+    "9cf6267dd9cabec6a27d316196bf0b5f78a8dfeb0e1455db828ece7ce6260195"
+   ]
+  },
+  {
+   "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",
+   "images": [
+    "dcbf821c582463a653f4918932c73e370a9169015216c850ac7ee97bb3987891"
+   ]
+  }
+ ],
+ "ocr-stamp-in-word": [
+  {
+   "contents": "cca895e1ebd813a192b6d6973208a8ce64de69c8e35ab78c71115f8a98d289e7",
+   "images": [
+    "0ae94c0ad6278628d915d12c791caef19206ecaebd0f65dc45c9fe8f4ae132a1"
+   ]
+  }
+ ],
+ "ocr-tilt-2-degrees": [
+  {
+   "contents": "89cfd20cf8cd9a2d2b4a3621db5e09e584f969b532986a6a1bc377c5f728b5f8",
+   "images": [
+    "9ffd1634598d5ea7bf3c1dff5c3950e5776c161e84f56de5f6751fcfa7628be4"
+   ]
+  }
+ ],
+ "ocr-tilt-5-degrees": [
+  {
+   "contents": "2ce87365577114b1718b89d1780ba21dfbaab0674900768766e10574d4678055",
+   "images": [
+    "c720a9c0c37df24c6b932ae360c5f05656a7af4cc208653fc3d84f5e63764aa6"
+   ]
+  }
+ ],
  "old-revision": [
   {
    "contents": "ea3bca02458dfe137a6db9ebc9ac860ac54efa92bc22289eefb0f3b8c53dc17a",

@@ -450,14 +450,22 @@ item 28). Each entry expects one of three outcomes:
   that makes a mark: the fixture is added, marked, written and judged. Entries that make none
   are what preparation alone must clean: one browser test per fixture adds it and judges the
   working copy the app stored, which is what a document with no marks downloads as, and checks
-  that preparing it recorded each entry's kind.
+  that preparing it recorded each entry's kind. An entry of phase 7 with no mark is judged on the
+  file downloaded in each mode instead: the app writes a scan's file even with no mark, to take its
+  own OCR layer out (`docs/designs/ocr-and-images.md`, T34).
 - `"kept"`: the value stays, by decision ("What preparation promises"), and its `kept` check
   shows it is still in the working copy, so a change in what preparation keeps is seen.
 - `{ "refusal": code, "at": "add" | "preview" }`: the file is refused with that code's sentence
   when it is added, or on Preview after its mark, and nothing is downloaded. Only refusals a
   synthetic file reaches are listed; `text-moved`, `check-failed` and `apply-failed` are
   reached through the fake worker (`tests/e2e/preview.spec.ts`), and `mark-lost` through edited
-  stored text (`tests/e2e/anchoring.spec.ts`).
+  stored text (`tests/e2e/anchoring.spec.ts`). A scan's file adds two refusals of the writer's
+  own, as it takes the app's OCR layer out: a letter of that layer left in the file
+  (`check-failed`), and a letter that is not the layer's lost with it (`extra-text-removed`).
+  `engine/pdf/write/check.test.ts` reaches both on pages it builds. Through the app, only the
+  second is reached, and only until slice S6 deletes another program's text layer at preparation:
+  a scan that came with one is refused where that layer's letters lie in the app's own. The
+  `ocr-foreign-*` entries wait for S6.
 
 An entry whose mark is text of a type other than Redacted, on a value with a letter or a digit,
 also has `pseudonymise: { expect, checks }`: what the file written in Pseudonymise must be. It

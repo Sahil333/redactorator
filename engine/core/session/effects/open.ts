@@ -10,7 +10,7 @@ import { findOriginal, readWorking } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { validOutput } from "../selectors";
-import { imagesOf, type ReadingSource } from "./readings";
+import { imagesOf, storedTexts, type ReadingSource } from "./readings";
 
 /** What the open document's commands use: the Session's state and gate, its project's store, and the PDF worker. */
 interface ViewerHost {
@@ -71,7 +71,16 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
         return busyUpdating;
       }
       if (!isLatest(asked)) return staleHandle;
-      const model = await client.open(bytes);
+      // Where our OCR layer's words are, which only the stored page text says (T23). Without them
+      // the layer could not be taken out at export, so a document whose text cannot be read stays shut.
+      const stored = await storedTexts(source, record);
+      if (!stored.ok) {
+        // Its page texts are made again, as a missing working copy is.
+        if (stored.error.code === "busy-updating") source.unavailable();
+        return stored;
+      }
+      if (!isLatest(asked)) return staleHandle;
+      const model = await client.open(bytes, stored.value.map((text) => text.ocrWords ?? []));
       if ("code" in model) return { ok: false, error: model };
       if (!isLatest(asked)) return staleHandle;
       const handle: DocumentHandle = { document, pages: model.pages };

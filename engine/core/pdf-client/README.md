@@ -18,7 +18,8 @@ status (`starting`, `ready`, `applying` or `stopped`).
     - `prepare(bytes)`: the file's working copy, reading and removed kinds
       (`PreparedFiles`), or the worker's refusal.
     - `match(keys, documents)`
-    - `open(bytes)`
+    - `open(bytes, ocr)`: `ocr` gives each page's ranges of our OCR layer's
+      words, as the stored page text has them.
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
       appearance)`: these act on the document opened last. `apply` resolves to
       the file's bytes, its model and the stand-ins it holds (`written`).

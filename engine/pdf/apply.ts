@@ -8,7 +8,7 @@ import { checkStructure } from "./structure";
 import { openPdf, writeAndCheck, WriteRefused } from "./write";
 
 /**
- * With no edits there is nothing to write: the working copy is the cleaned file, downloaded as it
+ * With no edits and no OCR layer there is nothing to write: the working copy is the cleaned file, downloaded as it
  * is once its structure passes (review answer 6). A copy is posted, as the working bytes stay for
  * the next apply.
  */
@@ -28,7 +28,9 @@ export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appe
   document.output = undefined;
   let output: mupdf.PDFDocument | undefined;
   try {
-    const written = edits.length === 0 ? unchanged(document.working, document.bytes) : writeAndCheck(document.working, document.bytes, edits, appearance);
+    // With our OCR layer on a page, the writer runs with no edits too, as the layer must go (T34).
+    const written =
+      edits.length === 0 && document.ocr.size === 0 ? unchanged(document.working, document.bytes) : writeAndCheck(document.working, document.bytes, edits, appearance, document.ocr);
     const bytes = written.bytes;
     output = written.output;
     const model = documentModel(output);

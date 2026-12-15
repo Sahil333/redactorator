@@ -1,6 +1,7 @@
 // The layer step (docs/designs/ocr-and-images.md, T21 to T24): each stored word is written into the
-// working copy as invisible text, at its own box, and read back. Until slice S2 settles how the
-// layer is held in a page (Q10), it is a content stream of its own, added after the page's others.
+// working copy as invisible text, at its own box, and read back. It is a content stream of its own,
+// added after the page's others. The writer takes it out at export by its render mode, 3, as text
+// not drawn (T34, Q10), so it stays in that mode.
 import * as mupdf from "mupdf";
 import type { OcrRange, PageText } from "../model/document";
 import { isPageIndex, pointBox, type Box, type PagePoint, type Quad } from "../model/geometry";

@@ -174,7 +174,9 @@ resolver.
 - `Position`, `Selection`, `Texts`, `Run`, `TextPieceRange`.
 - `sorted`, `pageText`, `shown`, `lines`.
 - `selectionPieces(texts, first, last)` returns a range per page, or `"page-text-missing"`.
-  Line and block ends are trimmed from either side of each range.
+  Line and block ends are trimmed from either side of each range. A range that
+  touches a word of our OCR layer (`PageText.ocrWords`) grows to the whole of it
+  (docs/designs/ocr-and-images.md, T25).
 - `textTarget(texts, pieces)` returns a `TextTarget`, `"page-text-missing"` or `"empty-target"`.
   Each piece gets its letters, read with `rangeText`; `TextPieceRange` has
   neither boxes nor letters, so the app never supplies them.

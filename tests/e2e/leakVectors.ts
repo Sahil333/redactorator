@@ -1,8 +1,9 @@
 // The entries of tests/oracle/leak-vectors.json, and how a test makes an entry's mark.
-import type { Page } from "@playwright/test";
+import { basename } from "node:path";
+import { expect, type Page } from "@playwright/test";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { drawBox, markText, type PointBox } from "./app";
-import type { FakeOcrPicture } from "./fakes";
+import { drawBox, fixturePath, inExplorer, markText, openApp, openPdf, show, type PointBox } from "./app";
+import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
 
 export { vectors };
 
@@ -12,7 +13,7 @@ export type Mode = "Redact" | "Pseudonymise";
 
 // The slices of phase 7 merged so far (docs/designs/ocr-and-images.md, "A leak entry's new fields"):
 // each slice adds its own name.
-const mergedSlices: readonly string[] = [];
+const mergedSlices: readonly string[] = ["S2"];
 
 /**
  * Whether the leak suite runs `vector` in `mode`: an entry with `since` waits until that mode's
@@ -26,7 +27,7 @@ export function runs(vector: Vector, mode?: Mode): boolean {
   return needed.every((slice) => mergedSlices.includes(slice));
 }
 
-function pointBox(values: readonly number[]): PointBox {
+export function pointBox(values: readonly number[]): PointBox {
   const [x0, y0, x1, y1, ...rest] = values;
   if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined || rest.length > 0) {
     throw new Error(`a mark's box needs four numbers, not [${values.join(", ")}]`);
@@ -48,4 +49,24 @@ export async function makeMark(page: Page, { mark, markType }: Vector): Promise<
   if (mark === null || markType === null) throw new Error("the entry makes no mark");
   if ("select" in mark) await markText(page, mark.page, pointBox(mark.select), markType);
   else await drawBox(page, mark.page, pointBox(mark.box), markType);
+}
+
+/**
+ * Opens `fixture` as a new project. A scan whose leak entries give its words is read with OCR on,
+ * by the fake engine answering with those words, and shown once it has joined, so its marks are
+ * made on our layer as a user's would be.
+ */
+export async function openFixture(page: Page, fixture: string): Promise<void> {
+  const scanned = vectors.some((vector) => vector.fixture === fixture && "words" in vector);
+  if (!scanned) {
+    await openApp(page);
+    await openPdf(page, fixturePath(fixture));
+    return;
+  }
+  await fakeOcrEngine(page, { pictures: wordsOf(fixture) });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, fixturePath(fixture));
+  const file = basename(fixture);
+  await expect(inExplorer(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
+  await show(page, file);
 }

@@ -1,6 +1,6 @@
 // The messages between the UI and the PDF worker.
 import type { Brand } from "../model/brand";
-import { readerTag, type Appearance, type DocumentModel, type Edit, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
+import { readerTag, type Appearance, type DocumentModel, type Edit, type OcrRange, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
 import { readerErrorCodes, restoreErrorCodes, writerErrorCodes } from "../model/errors";
 import type { Box, PageIndex } from "../model/geometry";
 import type { Found } from "../model/match";
@@ -44,7 +44,10 @@ export type PdfRequest =
       readonly keys: readonly string[];
       readonly documents: readonly (readonly (readonly string[])[])[];
     }
-  | { readonly type: "open"; readonly file: FileNumber; readonly bytes: ArrayBuffer }
+  // `ocr` holds, by page, where our OCR layer's words are in the working copy's text, from the stored
+  // page text (docs/designs/ocr-and-images.md, T23): `text` gives them back with the page's text, and
+  // `apply` takes the layer out of each such page (T34). Empty for a page with none.
+  | { readonly type: "open"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly ocr: readonly (readonly OcrRange[])[] }
   | {
       readonly type: "render";
       readonly file: FileNumber;

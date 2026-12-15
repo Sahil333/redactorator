@@ -492,7 +492,10 @@ an open review still decides the button first.
   marks can be changed (`MarksPanel.tsx:removeOnDelete`).
 - `Tool`, `MIN_BOX_POINTS`, `Pending`, `pagesLabel` (marks.ts): the mark tool
   type, the smallest box size (3 pt), the shape of a mark that waits for its
-  type, and the page-range label.
+  type, and the page-range label. `markShapes(target, page, text)`: where a mark
+  is drawn on a page, each word of our OCR layer it covers by that word's quad,
+  which leans with its line, and its other letters by one upright box a line
+  (docs/designs/ocr-and-images.md, T25).
 - `useMarks`, `Marks` (useMarks.ts): the pending mark, the highlight, the type
   options, and add, retype, remove and link through the `Session`.
 - `baseName`, `download`, `savePdf`, `restoredFile`, `saveRestored`
@@ -525,8 +528,8 @@ an open review still decides the button first.
 - `usePageImages`, `RenderDetail`, `useImages`, `useWhenVisible`: request page
   renders and text when pages come into view, and the document's placed images.
 - `CSS_PIXELS_PER_POINT`, `PageScale`, `fittingScale`, `pointOnPage`,
-  `pageFrameId`, `markElementId`, `showMark` (pageGeometry.ts): page coordinates
-  and DOM ids.
+  `pageFrameId`, `markElementId`, `showMark`, `boxStyle`, `quadStyle` (pageGeometry.ts): page coordinates
+  and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line.
 - `newBox`, `boxStep` (keyboardMarking.ts), `useKeyboardMarking`,
   `usePointerMarking`: box marking by keyboard and pointer.
 - `useTextSelection`, `TextSelecting` (useTextSelection.ts) and `missingPages`,

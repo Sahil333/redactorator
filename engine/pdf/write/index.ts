@@ -1,23 +1,29 @@
 import type * as mupdf from "mupdf";
-import type { Appearance, Edit, WrittenStandIn } from "../../model/document";
+import type { Appearance, Edit, OcrRange, WrittenStandIn } from "../../model/document";
+import type { PageIndex } from "../../model/geometry";
 import { check } from "./check";
 import { openPdf } from "./common";
 import { editsByPage, redact } from "./redact";
 
 export { openPdf, WriteRefused } from "./common";
 
-/** Writes the cleaned file from the working copy's bytes and checks it, with the stand-ins it wrote. */
+/**
+ * Writes the cleaned file from the working copy's bytes and checks it, with the stand-ins it wrote.
+ * `ocr` gives, by page, the ranges of our OCR layer's words in the working copy's text (T23): the
+ * layer is taken out of every such page (T34).
+ */
 export function writeAndCheck(
   original: mupdf.PDFDocument,
   bytes: Uint8Array,
   edits: readonly Edit[],
   appearance: Appearance,
+  ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>,
 ): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] } {
-  const byPage = editsByPage(original, edits);
+  const byPage = editsByPage(original, edits, ocr);
   const { bytes: file, written } = redact(bytes, byPage, appearance);
   const output = openPdf(file);
   try {
-    check(original, output, byPage, appearance);
+    check(original, output, byPage, appearance, ocr);
   } catch (error) {
     output.destroy();
     throw error;

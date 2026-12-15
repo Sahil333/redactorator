@@ -16,16 +16,23 @@ learns the mode: the edits say what replaces each mark. When it refuses the file
 throws `WriteRefused`, with a code and where it applies, never document text.
 Other errors propagate as plain errors. Either way no output is returned.
 
+On a scan, the working copy holds our OCR layer: invisible text the OCR worker wrote over the
+picture (docs/designs/ocr-and-images.md, T21). A text edit on its words deletes them by their own
+letters and blanks the picture around them (T26), and the whole layer is taken out of every page
+that has it before the file is checked (T34). Which letters are the layer's is told by the ranges
+the stored page text gives (T23), never by their font.
+
 The only caller is `engine/pdf/apply.ts` (see [../README.md](../README.md)). A document with
-no edits never reaches this folder: `apply.ts` checks the working copy's
+no edits and no OCR layer never reaches this folder: `apply.ts` checks the working copy's
 structure and posts it unchanged.
 
 ## Interface
 
 Public entry (`index.ts`):
 
-- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
-  writes the cleaned file and checks it. On success the caller owns `output`
+- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
+  writes the cleaned file and checks it. `ocr` gives, by page, the ranges of
+  our OCR layer's words in the working copy's text. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its
   bytes. `written` lists each stand-in the file holds: its page, the box it is
   drawn in, and its text.
@@ -41,12 +48,18 @@ Used inside the folder:
 
 - `common.ts`: `Redaction { box, textArea, printed }`; `StretchLines { standIn,
   lineBoxes, inkBands, place? }`, one stretch on one page, with `place: StandInPlace
-  { at, line, room, box }` on the page of its widest run only; `PageEdits {
-  redactions, stretches }` (D19).
-- `redact.ts`: `editsByPage(original, edits): Map<PageIndex, PageEdits>`, which
-  lists a page when it has a removal or a part of a `standIn` edit;
+  { at, line, room, box }` on the page of its widest run only; `OcrRemoval {
+  letters, slices, quad, printed }`, a text edit's letters on one word of our
+  OCR layer (T26); `PageEdits { redactions, stretches, ocr, layer }` (D19), `layer`
+  the boxes of every character of our layer on the page. `paddedRegion(quad)`:
+  a word's padded region and its slices (T26). `inQuad`, `quadOverlaps`: a point
+  in, and a box over, a four-cornered area. `layerLetters(text, ranges)`: whether
+  a letter, by its character and box as this build reads them, is one of our
+  layer's.
+- `redact.ts`: `editsByPage(original, edits, ocr): Map<PageIndex, PageEdits>`, which
+  lists a page when it has a removal, a part of a `standIn` edit, or our OCR layer;
   `redact(bytes, byPage, appearance): { bytes, written }`.
-- `check.ts`: `check(original, output, byPage, appearance): void` (RED-3, and
+- `check.ts`: `check(original, output, byPage, appearance, ocr): void` (RED-3, and
   rules 4 and 7 of section 6). It reads glyphs with `../glyphs.ts:glyphsOf` and
   `READING_OPTIONS`. The stand-in boxes it judges are `place.box`, the same
   boxes `written` lists.
@@ -132,6 +145,39 @@ Used inside the folder:
   - The box a stand-in is drawn in starts at the run's start, is as wide as the
     stand-in is written (its Helvetica width, or the room when squeezed), and as
     tall as the run's line box.
+- **Text edits on our OCR layer (T26).** A text edit is split by the stored
+  ranges: its runs of other letters are written as above, and for each word of
+  the layer it touches, an `OcrRemoval`:
+  - **Text:** one area a marked letter, its ink band (`redact.ts:ocrRemovalsOf`),
+    removed in the text pass with the other areas. A leaning word's letters are
+    each taken by a small upright area, so a neighbour's letters stay (probe 9).
+  - **Pixels:** the word's padded region, its stored quad grown by a quarter of
+    its height at each end along its line and a tenth on each side across it, cut
+    into the fewest slices of equal length no longer than half its height
+    (`common.ts:paddedRegion`). Each slice's upright box is blanked with
+    `REDACT_IMAGE_PIXELS`, `REDACT_LINE_ART_NONE` and `REDACT_TEXT_NONE`: a
+    pixel-only region (T29). The rule is written again, on purpose, in
+    `tests/oracle/make_fixtures.py` (`slices`).
+  - **Box:** the padded region itself, a filled four-cornered path that leans
+    with the line, drawn with the other boxes (`redact.ts:quadPath`). With
+    labels on, its type is printed along the line, centred in it, at the size
+    `typePlace` gives an upright box as long and as high as the word
+    (`redact.ts:leaningType`); none where another box, upright or leaning, lies
+    over its letters (`redact.ts:wordTypesInTheClear`), and an upright box
+    prints none where a leaning one lies over its type (`typesInTheClear`).
+  - The half-degree rule (D21) still applies to a stretch on our layer: slice
+    S7 lifts it with the leaning stand-in.
+  - The guard runs over the whole edit before it is split.
+- **Our layer is taken out (T34; Q10, way 3).** On every page with our layer,
+  after the text, pixel and stretch passes and before the boxes are drawn, one
+  Redact annotation holds a quad point for each character of the layer, each
+  word's letters and the space the layer writes after it, and is applied with
+  MuPDF's text removal that takes only text not drawn (text method 2), no image
+  and no line art. Our layer is drawn in render mode 3; a stand-in that patch
+  0006 writes inside it is drawn in mode 0, and so is a typed stamp over the
+  scan, so both stay. `engine/pdf/mupdfFacts.test.ts` (section 7) holds the
+  facts: a named mark round the layer and a form of its own each lose the
+  stand-in, which the patch writes inside them.
 - **Labels are sanitised.** `printed` is `[` + the label in upper case + `]`,
   with each character outside WinAnsi (Latin-1 printable) replaced by `?`
   (`redact.ts:inWinAnsi`). The label is written as a PDF hex string
@@ -172,15 +218,24 @@ Used inside the folder:
     output's (`../glyphs.ts`):
     - `extra-text-removed`, with the boxes of the letters: a non-whitespace
       letter no `textArea` touches is gone from its baseline
-      (`missingGlyphs`). A letter counts as touched when a `textArea`
-      overlaps its `body` or contains its centre;
+      (`missingGlyphs`). A letter counts as touched when a `textArea`, or an
+      `OcrRemoval`'s letter area, overlaps its `body` or contains its centre.
+      Our OCR layer's letters are not judged here (T27, T34): every one goes;
     - `text-moved`: such a letter is only elsewhere on its baseline
       (`movedGlyphs`);
+    - `check-failed`, with the page and the boxes: a letter of our OCR layer,
+      by the stored ranges, is still where it was (`check.ts:layerLeft`). Every
+      page with our layer is judged so far, and for the two rules above;
   - `check-failed`, with the page: a non-whitespace glyph overlaps a box with
     its `body` and its centre is not inside any box, or the glyphs centred in
     a box, without whitespace, differ from its label (or from nothing when
-    labels are off or the box prints none) (`textUnderBoxes`); or an image or image mask under a box
-    is not one uniform value across the pixels the box overlaps
+    labels are off or the box prints none) (`textUnderBoxes`), the leaning
+    boxes over words of our layer judged by their four corners, a letter
+    centred in one being one whose centre lies inside it. A letter of our layer
+    still where it was, whose ink reaches a box it is not centred in, is let be
+    here and in rule 4's "other ink" clause (T27); without `hadLayer` none is
+    left by then (the rule above refuses first). Or an image or image mask under a box
+    or a pixel-only region is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);
   - `stand-in-missing`, with the page and the stretch's line box (rule 4):
@@ -196,7 +251,8 @@ Used inside the folder:
     stand-in's is centred in, or has ink in, a stretch's line box outside the
     removals' boxes;
   - `partly-covered-drawing`, with the page and the box: the drawing rule
-    above (rule 6);
+    above (rule 6), the pixel-only regions judged as boxes, and our leaning
+    boxes, by their four corners, left out as our own;
   - `drawing-under-value`, with the page and the line box (rule 7): a drawing
     other than a single rectangle or straight line touches a stretch's line
     box, by its bounds as rule 6 judges them; our own boxes are left out.
@@ -217,8 +273,8 @@ Used inside the folder:
   finite size" from `geometry.ts:around`, and from MuPDF during `redact`.
   `apply.ts` reports these as `apply-failed`. Both stop the write.
 - **Scope of the check.** `check` judges letters, images, drawings and
-  stand-ins only on pages present in `byPage`; the structural check covers the
-  whole file.
+  stand-ins only on pages present in `byPage`, which holds every page with our
+  OCR layer; the structural check covers the whole file.
 - **The output is destroyed on failure.** `writeAndCheck` destroys `output` if
   `check` throws, then re-throws.
 - **Boundary.** `.fallowrc.json` zone `pdf-write` may import only `model` and

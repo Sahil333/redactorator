@@ -1,4 +1,7 @@
-import { firstPage, type MarkTarget } from "../engine/model/marks";
+import type { PageText } from "../engine/model/document";
+import type { Box, PageIndex, Quad } from "../engine/model/geometry";
+import { boxesOn, firstPage, type MarkTarget } from "../engine/model/marks";
+import { rangeBoxes, rangeText } from "../engine/model/pageText";
 import type { Selection } from "../engine/model/selection";
 
 export type Tool = "text" | "box";
@@ -26,4 +29,30 @@ export const plural = (count: number, one: string) => `${count} ${one}${count ==
 export function pagesList(pages: readonly number[]): string {
   const last = pages.at(-1);
   return pages.length < 2 ? `page ${last}` : `pages ${pages.slice(0, -1).join(", ")} and ${last}`;
+}
+
+/** Where a mark is drawn on a page: upright boxes, and boxes that lean with the words of our OCR layer it covers. */
+interface MarkShapes {
+  readonly boxes: readonly Box[];
+  readonly quads: readonly Quad[];
+}
+
+/**
+ * Where a mark is drawn on `page`, whose text is `text` when it has arrived: each word of our OCR
+ * layer it covers by that word's own box, which leans with its line, and its other letters by one
+ * upright box a line (docs/designs/ocr-and-images.md, T25).
+ */
+export function markShapes(target: MarkTarget, page: PageIndex, text: PageText | undefined): MarkShapes {
+  const piece = target.kind === "text" ? target.pieces.find((each) => each.page === page) : undefined;
+  // A word the mark holds only part of is drawn by its marked letters' upright boxes.
+  const words = (piece && text?.ocrWords?.filter(({ start, end }) => start >= piece.start && end <= piece.end)) ?? [];
+  if (piece === undefined || text === undefined || words.length === 0) return { boxes: boxesOn(target, page), quads: [] };
+  const boxes: Box[] = [];
+  let from = piece.start;
+  for (const word of [...words, { start: piece.end, end: piece.end }]) {
+    // The space our layer writes between two words is no letter of the mark.
+    if (rangeText(text, from, word.start) !== "") boxes.push(...rangeBoxes(text, from, word.start));
+    from = Math.max(from, word.end);
+  }
+  return { boxes, quads: words.map(({ quad }) => quad) };
 }

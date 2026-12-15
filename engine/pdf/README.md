@@ -32,8 +32,9 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `messages.ts`: `setSend(fn)`, `post(message, transfer?)`,
   `fail(file, code, message?, data?)`. A code with no message has the app's
   own sentence; slice 3's refusals pass none.
-- `state.ts`: `open(file, bytes)`, `current(file)`,
-  `sourceDocument(file, source)`. The held document is the working copy;
+- `state.ts`: `open(file, bytes, ocr)`, `current(file)`,
+  `sourceDocument(file, source)`. The held document is the working copy, with
+  the ranges of our OCR layer's words by page (`ocr`, the pages that have any);
   `Source` `"original"` names it. And the restore worker's restored PDFs by number:
   `keepRestored(file, document)`, `restoredDocument(file)`, `closeRestored(file)`.
 - `restoreFile.ts`: `restoreFile(file, bytes, records)`, the entry to `restore/`: it
@@ -108,7 +109,10 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - **One open document.** `state.ts:open` destroys the previous working copy
   and output before loading a new file. `current(file)` returns nothing when `file`
   is not the open file, so stale requests fail. The opened `bytes` are a copy,
-  and each `apply` starts again from them.
+  and each `apply` starts again from them. `text.ts:text` adds the page's
+  ranges of our OCR layer's words, as `open` gave them, to the page text it
+  reads, so the viewer selects them whole (docs/designs/ocr-and-images.md,
+  T25).
 - **Password-protected files are refused.** If `needsPassword()` is true,
   `read.ts:load` returns `encrypted` and never processes the file in part
   (DOC-4). A file with no pages, or one that fails to open, is refused with
@@ -116,7 +120,9 @@ is asked `restore`, `restorePage` and `restoreClose`.
   size.
 - **Apply fails closed.** `apply.ts:apply` destroys the previous output first.
   With edits, it posts `applied` (with the bytes transferred, and the stand-ins
-  written) only after `writeAndCheck` passed and the output has pages. With none, the working copy
+  written) only after `writeAndCheck` passed and the output has pages. A
+  document with our OCR layer on a page goes through `writeAndCheck` with no
+  edits too, which takes the layer out (T34). With no edits and no layer, the working copy
   is the cleaned file: it posts a copy of the working bytes once
   `checkStructure` passes on the working copy, and keeps a fresh open of that
   copy as the output (review answer 6). Any throw destroys the output and

@@ -1,4 +1,4 @@
-import type { Appearance, DocumentModel, Edit, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
+import type { Appearance, DocumentModel, Edit, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import {
   isFileNumber,
@@ -39,7 +39,7 @@ export interface PdfClient {
   prepare(bytes: Uint8Array): Promise<PreparedFiles | ClientError>;
   /** Every place each key is in each document's text. */
   match(keys: readonly string[], documents: readonly { readonly texts: readonly PageText[] }[]): Promise<readonly DocumentFound[] | ClientError>;
-  open(bytes: Uint8Array): Promise<DocumentModel | ClientError>;
+  open(bytes: Uint8Array, ocr: readonly (readonly OcrRange[])[]): Promise<DocumentModel | ClientError>;
   render(source: Source, page: PageIndex, scale: number): Promise<Pixels | ClientError>;
   text(page: PageIndex): Promise<PageText | ClientError>;
   /** Writes the output, checks it and keeps it open, so `render` can draw it. */
@@ -219,7 +219,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       const pages = documents.map(({ texts }) => texts.map((text) => text.chars.map((char) => char.c)));
       return matches.ask((match) => post({ type: "match", match, keys, documents: pages }));
     },
-    open(bytes) {
+    open(bytes, ocr) {
       const file = latestFile + 1;
       if (status.state === "stopped" || !isFileNumber(file)) return Promise.resolve(notRunning);
       latestFile = file;
@@ -228,7 +228,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       const copy = bytes.slice().buffer;
       return new Promise((settle) => {
         asked.push({ kind: "open", file, about: "", settle });
-        post({ type: "open", file, bytes: copy }, [copy]);
+        post({ type: "open", file, bytes: copy, ocr }, [copy]);
       });
     },
     render(source, page, scale) {
