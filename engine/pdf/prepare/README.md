@@ -108,7 +108,8 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   passes, not on the saved working copy: steps 7 and 8 rewrite a picture's
   stored bytes (a JPEG's metadata cut, lossless data written again and
   compressed, objects renumbered), so its bytes can't be compared there, and
-  decoding every picture twice cost about 10 to 16 seconds a 100-page scan.
+  decoding every picture twice was most of the time a layer added to a long
+  scan (docs/designs/ocr-and-images.md, Q5).
   So nothing checks that steps 7 and 8 keep a picture's pixels on a page with
   a foreign layer, as on every other page (owner, 15 Dec 2026). An image
   object the passes changed refuses the file, as its pixels before are gone.

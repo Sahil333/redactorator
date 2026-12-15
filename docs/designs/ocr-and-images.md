@@ -359,7 +359,29 @@ Two more things have to change for OCR to fit:
     and a `CIDToGIDMap` stream; slice S1's `layer.test.ts` asserts it.
 *   **Q4. What reading strip by strip costs** (T8). Measured in slice S9.
 *   **Q5. What recognising a foreign layer adds to the time of an add** (T30).
-    Measured in slice S6.
+    Measured in slice S6, in Node on an M3 Pro with the worker's MuPDF build;
+    pages 612 by 792 points, each a 2550 by 3300 grey JPEG with 50 lines of
+    10 words:
+    *   A typed form over a background picture, one page: 170 to 290 ms with
+        no layer, 310 to 435 ms with a render-mode-3 layer.
+    *   A 100-page scan with no layer: 1.2 to 2.1 s.
+    *   A 100-page scan with a render-mode-3 layer: 11.9 to 18.2 s, almost all
+        of it "no picture pixel changed" decoding every picture twice.
+    *   A 100-page scan whose layer is drawn under the picture: 40.3 s, about
+        32 s of it the four drawings. Run after the other cases in one
+        process, MuPDF's heap ran out once and the file was refused.
+    *   **After the picture check moved to the passes** (T31; follow-up to
+        S6, 15 December 2026), measured again on the same machine, before and
+        after the change, side by side: on the 100-page scan with a
+        render-mode-3 layer, the picture work fell from 3.3 to 5.2 s and 200
+        decodes to 0.37 to 0.54 s and none; preparation took 3.7 to 4.8 s
+        against 4.1 to 7.0 s before, the rest being the letters read and
+        compared and the passes. The typed form with a layer: 465 to 500 ms
+        against 667 to 693 ms. Files with no layer are unchanged. The scan
+        whose layer is drawn under the picture took about 46 s against 50 s:
+        still the four drawings. MuPDF's heap did not run out in any run,
+        before or after, nor grow faster over eight preparations in one
+        process.
 *   **Q6. How long a large image file holds the add's lock, and what it needs
     in memory** (T38). Probe 5 measured 10 to 35 seconds and 1.5 to 1.7 GB
     for a 48-megapixel picture, in Node. Measured in a Chrome worker in slice
@@ -1086,6 +1108,34 @@ content is drawn: what is drawn after covers what was drawn before.
         gone; no other letter is gone but the visible ones counted above; and
         no picture pixel changed. A file that fails it is refused as a file
         that could not be prepared, as today.
+        *   **How "no picture pixel changed" is checked** (owner, 15 December
+            2026). It is judged where only text is deleted: before and after
+            the two passes, in the same document
+            (`engine/pdf/prepare/pictures.ts`). Each picture the page draws is
+            recorded in order, with where it is drawn (its matrix and size)
+            and what it draws: its image object, or, for a picture written
+            inside the page's content, a digest of its decoded pixels and
+            mask. After the passes, every image object the page's resources
+            reach must have the same dictionary and stored bytes, by a digest
+            of it and of every object it reaches, as the layer step checks its
+            streams (T24). Then a picture drawn from the same object is the
+            same picture. Only a picture written inside the content, or one
+            not drawn from the same object, is decoded on both sides and
+            compared. An image object the passes changed refuses the file,
+            since its pixels before are gone. The last check, on the saved
+            working copy, requires every picture drawn where it was, with the
+            same matrix and size, and decodes none.
+        *   **What this gives up.** Steps 7 and 8 rewrite a picture's stored
+            bytes (step 7 cuts a JPEG's metadata and writes lossless data
+            again; step 8 compresses it again and renumbers objects), so they
+            can't be compared on the saved copy. Before, the last check decoded
+            every picture there and also noticed steps 7 or 8 changing a
+            picture's pixels on a page with a foreign layer. Now nothing
+            checks that, as on every other page.
+        *   **What it costs** (Q5): on a 100-page scan with a render-mode-3
+            layer, the pictures' share of the step and the last check fell
+            from 3.3 to 5.2 s, every picture decoded twice, to 0.37 to
+            0.54 s, with none decoded.
 *   **T32 (drafted; changed in slice S6 by the author, 15 December 2026).**
     Whether the original had a foreign layer (`hadLayer`) is not stored as a
     fact of its own: it is true exactly when the removal kinds preparation
