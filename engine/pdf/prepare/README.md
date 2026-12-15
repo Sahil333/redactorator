@@ -39,11 +39,25 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   method 2"); a second takes every found letter still there, one area a letter,
   with any other letter such an area reaches into. Neither takes pictures or
   drawings. It records `foreign-text-layer`, and `text-over-foreign-layer` when
-  a letter that was not found went too. It returns, by page, the letters found,
-  the other letters an area touched, and each picture's place and pixel digest
-  (`picturesOf`), for step 9. Whether a document had such a layer is read from
+  a letter that was not found went too. Around the passes it judges that no
+  picture changed (`pictures.ts`, below), and refuses the file when one did. It
+  returns, by page, the letters found, the other letters an area touched, and
+  each picture's place, for step 9. Whether a document had such a layer is read from
   `removed` (`model/document.ts:hadForeignLayer`), not stored apart. `less`
   takes one letter for each letter given at its place.
+- `pictures.ts`: T31's "no picture changed", judged where only text is
+  deleted: `picturesOn(document, page)` before the passes and
+  `samePictures(document, page, before)` after them, in the same document.
+  Each picture the page draws is recorded in order with its place (matrix and
+  size) and what it draws: its image object, or, for a picture with no stream
+  of its own, a digest of its pixels and its mask's. A drawn image is told to
+  be an object's by MuPDF's own identity: every image object the page's
+  resources reach is loaded first, and MuPDF gives the page that same image.
+  After the passes every such object must be unchanged, by a digest of it and
+  every object it reaches (`../digest.ts:objectDigest`, as the OCR layer step
+  checks its streams); then a picture drawn from the same object is the same
+  picture, and only any other is decoded, on both sides, and compared.
+  `placesOf(page)` gives the places alone, without decoding, for step 9.
 - `layers.ts`: `layersOf(document)`, whether optional content is off in the
   default configuration, by ISO 32000-2 8.11.2: an OCG by `/OFF`, `/ON` and
   `/BaseState`, an OCMD by its `/P` rule. A `/VE` expression throws.
@@ -89,7 +103,15 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   `READING_OPTIONS`; letters flattening added are not compared. On a page where
   a foreign layer was deleted (T31's last check): every letter found is gone,
   no other letter is gone but those an area touched, and every picture is drawn
-  where it was with the same pixels and mask. Then `checkStructure` runs.
+  where it was, with the same matrix and size. Then `checkStructure` runs.
+- **No picture's pixels change under T31's passes.** It is judged at the
+  passes, not on the saved working copy: steps 7 and 8 rewrite a picture's
+  stored bytes (a JPEG's metadata cut, lossless data written again and
+  compressed, objects renumbered), so its bytes can't be compared there, and
+  decoding every picture twice cost about 10 to 16 seconds a 100-page scan.
+  So nothing checks that steps 7 and 8 keep a picture's pixels on a page with
+  a foreign layer, as on every other page (owner, 15 Dec 2026). An image
+  object the passes changed refuses the file, as its pixels before are gone.
 - **A letter is told from another only by character and place.** A found letter
   and a visible one of the same character at the same place are told apart by
   count: what is left beyond the letters that stay is what was found.
@@ -103,6 +125,9 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 
 ## Verification
 
+- `pictures.test.ts`: untouched pictures pass without a decode; an image
+  object whose bytes or dictionary changed, or a picture drawn elsewhere,
+  fails; a picture written inside the content is compared by its pixels.
 - `tests/e2e/foreign-layer.spec.ts`: CUJ 9 and 17, a cleaned file added again,
   and what preparation deletes and keeps around another program's layer.
 - `engine/pdf/mupdfFacts.test.ts`, section 8: what text method 2 takes, over what

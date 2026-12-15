@@ -4,7 +4,8 @@ import { glyphsOf, missingGlyphs, movedGlyphs, type PageGlyph } from "../glyphs"
 import { READING_OPTIONS } from "../readingOptions";
 import { checkStructure } from "../structure";
 import { withPage } from "../text";
-import { less, picturesOf, type ForeignLayers, type ForeignPage } from "./foreign";
+import { less, type ForeignLayers, type ForeignPage } from "./foreign";
+import { placesOf } from "./pictures";
 
 /** The page's letters that show inside its visible area, which preparation must keep where they are. */
 function shownGlyphs(page: mupdf.Page): PageGlyph[] {
@@ -14,22 +15,23 @@ function shownGlyphs(page: mupdf.Page): PageGlyph[] {
 
 /**
  * T31's last check on a page where a foreign layer was deleted: every letter T30 found is gone, no
- * other letter is gone but those an area touched, and every picture is drawn with the same pixels.
+ * other letter is gone but those an area touched, and every picture is drawn where it was. That
+ * no picture's pixels changed is judged at the passes (`pictures.ts`), where only text is deleted.
  */
-function layerGone(before: readonly PageGlyph[], after: readonly PageGlyph[], { found, touched, pictures }: ForeignPage, working: mupdf.Page): boolean {
+function layerGone(before: readonly PageGlyph[], after: readonly PageGlyph[], { found, touched, places }: ForeignPage, working: mupdf.Page): boolean {
   const kept = less(less(before, found), touched);
   if (missingGlyphs(kept, after, []).length > 0 || movedGlyphs(kept, after, []).length > 0) return false;
   // What the working copy has beyond the letters kept, as flattening adds letters, holds none T30 found.
   const added = less(after, kept);
   if (less(found, added).length < found.length) return false;
-  const now = picturesOf(working);
-  return now.length === pictures.length && now.every((picture, index) => picture === pictures[index]);
+  const now = placesOf(working);
+  return now.length === places.length && now.every((place, index) => place === places[index]);
 }
 
 /**
  * Whether the working copy keeps every letter the original draws on its visible pages at the
  * same place, and passes the structural check. Letters flattening added are not compared. On a
- * page in `foreign`, the letters of the foreign layer are gone instead, and its pictures unchanged.
+ * page in `foreign`, the letters of the foreign layer are gone instead, and its pictures where they were.
  */
 export function preparedWell(original: mupdf.PDFDocument, working: mupdf.PDFDocument, foreign: ForeignLayers): boolean {
   const pages = original.countPages();

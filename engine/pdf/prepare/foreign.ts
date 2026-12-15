@@ -5,10 +5,10 @@ import type { RemovalKind } from "../../model/document";
 import type { Box } from "../../model/geometry";
 import { around, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, overlap, SAME_PLACE, samePlace, type PageGlyph } from "../glyphs";
-import { eachDrawnImage } from "../images";
 import { READING_OPTIONS } from "../readingOptions";
 import { withPdfPage } from "../text";
 import { visibleLetters } from "../visible";
+import { picturesOn, samePictures } from "./pictures";
 
 // MuPDF's text removal that takes only text not drawn: render mode 3, or filled with no opacity
 // (mupdfFacts.test.ts, section 8). MuPDF.js names no constant for it.
@@ -20,8 +20,8 @@ export interface ForeignPage {
   readonly found: readonly PageGlyph[];
   /** The other letters an area of the second pass touched, which may be gone with the layer. */
   readonly touched: readonly PageGlyph[];
-  /** Each picture the page drew before the passes, in order: where, and its pixels' digest. */
-  readonly pictures: readonly string[];
+  /** Where each picture the page drew before the passes is drawn, in order: its matrix and size. */
+  readonly places: readonly string[];
 }
 
 /** The pages where a foreign layer was found, by index. */
@@ -128,45 +128,6 @@ function foundOn(page: mupdf.Page, glyphs: readonly PageGlyph[], { pictures, hid
   return [...found, ...judged.filter((_, index) => shown[index] === false)];
 }
 
-/** A 32-bit FNV-1a digest of `bytes`, four at a time. */
-function digest(bytes: Uint8Array | Uint8ClampedArray): number {
-  let hash = 0x811c9dc5;
-  const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let at = 0;
-  for (; at + 4 <= bytes.length; at += 4) hash = Math.imul(hash ^ words.getUint32(at, true), 0x01000193) >>> 0;
-  for (; at < bytes.length; at++) hash = Math.imul(hash ^ (bytes[at] ?? 0), 0x01000193) >>> 0;
-  return hash;
-}
-
-/** Each picture the page draws, in order: its matrix, its size, and a digest of its pixels and its mask's. */
-export function picturesOf(page: mupdf.Page): string[] {
-  const found: string[] = [];
-  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted there.
-  let failed = false;
-  const pixels = (image: mupdf.Image) => {
-    const pixmap = image.toPixmap();
-    try {
-      return digest(pixmap.getPixels());
-    } finally {
-      pixmap.destroy();
-    }
-  };
-  eachDrawnImage(page, (image, ctm) => {
-    try {
-      const mask = image.getMask();
-      try {
-        found.push(`${ctm.join(" ")} ${image.getWidth()}x${image.getHeight()} ${pixels(image)} ${mask === null ? "" : pixels(mask)}`);
-      } finally {
-        mask?.destroy();
-      }
-    } catch {
-      failed = true;
-    }
-  });
-  if (failed) throw new Error("A picture could not be read");
-  return found;
-}
-
 /** Applies one Redact annotation, an area a quad point, that takes text only, by `method`. */
 function takeText(page: mupdf.PDFPage, areas: readonly Box[], method: number): void {
   page.createAnnotation("Redact").setQuadPoints(areas.map(({ x0, y0, x1, y1 }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
@@ -194,7 +155,8 @@ function deleteOn(page: mupdf.PDFPage, pictures: readonly Box[], glyphs: readonl
 /**
  * T30 and T31 over the document: on each page that draws a picture, the foreign layer found and
  * deleted. Records `foreign-text-layer`, and `text-over-foreign-layer` when a letter that showed
- * went with it. Throws when a page cannot be judged, so the file is refused.
+ * went with it. Throws when a page cannot be judged, or a picture changed under the passes, so
+ * the file is refused.
  */
 export function deleteForeignLayers(document: mupdf.PDFDocument, removed: Set<RemovalKind>): ForeignLayers {
   const layers = new Map<number, ForeignPage>();
@@ -205,11 +167,12 @@ export function deleteForeignLayers(document: mupdf.PDFDocument, removed: Set<Re
       const glyphs = glyphsOf(page, READING_OPTIONS);
       const found = foundOn(page, glyphs, drawn);
       if (found.length === 0) return;
-      const pictures = picturesOf(page);
+      const pictures = picturesOn(document, page);
       const { touched, lost } = deleteOn(page, drawn.pictures, glyphs, found);
+      if (!samePictures(document, page, pictures)) throw new Error("A picture changed while the layer was deleted");
       removed.add("foreign-text-layer");
       if (lost) removed.add("text-over-foreign-layer");
-      layers.set(index, { found, touched, pictures });
+      layers.set(index, { found, touched, places: pictures.places });
     });
   }
   return layers;

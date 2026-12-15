@@ -6,6 +6,7 @@ import * as mupdf from "mupdf";
 import type { OcrRange, PageText } from "../model/document";
 import { isPageIndex, pointBox, type Box, type PagePoint, type Quad } from "../model/geometry";
 import type { PageWord, Unplaced } from "../ocr-protocol/messages";
+import { objectDigest } from "../pdf/digest";
 import { glyphsOf, missingGlyphs } from "../pdf/glyphs";
 import { drawnPictures } from "../pdf/images";
 import { READING_OPTIONS } from "../pdf/readingOptions";
@@ -221,17 +222,6 @@ function readPages(document: mupdf.PDFDocument, count: number): PageRead[] {
   });
 }
 
-/** A 32-bit FNV-1a digest of `text` and `bytes`. */
-function digest(text: string, bytes: Uint8Array): number {
-  let hash = 0x811c9dc5;
-  const mix = (byte: number) => {
-    hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
-  };
-  for (let at = 0; at < text.length; at++) mix(text.charCodeAt(at) & 0xff);
-  for (const byte of bytes) mix(byte);
-  return hash;
-}
-
 /**
  * A digest of every stream `document` holds, by its object number: its dictionary and its bytes
  * as stored. MuPDF.js tells a stream only by its reference, not by the object it resolves to.
@@ -241,13 +231,7 @@ function streams(document: mupdf.PDFDocument): Map<number, number> {
   for (let number = 1; number < document.countObjects(); number++) {
     const reference = document.newIndirect(number);
     try {
-      if (!reference.isStream()) continue;
-      const buffer = reference.readRawStream();
-      try {
-        found.set(number, digest(reference.resolve().toString(), buffer.asUint8Array()));
-      } finally {
-        buffer.destroy();
-      }
+      if (reference.isStream()) found.set(number, objectDigest(reference));
     } finally {
       reference.destroy();
     }

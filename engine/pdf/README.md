@@ -92,6 +92,10 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `allowlistRoles.generated.ts`: the role table, written by
   `tools/arlington/generate.py` from `vendor/arlington` and our decisions in
   `allowlist-decisions.json`. Edit the decisions, never the table.
+- `digest.ts`: `digest(bytes)`, a 32-bit FNV-1a digest, and
+  `objectDigest(reference)`, of an indirect object as written: its dictionary
+  or value, and a stream's stored bytes. Preparation's picture check and the
+  OCR worker's layer step compare streams with it.
 - `imageData.ts`: `cutJpeg` and `cutJpx`, which cut metadata from an image's
   encoded bytes without decoding it (Appendix A.2).
 - `structure.ts`: `checkStructure(document)`, the structural check that
