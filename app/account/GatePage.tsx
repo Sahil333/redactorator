@@ -87,7 +87,8 @@ export function GatePage({ gate, payment, onRetry, onBack, onSignOut }: GatePage
             {heading}
           </h2>
           {text !== undefined && <p>{text}</p>}
-          {gate.page === "lapsed" && payment !== undefined && (
+          {/* A payment that went through is said in the app; an account lapsed since has nothing more to hear of it. */}
+          {gate.page === "lapsed" && payment !== undefined && payment.kind !== "paid" && (
             <p role={payment.kind === "failed" ? "alert" : "status"} className={payment.kind === "failed" ? "text-mark" : undefined}>
               {payment.text}
             </p>

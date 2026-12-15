@@ -219,6 +219,20 @@ test("a dismissed notice that the payment is still being confirmed, with nothing
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
 });
 
+test("once a payment has gone through, a later change to the account does not bring back the notice that it is being confirmed", async ({ page }) => {
+  const person = await signedIn(page, 10);
+  await fromMenu(page, "Upgrade");
+  await onCheckout(page, "Pay");
+  await expectWentThrough(page, person.email);
+
+  account("end", person.email);
+  await checkInNow(page);
+
+  await expect(payCard(page)).toBeVisible();
+  await expect(payCard(page).getByRole("status")).toHaveCount(0);
+  await expect(page.getByText(notYetConfirmed)).toHaveCount(0);
+});
+
 test("journey 3: after a failed payment the app opens as free with the failure, read out at once, and its Try again goes back to paying the same subscription", async ({ page }) => {
   const person = await signedIn(page, 10);
   await fromMenu(page, "Upgrade");

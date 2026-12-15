@@ -39,9 +39,27 @@ function noticeOf(returned: PaymentReturn, account: RunningAccount | undefined, 
   return { kind: "confirming", text: "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." };
 }
 
-/** Whether a notice of `kind` stays put away once `dismissed` was: the same notice, and after a dismissed S9 its 10-minute sequel (owner, 2026-12-15). */
-const putAway = (kind: PaymentNotice["kind"], dismissed: PaymentNotice["kind"] | undefined): boolean =>
-  kind === dismissed || (kind === "unconfirmed" && dismissed === "confirming");
+/** What the app says of the way back, if any, while the gate shows `gate`; once seen paid it is settled, and a later change to the account does not unsay it. */
+function sayingOf(returned: PaymentReturn | undefined, gate: Gate | undefined, timedOut: boolean, wentThrough: PaymentNotice | undefined): PaymentNotice | undefined {
+  if (wentThrough !== undefined || returned === undefined) return wentThrough;
+  return noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
+}
+
+/** The notice shown: none once dismissed, and after a dismissed S9 not its 10-minute sequel either (owner, 2026-12-15). */
+function shownOf(said: PaymentNotice | undefined, dismissed: PaymentNotice["kind"] | undefined): PaymentNotice | undefined {
+  if (said === undefined || said.kind === dismissed || (said.kind === "unconfirmed" && dismissed === "confirming")) return undefined;
+  return said;
+}
+
+/** Whether to check in while the payment is being confirmed: on the app or the pay page, whether or not its notice was dismissed. */
+const checksIn = (said: PaymentNotice | undefined, gate: Gate | undefined): boolean => said?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
+
+/** Takes `?payment=` out of the address, so a reload does not say it again. */
+function forgetPaymentWord(): void {
+  const query = new URLSearchParams(location.search);
+  query.delete("payment");
+  history.replaceState(history.state, "", `${location.pathname}${query.size > 0 ? `?${query}` : ""}${location.hash}`);
+}
 
 /**
  * The way back from Razorpay this page was opened with, read once, and what the app says of it
@@ -55,16 +73,15 @@ export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<vo
   const [since] = useState(Date.now);
   const [timedOut, setTimedOut] = useState(false);
   const [dismissed, setDismissed] = useState<PaymentNotice["kind"] | undefined>(undefined);
+  const [wentThrough, setWentThrough] = useState<PaymentNotice | undefined>(undefined);
   const checkAgain = useEffectEvent(() => void check());
-  const said = returned === undefined ? undefined : noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
-  const notice = said === undefined || putAway(said.kind, dismissed) ? undefined : said;
-  const confirming = said?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
+  const said = sayingOf(returned, gate, timedOut, wentThrough);
+  if (said?.kind === "paid" && wentThrough === undefined) setWentThrough(said);
+  const notice = shownOf(said, dismissed);
+  const confirming = checksIn(said, gate);
 
   useEffect(() => {
-    if (returned === undefined) return;
-    const query = new URLSearchParams(location.search);
-    query.delete("payment");
-    history.replaceState(history.state, "", `${location.pathname}${query.size > 0 ? `?${query}` : ""}${location.hash}`);
+    if (returned !== undefined) forgetPaymentWord();
   }, [returned]);
 
   useEffect(() => {
