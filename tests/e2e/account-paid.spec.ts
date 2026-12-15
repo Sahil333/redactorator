@@ -4,9 +4,10 @@ import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText
 import { account, accountButton, accountIdOf, day, documentsUsed, newIdentity, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
-// Payment, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md, CUJs 6 and 9,
-// Technical Plan, section 5; docs/designs/payments-razorpay.md, CUJs 1 and 7), against the Razorpay
-// stand-in. Every test here signs in its own account: the shared account is paid by a grant.
+// Payment, coming back from it, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md,
+// CUJs 6 and 9, Technical Plan, section 5; docs/designs/payments-razorpay.md, CUJs 1 to 4 and 7,
+// Technical Plan, section 2), against the Razorpay stand-in. Every test here signs in its own
+// account: the shared account is paid by a grant.
 test.use(signedOut);
 
 const limitReason = "Not added: you have used your 10 free documents.";
@@ -27,8 +28,37 @@ async function signedIn(page: Page, used = 0) {
   return { ...person, id };
 }
 
-/** The warning of a plan that will not renew, which ends at `until`. */
-const planEnds = (until: number) => `Your plan ends on ${dateOf(until)}. You lose access to your projects 7 days after the plan ends.`;
+/** The warning of a plan that will not renew, paid until `until` (S3): it names the last day paid, the day of a second before. */
+const planEnds = (until: number) => `Your plan is paid until the end of ${dateOf(until - 1)}. You lose access to your projects 7 days after the plan ends.`;
+
+// What the app says on the way back from Razorpay (the design's sentences S8 to S12, and S33), word for word.
+const wentThrough = (until: number) => `Your payment went through. Your plan is paid until the end of ${dateOf(until - 1)}, and then renews.`;
+const notYetConfirmed = "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself.";
+const couldNotConfirm = "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again.";
+const didNotGoThrough = "Your payment did not go through. Try again, or pay another way.";
+const leftBeforePaying = "You left Razorpay's page before paying. Nothing was charged.";
+const rupeesOnly = "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.";
+
+/** The notification area's message that holds `text`. */
+const messageWith = (page: Page, text: string) => notifications(page).getByRole("listitem").filter({ hasText: text });
+/** The words of the notification area's message that holds `text`, to compare whole. */
+const messageText = (page: Page, text: string) => messageWith(page, text).locator("div").first();
+
+/** The account's paid-until, as `account show` prints it: seconds since 1970. */
+function paidUntilOf(email: string): number {
+  const at = /^Paid until: (\S+ \S+) UTC/m.exec(account("show", email))?.[1];
+  if (at === undefined) throw new Error(`No paid-until for ${email}`);
+  return Date.parse(`${at.replace(" ", "T")}Z`) / 1000;
+}
+
+/** Waits for the notice that the payment went through, then compares its words whole, with the paid-until the server now has. */
+async function expectWentThrough(page: Page, email: string) {
+  await expect(messageWith(page, "Your payment went through.")).toBeVisible();
+  await expect(messageText(page, "Your payment went through.")).toHaveText(wentThrough(paidUntilOf(email)));
+}
+
+/** The lapsed account's pay page, its card. */
+const payCard = (page: Page) => page.getByRole("region", { name: "Your plan has lapsed" });
 
 /** Opens the account menu and picks `item`. */
 async function fromMenu(page: Page, item: string) {
@@ -63,6 +93,9 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
   expect(await projectsPageShown(page)).toBe(false);
   expect(new URL(page.url()).hash).toMatch(/^#project=/);
+  // The reopened project's notification area says so; the address no longer holds the way back.
+  await expectWentThrough(page, person.email);
+  expect(new URL(page.url()).search).toBe("");
   await accountButton(page).click();
   await expect(page.getByRole("menu")).toContainText("Paid plan");
   await expect(menuItem(page, "Manage plan")).toBeVisible();
@@ -76,6 +109,159 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
   expect(shown).toContain(" payment ");
   expect(shown).not.toContain(" razorpay ");
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active"]);
+
+  // Read once: a reload does not say it again.
+  await page.reload();
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(messageWith(page, "Your payment went through.")).toHaveCount(0);
+});
+
+test("journey 2: coming back before Razorpay confirms the payment, the app opens as free saying so, checks in every 30 seconds, and turns paid by itself once the payment shows", async ({ page }) => {
+  await page.clock.install();
+  const person = await signedIn(page, 10);
+  await expect(page.getByText(rupeesOnly, { exact: true })).toBeVisible();
+  const checkIns: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
+  });
+  await fromMenu(page, "Upgrade");
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.confirmed(paying?.id ?? "", false);
+  await onCheckout(page, "Pay");
+
+  await expect(messageText(page, notYetConfirmed)).toHaveText(notYetConfirmed);
+  await expect(notifications(page)).toHaveAttribute("aria-live", "polite");
+  await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  const before = checkIns.length;
+  await page.clock.fastForward(30_000);
+  await expect.poll(() => checkIns.length).toBe(before + 1);
+  await expect(messageText(page, notYetConfirmed)).toBeVisible();
+
+  await razorpay.confirmed(paying?.id ?? "", true);
+  await page.clock.fastForward(30_000);
+
+  await expectWentThrough(page, person.email);
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await expect(page.getByText(/free documents/)).toHaveCount(0);
+  expect(subscriptionsOf(person.email).map(({ id }) => id)).toEqual([paying?.id]);
+});
+
+test("journey 2, still not confirmed after 10 minutes: the notice says not to pay again, the check-ins stop, and a later confirmation still turns the app paid", async ({ page }) => {
+  await page.clock.install();
+  const person = await signedIn(page, 10);
+  await fromMenu(page, "Upgrade");
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.confirmed(paying?.id ?? "", false);
+  await onCheckout(page, "Pay");
+  await expect(messageText(page, notYetConfirmed)).toBeVisible();
+  const checkIns: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
+  });
+
+  await page.clock.fastForward(10 * 60_000);
+
+  await expect(messageText(page, couldNotConfirm)).toHaveText(couldNotConfirm);
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();
+  const checked = checkIns.length;
+  await page.clock.fastForward(2 * 60_000);
+  // A round trip to the page, so a check-in started by the jump would have been sent.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(checkIns).toHaveLength(checked);
+
+  await razorpay.confirmed(paying?.id ?? "", true);
+  await checkInNow(page);
+  await expectWentThrough(page, person.email);
+});
+
+test("journey 3: after a failed payment the app opens as free with the failure, read out at once, and its Try again goes back to paying the same subscription", async ({ page }) => {
+  const person = await signedIn(page, 10);
+  await fromMenu(page, "Upgrade");
+  await onCheckout(page, "Fail");
+
+  const failure = messageWith(page, didNotGoThrough);
+  await expect(failure.getByRole("alert")).toHaveText(didNotGoThrough);
+  await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  expect(account("show", person.email)).toContain("State:      free");
+  const [made] = subscriptionsOf(person.email);
+  await failure.getByRole("button", { name: "Try again" }).focus();
+  await page.keyboard.press("Enter");
+  await onCheckout(page, "Pay");
+
+  await expectWentThrough(page, person.email);
+  await expect(messageWith(page, didNotGoThrough)).toHaveCount(0);
+  expect(subscriptionsOf(person.email).map(({ id }) => id)).toEqual([made?.id]);
+});
+
+test("journey 4: after leaving Razorpay's page the app opens as before saying nothing was charged; the notice stays while a project opens, until it is dismissed", async ({ page }) => {
+  await signedIn(page, 9);
+  await fromMenu(page, "Upgrade");
+  await onCheckout(page, "Cancel Payment");
+
+  await expect(messageText(page, leftBeforePaying)).toHaveText(leftBeforePaying);
+  await expect(page.getByText("1 free document left.")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  await openPdf(page, oneWordPdf);
+  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(messageText(page, leftBeforePaying)).toBeVisible();
+  await messageWith(page, leftBeforePaying).getByRole("button", { name: "Dismiss" }).click();
+  await expect(messageWith(page, leftBeforePaying)).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByRole("heading", { name: /^Projects/ })).toBeVisible();
+  await expect(messageWith(page, leftBeforePaying)).toHaveCount(0);
+});
+
+test("a lapsed account reads what happened in the pay page's card: left, failed, and still being confirmed until the app opens as paid by itself", async ({ page }) => {
+  await page.clock.install();
+  const person = await signedIn(page);
+  await subscribedAs(page, { start: secondsNow() - 38 * day, end: secondsNow() - 8 * day }, [{ start: secondsNow() - 8 * day, end: secondsNow() + 22 * day, paid: false }]);
+  await page.reload();
+  await expect(payCard(page).getByText(rupeesOnly, { exact: true })).toBeVisible();
+  const payForThePlan = () => payCard(page).getByRole("link", { name: "Pay for the plan" }).click();
+
+  await payForThePlan();
+  await onCheckout(page, "Cancel Payment");
+  await expect(payCard(page).getByRole("status")).toHaveText(leftBeforePaying);
+  expect(new URL(page.url()).search).toBe("");
+
+  await payForThePlan();
+  await onCheckout(page, "Fail");
+  await expect(payCard(page).getByRole("alert")).toHaveText(didNotGoThrough);
+
+  await payForThePlan();
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.confirmed(paying?.id ?? "", false);
+  await onCheckout(page, "Pay");
+  await expect(payCard(page).getByRole("status")).toHaveText(notYetConfirmed);
+  await razorpay.confirmed(paying?.id ?? "", true);
+  await page.clock.fastForward(30_000);
+
+  await expectWentThrough(page, person.email);
+  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+});
+
+test("a lapsed account still not confirmed after 10 minutes reads so on the pay page", async ({ page }) => {
+  await page.clock.install();
+  const person = await signedIn(page);
+  await subscribedAs(page, { start: secondsNow() - 38 * day, end: secondsNow() - 8 * day }, [{ start: secondsNow() - 8 * day, end: secondsNow() + 22 * day, paid: false }]);
+  await page.reload();
+  await payCard(page).getByRole("link", { name: "Pay for the plan" }).click();
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.confirmed(paying?.id ?? "", false);
+  await onCheckout(page, "Pay");
+  await expect(payCard(page).getByRole("status")).toHaveText(notYetConfirmed);
+
+  await page.clock.fastForward(10 * 60_000);
+
+  await expect(payCard(page).getByRole("status")).toHaveText(couldNotConfirm);
 });
 
 // The hand-off page's form is submitted before the page has finished loading, so the browser
@@ -146,11 +332,11 @@ test("journey 6: a failed renewal warns with the lock date and a link to Razorpa
   const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
   await page.reload();
 
-  const warning = page.getByText(`Your payment failed. Update your card before ${dateOf(secondsNow() - day + 7 * day)}`);
+  const warning = page.getByText(`Your payment failed. Change how you pay before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
   await expect(warning).toBeVisible();
-  await warning.getByRole("link", { name: "Update your card" }).click();
-  await expect(page.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
-  await page.goBack();
+  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), warning.getByRole("link", { name: "Change how you pay" }).click()]);
+  await expect(razorpayTab.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
+  await razorpayTab.close();
   await expect(warning).toBeVisible();
 
   // Razorpay's own retry is paid, and its event reaches the server.
@@ -181,17 +367,41 @@ test("journey 7: paying again from the lock cancels the old subscription at once
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   expect(await razorpay.subscription(old)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active", "cancelled"]);
-  const shown = account("show", person.email);
-  expect(shown).toContain("State:      paid");
-  const until = Date.parse(`${/^Paid until: (\S+ \S+) UTC/m.exec(shown)?.[1]?.replace(" ", "T")}Z`) / 1000;
-  expect(until).toBeGreaterThan(secondsNow() + 27 * day);
+  expect(account("show", person.email)).toContain("State:      paid");
+  expect(paidUntilOf(person.email)).toBeGreaterThan(secondsNow() + 27 * day);
+});
+
+test("a failed charge's link opens Razorpay's page for the live subscription in a new tab, with no referrer, and leaves the app's tab as it was; a payment made there clears the warning at the next check-in", async ({ page }) => {
+  await signedIn(page);
+  const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
+  await razorpay.methodPays(subscription);
+  await page.reload();
+  const warning = page.getByText(`Your payment failed. Change how you pay before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
+  const change = warning.getByRole("link", { name: "Change how you pay" });
+  await expect(change).toHaveAttribute("target", "_blank");
+  await expect(change).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(change).toHaveAccessibleDescription("Opens in a new tab");
+  const appAddress = page.url();
+
+  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), change.click()]);
+  await expect(razorpayTab.getByText("Your subscription is active")).toBeVisible();
+  expect(razorpayTab.url()).toBe(`${razorpayPagesOrigin}/subscriptions/${subscription}`);
+  expect(await razorpayTab.evaluate(() => document.referrer)).toBe("");
+  await razorpayTab.getByRole("button", { name: "Update Payment Method" }).click();
+  await expect(razorpayTab.getByText("Your payment method is updated.")).toBeVisible();
+
+  expect(page.url()).toBe(appAddress);
+  await expect(warning).toBeVisible();
+  await checkInNow(page);
+  await expect(warning).toHaveCount(0);
+  expect(await razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 1, invoices: ["paid", "paid"] });
 });
 
 test("the three warnings: a failed charge, a plan that will not renew, and a renewal not yet confirmed, each computed from the record", async ({ page }) => {
   await signedIn(page);
   await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
   await page.reload();
-  await expect(page.getByText(/^Your payment failed\. Update your card before /)).toBeVisible();
+  await expect(page.getByText(/^Your payment failed\. Change how you pay before /)).toBeVisible();
 
   await signedIn(page);
   await subscribedAs(page, { start: secondsNow() - 32 * day, end: secondsNow() - 2 * day });

@@ -3,6 +3,7 @@ import { forgetFolder } from "../projectsFolder";
 import { loadNewVersion } from "../serviceWorker";
 import { browserAllowance } from "./allowance";
 import { checkIn, secondsNow, signOut as endSession, signOutPending, type CheckIn } from "./client";
+import { usePaymentReturn } from "./paymentReturn";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
 import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type RunningAccount } from "./state";
 
@@ -44,10 +45,11 @@ async function keepOrForget(answer: CheckIn): Promise<void> {
 /**
  * The account gate's state: a check-in at start, when the browser comes back online, once an
  * hour, and when the record the app runs from passes its good-until, which is looked at once a
- * minute. A page or another account that replaces the running app waits for the app's leave step,
- * and is not shown while that step fails; the next check-in tries again. The account's allowance,
- * which the engine draws on, reads the account shown, updates a free account's number left, and
- * checks in at once when the server turns a claim away.
+ * minute, and every 30 seconds while a payment Razorpay sent the browser back from is confirmed. A
+ * page or another account that replaces the running app waits for the app's leave step, and is not
+ * shown while that step fails; the next check-in tries again. The account's allowance, which the
+ * engine draws on, reads the account shown, updates a free account's number left, and checks in at
+ * once when the server turns a claim away.
  */
 export function useAccount() {
   // A sign-in the server refused, or a trip to payment that failed, starts on its page.
@@ -100,6 +102,8 @@ export function useAccount() {
     // The address forgets the refusal, so a reload does not show it again.
     if (refusalIn(location.search) !== undefined) history.replaceState(history.state, "", `${location.pathname}${location.hash}`);
   }, []);
+
+  const payment = usePaymentReturn(gate, check);
 
   useEffect(() => {
     const again = () => void check();
@@ -154,5 +158,5 @@ export function useAccount() {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, allowance };
+  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, allowance, payment };
 }

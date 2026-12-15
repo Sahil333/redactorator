@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
-import { useRestoreOpen } from "./account/AccountGate";
+import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
@@ -474,6 +474,7 @@ export function ProjectView(props: ProjectViewProps) {
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, saveProblem: restoring.saveProblem },
   });
+  const { paymentNotice } = useSignedIn();
 
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
@@ -547,7 +548,9 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
+            <Notifications
+              messages={[...(paymentNotice === undefined ? [] : [paymentNotice]), ...messages, ...notAddedMessages(adder.refused, adder.forget)]}
+              opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
           </DocumentPanel>
         </div>
       </div>

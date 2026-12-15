@@ -10,8 +10,9 @@ import { appUrl } from "./setup";
 // Technical Plan, section 11, steps 1 to 3, 6 and 7): the test user pays on Razorpay's real Hosted
 // Checkout with the Indian test card and Razorpay's demo bank page, typing a made-up phone number
 // and address, and comes back to the app. No event reaches this machine (E32), so what the server
-// knows comes from the return, the check-in and the owner's command. Each step logs the statuses and
-// dates Razorpay reports, never an id. Steps 4 and 5 (cancelling in "Your plan", a refund) come with slice R4.
+// knows comes from the return, the check-in and the owner's command. Each way back shows the app's
+// notice, word for word (the design's S8, S11 and S12). Each step logs the statuses and dates
+// Razorpay reports, never an id. Steps 4 and 5 (cancelling in "Your plan", a refund) come with slice R4.
 
 const { razorpay: settings, user } = realSettings();
 const api = razorpayClient({ keyId: settings.keyId, keySecret: settings.keySecret, apiBase: undefined });
@@ -79,17 +80,35 @@ async function payByCard(page: Page, outcome: "Success" | "Failure") {
   await page.getByText(outcome, { exact: true }).click();
 }
 
-/** Waits until Razorpay has sent the browser back to the app with `?payment=<word>`. */
-async function backWith(page: Page, word: string) {
+/** A date as the app writes it. */
+const dateOf = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/** What the app says for each way back, word for word; the paid one once the test user's paid-until is known. */
+const notices = {
+  paid: () => `Your payment went through. Your plan is paid until the end of ${dateOf((paidUntil() ?? 0) - 1)}, and then renews.`,
+  failed: () => "Your payment did not go through. Try again, or pay another way.",
+  cancelled: () => "You left Razorpay's page before paying. Nothing was charged.",
+};
+
+/**
+ * Waits until Razorpay has sent the browser back to the app with `?payment=<word>`, and the app has
+ * said what happened in its notification area and taken the word out of the address. Started before
+ * the press that leaves Razorpay's page, so the way back is not missed.
+ */
+async function backWith(page: Page, word: keyof typeof notices) {
   await page.waitForURL((url) => url.origin === appUrl && url.searchParams.get("payment") === word, { timeout: 60_000 });
   await expect(accountButton(page)).toBeVisible();
+  const notice = notices[word]();
+  await expect(page.getByRole("list", { name: "Notifications" }).getByRole("listitem").filter({ hasText: notice }).locator("div").first()).toHaveText(notice);
+  expect(new URL(page.url()).searchParams.has("payment")).toBe(false);
 }
 
 /** Step 1: the demo bank refuses: back as failed, still free, with the subscription stored and not paid. Its id. */
 async function failedPayment(page: Page): Promise<string> {
   await toCheckout(page, fromMenu(page, "Upgrade"));
+  const back = backWith(page, "failed");
   await payByCard(page, "Failure");
-  await backWith(page, "failed");
+  await back;
   expect(shows(user.email, /^State: +free$/m)).toBe(true);
   expect(subscriptions().map(({ status }) => status)).toEqual(["created"]);
   const made = subscriptions()[0]?.id ?? "";
@@ -100,8 +119,9 @@ async function failedPayment(page: Page): Promise<string> {
 /** Step 2: "Cancel Payment" on Razorpay's page, on the same subscription: back as cancelled (E7, checked for a subscription). */
 async function cancelledPayment(page: Page, made: string) {
   await toCheckout(page, fromMenu(page, "Upgrade"));
+  const back = backWith(page, "cancelled");
   await page.getByRole("button", { name: "Cancel Payment" }).click();
-  await backWith(page, "cancelled");
+  await back;
   // Compared as whether each is the first, so a failure prints no id.
   expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
 }
@@ -110,8 +130,9 @@ async function cancelledPayment(page: Page, made: string) {
 async function paid(page: Page, made: string) {
   const handOff = await toCheckout(page, fromMenu(page, "Upgrade"));
   expect(handOff.headers()["content-security-policy"]).toContain("form-action https://api.razorpay.com;");
+  const back = backWith(page, "paid");
   await payByCard(page, "Success");
-  await backWith(page, "paid");
+  await back;
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
   await logRazorpay("paid", made);
@@ -154,8 +175,9 @@ async function endedAndPaidAgain(page: Page, made: string): Promise<string> {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
   await toCheckout(page, () => page.getByRole("link", { name: "Pay for the plan" }).click());
+  const back = backWith(page, "paid");
   await payByUpi(page);
-  await backWith(page, "paid");
+  await back;
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   const [again, old] = subscriptions();
   expect(again?.id === made).toBe(false);

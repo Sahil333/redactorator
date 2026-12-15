@@ -13,7 +13,7 @@ export type RunningAccount = {
   readonly fromRecord: boolean;
 } & ({ readonly state: "free"; readonly remaining: number } | ({ readonly state: "paid" } & PaidClaims));
 
-/** Why the server sent the browser back to the app with `?refused=`: a sign-in it refused, or a trip to payment that Stripe did not take. */
+/** Why the server sent the browser back to the app with `?refused=`: a sign-in it refused, or a trip to payment for which Razorpay did not answer. */
 const refusals = ["sign-in-failed", "address-unproven", "payment-unavailable"] as const;
 type Refusal = (typeof refusals)[number];
 

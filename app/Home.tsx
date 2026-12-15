@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Refusal } from "../engine/api/errors";
 import type { Creating, LibraryState, ProjectSummary } from "../engine/api/state";
+import { useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { DropZone } from "./DropZone";
@@ -483,6 +484,7 @@ export function Home(props: HomeProps) {
   const asking = where?.kind === "reopen" || where?.kind === "missing";
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
+  const { paymentNotice } = useSignedIn();
   return (
     <ScreenFrame
       header={
@@ -507,7 +509,12 @@ export function Home(props: HomeProps) {
         )}
       </DropZone>
       <Notifications
-        messages={[...failures, ...(otherAccounts === undefined ? [] : [otherAccountsNotice(otherAccounts, onDismissOthers)]), ...notAddedMessages(refused, onForget)]}
+        messages={[
+          ...(paymentNotice === undefined ? [] : [paymentNotice]),
+          ...failures,
+          ...(otherAccounts === undefined ? [] : [otherAccountsNotice(otherAccounts, onDismissOthers)]),
+          ...notAddedMessages(refused, onForget),
+        ]}
         opening={undefined}
         right={0}
         onEmpty={() => document.getElementById(HOME_HEADING_ID)?.focus()}

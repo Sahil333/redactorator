@@ -822,7 +822,19 @@ address with `history.replaceState`, so a reload does not repeat the notice.
     shows the invoice paid, and the notice becomes the `paid` one. After
     10 minutes it becomes S10.
 *   `failed` offers "Try again", a navigation to `billing/checkout`, which
-    reuses the subscription.
+    reuses the subscription, asking first when a restore's results would be
+    lost, as "Upgrade" does. On the pay page "Pay for the plan" is that
+    navigation already, so the card adds no second button.
+*   S8 names the last day paid, which the app reads from its paid record. A
+    `paid` or `confirming` return therefore shows S8 once the app holds a
+    paid record that renews (`willNotRenew` false), and S9 until then, with
+    its check-ins. A `paid` return finds that record at the first check-in,
+    since the server has just written it.
+*   A notice dismissed in the notification area stays dismissed for the
+    page's life; a dismissed S9 stops the check-ins, which the hourly
+    check-in then stands in for. On the pay page the sentence cannot be
+    dismissed. It is a status there, and a failure is an alert, so a screen
+    reader reads each out as it reads a sign-in fault on the sign-in card.
 
 **What an attacker could do by posting to the return, and why it does not
 matter.**
@@ -969,6 +981,18 @@ time-out, a network failure or a status of 500 or more ends the sync without
 writing, as "Razorpay did not answer". The caller then does what the table
 above says; the next trigger tries again.
 
+**A stored subscription Razorpay does not recognise.** When Razorpay refuses
+to read a subscription the server has stored (`400` "The id provided does not
+exist"), as it would if the server were set with a key of the other mode or of
+another account than the one that made it, the sync of that account ends
+without writing, as when Razorpay does not answer, and keeps doing so at every
+trigger. The subscription is not counted as ended. Counting it as ended would
+hide a wrongly set key: the account would look as if it had nothing live, and
+once the key was put right it could be charged twice. Because of this, the
+live host starts with an empty database, so that no subscription made with
+the test key is ever read with the live one (issue 145, item 19). The owner
+decided this on 2026-12-15, after slice R1.
+
 ### 4. Renewals, failures and the lock
 
 **Whose clock.** Razorpay's states are not used to decide the lock: the test
@@ -1105,8 +1129,11 @@ That page shows "Your subscription is active", the card or UPI id used, and
 "Update Payment Method", which takes a ₹5 authorisation by card, UPI or bank
 mandate (E21). The page never returns the person (E9), which is why it opens
 in a new tab: the app's tab is left as it was, with nothing to save. With no
-live subscription the route answers `302 /`. The warning of section 4 uses the
-same link.
+live subscription the route answers `302 /`; without a session, `302 /` too;
+and when Razorpay does not answer, `302 /?refused=payment-unavailable`, the
+page that exists today, in the new tab. The warning of section 4 uses the
+same link, and a screen reader is told, as the link's description, that it
+"Opens in a new tab".
 
 Razorpay documents a card change through its script
 (`subscription_card_change`), which the app does not load, and its update call
@@ -1441,6 +1468,10 @@ documentation:
 *   **The subscription's page**, `short_url`: for a paid subscription, "Update
     Payment Method", which records a ₹5 authorisation and, if a test asks,
     pays the newest unpaid invoice (since Q8 is open).
+*   **A first payment not yet confirmed** (Q10): if a test asks, a paid
+    subscription reads `created` and its paid invoice `issued`, with no
+    period, until the test confirms it, so the return comes back
+    `confirming` and the app's check-ins find the payment later.
 *   **What Razorpay does that a careless server would trust**: on a first
     payment, `current_start` is the payment time and `current_end` midnight IST
     a month on; card subscriptions have no customer; a renewal's invoice is
@@ -1816,6 +1847,7 @@ outside the repository; the facts used here are in the appendix.
 | `billing_start` and `billing_end` are not in Razorpay's field tables (E12) | Razorpay drops them and paid time cannot be read | They were on every paid invoice seen. A missing one writes no row and is reported (section 3); ask support |
 | Two live subscriptions for one person (E20) | Charged twice | The per-account queue and reuse of an unfinished one; a second live one found is cancelled; the owner refunds |
 | The server's memory queue and timers are lost on a restart | A sync is delayed | Every sync is also triggered by the check-in and the hourly sweep |
+| A stored subscription Razorpay does not recognise, as when the server is set with a key of the other mode | Every sync of that account fails, and the account keeps what it last had | It is not counted as ended, which would hide the wrong key and could let the account be charged twice (owner, 2026-12-15; section 3). The live host starts with an empty database, so no test-mode subscription is read with the live key (issue 145, item 19) |
 | Razorpay's rate limit (E30) | Syncs fail for a while | Retries after `Retry-After`; nothing is written from a failed sync; the next trigger reads again; the plan panel reads only our database |
 | The return arrives with a cookie in tests but not in production | A bug that needs the cookie passes the tests | The stand-in's page is on another site (`localhost` against `127.0.0.1`), and the route never reads the cookie |
 | Hosted Checkout refuses UPI from a website Razorpay does not have registered (E60) | Nobody can pay by UPI on the real host | The product's website is registered with Razorpay before launch, and one UPI payment is made on the real host (Before launch, items 14 and 23) |
@@ -2042,7 +2074,8 @@ above.
     that renews a subscription, paying or failing, with chosen invoice dates.
     The status control is in R1 too: the checkout's rule for a live
     subscription with no paid invoice needs it. R2: the subscription's page can
-    pay the newest unpaid invoice when a test asks. R3: the settling delay's
+    pay the newest unpaid invoice when a test asks; and a first payment can be
+    held back from confirmation until a test confirms it, for CUJ 2. R3: the settling delay's
     `created` payments on renewal.
 
 #### 17. `server/testing.ts` (Modify)
@@ -2069,8 +2102,9 @@ above.
 #### 19. `app/account/client.ts` (Modify)
 
 *   **Type / Scope**: The app's only calls to the server.
-*   **Proposed Changes**: R2: `paymentMethodAddress`; the comments name
-    Razorpay. R4: `plan()` and `cancelPlan()`, each returning a fixed word for
+*   **Proposed Changes**: R2: `paymentMethodAddress`; `rupeesOnly`, S33's
+    words, which the free note, the pay page and later "Your plan" share;
+    the comments name Razorpay. R4: `plan()` and `cancelPlan()`, each returning a fixed word for
     no answer as `claim` does; `portalAddress` goes. R1 and R3: no change.
 
 #### 20. `app/account/PlanNotice.tsx` (Modify)
@@ -2088,7 +2122,9 @@ above.
 *   **Proposed Changes**: Reads `?payment=` once and removes it from the
     address; gives the notice for each word (S8 to S12) as a message for the
     notification area; for `confirming`, asks the gate to check in every
-    30 seconds for 10 minutes and then gives S10.
+    30 seconds for 10 minutes and then gives S10. With it, R2 creates
+    `app/account/dates.ts`: a date as the app writes it, and [last day paid],
+    which `PlanNotice.tsx` and the notices share.
 
 #### 22. `app/account/useAccount.ts` and `app/account/AccountGate.tsx` (Modify)
 

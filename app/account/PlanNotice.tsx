@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, freeDocuments, grace, portalAddress, secondsNow } from "./client";
+import { checkoutAddress, freeDocuments, grace, paymentMethodAddress, rupeesOnly, secondsNow } from "./client";
+import { dateOf, lastDayPaid } from "./dates";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
 
@@ -17,8 +18,6 @@ function useMinute(): number {
   return now;
 }
 
-const dateOf = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
 type Paid = Extract<RunningAccount, { readonly state: "paid" }>;
 
 /**
@@ -27,22 +26,29 @@ type Paid = Extract<RunningAccount, { readonly state: "paid" }>;
  */
 function PaidWarning({ account, className }: { readonly account: Paid; readonly className: string }) {
   const now = useMinute();
+  const newTab = useId();
   const { paidUntil, chargeFailed, willNotRenew } = account;
   const lock = dateOf(paidUntil + grace);
+  // Razorpay's page opens in a new tab, so the app's tab stays as it was; a screen reader is told so, outside the sentence.
   if (now > paidUntil && chargeFailed)
     return (
-      <p className={className}>
-        Your payment failed.{" "}
-        <TripLink address={portalAddress} className={link}>
-          Update your card
-        </TripLink>{" "}
-        before {lock}
-      </p>
+      <>
+        <p className={className}>
+          Your payment failed.{" "}
+          <a href={paymentMethodAddress} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className={link}>
+            Change how you pay
+          </a>{" "}
+          before {lock}
+        </p>
+        <span id={newTab} hidden>
+          Opens in a new tab
+        </span>
+      </>
     );
   if (willNotRenew && paidUntil - now <= grace)
     return (
       <p className={className}>
-        Your plan ends on {dateOf(paidUntil)}. You lose access to your projects {grace / (24 * 60 * 60)} days after the plan ends.
+        Your plan is paid until the end of {lastDayPaid(paidUntil)}. You lose access to your projects {grace / (24 * 60 * 60)} days after the plan ends.
       </p>
     );
   if (now > paidUntil) return <p className={className}>We can't confirm your renewal. Connect before {lock} to keep working.</p>;
@@ -51,7 +57,8 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
 
 /**
  * Beside where files are added: for a free account, how many documents it may still add, with a
- * way to pay once none are left; for a paid account, a warning in the 7 days before it locks.
+ * way to pay once none are left and in what one pays; for a paid account, a warning in the 7 days
+ * before it locks.
  */
 export function PlanNotice({ className }: { readonly className: string }) {
   const { account } = useSignedIn();
@@ -62,7 +69,8 @@ export function PlanNotice({ className }: { readonly className: string }) {
       You have used your {freeDocuments} free documents.{" "}
       <TripLink address={checkoutAddress} className={link}>
         Upgrade
-      </TripLink>
+      </TripLink>{" "}
+      <span className="block">{rupeesOnly}</span>
     </p>
   );
 }

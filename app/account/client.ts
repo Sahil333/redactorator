@@ -32,11 +32,21 @@ export type CheckIn = CheckedIn | "signed-out" | "update" | "no-answer";
 /** Where the browser goes to sign in with Google; the server sends it on to Google, through the provider, and back to the app. */
 export const googleSignInAddress = "/api/v1/auth/google";
 
-/** Where the browser goes to pay, or to Stripe's portal for an account already paying; the server sends it on and back. */
+/**
+ * Where the browser goes to pay: the server answers its hand-off page, which posts on to Razorpay's
+ * Hosted Checkout, and Razorpay sends the browser back to the app with `?payment=`. An account
+ * already paying is sent back to the app.
+ */
 export const checkoutAddress = "/api/v1/billing/checkout";
 
-/** Where the browser goes to manage a paid plan in Stripe's portal. */
+/** Where "Manage plan" goes, until "Your plan" replaces it: the server sends the browser on to Razorpay's page for the live subscription, which does not come back. */
 export const portalAddress = "/api/v1/billing/portal";
+
+/** Opened in a new tab: the server sends it on to Razorpay's page for the live subscription, where the person changes how they pay; that page does not come back. */
+export const paymentMethodAddress = "/api/v1/billing/payment-method";
+
+/** In what one pays, said before the app is left to pay (docs/designs/payments-razorpay.md, Q14): rupees only until dollars and pounds are built. */
+export const rupeesOnly = "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.";
 
 const limit = 10_000;
 

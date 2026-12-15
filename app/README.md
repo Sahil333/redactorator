@@ -55,6 +55,14 @@ account in:
   app's built files, so the app opens with no connection, and never anything
   under `/api/` or `/models/`. A new release waits until the person presses
   "Update"; the app never reloads by itself, but for the update page.
+- **Coming back from payment** (`account/paymentReturn.ts`,
+  docs/designs/payments-razorpay.md, section 2): the server sends the
+  browser back from Razorpay with `?payment=paid`, `confirming`, `failed` or
+  `cancelled`. The gate reads it once, removes it from the address, and says
+  what happened in the notification area of the projects page or the
+  reopened project until it is dismissed, or in the pay page's card for a
+  lapsed account. While a payment is being confirmed it checks in every
+  30 seconds for at most 10 minutes, so the app turns paid by itself.
 
 The app has three screens:
 
@@ -177,12 +185,15 @@ an open review still decides the button first.
   allowance for the app inside it, the app's leave step, and whether a
   restore tab is open, so leaving for sign-out or payment asks first.
 - `useAccount` (account/useAccount.ts): the gate's state, its check-ins and
-  the kept record. `nextGate`, `refusalIn` (account/state.ts): what the gate
+  the kept record. `usePaymentReturn`, `paymentMessage`
+  (account/paymentReturn.ts): the way back from Razorpay, what the app says
+  of it, and its message for the notification area. `dateOf`, `lastDayPaid`
+  (account/dates.ts): a date as the app writes it, and the last day paid. `nextGate`, `refusalIn` (account/state.ts): what the gate
   shows after a check-in, from the answer, the connection, the time and the
   kept record; and the page for a `?refused=` the server sent back.
 - `checkIn`, `claim`, `signOut` (account/client.ts): the app's only calls to
   the server, and the addresses the browser navigates to for sign-in,
-  checkout and the portal.
+  checkout, the portal and the payment method.
 - `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
@@ -525,7 +536,11 @@ an open review still decides the button first.
   bundled assets served from the app's own origin, and the service worker
   fetches the app's built files; none carries document data. Sign-in and
   payment are page navigations to `/api/v1/auth/...` and
-  `/api/v1/billing/...`, which the server sends on to Auth0 or Stripe. Outputs leave only as local
+  `/api/v1/billing/...`, which the server sends on to Auth0 or Razorpay;
+  "Change how you pay" opens `/api/v1/billing/payment-method` in a new tab
+  with no referrer, and the server sends that tab on to Razorpay's page.
+  Coming back, `?payment=` is read once and removed from the address, and
+  the check-ins that follow carry nothing of it. Outputs leave only as local
   saves: `download.ts:download` uses an object URL, and `download.ts:savePdf`
   uses `showSaveFilePicker` with `writeWhole`. Both have a comment saying
   "nothing is uploaded".

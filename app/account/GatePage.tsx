@@ -1,11 +1,14 @@
 import { ScreenFrame } from "../ScreenFrame";
 import { fromSavedCopy } from "../serviceWorker";
-import { checkoutAddress } from "./client";
+import { checkoutAddress, rupeesOnly } from "./client";
+import type { PaymentNotice } from "./paymentReturn";
 import { SignIn } from "./SignIn";
 import type { AccountPage } from "./state";
 
 interface GatePageProps {
   readonly gate: AccountPage;
+  /** What the app says of the way back from Razorpay, which the pay page shows in its card. */
+  readonly payment?: PaymentNotice | undefined;
   /** Checks in again; done once the server has answered. */
   readonly onRetry: () => Promise<void>;
   /** Leaves the page for the app, as the server's answer has it. */
@@ -60,9 +63,10 @@ function FixAction({ gate, onRetry, onBack }: Pick<GatePageProps, "gate" | "onRe
 /**
  * What the gate shows in place of the app: the sign-in card for a browser with no session, with a
  * refused sign-in's reason and code above its two ways in; otherwise why, the code, the one action
- * that fixes it, and "Sign out".
+ * that fixes it, and "Sign out". The pay page also says, under its own text, what happened on the
+ * way back from Razorpay, announced as a sign-in fault is on its card, and in what one pays.
  */
-export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
+export function GatePage({ gate, payment, onRetry, onBack, onSignOut }: GatePageProps) {
   const { heading, text = gate.page === "update" ? updateText() : undefined } = texts[gate.page];
   if (signedOutPages.has(gate.page))
     return (
@@ -83,8 +87,14 @@ export function GatePage({ gate, onRetry, onBack, onSignOut }: GatePageProps) {
             {heading}
           </h2>
           {text !== undefined && <p>{text}</p>}
+          {gate.page === "lapsed" && payment !== undefined && (
+            <p role={payment.kind === "failed" ? "alert" : "status"} className={payment.kind === "failed" ? "text-mark" : undefined}>
+              {payment.text}
+            </p>
+          )}
           {gate.page === "lapsed" && <p className="text-ink-muted">Signed in as {gate.email}</p>}
           <p className="text-ink-muted">Code: {gate.page}</p>
+          {gate.page === "lapsed" && <p className="text-ink-muted">{rupeesOnly}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <FixAction gate={gate} onRetry={onRetry} onBack={onBack} />
             <button type="button" onClick={onSignOut} className={quiet}>
