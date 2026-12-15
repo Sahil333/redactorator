@@ -46,7 +46,7 @@ interface AccountSettings {
   readonly recordKey: RecordKey;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
-  /** The server's log, for a sync after the answer that fails. */
+  /** The server's log, for a sync after the answer that fails and for the settling timer a sync starts. */
   readonly log: Log;
 }
 

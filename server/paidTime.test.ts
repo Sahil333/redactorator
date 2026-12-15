@@ -617,7 +617,7 @@ test("the sweep reads each account with an unfinished subscription, whatever its
   await controls.setStatus(abandoned, "expired");
   const unknown = another("unknown-checkout@example.com");
   db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Unknown0000000', ?, ?, 'created', ?)").run(unknown, planId, now);
-  // Hours after the checkouts, when the check-in would no longer find them.
+  // Hours after the checkouts, long past the hour of their pay links.
   const later = now + 3 * 60 * 60;
   const before = (await controls.calls()).length;
 

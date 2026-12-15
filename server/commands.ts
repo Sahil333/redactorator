@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail, accountById } from "./identity";
-import { cancelAtOnce, openSubscriptionIds, storedSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
+import { cancelAtOnce, messageOf, openSubscriptionIds, storedSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import { isFinal, isLive, type RazorpayClient } from "./razorpay";
 
@@ -168,7 +168,6 @@ async function cancelOpen(db: Db, razorpay: () => RazorpayClient, accountId: str
   return cancelled;
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * For a refund: cancels the account's subscriptions in Razorpay at once, then ends every entitlement

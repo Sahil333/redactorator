@@ -218,7 +218,7 @@ const settlingReads = 3;
 /** The accounts with a sync waiting for a charge to settle: one each. Lost on a restart, when the sweep, the check-in and the next event cover it. */
 const settling = new Set<string>();
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const notSynced = (trigger: string, accountId: string, error: unknown): string => `${new Date().toISOString()} ${trigger}: ${accountId} not synced: ${messageOf(error)}`;
 
