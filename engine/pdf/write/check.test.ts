@@ -190,6 +190,14 @@ describe("a page with our OCR layer", () => {
     expect(refused.code).toBe("extra-text-removed");
   });
 
+  test("ranges that do not fit the page's text stop the write: the layer could not be found", () => {
+    const bytes = scan(`${PICTURE} ${layer(3)}`);
+    const { original, page, text } = opened(bytes);
+    const past = text.chars.length + 5;
+    const ranges: OcrRange[] = [{ start: past - 3, end: past, quad: [[72, 180], [100, 180], [100, 192], [72, 192]] }];
+    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, new Map([[page, ranges]]))).code).toBe("apply-failed");
+  });
+
   test("a letter of the layer left in the file refuses it", () => {
     // Drawn text where the ranges say our layer is: the layer's removal keeps it, as it shows.
     const bytes = scan(`${PICTURE} ${layer(0)}`);

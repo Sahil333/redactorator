@@ -127,6 +127,7 @@ export function text(file: FileNumber, index: PageIndex): void {
     const text = withPage(document, index, pageText);
     // Our layer's words, as the stored page text has them, so the viewer selects them whole (T25).
     const ocrWords = opened?.ocr.get(index);
+    if (ocrWords?.some(({ end }) => end > text.chars.length)) throw new Error("The stored words do not fit the page's text");
     post({ type: "text", file, page: index, text: ocrWords === undefined ? text : { ...text, ocrWords } });
   } catch {
     fail(file, "text-failed", `The text on page ${index + 1} could not be read. Open the PDF again.`);

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { approve, downloadIn, fixturePath, pickType, printTypes, selectText, showOriginal, type PointBox } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, pointBox, vectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -113,4 +113,26 @@ test("the marked words of a scan are drawn on the page by their own boxes, which
   await makeMark(page, vector);
   const shown = page.locator(`#page-${vector.mark?.page ?? 1} [style*="rotate"]`);
   await expect(shown).toHaveCount(2);
+});
+
+test("a scan whose stored page text is gone is made again when it is opened, its words with it", async ({ page }) => {
+  const vector = entry("ocr-tilt-2-degrees");
+  await openFixture(page, vector.fixture);
+  await addDocuments(page, oneWordPdf);
+  await show(page, "one-word.pdf");
+  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, "ocr-tilt-2.pdf")}.json`;
+  await page.evaluate(async (path) => {
+    const names = path.split("/");
+    const name = names.pop() ?? "";
+    let at = await navigator.storage.getDirectory();
+    for (const each of names) at = await at.getDirectoryHandle(each);
+    await at.removeEntry(name);
+  }, inAccount(text));
+  // The first try finds it being made again; once it is, it opens and its words take marks.
+  await expect(async () => {
+    await show(page, "ocr-tilt-2.pdf");
+    await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  await makeMark(page, vector);
+  await expect(marksPanel(page)).toContainText(vector.value ?? "");
 });

@@ -74,7 +74,11 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
       // Where our OCR layer's words are, which only the stored page text says (T23). Without them
       // the layer could not be taken out at export, so a document whose text cannot be read stays shut.
       const stored = await storedTexts(source, record);
-      if (!stored.ok) return stored;
+      if (!stored.ok) {
+        // Its page texts are made again, as a missing working copy is.
+        if (stored.error.code === "busy-updating") source.unavailable();
+        return stored;
+      }
       if (!isLatest(asked)) return staleHandle;
       const model = await client.open(bytes, stored.value.map((text) => text.ocrWords ?? []));
       if ("code" in model) return { ok: false, error: model };

@@ -7,7 +7,7 @@ import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
 import { readsBack } from "../replace";
 import { checkStructure } from "../structure";
-import { pageText, withPage } from "../text";
+import { readText, withPage, type CharPlace } from "../text";
 import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StretchLines } from "./common";
 
 /**
@@ -366,22 +366,52 @@ const samePlace = (a: Box, b: Box) => [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.
 /** Whether a letter of the output is one of `ours`, the letters of our layer the working copy had: the same character where it was. */
 const oneOf = (ours: readonly PageGlyph[]) => (glyph: PageGlyph) => ours.some((each) => each.c === glyph.c && samePlace(each.box, glyph.box));
 
+/** A letter of our layer in the working copy: its character and where it is drawn. */
+type LayerLetter = { readonly c: string; readonly place: CharPlace };
+
+/** Each letter of our layer on a page, by the stored ranges (T23). */
+function layerLettersOf(original: mupdf.PDFDocument, page: PageIndex, ranges: readonly OcrRange[]) {
+  const { text, places } = withPage(original, page, readText);
+  const letters = ranges.flatMap(({ start, end }) =>
+    text.chars.slice(start, end).flatMap(({ c }, at): LayerLetter[] => {
+      const place = places[start + at];
+      return place === undefined || c.trim() === "" ? [] : [{ c, place }];
+    }),
+  );
+  return { letters, isOurs: layerLetters(text, ranges) };
+}
+
+/**
+ * T34: the letters of the output that may be our layer's still: a letter on the line one of our
+ * letters was on, the same character as it, that is no type or stand-in we wrote and none of the
+ * page's other letters where it was. A letter left, or moved along its line, is found so.
+ */
+function layerLeft(cleaned: readonly PageGlyph[], letters: readonly LayerLetter[], kept: (glyph: PageGlyph) => boolean, written: readonly ((glyph: PageGlyph) => boolean)[]): Box[] {
+  const onLine = (glyph: PageGlyph, { c, place: { origin, direction } }: LayerLetter) =>
+    glyph.c === c && Math.abs((glyph.origin[0] - origin[0]) * direction[1] - (glyph.origin[1] - origin[1]) * direction[0]) <= SAME_PLACE;
+  return cleaned.filter((glyph) => glyph.c.trim() !== "" && !kept(glyph) && !written.some((ours) => ours(glyph)) && letters.some((letter) => onLine(glyph, letter))).map(({ box }) => box);
+}
+
 /** Every rule but the structure's, on one page. `ranges` are our layer's words on it in the working copy. */
 function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[]): void {
   const { redactions, stretches, ocr } = edits;
   const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
   const all = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
   // Our layer's letters are not judged as the page's other letters: they all go (T27, T34).
-  const isOurs = ranges.length === 0 ? () => false : layerLetters(withPage(original, page, pageText), ranges);
+  const { letters, isOurs } = ranges.length === 0 ? { letters: [], isOurs: () => false } : layerLettersOf(original, page, ranges);
   const before = all.filter((glyph) => !isOurs(glyph));
   const deleted = [...redactions.map(({ textArea }) => textArea), ...ocr.flatMap(({ letters }) => letters), ...stretches.flatMap(({ inkBands }) => inkBands)];
   const missing = missingGlyphs(before, cleaned, deleted);
   if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
   if (movedGlyphs(before, cleaned, deleted).length > 0) throw new WriteRefused("text-moved", { page });
-  // T34: none of our layer's letters is left where it was.
+  // T34: none of our layer's letters is left. Types and stand-ins are told by where we wrote them.
   const layer = oneOf(all.filter((glyph) => isOurs(glyph) && glyph.c.trim() !== ""));
-  const left = cleaned.filter(layer);
-  if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left.map(({ box }) => box) });
+  const written = [
+    (glyph: PageGlyph) => redactions.some(({ box }) => inside(box, centre(glyph.box))) || ocr.some(({ quad }) => inQuad(quad, centre(glyph.box))),
+    (glyph: PageGlyph) => stretches.some(({ place }) => place !== undefined && inside(place.box, centre(glyph.box))),
+  ];
+  const left = layerLeft(cleaned, letters, oneOf(before), written);
+  if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left });
   if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return;
   const boxes = redactions.map(({ box }) => box);
   const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);

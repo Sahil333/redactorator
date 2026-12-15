@@ -44,7 +44,8 @@ interface MarkShapes {
  */
 export function markShapes(target: MarkTarget, page: PageIndex, text: PageText | undefined): MarkShapes {
   const piece = target.kind === "text" ? target.pieces.find((each) => each.page === page) : undefined;
-  const words = (piece && text?.ocrWords?.filter(({ start, end }) => start < piece.end && end > piece.start)) ?? [];
+  // A word the mark holds only part of is drawn by its marked letters' upright boxes.
+  const words = (piece && text?.ocrWords?.filter(({ start, end }) => start >= piece.start && end <= piece.end)) ?? [];
   if (piece === undefined || text === undefined || words.length === 0) return { boxes: boxesOn(target, page), quads: [] };
   const boxes: Box[] = [];
   let from = piece.start;
