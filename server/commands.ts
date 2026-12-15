@@ -87,7 +87,8 @@ function paymentLines(db: Db, accountId: string): readonly string[] {
     )
     .all(accountId)
     .map(({ from, until, amount, currency, subscription, refunded }) =>
-      [`${from === null ? "?" : when(from)} to ${when(until)}`, `${((amount ?? 0) / 100).toFixed(2)} ${currency ?? "?"}`, subscription ?? "?", ...(refunded === null ? [] : ["refunded"])].join(", "),
+      // A full refund ends the period at its start, so a refunded one shows where it began.
+      [refunded === null ? `${from === null ? "?" : when(from)} to ${when(until)}` : `from ${when(from ?? until)}`, `${((amount ?? 0) / 100).toFixed(2)} ${currency ?? "?"}`, subscription ?? "?", ...(refunded === null ? [] : ["refunded"])].join(", "),
     );
 }
 

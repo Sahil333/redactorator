@@ -220,7 +220,7 @@ test("show lists each paid invoice, newest first, with its period, amount, subsc
   expect(await runAccount(["show", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(0);
 
   expect(said.filter((line) => line.startsWith("Payment:"))).toEqual([
-    `Payment:    2026-12-12 12:00:00 UTC to 2026-12-12 12:00:00 UTC, 1299.00 INR, ${subscription.id}, refunded`,
+    `Payment:    from 2026-12-12 12:00:00 UTC, 1299.00 INR, ${subscription.id}, refunded`,
     `Payment:    2026-11-12 12:00:00 UTC to 2026-12-12 12:00:00 UTC, 1299.00 INR, ${subscription.id}`,
   ]);
 });

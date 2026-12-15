@@ -295,7 +295,8 @@ renewal is paid. It reads Razorpay's present state, so calling it twice, late or
 the same result. A subscription Razorpay still reads `created` once its first invoice is paid, as it
 does for a few seconds after paying, counts as live. Then it makes the changes the rules ask of
 Razorpay, each cancel at once and never at the cycle's end: a lapsed account's live subscriptions are
-cancelled with their unpaid invoices, so it can no longer be charged; of several live subscriptions,
+cancelled with their unpaid invoices, so it can no longer be charged (but for one made by a checkout
+still in progress, the person paying again); of several live subscriptions,
 all but the earliest made; and an ended subscription's unpaid invoices. When it finds a renewal's
 payment still `created`, as a charge is for some minutes before it settles, it syncs the account
 again 7 minutes later (a timer in memory, one per account, lost on a restart).
@@ -349,7 +350,7 @@ For the Test Mode account the real suite uses:
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
   Razorpay subscriptions newest first, each with its status as last read and when it was made and
   read, its paid invoices newest first, each with its period, amount, subscription and "refunded"
-  where it was (a payment on a subscription the server had cancelled is one to refund if the owner
+  where it was (a refunded one shows only its start) (a payment on a subscription the server had cancelled is one to refund if the owner
   chooses), whether its last charge failed and whether it renews, and, under "Recent events, newest
   first:", its last 20 events but the record issued at every check-in. It makes no call to Razorpay.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
@@ -388,7 +389,9 @@ For the Test Mode account the real suite uses:
 
 - `sync <email>`: reads the account's subscriptions from Razorpay, the refund of every paid invoice
   included, writes what it finds, and says what changed: after a refund in Razorpay's dashboard, or
-  for "I paid but the app says free". An account with no subscription makes no call.
+  for "I paid but the app says free". Like every sync, it then cancels in Razorpay what the rules
+  ask for: a lapsed account's live subscriptions, a second live one, an ended one's unpaid invoices.
+  An account with no subscription makes no call.
 
 `end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
 `RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel; the

@@ -427,6 +427,40 @@ test("G6: of two live subscriptions the later made is cancelled at once as a dup
   expect(accountRow()?.will_not_renew).toBe(0);
 });
 
+test("a lapsed account paying again keeps the subscription it is paying while its checkout is in progress, even once Razorpay reads it live before its invoice is paid; past the checkout's 75 minutes it is cancelled", async () => {
+  await liveFor(now - 38 * day, now - 30 * day);
+  await sync();
+  const paying = await made();
+  await controls.setStatus(paying, "authenticated");
+
+  await sync();
+  expect(stateOf(db, accountId, now)).toBe("lapsed");
+  expect(await controls.subscription(paying)).toMatchObject({ status: "authenticated", invoices: ["issued"] });
+
+  await sync(now + 75 * 60 + 1);
+  expect(await controls.subscription(paying)).toMatchObject({ status: "cancelled", invoices: ["cancelled"] });
+});
+
+test("a duplicate whose cancel Razorpay refuses, as in the seconds after its first payment, does not fail the sync; the next sync cancels it", async () => {
+  await paidFor(now - 2 * day, now + 28 * day);
+  const second = await paidFor(now, now + 30 * day);
+  const busy: RazorpayClient = {
+    ...razorpay,
+    cancelSubscription: async () => {
+      throw new RazorpayRefused(400, "Request failed because another subscription operation is in progress");
+    },
+  };
+
+  await syncAccount(db, busy, accountId, now);
+  expect(await controls.subscription(second)).toMatchObject({ status: "active" });
+  expect(paidUntil(db, accountId)).toBe(now + 30 * day);
+  expect(eventsOf("cancelled")).toEqual([]);
+
+  await sync(now + 60);
+  expect(await controls.subscription(second)).toMatchObject({ status: "cancelled" });
+  expect(eventsOf("cancelled")).toHaveLength(1);
+});
+
 test("an ended subscription's unpaid invoices are cancelled by the sync; one Razorpay does not answer for is cancelled at the next", async () => {
   const subscription = await made();
   // Razorpay expired it, or it was cancelled in the dashboard, with its invoice still issued.

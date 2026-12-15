@@ -934,13 +934,21 @@ by the subscription's status written again:
 
 *   **A lapsed account's live subscriptions are cancelled** at once
     (`POST /v1/subscriptions/<id>/cancel` with `cancel_at_cycle_end: false`),
-    with the event `cancelled` `{ why: "lapsed" }` (section 4).
+    with the event `cancelled` `{ why: "lapsed" }` (section 4). One made by a
+    checkout still in progress (no paid invoice, made less than 75 minutes
+    ago, as in the check-in's first row) is left: it is the person paying
+    again, and its first charge buys paid time. Added in R3: a lapsed
+    person's new subscription that Razorpay reads `authenticated` before its
+    invoice is paid would otherwise be cancelled by the pay page's
+    confirming check-ins.
 *   **A second live subscription is cancelled.** When more than one
     subscription of the account is live, every one but the earliest made is
     cancelled at once, with `{ why: "duplicate" }`. Razorpay allows several
     live subscriptions for one person (E20); section 1's queue makes this
     rare. Any payment the cancelled one took is the owner's to refund;
-    `account show` names it.
+    `account show` names it. A cancel Razorpay refuses, as it does in the
+    seconds after a first payment ("another subscription operation is in
+    progress"), is left to the next sync.
 *   **The unpaid invoices of an ended subscription are cancelled**
     (`POST /v1/invoices/<id>/cancel` on each `issued` one), so nothing is left
     that could be paid with no subscription behind it. Razorpay allows this on

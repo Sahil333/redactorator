@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record } from "./events";
-import { expiryLag, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, payLinkLife, storedSubscriptions, syncAccount } from "./paidTime";
+import { inAccountQueue, inCheckout, liveSubscriptionsOf, storedSubscriptions, syncAccount } from "./paidTime";
 import { lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import type { RazorpayClient } from "./razorpay";
 import { issueRecord } from "./record";
@@ -10,8 +10,6 @@ import type { SignedIn, sessions } from "./session";
 
 /** How long a check-in waits for Razorpay before it answers from what the server has. */
 const razorpayWaitMs = 5_000;
-/** A checkout is in progress while a subscription with no paid invoice is younger than this; the 4 minutes are to spare. */
-const checkoutWindow = payLinkLife + expiryLag + 4 * 60;
 
 /** The state the account's events last recorded; an account starts free. */
 function lastState(db: Db, accountId: string): string {
@@ -27,7 +25,7 @@ function lastState(db: Db, accountId: string): string {
  * paid-until and the lock date with a live subscription, so a renewal whose event was missed counts.
  */
 function syncDue(db: Db, accountId: string, now: number): boolean {
-  if (storedSubscriptions(db, accountId).some(({ id, createdAt }) => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id))) return true;
+  if (storedSubscriptions(db, accountId).some((stored) => inCheckout(db, stored, now))) return true;
   const until = paidUntil(db, accountId);
   return until !== undefined && now > until && now <= lockDate(until) && liveSubscriptionsOf(db, accountId).length > 0;
 }

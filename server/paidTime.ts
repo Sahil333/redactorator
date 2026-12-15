@@ -13,7 +13,9 @@ import { isFinal, isLive, isSubscriptionStatus, RazorpayRefused, type Invoice, t
 /** How long a new subscription's pay link lasts (E29). */
 export const payLinkLife = 60 * 60;
 /** How long Razorpay still read a subscription `created` after its pay link expired (E29). */
-export const expiryLag = 11 * 60;
+const expiryLag = 11 * 60;
+/** A checkout is in progress while a subscription with no paid invoice is younger than this: its hour, the 11 minutes Razorpay took to mark one expired, and 4 to spare. */
+const checkoutWindow = payLinkLife + expiryLag + 4 * 60;
 
 /** A subscription as the server stores it. */
 export interface StoredSubscription {
@@ -84,6 +86,9 @@ export const hasPaidInvoice = (db: Db, subscriptionId: string): boolean =>
  * `created` (seen in Test Mode on 2026-12-15), and such a subscription is not one to pay again.
  */
 const canCharge = (status: SubscriptionStatus, paid: boolean): boolean => isLive(status) || (status === "created" && paid);
+
+/** Whether the subscription is a checkout still in progress: made within the checkout window, with no invoice paid yet. */
+export const inCheckout = (db: Db, { id, createdAt }: StoredSubscription, now: number): boolean => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id);
 
 /** The account's subscriptions that can still charge, as last read, newest first. */
 export const liveSubscriptionsOf = (db: Db, accountId: string): readonly StoredSubscription[] =>
@@ -263,16 +268,24 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
 
 /**
  * What the rules ask of Razorpay once a sync is written (section 3), each cancel at once: a lapsed
- * account's live subscriptions are cancelled, so it can no longer be charged; of several live ones,
- * all but the earliest made; and an ended subscription's unpaid invoices, so nothing is left that
- * could be paid with no subscription behind it. A refused invoice cancel, as for one paid meanwhile,
- * is left; one Razorpay does not answer ends the sync, and the next tries again.
+ * account's live subscriptions are cancelled, so it can no longer be charged, but for one it is
+ * paying now, whose first charge buys paid time; of several live ones, all but the earliest made;
+ * and an ended subscription's unpaid invoices, so nothing is left that could be paid with no
+ * subscription behind it. A duplicate whose cancel Razorpay refuses, as in the seconds after its
+ * first payment, and a refused invoice cancel, as for one paid meanwhile, are left to the next sync;
+ * a call Razorpay does not answer ends the sync, and the next tries again.
  */
 async function enforce(db: Db, razorpay: RazorpayClient, accountId: string, { reads, live }: { readonly reads: readonly Read[]; readonly live: readonly Read[] }, now: number): Promise<void> {
   const lapsed = stateOf(db, accountId, now) === "lapsed";
+  const paying = new Set(storedSubscriptions(db, accountId).flatMap((stored) => (inCheckout(db, stored, now) ? [stored.id] : [])));
   // Newest first, as stored: the last is the earliest made.
-  for (const { subscription } of lapsed ? live : live.slice(0, -1)) {
-    await cancelAtOnce(db, razorpay, accountId, subscription.id, now);
+  for (const { subscription } of lapsed ? live.filter(({ subscription: { id } }) => !paying.has(id)) : live.slice(0, -1)) {
+    try {
+      await cancelAtOnce(db, razorpay, accountId, subscription.id, now);
+    } catch (error) {
+      if (lapsed || !(error instanceof RazorpayRefused)) throw error;
+      continue;
+    }
     record(db, accountId, now, "cancelled", { why: lapsed ? "lapsed" : "duplicate" });
   }
   for (const { subscription, invoices } of reads) if (isFinal(subscription.status)) await cancelUnpaid(razorpay, invoices);
