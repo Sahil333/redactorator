@@ -18,7 +18,8 @@ b80d1ba), which ported tools/ocr-spike/engines.py, PaddleOCR 3's defaults:
 1. Detector input: the picture, in OpenCV's blue-green-red order, resized with OpenCV's bilinear
    resize so each side is a multiple of 32 (Python's rounding, half to even); each channel
    normalised by ImageNet's mean and deviation.
-2. Boxes: the probability map over 0.3; each 8-connected piece of it, the first 1,000; the
+2. Boxes: the probability map over 0.3; each 8-connected piece of it, all of them (PaddleOCR keeps
+   the first 1,000, which would leave a dense page's last lines unread); the
    smallest rectangle around it; kept when its shorter side is 3 or more and its mean probability
    0.6 or more; grown by area × 1.5 / perimeter on every side, kept when its shorter side is then 5
    or more; scaled to the picture and held inside it; its corners from the top left, clockwise;
@@ -67,7 +68,6 @@ DET_STD = (0.229, 0.224, 0.225)
 THRESHOLD = 0.3
 BOX_THRESHOLD = 0.6
 UNCLIP = 1.5
-MAX_CANDIDATES = 1000
 LINE_TOLERANCE = 10
 REC_HEIGHT = 48
 REC_MIN_RATIO = 320 / 48
@@ -123,7 +123,7 @@ def boxes(prob: np.ndarray, width: int, height: int) -> list[np.ndarray]:
         first.append((int((ys[0] + y) * rw + xs[0] + x), label))
     quads = []
     # The pieces in the order of their first pixel, row by row, as the port finds them.
-    for _, label in sorted(first)[:MAX_CANDIDATES]:
+    for _, label in sorted(first):
         x, y, w, h, _ = stats[label]
         mask = labels[y:y + h, x:x + w] == label
         ys, xs = np.nonzero(mask)

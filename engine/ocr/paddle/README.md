@@ -49,6 +49,8 @@ Halving a picture's sides, which OpenCV hands to its area resize, is exact.
 
 - **Colour.** The spike read grey pictures; the port reads the picture's own
   colours, in OpenCV's blue-green-red order, as PaddleOCR does.
+- **Every piece of the map becomes a box.** PaddleOCR, and the spike's Python,
+  keep the first 1,000; a dense page could then leave its last lines unread.
 - **Rounding.** The detector's size rounds half to even, as Python's `round`,
   where the spike rounded half up; the warp and resize follow OpenCV.
 - **Words in a turned crop.** The spike drew every word upright along the box's

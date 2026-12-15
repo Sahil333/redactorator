@@ -1,6 +1,7 @@
 // The text lines' boxes from the detector's map (docs/designs/ocr-and-images.md, section 13), as
 // PaddleOCR's DB post-processing finds them with PaddleOCR 3's defaults: the map over 0.3, each
-// 8-connected piece of it, the smallest rectangle around it, kept when it is big and sure enough,
+// 8-connected piece of it (all of them: PaddleOCR keeps the first 1,000, which would leave a dense
+// page's last lines unread), the smallest rectangle around it, kept when it is big and sure enough,
 // grown, and taken to the picture's pixels; then in PaddleOCR's reading order.
 import type { Corners, Point } from "./crops";
 import type { TextMap } from "./detector";
@@ -8,7 +9,6 @@ import type { TextMap } from "./detector";
 const THRESHOLD = 0.3;
 const BOX_THRESHOLD = 0.6;
 const UNCLIP = 1.5;
-const MAX_CANDIDATES = 1000;
 const MIN_SIDE = 3;
 const MIN_GROWN_SIDE = 5;
 /** Boxes whose tops are this close, in pixels, are on one line and read left to right. */
@@ -152,7 +152,7 @@ export function boxes(map: TextMap, width: number, height: number): Corners[] {
   for (const [at, value] of probability.entries()) if (value > THRESHOLD) on[at] = 1;
   const { members, label } = pieces(on, map.width);
   const found: Corners[] = [];
-  for (const piece of members.slice(0, MAX_CANDIDATES)) {
+  for (const piece of members) {
     const rectangle = smallestRectangle(edge(piece, label, map.width));
     const shorter = Math.min(rectangle.width, rectangle.height);
     if (shorter < MIN_SIDE) continue;

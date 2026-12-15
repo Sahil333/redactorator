@@ -1,5 +1,5 @@
 {
-  "engine": "PaddleOCR PP-OCRv5 mobile, Latin",
+  "engine": "PaddleOCR PP-OCRv5 mobile, Latin; port 1",
   "licence": "Apache-2.0",
   "files": [
     { "name": "PP-OCRv5_mobile_det.onnx", "bytes": 4826518, "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d" },

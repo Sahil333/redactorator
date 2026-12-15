@@ -299,6 +299,9 @@ test("the built app reads s1-t2 with two threads", async ({ page }, testInfo) =>
   test.setTimeout(40 * 60_000);
   await withCores(page, 4);
   await readSet(page, testInfo, "s1-t2", "two threads");
+  // The override is shown to have worked by its effect: two threads read slower than four.
+  const seconds = (name: string) => Number(Reflect.get(Object(measures[name]), "medianSecondsAPage"));
+  expect(seconds("s1-t2, two threads")).toBeGreaterThan(seconds("s1-t2, default threads") * 1.1);
 });
 
 test("the tab's peak with OCR off, the same s1-t2 file added: what the app holds without the engine", async ({ page }, testInfo) => {
