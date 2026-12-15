@@ -965,6 +965,12 @@
    ]
   }
  ],
+ "ocr-typed-turned-line": [
+  {
+   "contents": "9cfcff736d44ca3e47e9ac85651c09f45ed2f25e65079e0348c43adefa5a5eab",
+   "images": []
+  }
+ ],
  "old-revision": [
   {
    "contents": "ea3bca02458dfe137a6db9ebc9ac860ac54efa92bc22289eefb0f3b8c53dc17a",
@@ -1210,12 +1216,6 @@
  "pseudonym-refused-scaling-caspian": [
   {
    "contents": "56f939dc58f019342187f9f19ee72ad0a15ebd502ff2df5853df43d63f0ab867",
-   "images": []
-  }
- ],
- "pseudonym-refused-turned-30-dorothea": [
-  {
-   "contents": "0da6050bcbd256bddab6c06abc170c8753b5ef2fb400ee46ac9211336b171db8",
    "images": []
   }
  ],

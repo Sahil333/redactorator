@@ -5,11 +5,10 @@ import { around, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, SAME_PLACE, samePlace, type PageGlyph } from "../glyphs";
 import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
-import { readsBack } from "../replace";
+import { writtenLetters } from "../replace";
 import { checkStructure } from "../structure";
 import { readText, withPage, type CharPlace } from "../text";
-import { shows } from "../visible";
-import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StretchLines } from "./common";
+import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 /**
  * Text left on a page under its redaction boxes, and under the boxes drawn over marked words of our
@@ -141,11 +140,6 @@ function isRectangle({ steps, points }: PathPart): boolean {
 }
 
 const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1);
-/** The part of `box` inside `bounds`; the two overlap, as a letter centred in `bounds` does. */
-const clippedTo = (box: Box, bounds: Box): Box => around([
-  [Math.max(box.x0, bounds.x0), Math.max(box.y0, bounds.y0)],
-  [Math.min(box.x1, bounds.x1), Math.min(box.y1, bounds.y1)],
-]);
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
@@ -185,28 +179,36 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
   return found;
 }
 
+/** Whether `point` is inside the box a stand-in is read in: leaning on our OCR layer (T36), upright elsewhere. */
+const inStandIn = ({ box, quad }: StandInPlace, point: Point) => (quad === undefined ? inside(box, point) : inQuad(quad, point));
+/** Whether `box` reaches into the box a stand-in is read in. */
+const reachesStandIn = ({ box, quad }: StandInPlace, other: Box) => (quad === undefined ? overlap(box, other) : quadOverlaps(quad, other));
+
 /**
- * Rule 4, for a page's stretches: the letters centred in the box each stand-in is drawn in spell it,
- * no other letter's ink reaches that box, and it shows; and in every line box of every stretch, no
- * other letter is centred or has ink, outside the removals' boxes. The first stretch that fails, by
- * one of its line boxes.
+ * Rule 4, as T35 left it, for a page's stretches. No letter left: no letter the page had, still at
+ * its place, is centred in a stand-in's box or in the stretch's removal areas. Other ink: no other
+ * letter's ink reaches a stand-in's box. Stray letter: in every line box of the stretch, no other
+ * letter is centred or has ink, outside the removals' boxes. That a stand-in reads back in its box,
+ * and that it shows, are not judged: a stand-in that fails either stays as written, and one the
+ * patch could not write leaves the value deleted with nothing in its place. `before` are the
+ * page's letters as the working copy has them. The first stretch that fails, by one of its line boxes.
  */
-function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean): Box | undefined {
-  const drawn = stretches.flatMap(({ place }) => (place === undefined ? [] : [place.box]));
+function missingStandIn(glyphs: readonly PageGlyph[], before: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean): Box | undefined {
+  const places = stretches.flatMap(({ place }) => (place === undefined ? [] : [place]));
   const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
+  // The stand-ins' own letters, which may be a letter the page had, in the same place, by chance.
+  const own = new Set(stretches.flatMap(({ standIn, place }) => (place === undefined ? [] : (writtenLetters(glyphs, place.at, standIn) ?? []))));
+  const had = oneOf(before);
+  const left = visible.filter((glyph) => !own.has(glyph) && had(glyph));
   const outsideBoxes = visible.filter((glyph) => !redactions.some(({ box }) => inside(box, centre(glyph.box))));
-  const fails = ({ standIn, lineBoxes, place }: StretchLines): Box | undefined => {
-    const lineOf = place === undefined ? undefined : lineBoxes[place.line];
-    if (place !== undefined) {
-      // T27: a letter of our OCR layer whose ink only reaches the stand-in's box is let be.
-      const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)) && !layer(glyph));
-      // Judged over each of the stand-in's own letters within its box, so ink of other lines counts for nothing; a
-      // letter's whole box, not baseline to cap height, as an underscore's ink lies below the baseline.
-      const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ box }) => clippedTo(box, place.box));
-      if (!readsBack(glyphs, place.box, standIn) || others.some((glyph) => overlap(place.box, glyph.body)) || !shows(page, place.box, letters)) return lineOf ?? place.box;
-    }
-    const stray = outsideBoxes.filter((glyph) => !drawn.some((box) => inside(box, centre(glyph.box))));
-    return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || overlap(box, glyph.body)));
+  const fails = ({ lineBoxes, inkBands, place }: StretchLines): Box | undefined => {
+    const lineOf = (place === undefined ? undefined : lineBoxes[place.line]) ?? place?.box ?? lineBoxes[0];
+    const leftHere = left.some((glyph) => (place !== undefined && inStandIn(place, centre(glyph.box))) || inkBands.some((band) => inside(band, centre(glyph.box))));
+    // T27: a letter of our OCR layer whose ink only reaches the stand-in's box is let be.
+    const otherInk = place !== undefined && visible.some((glyph) => !inStandIn(place, centre(glyph.box)) && !layer(glyph) && reachesStandIn(place, glyph.body));
+    if (leftHere || otherInk) return lineOf;
+    const stray = outsideBoxes.filter((glyph) => !places.some((each) => inStandIn(each, centre(glyph.box))));
+    return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || (!layer(glyph) && overlap(box, glyph.body))));
   };
   for (const stretch of stretches) {
     const box = fails(stretch);
@@ -260,30 +262,34 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
   const all = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
   const { letters, isOurs } = ranges.length === 0 ? { letters: [], isOurs: () => false } : layerLettersOf(original, page, ranges);
   // The letters of our layer that must go: every one (T34), or with `hadLayer` those of the marked words.
-  const marked = (box: Box) => !hadLayer || ocr.some(({ word }) => inQuad(word, centre(box)));
+  const marked = (box: Box) => !hadLayer || ocr.some(({ word }) => inQuad(word, centre(box))) || stretches.some(({ inkBands }) => inkBands.some((band) => inside(band, centre(box))));
   const going = (glyph: PageGlyph) => isOurs(glyph) && marked(glyph.box);
   // A letter of our layer that is gone is let be, as one of a neighbour's word an upright area took (T27).
   const before = hadLayer ? all : all.filter((glyph) => !isOurs(glyph));
-  const deleted = [...redactions.map(({ textArea }) => textArea), ...ocr.flatMap(({ letters }) => letters), ...stretches.flatMap(({ inkBands }) => inkBands)];
-  const missing = missingGlyphs(before, cleaned, deleted).filter((glyph) => !isOurs(glyph));
+  // The letters centred in an area deleted one a letter, or in a stretch's areas, are deleted. A letter
+  // those areas only reach is judged as any other: lost, it refuses the file (T28).
+  const letterAreas = [...stretches.flatMap(({ inkBands }) => inkBands), ...ocr.flatMap(({ letters }) => letters)];
+  const kept = before.filter((glyph) => !letterAreas.some((area) => inside(area, centre(glyph.box))));
+  const deleted = redactions.map(({ textArea }) => textArea);
+  const missing = missingGlyphs(kept, cleaned, deleted).filter((glyph) => !isOurs(glyph));
   if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
-  if (movedGlyphs(before, cleaned, deleted).some((glyph) => !isOurs(glyph))) throw new WriteRefused("text-moved", { page });
+  if (movedGlyphs(kept, cleaned, deleted).some((glyph) => !isOurs(glyph))) throw new WriteRefused("text-moved", { page });
   // T34: none of the letters of our layer that must go is left. Types and stand-ins are told by where we wrote them.
   const layer = oneOf(all.filter((glyph) => isOurs(glyph) && glyph.c.trim() !== ""));
   const written = [
     (glyph: PageGlyph) => redactions.some(({ box }) => inside(box, centre(glyph.box))) || ocr.some(({ quad }) => inQuad(quad, centre(glyph.box))),
-    (glyph: PageGlyph) => stretches.some(({ place }) => place !== undefined && inside(place.box, centre(glyph.box))),
+    (glyph: PageGlyph) => stretches.some(({ place }) => place !== undefined && inStandIn(place, centre(glyph.box))),
   ];
   const left = layerLeft(cleaned, letters.filter(({ box }) => marked(box)), oneOf(all.filter((glyph) => !going(glyph))), written);
   if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left });
   if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return;
   const boxes = redactions.map(({ box }) => box);
   const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);
-  const slices = ocr.flatMap((word) => word.slices);
+  const slices = [...ocr.flatMap((word) => word.slices), ...stretches.flatMap((stretch) => stretch.slices ?? [])];
   if (textUnderBoxes(cleaned, redactions, ocr, appearance, layer) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes, ...slices]))) {
     throw new WriteRefused("check-failed", { page });
   }
-  const missingAt = withPage(output, page, (each) => missingStandIn(each, cleaned, edits, layer));
+  const missingAt = missingStandIn(cleaned, all, edits, layer);
   if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
   const quads = ocr.map(({ quad }) => quad);
   const judged = [...boxes, ...slices];

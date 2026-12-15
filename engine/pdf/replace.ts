@@ -5,7 +5,7 @@
 import * as mupdf from "mupdf";
 import type { Box } from "../model/geometry";
 import { transform, type Point } from "./geometry";
-import { centre, inside, type PageGlyph } from "./glyphs";
+import { centre, inside, SAME_PLACE, type PageGlyph } from "./glyphs";
 
 /** A font a new text is written in: its PDF font dictionary, and each character's advance in thousandths of an em. */
 export interface ReplacementFont {
@@ -53,4 +53,21 @@ export function putReplacement(
 export function readsBack(glyphs: readonly PageGlyph[], box: Box, text: string): boolean {
   const visible = (letters: string) => letters.replace(/\s/g, "");
   return visible(glyphs.filter((glyph) => inside(box, centre(glyph.box))).map((glyph) => glyph.c).join("")) === visible(text);
+}
+
+/**
+ * The letters a new text was written as: the run of `glyphs`, in the order they are read, whose
+ * first starts at `at`, the origin it was written at, and that spells `text`, white space aside.
+ * Undefined when no such run is there.
+ */
+export function writtenLetters(glyphs: readonly PageGlyph[], at: Point, text: string): PageGlyph[] | undefined {
+  const letters = glyphs.filter((glyph) => glyph.c.trim() !== "");
+  const wanted = [...text.replace(/\s/g, "")];
+  const first = letters.findIndex(
+    (glyph, index) =>
+      Math.abs(glyph.origin[0] - at[0]) <= SAME_PLACE &&
+      Math.abs(glyph.origin[1] - at[1]) <= SAME_PLACE &&
+      wanted.every((c, offset) => letters[index + offset]?.c === c),
+  );
+  return first === -1 ? undefined : letters.slice(first, first + wanted.length);
 }

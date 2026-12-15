@@ -1,6 +1,7 @@
-// The fifth layer of D20 in docs/designs/pseudonyms-and-restore.md: the app's own check refuses a
-// pseudonymised page whose stand-in is missing or does not show (rule 4). Each page is built in
-// memory and written by the real writer.
+// The fifth layer of D20 in docs/designs/pseudonyms-and-restore.md: the app's own check of a
+// pseudonymised page (rule 4), as docs/designs/ocr-and-images.md, T35, left it. A stand-in that does
+// not show or read back is left as written; a letter left in its box or on its line still refuses.
+// Each page is built in memory and written by the real writer.
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
 import type { Edit, OcrRange } from "../../model/document";
@@ -13,6 +14,21 @@ import { readText, withPage, withPdfPage } from "../text";
 import { writeAndCheck, WriteRefused } from "./index";
 
 const LINE = "BT /F1 12 Tf 72 700 Td (Received from Benedict Ashcombe today.) Tj ET";
+const helvetica = new mupdf.Font("Helvetica");
+/** The width of `text` in Helvetica at 12 points. */
+const widthOf = (text: string) => [...text].reduce((sum, c) => sum + helvetica.advanceGlyph(helvetica.encodeCharacter(c.codePointAt(0) ?? 0)), 0) * 12;
+
+/**
+ * A tiling pattern of one cell the page's size that draws `letter` in Helvetica at 12 points with
+ * its baseline starting at (x, y), and the content that paints it through a small square there.
+ * MuPDF's redaction does not reach text inside a pattern, so the letter stays where it was.
+ */
+function patternLetter(document: mupdf.PDFDocument, font: mupdf.PDFObject, letter: string, [x, y]: readonly [number, number], matrix = "1 0 0 1") {
+  const pattern = document.addStream(`BT /F1 12 Tf 0 g ${matrix} ${x} ${y} Tm (${letter}) Tj ET`, {
+    Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 612, 792], XStep: 612, YStep: 792, Resources: { Font: { F1: font } },
+  });
+  return { pattern, paint: `q /Pattern cs /P1 scn ${x - 2} ${y - 4} 14 16 re f Q` };
+}
 
 /** A one-page PDF in Helvetica drawing `content`. */
 function build(content: string): Uint8Array {
@@ -22,7 +38,13 @@ function build(content: string): Uint8Array {
   const shading = document.addObject({ ShadingType: 2, ColorSpace: "DeviceGray", Coords: [150, 0, 260, 0], Function: document.addObject({ FunctionType: 2, Domain: [0, 1], C0: [0.5], C1: [1], N: 1 }) });
   // A tiling pattern whose cell is a small square, for a name painted as one.
   const pattern = document.addStream("0 0 4 4 re f", { Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 8, 8], XStep: 8, YStep: 8, Resources: {} });
-  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading }, Pattern: { P0: pattern } }), content));
+  // The value's first letter again, inside a pattern, for a letter of the value the deletion leaves.
+  const left = patternLetter(document, font, "B", [72 + widthOf("Received from "), 700]);
+  // An "x" just past the end of "Copy to Rosamund Okafor" on a line turned 5 degrees from (72, 600).
+  const [cos, sin] = [Math.cos((5 * Math.PI) / 180), Math.sin((5 * Math.PI) / 180)];
+  const past = widthOf("Copy to Rosamund Okafor") + 0.5;
+  const leaning = patternLetter(document, font, "x", [72 + past * cos, 600 + past * sin], `${cos} ${sin} ${-sin} ${cos}`);
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading }, Pattern: { P0: pattern, P1: left.pattern, P2: leaning.pattern } }), content.replace("LEFT", left.paint).replace("LEANING_X", leaning.paint.replace("/P1", "/P2"))));
   // A new document's catalog holds an Info of MuPDF's own, which no cleaned file may keep.
   document.getTrailer().get("Root").delete("Info");
   return document.saveToBuffer("").asUint8Array().slice();
@@ -52,6 +74,9 @@ function refusal(write: () => unknown): WriteRefused {
   throw new Error("The file was not refused");
 }
 
+/** The text of the written page, white space aside. */
+const readOut = (output: mupdf.PDFDocument) => withPage(output, 0, (page) => readText(page).text.chars.map(({ c }) => c).join("").replace(/\s/g, ""));
+
 describe("the check's rule 4", () => {
   test("passes a stand-in that is written and shows, and reports where it is drawn", () => {
     const { written, output } = pseudonymise(LINE)();
@@ -59,36 +84,38 @@ describe("the check's rule 4", () => {
     expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
   });
 
-  test("refuses a stand-in under a filled shape drawn after it, with the page and the value's line box", () => {
-    const refused = refusal(pseudonymise(`${LINE} 0.5 g 150 690 120 25 re f`));
+  // T35: "shows" and "reads back" no longer refuse a file.
+  test.each([
+    ["under a filled shape drawn after it", `${LINE} 0.5 g 150 690 120 25 re f`],
+    ["hidden by a shape over it, an underline running through its box", `${LINE} 0 g 72 698 m 400 698 l S 1 g 150 690 120 25 re f`],
+    ["drawn in the colour of what is behind it", `1 g ${LINE}`],
+    ["drawn almost in the colour behind it", `0.97 g ${LINE}`],
+    ["whose last letters a shape drawn after it covers", `${LINE} 1 g 190 690 20 20 re f`],
+    ["most of whose height a shape drawn after it covers", `${LINE} 1 g 140 698 140 9 re f`],
+  ])("leaves as written a stand-in %s, with no value left", (_, content) => {
+    const { written, output } = pseudonymise(content)();
+    expect(readOut(output)).toBe("ReceivedfromPERSON_1today.");
+    expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
+    output.destroy();
+  });
+
+  test("deletes a value in text the patch writes no stand-in for, a stencil, and writes nothing in its place", () => {
+    const { written, output } = pseudonymise("BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET")();
+    expect(readOut(output)).toBe("Receivedfromtoday.");
+    expect(written).toEqual([]);
+    output.destroy();
+  });
+
+  test("refuses a letter of the value left inside the stand-in's box, on a typed page, with the page and the value's line box", () => {
+    // Without the rule, the pattern under the value would refuse the file by rule 7 instead.
+    const refused = refusal(pseudonymise(`${LINE} LEFT`));
     expect(refused.code).toBe("stand-in-missing");
     expect(refused.data).toMatchObject({ page: 0, boxes: [{ y0: expect.any(Number) }] });
-  });
-
-  test("refuses a stand-in hidden by a shape over it, also when an underline runs through its box", () => {
-    expect(refusal(pseudonymise(`${LINE} 0 g 72 698 m 400 698 l S 1 g 150 690 120 25 re f`)).code).toBe("stand-in-missing");
-  });
-
-  test("refuses a stand-in drawn in the colour of what is behind it", () => {
-    expect(refusal(pseudonymise(`1 g ${LINE}`)).code).toBe("stand-in-missing");
-  });
-
-  test("refuses a value in text the patch writes no stand-in for, a stencil", () => {
-    expect(refusal(pseudonymise(`BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET`)).code).toBe("stand-in-missing");
   });
 
   test("rule 7 refuses a value on a shape painted through a clipping path, as a name filled with a gradient is", () => {
     const refused = refusal(pseudonymise(`q 150 688 m 260 688 l 205 712 l h W n 0.8 g 0 0 612 792 re f Q 0 g ${LINE}`));
     expect(refused.code).toBe("drawing-under-value");
-  });
-
-  test("refuses a stand-in whose last letters a shape drawn after it covers, and one drawn almost in the colour behind it", () => {
-    expect(refusal(pseudonymise(`${LINE} 1 g 190 690 20 20 re f`)).code).toBe("stand-in-missing");
-    expect(refusal(pseudonymise(`0.97 g ${LINE}`)).code).toBe("stand-in-missing");
-  });
-
-  test("refuses a stand-in most of whose height a shape drawn after it covers", () => {
-    expect(refusal(pseudonymise(`${LINE} 1 g 140 698 140 9 re f`)).code).toBe("stand-in-missing");
   });
 
   test("rule 7 refuses a value on a shading painted under it", () => {
@@ -209,11 +236,9 @@ describe("a page with our OCR layer", () => {
 // The type of a box over a word of our layer leans with its line, centred in the box (author,
 // 15 December 2026); the check reads it back there, and judges every other letter under the box
 // as it judges one under an upright box.
-describe("a labelled box over a leaning word of our OCR layer", () => {
+describe("a leaning line of our OCR layer", () => {
   const DEGREES = 5;
   const [cos, sin] = [Math.cos((DEGREES * Math.PI) / 180), Math.sin((DEGREES * Math.PI) / 180)];
-  const helvetica = new mupdf.Font("Helvetica");
-  const widthOf = (word: string) => [...word].reduce((sum, c) => sum + helvetica.advanceGlyph(helvetica.encodeCharacter(c.codePointAt(0) ?? 0)), 0) * 12;
   // Each word's baseline start in PDF user space, along one line turned 5 degrees.
   const WORDS = [["Paid", 72], ["to", 104], ["Desmond", 124]] as const;
   const start = (along: number) => [72 + along * cos, 600 + along * sin] as const;
@@ -231,12 +256,16 @@ describe("a labelled box over a leaning word of our OCR layer", () => {
     return [at(0, 9.6), at(width, 9.6), at(width, -2.4), at(0, -2.4)];
   }
 
-  function written(extra: string) {
+  /** "Desmond" marked, boxed with its label in Redact or given PERSON_1 in Pseudonymise. With `left`, its first letter is drawn again, a little to the right, inside a pattern. */
+  function written(extra: string, mode: "Redact" | "Pseudonymise" = "Redact", left = false) {
     const document = new mupdf.PDFDocument();
     const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
     const stripes = Uint8Array.from({ length: 64 * 64 }, (_, at) => (at % 2 === 0 ? 120 : 220));
     const picture = document.addRawStream(stripes, { Type: "XObject", Subtype: "Image", Width: 64, Height: 64, ColorSpace: "DeviceGray", BitsPerComponent: 8 });
-    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, XObject: { Im: picture } }), `q 612 0 0 792 0 0 cm /Im Do Q ${extra} ${layer}`));
+    // Not at the layer letter's very place, which would make it a letter of the layer by the stored ranges.
+    const leftLetter = patternLetter(document, font, "D", start(124 - 72 + 0.5), `${cos} ${sin} ${-sin} ${cos}`);
+    const paint = left ? leftLetter.paint : "";
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, XObject: { Im: picture }, Pattern: { P1: leftLetter.pattern } }), `q 612 0 0 792 0 0 cm /Im Do Q ${extra} ${paint} ${layer}`));
     document.getTrailer().get("Root").delete("Info");
     const bytes = document.saveToBuffer("").asUint8Array().slice();
     const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
@@ -247,21 +276,47 @@ describe("a labelled box over a leaning word of our OCR layer", () => {
     const ranges: OcrRange[] = WORDS.map(([word, x]) => ({ start: read.indexOf(word), end: read.indexOf(word) + word.length, quad: quadOf(word, x) }));
     const desmond = ranges[2];
     if (desmond === undefined) throw new Error("No word");
-    const edit: Edit = { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" };
+    const [standIn] = ["PERSON_1"];
+    if (!isStandIn(standIn)) throw new Error("Not a stand-in");
+    const edit: Edit =
+      mode === "Redact"
+        ? { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" }
+        : { kind: "standIn", standIn, parts: [{ page, start: desmond.start, end: desmond.end, text: "Desmond" }] };
     return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]), false);
   }
 
-  test("prints the type along the line, and the check reads it back there", () => {
+  /** The turn, in degrees, from the first to the last letter left on the written page. */
+  const turnOf = (output: mupdf.PDFDocument) => {
+    const glyphs = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ c }) => c.trim() !== "");
+    const [first, last] = [glyphs[0], glyphs.at(-1)];
+    if (first === undefined || last === undefined) throw new Error("No letters");
+    return (Math.atan2(first.origin[1] - last.origin[1], last.origin[0] - first.origin[0]) * 180) / Math.PI;
+  };
+
+  test("prints a box's type along the line, and the check reads it back there", () => {
     const { output } = written("")();
     const read = withPage(output, 0, (page) => readText(page).text.chars.map(({ c }) => c).join("").replace(/\s/g, ""));
     expect(read).toBe("[PERSON]");
     // The type's letters run along the line: its last letter lower on the page than its first, by the turn.
-    const glyphs = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ c }) => c.trim() !== "");
-    const [first, last] = [glyphs[0], glyphs.at(-1)];
-    if (first === undefined || last === undefined) throw new Error("No type");
-    const turn = (Math.atan2(first.origin[1] - last.origin[1], last.origin[0] - first.origin[0]) * 180) / Math.PI;
-    expect(turn).toBeCloseTo(DEGREES, 0);
+    expect(turnOf(output)).toBeCloseTo(DEGREES, 0);
     output.destroy();
+  });
+
+  test("writes a stand-in along the line in Pseudonymise, at the word's place, and the rest of the layer goes (T27, T36)", () => {
+    const { output, written: standIns } = written("", "Pseudonymise")();
+    expect(readOut(output)).toBe("PERSON_1");
+    expect(turnOf(output)).toBeCloseTo(DEGREES, 0);
+    expect(standIns).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
+    // The box it is drawn in holds the word's start.
+    const [ux, uy] = start(124 - 72);
+    const box = standIns[0]?.box;
+    expect(box !== undefined && box.x0 <= ux && ux <= box.x1 && box.y0 <= 792 - uy && 792 - uy <= box.y1).toBe(true);
+    output.destroy();
+  });
+
+  test("refuses a letter of the value left inside the stand-in's leaning box, on a scan", () => {
+    const refused = refusal(written("", "Pseudonymise", true));
+    expect(refused).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
   });
 
   test("refuses the file when a typed letter not under the word's letters is left under the leaning box", () => {
@@ -271,5 +326,60 @@ describe("a labelled box over a leaning word of our OCR layer", () => {
     // Refused by the rule on text under a box, which names the page only; a layer letter left names its boxes.
     expect(refused).toMatchObject({ code: "check-failed", data: { page: 0 } });
     expect(refused.data?.boxes).toBeUndefined();
+  });
+});
+
+// A value on a line of typed text turned off a quarter turn (docs/designs/ocr-and-images.md, T28;
+// author, 15 December 2026): its text is deleted one area a letter in both modes, and in Redact under
+// a box that leans with the line, its type along it. A visible letter beside it that is lost, or a
+// kept letter whose ink reaches the leaning box, still refuses the file.
+describe("a value on a turned line of typed text", () => {
+  /** `line` on a line turned `degrees`, with "Rosamund Okafor" marked, from its space before it with `space`. */
+  function turned(degrees: number, mode: "Redact" | "Pseudonymise", { space = false, line = "Copy to Rosamund Okafor and the bank.", extra = "" } = {}) {
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    const bytes = build(`BT /F1 12 Tf ${cos} ${sin} ${-sin} ${cos} 72 600 Tm (${line}) Tj ET ${extra}`);
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const [page, standIn] = [0, "PERSON_1"];
+    if (original === null || !isPageIndex(page) || !isStandIn(standIn)) throw new Error("Not a PDF");
+    const { text } = withPage(original, page, readText);
+    const start = text.chars.map(({ c }) => c).join("").indexOf("Rosamund Okafor") - (space ? 1 : 0);
+    const end = start + "Rosamund Okafor".length + (space ? 1 : 0);
+    const edit: Edit =
+      mode === "Redact"
+        ? { kind: "text", page, start, end, text: rangeText(text, start, end), label: "Person" }
+        : { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
+    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false);
+  }
+
+  test("at 5 degrees, Redact deletes the name under a box that leans with the line, its type along it, and keeps the words beside it, also from a mark that starts at the space before it", () => {
+    for (const space of [false, true]) {
+      const { output } = turned(5, "Redact", { space })();
+      expect(readOut(output)).toBe("Copytoandthebank.[PERSON]");
+      const type = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ c }) => "[PERSON]".includes(c));
+      const [first, last] = [type[0], type.at(-1)];
+      if (first === undefined || last === undefined) throw new Error("No type");
+      expect((Math.atan2(first.origin[1] - last.origin[1], last.origin[0] - first.origin[0]) * 180) / Math.PI).toBeCloseTo(5, 0);
+      output.destroy();
+    }
+  });
+
+  test("at 5 degrees, Pseudonymise deletes the name and keeps the words beside it, with nothing in its place", () => {
+    const { output, written } = turned(5, "Pseudonymise")();
+    expect(readOut(output)).toBe("Copytoandthebank.");
+    expect(written).toEqual([]);
+    output.destroy();
+  });
+
+  test("in Redact, a kept letter whose ink reaches the leaning box refuses the file", () => {
+    // An "x" drawn just past the name's end, inside a pattern, which redaction does not reach: its
+    // ink, leaning back over its start, reaches the box's end, and its centre lies outside it.
+    const refused = refusal(turned(5, "Redact", { line: "Copy to Rosamund Okafor", extra: "LEANING_X" }));
+    expect(refused).toMatchObject({ code: "check-failed", data: { page: 0 } });
+  });
+
+  test.each(["Redact", "Pseudonymise"] as const)("at 30 degrees, %s refuses the file: the letters' areas take the \"o\" of \"to\", which is lost", (mode) => {
+    const refused = refusal(turned(30, mode));
+    expect(refused.code).toBe("extra-text-removed");
+    expect(refused.data?.boxes?.length).toBeGreaterThan(0);
   });
 });

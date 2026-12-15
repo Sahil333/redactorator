@@ -559,6 +559,10 @@ Two more things have to change for OCR to fit:
 *   **Then**: the file is written. The name is gone and the word beside it is
     printed as before. No stand-in can be written on that line, so nothing
     is written in the name's place.
+*   **In Redact (author, 15 December 2026)**: the file is written with one box
+    over the name that leans with the line, and the word beside it printed as
+    before. At 30 degrees the letters' areas still take letters beside the
+    name, and the file is refused in both modes.
 
 ### CUJ 17: OCR turned off
 
@@ -1027,6 +1031,14 @@ MuPDF to delete text in.
     removed one area per letter, so the upright area no longer takes the
     letters beside the value. The check is not relaxed for typed text: a
     visible letter that is lost still refuses the file.
+    *   **Its box in Redact (author, 15 December 2026).** One filled
+        four-corner box that leans with the line, drawn as T26's box on OCR
+        text, and with "Print type in the redaction box" on its type runs
+        along the line inside it. The check judges it as it judges that box:
+        a letter is under it when its centre lies inside it, and a kept
+        letter whose ink reaches it refuses the file. Slice S7 makes the box
+        the letters' own, with none of T26's padding, which on a typed line
+        would reach the letter before a value one space away.
 *   **T29 (drafted).** The in-app check learns pixel-only regions: every
     picture pixel inside one must be blank, and no text rule applies to them.
 

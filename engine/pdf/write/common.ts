@@ -42,25 +42,36 @@ export interface StandInPlace {
   readonly line: number;
   /** The width the stand-in may take, in points (D5). */
   readonly room: number;
-  /** The box it is drawn in: from the run's start, as wide as it is written, as tall as the run's line box. */
+  /** The box it is drawn in: from the run's start, as wide as it is written, as tall as the run's line box; on our OCR layer, around `quad`. */
   readonly box: Box;
+  /**
+   * On our OCR layer, the box the check reads the stand-in in, which leans with its line and is as
+   * high as its letters (docs/designs/ocr-and-images.md, T36).
+   */
+  readonly quad?: Quad;
 }
 
 /** One stretch on one page (docs/designs/pseudonyms-and-restore.md, D19). */
 export interface StretchLines {
   readonly standIn: StandIn;
-  /** One box per line the stretch covers on the page, trimmed as a text mark's box is. */
+  /**
+   * One box per line the stretch covers on the page, trimmed as a text mark's box is; one a letter
+   * where its letters are our OCR layer's or on a turned line (T26, T28).
+   */
   readonly lineBoxes: readonly Box[];
-  /** The ink band of each line: the area its text is deleted from. */
+  /** The ink band of each of `lineBoxes`: the area its text is deleted from. */
   readonly inkBands: readonly Box[];
   readonly place?: StandInPlace;
+  /** The padded regions of the words of our OCR layer it covers, cut into slices, each blanked as a pixel-only region (T26, T29). */
+  readonly slices?: readonly Box[];
 }
 
 /**
- * A text edit's letters on one word of our OCR layer (docs/designs/ocr-and-images.md, T26). Their
- * text goes one area a letter, so a leaning word takes no neighbour's letter; the word's padded
- * region is blanked in upright slices along its line, with no text removed there; and a filled box
- * that leans with the line is drawn over the padded region.
+ * A text edit's letters on one word of our OCR layer (docs/designs/ocr-and-images.md, T26), or on a
+ * line of typed text turned off a quarter turn (T28). Their text goes one area a letter, so a leaning
+ * word takes no neighbour's letter; the word's padded region is blanked in upright slices along its
+ * line, with no text removed there; and a filled box that leans with the line is drawn over the
+ * padded region. On a typed line the region is the letters' own box, with no padding.
  */
 export interface OcrRemoval {
   /** One area a marked letter, as high as its ink on its line. */

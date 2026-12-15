@@ -19,7 +19,7 @@
     "test:real": "playwright test -c playwright.real.config.ts",
     "report:review-cost": "pnpm packs && REPORT=1 playwright test --grep @report",
     "test:tools": "pnpm build:tools && node tools/.build/secrets.mjs && python3 tools/arlington/generate.py --check && uv run --project tests/oracle python -m pytest tests/oracle -q && uv run --project tools/dataset python -m pytest tools/dataset -q && uv run --project tools/model python -m pytest tools/model -q && uv run --project tools/ocr python -m pytest tools/ocr -q",
-    "parity": "PARITY=1 vitest run engine/detect-model/adapters/gliner2/parity.model.test.ts engine/ocr/paddle/parity.test.ts && playwright test -c playwright.parity.config.ts"
+    "parity": "PARITY=1 vitest run engine/detect-model/adapters/gliner2/parity.model.test.ts engine/ocr/paddle/parity.test.ts tests/parity/refusals.test.ts && playwright test -c playwright.parity.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
