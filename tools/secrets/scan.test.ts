@@ -10,12 +10,18 @@ const tail = "AbCdEf0123456789xyZ";
 const liveKey = ["sk", "live", tail].join("_");
 const restrictedKey = ["rk", "live", tail].join("_");
 const webhookSecret = ["whsec", tail].join("_");
+const razorpayKeyId = (mode: string) => ["rzp", mode, "AbCdEf01234567"].join("_");
+const razorpaySecret = "AbCdEf0123456789xyZ01234";
 const privateKey = (label: string) => [`${"-".repeat(5)}BEGIN ${label}${"-".repeat(5)}`, "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg", `${"-".repeat(5)}END ${label}${"-".repeat(5)}`].join("\n");
 
 test.each([
   ["a Stripe live key", `STRIPE_SECRET_KEY=${liveKey}`],
   ["a Stripe live key", `const key = "${restrictedKey}";`],
   ["a Stripe webhook signing secret", `STRIPE_WEBHOOK_SECRET=${webhookSecret}`],
+  ["a Razorpay key id", `RAZORPAY_KEY_ID=${razorpayKeyId("live")}`],
+  ["a Razorpay key id", `const keyId = "${razorpayKeyId("test")}";`],
+  ["a Razorpay secret", `RAZORPAY_KEY_SECRET=${razorpaySecret}`],
+  ["a Razorpay secret", `RAZORPAY_WEBHOOK_SECRET: "${razorpaySecret}",`],
   ["a private key block", privateKey("PRIVATE KEY")],
   ["a private key block", privateKey("EC PRIVATE KEY")],
   ["a private key block", privateKey("OPENSSH PRIVATE KEY")],
@@ -29,6 +35,11 @@ test.each([
   ["a live key too short to be one", ["sk", "live", "abc123"].join("_")],
   ["the test settings' webhook secret", ["whsec", "test"].join("_")],
   ["a public key block", privateKey("PUBLIC KEY")],
+  ["the tests' made-up Razorpay key id", ["rzp", "test", "unit"].join("_")],
+  ["the example settings' Razorpay key id", ["rzp", "test", "replace-me"].join("_")],
+  ["a Razorpay key id the design writes with an ellipsis", ["rzp", "live", "…"].join("_")],
+  ["a Razorpay secret taken from a setting", "RAZORPAY_KEY_SECRET: razorpayStandInSettings.keySecret,"],
+  ["a made-up Razorpay secret with hyphens", "RAZORPAY_WEBHOOK_SECRET=e2e-webhook-secret"],
   ["the design's description of the patterns", "a Stripe live key (`sk_live_` or `rk_live_` followed by 16 or more letters or digits)"],
 ])("%s is not a secret", (_name, text) => {
   expect(secretsIn("notes.md", text)).toEqual([]);

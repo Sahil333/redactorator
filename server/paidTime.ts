@@ -1,0 +1,282 @@
+import type { Db } from "./db";
+import { record } from "./events";
+import { accountById } from "./identity";
+import { grace } from "./plan";
+import { isFinal, isLive, isSubscriptionStatus, RazorpayRefused, type Invoice, type RazorpayClient, type Subscription, type SubscriptionStatus } from "./razorpay";
+
+// Paid time from Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section 3). One
+// function, `syncAccount`, reads the present state of every subscription the server made for an
+// account and writes what it finds; nothing else writes paid time from Razorpay. Paid time comes
+// only from invoices Razorpay says are paid and whose payment is not fully refunded, never from a
+// subscription's own dates, which run ahead of payment (E13).
+
+/** How long a new subscription's pay link lasts (E29). */
+export const payLinkLife = 60 * 60;
+/** How long Razorpay still read a subscription `created` after its pay link expired (E29). */
+export const expiryLag = 11 * 60;
+
+/** A subscription as the server stores it. */
+export interface StoredSubscription {
+  readonly id: string;
+  readonly status: SubscriptionStatus;
+  readonly expireBy: number | undefined;
+  readonly createdAt: number;
+}
+
+/** The account's subscriptions as last read, newest first. */
+export function storedSubscriptions(db: Db, accountId: string): readonly StoredSubscription[] {
+  return db
+    .prepare<[string], { readonly id: string; readonly status: string; readonly expire_by: number | null; readonly created_at: number }>(
+      "select id, status, expire_by, created_at from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc",
+    )
+    .all(accountId)
+    .flatMap(({ id, status, expire_by, created_at }) => (isSubscriptionStatus(status) ? [{ id, status, expireBy: expire_by ?? undefined, createdAt: created_at }] : []));
+}
+
+/**
+ * The account's stored subscriptions not known to have ended, newest first: one with a status this
+ * release does not know included, so the owner's commands read and cancel every one that might still charge.
+ */
+export const openSubscriptionIds = (db: Db, accountId: string): readonly string[] =>
+  db
+    .prepare<[string], { readonly id: string; readonly status: string }>("select id, status from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc")
+    .all(accountId)
+    .filter(({ status }) => !isSubscriptionStatus(status) || !isFinal(status))
+    .map(({ id }) => id);
+
+/** Every subscription stored for the account, a status this release does not know included, newest first. */
+export const storedSubscriptionIds = (db: Db, accountId: string): readonly string[] =>
+  db
+    .prepare<[string], { readonly id: string }>("select id from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc")
+    .all(accountId)
+    .map(({ id }) => id);
+
+/** The account a stored subscription belongs to; undefined for one the server does not have. */
+export const accountOfSubscription = (db: Db, subscriptionId: string): string | undefined =>
+  db.prepare<[string], { readonly account: string }>("select account_id as account from razorpay_subscriptions where id = ?").get(subscriptionId)?.account;
+
+/** Stores a subscription for the account, before the person is sent to pay it; storing it again changes nothing. */
+export function storeSubscription(db: Db, accountId: string, subscription: Subscription, now: number): void {
+  db.prepare("insert or ignore into razorpay_subscriptions (id, account_id, plan_id, status, expire_by, created_at) values (?, ?, ?, ?, ?, ?)").run(
+    subscription.id,
+    accountId,
+    subscription.planId,
+    subscription.status,
+    subscription.expireBy ?? null,
+    now,
+  );
+}
+
+/** Writes a subscription's status as read at `now`, with an event when it changed. */
+function writeStatus(db: Db, accountId: string, subscriptionId: string, status: SubscriptionStatus, now: number): void {
+  const before = db.prepare<[string], { readonly status: string }>("select status from razorpay_subscriptions where id = ?").get(subscriptionId)?.status;
+  db.prepare("update razorpay_subscriptions set status = ?, read_at = ? where id = ?").run(status, now, subscriptionId);
+  if (before !== undefined && before !== status) record(db, accountId, now, "subscription", { status });
+}
+
+/** Whether a paid invoice of the subscription has bought paid time: a row for it, refunded or not. */
+export const hasPaidInvoice = (db: Db, subscriptionId: string): boolean =>
+  db.prepare<[string], { readonly n: number }>("select count(*) as n from entitlements where source = 'razorpay' and subscription = ?").get(subscriptionId)?.n !== 0;
+
+/**
+ * Whether a subscription can still charge: live by its status, or `created` with an invoice already
+ * paid. Razorpay shows the first payment's invoice paid a few seconds before the subscription leaves
+ * `created` (seen in Test Mode on 2026-12-15), and such a subscription is not one to pay again.
+ */
+const canCharge = (status: SubscriptionStatus, paid: boolean): boolean => isLive(status) || (status === "created" && paid);
+
+/** The account's subscriptions that can still charge, as last read, newest first. */
+export const liveSubscriptionsOf = (db: Db, accountId: string): readonly StoredSubscription[] =>
+  storedSubscriptions(db, accountId).filter(({ id, status }) => canCharge(status, hasPaidInvoice(db, id)));
+
+const queues = new Map<string, Promise<void>>();
+
+/**
+ * Runs `task` after every task queued before it for the same account has ended, however it ended:
+ * checkout, the return, the check-in's sync and an event's sync of one account never run at once,
+ * so two tabs paying at the same moment get one subscription.
+ */
+export function inAccountQueue<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+  const running = (queues.get(accountId) ?? Promise.resolve()).then(task);
+  const settled = running.then(
+    () => undefined,
+    () => undefined,
+  );
+  queues.set(accountId, settled);
+  void settled.then(() => {
+    if (queues.get(accountId) === settled) queues.delete(accountId);
+  });
+  return running;
+}
+
+/** One subscription as a sync read it. */
+interface Read {
+  readonly subscription: Subscription;
+  readonly invoices: readonly Invoice[];
+  /** The paid invoices whose payment is fully refunded. */
+  readonly refunded: ReadonlySet<string>;
+}
+
+/** An account's rows as stored, by the invoice or grant they come from. */
+interface StoredRow {
+  readonly source: string;
+  readonly reference: string;
+  readonly paidUntil: number;
+  readonly refunded: boolean;
+}
+
+const storedRows = (db: Db, accountId: string): readonly StoredRow[] =>
+  db
+    .prepare<[string], { readonly source: string; readonly reference: string; readonly paid_until: number; readonly refunded_at: number | null }>(
+      "select source, reference, paid_until, refunded_at from entitlements where account_id = ?",
+    )
+    .all(accountId)
+    .map(({ source, reference, paid_until, refunded_at }) => ({ source, reference, paidUntil: paid_until, refunded: refunded_at !== null }));
+
+/** Where a fully refunded period ends: at its start. */
+const refundedEnd = (invoice: Invoice): number | undefined => invoice.billingStart ?? invoice.paidAt ?? invoice.billingEnd;
+
+/** The paid-until the account will have once a sync's reads are written: the latest end of its rows, each paid invoice as this sync will leave it. */
+function paidUntilAfter(rows: readonly StoredRow[], reads: readonly Read[]): number | undefined {
+  const ends = new Map(rows.map((row) => [`${row.source} ${row.reference}`, row.paidUntil]));
+  for (const { invoices, refunded } of reads) {
+    for (const invoice of invoices) {
+      if (invoice.status !== "paid" || invoice.billingEnd === undefined) continue;
+      const key = `razorpay ${invoice.id}`;
+      const until = ends.get(key) ?? invoice.billingEnd;
+      ends.set(key, refunded.has(invoice.id) ? Math.min(until, refundedEnd(invoice) ?? until) : until);
+    }
+  }
+  return ends.size === 0 ? undefined : Math.max(...ends.values());
+}
+
+const newestOf = (invoices: readonly Invoice[]): Invoice | undefined => invoices.reduce<Invoice | undefined>((newest, invoice) => (newest === undefined || invoice.createdAt > newest.createdAt ? invoice : newest), undefined);
+
+const isUnpaid = (invoice: Invoice): boolean => invoice.status === "issued" || invoice.status === "partially_paid";
+
+/** Whether the live subscription's latest charge failed: it is `pending` or `halted`, or a payment of its newest, unpaid invoice failed. */
+async function chargeFailedOn(razorpay: RazorpayClient, { subscription, invoices }: Read): Promise<boolean> {
+  if (subscription.status === "pending" || subscription.status === "halted") return true;
+  const newest = newestOf(invoices);
+  if (newest === undefined || !isUnpaid(newest) || newest.orderId === undefined) return false;
+  return (await razorpay.orderPayments(newest.orderId)).some(({ status }) => status === "failed");
+}
+
+/**
+ * The paid invoices whose payment is fully refunded, of those whose refund can still matter: not
+ * stored yet, or ended within the grace, or every one for a thorough sync. A refund leaves the invoice
+ * paid, so only the payment shows it (E16); an older period cannot decide paid-until.
+ */
+async function refundedOf(razorpay: RazorpayClient, invoices: readonly Invoice[], stored: ReadonlyMap<string, StoredRow>, now: number, thorough: boolean): Promise<ReadonlySet<string>> {
+  const refunded = new Set<string>();
+  for (const { id, paymentId } of invoices.filter((invoice) => refundMatters(invoice, stored.get(invoice.id), now, thorough))) {
+    if (paymentId !== undefined && (await razorpay.payment(paymentId)).fullyRefunded) refunded.add(id);
+  }
+  return refunded;
+}
+
+/** Whether a refund of the invoice could still change paid time: it is paid, not already found refunded, and new, recent or read thoroughly. */
+function refundMatters({ status, billingEnd }: Invoice, row: StoredRow | undefined, now: number, thorough: boolean): boolean {
+  if (status !== "paid" || row?.refunded === true) return false;
+  return thorough || row === undefined || (billingEnd ?? now) > now - grace;
+}
+
+/** Whether the latest charge of any of the live subscriptions failed. */
+async function anyChargeFailed(razorpay: RazorpayClient, live: readonly Read[]): Promise<boolean> {
+  for (const read of live) if (await chargeFailedOn(razorpay, read)) return true;
+  return false;
+}
+
+interface SyncOptions {
+  /** Reads the refund of every paid invoice, not only those not yet stored or ended within the grace: for `account sync`. */
+  readonly thorough?: boolean;
+}
+
+/**
+ * Brings the account's paid time up to date with Razorpay, from Razorpay's present state, so calling
+ * it twice, late or in any order gives the same result. It writes one entitlement per paid invoice,
+ * ends a fully refunded period at its start, and sets whether the latest charge failed and whether the
+ * plan renews. It changes nothing in Razorpay. When Razorpay does not answer it writes nothing and
+ * throws; a later trigger reads again.
+ */
+export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: string, now: number, { thorough = false }: SyncOptions = {}): Promise<void> {
+  const rows = storedRows(db, accountId);
+  const stored = new Map(rows.filter(({ source }) => source === "razorpay").map((row) => [row.reference, row]));
+  const reads: Read[] = [];
+  for (const id of storedSubscriptionIds(db, accountId)) {
+    const subscription = await razorpay.subscription(id);
+    const invoices = await razorpay.invoicesOf(id);
+    reads.push({ subscription, invoices, refunded: await refundedOf(razorpay, invoices, stored, now, thorough) });
+  }
+  const until = paidUntilAfter(rows, reads);
+  const live = reads.filter(({ subscription, invoices }) => canCharge(subscription.status, invoices.some(({ status }) => status === "paid")));
+  const chargeFailed = until !== undefined && now > until && (await anyChargeFailed(razorpay, live));
+
+  db.transaction(() => {
+    // The account may have been deleted while Razorpay answered.
+    if (accountById(db, accountId) === undefined) return;
+    for (const read of reads) {
+      writeStatus(db, accountId, read.subscription.id, read.subscription.status, now);
+      writePaid(db, accountId, read, now);
+    }
+    db.prepare("update accounts set charge_failed_at = case when ? then coalesce(charge_failed_at, ?) end, will_not_renew = ? where id = ?").run(chargeFailed ? 1 : 0, now, live.length === 0 ? 1 : 0, accountId);
+  }).immediate();
+}
+
+/** An entitlement for each paid invoice of one subscription, and the end of each fully refunded period. */
+function writePaid(db: Db, accountId: string, { subscription, invoices, refunded }: Read, now: number): void {
+  const paid = invoices.filter(({ status }) => status === "paid");
+  // In Razorpay's samples but not its field tables (E12): the owner sees it in `account show`.
+  if (paid.some(({ billingEnd }) => billingEnd === undefined) && !hasEvent(db, accountId, "invoice-without-period")) record(db, accountId, now, "razorpay", { type: "invoice-without-period" });
+  for (const invoice of paid) {
+    if (invoice.billingEnd !== undefined) writeInvoice(db, accountId, subscription.id, { ...invoice, billingEnd: invoice.billingEnd }, refunded.has(invoice.id), now);
+  }
+}
+
+/** One paid invoice's entitlement, to its `billing_end`, written once; a full refund ends it at its period's start. */
+function writeInvoice(db: Db, accountId: string, subscriptionId: string, invoice: Invoice & { readonly billingEnd: number }, refunded: boolean, now: number): void {
+  const { id, billingStart, billingEnd, paidAt, amountPaid, currency } = invoice;
+  const inserted = db
+    .prepare(
+      "insert or ignore into entitlements (account_id, source, reference, paid_until, created_at, subscription, period_start, paid_at, amount, currency) values (?, 'razorpay', ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(accountId, id, billingEnd, now, subscriptionId, billingStart ?? null, paidAt ?? null, amountPaid, currency);
+  if (inserted.changes > 0) record(db, accountId, now, "payment", { until: billingEnd });
+  if (!refunded) return;
+  const end = Math.min(refundedEnd(invoice) ?? billingEnd, billingEnd);
+  const ended = db.prepare("update entitlements set paid_until = min(paid_until, ?), refunded_at = ? where source = 'razorpay' and reference = ? and refunded_at is null").run(end, now, id);
+  if (ended.changes > 0) record(db, accountId, now, "refund", { until: end });
+}
+
+const hasEvent = (db: Db, accountId: string, type: string): boolean =>
+  db.prepare<[string, string], { readonly n: number }>("select count(*) as n from account_events where account_id = ? and kind = 'razorpay' and json_extract(detail, '$.type') = ?").get(accountId, type)?.n !== 0;
+
+/** A subscription never paid whose pay link has expired: Razorpay refuses its payment (E29). */
+const expiredLink = ({ status, expireBy }: Subscription, now: number): boolean => status === "created" && expireBy !== undefined && expireBy < now;
+
+/**
+ * Cancels the subscription at once in Razorpay, then its unpaid invoices, so nothing is left that
+ * could be paid with no subscription behind it, and writes its status. A cancel refused because the
+ * subscription has already ended, or because its pay link has expired while Razorpay still reads it
+ * `created` (E29), counts as done; an invoice cancel refused, as for one paid meanwhile, is left.
+ * Throws when Razorpay does not answer, or refuses a subscription that might still charge. The
+ * subscription's status as it is left.
+ */
+export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: string, subscriptionId: string, now: number): Promise<SubscriptionStatus> {
+  let status: SubscriptionStatus;
+  try {
+    status = (await razorpay.cancelSubscription(subscriptionId)).status;
+  } catch (error) {
+    if (!(error instanceof RazorpayRefused)) throw error;
+    const read = await razorpay.subscription(subscriptionId);
+    status = read.status;
+    if (!isFinal(status) && !expiredLink(read, now)) throw error;
+  }
+  for (const invoice of (await razorpay.invoicesOf(subscriptionId)).filter(isUnpaid)) {
+    await razorpay.cancelInvoice(invoice.id).catch((error: unknown) => {
+      if (!(error instanceof RazorpayRefused)) throw error;
+    });
+  }
+  writeStatus(db, accountId, subscriptionId, status, now);
+  return status;
+}

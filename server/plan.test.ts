@@ -43,7 +43,7 @@ test("an account is paid up to and at its lock date, and lapsed after it; it nev
 });
 
 test("a grant and a subscription that overlap need no special case: paid-until is the later of the two", () => {
-  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?)").run(id, at + 30 * day, at);
+  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'razorpay', 'inv_1', ?, ?)").run(id, at + 30 * day, at);
   entitle(at + 10 * day, "grant-1");
   expect(paidUntil(db, id)).toBe(at + 30 * day);
 

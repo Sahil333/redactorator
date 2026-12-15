@@ -76,15 +76,18 @@ test("a change of state is logged once, at the check-in that sees it", async () 
   expect(recent(server.db, id, 10).filter(({ kind }) => kind === "state")).toEqual([{ at: server.clock.now, kind: "state", detail: '{"to":"paid"}' }]);
 });
 
-test("between paid-until and the lock date the check-in syncs with Stripe first, so a renewal whose event was missed counts; before paid-until it does not ask", async () => {
+test("between paid-until and the lock date, with a live subscription, the check-in syncs first, so a renewal whose event was missed counts; before paid-until it does not ask", async () => {
   const { id, cookie, checkIn } = await server.signedIn("missed@example.com");
-  const customer = await server.pay(cookie, id);
+  const { subscription } = await server.pay(cookie);
   const until = paidUntil(server.db, id) ?? 0;
   const now = server.clock.now;
-  await server.stripe.invoice(customer, true, until + 30 * day);
+  await server.razorpay.renew(subscription, { start: until, end: until + 30 * day, paid: true });
   try {
-    server.clock.now = until - 1;
+    // Past the checkout's 75 minutes, and before paid-until: no call.
+    server.clock.now = now + 2 * 60 * 60;
+    const before = (await server.razorpay.calls()).length;
     await checkIn();
+    expect((await server.razorpay.calls()).length).toBe(before);
     expect(paidUntil(server.db, id)).toBe(until);
 
     // A month on, the first session has ended.
@@ -96,16 +99,41 @@ test("between paid-until and the lock date the check-in syncs with Stripe first,
   }
 });
 
-test("when Stripe does not answer within 5 seconds, the check-in in that window answers from what the server has", { timeout: 20_000 }, async () => {
+test("while a checkout is in progress the check-in syncs first, so a payment whose return never came counts", async () => {
+  const { cookie, checkIn } = await server.signedIn("closed-tab@example.com");
+  const { subscription } = await server.checkout(cookie);
+  // Paid on Razorpay's page, and the tab closed before Razorpay sent it back.
+  await server.razorpay.pay(subscription);
+
+  expect((await answerOf(checkIn)).answer).toMatchObject({ state: "paid" });
+});
+
+test("a subscription with no paid invoice older than 75 minutes, or a grant's window with no live subscription, makes no call", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("old-checkout@example.com");
+  await server.checkout(cookie);
+  const now = server.clock.now;
+  try {
+    server.clock.now = now + 75 * 60;
+    grant(id, now);
+    server.clock.now = now + 75 * 60 + 1;
+    const before = (await server.razorpay.calls()).length;
+    await checkIn();
+    expect((await server.razorpay.calls()).length).toBe(before);
+  } finally {
+    server.clock.now = now;
+  }
+});
+
+test("when Razorpay does not answer within 5 seconds, the check-in that syncs answers from what the server has", { timeout: 20_000 }, async () => {
   const sockets: Socket[] = [];
   const silent = createServer((socket) => void sockets.push(socket)).listen(0, "127.0.0.1");
   await new Promise((listening) => silent.once("listening", listening));
   const address = silent.address();
-  const slow = await startTestServer({ stripeBase: `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/` });
+  const slow = await startTestServer({ razorpayBase: `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/` });
   try {
     const { id, checkIn } = await slow.signedIn("slow@example.com");
-    slow.db.prepare("update accounts set stripe_customer = 'cus_slow' where id = ?").run(id);
-    slow.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_slow', ?, 0)").run(id, slow.clock.now - day);
+    slow.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Slow000000000', ?, 'plan_unit', 'active', 0)").run(id);
+    slow.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at, subscription) values (?, 'razorpay', 'inv_Slow000000000', ?, 0, 'sub_Slow000000000')").run(id, slow.clock.now - day);
 
     const started = Date.now();
     const answer = await (await checkIn()).json();

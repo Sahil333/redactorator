@@ -5,14 +5,15 @@ import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { accountRoutes } from "./account";
 import { authRoutes } from "./auth";
-import { billingRoutes, stripeClient } from "./billing";
+import { billingRoutes } from "./billing";
 import { claimRoutes } from "./claim";
 import type { Config } from "./config";
 import type { Db } from "./db";
 import { securityHeaders } from "./headers";
 import { publishedFile } from "./models";
+import { razorpayClient } from "./razorpay";
+import { razorpayWebhookRoutes } from "./razorpayWebhook";
 import { sessions, tokens } from "./session";
-import { stripeWebhookRoutes } from "./stripeWebhook";
 
 // The model is served from our own origin, so the policy names no other host for it.
 const headers = securityHeaders();
@@ -25,20 +26,20 @@ interface Services {
 }
 
 /** The account calls under `/api/v1/`, none of which a browser may keep; any other path under `/api/` is a 404 in JSON. */
-function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, stripe: settings }: Config, { db, now }: Services): Hono {
+function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razorpay: settings }: Config, { db, now }: Services): Hono {
   const signed = tokens(sessionSecret, now);
   const session = sessions(db, signed);
-  const stripe = stripeClient(settings);
+  const razorpay = razorpayClient(settings);
   const routes = new Hono();
   routes.use(async (c, next) => {
     await next();
     c.res.headers.set("Cache-Control", "no-store");
   });
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
-  routes.route("/v1/account", accountRoutes({ db, stripe, recordKey: record, session, now }));
+  routes.route("/v1/account", accountRoutes({ db, razorpay, recordKey: record, session, now }));
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now));
-  routes.route("/v1/billing", billingRoutes({ db, stripe, settings, publicUrl, session, now }));
-  routes.route("/v1/stripe", stripeWebhookRoutes(db, stripe, settings.webhookSecret, now));
+  routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now }));
+  routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now }));
   routes.all("*", (c) => c.json({ error: "not-found" }, 404));
   return routes;
 }
@@ -59,7 +60,9 @@ export function createApp(config: Config, services: Services): Hono {
   });
   app.use(async (c, next) => {
     await next();
-    for (const [name, value] of Object.entries(headers)) c.res.headers.set(name, value);
+    // A route that sets its own policy keeps it: the hand-off page, whose form posts to Razorpay.
+    const ownPolicy = c.res.headers.has("Content-Security-Policy");
+    for (const [name, value] of Object.entries(headers)) if (!(ownPolicy && name === "Content-Security-Policy")) c.res.headers.set(name, value);
   });
   app.route("/api", api(config, services));
   app.get("/models/*", (c) => {

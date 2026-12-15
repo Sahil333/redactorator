@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { stripeClient } from "./billing";
-import { standInControls, startStripeStandIn } from "./standins/stripe";
-import { stripeSettings } from "./testing";
 import { runAccount } from "./commands";
 import { openDatabase, type Db } from "./db";
 import { recent } from "./events";
 import { accountFor } from "./identity";
+import { storedSubscriptions, storeSubscription } from "./paidTime";
 import { countedIds, paidUntil, remainingOf, stateOf } from "./plan";
+import { razorpayClient, type RazorpayClient } from "./razorpay";
+import { razorpayControls, startRazorpayStandIn } from "./standins/razorpay";
+import { razorpayKey, razorpaySettings } from "./testing";
 
 const day = 24 * 60 * 60;
 // 2026-12-12 12:00:00 UTC.
@@ -35,15 +36,23 @@ beforeEach(() => {
   id = account.id;
 });
 
-let stripe: Awaited<ReturnType<typeof startStripeStandIn>>;
+let standIn: Awaited<ReturnType<typeof startRazorpayStandIn>>;
+let controls: ReturnType<typeof razorpayControls>;
+const client = (): RazorpayClient => razorpayClient(razorpaySettings(standIn.base));
+const notAsked = (): RazorpayClient => {
+  throw new Error("Razorpay was asked");
+};
+// Nothing listens on the discard port.
+const unreachable = (): RazorpayClient => razorpayClient(razorpaySettings("http://127.0.0.1:9/"));
 
 beforeAll(async () => {
-  stripe = await startStripeStandIn({ secretKey: stripeSettings("http://127.0.0.1/").secretKey, port: 0 });
+  standIn = await startRazorpayStandIn({ ...razorpayKey, planId: "plan_unit", port: 0 });
+  controls = razorpayControls(standIn.base);
 });
 
-afterAll(() => stripe.close());
+afterAll(() => standIn.close());
 
-const run = (...args: string[]) => runAccount(args, db, now, terminal, () => stripeClient(stripeSettings(stripe.base)));
+const run = (...args: string[]) => runAccount(args, db, now, terminal, client);
 
 test("show prints the account's state, paid time, counted documents and its last events", async () => {
   db.prepare("insert into counted (account_id, document_id, at) values (?, 'doc-1', ?), (?, 'doc-2', ?)").run(id, now, id, now);
@@ -56,7 +65,7 @@ test("show prints the account's state, paid time, counted documents and its last
     "State:      free",
     "Paid until: never paid",
     "Counted:    2 documents",
-    "Stripe:     no customer",
+    "Razorpay:   no subscription",
     "Renewal:    no failed charge; renews",
     "Recent events, newest first:",
     `  2026-12-12 12:00:00 UTC  identity-linked  {"method":"email"}`,
@@ -142,8 +151,9 @@ test("an address with no account is named, and nothing is written", async () => 
   expect(await run("uncount", "nobody@example.com", "1")).toBe(1);
   expect(await run("end", "nobody@example.com")).toBe(1);
   expect(await run("delete", "nobody@example.com", "--yes")).toBe(1);
+  expect(await run("sync", "nobody@example.com")).toBe(1);
 
-  expect(said).toEqual(Array.from({ length: 5 }, () => "No account has the address nobody@example.com."));
+  expect(said).toEqual(Array.from({ length: 6 }, () => "No account has the address nobody@example.com."));
   expect(db.prepare("select count(*) as n from entitlements").get()).toEqual({ n: 0 });
 });
 
@@ -171,141 +181,177 @@ test.each([
   expect(paidUntil(db, id)).toBeUndefined();
 });
 
-test("end cancels the account's subscription in Stripe and ends its paid time 7 days ago, so it is lapsed from its next check-in", async () => {
-  const customer = (await stripeClient(stripeSettings(stripe.base)).customers.create({})).id;
-  db.prepare("update accounts set stripe_customer = ? where id = ?").run(customer, id);
-  await standInControls(stripe.base).subscribe(customer);
-  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?), (?, 'grant', 'grant-1', ?, ?)").run(id, now + 20 * day, now, id, now + 90 * day, now);
+/** Gives the account a subscription in the stand-in, stored as checkout stores it, paid unless `paid` is false, and its row. */
+async function subscribed({ paid = true } = {}): Promise<string> {
+  const subscription = await client().createSubscription({ planId: "plan_unit", accountId: id, expireBy: Math.floor(Date.now() / 1000) + 3600 });
+  storeSubscription(db, id, subscription, now);
+  if (paid) {
+    await controls.pay(subscription.id);
+    db.prepare("update razorpay_subscriptions set status = 'active' where id = ?").run(subscription.id);
+    db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at, subscription) values (?, 'razorpay', ?, ?, ?, ?)").run(id, `inv_${subscription.id}`, now + 20 * day, now, subscription.id);
+  }
+  return subscription.id;
+}
+
+test("show lists each subscription, newest first, with its status as last read, when it was made and when read, and makes no call", async () => {
+  const first = await subscribed();
+  db.prepare("update razorpay_subscriptions set read_at = ? where id = ?").run(now + 60, first);
+  const second = await subscribed({ paid: false });
+  db.prepare("update razorpay_subscriptions set created_at = ? where id = ?").run(now + 120, second);
+
+  expect(await runAccount(["show", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(0);
+
+  expect(said.filter((line) => line.startsWith("Razorpay:"))).toEqual([
+    `Razorpay:   ${second} created, made 2026-12-12 12:02:00 UTC, read never`,
+    `Razorpay:   ${first} active, made 2026-12-12 12:00:00 UTC, read 2026-12-12 12:01:00 UTC`,
+  ]);
+});
+
+test("end cancels the account's subscription in Razorpay at once, with its unpaid invoices, and ends its paid time 7 days ago, so it is lapsed from its next check-in", async () => {
+  const subscription = await subscribed();
+  await controls.renew(subscription, { start: now + 20 * day, end: now + 50 * day, paid: false });
+  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'grant', 'grant-1', ?, ?)").run(id, now + 90 * day, now);
 
   expect(await run("end", "jane.roe@gmail.com")).toBe(0);
 
-  expect(said).toEqual(["Jane.Roe@gmail.com: 1 subscriptions cancelled in Stripe; 2 entitlements ended. The account is lapsed from its next check-in."]);
-  expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ subscriptions: [{ status: "canceled" }] });
+  expect(said).toEqual([
+    "Jane.Roe@gmail.com: 1 subscriptions cancelled in Razorpay; 2 entitlements ended. The account is lapsed from its next check-in.",
+    "Refund the payment in Razorpay's dashboard (Transactions, Payments) if you have not.",
+  ]);
+  expect(await controls.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
+  expect(storedSubscriptions(db, id)[0]?.status).toBe("cancelled");
   expect(paidUntil(db, id)).toBe(now - 7 * day - 1);
   expect(stateOf(db, id, now)).toBe("lapsed");
-  expect(recent(db, id, 1)).toEqual([{ at: now, kind: "end", detail: '{"entitlements":2,"cancelled":1}' }]);
+  expect(recent(db, id, 3)).toEqual([
+    { at: now, kind: "end", detail: '{"entitlements":2,"cancelled":1}' },
+    { at: now, kind: "cancelled", detail: '{"why":"owner"}' },
+    { at: now, kind: "subscription", detail: '{"status":"cancelled"}' },
+  ]);
 });
 
-test("end on an account with no Stripe customer ends its grants without asking Stripe", async () => {
-  await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
+test("end cancels an unfinished subscription too, which could still be paid until its link expires, and leaves an ended one alone", async () => {
+  const unfinished = await subscribed({ paid: false });
+  const ended = await subscribed();
+  await client().cancelSubscription(ended);
 
-  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
+  expect(await run("end", "jane.roe@gmail.com")).toBe(0);
 
-  expect(stateOf(db, id, now)).toBe("lapsed");
+  expect(said[0]).toMatch(/^Jane\.Roe@gmail\.com: 1 subscriptions cancelled in Razorpay;/);
+  expect(await controls.subscription(unfinished)).toMatchObject({ status: "cancelled" });
 });
 
-test("when Stripe cannot cancel the subscription, end says so and ends nothing", async () => {
-  db.prepare("update accounts set stripe_customer = 'cus_somewhere' where id = ?").run(id);
+test("end on an account with no subscription, or only ended ones, ends its grants without asking Razorpay", async () => {
   await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
   said = [];
 
-  // Nothing listens on the discard port.
-  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, () => stripeClient(stripeSettings("http://127.0.0.1:9/")))).toBe(1);
+  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(0);
 
-  expect(said[0]).toMatch(/^Stripe did not cancel the subscription, so nothing was ended: /);
+  expect(said).toEqual(["Jane.Roe@gmail.com: 0 subscriptions cancelled in Razorpay; 1 entitlements ended. The account is lapsed from its next check-in."]);
+  expect(stateOf(db, id, now)).toBe("lapsed");
+});
+
+test("when Razorpay cannot cancel the subscription, end says so and ends nothing", async () => {
+  await subscribed();
+  said = [];
+
+  expect(await runAccount(["end", "jane.roe@gmail.com"], db, now, terminal, unreachable)).toBe(1);
+
+  expect(said[0]).toMatch(/^Razorpay did not cancel the subscription, so nothing was ended\. Run the command again shortly: /);
   expect(stateOf(db, id, now)).toBe("paid");
 });
 
 /** How many rows each of the account's tables holds for `id`, and the account's own row. */
 const rowsOf = (accountId: string) =>
-  Object.fromEntries(["accounts", "identities", "counted", "entitlements", "account_events"].map((table) => [table, db.prepare<[string], { readonly n: number }>(`select count(*) as n from ${table} where ${table === "accounts" ? "id" : "account_id"} = ?`).get(accountId)?.n]));
+  Object.fromEntries(
+    ["accounts", "identities", "counted", "entitlements", "razorpay_subscriptions", "account_events"].map((table) => [
+      table,
+      db.prepare<[string], { readonly n: number }>(`select count(*) as n from ${table} where ${table === "accounts" ? "id" : "account_id"} = ?`).get(accountId)?.n,
+    ]),
+  );
 
-const noRows = { accounts: 0, identities: 0, counted: 0, entitlements: 0, account_events: 0 };
+const noRows = { accounts: 0, identities: 0, counted: 0, entitlements: 0, razorpay_subscriptions: 0, account_events: 0 };
 
-/** Gives the account a Stripe customer in the stand-in, with a live subscription and a paid invoice, as checkout would. */
-async function paying(): Promise<string> {
-  const customer = (await stripeClient(stripeSettings(stripe.base)).customers.create({})).id;
-  db.prepare("update accounts set stripe_customer = ? where id = ?").run(customer, id);
-  await standInControls(stripe.base).subscribe(customer);
-  db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'stripe', 'in_1', ?, ?)").run(id, now + 20 * day, now);
-  return customer;
-}
-
-test("delete says what it deletes, asks, and on yes deletes the Stripe customer, which cancels its subscription, then every row of the account, writing no event", async () => {
-  const customer = await paying();
+test("delete says what it deletes, asks, and on yes cancels the subscriptions in Razorpay, deletes every row of the account, writes no event, and names the subscriptions for an erasure request", async () => {
+  const live = await subscribed();
+  const unfinished = await subscribed({ paid: false });
   db.prepare("insert into counted (account_id, document_id, at) values (?, 'doc-1', ?)").run(id, now);
   accountFor(db, { subject: "google-oauth2|2", email: "jane.roe@gmail.com", proven: true, method: "google" }, now);
+  const ids = [live, unfinished].toSorted();
 
   expect(await run("delete", "jane.roe@gmail.com")).toBe(0);
 
   expect(asked).toEqual(["Delete the account?"]);
   expect(said).toEqual([
-    `This deletes Jane.Roe@gmail.com (${id}) and everything the server keeps about it, and its Stripe customer ${customer}, which cancels any subscription it has. It cannot be undone.`,
-    `Deleted Jane.Roe@gmail.com (${id}): the account, 1 counted documents, 1 entitlements, 2 ways of signing in, 3 events. Its Stripe customer ${customer} is deleted, which cancelled 1 live subscriptions.`,
+    `This deletes Jane.Roe@gmail.com (${id}) and everything the server keeps about it, and cancels any of its subscriptions in Razorpay that may still charge. It cannot be undone.`,
+    `Deleted Jane.Roe@gmail.com (${id}): the account, 1 counted documents, 1 entitlements, 2 ways of signing in, 2 Razorpay subscriptions, 5 events. 2 subscriptions cancelled in Razorpay.`,
     "Now delete its users in Auth0's dashboard, under User Management, Users: email|1, google-oauth2|2.",
+    `Razorpay keeps the phone number and email address given on its payment page, on these subscriptions and their payments: ${ids.join(", ")}. No call removes them. To ask Razorpay to erase them, write to Razorpay's support from the dashboard naming these subscriptions.`,
   ]);
-  expect(await standInControls(stripe.base).customer(customer)).toMatchObject({ exists: false, subscriptions: [{ status: "canceled" }] });
-  // What the real suite found Stripe does.
-  const client = stripeClient(stripeSettings(stripe.base));
-  expect((await client.subscriptions.list({ customer, status: "canceled" })).data).toHaveLength(1);
-  await expect(client.customers.del(customer)).rejects.toMatchObject({ statusCode: 404, code: "resource_missing" });
+  expect(await controls.subscription(live)).toMatchObject({ status: "cancelled" });
+  expect(await controls.subscription(unfinished)).toMatchObject({ status: "cancelled" });
   expect(rowsOf(id)).toEqual(noRows);
   expect(db.prepare("select count(*) as n from account_events").get()).toEqual({ n: 0 });
 });
 
-test("delete deletes nothing, and asks nothing of Stripe, when the answer is no", async () => {
-  await paying();
+test("delete reads and cancels a subscription stored with a status this release does not know, as one that might still charge", async () => {
+  const subscription = await subscribed();
+  db.prepare("update razorpay_subscriptions set status = 'reactivated' where id = ?").run(subscription);
+
+  expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
+
+  expect(await controls.subscription(subscription)).toMatchObject({ status: "cancelled" });
+  expect(rowsOf(id)).toEqual(noRows);
+});
+
+test("delete deletes nothing, and asks nothing of Razorpay, when the answer is no", async () => {
+  await subscribed();
   answer = false;
   const before = rowsOf(id);
 
-  expect(await runAccount(["delete", "jane.roe@gmail.com"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(1);
+  expect(await runAccount(["delete", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(1);
 
   expect(said.at(-1)).toBe("Nothing deleted.");
   expect(rowsOf(id)).toEqual(before);
 });
 
-test("delete --yes deletes an account with no Stripe customer without asking, and without asking Stripe", async () => {
+test("delete --yes deletes an account with no subscription without asking, and without asking Razorpay", async () => {
   await run("grant", "jane.roe@gmail.com", "--until", "2027-06-30", "--note", "pilot", "--yes");
   said = [];
 
-  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, () => { throw new Error("Stripe was asked"); })).toBe(0);
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, notAsked)).toBe(0);
 
   expect(asked).toEqual([]);
-  expect(said[1]).toBe(`Deleted Jane.Roe@gmail.com (${id}): the account, 0 counted documents, 1 entitlements, 1 ways of signing in, 3 events. It had no Stripe customer.`);
+  expect(said[1]).toBe(`Deleted Jane.Roe@gmail.com (${id}): the account, 0 counted documents, 1 entitlements, 1 ways of signing in, 0 Razorpay subscriptions, 3 events. 0 subscriptions cancelled in Razorpay.`);
+  expect(said).toHaveLength(3);
   expect(rowsOf(id)).toEqual(noRows);
 });
 
-test("a customer Stripe no longer has, deleted there already or never known to it, counts as deleted", async () => {
-  const customer = await paying();
-  await stripeClient(stripeSettings(stripe.base)).customers.del(customer);
+test("a subscription already cancelled in Razorpay's dashboard counts as cancelled, and delete goes on", async () => {
+  const subscription = await subscribed();
+  await client().cancelSubscription(subscription);
 
   expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
-  expect(said[1]).toMatch(new RegExp(`Stripe no longer had its customer ${customer}\\.$`));
+
+  expect(said[1]).toMatch(/ 0 subscriptions cancelled in Razorpay\.$/);
   expect(rowsOf(id)).toEqual(noRows);
-
-  const again = accountFor(db, { subject: "email|3", email: "joe@example.com", proven: true, method: "email" }, now);
-  if (again === "unproven") throw new Error("not made");
-  db.prepare("update accounts set stripe_customer = 'cus_unknown' where id = ?").run(again.id);
-  expect(await run("delete", "joe@example.com", "--yes")).toBe(0);
-  expect(rowsOf(again.id)).toEqual(noRows);
 });
 
-test("a customer with no live subscription is deleted, and the output says none was cancelled", async () => {
-  const customer = await paying();
-  await standInControls(stripe.base).changeSubscriptions(customer, { status: "canceled" });
-
-  expect(await run("delete", "jane.roe@gmail.com", "--yes")).toBe(0);
-
-  expect(said[1]).toMatch(new RegExp(`Its Stripe customer ${customer} is deleted; it had no live subscription\\.$`));
-});
-
-test("when Stripe cannot be reached, delete says so, deletes nothing and exits non-zero", async () => {
-  await paying();
+test("when Razorpay cannot be reached, delete says so, deletes nothing and exits non-zero", async () => {
+  await subscribed();
   const before = rowsOf(id);
 
-  // Nothing listens on the discard port.
-  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, () => stripeClient(stripeSettings("http://127.0.0.1:9/")))).toBe(1);
+  expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, unreachable)).toBe(1);
 
-  expect(said.at(-1)).toMatch(/^Stripe could not be asked to delete the customer, so nothing was deleted: /);
+  expect(said.at(-1)).toMatch(/^Razorpay could not be asked to cancel the subscriptions, so nothing was deleted\. Run the command again shortly: /);
   expect(rowsOf(id)).toEqual(before);
 });
 
-test("an account that started a payment while Stripe was asked, and so has another customer, is kept", async () => {
-  await paying();
+test("an account that started a payment while Razorpay was asked, and so has another subscription, is kept", async () => {
+  await subscribed();
 
   const racing = () => {
-    db.prepare("update accounts set stripe_customer = 'cus_new' where id = ?").run(id);
-    return stripeClient(stripeSettings(stripe.base));
+    db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_New0000000000', ?, 'plan_unit', 'created', ?)").run(id, now);
+    return client();
   };
   expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, racing)).toBe(1);
 
@@ -313,16 +359,59 @@ test("an account that started a payment while Stripe was asked, and so has anoth
   expect(rowsOf(id).accounts).toBe(1);
 });
 
-test("an account another run deleted while Stripe was asked is reported, not deleted twice", async () => {
-  await paying();
+test("an account another run deleted while Razorpay was asked is reported, not deleted twice", async () => {
+  await subscribed();
 
   const racing = () => {
-    db.exec(`delete from entitlements; delete from identities; delete from account_events; delete from accounts where id = '${id}'`);
-    return stripeClient(stripeSettings(stripe.base));
+    db.exec(`delete from entitlements; delete from identities; delete from account_events; delete from razorpay_subscriptions; delete from accounts where id = '${id}'`);
+    return client();
   };
   expect(await runAccount(["delete", "jane.roe@gmail.com", "--yes"], db, now, terminal, racing)).toBe(1);
 
   expect(said.at(-1)).toBe("Jane.Roe@gmail.com was deleted meanwhile, by another run of this command.");
+});
+
+test("sync reads the account's subscriptions, every paid invoice's refund included, and says what changed", async () => {
+  const subscription = await client().createSubscription({ planId: "plan_unit", accountId: id, expireBy: Math.floor(Date.now() / 1000) + 3600 });
+  storeSubscription(db, id, subscription, now);
+  await controls.pay(subscription.id, { start: now - 60 * day, end: now - 30 * day });
+  await controls.renew(subscription.id, { start: now - 30 * day, end: now + day, paid: true });
+
+  expect(await run("sync", "jane.roe@gmail.com")).toBe(0);
+  expect(said).toEqual([
+    "Jane.Roe@gmail.com: synced. Changed:",
+    "  State:      paid",
+    "  Paid until: 2026-12-13 12:00:00 UTC, locks 2026-12-20 12:00:00 UTC",
+    `  Razorpay:   ${subscription.id} active, made 2026-12-12 12:00:00 UTC`,
+  ]);
+
+  said = [];
+  expect(await run("sync", "jane.roe@gmail.com")).toBe(0);
+  expect(said).toEqual(["Jane.Roe@gmail.com: synced; nothing changed."]);
+});
+
+test("sync finds a refund of an older period, which an ordinary sync does not read", async () => {
+  const subscription = await client().createSubscription({ planId: "plan_unit", accountId: id, expireBy: Math.floor(Date.now() / 1000) + 3600 });
+  storeSubscription(db, id, subscription, now);
+  await controls.pay(subscription.id, { start: now - 60 * day, end: now - 30 * day });
+  await run("sync", "jane.roe@gmail.com");
+  await controls.refund(subscription.id);
+  said = [];
+
+  expect(await run("sync", "jane.roe@gmail.com")).toBe(0);
+
+  expect(paidUntil(db, id)).toBe(now - 60 * day);
+  expect(said).toContain("  Paid until: 2026-10-13 12:00:00 UTC, locks 2026-10-20 12:00:00 UTC");
+});
+
+test("sync of an account with no subscription makes no call; when Razorpay does not answer it says so and writes nothing", async () => {
+  expect(await runAccount(["sync", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(0);
+  expect(said).toEqual(["Jane.Roe@gmail.com has no Razorpay subscription; nothing to sync."]);
+
+  await subscribed();
+  said = [];
+  expect(await runAccount(["sync", "jane.roe@gmail.com"], db, now, terminal, unreachable)).toBe(1);
+  expect(said[0]).toMatch(/^Razorpay did not answer, so nothing was synced\. Run the command again shortly: /);
 });
 
 test("a person who signs up again after a delete gets a new account with a new allowance", async () => {

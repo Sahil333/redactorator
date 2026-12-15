@@ -27,7 +27,7 @@ import {
   storedNamesIn,
   twoPagePdf,
 } from "./app";
-import { account, accountIdOf, countedFor, documentsUsed, newIdentity, signedOut, signInAs, signInHeading, signOut } from "./account";
+import { account, accountIdOf, countedFor, documentsUsed, newIdentity, razorpayPagesOrigin, signedOut, signInAs, signInHeading, signOut } from "./account";
 import { holdPreparation } from "./fakes";
 
 // A free account's 10 documents (docs/designs/accounts-and-offline.md, CUJs 2 and 3, Technical
@@ -180,7 +180,9 @@ test("on the projects page, files the allowance leaves out show in the notificat
   await expectNotAdded(page, limitReason, ["cross-page.pdf", "image.pdf", "one-word.pdf", "two-pages.pdf"]);
   await notAdded(page, limitReason).getByRole("link", { name: "Upgrade" }).click();
 
-  // The stand-in's checkout completes at once and sends the browser back through the server.
+  // The hand-off page posts on to the stand-in's Hosted Checkout, whose Pay sends the browser back through the server.
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByText(/free documents/)).toHaveCount(0);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
   expect(account("show", person.email)).toContain("State:      paid");

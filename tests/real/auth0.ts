@@ -30,8 +30,15 @@ export async function signInOnAuth0(page: Page, back: () => ReturnType<Page["get
   const confirm = page.getByRole("button", { name: "Accept" });
   await expect(form.or(confirm).or(back())).toBeVisible();
   if (await form.isVisible()) {
-    await form.fill(user.email);
-    await page.getByRole("textbox", { name: "Password" }).fill(user.password);
+    const password = page.getByRole("textbox", { name: "Password" });
+    // Auth0's page can re-render as it settles, and a value typed then lands in the other field.
+    // The fields are compared, never printed, so a failure shows neither.
+    const typed = async () => (await form.inputValue()) === user.email && (await password.inputValue()) === user.password;
+    for (let attempt = 0; attempt < 3 && !(await typed()); attempt += 1) {
+      await form.fill(user.email);
+      await password.fill(user.password);
+    }
+    expect(await typed()).toBe(true);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(confirm.or(back())).toBeVisible();
   }

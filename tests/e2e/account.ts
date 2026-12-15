@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { SignJWT, type JWTPayload } from "jose";
 import { codeControls, signingInAs, type StandInIdentity } from "../../server/standins/oidc";
-import { standInControls } from "../../server/standins/stripe";
+import { razorpayControls } from "../../server/standins/razorpay";
 import { testRecordKeyId } from "./recordKeys";
 
 /** The test server's files, under `.test-data/`, which the server's start command empties first. */
@@ -21,9 +21,14 @@ export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secre
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
 export const sessionSecret = "e2e-session-secret-for-the-tests-only";
 
-/** The Stripe stand-in, on a port of its own beside the app's (4173 unless E2E_PORT says otherwise) and the sign-in stand-in's 4174. */
-export const stripeStandIn = { port: 4175, secretKey: "sk_test_e2e", webhookSecret: "whsec_test" } as const;
-export const stripeStandInOrigin = `http://127.0.0.1:${stripeStandIn.port}`;
+/** The Razorpay stand-in, on a port of its own beside the app's (4173 unless E2E_PORT says otherwise) and the sign-in stand-in's 4174. */
+export const razorpayStandIn = { port: 4175, keyId: "rzp_test_e2e", keySecret: "e2e-key-secret", webhookSecret: "e2e-webhook-secret", planId: "plan_e2e" } as const;
+const razorpayApi = `http://127.0.0.1:${razorpayStandIn.port}`;
+/**
+ * Where the stand-in's pages are, Hosted Checkout among them: `localhost`, another site than the
+ * app's `127.0.0.1`, so Razorpay's post back carries no session cookie, as in production.
+ */
+export const razorpayPagesOrigin = `http://localhost:${razorpayStandIn.port}`;
 
 /** The record's test private key, whose public half the test build takes (tests/e2e/recordKeys.ts). */
 export const recordPrivateKey = "tests/e2e/keys/record-test.private.pem";
@@ -38,10 +43,12 @@ export const accountSettings = {
   SESSION_SECRET: sessionSecret,
   RECORD_PRIVATE_KEY: recordPrivateKey,
   RECORD_KEY_ID: testRecordKeyId,
-  STRIPE_SECRET_KEY: stripeStandIn.secretKey,
-  STRIPE_WEBHOOK_SECRET: stripeStandIn.webhookSecret,
-  STRIPE_PRICE_ID: "price_e2e",
-  STRIPE_API_BASE: stripeStandInOrigin,
+  RAZORPAY_KEY_ID: razorpayStandIn.keyId,
+  RAZORPAY_KEY_SECRET: razorpayStandIn.keySecret,
+  RAZORPAY_WEBHOOK_SECRET: razorpayStandIn.webhookSecret,
+  RAZORPAY_PLAN_ID: razorpayStandIn.planId,
+  RAZORPAY_API_BASE: razorpayApi,
+  RAZORPAY_CHECKOUT_URL: `${razorpayPagesOrigin}/v1/checkout/embedded`,
 };
 
 export const sharedAccount: StandInIdentity = { subject: "email|shared-test-account", email: "shared-test-account@example.com", verified: true };
@@ -125,9 +132,10 @@ export async function signOut(page: Page): Promise<void> {
   await expect(signInHeading(page)).toBeVisible();
 }
 
-/** Runs the owner's `account` command, built by the server's start command, on the test server's database. */
+/** Runs the owner's `account` command, built by the server's start command, on the test server's database and the Razorpay stand-in. */
 export function account(...args: readonly string[]): string {
-  return execFileSync("node", ["server/.build/cli.mjs", ...args], { env: { ...process.env, DATABASE_PATH: databasePath }, encoding: "utf8" });
+  const { DATABASE_PATH, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_API_BASE } = accountSettings;
+  return execFileSync("node", ["server/.build/cli.mjs", ...args], { env: { ...process.env, DATABASE_PATH, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_API_BASE }, encoding: "utf8" });
 }
 
 /** How many documents the server has counted for the account at `email`, as `account show` prints it. */
@@ -149,22 +157,36 @@ export async function noAnswer(page: Page): Promise<void> {
   await page.route("**/api/v1/account", (route) => route.abort("connectionrefused"));
 }
 
-/** The Stripe stand-in's controls, which the global setup started. */
-export const stripe = standInControls(`${stripeStandInOrigin}/`);
+/** The Razorpay stand-in's controls, which the global setup started. */
+export const razorpay = razorpayControls(`${razorpayApi}/`);
 
-/** The Stripe customer of the account at `email`, as `account show` prints it; made first, through checkout, if it has none yet. */
-export async function customerOf(page: Page, email: string): Promise<string> {
-  const shown = () => /^Stripe: +(cus_\S+)$/m.exec(account("show", email))?.[1];
-  // Checkout makes and stores the customer before it sends the browser to Stripe, which this request does not follow.
-  if (shown() === undefined) expect((await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 })).status()).toBe(302);
-  const customer = shown();
-  if (customer === undefined) throw new Error(`The account at ${email} has no Stripe customer`);
-  return customer;
+/** The account's subscriptions, newest first, as `account show` prints them. */
+export function subscriptionsOf(email: string): readonly { readonly id: string; readonly status: string }[] {
+  return [...account("show", email).matchAll(/^Razorpay: +(sub_\S+) (\S+),/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
 }
 
-/** Sends the server's webhook a signed event about `customer`, as Stripe does after a change, and expects it taken. */
-export async function stripeEvent(customer: string, type = "invoice.updated"): Promise<void> {
-  expect(await stripe.sendEvent(customer, type)).toBe(200);
+/** A period Razorpay bills: seconds since 1970, from `start` to `end`. */
+interface Period {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Gives the account `page` is signed in as a subscription paid through the stand-in for `paid`,
+ * then a renewal for each of `renewals`, paid or failed, and comes back through the server's return,
+ * as Razorpay's page does, so the server has read it all. The subscription's id.
+ */
+export async function subscribedAs(page: Page, paid: Period, renewals: readonly (Period & { readonly paid: boolean })[] = []): Promise<string> {
+  // Checkout stores the subscription and answers the hand-off page, which this request does not submit.
+  const handOff = await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 });
+  expect(handOff.status()).toBe(200);
+  const subscription = /name="subscription_id" value="([^"]+)"/.exec(await handOff.text())?.[1];
+  if (subscription === undefined) throw new Error("The hand-off page names no subscription");
+  const fields = await razorpay.pay(subscription, paid);
+  for (const renewal of renewals) await razorpay.renew(subscription, renewal);
+  const back = await page.request.post(`/api/v1/billing/return/${subscription}`, { form: fields, maxRedirects: 0 });
+  expect(back.status()).toBe(303);
+  return subscription;
 }
 
 /** The time now in whole seconds since 1970, as the server and the record count time. */

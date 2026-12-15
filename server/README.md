@@ -7,12 +7,12 @@ built app with the security headers, the model's published pieces at `/models/`,
 calls at `/api/v1/`: sign-in through Auth0 (or the stand-in in the tests), by Google through
 OpenID Connect's code flow or by a code emailed to the person and typed into the app's own page,
 the session cookie, the check-in, which answers an account's state and its signed record,
-the claim, which counts a free account's documents, and payment through Stripe's hosted pages, with
-Stripe's webhook. The browser tests and the parity test run against it, so they check the headers
+the claim, which counts a free account's documents, and payment through Razorpay's Hosted Checkout,
+with Razorpay's webhook (`docs/designs/payments-razorpay.md`). The browser tests and the parity test run against it, so they check the headers
 that ship. It keeps its accounts in one SQLite file.
 
-It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-client`, `jose` and
-`stripe`, and imports nothing from the app or the engine (the `server` zone in `.fallowrc.json`).
+It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-client` and `jose`, calls
+Razorpay with Node's own `fetch`, and imports nothing from the app or the engine (the `server` zone in `.fallowrc.json`).
 
 ## Files
 
@@ -29,12 +29,16 @@ It is built with `hono` and `@hono/node-server`, `better-sqlite3`, `openid-clien
 | `auth.ts` | `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`; the only file that speaks the provider's protocol |
 | `clientIp.ts` | The browser's IP address, which goes to Auth0 with the emailed-code calls: the connection's own, or the header `CLIENT_IP_HEADER` names |
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
-| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; between paid-until and the lock date it syncs with Stripe first (see "Payment") |
+| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment") |
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
 | `record.ts` | The signed record (see "The record") |
-| `billing.ts` | `syncCustomer`, the one function that writes paid time from Stripe, and `billing/checkout`, `billing/return` and `billing/portal` (see "Payment") |
-| `stripeWebhook.ts` | `POST /api/v1/stripe/webhook`: checks Stripe's signature, then syncs the event's customer |
-| `standins/oidc.ts`, `standins/stripe.ts` | The sign-in and Stripe stand-ins the tests use (see "Tests") |
+| `razorpay.ts` | The only file that speaks Razorpay's API: one call each, with a 10-second limit and Razorpay's `429` handled, each answer checked; the checkout's and the webhook's signatures |
+| `paidTime.ts` | `syncAccount`, the one function that writes paid time from Razorpay; the per-account queue; `cancelAtOnce` (see "Payment") |
+| `billing.ts` | `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`, `billing/cancelled/<subscription>` and, for now, `billing/portal` (see "Payment") |
+| `payPage.ts` | The hand-off page and its script |
+| `razorpayWebhook.ts` | `POST /api/v1/razorpay/webhook`: checks Razorpay's signature, answers, then syncs the event's account |
+| `limitedBody.ts` | Reads a request's body up to a limit |
+| `standins/oidc.ts`, `standins/razorpay.ts` | The sign-in and Razorpay stand-ins the tests use (see "Tests") |
 | `testing.ts` | What the route tests share: the app on an in-memory database with the stand-ins |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
 | `models.ts` | The lookup of a model piece by address, which never leaves `models/published/`; `vite.config.ts` uses it too |
@@ -107,9 +111,11 @@ rehearsed on a computer the same way:
 | `CLIENT_IP_HEADER` | Optional. The header a proxy in front of the server sets to the browser's IP address, such as `Fly-Client-IP` or `CF-Connecting-IP`; for a list such as `X-Forwarded-For`, its last entry is taken. Unset, the server takes the connection's own address. See "The person's IP address" |
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Stripe's secret key, the webhook endpoint's signing secret, and the id of the $15 monthly price |
-| `STRIPE_API_BASE` | Optional. Stripe's address, set only to point at the stand-in, such as `http://127.0.0.1:4175` |
-| `STRIPE_TEST_CLOCK` | Optional, the real suite only: the id of a Stripe test clock, on which new customers are made |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | The API key's id, `rzp_test_…` or `rzp_live_…` (any other start stops the server), which the hand-off page's form also carries; and its secret, which never leaves the server |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret set on the webhook endpoint in Razorpay's dashboard; random text where no event is sent |
+| `RAZORPAY_PLAN_ID` | The monthly rupee plan. Its amount and currency are read from Razorpay, never set here |
+| `RAZORPAY_API_BASE` | Optional. Razorpay's API address, set only to point at the stand-in, such as `http://127.0.0.1:4175` |
+| `RAZORPAY_CHECKOUT_URL` | Optional. Where the hand-off page's form posts: `https://api.razorpay.com/v1/checkout/embedded` unless set, the stand-in's in the browser tests. Its origin is the hand-off page's `form-action` |
 
 ## Sign-in
 
@@ -199,10 +205,9 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
 A free development tenant with the application above, whose allowed callback URLs are
 `http://localhost:4173/api/v1/auth/callback` and, for `REAL_PORT=4184`, the same on port 4184, and
 a test-only user with a password whose address is
-verified. For payment, a Stripe account in test mode (a sandbox) with the $15 monthly price and the
-settings under "What the owner sets in Stripe's dashboard", and Stripe's command-line tool
-(`stripe`) installed and signed in to that sandbox. `tests/real/README.md` lists it all, with the
-settings file the suite reads.
+verified. For payment, the business's Razorpay account in Test Mode with the settings under "What the
+owner sets in Razorpay's dashboard". `tests/real/README.md` lists it all, with the settings file the
+suite reads.
 
 ## The record
 
@@ -247,95 +252,114 @@ in place of `app/account/keys.ts`. No other build refers to it.
 
 ## Payment
 
-**One function brings payment up to date.** `syncCustomer(customer)` asks Stripe for the customer's
-subscriptions and invoices and writes what it finds: an entitlement for each paid invoice, to the end
-of its subscription lines' period, written once however often it is synced; `charge_failed_at` when
-the newest invoice is still unpaid after Stripe tried to take it, cleared otherwise; and
-`will_not_renew` when no live subscription renews. It reads Stripe's present state, so calling it
-twice, late or in any order gives the same result.
+Payment is through Razorpay (`docs/designs/payments-razorpay.md`), in Indian rupees. No script of
+Razorpay's runs in the app's pages.
 
-Before it writes, it voids each unpaid (`open` or `uncollectible`) invoice of a subscription that has
-ended, the one thing it writes to Stripe. When Stripe's retries all fail it cancels the
-subscription but leaves the last invoice open, and its portal offers "Pay now" on it, which would
-buy part of a period that has passed with no subscription behind it. Stripe's dashboard has no
-setting for this: it offers only to leave the invoice overdue or mark it uncollectible, and an
-uncollectible invoice can still be paid. A paid invoice, and one of a subscription Stripe may still
-be retrying, is never voided. A void that fails leaves the invoice as it was and the sync goes on;
-the next one tries again. The server never reads a subscription's own
-period dates: paid-until moves only when an invoice is paid. The webhook, the return from checkout
-and the check-in call it; nothing else writes paid time from Stripe.
+**Paying.** "Upgrade" and "Pay for the plan" navigate to `GET /api/v1/billing/checkout`. In the
+account's queue (below) the server syncs the account, then:
 
-- `GET /api/v1/billing/checkout`: makes the account's Stripe customer and stores it first, if it has
-  none (on `STRIPE_TEST_CLOCK` when set); syncs; sends an account whose subscription has not ended to
-  the portal, so a card Stripe is still retrying is fixed there rather than paid twice; otherwise
-  makes a Checkout session for the monthly price and sends the browser to it.
-- `GET /api/v1/billing/return`: Stripe's way back after checkout and from the portal. It syncs, then
-  sends the browser to `/`, so the app opens as paid without waiting for the webhook.
-- `GET /api/v1/billing/portal`: Stripe's customer portal; an account with no Stripe customer, such
-  as one paid by a grant alone, is sent to checkout instead.
-- `POST /api/v1/stripe/webhook`: checks Stripe's signature (`400` when it does not check), finds the
-  event's customer and syncs it. An event is a reason to sync, never the data. A customer no account
-  has is answered `200`; a sync Stripe does not answer, `500`, so Stripe sends the event again.
-- The check-in syncs first, waiting at most 5 seconds, when the account has a Stripe customer and the
-  time is between its paid-until and its lock date; outside that window it makes no call to Stripe.
+- an account that is not lapsed and has a live subscription is sent back to `/`, or to
+  `/?payment=confirming` while none of its invoices is paid: there is nothing to buy;
+- a lapsed account's live subscriptions are cancelled at once, with their unpaid invoices, first;
+- an unfinished subscription (`created`, unpaid) with more than 10 minutes of its hour left is
+  reused; otherwise a new one is made, with the plan, `total_count` 1200, `quantity` 1, `expire_by`
+  an hour on, `customer_notify` false and `notes.account`, and stored before anything else, since
+  Razorpay cannot list subscriptions by customer or note;
+- the answer is the hand-off page: a form that posts the person on to Hosted Checkout with the key
+  id, the subscription, the plan's amount and currency (read from Razorpay once), `recurring`,
+  "LocalGuard AI", "Monthly plan" and the two return addresses. `billing/pay.js`, from our own origin,
+  submits it; the page's button does when scripts do not run. Its policy alone has `form-action` set
+  to Hosted Checkout's origin; every other answer keeps `form-action 'none'`.
 
-A navigation with no session goes back to `/`. When Stripe cannot be reached, checkout and the portal
-send the browser to `/?refused=payment-unavailable`, which the app shows as a page of its own.
+**Coming back.** Razorpay's page posts back to `POST /api/v1/billing/return/<subscription>`, a
+cross-site post that carries no session cookie; the route reads none. A body of the three fields
+whose subscription is the path's and whose signature checks with the key secret is *signed*; one
+with `error[...]` fields is a *failure*; anything else, a bad signature included, goes to `/` with no
+read. The server finds the account from the subscription it stored (after a database restore, a
+signed return stores a lost subscription again for the account its notes name), syncs, and sends the
+browser on with `303`: `/?payment=paid`, `/?payment=confirming` (a signed return reads up to 3 times,
+2 seconds apart, while the invoice is not yet paid), or `/?payment=failed`. A return for a
+subscription another return synced in the last 10 seconds reads nothing, unless it is signed with
+a new payment. "Cancel Payment" comes to `GET /api/v1/billing/cancelled/<subscription>`, which sends
+the browser to `/?payment=cancelled`. Paid time comes only from what the server reads with its own key.
 
-### The Stripe API version
+**One function brings paid time up to date.** `syncAccount` reads each subscription the server
+stored for the account, its invoices, and the payment of each paid invoice not stored yet or of the
+last 7 days, for a refund. It writes, in one transaction, the subscription's status as read; one
+entitlement per paid invoice, to its `billing_end`, with its period's start, when it was paid, its
+amount and currency; a full refund ends that period at its start (a partial one changes nothing);
+`charge_failed_at` when past paid-until a live subscription is `pending` or `halted` or a payment of
+its newest unpaid invoice failed; and `will_not_renew` when no subscription is live. A subscription's
+own dates (`current_start`, `current_end`, `charge_at`) are never read: they move on whether or not a
+renewal is paid. It changes nothing in Razorpay. It reads Razorpay's present state, so calling it
+twice, late or in any order gives the same result. A subscription Razorpay still reads `created`
+once its first invoice is paid, as it does for a few seconds after paying, counts as live.
 
-The server pins **`2026-11-18.endive`**, the version `stripe` 23.3.0 is written for, so the
-library's types match what Stripe answers. The fields `syncCustomer` reads were checked against
-Stripe's API reference on 2026-12-12: an invoice's `status`, `attempt_count` and `customer`; an
-invoice line's `period` and `parent.type` (`subscription_item_details` for a subscription line,
-whose period Stripe documents as the subscription's); a subscription's `status`,
-`cancel_at_period_end` and `cancel_at`. Since `2025-03-31.basil` a subscription has no period of its
-own and an invoice line has no `type`, which is why those older fields are not read. The changelog
-lists no breaking change to invoices, invoice lines, subscriptions, Checkout or the portal in
-`2026-11-18.endive`. The real suite runs these calls against Stripe's test mode.
+**The account's queue.** Checkout, the return, the check-in's sync and an event's sync of one
+account run one after another, never at once, so two tabs that pay at the same moment get one
+subscription. The `account` command runs in its own process, outside it.
 
-### What the owner sets in Stripe's dashboard
+**Calls to Razorpay.** Every call has a 10-second limit. A `429` is sent again after the seconds its
+`Retry-After` names (2 when none, never more than 10), at most twice more. Anything else that is not
+an answer ends the sync without writing; the next trigger reads again.
 
-- A product with one price, $15.00 USD a month; its id is `STRIPE_PRICE_ID`.
-- Revenue recovery: retry a failed card payment up to 8 times within **1 week**, and **cancel the
-  subscription** once all retries fail.
-- The customer portal's default configuration: a customer can update their card, cancel at the end
-  of the period, and see their invoices; switching plans is off.
-- Adaptive Pricing for Checkout turned **off**, so Checkout charges the $15 in USD. It is off in test
-  mode now; the setting does not carry over, so it must be turned off again in live mode.
-- Nothing for unpaid invoices after the retries end: the dashboard cannot void them, so the server
-  does (see "Payment").
-- A webhook endpoint at `<PUBLIC_URL>/api/v1/stripe/webhook` for the events of customers,
-  subscriptions, invoices and Checkout sessions; its signing secret is `STRIPE_WEBHOOK_SECRET`.
+- `POST /api/v1/razorpay/webhook`: checks `X-Razorpay-Signature` over the raw body (`400
+  bad-signature` when it does not check), answers `200`, then finds the event's subscription and
+  syncs its account. An event is a reason to sync, never the data, so a repeated or out-of-order one
+  changes nothing. An event about a subscription the server does not have does nothing.
+- The check-in syncs first, waiting at most 5 seconds, while a checkout is in progress (a
+  subscription with no paid invoice made in the last 75 minutes), and when the account has a live
+  subscription and the time is between its paid-until and its lock date. Otherwise it makes no call.
+- `GET /api/v1/billing/portal`, until "Your plan" replaces it: the live subscription's own page on
+  Razorpay, which does not send the person back; with no live subscription, checkout.
+
+A navigation with no session goes back to `/`. When Razorpay cannot be reached, checkout and the
+portal send the browser to `/?refused=payment-unavailable`, which the app shows as a page of its own.
+
+### What the owner sets in Razorpay's dashboard
+
+For the Test Mode account the real suite uses:
+
+- Subscriptions switched on.
+- A monthly plan in rupees; its id is `RAZORPAY_PLAN_ID`.
+- An API key in Test Mode; its id and secret are `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+- No webhook: Razorpay sends no events to a developer's machine. The live webhook is in "Before launch".
 
 ## The account command
 
 `pnpm account <command>` reads `DATABASE_PATH` from the environment, or from `.env`:
 
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
-  Stripe customer, whether its last charge failed and whether it renews, and, under "Recent events,
-  newest first:", its last 20 events but the record issued at every check-in.
+  Razorpay subscriptions newest first, each with its status as last read and when it was made and
+  read, whether its last charge failed and whether it renews, and, under "Recent events, newest
+  first:", its last 20 events but the record issued at every check-in. It makes no call to Razorpay.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
   UTC. For an account with no paid time yet it first says that the account will lock 7 days after
   its paid time ends, documents added while free included, and asks; `--yes` skips the question.
 - `uncount <email> <n>`: removes the account's `n` most recently counted documents, which gives a
   free account that many back: the remedy when documents were counted and not added.
-- `end <email>`: for a refund. Cancels the account's subscriptions in Stripe at once, then ends every
-  entitlement more than 7 days ago, so the grace is over and the account is `lapsed` from its next
-  check-in. When Stripe does not cancel, it says so and ends nothing.
+- `end <email>`: for a refund. Reads each stored subscription that has not ended and cancels at once,
+  with its unpaid invoices, each that is live or still `created` (an unfinished one can be paid until
+  its link expires); then ends every entitlement more than 7 days ago, so the grace is over and the
+  account is `lapsed` from its next check-in. When Razorpay does not cancel, it says so and ends
+  nothing. It makes no refund: it reminds the owner to refund in Razorpay's dashboard.
 - `delete <email> [--yes]`: for a person who asks to be deleted. It says which account it found and
-  that it will delete everything the server keeps about it, with its Stripe customer, and asks;
-  `--yes` skips the question. It deletes the Stripe customer first, which in Stripe cancels the
-  customer's subscriptions at once, then the account's rows in every table, its events included,
-  and prints what it removed, how many live subscriptions were cancelled, and the Auth0 user ids
-  to delete in Auth0's dashboard (User Management, Users): Auth0 keeps one user per way of signing
-  in, and nothing here deletes them. It is the one command that writes no event.
-  - When Stripe cannot be reached, it says so, deletes nothing and exits 1, so a customer that may
-    still be charged is never left without its account. A customer Stripe no longer has, deleted
-    in its dashboard or never known to it, counts as deleted. An account with no Stripe customer, a
-    grant only or never paid, is deleted with no call to Stripe.
-  - Stripe's webhook events about the deleted customer that arrive afterwards are answered `200`
-    and change nothing.
+  that it will delete everything the server keeps about it and cancel its subscriptions that may
+  still charge, and asks; `--yes` skips the question. It cancels those subscriptions as `end` does,
+  then deletes the account's rows in every table, its events and its stored subscriptions included,
+  and prints what it removed, how many subscriptions it cancelled, and the Auth0 user ids to delete in
+  Auth0's dashboard (User Management, Users): Auth0 keeps one user per way of signing in, and nothing
+  here deletes them. It is the one command that writes no event.
+  - Razorpay keeps the phone number and email address given on its payment page, on the
+    subscriptions and their payments, and no call removes them. The command prints the subscriptions'
+    ids for the owner to name in a message to Razorpay's support asking it to erase them.
+  - When Razorpay cannot be reached, it says so, deletes nothing and exits 1, so a subscription that
+    may still charge is never left without its account. A subscription already ended in Razorpay
+    counts as cancelled. An account with no subscription, a grant only or never paid, is deleted with
+    no call to Razorpay. If a checkout gives the account another subscription meanwhile, it deletes
+    nothing and says to run it again.
+  - Razorpay's events about the deleted account's subscriptions that arrive afterwards are answered
+    `200` and change nothing.
   - The account's session cookie is refused from then on, and its browsers go to the sign-in page
     at their next check-in. A browser that does not check in runs from its kept record until the
     record's `good_until`, at most 38 days, as after `end`.
@@ -343,8 +367,13 @@ lists no breaking change to invoices, invoice lines, subscriptions, Checkout or 
     projects on their computer stay in the folder named by the old id, which the new account does
     not show; the old folder can be renamed to the new id.
 
-`end` and `delete` need `STRIPE_SECRET_KEY` (and `STRIPE_API_BASE` to use the stand-in); the other
-commands need only `DATABASE_PATH`.
+- `sync <email>`: reads the account's subscriptions from Razorpay, the refund of every paid invoice
+  included, writes what it finds, and says what changed: after a refund in Razorpay's dashboard, or
+  for "I paid but the app says free". An account with no subscription makes no call.
+
+`end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
+`RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel; the
+other commands need only `DATABASE_PATH`.
 
 ## Counting documents
 
@@ -381,12 +410,11 @@ set `PUBLIC_URL=http://127.0.0.1:8787`.
 The browser tests start it themselves (`playwright.config.ts`) on `127.0.0.1:4173` (or the port
 `E2E_PORT` names, for a run while another checkout holds 4173), on `dist/`,
 or on `dist-coverage/` under `pnpm test`, built with `--mode e2e`, with a new database under
-`.test-data/e2e/` each run, the sign-in stand-in on `127.0.0.1:4174` and the Stripe stand-in on
-`127.0.0.1:4175`.
+`.test-data/e2e/` each run, the sign-in stand-in on `127.0.0.1:4174` and the Razorpay stand-in on
+`127.0.0.1:4175`, whose pages the browser opens as `http://localhost:4175`, another site than the app's.
 
-The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts`) therefore has
-Stripe's tool forward events to `http://127.0.0.1:4173/api/v1/stripe/webhook`, while the browser
-opens the app as `http://localhost:4173`.
+The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts`) therefore checks
+it at `http://127.0.0.1:4173`, while the browser opens the app as `http://localhost:4173`.
 
 ## Releasing
 
@@ -464,10 +492,13 @@ snapshot:
   To put it in service, stop the server, move the restored file to `DATABASE_PATH` (removing the
   old file's `-wal` and `-shm` files with it), and start the server.
 - **What a restore loses**: counts, grants and accounts made after the last change Litestream sent.
-  An account's paid time comes back from Stripe at the next sync of its customer: a webhook event,
-  checkout or the portal's return, or a check-in between its paid-until and its lock date. No
-  command syncs every customer at once. An account made after that change is gone: its person
-  gets a new account at the next sign-in (the design's Risks table says how the owner relinks it).
+  An account's paid time comes back from Razorpay at the next sync of its subscriptions: checkout,
+  a return, a webhook event, a check-in in its renewal window, or `pnpm account sync <email>`. A
+  subscription made after that change is unknown to the server until a signed return names it,
+  which stores it again for the account its notes name; `account sync --all`, which finds every
+  such subscription, is to come (`docs/designs/payments-razorpay.md`, slice R5). An account made
+  after that change is gone: its person gets a new account at the next sign-in (the design's Risks
+  table says how the owner relinks it).
 
 ## Before launch: the pass on the real host
 
@@ -480,11 +511,11 @@ before the first user. Each item names where it is described.
       `app/account/keys.ts` and release it; keep the private halves in the host's secret store,
       with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming the current one. Until then no record
       checks: a production build opens only with the server's answer and cannot open offline.
-- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret, Stripe's live secret
-      key, the webhook's signing secret and the bucket's keys are in the host's secret store, not in
-      a file. `OIDC_ALLOW_HTTP`, `STRIPE_API_BASE` and `STRIPE_TEST_CLOCK` are not set.
+- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret, Razorpay's live key
+      secret, the webhook's secret and the bucket's keys are in the host's secret store, not in a
+      file. `OIDC_ALLOW_HTTP`, `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
 - [ ] `pnpm test` runs the secrets check (`tools/secrets/`): no tracked file holds a live key, a
-      webhook secret or a private key.
+      webhook secret, a Razorpay key id or secret, or a private key.
 
 **Auth0, a production tenant**
 
@@ -515,28 +546,23 @@ before the first user. Each item names where it is described.
       whether Auth0 limits how often a code can be asked for at one address (its documentation
       gives only limits per IP address).
 
-**Stripe, live mode**
+**Razorpay, live mode**
 
-Live mode does not take over test mode's settings: each is made again.
+The owner's list is the design's "Before launch" (`docs/designs/payments-razorpay.md`), issue 145's
+items 14 to 24. What the server needs from it:
 
-- [ ] The product and its $15.00 USD monthly price; its live id is `STRIPE_PRICE_ID`.
-- [ ] Revenue recovery: retries within **1 week**, and **cancel the subscription** when all retries
-      fail.
-- [ ] The customer portal: update the card, cancel at the end of the period, see invoices; no plan
-      switching.
-- [ ] Adaptive Pricing **off**: otherwise Checkout shows a local currency and adds a conversion fee
-      that the customer pays.
-- [ ] A webhook endpoint at `<PUBLIC_URL>/api/v1/stripe/webhook` for the events the server uses:
-      `checkout.session.completed`, `customer.subscription.created`,
-      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.finalized`,
-      `invoice.paid`, `invoice.payment_failed` and `invoice.updated` (the real suite forwards the
-      same list). Its signing secret is `STRIPE_WEBHOOK_SECRET`. The real suite takes its secret
-      from `stripe listen`; production has none until the endpoint is made.
-- [ ] One payment with a real card: checkout, the return as paid, the webhook's event in
-      `pnpm account show`, the portal. Then refund it in Stripe's dashboard, `pnpm account end`,
-      and `pnpm account delete`.
-- [ ] For the owner, not checked by this design: sales tax and VAT duties, and invoices, which this
-      design leaves out.
+- [ ] The live plan in rupees at the owner's price; its id is `RAZORPAY_PLAN_ID`.
+- [ ] Live keys: `RAZORPAY_KEY_ID` (`rzp_live_…`) and `RAZORPAY_KEY_SECRET`, in the host's secret store.
+- [ ] The webhook endpoint at `<PUBLIC_URL>/api/v1/razorpay/webhook` with the events the server
+      follows (`subscription.*`, `invoice.paid`, `invoice.expired`, `payment.captured`,
+      `payment.failed`, `refund.processed`); its secret is `RAZORPAY_WEBHOOK_SECRET`. One event is
+      checked in `pnpm account show`.
+- [ ] The product's website registered with Razorpay: Hosted Checkout can refuse UPI from a page
+      whose website it does not have registered ("Payment blocked as website does not match
+      registered website(s)", seen in Test Mode on 2026-12-15 from one local address).
+- [ ] One payment with a real card and one by UPI on the real host: the return as paid, the event in
+      `pnpm account show`, then a refund in Razorpay's dashboard, `pnpm account sync`,
+      `pnpm account end` and `pnpm account delete`; then the first live renewal watched.
 
 **The host**
 
@@ -573,17 +599,24 @@ the passwordless grant, answering a wrong code, an expired one and one tried thr
 test the code sent to an address and the `auth0-forwarded-for` that came with it, make a code
 expire, and have the next request about an address answered `429` or not at all (`503`).
 
-The Stripe stand-in (`standins/stripe.ts`) answers the Stripe calls the server makes, in the shapes
-of the pinned API version: customers, subscriptions and invoices, Checkout and portal sessions,
-cancelling a subscription, voiding an open invoice, which a test can have it refuse, and deleting
-a customer, which cancels its subscriptions. As Stripe does, a deleted customer is still answered,
-as deleted, its subscriptions are still listed, and a second delete is refused as missing. Its checkout page completes at once, with a subscription and a paid
-invoice for a month from now, and sends no event; its portal page cancels at the period's end by
-setting `cancel_at`, as Stripe's own portal does. A
-test sets a customer's subscriptions and invoices and sends a signed event to the server's webhook
-through its controls under `/test/` (`standInControls`). The real suite is the check on it: a
-journey that fails against Stripe's test mode where it passes against the stand-in shows the
-stand-in is wrong.
+The Razorpay stand-in (`standins/razorpay.ts`) answers the Razorpay calls the server makes, with
+Basic authentication: create, read, list by plan and cancel a subscription; list a subscription's
+invoices; read a plan, an invoice, a payment and an order's payments; cancel an invoice. It refuses as
+Razorpay words it: an unknown field on create, a filter by customer or note, a second cancel, a
+cancel of an invoice that is not issued. It records each create's body and each call, for tests that
+the server sent only what it should or read nothing. It does what the test account showed: a
+subscription's first invoice is issued with no period until it is paid, a renewal moves the
+subscription's own dates whether or not it is paid, a refund leaves its invoice paid, a cancel at the
+cycle's end answers and changes nothing, and a subscription past its `expire_by` refuses payment but
+reads `created` for 11 minutes more. Its Hosted Checkout page shows the posted name and amount ("₹NaN"
+without it) and three buttons: Pay posts the signed fields back, Fail the unsigned error fields, and
+Cancel Payment goes to `cancel_url` by GET. A subscription's own page offers "Update Payment Method"
+and never sends the person back. Its pages are served as `localhost` while the API is at
+`127.0.0.1`, two sites, so the return carries no session cookie in the browser tests either. Its
+controls under `/test/` (`razorpayControls`) pay or fail a first payment, renew a subscription with
+chosen dates, paid or failed, refund, set a status, answer the next calls `429` or not at all, and
+send a signed event to the server's webhook. The real suite is the check on it: a journey that fails
+against Razorpay's Test Mode where it passes against the stand-in shows the stand-in is wrong.
 
 The browser tests' global setup (`tests/e2e/setup.ts`) signs the shared test account in through the
 stand-in and gives it a grant with the built `account` command, so every browser test runs as a

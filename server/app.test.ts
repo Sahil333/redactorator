@@ -7,7 +7,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
-import { recordKeyPair, stripeSettings } from "./testing";
+import { razorpaySettings, recordKeyPair } from "./testing";
 
 let folder: string;
 let server: ServerType;
@@ -44,7 +44,7 @@ beforeAll(async () => {
     clientIpHeader: undefined,
     sessionSecret: "s".repeat(32),
     record: recordKeyPair(),
-    stripe: stripeSettings("http://127.0.0.1:9/"),
+    razorpay: razorpaySettings("http://127.0.0.1:9/"),
   };
   app = createApp(settings, { db: openDatabase(":memory:"), log: (line) => logged.push(line), now: () => 0 });
   server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
@@ -195,3 +195,17 @@ test.each(["/../outside.txt", "/assets/../../outside.txt", "/%2e%2e/outside.txt"
     expect(response.body).not.toContain("not part of the app");
   },
 );
+
+// Only the hand-off page may post a form (server/billing.test.ts); every other answer keeps the shipped policy.
+test.each([
+  ["the hand-off page's script", "/api/v1/billing/pay.js", "GET"],
+  ["checkout with no session", "/api/v1/billing/checkout", "GET"],
+  ["the portal with no session", "/api/v1/billing/portal", "GET"],
+  ["the return with nothing posted", "/api/v1/billing/return/sub_Any00000000000", "POST"],
+  ["the cancelled route", "/api/v1/billing/cancelled/sub_Any00000000000", "GET"],
+  ["the webhook", "/api/v1/razorpay/webhook", "POST"],
+])("%s keeps form-action 'none'", async (_name, path, method) => {
+  const response = await app.request(path, { method });
+
+  for (const [name, value] of Object.entries(shipped)) expect(response.headers.get(name)).toBe(value);
+});

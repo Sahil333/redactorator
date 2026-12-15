@@ -1,6 +1,7 @@
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { dataFolder } from "./models";
+import { razorpayCheckout } from "./razorpay";
 
 /** The sign-in provider, an OpenID Connect issuer: Auth0, or the stand-in in the tests. */
 export interface Provider {
@@ -11,19 +12,21 @@ export interface Provider {
   readonly allowHttp: boolean;
 }
 
-/** Where the server reaches Stripe: its API, or the stand-in in the tests. */
-export interface StripeAccess {
-  readonly secretKey: string;
-  /** Stripe's address when it is not Stripe's own: the stand-in's, in the tests. */
+/** Where the server reaches Razorpay: with its API key, at its own address or the stand-in's in the tests. */
+export interface RazorpayAccess {
+  /** `rzp_test_…` or `rzp_live_…`; public, since the hand-off page's form carries it. */
+  readonly keyId: string;
+  readonly keySecret: string;
+  /** Razorpay's API address when it is not Razorpay's own: the stand-in's, in the tests. */
   readonly apiBase: URL | undefined;
 }
 
-/** Stripe as the server uses it: its access, the webhook's signing secret, the monthly price, and the real suite's test clock. */
-export interface StripeSettings extends StripeAccess {
+/** Razorpay as the server uses it: its access, the webhook's secret, the rupee plan, and where the hand-off page posts. */
+export interface RazorpaySettings extends RazorpayAccess {
   readonly webhookSecret: string;
-  readonly priceId: string;
-  /** The real suite only: the test clock new customers are made on. */
-  readonly testClock: string | undefined;
+  readonly planId: string;
+  /** Hosted Checkout's address; its origin is the hand-off page's `form-action`. */
+  readonly checkoutUrl: URL;
 }
 
 /** The key that signs the account's record, and the id the app knows it by. */
@@ -53,7 +56,7 @@ export interface Config {
   /** Signs the session cookie. */
   readonly sessionSecret: string;
   readonly record: RecordKey;
-  readonly stripe: StripeSettings;
+  readonly razorpay: RazorpaySettings;
 }
 
 const required = [
@@ -68,9 +71,10 @@ const required = [
   "SESSION_SECRET",
   "RECORD_PRIVATE_KEY",
   "RECORD_KEY_ID",
-  "STRIPE_SECRET_KEY",
-  "STRIPE_WEBHOOK_SECRET",
-  "STRIPE_PRICE_ID",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
+  "RAZORPAY_PLAN_ID",
 ] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -93,11 +97,13 @@ export function readDatabasePath(env: Env): string {
   return env.DATABASE_PATH ?? "";
 }
 
-/** How the server, and the `account` command for `end`, reach Stripe. */
-export function readStripeAccess(env: Env): StripeAccess {
-  missing(env, ["STRIPE_SECRET_KEY"]);
-  const base = env.STRIPE_API_BASE ?? "";
-  return { secretKey: env.STRIPE_SECRET_KEY ?? "", apiBase: base === "" ? undefined : new URL(originOf(base, "STRIPE_API_BASE")) };
+/** How the server, and the `account` command for `end`, `delete` and `sync`, reach Razorpay. A key id of neither of Razorpay's modes is refused. */
+export function readRazorpayAccess(env: Env): RazorpayAccess {
+  missing(env, ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"]);
+  const keyId = env.RAZORPAY_KEY_ID ?? "";
+  if (!keyId.startsWith("rzp_test_") && !keyId.startsWith("rzp_live_")) throw new SettingsError(["RAZORPAY_KEY_ID"], "Not a Razorpay key id (rzp_test_… or rzp_live_…)");
+  const base = env.RAZORPAY_API_BASE ?? "";
+  return { keyId, keySecret: env.RAZORPAY_KEY_SECRET ?? "", apiBase: base === "" ? undefined : new URL(originOf(base, "RAZORPAY_API_BASE")) };
 }
 
 /** The record's private key: a P-256 key in the PEM file `path` names. */
@@ -140,7 +146,7 @@ export function readConfig(env: Env): Config {
     clientIpHeader: readClientIpHeader(env.CLIENT_IP_HEADER ?? ""),
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
-    stripe: readStripeSettings(env),
+    razorpay: readRazorpaySettings(env),
   };
 }
 
@@ -151,7 +157,14 @@ function readClientIpHeader(value: string): string | undefined {
   return value.toLowerCase();
 }
 
-function readStripeSettings(env: Env): StripeSettings {
-  const testClock = env.STRIPE_TEST_CLOCK ?? "";
-  return { ...readStripeAccess(env), webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "", priceId: env.STRIPE_PRICE_ID ?? "", testClock: testClock === "" ? undefined : testClock };
+function readRazorpaySettings(env: Env): RazorpaySettings {
+  const checkout = env.RAZORPAY_CHECKOUT_URL ?? "";
+  return { ...readRazorpayAccess(env), webhookSecret: env.RAZORPAY_WEBHOOK_SECRET ?? "", planId: env.RAZORPAY_PLAN_ID ?? "", checkoutUrl: readCheckoutUrl(checkout === "" ? razorpayCheckout : checkout) };
+}
+
+/** `RAZORPAY_CHECKOUT_URL`, an http or https address with a path. */
+function readCheckoutUrl(value: string): URL {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (url === undefined || !["http:", "https:"].includes(url.protocol)) throw new SettingsError(["RAZORPAY_CHECKOUT_URL"], "Not an http or https address");
+  return url;
 }

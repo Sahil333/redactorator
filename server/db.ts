@@ -44,12 +44,34 @@ create table if not exists account_events (
 create index if not exists events_by_account on account_events(account_id, id);
 `;
 
+// Version 2, payment through Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section
+// 7): the subscriptions the server made, and what each paid invoice bought. Additions only, so the
+// release before it still runs; `accounts.stripe_customer` stays, written by nothing.
+const razorpayTables = `
+create table if not exists razorpay_subscriptions (
+  id text primary key,
+  account_id text not null references accounts(id),
+  plan_id text not null,
+  status text not null,
+  expire_by integer,
+  created_at integer not null,
+  read_at integer
+);
+create index if not exists razorpay_subscriptions_by_account on razorpay_subscriptions(account_id);
+alter table entitlements add column subscription text;
+alter table entitlements add column period_start integer;
+alter table entitlements add column paid_at integer;
+alter table entitlements add column amount integer;
+alter table entitlements add column currency text;
+alter table entitlements add column refunded_at integer;
+`;
+
 /**
  * The file's versions: each entry brings a file from the version before it to its own, and the
  * file's `user_version` says which it has reached. A later change appends an entry that only adds
  * tables or columns, so the release before it still runs on the newer file.
  */
-const migrations: readonly string[] = [firstTables];
+const migrations: readonly string[] = [firstTables, razorpayTables];
 
 /** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
 export function openDatabase(path: string): Db {

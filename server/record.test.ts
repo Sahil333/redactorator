@@ -19,7 +19,7 @@ beforeEach(() => {
   id = account.id;
 });
 
-const entitle = (source: "grant" | "stripe", until: number, reference: string) =>
+const entitle = (source: "grant" | "razorpay", until: number, reference: string) =>
   db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, ?, ?, ?, ?)").run(id, source, reference, until, at);
 
 /** The record's claims, once its signature checks against the public key. */
@@ -34,7 +34,7 @@ test("a free record holds the account, its state, when it was issued and that it
 });
 
 test("a paid record holds paid-until, a failed charge and whether the plan will renew, and is good until the lock date when that comes first", async () => {
-  entitle("stripe", at + 10 * day, "in_1");
+  entitle("razorpay", at + 10 * day, "inv_1");
 
   expect(await claimsOf(await issueRecord(db, key, id, "paid", at))).toEqual({
     sub: id,
@@ -51,7 +51,7 @@ test("a paid record holds paid-until, a failed charge and whether the plan will 
 });
 
 test("a one-year grant's record is good for 38 days, and a grant that ends last never renews", async () => {
-  entitle("stripe", at + 20 * day, "in_1");
+  entitle("razorpay", at + 20 * day, "inv_1");
   entitle("grant", at + 365 * day, "grant-1");
 
   expect(await claimsOf(await issueRecord(db, key, id, "paid", at))).toMatchObject({ good_until: at + 38 * day, paid_until: at + 365 * day, will_not_renew: true });
