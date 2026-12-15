@@ -12,6 +12,7 @@ import {
   downloadButton,
   drawBox,
   dropFiles,
+  fixturePath,
   encryptedPdf,
   expectNotAdded,
   firstProject,
@@ -42,7 +43,8 @@ import {
   type PointBox,
   READER,
 } from "./app";
-import { holdApprovalSearch, holdPreparation, stopWorkerOnSearch } from "./fakes";
+import { fakeOcrEngine, holdApprovalSearch, holdPreparation, readAs, stopWorkerOnSearch } from "./fakes";
+import { wordsOf } from "./leakVectors";
 import { judge } from "./oracle";
 
 const lineFeedGlyph = new URL("../../fixtures/line-feed-glyph.pdf", import.meta.url).pathname;
@@ -668,4 +670,20 @@ test("cancelling the approval heads-up approves nothing and changes no other doc
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Whole project" }).click();
   await expect(page.getByText("Nothing is marked across the project yet.")).toBeVisible();
+});
+
+test("an approval reaches OCR text in a joined scan", async ({ page }) => {
+  await fakeOcrEngine(page, { pictures: readAs(wordsOf("fixtures/ocr-scan.pdf"), 2, { Desmond: "Jane", Achterberg: "Roe" }) });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, oneWordPdf, fixturePath("fixtures/ocr-scan.pdf"));
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Not started", { timeout: 15000 });
+
+  await show(page, "one-word.pdf");
+  await markText(page, 1, janeRoe, "Person");
+  await approve(page, /hides 1 place in ocr-scan\.pdf/);
+
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("In review");
+  await show(page, "ocr-scan.pdf");
+  await expect(newMarks(page)).toContainText("1 new mark from one-word.pdf");
+  await expect(marks(page)).toHaveText([/Jane Roe.*page 2/]);
 });

@@ -62,14 +62,18 @@ and the facade do that.
 - `ocr.ts` (docs/designs/ocr-and-images.md, T12)
   - `OcrPart`: the queue's `order`, the document being read, each document's
     progress (`done` of `of` pages with pictures), why the queue stopped and,
-    for `interrupted`, at which page, and the joined documents with pages not
-    read (`Unread`, one object each time they are named).
+    for `interrupted`, at which page, the joined documents with pages not
+    read (`Unread`, one object each time they are named), and whether a model
+    stage has paused the reading (T17).
   - `firstOcr`, `ocr(part, change)`: `ocrQueued` adds documents at the end of
     the order; `ocrStarted` sets the one being read and its progress and clears
     a stop; `ocrPageDone` counts a page; `ocrNext` moves a document to the
     front; `ocrStopped` stops the queue; `documentJoined` takes its document out
     and names its pages not read; `documentPrepared` with `unread` names a
-    document's pages whose layer could not be written again.
+    document's pages whose layer could not be written again; the run's last
+    `runEnded` names its document's pages not read again, as this Session knows
+    them or else as its `unread` from the stored words (section 16);
+    `ocrPaused` and `ocrResumed` set and clear the pause.
 - `documents.ts`
   - `DocumentsPart`: per document, its removed kinds, lost marks and failed
     preparation, set by `documentPrepared` and `preparationFailed`.

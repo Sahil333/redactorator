@@ -86,7 +86,17 @@ records that the [slices](../slices/README.md) reduce.
   - A reading stopped after its last page starts again at the layer step, on
     the document prepared again from its original (T16).
   - The worker is ended when the queue is empty or stops (T17).
-- `reprepare.ts`
+  - `pause()` and `unpause()` keep the OCR worker apart from the model
+    worker (T17): `pause` lets a page already asked for finish, its answer
+    written, then ends the worker, with an engine loading, an open or a layer
+    step in hand; it resolves once the worker is ended, or at once without
+    ending it when `unpause` came while the page finished. Every request to the
+    worker is checked against a halt or a pause just before it is sent, so
+    none starts a worker then. A page paused between its two tries keeps its
+    first try's mark and is read again as its second (T15). A layer step
+    ended by a pause starts again at the layer step on `unpause`, on the
+    stored working copy when this Session read a page of the document, and
+    on the document prepared again otherwise (T16).
 - `readings.ts`
   - `ReadingSource`: `store`, `folder`, `failed(document)` (it could not be
     prepared again) and `unavailable()` (a reading is missing or damaged).
@@ -96,10 +106,12 @@ records that the [slices](../slices/README.md) reduce.
   - `imagesOf(source, document)`: a document's placed images.
   - `findPlaces(client, keys, documents)`: every place `PdfClient.match` finds
     each key in each document's text.
-  - `storedTexts(source, document)`: a document's stored page texts, refused
-    with `busy-updating` when they are missing or damaged (the caller starts
-    the update), or with `original-missing` when its original is gone too.
-    `detect.ts` and `findings.ts` read through it.
+  - `storedReading(source, document)`: a document's stored text file, its
+    page texts and pictures, refused with `busy-updating` when it is missing
+    or damaged (the caller starts the update), or with `original-missing`
+    when its original is gone too. `detect.ts` reads through it.
+  - `storedTexts(source, document)`: the page texts of `storedReading`, refused
+    as it is. `findings.ts`, `open.ts` and `standIns.ts` read through it.
 - `reprepare.ts`
   - `updaterOf(host)`: `update()` prepares again, one document at a time,
     every document whose tag-folder files are missing or damaged, then saves;
@@ -110,7 +122,9 @@ records that the [slices](../slices/README.md) reduce.
     engine (T19); when that step fails its checks, the prepared copy is saved
     and every page with pictures is named as not read, and when the worker
     gives no answer the preparation fails, so the next update tries again. A document still being read is
-    only prepared again: its reading starts again at its first step.
+    only prepared again: its reading starts again at its first step. The
+    layer step waits while a model stage runs (`host.modelStage()`), and one
+    that a model stage ends starts again when that stage ends (T17).
   - `preparedFilesOf(store, folder, document)`: its text, removed kinds and
     working copy from the tag folder, or undefined when one is missing or
     damaged.
@@ -146,7 +160,14 @@ records that the [slices](../slices/README.md) reduce.
     `pageSearched`; at its end `host.findings.modelEnded` gets the stage's
     record before `runEnded`. A stage that ended with `model-missing`,
     `model-damaged` or `self-test-failed` calls `host.checkModel`.
-    `stop` stops the stage running on that document: the detection worker in
+    Before the model worker starts, `host.heavy.modelStarting()` resolves
+    once no OCR worker is alive, and `host.heavy.modelEnded()` follows the
+    stage's end, however it ends (T17); Stop, or the Session closing, ends
+    that wait for the page in hand and starts no worker; the pattern stage
+    alone touches neither. `run` also reads the document's pages not read from its stored
+    words, and the run's last `runEnded` carries them as `unread`, so they are
+    named again with Auto's result (docs/designs/ocr-and-images.md, section
+    16). `stop` stops the stage running on that document: the detection worker in
     the pattern stage, which ends the run, or the model worker; a Stop before
     the model worker starts keeps it from starting. `end()` stops both and
     resolves once a run in progress has ended, for `close`.

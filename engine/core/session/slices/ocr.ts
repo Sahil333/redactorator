@@ -2,6 +2,7 @@ import type { OcrStopCode } from "../../../model/errors";
 import type { PageIndex } from "../../../model/geometry";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
+import type { PagesNotRead } from "../../stored/ocr";
 
 /** How far a document's reading has got: its pages with pictures that have a final outcome, of all its pages with pictures. */
 export interface OcrProgress {
@@ -10,10 +11,8 @@ export interface OcrProgress {
 }
 
 /** Pages OCR gave no words, of a joined document, and whether that is every one of its pages with pictures. One object for each time they are named. */
-export interface Unread {
+export interface Unread extends PagesNotRead {
   readonly document: DocumentId;
-  readonly pages: readonly PageIndex[];
-  readonly all: boolean;
 }
 
 /** The reading queue (docs/designs/ocr-and-images.md, T12): kept in the Session only; the record keeps `ocr: "pending"`. */
@@ -28,11 +27,13 @@ export interface OcrPart {
   readonly stopped: OcrStopCode | "interrupted" | undefined;
   /** The page interrupted twice that stopped the queue, while it is stopped for it. */
   readonly interrupted: { readonly document: DocumentId; readonly page: PageIndex } | undefined;
-  /** Joined documents with pages not read, as each joined or was prepared again. */
+  /** Joined documents with pages not read, as each joined or was prepared again, and as a run of Auto on each ended. */
   readonly unread: ReadonlyMap<DocumentId, Unread>;
+  /** Set while a run of Auto has its model stage: the OCR worker is ended until it ends (T17). */
+  readonly paused: boolean;
 }
 
-export const firstOcr: OcrPart = { order: [], reading: undefined, progress: new Map(), stopped: undefined, interrupted: undefined, unread: new Map() };
+export const firstOcr: OcrPart = { order: [], reading: undefined, progress: new Map(), stopped: undefined, interrupted: undefined, unread: new Map(), paused: false };
 
 function joined(part: OcrPart, document: DocumentId, unread: Omit<Unread, "document">): OcrPart {
   const progress = new Map(part.progress);
@@ -44,6 +45,16 @@ function joined(part: OcrPart, document: DocumentId, unread: Omit<Unread, "docum
     progress,
     unread: unread.pages.length === 0 ? part.unread : new Map(part.unread).set(document, { document, ...unread }),
   };
+}
+
+/**
+ * A run of Auto ended on `document`: its pages not read are named again, with Auto's result, so
+ * "found nothing" is never shown bare for it (section 16). What this Session knows of them comes
+ * first; the stored words name them after a reload.
+ */
+function runEnded(part: OcrPart, { document, unread }: Extract<SessionChange, { readonly type: "runEnded" }>): OcrPart {
+  const known = part.unread.get(document) ?? (unread !== undefined && unread.pages.length > 0 ? { document, ...unread } : undefined);
+  return known === undefined ? part : { ...part, unread: new Map(part.unread).set(document, { ...known }) };
 }
 
 export function ocr(part: OcrPart, change: SessionChange): OcrPart {
@@ -62,6 +73,12 @@ export function ocr(part: OcrPart, change: SessionChange): OcrPart {
       return part.order.includes(change.document) ? { ...part, order: [change.document, ...part.order.filter((id) => id !== change.document)] } : part;
     case "ocrStopped":
       return { ...part, stopped: change.code, interrupted: change.interrupted, reading: undefined };
+    case "ocrPaused":
+      return { ...part, paused: true };
+    case "ocrResumed":
+      return { ...part, paused: false };
+    case "runEnded":
+      return change.stage === "patterns" && change.next !== undefined ? part : runEnded(part, change);
     case "documentJoined":
       return joined(part, change.document, change.unread);
     case "documentPrepared":

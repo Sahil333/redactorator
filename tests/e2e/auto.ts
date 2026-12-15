@@ -5,6 +5,7 @@ import { packNames, type PackId } from "../../engine/model/detection";
 import { isRecord, isText, parseAll } from "../../engine/model/guards";
 import { keyOf } from "../../engine/model/match";
 import { modelSpec } from "../../engine/model/modelSpec";
+import type { Settings } from "../../engine/model/project";
 import { firstProject, fixturePath, openApp, projectFile, projectFolder, READER } from "./app";
 import { fakeModel, fakeModelFiles, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
 
@@ -154,16 +155,16 @@ export async function storedModel(page: Page, model: FakeModel): Promise<void> {
   }, files);
 }
 
-/** Serves a fake model whose pieces count as stored, then opens the app with Auto running both stages. */
-export async function openWithStoredModel(page: Page): Promise<void> {
+/** Serves a fake model whose pieces count as stored, then opens the app with Auto running both stages, and OCR `ocr`. */
+export async function openWithStoredModel(page: Page, ocr: Settings["ocr"] = "off"): Promise<void> {
   await storedModel(page, await fakeModelFiles(page, [[8]]));
-  await openApp(page, "/", { auto: "model" });
+  await openApp(page, "/", { auto: "model", ocr });
 }
 
 /** As `openWithStoredModel`, with the fake model worker that answers as `plan` says. */
-export async function openWithModel(page: Page, plan: Omit<FakeModelPlan, "specId"> = {}): Promise<ModelFake> {
+export async function openWithModel(page: Page, plan: Omit<FakeModelPlan, "specId"> = {}, ocr: Settings["ocr"] = "off"): Promise<ModelFake> {
   const model = await fakeModel(page, { ...plan, specId: modelSpec.id });
-  await openWithStoredModel(page);
+  await openWithStoredModel(page, ocr);
   return model;
 }
 

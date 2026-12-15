@@ -33,10 +33,16 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
   );
 }
 
+const stateText: Readonly<Record<Exclude<OcrState["documents"][number]["state"], "reading">, string>> = {
+  waiting: "Waiting to be read",
+  paused: "Paused while Auto runs",
+  stopped: "Not read yet",
+};
+
 /** Where a document still being read is, in the words its row shows (docs/designs/ocr-and-images.md, section 16). */
 function readingText(entry: OcrState["documents"][number] | undefined): string {
   if (entry?.state === "reading") return `Reading page ${entry.page} of ${entry.of}`;
-  return entry?.state === "stopped" ? "Not read yet" : "Waiting to be read";
+  return stateText[entry?.state ?? "waiting"];
 }
 
 /**

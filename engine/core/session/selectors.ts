@@ -173,7 +173,7 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
 function ocrState({ ocr }: SessionView["parts"]): SessionState["ocr"] {
   const documents = ocr.order.map((id) => {
     const { done = 0, of = 0 } = ocr.progress.get(id) ?? {};
-    const state = ocr.stopped !== undefined ? "stopped" : ocr.reading === id ? "reading" : "waiting";
+    const state = ocr.stopped !== undefined ? "stopped" : ocr.reading !== id ? "waiting" : ocr.paused ? "paused" : "reading";
     return { id, state, page: Math.min(of, done + 1), of } as const;
   });
   if (ocr.stopped === undefined) return { documents };

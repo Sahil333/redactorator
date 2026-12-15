@@ -150,6 +150,11 @@ ln -s ~/redactorator-data/phase-7 ~/redactorator-data/phase-6/ocr
 | --- | --- | --- |
 | `runs/c2-ppocrv5-latin-web-wasm/s1-t2/`, `.../s2-phone/` | The spike's browser readings of 40 pages of each set, one JSON file a page, whose names are the pages it reads | The spike's tier 2 (`tools/ocr-spike/browser/run.mjs` on branch `claude/awesome-jang-b7c44a` at `b80d1ba`) |
 | `sets/s1-t2/<page>.jpg`, `sets/s2-phone/<page>.jpg` | Those pages' pictures: program-made pages at 300 dots an inch, turned 2 degrees, and as imitated phone photos | The spike's `tools/ocr-spike/synth.py` |
+| `sets/s1-t2/<page>.ink.png`, `sets/s2-phone/<page>.ink.png`, `sets/pages.json` | Each picture's ink, labelled by character, and each page's words and labelled values in the typed form's text, for Auto's recall | The same |
+
+Auto's recall also reads, from the data folder itself, the typed forms
+`filled/<document>.pdf` and the model's `models/published/`, as
+`pipeline.spec.ts` does.
 
 The first test fails, naming each path, when one of these is missing.
 
@@ -168,10 +173,27 @@ The first test fails, naming each path, when one of these is missing.
   against the same letter without it.
 - How long a page view of a typed letter takes to draw while a 10-page scan is
   read, against while nothing is.
+- Auto's recall on the scanned forms against the same forms as typed PDFs
+  (slice S3). Auto runs both stages, with the model downloaded from the data
+  folder's `models/published/` as `pipeline.spec.ts` downloads it, the kinds at
+  their defaults, and the packs the spike's pattern findings were made with
+  (universal, United States, India, Finance). The typed forms are the phase 6
+  documents of the sets' pages (`filled/<document>.pdf`), each added with OCR
+  off; each set's scan is read by the app with OCR on. Each labelled value of
+  the pages is scored as the spike's `tools/ocr-spike/auto.py` and `score.py`
+  scored it: found by a stage when a finding of that stage, of any type, as
+  its review resolves it, overlaps the value's characters on the typed form,
+  or on a scan the characters of the read words on it. A read word is on a
+  true word when its quad holds at least 25% of that word's ink, or that
+  word's ink is at least half the true ink inside the quad; the ink is the
+  page's `<page>.ink.png`, each pixel labelled with its character's offset
+  in the typed page's text plus 1. Recall is the share of values found by
+  the pattern stage, the model stage and either, over all and by type.
 
 ### Output
 
-Into `runs/parity-ocr/` in the data folder: `measures.json`, G30's measures, and
+Into `runs/parity-ocr/` in the data folder: `measures.json`, G30's measures
+(Auto's recall under "Auto's recall, typed forms" and "Auto's recall, <set>"), and
 for each run `<set>-<threads>-words.json`: for each page, its words read by the
 app and by the spike, those the same in text and within 2 pixels, those of the
 same text elsewhere (with how far), and those only one side read. No text of a

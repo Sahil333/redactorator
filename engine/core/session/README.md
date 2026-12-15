@@ -33,7 +33,7 @@ parts into the published `SessionState`.
     and `standInsLinked` and `standInSplit`: the table with its new links;
     and the reading's (docs/designs/ocr-and-images.md, "Shapes decided here"):
     `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
-    `joinStarted` and `documentJoined`.
+    `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`.
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
@@ -120,6 +120,13 @@ parts into the published `SessionState`.
   prepared again (T13, T16). A join is the operation `joining`: it starts only
   when no other operation runs, and while it runs every command that starts an
   operation is refused with `busy-joining` (T14).
+- The OCR worker and the model worker are never alive together (T17). Before
+  a run's model stage starts its worker, the Session dispatches `ocrPaused`,
+  lets the page in hand finish, and ends the OCR worker, with a layer step in
+  hand, the update's included; when the stage ends it dispatches `ocrResumed`,
+  and the reading picks up and an update's layer step goes on
+  (`facade.ts:openSession`, `heavy`; `effects/ocrQueue.ts`, `pause`;
+  `effects/reprepare.ts`). The pattern stage alone stops no reading.
 - Closing waits for the update, then ends the reading in order, taking the
   mark off the page in hand before it ends the OCR worker (T13).
 - Closing stops a run and ends the detection worker first; the run's hits are
