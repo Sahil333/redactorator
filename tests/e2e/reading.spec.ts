@@ -228,6 +228,8 @@ test("a page that ends the tab is read twice at most, then named as not read, an
   await expect.poll(() => outcomeOf(page, "ocr-scan.pdf", 1)).toEqual({ progress: 1 });
   await page.reload();
   await expect.poll(() => outcomeOf(page, "ocr-scan.pdf", 1)).toEqual({ progress: 2 });
+  // The page's second try is reported by the fake before the reload ends the tab it reports to.
+  await expect.poll(() => engine.reads()).toEqual(["1 0", "2 0", "2 0"]);
   await page.reload();
 
   await expect(row(page, "ocr-scan.pdf")).toContainText("Not read yet");
