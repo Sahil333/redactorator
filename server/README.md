@@ -331,8 +331,8 @@ an answer ends the sync without writing; the next trigger reads again.
   subscription (not ended, no paid invoice, whatever its age), and when the account has a live
   subscription and the time is between its paid-until and its lock date. A lapsed account with a
   subscription still stored as live is answered `lapsed` at once, and the sync that cancels the
-  subscription runs after the answer; one that fails is written to the server's log as
-  `<time> check-in: <account id> not synced: <why>`. Otherwise it makes no call.
+  subscription runs after the answer. A check-in sync that fails, whichever of these started it, is
+  written to the server's log as `<time> check-in: <account id> not synced: <why>`. Otherwise it makes no call.
 - `GET /api/v1/billing/portal`, until "Your plan" replaces it: the live subscription's own page on
   Razorpay, which does not send the person back; with no live subscription, checkout.
 

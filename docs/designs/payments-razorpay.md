@@ -317,7 +317,9 @@ all of it":
 *   **Background syncs log their failures.** The check-in's sync after its
     answer and the settling timer's sync each write one line to the server's
     log when they fail, in the sweep's form: the time, what ran, the
-    account's id and the error's message (sections 3 and 4).
+    account's id and the error's message (sections 3 and 4). R3 logs every
+    check-in sync that fails, since the first two rows' syncs also run on
+    after the answer once their 5 seconds have passed.
 
 ### Still open
 
@@ -1016,8 +1018,8 @@ server restarts; the sweep, the check-in and the next event cover that.
 | `billing/checkout` | the account paying | Yes; `payment-unavailable` if Razorpay does not answer |
 | The return | the subscription's account | Yes, up to 3 reads (section 2) |
 | `billing/cancel` | the account cancelling | Yes |
-| The check-in, when the account has an unfinished subscription: one not ended, with no paid invoice, whatever its age (corrected in R3: it was one made less than 75 minutes ago). The first sync after its hour and the 11 minutes Razorpay takes to mark it expired (E29) finds it paid or ended, so an abandoned checkout costs one sync a check-in only until then | that account | Up to 5 seconds, then answers from what it has |
-| The check-in, when the account has a live subscription and now is between paid-until and the lock date | that account | Up to 5 seconds, as today |
+| The check-in, when the account has an unfinished subscription: one not ended, with no paid invoice, whatever its age (corrected in R3: it was one made less than 75 minutes ago). The first sync after its hour and the 11 minutes Razorpay takes to mark it expired (E29) finds it paid or ended, so an abandoned checkout costs one sync a check-in only until then | that account | Up to 5 seconds, then answers from what it has; a sync that fails writes a line to the server's log, as in the third row below |
+| The check-in, when the account has a live subscription and now is between paid-until and the lock date | that account | Up to 5 seconds, as today; a sync that fails is logged, as above |
 | The check-in, when the account is lapsed and the server still has a live subscription stored with a paid invoice (one with none is synced before the answer, by the first row) | that account | No: it answers `lapsed` and the sync runs after; one that fails writes a line to the server's log, `<time> check-in: <account id> not synced: <why>` |
 | An event from Razorpay (section 6) | the event's subscription's account | No: the event is answered first |
 | The 7-minute timer above, at most 3 times in a row | that account | — |
