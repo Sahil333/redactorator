@@ -20,6 +20,7 @@ import {
   oneWordPdf,
   openApp,
   openPdf,
+  projectFile,
   projectFolder,
   saved,
   show,
@@ -27,6 +28,7 @@ import {
   storedNamesIn,
   twoPagePdf,
   READER,
+  documentButtons,
 } from "./app";
 import { account, accountIdOf, countedFor, documentsUsed, newIdentity, razorpayPagesOrigin, signedOut, signInAs, signInHeading, signOut } from "./account";
 import { holdPreparation } from "./fakes";
@@ -110,7 +112,7 @@ test("journey 2: of two PDFs and a password-protected one, the two are added and
 
   await openPdf(page, oneWordPdf, twoPagePdf, encryptedPdf);
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["encrypted.pdf"]);
   await expect(explorer(page).getByText(freeNote(8))).toBeVisible();
   expect(countedFor(person.email)).toBe(2);
@@ -135,7 +137,7 @@ test("journey 3: with 3 left, a folder of 8 PDFs adds the first 3 in path order,
 
   await expect(page.getByRole("listitem").filter({ hasText: firstProject })).toContainText("Adding 3 of 3 documents…");
   await release();
-  await expect(explorer(page).getByRole("button")).toHaveText([/^z-december\.pdf/, /^a-january\.pdf/, /^b-february\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^z-december\.pdf/, /^a-january\.pdf/, /^b-february\.pdf/]);
   await expectNotAdded(page, limitReason, ["c-march.pdf", "a-summary.pdf", "b-letter.pdf", "c-notes.pdf", "d-receipt.pdf"]);
   await expect(explorer(page).getByText(usedUp)).toBeVisible();
   expect(countedFor(person.email)).toBe(10);
@@ -149,7 +151,7 @@ test("at 10, the projects still open and clean, and a further add is refused wit
   await addDocuments(page, twoPagePdf);
 
   await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await expect(page.getByLabel("Add documents")).toBeEnabled();
   await markText(page, 1, janeRoe, "Person");
   expect(await applyAndDownload(page)).toMatch(/\.pdf$/);
@@ -160,6 +162,27 @@ test("at 10, the projects still open and clean, and a further add is refused wit
   await page.reload();
   await projectButton(page, firstProject).click();
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  expect(countedFor(person.email)).toBe(10);
+});
+
+test("with no free document left, a file removed from the project is added again under its old id and not counted, and a new file chosen with it is refused", async ({ page }) => {
+  const person = await signedIn(page, 9);
+  await openPdf(page, oneWordPdf);
+  await expect(explorer(page).getByText(usedUp)).toBeVisible();
+  await saved(page);
+  const within = inAccount("", person.id);
+  const idOf = async () => Reflect.get(Object(Reflect.get(Object(await projectFile(page, firstProject, within)), "documents")?.[0]), "id");
+  const id = await idOf();
+  await explorer(page).getByRole("button", { name: "Remove one-word.pdf" }).click();
+  await page.getByRole("dialog", { name: "Remove one-word.pdf from this project?" }).getByRole("button", { name: "Remove" }).click();
+  await expect(documentButtons(page)).toHaveCount(0);
+
+  await addDocuments(page, oneWordPdf, twoPagePdf);
+
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
+  await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
+  await saved(page);
+  expect(await idOf()).toBe(id);
   expect(countedFor(person.email)).toBe(10);
 });
 
@@ -196,7 +219,7 @@ test("in a project, files the allowance leaves out show in the notification area
 
   await addDocuments(page, crossPagePdf, twoPagePdf);
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/]);
   const refused = await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
   await expect(refused.getByRole("link", { name: "Upgrade" })).toBeVisible();
   await show(page, "one-word.pdf");
@@ -226,7 +249,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
 
   await page.unroute(claimRoute);
   await openPdf(page, oneWordPdf);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await saved(page);
   await page.route(claimRoute, noAnswer);
   tries = [];
@@ -234,7 +257,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   await addDocuments(page, twoPagePdf);
 
   await expectNotAdded(page, noAnswerReason, ["two-pages.pdf"]);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   expect(tries).toHaveLength(3);
   expect(countedFor(person.email)).toBe(1);
   const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);
@@ -315,7 +338,7 @@ test("importing one's own project is free; another account's is counted, or refu
   await signedInAgain(page, owner);
   await projectButton(page, firstProject).click();
   await addDocuments(page, twoPagePdf, crossPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveCount(3);
+  await expect(documentButtons(page)).toHaveCount(3);
   await saved(page);
   await goHome(page);
   await signOut(page);
@@ -356,12 +379,12 @@ test("every way a document enters a project is counted by the server, but duplic
 
   // A new project from files.
   await openPdf(page, oneWordPdf, twoPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveCount(2);
+  await expect(documentButtons(page)).toHaveCount(2);
   expect(countedFor(person.email)).toBe(2);
 
   // Adding files to a project.
   await addDocuments(page, crossPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveCount(3);
+  await expect(documentButtons(page)).toHaveCount(3);
   expect(countedFor(person.email)).toBe(3);
 
   // Duplicating a project.

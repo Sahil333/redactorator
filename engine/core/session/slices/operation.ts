@@ -27,6 +27,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "profileSet",
   "projectRenamed",
   "documentJoined",
+  "documentRemoved",
 ]);
 
 /** What the Session does after each record that starts or ends an operation. */

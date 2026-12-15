@@ -1,5 +1,5 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
-import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
+import { everyDocument, withDocuments, withoutDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
 import type { Edits, SessionChange } from "../changes";
 
 export interface MarksPart {
@@ -132,7 +132,7 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       return { project: change.project, edits: counted(part.edits, change.changedDocuments) };
     case "documentsAdded":
       return {
-        project: { ...part.project, documents: [...everyDocument(part.project), ...change.documents] },
+        project: withDocuments(part.project, change.documents),
         edits: counted(
           part.edits,
           change.documents.map(({ id }) => id),
@@ -142,6 +142,11 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       return { ...part, project: reanchored(part.project, change) };
     case "documentJoined":
       return { project: joined(part.project, change), edits: counted(part.edits, [change.document]) };
+    case "documentRemoved": {
+      const edits = new Map(part.edits);
+      edits.delete(change.document);
+      return { project: withoutDocument(part.project, change.held), edits };
+    }
     case "profileSet":
       return { ...part, project: { ...part.project, profile: change.profile } };
     case "projectRenamed":

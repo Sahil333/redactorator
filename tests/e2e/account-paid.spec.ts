@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
+import { addDocuments, documentButtons, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
 import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, madeEarlier, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, startedCheckout, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -93,7 +93,7 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
   await onCheckout(page, "Pay");
 
   // Razorpay's page posts back to the server, which reads Razorpay and sends the browser to the app.
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   expect(await projectsPageShown(page)).toBe(false);
   expect(new URL(page.url()).hash).toMatch(/^#project=/);
   // The reopened project's notification area says so; the address no longer holds the way back.
@@ -105,7 +105,7 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
   await page.keyboard.press("Escape");
   await expect(explorer(page).getByText(/free documents/)).toHaveCount(0);
   await addDocuments(page, twoPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
 
   const shown = account("show", person.email);
   expect(shown).toContain("State:      paid");
@@ -115,7 +115,7 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
 
   // Read once: a reload does not say it again.
   await page.reload();
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await expect(messageWith(page, "Your payment went through.")).toHaveCount(0);
 });
 
@@ -288,7 +288,7 @@ test("journey 4: after leaving Razorpay's page the app opens as before saying no
   await expect(page.getByText("1 free document left.")).toBeVisible();
   expect(new URL(page.url()).search).toBe("");
   await openPdf(page, oneWordPdf);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await expect(messageText(page, leftBeforePaying)).toBeVisible();
   await messageWith(page, leftBeforePaying).getByRole("button", { name: "Dismiss" }).click();
   await expect(messageWith(page, leftBeforePaying)).toHaveCount(0);
@@ -615,7 +615,7 @@ test("a lapsed answer during a session saves and closes the open project, then s
   expect(await projectFile(page, firstProject, person.id)).toHaveProperty(markCount, 1);
   await page.getByRole("link", { name: "Pay for the plan" }).click();
   await onCheckout(page, "Pay");
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
 });
 
 test("when the open project cannot be saved, Pay for the plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
@@ -663,7 +663,7 @@ test("with a restore tab open, Pay for the plan and Sign out ask first, since a 
   await payForThePlan(page);
   await question.getByRole("button", { name: "Leave" }).click();
   await onCheckout(page, "Pay", "₹5");
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await expect(restoreResult(page)).toHaveCount(0);
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["authenticated"]);
 });

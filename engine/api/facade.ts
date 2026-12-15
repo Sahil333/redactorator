@@ -99,6 +99,14 @@ export interface Session {
     readNext(document: DocumentId): Promise<Result<void>>;
     /** Has a stopped queue read on: the engine is loaded again, and the pages with no final outcome are read. */
     retryReading(): Promise<Result<void>>;
+    /**
+     * Removes `document` from the project, with its marks, its stored words and its files; it cannot
+     * be undone. Refused while an operation runs, or a run of Auto or a findings review is on it; a
+     * document being read is taken out of the queue. The table of stand-ins, other documents' marks
+     * and the hidden values stay, and the file, added again, takes its id
+     * (docs/designs/ocr-and-images.md, T40 and T43).
+     */
+    remove(document: DocumentId): Promise<Result<void>>;
   };
   /** The open document. Results never enter the state. */
   readonly viewer: {

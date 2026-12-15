@@ -12,7 +12,7 @@ export interface ViewerPart {
 
 export const firstViewer: ViewerPart = { handle: undefined, texts: new Map() };
 
-/** The open document and its page texts. */
+/** The open document and its page texts; none once it is removed. */
 export function viewer(part: ViewerPart, change: SessionChange): ViewerPart {
   switch (change.type) {
     case "opening":
@@ -21,6 +21,8 @@ export function viewer(part: ViewerPart, change: SessionChange): ViewerPart {
       return { handle: change.handle, texts: new Map() };
     case "pageTextLoaded":
       return change.handle === part.handle ? { ...part, texts: new Map(part.texts).set(change.page, change.text) } : part;
+    case "documentRemoved":
+      return part.handle?.document === change.document ? firstViewer : part;
     default:
       return part;
   }

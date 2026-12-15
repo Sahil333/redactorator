@@ -7,7 +7,10 @@ project is a folder that holds its original files under their own names and its
 records in a hidden `.redactorator/` folder. Each reader tag (`READER_TAG`,
 such as `pdf-4`) has a folder of its own there, and files are only ever added:
 an older build still finds the project as it last saw it
-(docs/designs/pdf-leak-suite.md, part 3).
+(docs/designs/pdf-leak-suite.md, part 3). The one exception is removing a
+document: its files in this build's tag folder, its stored words and its
+original are deleted; older builds' tag folders keep theirs
+(docs/designs/ocr-and-images.md, T40; `../session/effects/remove.ts`).
 
 - `<folder>/.redactorator/project.json`, `text/<id>.json` and
   `images/<id>.json`: as the last build before reader tags wrote them; never
@@ -97,6 +100,10 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       removes the files of the others with the paths it holds for undoing a
       failed write, and returns those others' chosen files as refusals with
       the reason `keep` gave (`free-limit` or `count-unreachable`).
+    - `preparedPaths(folder, tag, id)`: the paths of a document's working
+      copy, text and images in a tag folder; `originalPath(folder, document)`:
+      the path of its original. Removing a document deletes them
+      (docs/designs/ocr-and-images.md, T40).
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
       copy, text (with each page's pictures to read and our layer's ranges)
       and images.
@@ -148,7 +155,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     `readHits` reads the hits file alone. Writes and removals go through the
     Session's save queue (`../session/effects/save.ts`).
   - `modelFindingsFiles(readerFolder, document)`: the paths of the model
-    stage's three files.
+    stage's three files; `everyFindingsFile(readerFolder, document)`: all six,
+    which removing a document deletes.
 - `modelFindings.ts`
   - `readModelFindings(store, readerFolder, document)`: the model stage's
     three files, read as `StoredModelFindings`, when a Session begins;

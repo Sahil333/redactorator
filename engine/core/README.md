@@ -20,13 +20,15 @@ through `AllowancePort` in `engine/api/facade.ts`.
   of a run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
-- `intake.ts:intake(files, client, budget, ocr, onPdf?): Promise<Intake>` returns
+- `intake.ts:intake(files, client, budget, ocr, held, onPdf?): Promise<Intake>` returns
   `{ added: NewDocument[]; refused: Refusal[] }`; `budget` is the number of
   documents the account may still add, or `"unlimited"`; `onPdf` is told the
   number of each chosen PDF, from 1, as intake starts on it, up to the total
   `chosenPdfs` gives. `chosenPdfs(files, budget)`: the names of the chosen PDFs
-  intake prepares, in its order, at most `budget` of them. `createEngine` reads
-  the budget from the allowance at each intake.
+  intake prepares, in its order, at most `budget` of them; it cannot know a
+  file of `held` before reading it, so the count stops at the files the budget
+  takes. `createEngine` reads the budget from the allowance at each intake;
+  the open project's Session gives its `held`, and making a project gives none.
 - `claim.ts`: the two ways a new document is claimed from the allowance.
   `keepClaimed(allowance)` is the write step's `keep`, for adding files and for
   a new project from files: it claims the written ids and keeps those granted,
@@ -79,12 +81,18 @@ through `AllowancePort` in `engine/api/facade.ts`.
     and `closed` removes it (`problems.ts:untilClosed`).
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
   reads the rest sorted by path. Once as many files are accepted as the budget
-  allows, every later PDF is refused with `free-limit` without being read or
-  prepared; a file refused for any other reason uses none of the budget. A file counts as a PDF by its type
+  allows, every later PDF is refused with `free-limit`; a file refused for any
+  other reason uses none of the budget. A file whose SHA-256 is in `held`, the
+  project's removed files, takes its old id and uses none of the budget, so it
+  is taken with none left; each held id goes to the first such file, and a
+  second copy is a new document (docs/designs/ocr-and-images.md, T43). While
+  `held` has an id no file has taken, each PDF is read and fingerprinted
+  before the budget is applied; with `held` empty, a PDF past the budget is
+  neither read nor prepared. A file counts as a PDF by its type
   `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`). A file that is not a
   PDF is refused with `not-pdf`, one that cannot be read with
   `unreadable-file`, and one the worker's preparation refuses with the
-  worker's own error. Every added file gets a new `newDocumentId()`, its
+  worker's own error. Every other added file gets a new `newDocumentId()`, its
   SHA-256 (`storage/hash.ts:sha256`) and what preparation made of it; intake stores
   nothing. A file is to be read (`toRead`) when the setting `ocr` is on and
   preparation listed pictures to read (docs/designs/ocr-and-images.md, T5).

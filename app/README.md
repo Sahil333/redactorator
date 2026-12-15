@@ -141,8 +141,10 @@ an open review still decides the button first.
   dialog.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
   `ApproveDialog`, `Explorer`, `DocumentTabs` and `Workspace`, and wires adding
-  files, applying, approving, undo and redo, label export, and setting the
-  project's profile.
+  files, applying, approving, undo and redo, label export, setting the
+  project's profile, and removing a document: `RemoveDocumentDialog` asks
+  first, the document's tab closes once it is removed, and a refusal shows
+  its sentence in the notification area, as a rename's does.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
   projects folder of the signed-in account and its store. Return `{waiting,
   others, chooseFolder, reopenFolder, pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
@@ -388,7 +390,10 @@ an open review still decides the button first.
   asks one question, with Cancel focused, and another answer at the left end
   of the buttons' row when it has one. `ConfirmFindingsDialog`,
   `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
-  is accepted, closed, or its marks undone, in the design's wording. The undo
+  is accepted, closed, or its marks undone, in the design's wording.
+  `RemoveDocumentDialog` (RemoveDocumentDialog.tsx) asks "Remove scan.pdf from
+  this project?" with "Its marks go with it. This cannot be undone." and
+  Remove (docs/designs/ocr-and-images.md, section 16). The undo
   dialog, "Undo Auto's marks?", has one line, the counts of the run's Accept,
   such as "43 marks for 23 values.". `ProjectView` opens it in place of
   undoing when the state's `nextUndo` is a run's Accept, from the Undo button
@@ -425,7 +430,9 @@ an open review still decides the button first.
   those still to be read (T4). The list marks a document with a run
   going, "Auto is running" with a spinner, or else with a stage's review
   waiting, "Findings to review" with a dot; the words are in the document's
-  button, so they are part of its name. A tab is one of three kinds: a document,
+  button, so they are part of its name. Every row, joined or still being
+  read, has a Remove button named "Remove <file>", shown while the row is
+  hovered or holds focus, which asks before it removes the document. A tab is one of three kinds: a document,
   the Stand-ins tab, or a restore result. The Stand-ins tab is pinned first
   while the mode is Pseudonymise and has no close button; set to Redact, it
   goes and the document tab behind it shows. Only document tabs are

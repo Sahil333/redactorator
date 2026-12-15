@@ -16,7 +16,7 @@ const decoder = new TextDecoder();
 const ocrFolder = (folder: string) => `${recordsIn(folder, "root")}/ocr`;
 
 /** The folder of a document's stored words. */
-const ocrDocumentFolder = (folder: string, document: DocumentId) => `${ocrFolder(folder)}/${document}`;
+export const ocrDocumentFolder = (folder: string, document: DocumentId) => `${ocrFolder(folder)}/${document}`;
 
 /** The path of one page's stored words; pages are counted from 0. */
 export const ocrPageFile = (folder: string, document: DocumentId, page: PageIndex) => `${ocrDocumentFolder(folder, document)}/${page}.json`;

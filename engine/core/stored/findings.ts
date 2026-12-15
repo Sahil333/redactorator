@@ -21,6 +21,12 @@ export function modelFindingsFiles(readerFolder: string, document: DocumentId) {
   return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;
 }
 
+/** Every findings file of `document` in `readerFolder`, of both stages. */
+export const everyFindingsFile = (readerFolder: string, document: DocumentId): string[] => [
+  ...Object.values(findingsFiles(readerFolder, document)),
+  ...Object.values(modelFindingsFiles(readerFolder, document)),
+];
+
 /** A document's findings files as this build reads them; each is undefined when it is missing, or this build can't read it. */
 export interface StoredFindings {
   readonly hits: StoredHits | undefined;

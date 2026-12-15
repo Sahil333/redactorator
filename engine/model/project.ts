@@ -60,8 +60,11 @@ export interface HiddenValue {
   /** As it was marked, to show. */
   readonly text: string;
   readonly type: MarkType;
-  /** The document whose approval set it. */
-  readonly from: DocumentId;
+  /**
+   * The document whose approval set it; absent once that document was removed, and then the value
+   * came from no document (docs/designs/ocr-and-images.md, T40).
+   */
+  readonly from?: DocumentId;
   /** For a part of an image: the image and the part. */
   readonly image?: ImageAnchor;
 }
@@ -70,6 +73,12 @@ export interface HiddenValue {
 export function projectName(typed: string): string | undefined {
   const name = typed.trim();
   return name === "" ? undefined : name;
+}
+
+/** A file removed from a project: the SHA-256 of its bytes, and the id its document had (docs/designs/ocr-and-images.md, T43). */
+export interface HeldFile {
+  readonly sha256: string;
+  readonly id: DocumentId;
 }
 
 export interface Project {
@@ -82,6 +91,8 @@ export interface Project {
   readonly hidden: readonly HiddenValue[];
   /** What Auto mode looks for; absent until the user chooses. */
   readonly profile?: Profile;
+  /** The files removed from the project, each of which takes its old id when it is added again; absent when there are none (T43). */
+  readonly held?: readonly HeldFile[];
 }
 
 // The documents list, as each kind of code needs it (docs/designs/ocr-and-images.md, T3). A project
@@ -106,6 +117,32 @@ export const pending = (project: Project): readonly ProjectDocument[] => cached(
 
 /** Every document, joined or still being read, in the order they were added: for code that keeps or lists them all. */
 export const everyDocument = (project: Project): readonly ProjectDocument[] => project.documents;
+
+/** `project` with `held` as its list of removed files, the field left out when the list is empty. */
+function withHeld(project: Project, held: readonly HeldFile[]): Project {
+  const { held: _was, ...rest } = project;
+  return held.length === 0 ? rest : { ...rest, held };
+}
+
+/**
+ * `project` without the document `held.id`, whose file joins the list of removed files. Each value
+ * on the list of hidden values stays, and one that came from that document loses the note (T40).
+ */
+export function withoutDocument(project: Project, held: HeldFile): Project {
+  const hidden = project.hidden.map((value): HiddenValue => {
+    if (value.from !== held.id) return value;
+    const { from: _gone, ...rest } = value;
+    return rest;
+  });
+  const documents = project.documents.filter(({ id }) => id !== held.id);
+  return withHeld({ ...project, documents, hidden }, [...(project.held ?? []), held]);
+}
+
+/** `project` with `added` after its documents, each id they take out of the list of removed files (T43). */
+export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
+  const ids = new Set(added.map(({ id }) => id));
+  return withHeld({ ...project, documents: [...project.documents, ...added] }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
+}
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;
 /** What a press of Auto runs: the pattern stage alone, or the model stage after it. */

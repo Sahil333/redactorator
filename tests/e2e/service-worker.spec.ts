@@ -12,7 +12,6 @@ import {
   applyAndDownload,
   builtApp,
   expectNotAdded,
-  explorer,
   firstProject,
   janeRoe,
   markText,
@@ -27,6 +26,7 @@ import {
   showCleaned,
   twoPagePdf,
   watchForProjectsPage,
+  documentButtons,
 } from "./app";
 import { accountButton, accountIdOf, accountSettings, newIdentity, signedOut, signInAs, signInHeading, signingInNextAs } from "./account";
 import { judge } from "./oracle";
@@ -178,7 +178,7 @@ test("journey 5: with the network off, a paid account opens the app from a cold 
   const output = await applyAndDownload(page);
   await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe"] }]);
   await addDocuments(page, twoPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
 });
 
 test("/api/ and /models/ are never answered from the saved copy: online they reach the server, and offline a navigation to them fails rather than open the app", async ({ page, context }) => {
@@ -315,7 +315,7 @@ releaseTest("a new release shows “A new version is ready” and reloads no tab
   await page.waitForTimeout(1000);
   expect(await notReloaded(page)).toBe(true);
   expect(await isNextRelease(page)).toBe(false);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
 
   // A restore's results are held in memory only, so the button asks first, as a trip to payment does.
   await markText(page, 1, janeRoe, "Person");
@@ -331,7 +331,7 @@ releaseTest("a new release shows “A new version is ready” and reloads no tab
   await newVersion(page).getByRole("button", { name: "Update" }).click();
   await question.getByRole("button", { name: "Leave" }).click();
   await expect.poll(() => isNextRelease(page)).toBe(true);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   // The project stayed on screen until the page reloaded: no projects page between.
   expect(await projectsPageShown(page)).toBe(false);
   await expect(restoreResult(page)).toHaveCount(0);
@@ -379,9 +379,9 @@ releaseTest("journey 10: with our server down, a paid account and a free one tha
 
   await page.getByRole("button", { name: firstProject, exact: true }).click();
   await addDocuments(page, twoPagePdf);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await free.getByRole("button", { name: firstProject, exact: true }).click();
-  await expect(explorer(free).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(free)).toHaveText([/^one-word\.pdf/]);
   await addDocuments(free, twoPagePdf);
   const refused = await expectNotAdded(free, noAnswerReason, ["two-pages.pdf"]);
   await expect(refused.getByRole("link", { name: "Upgrade" })).toHaveCount(0);

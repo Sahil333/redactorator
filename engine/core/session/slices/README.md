@@ -112,6 +112,10 @@ and the facade do that.
     the values found in each document it names; `standInsLinked` and
     `standInSplit` take the table with its new links and raise the revision
     by one. Neither is undoable: undo and redo change marks only.
+    `documentRemoved` leaves the part as it is: the table keeps every record
+    (docs/designs/ocr-and-images.md, T40).
+- `maps.ts`: `without(part, document)`, a per-document map with no entry for
+  the document, which the slices use on `documentRemoved`.
 
 ## Invariants
 
@@ -144,6 +148,18 @@ and the facade do that.
 - `approved` removes the undo and redo history of every document it changed,
   and `reanchored` that of its document, as the snapshots hold offsets this
   build no longer reads (`history.ts:history`).
+- `documentRemoved` (docs/designs/ocr-and-images.md, T40) removes its document
+  from the record with `withoutDocument`: the file joins `held`, each hidden
+  value from it loses `from`, and its edit count goes; it changes the record,
+  so it is saved (`marks.ts`, `operation.ts:changesRecord`). Every other slice
+  but `standIns.ts` drops what it holds for the document: its undo and redo
+  history, its output and kept file, the open document when it is the one,
+  its findings reviews, its run and notices, its prepared status, and its
+  place in the reading queue with its progress and pages not read; a queue
+  stopped for a page of it interrupted twice is no longer stopped.
+  `approval.ts` holds nothing for it, as removal is refused while approval
+  plans or waits. `documentsAdded` takes the ids it adds out of `held`
+  (`withDocuments`).
 - `documentJoined` removes its document's `ocr` field and gives it the marks
   spread into it and its review state, counting an edit; it changes the record,
   so it is saved (`marks.ts:joined`, `operation.ts:changesRecord`).

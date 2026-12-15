@@ -27,7 +27,9 @@ write project folders.
   - `parseProject(text)` and `projectJson(project)`: format
     `redactorator-project`, version 3. A document's `ocr: "pending"` is read
     when present; a file without it, of any version, has every document
-    joined.
+    joined. The project's `held`, its removed files `{ sha256, id }`, is read
+    when present and not empty, and a hidden value's `from` may be absent: a
+    file without `held` has none (docs/designs/ocr-and-images.md, T40, T43).
   - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed,
     pictures?)`: format `redactorator-text`, version 2, `{ readerTag, removed,
     pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of

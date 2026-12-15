@@ -944,6 +944,8 @@ export interface OcrFake {
   holds(): number;
   /** Releases a load or a read the fake holds, once it holds one. */
   release(): Promise<void>;
+  /** Engines loaded from now on read `pictures` in place of the plan's: so a file added again is read another way. */
+  fromNextLoad(pictures: readonly FakeOcrPicture[]): void;
 }
 
 /**
@@ -956,7 +958,7 @@ export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrF
   if (fakes.ocr !== undefined) throw new Error("The OCR engine is already faked");
   const ocr = { served: 0, asked: plan.asked !== false };
   fakes.ocr = ocr;
-  const body = fakeEngineSource(plan);
+  let body = fakeEngineSource(plan);
   await page.route("**/assets/ocrEngine-*.js", async (route) => {
     ocr.served += 1;
     await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body });
@@ -973,6 +975,9 @@ export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrF
       await expect.poll(holds, { message: "fakeOcrEngine was released holding nothing" }).toBeGreaterThan(released);
       released = holds();
       await page.evaluate(() => new BroadcastChannel("fakeOcrEngine").postMessage("release"));
+    },
+    fromNextLoad(pictures) {
+      body = fakeEngineSource({ ...plan, pictures });
     },
   };
 }

@@ -7,7 +7,7 @@ import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
-import type { DocumentId, Project, ProjectDocument, ReviewState } from "../../model/project";
+import type { DocumentId, HeldFile, Project, ProjectDocument, ReviewState } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
@@ -59,6 +59,12 @@ export type SessionChange =
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
   | { readonly type: "addFailed" }
+  /**
+   * The document was removed from the project, with its marks; its file joins the list of removed
+   * files, `held`, and each hidden value that came from it loses that note
+   * (docs/designs/ocr-and-images.md, T40 and T43).
+   */
+  | { readonly type: "documentRemoved"; readonly document: DocumentId; readonly held: HeldFile }
   /** The PDF worker is asked to open `document`: what was open, and its output, are gone. */
   | { readonly type: "opening"; readonly document: DocumentId }
   | { readonly type: "opened"; readonly handle: DocumentHandle }
