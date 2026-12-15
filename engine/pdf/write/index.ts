@@ -19,7 +19,7 @@ export function writeAndCheck(
   edits: readonly Edit[],
   appearance: Appearance,
   ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>,
-  hadLayer = false,
+  hadLayer: boolean,
 ): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] } {
   const byPage = editsByPage(original, edits, ocr, hadLayer);
   const { bytes: file, written } = redact(bytes, byPage, appearance);

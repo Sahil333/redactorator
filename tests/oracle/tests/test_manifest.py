@@ -210,10 +210,12 @@ def invisible_layer(words: list[dict]) -> str:
 def read_as_the_app_holds_it(entry: dict, folder: Path) -> str:
     """The file an export would be if the app removed nothing. For a scan with `words`, that is the
     fixture with those words added as an invisible text layer, as the app's working copy holds them
-    once the scan is read; otherwise the fixture itself."""
-    if "words" not in entry or not entry["fixture"].endswith(".pdf"):
-        return str(ROOT / entry["fixture"])
+    once the scan is read; otherwise, a phase 5 scan whose text is another program's layer included,
+    the fixture itself."""
     name = entry["fixture"].removeprefix("fixtures/")
+    # A phase 5 scan arrives with its words as another program's text layer already.
+    if "words" not in entry or name not in fx.SCANS:
+        return str(ROOT / entry["fixture"])
     pages = list(fx.SCANS[name])
     assert fx.scan_pdf(pages) == (ROOT / entry["fixture"]).read_bytes(), "make_fixtures.py no longer makes the committed fixture"
     for each in entry["words"]:

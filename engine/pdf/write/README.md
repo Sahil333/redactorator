@@ -32,7 +32,7 @@ working copy's structure and posts it unchanged.
 
 Public entry (`index.ts`):
 
-- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer = false): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
+- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
   writes the cleaned file and checks it. `ocr` gives, by page, the ranges of
   our OCR layer's words in the working copy's text. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its

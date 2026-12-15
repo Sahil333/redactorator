@@ -38,7 +38,7 @@ function pseudonymise(content: string) {
   const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
   const end = start + "Benedict Ashcombe".length;
   const edit: Edit = { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
-  return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map());
+  return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false);
 }
 
 /** The refusal `write` throws. */
@@ -149,7 +149,7 @@ describe("a page with our OCR layer", () => {
   test("a page with no mark leaves with no layer, and keeps its typed text and stamp", () => {
     const bytes = scan(`${PICTURE} ${STAMP} BT /F1 12 Tf 72 300 Td (Typed line) Tj ET ${layer(3)}`);
     const { original, ocr } = opened(bytes);
-    const { output } = writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr);
+    const { output } = writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false);
     expect(readOut(output)).toBe("PAIDTypedline");
     output.destroy();
   });
@@ -166,7 +166,7 @@ describe("a page with our OCR layer", () => {
       { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" },
       { kind: "standIn", standIn, parts: [{ page, start, end: start + 17, text: rangeText(text, start, start + 17) }] },
     ];
-    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: false }, ocr);
+    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: false }, ocr, false);
     expect(readOut(output)).toBe("ReceivedfromPERSON_1today.PAID");
     expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
     // The box over the word is drawn as a path round its padded region: a quarter of its height
@@ -186,7 +186,7 @@ describe("a page with our OCR layer", () => {
     // layer out also takes it, and no rule lets a letter that is not ours go.
     const bytes = scan(`${PICTURE} BT /F1 5 Tf 3 Tr 1 0 0 1 216 601 Tm (Q) Tj ET ${layer(3)}`);
     const { original, ocr } = opened(bytes);
-    const refused = refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr));
+    const refused = refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false));
     expect(refused.code).toBe("extra-text-removed");
   });
 
@@ -195,14 +195,14 @@ describe("a page with our OCR layer", () => {
     const { original, page, text } = opened(bytes);
     const past = text.chars.length + 5;
     const ranges: OcrRange[] = [{ start: past - 3, end: past, quad: [[72, 180], [100, 180], [100, 192], [72, 192]] }];
-    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, new Map([[page, ranges]]))).code).toBe("apply-failed");
+    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, new Map([[page, ranges]]), false)).code).toBe("apply-failed");
   });
 
   test("a letter of the layer left in the file refuses it", () => {
     // Drawn text where the ranges say our layer is: the layer's removal keeps it, as it shows.
     const bytes = scan(`${PICTURE} ${layer(0)}`);
     const { original, ocr } = opened(bytes);
-    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr)).code).toBe("check-failed");
+    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false)).code).toBe("check-failed");
   });
 });
 
@@ -248,7 +248,7 @@ describe("a labelled box over a leaning word of our OCR layer", () => {
     const desmond = ranges[2];
     if (desmond === undefined) throw new Error("No word");
     const edit: Edit = { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" };
-    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]));
+    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]), false);
   }
 
   test("prints the type along the line, and the check reads it back there", () => {
