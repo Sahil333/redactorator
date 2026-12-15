@@ -11,6 +11,7 @@ import type { Config } from "./config";
 import type { Db } from "./db";
 import { securityHeaders } from "./headers";
 import { publishedFile } from "./models";
+import type { Log } from "./paidTime";
 import { razorpayClient } from "./razorpay";
 import { razorpayWebhookRoutes } from "./razorpayWebhook";
 import { sessions, tokens } from "./session";
@@ -21,12 +22,12 @@ const headers = securityHeaders();
 /** What the application works with besides its settings. `now` is the time in seconds since 1970. */
 interface Services {
   readonly db: Db;
-  readonly log: (line: string) => void;
+  readonly log: Log;
   readonly now: () => number;
 }
 
 /** The account calls under `/api/v1/`, none of which a browser may keep; any other path under `/api/` is a 404 in JSON. */
-function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razorpay: settings }: Config, { db, now }: Services): Hono {
+function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razorpay: settings }: Config, { db, now, log }: Services): Hono {
   const signed = tokens(sessionSecret, now);
   const session = sessions(db, signed);
   const razorpay = razorpayClient(settings);
@@ -36,10 +37,10 @@ function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razor
     c.res.headers.set("Cache-Control", "no-store");
   });
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
-  routes.route("/v1/account", accountRoutes({ db, razorpay, recordKey: record, session, now }));
+  routes.route("/v1/account", accountRoutes({ db, razorpay, recordKey: record, session, now, log }));
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now));
-  routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now }));
-  routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now }));
+  routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }));
+  routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now, log }));
   routes.all("*", (c) => c.json({ error: "not-found" }, 404));
   return routes;
 }

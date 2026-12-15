@@ -2,8 +2,10 @@ import { createServer, type Socket } from "node:net";
 import { jwtVerify } from "jose";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { recent } from "./events";
+import { inAccountQueue, sweepAccounts } from "./paidTime";
 import { paidUntil } from "./plan";
-import { startTestServer, type TestServer } from "./testing";
+import { razorpayClient } from "./razorpay";
+import { razorpaySettings, startTestServer, type TestServer } from "./testing";
 
 const day = 24 * 60 * 60;
 let server: TestServer;
@@ -108,16 +110,38 @@ test("while a checkout is in progress the check-in syncs first, so a payment who
   expect((await answerOf(checkIn)).answer).toMatchObject({ state: "paid" });
 });
 
-test("a subscription with no paid invoice older than 75 minutes, or a grant's window with no live subscription, makes no call", async () => {
+test("a subscription with no paid invoice is synced at every check-in, however old, until a sync finds it ended; a grant's window with no live subscription makes no call", async () => {
   const { id, cookie, checkIn } = await server.signedIn("old-checkout@example.com");
-  await server.checkout(cookie);
+  const { subscription } = await server.checkout(cookie);
+  const now = server.clock.now;
+  const readsSince = async (from: number) => (await server.razorpay.calls()).slice(from).filter((call) => call === `GET /v1/subscriptions/${subscription}`).length;
+  try {
+    grant(id, now);
+    server.clock.now = now + 3 * 60 * 60;
+    await server.razorpay.setStatus(subscription, "expired");
+    let before = (await server.razorpay.calls()).length;
+    await checkIn();
+    expect(await readsSince(before)).toBe(1);
+
+    before = (await server.razorpay.calls()).length;
+    await checkIn();
+    expect((await server.razorpay.calls()).length).toBe(before);
+  } finally {
+    server.clock.now = now;
+  }
+});
+
+test("a payment whose return never came and whose event was missed is found by the sweep hours later, and the app is paid at its next check-in without a call", async () => {
+  const { cookie, checkIn } = await server.signedIn("closed-tab-late@example.com");
+  const { subscription } = await server.checkout(cookie);
+  await server.razorpay.pay(subscription);
   const now = server.clock.now;
   try {
-    server.clock.now = now + 75 * 60;
-    grant(id, now);
-    server.clock.now = now + 75 * 60 + 1;
+    server.clock.now = now + 2 * 60 * 60;
+    await sweepAccounts(server.db, razorpayClient(razorpaySettings(server.razorpayBase)), server.clock.now, () => {});
+
     const before = (await server.razorpay.calls()).length;
-    await checkIn();
+    expect((await answerOf(checkIn)).answer).toMatchObject({ state: "paid" });
     expect((await server.razorpay.calls()).length).toBe(before);
   } finally {
     server.clock.now = now;
@@ -146,4 +170,63 @@ test("when Razorpay does not answer within 5 seconds, the check-in that syncs an
     silent.close();
     await slow.close();
   }
+});
+
+test("G7: a lapsed account's check-in answers lapsed without waiting for Razorpay, and the sync after it cancels the live subscription and its unpaid invoices", { timeout: 30_000 }, async () => {
+  const { id, cookie } = await server.signedIn("lapsing@example.com");
+  const { subscription } = await server.pay(cookie);
+  const until = paidUntil(server.db, id) ?? 0;
+  await server.razorpay.renew(subscription, { start: until, end: until + 30 * day, paid: false });
+  const now = server.clock.now;
+  try {
+    server.clock.now = until + 7 * day + 1;
+    // The first session has ended by now.
+    const { checkIn } = await server.signedIn("lapsing@example.com");
+    // Razorpay does not answer the first call of the sync that follows.
+    await server.razorpay.silent(1);
+    const started = Date.now();
+    expect((await answerOf(checkIn)).answer).toEqual({ id, state: "lapsed", email: "lapsing@example.com" });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await inAccountQueue(id, async () => undefined);
+    expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "active" });
+    expect(server.logged.filter((line) => line.includes(" check-in: "))).toEqual([expect.stringMatching(new RegExp(`^\\S+ check-in: ${id} not synced: No answer from Razorpay to GET /v1/subscriptions/${subscription}$`))]);
+
+    // The next check-in tries again, and this time Razorpay answers.
+    expect((await answerOf(checkIn)).answer).toMatchObject({ state: "lapsed" });
+    await inAccountQueue(id, async () => undefined);
+    expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
+    expect(recent(server.db, id, 20).filter(({ kind }) => kind === "cancelled")).toEqual([{ at: until + 7 * day + 1, kind: "cancelled", detail: '{"why":"lapsed"}' }]);
+
+    // With nothing live left, a check-in makes no call.
+    const before = (await server.razorpay.calls()).length;
+    await checkIn();
+    expect((await server.razorpay.calls()).length).toBe(before);
+  } finally {
+    server.clock.now = now;
+  }
+});
+
+test("while a lapsed account pays again, its check-in reads Razorpay once, before answering, and leaves the new subscription alone", async () => {
+  const { id } = await server.signedIn("paying-again@example.com");
+  grant(id, server.clock.now - 8 * day);
+  const { cookie, checkIn } = await server.signedIn("paying-again@example.com");
+  const { subscription } = await server.checkout(cookie);
+  // Razorpay reads it live before its first invoice reads paid.
+  await server.razorpay.setStatus(subscription, "authenticated");
+  const before = (await server.razorpay.calls()).length;
+
+  expect((await answerOf(checkIn)).answer).toMatchObject({ state: "lapsed" });
+  await inAccountQueue(id, async () => undefined);
+
+  expect((await server.razorpay.calls()).slice(before).filter((call) => call === `GET /v1/subscriptions/${subscription}`)).toHaveLength(1);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "authenticated" });
+});
+
+test("a check-in whose sync fails, as for an unfinished subscription Razorpay does not recognise, answers from what it has and writes one line to the server's log", async () => {
+  const { id, checkIn } = await server.signedIn("unknown-subscription@example.com");
+  server.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Unknown0000001', ?, 'plan_unit', 'created', ?)").run(id, server.clock.now);
+
+  expect((await answerOf(checkIn)).answer).toMatchObject({ state: "free" });
+
+  expect(server.logged.filter((line) => line.includes(` check-in: ${id} `))).toEqual([expect.stringMatching(/ not synced: Razorpay refused \(400\): The id provided does not exist$/)]);
 });

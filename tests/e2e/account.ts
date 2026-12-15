@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import Database from "better-sqlite3";
 import { SignJWT, type JWTPayload } from "jose";
 import { codeControls, signingInAs, type StandInIdentity } from "../../server/standins/oidc";
 import { razorpayControls } from "../../server/standins/razorpay";
@@ -173,17 +174,36 @@ interface Period {
   readonly end: number;
 }
 
+/** Starts checkout for the account `page` is signed in as, as the app's navigation does, without leaving for Razorpay: the subscription the server stored. */
+export async function startedCheckout(page: Page): Promise<string> {
+  // Checkout stores the subscription and answers the hand-off page, which this request does not submit.
+  const handOff = await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 });
+  expect(handOff.status()).toBe(200);
+  const subscription = /name="subscription_id" value="([^"]+)"/.exec(await handOff.text())?.[1];
+  if (subscription === undefined) throw new Error("The hand-off page names no subscription");
+  return subscription;
+}
+
+/**
+ * Has the server's database say the subscription was made `seconds` earlier than it was: the
+ * server's clock is the real one, so a test that needs a checkout hours old moves the checkout.
+ */
+export function madeEarlier(subscription: string, seconds: number): void {
+  const db = new Database(databasePath);
+  try {
+    db.prepare("update razorpay_subscriptions set created_at = created_at - ? where id = ?").run(seconds, subscription);
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Gives the account `page` is signed in as a subscription paid through the stand-in for `paid`,
  * then a renewal for each of `renewals`, paid or failed, and comes back through the server's return,
  * as Razorpay's page does, so the server has read it all. The subscription's id.
  */
 export async function subscribedAs(page: Page, paid: Period, renewals: readonly (Period & { readonly paid: boolean })[] = []): Promise<string> {
-  // Checkout stores the subscription and answers the hand-off page, which this request does not submit.
-  const handOff = await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 });
-  expect(handOff.status()).toBe(200);
-  const subscription = /name="subscription_id" value="([^"]+)"/.exec(await handOff.text())?.[1];
-  if (subscription === undefined) throw new Error("The hand-off page names no subscription");
+  const subscription = await startedCheckout(page);
   const fields = await razorpay.pay(subscription, paid);
   for (const renewal of renewals) await razorpay.renew(subscription, renewal);
   const back = await page.request.post(`/api/v1/billing/return/${subscription}`, { form: fields, maxRedirects: 0 });

@@ -207,6 +207,24 @@ test("show lists each subscription, newest first, with its status as last read, 
   ]);
 });
 
+test("show lists each paid invoice, newest first, with its period, amount, subscription and whether it was refunded, so a payment on a cancelled subscription can be found to refund", async () => {
+  const subscription = await client().createSubscription({ planId: "plan_unit", accountId: id, expireBy: Math.floor(Date.now() / 1000) + 3600 });
+  storeSubscription(db, id, subscription, now);
+  await controls.pay(subscription.id, { start: now - 30 * day, end: now });
+  await controls.renew(subscription.id, { start: now, end: now + 31 * day, paid: true });
+  await run("sync", "jane.roe@gmail.com");
+  await controls.refund(subscription.id);
+  await run("sync", "jane.roe@gmail.com");
+  said = [];
+
+  expect(await runAccount(["show", "jane.roe@gmail.com"], db, now, terminal, notAsked)).toBe(0);
+
+  expect(said.filter((line) => line.startsWith("Payment:"))).toEqual([
+    `Payment:    from 2026-12-12 12:00:00 UTC, 1299.00 INR, ${subscription.id}, refunded`,
+    `Payment:    2026-11-12 12:00:00 UTC to 2026-12-12 12:00:00 UTC, 1299.00 INR, ${subscription.id}`,
+  ]);
+});
+
 test("end cancels the account's subscription in Razorpay at once, with its unpaid invoices, and ends its paid time 7 days ago, so it is lapsed from its next check-in", async () => {
   const subscription = await subscribed();
   await controls.renew(subscription, { start: now + 20 * day, end: now + 50 * day, paid: false });

@@ -6,7 +6,8 @@ import { listen } from "./listen";
 // Technical Plan, section 11): the API calls the server makes, Hosted Checkout's page with Pay, Fail
 // and Cancel Payment, and a subscription's own page. It does what the test account showed, where
 // that differs from Razorpay's documentation too: a subscription's dates move on whether or not a
-// renewal is paid, a refund leaves its invoice paid, and a cancel at the cycle's end changes nothing.
+// renewal is paid, a renewal's charge can stay `created` for minutes before it settles, a refund
+// leaves its invoice paid, and a cancel at the cycle's end changes nothing.
 // Its pages are served as `localhost` while the API is called at `127.0.0.1`, so a browser sees them
 // as another site than the app's, as Razorpay's are. A test drives it through the controls under /test/.
 
@@ -66,7 +67,8 @@ interface Payment {
   readonly id: string;
   readonly orderId: string;
   readonly invoiceId: string;
-  readonly status: "captured" | "failed";
+  /** `created` while a renewal's charge settles (E22), then `captured` or `failed`. */
+  status: "created" | "captured" | "failed";
   refundStatus: "partial" | "full" | null;
   readonly amount: number;
   readonly createdAt: number;
@@ -123,7 +125,7 @@ async function controlOf(c: Context) {
   };
   const type = field("type");
   const status = field("status");
-  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), paid: flag("paid"), full: flag("full"), confirmed: flag("confirmed"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
+  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), settlesIn: number("settlesIn"), paid: flag("paid"), full: flag("full"), confirmed: flag("confirmed"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
 }
 
 export const signatureOf = (message: string, secret: string) => createHmac("sha256", secret).update(message).digest("hex");
@@ -137,6 +139,8 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   const created: unknown[] = [];
   /** Each API call, as its method and path, for a test that a route made none. */
   const calls: string[] = [];
+  /** The renewal charges still settling, each with when it settles and how. */
+  const unsettled: { readonly payment: Payment; readonly invoice: Invoice; readonly succeeds: boolean; readonly start: number; readonly end: number; readonly at: number }[] = [];
   /** The next API calls a test has answered 429, or not at all. */
   const trouble: { tooMany: number; retryAfter: string | undefined; silent: number } = { tooMany: 0, retryAfter: undefined, silent: 0 };
   let pages = "";
@@ -222,12 +226,26 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     return invoice;
   }
 
-  /** Charges `invoice`: a captured payment pays it, with its period; a failed one leaves it issued. */
-  function charge(invoice: Invoice, succeeds: boolean, billingStart: number, billingEnd: number): Payment {
-    const payment: Payment = { id: newId("pay"), orderId: invoice.orderId, invoiceId: invoice.id, status: succeeds ? "captured" : "failed", refundStatus: null, amount: invoice.amount, createdAt: seconds() };
-    payments.set(payment.id, payment);
+  /** Ends a charge: a captured payment pays its invoice, with its period; a failed one leaves it issued. */
+  function settled(payment: Payment, invoice: Invoice, succeeds: boolean, billingStart: number, billingEnd: number): void {
+    payment.status = succeeds ? "captured" : "failed";
     if (succeeds) Object.assign(invoice, { status: "paid", paymentId: payment.id, paidAt: seconds(), billingStart, billingEnd });
+  }
+
+  /** Charges `invoice`, at once, or `created` until `settlesIn` seconds have passed, as a renewal's charge settles (E22). */
+  function charge(invoice: Invoice, succeeds: boolean, start: number, end: number, settlesIn?: number): Payment {
+    const payment: Payment = { id: newId("pay"), orderId: invoice.orderId, invoiceId: invoice.id, status: "created", refundStatus: null, amount: invoice.amount, createdAt: seconds() };
+    payments.set(payment.id, payment);
+    if (settlesIn === undefined) settled(payment, invoice, succeeds, start, end);
+    else unsettled.push({ payment, invoice, succeeds, start, end, at: seconds() + settlesIn });
     return payment;
+  }
+
+  function settleDue(subscription?: string): void {
+    for (const each of unsettled.filter(({ invoice, at }) => (subscription === undefined ? at <= seconds() : invoice.subscriptionId === subscription))) {
+      unsettled.splice(unsettled.indexOf(each), 1);
+      settled(each.payment, each.invoice, each.succeeds, each.start, each.end);
+    }
   }
 
   /** Counts one read of a subscription still settling after its first payment; at the last it turns `active`. */
@@ -276,6 +294,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     if (c.req.path === "/v1/checkout/embedded") return next();
     if (c.req.header("Authorization") !== `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`) return refusal(c, "Authentication failed", 401);
     calls.push(`${c.req.method} ${c.req.path}`);
+    settleDue();
     if (trouble.silent > 0) {
       trouble.silent -= 1;
       // Answers only after the caller's 10-second limit has ended the call.
@@ -439,16 +458,22 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     const subscription = controlled(c);
     return payable(subscription) ? c.json(fail(subscription)) : c.text("Not payable", 400);
   });
-  // A renewal: a new invoice for the period from `start` to `end`, charged with success or failure.
-  // The subscription's own dates move on either way (E13).
+  // A renewal: a new invoice for the period from `start` to `end`, charged with success or failure,
+  // at once or after `settlesIn` seconds. The subscription's own dates move on either way (E13).
   app.post("/test/subscriptions/:id/renew", async (c) => {
     const subscription = controlled(c);
-    const { start, end, paid } = await controlOf(c);
+    const { start, end, paid, settlesIn } = await controlOf(c);
     if (subscription === undefined || start === undefined || end === undefined || paid === undefined) return c.text("A renewal needs a subscription, start, end and paid", 400);
     Object.assign(subscription, { currentStart: start, currentEnd: end });
     const invoice = issueInvoice(subscription, start, end);
-    charge(invoice, paid, start, end);
+    charge(invoice, paid, start, end, settlesIn);
     return c.json({ invoice: invoice.id });
+  });
+  app.post("/test/subscriptions/:id/settle", (c) => {
+    const subscription = controlled(c);
+    if (subscription === undefined) return c.text("No such subscription", 404);
+    settleDue(subscription.id);
+    return c.body(null, 204);
   });
   // Refunds the payment of the subscription's newest paid invoice, fully or in part; the invoice stays paid (E16).
   app.post("/test/subscriptions/:id/refund", async (c) => {
@@ -492,6 +517,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     return c.body(null, 204);
   });
   app.get("/test/subscriptions/:id", (c) => {
+    settleDue();
     const subscription = controlled(c);
     if (subscription === undefined) return c.text("No such subscription", 404);
     return c.json({ status: subscription.status, methodUpdates: subscription.methodUpdates, invoices: invoicesOf(subscription.id).map(({ status }) => status) });
@@ -571,8 +597,9 @@ export function razorpayControls(base: string) {
     pay: (subscription: string, period: { readonly start?: number; readonly end?: number } = {}) => fields("POST", `subscriptions/${subscription}/pay`, period),
     /** Fails the subscription's first payment: the unsigned fields Razorpay posts back. */
     fail: (subscription: string) => fields("POST", `subscriptions/${subscription}/fail`),
-    /** A renewal of the subscription for the period from `start` to `end`, paid or failed. */
-    renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
+    /** A renewal of the subscription for the period from `start` to `end`, paid or failed, at once or after `settlesIn` seconds. */
+    renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean; readonly settlesIn?: number }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
+    settle: (subscription: string) => send("POST", `subscriptions/${subscription}/settle`),
     /** Has the subscription, once paid, read `created` for its next `times` reads (E57). */
     settling: (subscription: string, times: number) => send("POST", `subscriptions/${subscription}/settling`, { times }),
     setStatus: (subscription: string, status: SubscriptionStatus) => send("POST", `subscriptions/${subscription}/status`, { status }),
