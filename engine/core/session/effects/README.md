@@ -218,6 +218,12 @@ records that the [slices](../slices/README.md) reduce.
   document that could not be prepared again is refused with `prepare-failed`;
   one whose working copy is missing starts the update and returns
   `busy-updating`, or `original-missing` when its original is gone too.
+- Opening also reads the document's stored page texts, and gives the PDF worker
+  each page's `ocrWords` (an empty list for a page with none): the worker hands
+  them back with each page's text, and writes our OCR layer out of the file at
+  apply (docs/designs/ocr-and-images.md, T23, T34). A document whose page texts
+  cannot be read is not opened: the error `storedTexts` gives is returned
+  (`open.ts:viewerOf`).
 - Each page's text is fetched once per open document and cached as a promise
   (`open.ts:viewerOf`, `texts`, `pageText`).
 - `images` returns success with no value when reading the images throws, so

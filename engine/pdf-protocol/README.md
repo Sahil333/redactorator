@@ -25,7 +25,9 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `vendor/mupdf`'s patches or `SHA256SUMS`. The core reads it from here, so
   the core and the worker share one constant.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
-  `keys`, `documents` as each page's characters), `open` (`file`, `bytes`),
+  `keys`, `documents` as each page's characters), `open` (`file`, `bytes`,
+  `ocr`: each page's `OcrRange`s, as the stored page text has them, empty for
+  a page with none),
   `render` (`file`, `source`, `page`, `scale`), `text` (`file`, `page`),
   `apply` (`file`, `edits`, `appearance`), `show` (`file`, `bytes`: a file
   `apply` made earlier for the open document, opened again as its output),

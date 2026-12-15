@@ -374,9 +374,12 @@ Two more things have to change for OCR to fit:
     worker loads it** (T45). Proved first in slice S1. If it cannot, T45's
     fallback is used.
 *   **Q10. How our layer is taken out of a page that MuPDF's redaction has
-    rewritten, with the stand-ins left in** (T34). Settled by a test of
-    MuPDF's behaviour before slice S2. Slice S2 does not start until one of
-    T34's three ways holds.
+    rewritten, with the stand-ins left in** (T34). **Answered by S2: the
+    third way,** a second pass that takes only text not drawn, one area a
+    character of our layer. The first two lose the stand-in: patch 0006 writes
+    it inside the text object of the character it replaces, so inside the
+    named mark, or inside the copy of the layer's form that redaction makes.
+    `engine/pdf/mupdfFacts.test.ts`, section 7, asserts all three.
 
 ## Critical User Journeys (CUJs)
 
@@ -917,6 +920,11 @@ Changed:
     only 93.5% to 94.8% of the engine's neighbouring words; this way, between
     99.6% to 99.7%. Padding is never written. The whole layer of a page goes
     into a content stream of its own, added after the page's other content.
+    **(S2, Q10)** Nothing finds that stream again: at export the layer is
+    taken out by MuPDF's removal of text not drawn (T34), so it must stay in
+    render mode 3. Any other text not drawn that lies in our layer's areas
+    would go with it; S6 deletes foreign layers at preparation, so none is
+    left there.
 *   **T22 (drafted; settled by M0 and the author, 15 December 2026).** The
     layer's font is one font for the document that draws nothing and maps
     every character to its Unicode value.
@@ -1088,15 +1096,36 @@ content is drawn: what is drawn after covers what was drawn before.
     *   **How the result is judged:** by the stored ranges of OCR characters
         (T23), never by a font: the ranges say which characters are ours,
         whatever font a stand-in or another program's text is written in.
-    *   **How it is done is not settled (Q10).** MuPDF's redaction rewrites
+    *   **How it is done (Q10, settled by S2).** MuPDF's redaction rewrites
         the content of every page it touches, so a stream the layer step
         added cannot be found again afterwards, and a stand-in is written at
         the place of a deleted OCR character, inside the layer's own text.
-        Three ways are tried, in this order, by a test of MuPDF's behaviour
-        before slice S2: the layer inside a named mark in the content that
-        redaction keeps, with stand-ins written outside it; the layer in a
-        form of its own that the page draws; a second pass that deletes the
-        remaining OCR characters one area each.
+        Three ways were tried, in this order, in
+        `engine/pdf/mupdfFacts.test.ts`:
+        *   **The layer inside a named mark** (`/OC … BDC … EMC`, taken out
+            with patch 0003's `drop-hidden-oc` once its layer is off):
+            redaction keeps the mark, but patch 0006 writes the stand-in
+            inside it, so the stand-in goes with the layer. Fails.
+        *   **The layer in a form of its own that the page draws:** redaction
+            draws a copy of the form and writes the stand-in inside the copy,
+            so taking the form out takes the stand-in. Fails.
+        *   **A second pass that deletes the remaining OCR characters, one
+            area each:** holds. After the edits' passes, one Redact annotation
+            carries a quad point for each character of our layer, each word's
+            letters and the space after it, and is applied with MuPDF's text
+            removal that takes only text not drawn (text method 2), no image
+            and no line art. Our layer is in render mode 3. Patch 0006 writes
+            a stand-in inside it in mode 0, filled black, so it is drawn and
+            stays; a typed stamp over the scan is drawn and stays too.
+    *   **What the check then asks:** every letter of our layer, by the stored
+        ranges, is gone from where it was; every other letter is judged by
+        today's rules, our layer's letters left out of them (T27); and each
+        stand-in passes the stand-in's rules as today.
+    *   **Until slice S6:** a scan that came with another program's layer and
+        was read keeps that layer in the working copy. The second pass takes
+        those of its letters that lie in our layer's areas and are not drawn,
+        and the check refuses the file with `extra-text-removed`. It fails
+        closed until S6 deletes such a layer at preparation.
     *   A document with OCR characters and no marks goes through the writer
         with no edits, so the layer is removed.
 
