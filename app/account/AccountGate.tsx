@@ -111,7 +111,6 @@ function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, check, backToApp, ...running } = useAccount();
-  // The way back from Razorpay, read once; while a payment is being confirmed it checks in every 30 seconds.
   const payment = usePaymentReturn(gate, check);
   if (gate === undefined) return null;
   const actions = { onRetry: check, onBack: () => void backToApp(), onSignOut: () => void running.signOut() };

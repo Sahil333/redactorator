@@ -1,3 +1,4 @@
+import { decodeJwt } from "jose";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { recent } from "./events";
 import { storedSubscriptions } from "./paidTime";
@@ -356,10 +357,12 @@ test("Razorpay's page for the subscription, reached through the payment method, 
   expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 1, invoices: ["issued", "paid"] });
   await server.razorpay.methodPays(subscription);
   expect((await update()).status).toBe(200);
-  await checkIn();
+  const answer: unknown = await (await checkIn()).json();
 
   expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 2, invoices: ["paid", "paid"] });
-  expect(paidUntil(server.db, id)).toBe(now + 29 * day);
+  expect(answer).toMatchObject({ id, state: "paid" });
+  const record = typeof answer === "object" && answer !== null ? Reflect.get(answer, "record") : undefined;
+  expect(decodeJwt(typeof record === "string" ? record : "")).toMatchObject({ paid_until: now + 29 * day, charge_failed: false });
 });
 
 test("with no session, checkout, the payment method and the portal send the browser back to the app", async () => {
