@@ -301,6 +301,19 @@ test("the built app reads s1-t2 with two threads", async ({ page }, testInfo) =>
   await readSet(page, testInfo, "s1-t2", "two threads");
 });
 
+test("the tab's peak with OCR off, the same s1-t2 file added: what the app holds without the engine", async ({ page }, testInfo) => {
+  test.setTimeout(10 * 60_000);
+  const pdf = scanPdf(stems("s1-t2").map((stem) => picturePath("s1-t2", stem)), testInfo.outputPath("s1-t2.pdf"));
+  await openApp(page, "/", { ocr: "off" });
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  const sampler = memorySampler({ gpu: (await footprints()).gpu });
+  await openPdf(page, pdf);
+  await joins(page, "s1-t2.pdf", 5);
+  // As long as a page takes to read, so the samples see the app at rest with the file as well.
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+  await record("s1-t2, OCR off", { tabPeakGB: (await sampler()) / 1e9 });
+});
+
 test("the wait for a typed letter whose only picture is one small logo, against the same letter without it", async ({ page }, testInfo) => {
   test.setTimeout(5 * 60_000);
   await openApp(page, "/", { ocr: "on" });

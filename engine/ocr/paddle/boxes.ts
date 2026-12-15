@@ -14,34 +14,44 @@ const MIN_GROWN_SIDE = 5;
 /** Boxes whose tops are this close, in pixels, are on one line and read left to right. */
 const LINE_TOLERANCE = 10;
 
-/** The pixels next to `at`, across, down and diagonally, inside a map `width` wide and `height` high. */
-function neighbours(at: number, width: number, height: number): number[] {
-  const [x, y] = [at % width, Math.floor(at / width)];
-  const around: number[] = [];
-  for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
-    for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) around.push(ny * width + nx);
-  }
-  return around;
-}
+/** The steps to a pixel's eight neighbours, across, down and diagonally. */
+const AROUND = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+] as const;
 
 /** Each 8-connected piece of `on`, `width` wide, in the order of its first pixel, row by row; and each pixel's piece, from 1. */
 function pieces(on: Uint8Array, width: number): { readonly members: number[][]; readonly label: Int32Array } {
   const label = new Int32Array(on.length);
   const members: number[][] = [];
   const height = on.length / width;
+  const stack: number[] = [];
+  /** Labels the unlabelled neighbours of `at` that are on, and stacks them. */
+  const spread = (at: number, id: number) => {
+    const [x, y] = [at % width, (at - (at % width)) / width];
+    for (const [dx, dy] of AROUND) {
+      const [nx, ny] = [x + dx, y + dy];
+      const next = ny * width + nx;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height || on[next] !== 1 || label[next] !== 0) continue;
+      label[next] = id;
+      stack.push(next);
+    }
+  };
   for (let start = 0; start < on.length; start++) {
     if (on[start] === 0 || label[start] !== 0) continue;
     const id = members.length + 1;
     const piece: number[] = [];
-    const stack = [start];
     label[start] = id;
+    stack.push(start);
     for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
       piece.push(at);
-      for (const next of neighbours(at, width, height)) {
-        if (on[next] !== 1 || label[next] !== 0) continue;
-        label[next] = id;
-        stack.push(next);
-      }
+      spread(at, id);
     }
     members.push(piece);
   }
@@ -105,10 +115,12 @@ function edge(piece: readonly number[], label: Int32Array, width: number): Point
   const id = label[piece[0] ?? 0];
   const height = label.length / width;
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height && label[y * width + x] === id;
-  return piece.flatMap((at): Point[] => {
+  const points: Point[] = [];
+  for (const at of piece) {
     const [x, y] = [at % width, Math.floor(at / width)];
-    return inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1) ? [] : [[x, y]];
-  });
+    if (!(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))) points.push([x, y]);
+  }
+  return points;
 }
 
 /** Four points from the top left, clockwise: the two leftmost, each pair top first. Both sorts are stable. */
@@ -136,7 +148,8 @@ function readingOrder(boxes: Corners[]): Corners[] {
 /** The text lines' boxes in a picture `width` by `height`, from the detector's `map` of it. */
 export function boxes(map: TextMap, width: number, height: number): Corners[] {
   const { probability } = map;
-  const on = Uint8Array.from(probability, (value) => (value > THRESHOLD ? 1 : 0));
+  const on = new Uint8Array(probability.length);
+  for (const [at, value] of probability.entries()) if (value > THRESHOLD) on[at] = 1;
   const { members, label } = pieces(on, map.width);
   const found: Corners[] = [];
   for (const piece of members.slice(0, MAX_CANDIDATES)) {
