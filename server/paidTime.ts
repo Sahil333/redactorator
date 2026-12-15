@@ -14,7 +14,7 @@ import { isFinal, isLive, isSubscriptionStatus, RazorpayRefused, type Invoice, t
 export const payLinkLife = 60 * 60;
 /** How long Razorpay still read a subscription `created` after its pay link expired (E29). */
 const expiryLag = 11 * 60;
-/** A checkout is in progress while a subscription with no paid invoice is younger than this: its hour, the 11 minutes Razorpay took to mark one expired, and 4 to spare. */
+/** How long a checkout can stay in progress; the 4 minutes are to spare. */
 const checkoutWindow = payLinkLife + expiryLag + 4 * 60;
 
 /** A subscription as the server stores it. */
