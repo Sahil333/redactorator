@@ -1,3 +1,4 @@
+import { decodeJwt } from "jose";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { recent } from "./events";
 import { storedSubscriptions } from "./paidTime";
@@ -239,6 +240,19 @@ test("a signed post whose payment Razorpay does not show as paid reads 3 times, 
   expect(stateOf(server.db, id, server.clock.now)).toBe("free");
 });
 
+test("a payment Razorpay confirms only after the return comes back as still confirming, and the check-in that follows the confirmation finds it paid", { timeout: 15_000 }, async () => {
+  const { id, cookie, checkIn } = await server.signedIn("confirmed-later@example.com");
+  const { subscription } = await server.checkout(cookie);
+  await server.razorpay.confirmed(subscription, false);
+
+  expect(await server.returnFrom(subscription, await server.razorpay.pay(subscription))).toBe("/?payment=confirming");
+  expect(await (await checkIn()).json()).toMatchObject({ state: "free" });
+
+  await server.razorpay.confirmed(subscription, true);
+  expect(await (await checkIn()).json()).toMatchObject({ state: "paid" });
+  expect(stateOf(server.db, id, server.clock.now)).toBe("paid");
+});
+
 test("a replayed success reads Razorpay again and finds what is true; within 10 seconds of the first it does not read again", async () => {
   const { id, cookie } = await server.signedIn("replayed@example.com");
   const { subscription } = await server.checkout(cookie);
@@ -316,11 +330,46 @@ test("for R1 the portal sends a paying account to its subscription's own page on
   expect(await server.navigate("/api/v1/billing/portal", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
 });
 
-test("with no session, checkout and the portal send the browser back to the app", async () => {
-  for (const path of ["/api/v1/billing/checkout", "/api/v1/billing/portal"]) expect(await server.navigate(path, "")).toBe("/");
+test("the payment method sends a paying account to its live subscription's own page on Razorpay, and an account with none live back to the app", async () => {
+  const { cookie } = await server.signedIn("payment-method@example.com");
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe("/");
+  const unpaid = await server.checkout(cookie);
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe("/");
+
+  const { subscription } = await server.pay(cookie);
+  expect(subscription).toBe(unpaid.subscription);
+
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
+  // Stored as live, but Razorpay reads it cancelled: there is no page to change how one pays.
+  await server.razorpay.setStatus(subscription, "cancelled");
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe("/");
 });
 
-test("when Razorpay cannot be reached, checkout and the portal send the browser back saying so, and a signed return goes on as still confirming", async () => {
+test("Razorpay's page for the subscription, reached through the payment method, takes an update; one that pays the failed renewal shows at the next check-in", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("method-pays@example.com");
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - 31 * day, end: now - day });
+  await server.razorpay.renew(subscription, { start: now - day, end: now + 29 * day, paid: false });
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
+  const update = () => fetch(new URL(`subscriptions/${subscription}/payment-method`, server.razorpayPages), { method: "POST" });
+
+  expect((await update()).status).toBe(200);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 1, invoices: ["issued", "paid"] });
+  await server.razorpay.methodPays(subscription);
+  expect((await update()).status).toBe(200);
+  const answer: unknown = await (await checkIn()).json();
+
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 2, invoices: ["paid", "paid"] });
+  expect(answer).toMatchObject({ id, state: "paid" });
+  const record = typeof answer === "object" && answer !== null ? Reflect.get(answer, "record") : undefined;
+  expect(decodeJwt(typeof record === "string" ? record : "")).toMatchObject({ paid_until: now + 29 * day, charge_failed: false });
+});
+
+test("with no session, checkout, the payment method and the portal send the browser back to the app", async () => {
+  for (const path of ["/api/v1/billing/checkout", "/api/v1/billing/payment-method", "/api/v1/billing/portal"]) expect(await server.navigate(path, "")).toBe("/");
+});
+
+test("when Razorpay cannot be reached, checkout, the payment method and the portal send the browser back saying so, and a signed return goes on as still confirming", async () => {
   // Nothing listens on the discard port.
   const unreachable = await startTestServer({ razorpayBase: "http://127.0.0.1:9/" });
   try {
@@ -328,6 +377,7 @@ test("when Razorpay cannot be reached, checkout and the portal send the browser 
     expect(await unreachable.navigate("/api/v1/billing/checkout", cookie)).toBe("/?refused=payment-unavailable");
     expect(storedSubscriptions(unreachable.db, id)).toEqual([]);
     unreachable.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Somewhere00000', ?, 'plan_unit', 'active', 0)").run(id);
+    expect(await unreachable.navigate("/api/v1/billing/payment-method", cookie)).toBe("/?refused=payment-unavailable");
     expect(await unreachable.navigate("/api/v1/billing/portal", cookie)).toBe("/?refused=payment-unavailable");
     const paymentId = "pay_Somewhere00000";
     const signed = { razorpay_payment_id: paymentId, razorpay_subscription_id: "sub_Somewhere00000", razorpay_signature: signatureOf(`${paymentId}|sub_Somewhere00000`, razorpayKey.keySecret) };

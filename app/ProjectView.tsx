@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
-import { useRestoreOpen } from "./account/AccountGate";
+import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
@@ -332,8 +332,8 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
 }
 
 /**
- * The notification area's messages for the open project, and the top bar's rename, whose refusal
- * is one of them.
+ * The notification area's messages for the open project, the way back from Razorpay's first, and
+ * the top bar's rename, whose refusal is one of them.
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable">,
@@ -348,6 +348,7 @@ function useProjectMessages(
   },
 ) {
   const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
+  const { paymentMessages } = useSignedIn();
   const { output } = opened;
   const messages = useMessages({
     findings,
@@ -370,7 +371,7 @@ function useProjectMessages(
     const text = renamed.ok ? undefined : errorText(renamed.error);
     setRenameRefusal(text === undefined ? undefined : { text });
   }
-  return { messages, rename };
+  return { messages: [...paymentMessages, ...messages], rename };
 }
 
 /** What the open document's checked file was written from, for the line after the check. */
@@ -547,7 +548,12 @@ export function ProjectView(props: ProjectViewProps) {
             widths={widths}
             onWidths={setWidths}
           >
-            <Notifications messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]} opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
+            <Notifications
+              messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}
+              opening={active}
+              right={notificationsRight(shownInFront, widths)}
+              onEmpty={focusMarksPanel}
+            />
           </DocumentPanel>
         </div>
       </div>

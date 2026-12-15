@@ -189,6 +189,23 @@ export async function subscribedAs(page: Page, paid: Period, renewals: readonly 
   return subscription;
 }
 
+/** A date as the app writes it. */
+export const dateOf = (seconds: number): string => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * What the app says on the way back from Razorpay, word for word (docs/designs/payments-razorpay.md,
+ * sentences S8 to S12, and S33): `wentThrough` for a plan paid until `until`, which names the last
+ * day paid, the day of a second before.
+ */
+export const paymentSentences = {
+  wentThrough: (until: number) => `Your payment went through. Your plan is paid until the end of ${dateOf(until - 1)}, and then renews.`,
+  notYetConfirmed: "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself.",
+  couldNotConfirm: "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again.",
+  didNotGoThrough: "Your payment did not go through. Try again, or pay another way.",
+  leftBeforePaying: "You left Razorpay's page before paying. Nothing was charged.",
+  rupeesOnly: "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.",
+} as const;
+
 /** The time now in whole seconds since 1970, as the server and the record count time. */
 export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 export const day = 24 * 60 * 60;

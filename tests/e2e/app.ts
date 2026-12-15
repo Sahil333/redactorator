@@ -89,6 +89,10 @@ export const marks = (page: Page) => page.getByRole("complementary", { name: "Ma
 
 /** The messages at the bottom-right of the pages. */
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
+/** The notification area's message that holds `text`. */
+export const messageWith = (page: Page, text: string) => notifications(page).getByRole("listitem").filter({ hasText: text });
+/** The words of the notification area's message that holds `text`, to compare whole. */
+export const messageText = (page: Page, text: string) => messageWith(page, text).locator("div").first();
 
 /** The notification area's message for the files not added for `reason`. */
 export const notAdded = (page: Page, reason: string) =>

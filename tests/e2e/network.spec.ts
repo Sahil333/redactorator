@@ -3,11 +3,11 @@ import { join, relative } from "node:path";
 import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { builtApp, fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { builtApp, fixturePath, inkedPixels, markText, messageText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { accountIdOf, codes, documentsUsed, newIdentity, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, razorpayPagesOrigin, razorpayStandIn } from "./account";
+import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -200,6 +200,57 @@ test.describe("as a free account that pays", () => {
     const { body: backBody, ...backRest } = await carried(back);
     expect(backRest).toEqual({ method: "POST", query: "", cookie: undefined, referrer: `${razorpayPagesOrigin}/` });
     expect(Object.keys(Object.fromEntries(new URLSearchParams(backBody?.toString())))).toEqual(["razorpay_payment_id", "razorpay_subscription_id", "razorpay_signature"]);
+  });
+});
+
+test.describe("coming back from Razorpay", () => {
+  test.use(signedOut);
+
+  test("while the payment is being confirmed, the check-ins every 30 seconds carry the session cookie and nothing else, nothing of the way back included", async ({ page, context }) => {
+    await page.clock.install();
+    const person = newIdentity("email");
+    await signInAs(page, person);
+    await documentsUsed(page, 10);
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    await accountButton(page).click();
+    await page.getByRole("menuitem", { name: "Upgrade" }).click();
+    await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+    const [paying] = subscriptionsOf(person.email);
+    await razorpay.confirmed(paying?.id ?? "", false);
+    await page.getByRole("button", { name: "Pay", exact: true }).click();
+    await expect(messageText(page, paymentSentences.notYetConfirmed)).toBeVisible();
+    const checkIns: Request[] = [];
+    context.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request);
+    });
+
+    await page.clock.fastForward(30_000);
+    await page.clock.fastForward(30_000);
+
+    await expect.poll(() => checkIns.length).toBe(2);
+    const session = `rd_session=${(await context.cookies()).find(({ name }) => name === "rd_session")?.value}`;
+    for (const checkIn of checkIns) expect({ ...(await carried(checkIn)), origin: (await checkIn.allHeaders()).origin }).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined, origin: undefined });
+  });
+
+  test("Change how you pay is a new tab's navigation to the payment method with the session cookie and no referrer, which the server sends on to Razorpay's page for the live subscription; nothing else leaves", async ({ page, context, baseURL }) => {
+    await signInAs(page, newIdentity("email"));
+    const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+    const appOrigin = new URL(baseURL ?? "").origin;
+
+    const [razorpayTab] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Change how you pay" }).click()]);
+    await expect(razorpayTab.getByText("Your subscription is active")).toBeVisible();
+
+    const session = `rd_session=${(await context.cookies()).find(({ name }) => name === "rd_session")?.value}`;
+    const described = requested.map((request) => `${request.method()} ${new URL(request.url()).origin === appOrigin ? "app" : "razorpay"} ${new URL(request.url()).pathname}`);
+    expect(described).toEqual(["GET app /api/v1/billing/payment-method", `GET razorpay /subscriptions/${subscription}`]);
+    const [method, onRazorpay] = requested;
+    expect(method?.isNavigationRequest()).toBe(true);
+    expect(await carried(method)).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined });
+    expect(onRazorpay?.isNavigationRequest()).toBe(true);
+    expect(await carried(onRazorpay)).toEqual({ method: "GET", body: null, query: "", cookie: undefined, referrer: undefined });
   });
 });
 

@@ -41,6 +41,10 @@ interface Subscription {
   endedAt: number | null;
   /** "Update Payment Method" presses on its page, each a ₹5 authorisation. */
   methodUpdates: number;
+  /** Whether a press of "Update Payment Method" also pays its newest unpaid invoice, which a test asks for since what Razorpay does is not known (Q8). */
+  methodPays: boolean;
+  /** Whether Razorpay has not yet confirmed its first payment: its invoices read unpaid and it reads `created` until a test confirms it (Q10). */
+  unconfirmed: boolean;
   /** How many reads after its first payment it still reads `created`, as Razorpay's do for a few seconds (E57); a test sets it. */
   settlingReads: number;
 }
@@ -119,7 +123,7 @@ async function controlOf(c: Context) {
   };
   const type = field("type");
   const status = field("status");
-  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), paid: flag("paid"), full: flag("full"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
+  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), paid: flag("paid"), full: flag("full"), confirmed: flag("confirmed"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
 }
 
 export const signatureOf = (message: string, secret: string) => createHmac("sha256", secret).update(message).digest("hex");
@@ -151,7 +155,7 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     plan_id: s.planId,
     // A card subscription has no customer (E14).
     customer_id: null,
-    status: s.status,
+    status: s.unconfirmed ? "created" : s.status,
     current_start: s.currentStart,
     current_end: s.currentEnd,
     ended_at: s.endedAt,
@@ -165,27 +169,32 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     short_url: `${pages}subscriptions/${s.id}`,
     has_scheduled_changes: false,
   });
-  const invoiceShape = (i: Invoice) => ({
-    id: i.id,
-    entity: "invoice",
-    customer_id: null,
-    order_id: i.orderId,
-    subscription_id: i.subscriptionId,
-    payment_id: i.paymentId,
-    status: i.status,
-    issued_at: i.createdAt,
-    paid_at: i.paidAt,
-    cancelled_at: null,
-    amount: i.amount,
-    amount_paid: i.status === "paid" ? i.amount : 0,
-    amount_due: i.status === "paid" ? 0 : i.amount,
-    currency: "INR",
-    short_url: `${pages}invoices/${i.id}`,
-    billing_start: i.billingStart,
-    billing_end: i.billingEnd,
-    type: "invoice",
-    created_at: i.createdAt,
-  });
+  /** The invoice as Razorpay reads it: a paid one of a subscription whose payment is not yet confirmed reads as issued, with no period. */
+  const invoiceShape = (invoice: Invoice) => {
+    const held = invoice.status === "paid" && subscriptions.get(invoice.subscriptionId)?.unconfirmed === true;
+    const i = held ? { ...invoice, status: "issued", billingStart: null, billingEnd: null, paymentId: null, paidAt: null } : invoice;
+    return {
+      id: i.id,
+      entity: "invoice",
+      customer_id: null,
+      order_id: i.orderId,
+      subscription_id: i.subscriptionId,
+      payment_id: i.paymentId,
+      status: i.status,
+      issued_at: i.createdAt,
+      paid_at: i.paidAt,
+      cancelled_at: null,
+      amount: i.amount,
+      amount_paid: i.status === "paid" ? i.amount : 0,
+      amount_due: i.status === "paid" ? 0 : i.amount,
+      currency: "INR",
+      short_url: `${pages}invoices/${i.id}`,
+      billing_start: i.billingStart,
+      billing_end: i.billingEnd,
+      type: "invoice",
+      created_at: i.createdAt,
+    };
+  };
   const paymentShape = (p: Payment) => ({
     id: p.id,
     entity: "payment",
@@ -303,6 +312,8 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
       currentEnd: null,
       endedAt: null,
       methodUpdates: 0,
+      methodPays: false,
+      unconfirmed: false,
       settlingReads: 0,
     };
     subscriptions.set(subscription.id, subscription);
@@ -405,11 +416,13 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
       }`,
     );
   });
-  // "Update Payment Method" takes a ₹5 authorisation (E21).
+  // "Update Payment Method" takes a ₹5 authorisation (E21), and pays the newest unpaid invoice if a test asked.
   app.post("/subscriptions/:id/payment-method", (c) => {
     const subscription = subscriptionOf(c.req.param("id"));
     if (subscription === undefined) return c.text("No such subscription", 404);
     subscription.methodUpdates += 1;
+    const [newest] = invoicesOf(subscription.id);
+    if (subscription.methodPays && newest?.status === "issued" && newest.billingStart !== null && newest.billingEnd !== null) charge(newest, true, newest.billingStart, newest.billingEnd);
     return c.html("<!doctype html><title>Stand-in subscription</title><p>Your payment method is updated.</p>");
   });
 
@@ -460,6 +473,22 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     const { status } = await controlOf(c);
     if (subscription === undefined || status === undefined) return c.text("A status needs a subscription and a status", 400);
     subscription.status = status;
+    return c.body(null, 204);
+  });
+  // Has "Update Payment Method" on the subscription's page pay its newest unpaid invoice too.
+  app.post("/test/subscriptions/:id/method-pays", (c) => {
+    const subscription = controlled(c);
+    if (subscription === undefined) return c.text("No such subscription", 404);
+    subscription.methodPays = true;
+    return c.body(null, 204);
+  });
+  // Holds back Razorpay's confirmation of the subscription's first payment (`confirmed` false), or gives it (true).
+  // Only the API's reads change; the checkout page and the subscription's page still see the payment.
+  app.post("/test/subscriptions/:id/unconfirmed", async (c) => {
+    const subscription = controlled(c);
+    const { confirmed } = await controlOf(c);
+    if (subscription === undefined || confirmed === undefined) return c.text("A confirmation needs a subscription and confirmed", 400);
+    subscription.unconfirmed = !confirmed;
     return c.body(null, 204);
   });
   app.get("/test/subscriptions/:id", (c) => {
@@ -547,6 +576,10 @@ export function razorpayControls(base: string) {
     /** Has the subscription, once paid, read `created` for its next `times` reads (E57). */
     settling: (subscription: string, times: number) => send("POST", `subscriptions/${subscription}/settling`, { times }),
     setStatus: (subscription: string, status: SubscriptionStatus) => send("POST", `subscriptions/${subscription}/status`, { status }),
+    /** Has "Update Payment Method" on the subscription's page pay its newest unpaid invoice too. */
+    methodPays: (subscription: string) => send("POST", `subscriptions/${subscription}/method-pays`),
+    /** Has Razorpay hold back its confirmation of the subscription's first payment (`confirmed` false), or give it (true). */
+    confirmed: (subscription: string, confirmed: boolean) => send("POST", `subscriptions/${subscription}/unconfirmed`, { confirmed }),
     /** Refunds the subscription's newest paid invoice, fully unless `full` is false. */
     refund: (subscription: string, full = true) => send("POST", `subscriptions/${subscription}/refund`, { full }),
     /** The subscription's status, its invoices' statuses newest first, and how often its payment method was updated. */

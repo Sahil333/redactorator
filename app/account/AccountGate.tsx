@@ -1,8 +1,11 @@
 import { createContext, use, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { AllowancePort } from "../../engine/api/facade";
 import { AskDialog } from "../AskDialog";
+import type { Message } from "../Notifications";
 import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNewVersionReady } from "../serviceWorker";
+import { checkoutAddress } from "./client";
 import { GatePage } from "./GatePage";
+import { paymentMessage, usePaymentReturn } from "./paymentReturn";
 import type { RunningAccount } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";
 
@@ -18,6 +21,8 @@ interface SignedIn {
   readonly setLeaveStep: (step: LeaveStep | undefined) => void;
   /** Says whether a restore tab is open, whose results are held in memory only. */
   readonly setRestoreOpen: (open: boolean) => void;
+  /** What the app says of the way back from Razorpay, for the notification area, until it is dismissed: none or one message. */
+  readonly paymentMessages: readonly Message[];
 }
 
 const SignedInContext = createContext<SignedIn | undefined>(undefined);
@@ -38,7 +43,12 @@ type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "l
  * the question asked before leaving one. A page in its place drops both. The service worker is
  * registered here, once an account is let in, so a visitor who never signs in gets none.
  */
-function SignedInApp({ account, running, children }: { readonly account: RunningAccount; readonly running: Running; readonly children: ReactNode }) {
+function SignedInApp({ account, running, payment, children }: {
+  readonly account: RunningAccount;
+  readonly running: Running;
+  readonly payment: ReturnType<typeof usePaymentReturn>;
+  readonly children: ReactNode;
+}) {
   const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep } = running;
   useEffect(registerWorker, []);
   const restoreOpen = useRef(false);
@@ -48,14 +58,16 @@ function SignedInApp({ account, running, children }: { readonly account: Running
     restoreOpen.current = open;
   }, []);
   const afterAsking = (go: () => void) => (restoreOpen.current ? setAsking(() => go) : go());
+  const goTo = (address: string) => afterAsking(() => void leaveFor(address));
   const signedIn: SignedIn = {
     account,
     allowance,
     signOut: () => afterAsking(() => void signOut()),
-    leaveFor: (address) => afterAsking(() => void leaveFor(address)),
+    leaveFor: goTo,
     loadNewVersion: () => afterAsking(() => void leaveForUpdate()),
     setLeaveStep,
     setRestoreOpen,
+    paymentMessages: payment.notice === undefined ? [] : [paymentMessage(payment.notice, { onTryAgain: () => goTo(checkoutAddress), onDismiss: payment.dismiss })],
   };
   return (
     <SignedInContext value={signedIn}>
@@ -99,13 +111,14 @@ function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, check, backToApp, ...running } = useAccount();
+  const payment = usePaymentReturn(gate, check);
   if (gate === undefined) return null;
   const actions = { onRetry: check, onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
   if (gate.page === "update") return <UpdatePage {...actions} />;
-  if (gate.page !== "app") return <GatePage gate={gate} {...actions} />;
+  if (gate.page !== "app") return <GatePage gate={gate} payment={payment.notice} {...actions} />;
   // Another account gets an app of its own, started afresh.
   return (
-    <SignedInApp key={gate.account.id} account={gate.account} running={running}>
+    <SignedInApp key={gate.account.id} account={gate.account} running={running} payment={payment}>
       {children}
     </SignedInApp>
   );

@@ -5,7 +5,7 @@ import { checkoutAddress, portalAddress } from "./client";
 
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
- * account's menu: the address, the plan, the way to pay or manage it in Stripe, and "Sign out".
+ * account's menu: the address, the plan, the way to pay or to manage it on Razorpay's page, and "Sign out".
  * `placement` is "under" in the projects page's header, and "beside" at the foot of an open
  * project's panel strip.
  */

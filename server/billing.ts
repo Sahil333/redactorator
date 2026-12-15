@@ -45,10 +45,11 @@ function paidBy(db: Db, accountId: string, subscriptionId: string, now: number):
 
 /**
  * `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`,
- * `billing/cancelled/<subscription>` and, for slice R1 only, `billing/portal`, under
- * `/api/v1/billing`. Without a session checkout and the portal go back to the app, which shows its
- * sign-in page; the return and the cancelled route need none. When Razorpay cannot be reached the
- * browser goes back to the app with `?refused=payment-unavailable`.
+ * `billing/cancelled/<subscription>`, `billing/payment-method` and, until "Your plan" replaces it,
+ * `billing/portal`, under `/api/v1/billing`. Without a session checkout, the payment method and the
+ * portal go back to the app, which shows its sign-in page; the return and the cancelled route need
+ * none. When Razorpay cannot be reached the browser goes back to the app with
+ * `?refused=payment-unavailable`.
  */
 export function billingRoutes({ db, razorpay, settings, publicUrl, session, now }: BillingSettings): Hono {
   const routes = new Hono();
@@ -174,9 +175,8 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   // Razorpay's "Cancel Payment" comes here by GET with nothing added (E7); the subscription stays unfinished, to reuse.
   routes.get("/cancelled/:subscription", (c) => c.redirect("/?payment=cancelled", 303));
 
-  // For slice R1 only, until "Your plan" replaces it: "Manage plan" and the warning's link go to the
-  // live subscription's own page on Razorpay, which does not return; with none, to checkout.
-  routes.get("/portal", async (c) => {
+  /** A navigation to the live subscription's page on Razorpay, which never sends the person back (E9); `orElse` with none live. */
+  const toLivePage = (orElse: string) => async (c: Context) => {
     const account = await session.accountOf(c);
     if (account === undefined) return c.redirect("/", 302);
     try {
@@ -187,8 +187,15 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
     } catch {
       return unavailable(c);
     }
-    return c.redirect(billingPaths.checkout, 302);
-  });
+    return c.redirect(orElse, 302);
+  };
+
+  // "Change how you pay", opened in a new tab: Razorpay's page offers "Update Payment Method" (E21).
+  routes.get("/payment-method", toLivePage("/"));
+
+  // For slice R1 only, until "Your plan" replaces it: "Manage plan" goes to the live subscription's
+  // own page on Razorpay; with none, to checkout.
+  routes.get("/portal", toLivePage(billingPaths.checkout));
 
   return routes;
 }

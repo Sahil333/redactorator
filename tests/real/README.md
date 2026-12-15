@@ -103,6 +103,10 @@ bank page:
    subscriptions for an erasure request, the server keeps nothing, and the browser's session is
    refused, so the app shows the sign-in page.
 
+Each way back shows the app's notice in its notification area, word for word ("Your payment did not
+go through…", "You left Razorpay's page…", "Your payment went through…" with the last day paid), and
+the address no longer holds `?payment=`.
+
 The design's steps 4 and 5, cancelling in "Your plan" and a refund, come with "Your plan" (slice R4).
 Test Mode leaves the suite's subscriptions in the account, each cancelled.
 
