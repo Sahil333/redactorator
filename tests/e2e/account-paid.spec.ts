@@ -188,7 +188,6 @@ test("a dismissed notice that the payment is still being confirmed does not stop
 
   await page.clock.fastForward(30_000);
   await expect.poll(() => checkIns.length).toBe(1);
-  // Not said again.
   await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
   await razorpay.confirmed(subscription, true);
   await page.clock.fastForward(30_000);
