@@ -116,7 +116,7 @@ export function picturesOn(document: mupdf.PDFDocument, page: mupdf.PDFPage): Pa
   return { places, sources, objects: new Map(numbers.map((number) => [number, reachedDigest(document, number)])) };
 }
 
-/** A picture's pixels as it is now: an image object's are those it held before when its digest has not changed. */
+/** A digest of a picture's pixels and its mask's: those recorded, or its image object's, decoded now. */
 function pixelsNow(document: mupdf.PDFDocument, source: Source): string {
   if ("pixels" in source) return source.pixels;
   const image = document.loadImage(document.newIndirect(source.object));
