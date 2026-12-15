@@ -5,7 +5,8 @@ import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
 import { builtApp, fixturePath, inkedPixels, markText, messageText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
-import { connectionsMade, fakeModelFiles } from "./fakes";
+import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
+import { wordsOf } from "./leakVectors";
 import { goldenSession } from "./goldenSession";
 import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
 
@@ -311,6 +312,18 @@ test("the content security policy blocks requests to other origins from the page
   const engine = page.workers().find((worker) => new URL(worker.url()).pathname.startsWith("/assets/worker-"));
   expect(engine).toBeDefined();
   expect(await engine?.evaluate(fetchOtherOrigin, otherOrigin)).toBe("blocked");
+});
+
+test("the OCR worker loads from the app's origin and may reach no other origin", async ({ page, baseURL }) => {
+  const engine = await fakeOcrEngine(page, { pictures: wordsOf("fixtures/ocr-scan.pdf").map((picture) => (picture.page === 1 ? { ...picture, does: "hold" } : picture)) });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, fixturePath("fixtures/ocr-scan.pdf"));
+  await expect(page.getByRole("navigation", { name: "Documents" })).toContainText("Reading page 1 of 3");
+
+  const reader = page.workers().find((worker) => new URL(worker.url()).pathname.startsWith("/assets/ocrWorker-"));
+  expect(new URL(reader?.url() ?? "").origin).toBe(new URL(baseURL ?? "").origin);
+  expect(await reader?.evaluate(fetchOtherOrigin, otherOrigin)).toBe("blocked");
+  await engine.release();
 });
 
 test("the detection worker loads from the app's origin, makes no request, and may reach no other origin", async ({ page, context, baseURL }) => {

@@ -2,6 +2,9 @@
 
 ## Overview
 
+Two specs, each run by `pnpm parity` only. `pipeline.spec.ts` is below;
+`ocr.spec.ts`, the OCR engine in the built app, has [a section of its own](#the-ocr-engine-ocrspects).
+
 The third parity tier of the model stage (`docs/designs/model-stage.md`, Technical Plan, section
 14): the built app, with the real download and the real model worker, run over the synthetic
 documents of the phase 6 spike, and its model findings compared with the spike's settled rows.
@@ -124,3 +127,55 @@ It builds the app and the Node server (`server/`), which serves the app on `127.
 the data folder's pieces at `/models/`, as the browser tests do: wait until nothing
 listens there first. `--grep "data folder|<document>"` runs a few documents; the list then covers
 only those.
+
+## The OCR engine (`ocr.spec.ts`)
+
+The phase 7 engine (`docs/designs/ocr-and-images.md`, slice S5, G30) in the
+built app: the real engine reads the phase 7 spike's program-made pages, through
+the whole app, from add to join, and its words are compared with those the
+spike's own browser worker read of the same pictures. A difference is not a
+failure: the lists and G30's measures are for the owner to read.
+
+### The data folder
+
+It reads the phase 7 spike's data folder (by default `~/redactorator-data/phase-7`)
+as the folder `ocr` inside the data folder above, so that one variable,
+`REDACTORATOR_DATA`, names both phases' data. Link it there once:
+
+```sh
+ln -s ~/redactorator-data/phase-7 ~/redactorator-data/phase-6/ocr
+```
+
+| Path, in `ocr/` | What | Made by |
+| --- | --- | --- |
+| `runs/c2-ppocrv5-latin-web-wasm/s1-t2/`, `.../s2-phone/` | The spike's browser readings of 40 pages of each set, one JSON file a page, whose names are the pages it reads | The spike's tier 2 (`tools/ocr-spike/browser/run.mjs` on branch `claude/awesome-jang-b7c44a` at `b80d1ba`) |
+| `sets/s1-t2/<page>.jpg`, `sets/s2-phone/<page>.jpg` | Those pages' pictures: program-made pages at 300 dots an inch, turned 2 degrees, and as imitated phone photos | The spike's `tools/ocr-spike/synth.py` |
+
+The first test fails, naming each path, when one of these is missing.
+
+### What it does
+
+- For each set, one PDF of its 40 pictures, each drawn over a page of its own at
+  300 dots an inch, added to a new project with OCR on; the time from add to
+  join, and each page's time from the explorer's "Reading page n of 40"; the
+  tab's peak memory, as the spike and M0 read it with macOS `footprint`: the
+  renderers plus the graphics process above what it held at rest. Then each
+  page's stored words, taken back to the picture's pixels, are paired with the
+  spike's by text and nearest place.
+- `s1-t2` again with two threads, by telling the engine's file, as the worker
+  asks for it, that the machine has four cores (T42 gives it two).
+- The wait for a typed letter whose only picture is a logo of 240 by 80 pixels,
+  against the same letter without it.
+- How long a page view of a typed letter takes to draw while a 10-page scan is
+  read, against while nothing is.
+
+### Output
+
+Into `runs/parity-ocr/` in the data folder: `measures.json`, G30's measures, and
+for each run `<set>-<threads>-words.json`: for each page, its words read by the
+app and by the spike, those the same in text and within 2 pixels, those of the
+same text elsewhere (with how far), and those only one side read. No text of a
+page is written.
+
+`pnpm exec playwright test -c playwright.parity.config.ts tests/parity/ocr.spec.ts`
+runs it alone.

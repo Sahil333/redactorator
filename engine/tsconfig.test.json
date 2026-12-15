@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["vitest", "node"] },
+  "compilerOptions": { "types": ["vitest", "node", "vite/client"] },
   // The tests run under Node, whose types declare the globals that globals.ts declares for the
   // configs without them.
   "files": [],

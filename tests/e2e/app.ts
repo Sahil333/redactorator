@@ -671,6 +671,16 @@ export async function documentId(page: Page, project: string, file: string): Pro
   return id;
 }
 
+/** The stored text this build keeps of document `file`'s pages in the first project, as each page's characters. */
+export async function storedPages(page: Page, file: string): Promise<string[]> {
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const pages: unknown = Reflect.get(Object(stored), "pages");
+  return Array.isArray(pages) ? pages.map((each: unknown) => {
+    const chars: unknown = Reflect.get(Object(each), "chars");
+    return Array.isArray(chars) ? chars.join("") : "";
+  }) : [];
+}
+
 /** The stored name of the working copy preparation made of document `file` in the project named `project`. */
 export async function workingCopyName(page: Page, project: string, file: string): Promise<string> {
   return `${await documentId(page, project, file)}.not-redacted.pdf`;

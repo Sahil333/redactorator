@@ -1,0 +1,351 @@
+// The OCR engine in the built app (docs/designs/ocr-and-images.md, slice S5, G30), run by
+// `pnpm parity` only: the real engine reads the phase 7 spike's synthetic pages, through the whole
+// app, from add to join, and its words are compared with those the spike's own browser worker read
+// of the same pictures. A difference is not a failure: the list is for the owner to read, as G30's
+// measures are, which the run records beside it. README.md here says what the data folder holds.
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import * as mupdf from "mupdf";
+import { isRecord } from "../../engine/model/guards";
+import { addDocuments, documentId, explorer, firstProject, inExplorer, openApp, openPdf, projectFolder, show, storedJson } from "../e2e/app";
+
+const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
+/** The phase 7 spike's data folder, or a link to it, inside the data folder. */
+const ocrData = join(data, "ocr");
+const out = join(data, "runs", "parity-ocr");
+/** The two sets the spike's browser worker read, 40 pages each, and the folder of its readings. */
+const sets = ["s1-t2", "s2-phone"] as const;
+const spikeReadings = (set: string) => join(ocrData, "runs", "c2-ppocrv5-latin-web-wasm", set);
+const picturePath = (set: string, stem: string) => join(ocrData, "sets", set, `${stem}.jpg`);
+/** The sets' pictures are pages scanned at 300 dots an inch. */
+const POINTS_PER_PIXEL = 72 / 300;
+/** A word read by both, of the same text, whose corners are all this close in the picture's pixels, is the same word. */
+const SAME_PLACE = 2;
+
+const stems = (set: string) => (existsSync(spikeReadings(set)) ? readdirSync(spikeReadings(set)).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort() : []);
+
+function missingFromData(): string[] {
+  const needed = sets.flatMap((set) => (stems(set).length === 0 ? [`${spikeReadings(set)}/*.json`] : stems(set).map((stem) => picturePath(set, stem))));
+  return needed.filter((path) => path.endsWith("*.json") || !existsSync(path));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The documents
+
+/** One page per picture, each picture drawn over the whole page at 300 dots an inch. */
+function scanPdf(pictures: readonly string[], path: string): string {
+  const document = new mupdf.PDFDocument();
+  for (const picture of pictures) {
+    const image = new mupdf.Image(readFileSync(picture));
+    const [width, height] = [image.getWidth() * POINTS_PER_PIXEL, image.getHeight() * POINTS_PER_PIXEL];
+    const resources = document.newDictionary();
+    const xobjects = document.newDictionary();
+    resources.put("XObject", xobjects);
+    xobjects.put("Im0", document.addImage(image));
+    document.insertPage(-1, document.addPage([0, 0, width, height], 0, resources, `q ${width} 0 0 ${height} 0 0 cm /Im0 Do Q`));
+  }
+  writeFileSync(path, saved(document));
+  return path;
+}
+
+/** The document's bytes, saved compressed; the document is let go. */
+function saved(document: mupdf.PDFDocument): Uint8Array {
+  const buffer = document.saveToBuffer("compress");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  document.destroy();
+  return bytes;
+}
+
+/** A typed letter of `pages` pages; with `logo`, its first page also draws a picture of 240 by 80 pixels, a logo's size, 90 by 30 points. */
+function typedPdf(pages: number, logo: boolean): Uint8Array {
+  const document = new mupdf.PDFDocument();
+  const font = document.addSimpleFont(new mupdf.Font("Helvetica"));
+  const lines = (page: number) => Array.from({ length: 30 }, (_, line) => `BT /F1 11 Tf 72 ${720 - line * 20} Td (Page ${page + 1}, line ${line + 1}: the quick brown fox jumps over the lazy dog.) Tj ET`).join("\n");
+  const picture = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, 240, 80], false);
+  picture.clear(255);
+  const samples = picture.getPixels();
+  for (let at = 0; at < samples.length; at++) if (at % 240 < 40 || Math.floor(at / 240) % 20 < 6) samples[at] = 40;
+  const logoImage = document.addImage(new mupdf.Image(picture));
+  for (let page = 0; page < pages; page++) {
+    const resources = document.newDictionary();
+    const fonts = document.newDictionary();
+    fonts.put("F1", font);
+    resources.put("Font", fonts);
+    let content = lines(page);
+    if (logo && page === 0) {
+      const xobjects = document.newDictionary();
+      xobjects.put("Im0", logoImage);
+      resources.put("XObject", xobjects);
+      content += "\nq 90 0 0 30 460 740 cm /Im0 Do Q";
+    }
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, resources, content));
+  }
+  return saved(document);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Memory, read from outside Chrome as the spike and M0 read it
+
+const run = promisify(execFile);
+
+interface Process {
+  readonly pid: number;
+  readonly type: string;
+}
+
+/** Chrome's processes under this test's worker, each with its type: the page's renderer, the graphics process and so on. */
+async function chromeProcesses(): Promise<Process[]> {
+  const { stdout } = await run("ps", ["-A", "-o", "pid=,ppid=,command="], { maxBuffer: 64 << 20 });
+  const rows = stdout.split("\n").flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    return match === null ? [] : [{ pid: Number(match[1]), parent: Number(match[2]), command: match[3] ?? "" }];
+  });
+  const kept = new Set([process.pid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const row of rows) {
+      if (kept.has(row.pid) || !kept.has(row.parent)) continue;
+      kept.add(row.pid);
+      grew = true;
+    }
+  }
+  return rows.filter(({ pid, command }) => pid !== process.pid && kept.has(pid) && command.includes("Chrome")).map(({ pid, command }) => ({ pid, type: / --type=([a-z-]+)/.exec(command)?.[1] ?? "browser" }));
+}
+
+/** The renderers' and the graphics process's footprints, in bytes, by macOS `footprint`. */
+async function footprints(): Promise<{ readonly renderer: number; readonly gpu: number }> {
+  const processes = await chromeProcesses();
+  const { stdout } = await run("footprint", ["--noCategories", "-f", "bytes", ...processes.flatMap(({ pid }) => ["-p", String(pid)])], { maxBuffer: 64 << 20 });
+  const sum = { renderer: 0, gpu: 0 };
+  for (const match of stdout.matchAll(/\[(\d+)\]: [^\n]*Footprint: (\d+) B/g)) {
+    const type = processes.find(({ pid }) => pid === Number(match[1]))?.type;
+    if (type === "renderer") sum.renderer += Number(match[2]);
+    if (type === "gpu-process") sum.gpu += Number(match[2]);
+  }
+  return sum;
+}
+
+/** Samples the tab's memory each second until stopped: its peak, as the spike counted it, is its renderers plus the graphics process above what it held at `idle`. */
+function memorySampler(idle: { readonly gpu: number }) {
+  let peak = 0;
+  let running = true;
+  const sampling = (async () => {
+    while (running) {
+      const { renderer, gpu } = await footprints().catch(() => ({ renderer: 0, gpu: 0 }));
+      peak = Math.max(peak, renderer + Math.max(0, gpu - idle.gpu));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  })();
+  return async () => {
+    running = false;
+    await sampling;
+    return peak;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading in the app
+
+/** Records, from now on, each text a document's row in the explorer takes, with when it was first seen. */
+async function recordRowTexts(page: Page, file: string): Promise<void> {
+  await page.evaluate((name) => {
+    const seen: { at: number; text: string }[] = [];
+    Reflect.set(globalThis, "rowTexts", seen);
+    new MutationObserver(() => {
+      const row = [...document.querySelectorAll('nav[aria-label="Documents"] button')].find((button) => button.textContent.startsWith(name));
+      const text = row?.textContent ?? "";
+      if (text !== seen.at(-1)?.text) seen.push({ at: performance.now(), text });
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, file);
+}
+
+async function rowTexts(page: Page): Promise<{ readonly at: number; readonly text: string }[]> {
+  const seen: unknown = await page.evaluate(() => Reflect.get(globalThis, "rowTexts"));
+  return Array.isArray(seen) ? seen.flatMap((each: unknown) => (isRecord(each) && typeof each.at === "number" && typeof each.text === "string" ? [{ at: each.at, text: each.text }] : [])) : [];
+}
+
+/** Seconds from the first "Reading page n of" each page's row shows to the next's, for pages 2 to the last but one: the first holds the engine's load, the last the join. */
+function pageSeconds(texts: readonly { readonly at: number; readonly text: string }[]): number[] {
+  const started = new Map<number, number>();
+  for (const { at, text } of texts) {
+    const page = /Reading page (\d+) of/.exec(text)?.[1];
+    if (page !== undefined && !started.has(Number(page))) started.set(Number(page), at);
+  }
+  const pages = [...started.keys()].sort((a, b) => a - b);
+  return pages.slice(1, -1).flatMap((page) => {
+    const [at, next] = [started.get(page), started.get(page + 1)];
+    return at === undefined || next === undefined ? [] : [(next - at) / 1000];
+  });
+}
+
+const median = (values: readonly number[]) => values.toSorted((a, b) => a - b)[values.length >> 1] ?? Number.NaN;
+
+const joined = /Not started|In review|Approved/;
+
+/** Waits until `file` has joined. */
+const joins = (page: Page, file: string, minutes: number) => expect(inExplorer(page, file)).toContainText(joined, { timeout: minutes * 60_000 });
+
+/** Makes every page that `T42`'s threads rule counts as having `cores` cores: the engine's file, as the OCR worker asks for it, starts by saying so. */
+async function withCores(page: Page, cores: number): Promise<void> {
+  await page.route("**/assets/ocrEngine-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `Object.defineProperty(WorkerNavigator.prototype, "hardwareConcurrency", { get: () => ${cores} });\n${await response.text()}` });
+  });
+}
+
+interface Word {
+  readonly text: string;
+  readonly quad: readonly (readonly [number, number])[];
+}
+
+const isQuad = (value: unknown): value is readonly (readonly [number, number])[] =>
+  Array.isArray(value) && value.length === 4 && value.every((point: unknown) => Array.isArray(point) && point.length === 2 && point.every((n: unknown) => typeof n === "number"));
+
+const parseWords = (value: unknown): Word[] =>
+  isRecord(value) && Array.isArray(value.words) ? value.words.flatMap((word: unknown) => (isRecord(word) && typeof word.text === "string" && isQuad(word.quad) ? [{ text: word.text, quad: word.quad }] : [])) : [];
+
+/** The words the app stored for page `index` of `file`, their corners in the picture's pixels. */
+async function appWords(page: Page, file: string, index: number): Promise<Word[]> {
+  const folder = `${await projectFolder(page, firstProject)}/.redactorator/ocr/${await documentId(page, firstProject, file)}`;
+  const inPixels = ([x, y]: readonly [number, number]): readonly [number, number] => [x / POINTS_PER_PIXEL, y / POINTS_PER_PIXEL];
+  return parseWords(await storedJson(page, `${folder}/${index}.json`)).map(({ text, quad }) => ({ text, quad: quad.map(inPixels) }));
+}
+
+/** The spike's words of a page, in its pictures' pixels. */
+const spikeWords = (set: string, stem: string): Word[] => parseWords(JSON.parse(readFileSync(join(spikeReadings(set), `${stem}.json`), "utf8")));
+
+const farthest = (a: Word, b: Word) => Math.max(...a.quad.map(([x, y], at) => Math.hypot(x - (b.quad[at]?.[0] ?? Infinity), y - (b.quad[at]?.[1] ?? Infinity))));
+
+/** The two readings of a page compared: words the same in text and place, the same text elsewhere, and words only one side read. */
+function compare(app: readonly Word[], spike: readonly Word[]) {
+  const left = [...spike];
+  const counts = { app: app.length, spike: spike.length, same: 0, moved: 0, onlyApp: 0, onlySpike: 0 };
+  const moved: number[] = [];
+  for (const word of app) {
+    const candidates = left.filter(({ text }) => text === word.text);
+    const nearest = candidates.toSorted((a, b) => farthest(word, a) - farthest(word, b))[0];
+    if (nearest === undefined) {
+      counts.onlyApp++;
+      continue;
+    }
+    left.splice(left.indexOf(nearest), 1);
+    const distance = farthest(word, nearest);
+    if (distance <= SAME_PLACE) {
+      counts.same++;
+    } else {
+      counts.moved++;
+      moved.push(distance);
+    }
+  }
+  counts.onlySpike = left.length;
+  return { counts, moved };
+}
+
+const measures: Record<string, unknown> = {};
+
+async function record(name: string, value: unknown): Promise<void> {
+  measures[name] = value;
+  await mkdir(out, { recursive: true });
+  await writeFile(join(out, "measures.json"), `${JSON.stringify(measures, null, 1)}\n`);
+}
+
+/** Opens the app with OCR on and the first document in a new project, which joins or starts being read; the tab's graphics process at rest is read first. */
+async function openWithOcr(page: Page): Promise<{ readonly gpu: number }> {
+  await openApp(page, "/", { ocr: "on" });
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  return { gpu: (await footprints()).gpu };
+}
+
+async function readSet(page: Page, testInfo: TestInfo, set: (typeof sets)[number], threads: string): Promise<void> {
+  const file = `${set}.pdf`;
+  const pdf = scanPdf(stems(set).map((stem) => picturePath(set, stem)), testInfo.outputPath(file));
+  const idle = await openWithOcr(page);
+  await recordRowTexts(page, file);
+  const sampler = memorySampler(idle);
+  const added = Date.now();
+  await openPdf(page, pdf);
+  await joins(page, file, 30);
+  const seconds = (Date.now() - added) / 1000;
+  const peak = await sampler();
+  const perPage = pageSeconds(await rowTexts(page));
+  const pages = [];
+  for (const [index, stem] of stems(set).entries()) pages.push({ stem, ...compare(await appWords(page, file, index), spikeWords(set, stem)) });
+  const total = pages.reduce((sum, { counts }) => ({ app: sum.app + counts.app, spike: sum.spike + counts.spike, same: sum.same + counts.same, moved: sum.moved + counts.moved, onlyApp: sum.onlyApp + counts.onlyApp, onlySpike: sum.onlySpike + counts.onlySpike }), { app: 0, spike: 0, same: 0, moved: 0, onlyApp: 0, onlySpike: 0 });
+  await writeFile(join(out, `${set}-${threads}-words.json`), `${JSON.stringify({ total, pages }, null, 1)}\n`);
+  await record(`${set}, ${threads}`, { pages: pages.length, secondsFromAddToJoin: seconds, medianSecondsAPage: median(perPage), secondsAPage: perPage, tabPeakGB: peak / 1e9, words: total });
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("the data folder holds the spike's sets and its browser readings", () => {
+  expect(missingFromData(), `Missing from the data folder (${data}); tests/parity/README.md says how to make them`).toEqual([]);
+});
+
+for (const set of sets) {
+  test(`the built app reads ${set} with the threads T42 gives this machine`, async ({ page }, testInfo) => {
+    test.setTimeout(40 * 60_000);
+    await mkdir(out, { recursive: true });
+    await readSet(page, testInfo, set, "default threads");
+  });
+}
+
+test("the built app reads s1-t2 with two threads", async ({ page }, testInfo) => {
+  test.setTimeout(40 * 60_000);
+  await withCores(page, 4);
+  await readSet(page, testInfo, "s1-t2", "two threads");
+});
+
+test("the wait for a typed letter whose only picture is one small logo, against the same letter without it", async ({ page }, testInfo) => {
+  test.setTimeout(5 * 60_000);
+  await openApp(page, "/", { ocr: "on" });
+  const plain = testInfo.outputPath("letter.pdf");
+  const logo = testInfo.outputPath("letter-logo.pdf");
+  await writeFile(plain, typedPdf(1, false));
+  await writeFile(logo, typedPdf(1, true));
+  let at = Date.now();
+  await openPdf(page, plain);
+  await joins(page, "letter.pdf", 2);
+  const withoutLogo = (Date.now() - at) / 1000;
+  at = Date.now();
+  await addDocuments(page, logo);
+  await joins(page, "letter-logo.pdf", 2);
+  await record("the wait for one small logo", { secondsWithoutLogo: withoutLogo, secondsWithLogo: (Date.now() - at) / 1000 });
+});
+
+/** Milliseconds from asking for page `number` of the document in front to its image on screen. */
+async function drawMilliseconds(page: Page, number: number): Promise<number> {
+  return page.evaluate(async (pageNumber) => {
+    const frame = document.querySelector(`#page-${pageNumber}`);
+    if (frame === null) throw new Error(`No page ${pageNumber}`);
+    const start = performance.now();
+    frame.scrollIntoView();
+    while (frame.querySelector('canvas[role="img"]') === null) await new Promise((resolve) => requestAnimationFrame(resolve));
+    return performance.now() - start;
+  }, number);
+}
+
+test("how long a page view takes to draw while a reading runs, against while none does", async ({ page }, testInfo) => {
+  test.setTimeout(20 * 60_000);
+  const letter = testInfo.outputPath("long-letter.pdf");
+  await writeFile(letter, typedPdf(30, false));
+  const scan = scanPdf(stems("s1-t2").slice(0, 10).map((stem) => picturePath("s1-t2", stem)), testInfo.outputPath("scan.pdf"));
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, letter);
+  await joins(page, "long-letter.pdf", 2);
+  await show(page, "long-letter.pdf");
+  const idle = [];
+  // Every third page, so that no page asked for was drawn as a neighbour of the one before.
+  for (const number of [4, 7, 10, 13, 16]) idle.push(await drawMilliseconds(page, number));
+  await addDocuments(page, scan);
+  await expect(explorer(page)).toContainText("Reading page 2 of 10", { timeout: 2 * 60_000 });
+  const reading = [];
+  for (const number of [19, 22, 25, 28, 30]) reading.push(await drawMilliseconds(page, number));
+  await joins(page, "scan.pdf", 15);
+  await record("a page view's draw", { millisecondsAtRest: idle, millisecondsWhileReading: reading, medianAtRest: median(idle), medianWhileReading: median(reading) });
+});

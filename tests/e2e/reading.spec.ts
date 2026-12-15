@@ -29,6 +29,7 @@ import {
   workingCopyName,
   storedJson,
   storedNamesIn,
+  storedPages,
   inAccount,
 } from "./app";
 import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
@@ -48,16 +49,6 @@ const janeRoeOnPage2: FakeOcrPicture[] = scanWords.map((picture) =>
 const withPage = (page: number, does: NonNullable<FakeOcrPicture["does"]>): FakeOcrPicture[] => scanWords.map((picture) => (picture.page === page ? { ...picture, does } : picture));
 
 const row = (page: Page, file: string) => inExplorer(page, file);
-
-/** The stored text this build keeps of `file`'s pages, as each page's characters. */
-async function storedPages(page: Page, file: string): Promise<string[]> {
-  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
-  const pages: unknown = Reflect.get(Object(stored), "pages");
-  return Array.isArray(pages) ? pages.map((each: unknown) => {
-    const chars: unknown = Reflect.get(Object(each), "chars");
-    return Array.isArray(chars) ? chars.join("") : "";
-  }) : [];
-}
 
 /** The outcome stored for page `index`, from 0, of `file`'s stored words, or undefined when it has no file. */
 async function outcomeOf(page: Page, file: string, index: number): Promise<unknown> {

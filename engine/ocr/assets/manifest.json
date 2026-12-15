@@ -1,0 +1,25 @@
+{
+  "engine": "PaddleOCR PP-OCRv5 mobile, Latin",
+  "licence": "Apache-2.0",
+  "files": [
+    { "name": "PP-OCRv5_mobile_det.onnx", "bytes": 4826518, "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d" },
+    { "name": "latin_PP-OCRv5_mobile_rec.onnx", "bytes": 8042023, "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498" },
+    { "name": "latin_dict.txt", "bytes": 2616, "sha256": "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff" }
+  ],
+  "sources": [
+    {
+      "archive": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_onnx_infer.tar",
+      "sha256": "781056046c9ed77a15c94681605db6a0f62317c2e9cce6931c71da2478d4bc30",
+      "gives": { "PP-OCRv5_mobile_det.onnx": "PP-OCRv5_mobile_det_onnx_infer/inference.onnx, unchanged" }
+    },
+    {
+      "archive": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/latin_PP-OCRv5_mobile_rec_onnx_infer.tar",
+      "sha256": "0fd8634124d871d25492311da077517ba3b4277ea67a0dec9e46ce537978c7cb",
+      "gives": {
+        "latin_PP-OCRv5_mobile_rec.onnx": "latin_PP-OCRv5_mobile_rec_onnx_infer/inference.onnx, unchanged",
+        "latin_dict.txt": "latin_PP-OCRv5_mobile_rec_onnx_infer/inference.yml, its PostProcess.character_dict, one character to a line"
+      }
+    }
+  ],
+  "fetched": "12 December 2026, by the phase 7 engine spike (phase-7-research/engine-spike.md, section 1, on branch claude/awesome-jang-b7c44a at b80d1ba); the archives' SHA-256 are the ones it recorded"
+}

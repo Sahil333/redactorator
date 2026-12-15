@@ -8,10 +8,9 @@ import type { OcrPageErrorCode } from "../model/errors";
 import type { Matrix, PagePoint, Quad } from "../model/geometry";
 import type { PageWord } from "../ocr-protocol/messages";
 import { eachDrawnImage, isPictureToRead } from "../pdf/images";
+import { MAX_SIDE } from "./limits";
 import type { EnginePixels, EngineWord } from "./ocrEngine";
 
-/** T42: a longer side is scaled down to this for reading. */
-export const MAX_SIDE = 3300;
 /** T42: a picture of more pixels is not decoded for reading. */
 const MAX_PIXELS = 40_000_000;
 

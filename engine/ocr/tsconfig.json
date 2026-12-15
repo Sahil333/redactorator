@@ -1,1 +1,5 @@
-{ "extends": "../tsconfig.base.json", "include": ["."], "exclude": ["ocrWorker.ts", "**/*.test.ts"] }
+{ "extends": "../tsconfig.base.json",
+  // The whole zone runs in the OCR worker, and the engine's file imports its models and the
+  // runtime's files as the build's own (`?url`), so the zone is checked as worker code.
+  "compilerOptions": { "lib": ["ES2024", "WebWorker"], "types": ["vite/client"] },
+  "files": [], "include": ["."], "exclude": ["ocrWorker.ts", "**/*.test.ts"] }

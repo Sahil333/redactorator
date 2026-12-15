@@ -1,0 +1,13 @@
+Redactorator's OCR model files
+
+PP-OCRv5_mobile_det.onnx and latin_PP-OCRv5_mobile_rec.onnx are PaddleOCR's
+PP-OCRv5 mobile text detector and its Latin text recognizer, by the PaddlePaddle
+authors, as PaddleOCR publishes them in ONNX form (PaddleX's official inference
+models for Paddle 3.0.0), under the Apache License, Version 2.0. The text of that
+licence is in LICENSE. Each file is the archive's inference.onnx, unchanged and
+renamed.
+
+latin_dict.txt is the recognizer's character list, the field
+PostProcess.character_dict of the recognizer archive's inference.yml, written one
+character to a line. manifest.json names each archive, its address and its
+SHA-256.
