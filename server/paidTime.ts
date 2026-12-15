@@ -191,7 +191,6 @@ function refundMatters({ status, billingEnd }: Invoice, row: StoredRow | undefin
   return thorough || row === undefined || (billingEnd ?? now) > now - grace;
 }
 
-/** The latest charges of all the live subscriptions. */
 async function chargesOf(razorpay: RazorpayClient, live: readonly Read[]): Promise<Charges> {
   let charges: Charges = { failed: false, settling: false };
   for (const read of live) {
@@ -229,7 +228,8 @@ interface SyncOptions {
  * ends a fully refunded period at its start, and sets whether the latest charge failed and whether the
  * plan renews. Then it makes the changes in Razorpay the rules ask for (`enforce`), and, while a
  * renewal's charge is still settling, syncs again once it has had time to. When Razorpay does not
- * answer it writes nothing and throws; a later trigger reads again.
+ * answer the reads it writes nothing and throws; when it does not answer a change after the write,
+ * it throws too. Either way a later trigger reads again.
  */
 export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: string, now: number, { thorough = false }: SyncOptions = {}): Promise<void> {
   const rows = storedRows(db, accountId);

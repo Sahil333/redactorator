@@ -578,7 +578,7 @@ test("G7: the sweep runs once at start and then hourly, never two passes at once
   const other = another("held-second@example.com");
   await liveFor(now - 30 * day, now - day);
   let release = () => {};
-  let held = new Promise<void>((resolve) => (release = resolve));
+  let held = Promise.resolve();
   const holding: RazorpayClient = {
     ...razorpay,
     subscription: async (id) => {
@@ -586,56 +586,41 @@ test("G7: the sweep runs once at start and then hourly, never two passes at once
       return razorpay.subscription(id);
     },
   };
-  let passes = 0;
   const hour = 60 * 60 * 1000;
-  /** Waits for a pass that started at `from` calls to have read both accounts and ended. */
-  const passEnded = async (from: number) => {
-    await vi.waitFor(async () => expect(await readSince(from)).toHaveLength(2));
+  /** The subscriptions read since `from` calls, once every pass that will read has read: a pass reads each of the two accounts once. */
+  const readOnceQuiet = async (from: number, expected: number) => {
+    await vi.waitFor(async () => expect(await readSince(from)).toHaveLength(expected));
     await queueDone(first);
     await queueDone(other);
-    await new Promise((resolve) => setImmediate(resolve));
+    // Long enough for a pass that should not have run, or should have stopped, to read too.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return readSince(from);
   };
   const start = (await controls.calls()).length;
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   try {
-    const stop = startSweeping(
-      db,
-      holding,
-      () => {
-        passes += 1;
-        return now;
-      },
-      () => {},
-    );
-    expect(passes).toBe(1);
+    const stop = startSweeping(db, holding, () => now, () => {});
+    // A pass at start, with no hour gone by.
+    expect(await readOnceQuiet(start, 2)).toHaveLength(2);
 
-    // The first pass is held on its first account: the hour passes without a second.
-    vi.advanceTimersByTime(hour);
-    expect(passes).toBe(1);
-    release();
-    await passEnded(start);
-
+    // The hour's pass is held on its first account while the next hour comes: no other pass starts.
+    held = new Promise<void>((resolve) => (release = resolve));
     const hourOn = (await controls.calls()).length;
     vi.advanceTimersByTime(hour);
-    expect(passes).toBe(2);
-    await passEnded(hourOn);
+    vi.advanceTimersByTime(hour);
+    release();
+    expect(await readOnceQuiet(hourOn, 2)).toHaveLength(2);
 
     // Stopped while the third pass is held on its first account: that account is synced, the other is not, and no pass starts again.
     held = new Promise<void>((resolve) => (release = resolve));
-    const before = (await controls.calls()).length;
+    const stopping = (await controls.calls()).length;
     vi.advanceTimersByTime(hour);
-    expect(passes).toBe(3);
     stop();
     release();
-    await vi.waitFor(async () => expect(await readSince(before)).toHaveLength(1));
-    await queueDone(first);
-    await queueDone(other);
-    // Long enough for a pass that did not stop to read the other account.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(await readSince(before)).toHaveLength(1);
+    expect(await readOnceQuiet(stopping, 1)).toHaveLength(1);
 
     vi.advanceTimersByTime(3 * hour);
-    expect(passes).toBe(3);
+    expect(await readOnceQuiet(stopping, 1)).toHaveLength(1);
   } finally {
     vi.useRealTimers();
   }

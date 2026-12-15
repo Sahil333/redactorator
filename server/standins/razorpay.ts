@@ -601,7 +601,6 @@ export function razorpayControls(base: string) {
     fail: (subscription: string) => fields("POST", `subscriptions/${subscription}/fail`),
     /** A renewal of the subscription for the period from `start` to `end`, paid or failed, at once or after `settlesIn` seconds. */
     renew: (subscription: string, renewal: { readonly start: number; readonly end: number; readonly paid: boolean; readonly settlesIn?: number }) => send("POST", `subscriptions/${subscription}/renew`, renewal),
-    /** Settles the subscription's renewal charges now. */
     settle: (subscription: string) => send("POST", `subscriptions/${subscription}/settle`),
     /** Has the subscription, once paid, read `created` for its next `times` reads (E57). */
     settling: (subscription: string, times: number) => send("POST", `subscriptions/${subscription}/settling`, { times }),
