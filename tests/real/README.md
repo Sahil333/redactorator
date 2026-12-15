@@ -83,7 +83,7 @@ the test user is a free account, then `payment.spec.ts`.
 - A sign-in whose `state` on the way back is not the one the server sent is refused with "Sign-in
   did not finish", and no session is set.
 
-`payment.spec.ts`, one journey in steps (the design's steps 1 to 3, 6 and 7), logging the statuses and
+`payment.spec.ts`, one journey in the design's steps 1 to 7, logging the statuses and
 dates Razorpay reports at each, never an id. On Razorpay's Hosted Checkout it types the phone number
 `9000090000` and an address at `example.com`, and pays with Razorpay's Indian test card
 `4718 6091 0820 4366`, through Razorpay's one-time code page ("Complete on bank's page") and its demo
@@ -96,18 +96,25 @@ bank page:
    once with no event. The hand-off page was served with `form-action https://api.razorpay.com`.
    `pnpm account sync` reads the subscription `active`, and paid-until equals the paid invoice's
    `billing_end`.
-4. `pnpm account end`: the subscription reads `cancelled` in Razorpay and the app shows the pay page.
+4. "Manage plan", then "Cancel plan" in "Your plan", which asks first: the app says "Your plan is
+   cancelled. It is paid until the end of …", the subscription reads `cancelled` with the test key,
+   and paid-until is unchanged. In a second tab whose clock is 3 days before paid-until, the app
+   says "Your plan is paid until the end of …. You lose access to your projects 7 days after the
+   plan ends."
+5. The paid invoice's payment is refunded with the test key's refund call, then `pnpm account sync`:
+   paid-until becomes the period's start, and `account show` lists the payment as refunded.
+6. `pnpm account end`: nothing is left to cancel, and the app shows the pay page.
    "Pay for the plan" makes a new subscription, paid by UPI with the test id `success@razorpay`
    when Razorpay's page takes it, by the test card otherwise (below); back as paid.
-5. `pnpm account delete --yes`: the new subscription reads `cancelled`, the command names both
+7. `pnpm account delete --yes`: the new subscription reads `cancelled`, the command names both
    subscriptions for an erasure request, the server keeps nothing, and the browser's session is
    refused, so the app shows the sign-in page.
 
 Each way back shows the app's notice in its notification area, word for word ("Your payment did not
 go through…", "You left Razorpay's page…", "Your payment went through…" with the last day paid), and
-the address no longer holds `?payment=`.
+the address no longer holds `?payment=`. A read of Razorpay made only for the run's log never fails
+the run; one Razorpay does not answer is logged as such.
 
-The design's steps 4 and 5, cancelling in "Your plan" and a refund, come with "Your plan" (slice R4).
 Test Mode leaves the suite's subscriptions in the account, each cancelled.
 
 What the first runs recorded (2026-12-15):

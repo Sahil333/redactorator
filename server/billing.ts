@@ -4,18 +4,20 @@ import type { Db } from "./db";
 import { securityHeaders } from "./headers";
 import { accountById } from "./identity";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount, type Log } from "./paidTime";
+import { accountOfSubscription, cancelPlan, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, startsLater, storedSubscriptions, storeSubscription, syncAccount, type Log, type StoredSubscription } from "./paidTime";
 import { payPage, payScript } from "./payPage";
-import { stateOf } from "./plan";
-import { checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
-import type { sessions } from "./session";
+import { paidUntil, stateOf } from "./plan";
+import { authorisationAmount, checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
+import { requireOwnOrigin, type sessions } from "./session";
 
-// Paying and coming back (docs/designs/payments-razorpay.md, Technical Plan, sections 1 and 2). The
-// app navigates to `billing/checkout`, which answers the hand-off page whose form posts the person
-// on to Razorpay's Hosted Checkout. Razorpay posts them back to `billing/return/<subscription>`,
-// which reads Razorpay with the server's own key and sends the browser on to the app.
+// Paying, coming back and managing the plan (docs/designs/payments-razorpay.md, Technical Plan,
+// sections 1, 2 and 5). The app navigates to `billing/checkout`, which answers the hand-off page
+// whose form posts the person on to Razorpay's Hosted Checkout. Razorpay posts them back to
+// `billing/return/<subscription>`, which reads Razorpay with the server's own key and sends the
+// browser on to the app. "Your plan" reads `billing/plan`, cancels through `billing/cancel`, and
+// opens Razorpay's pages for the subscription and its invoices in a new tab.
 
-const billingPaths = { checkout: "/api/v1/billing/checkout", return: "/api/v1/billing/return", cancelled: "/api/v1/billing/cancelled" } as const;
+const billingPaths = { return: "/api/v1/billing/return", cancelled: "/api/v1/billing/cancelled" } as const;
 
 /** How much of a pay link's life must be left to reuse its subscription. */
 const reuseMargin = 10 * 60;
@@ -38,18 +40,73 @@ interface BillingSettings {
   readonly log: Log;
 }
 
-/** Whether the account is paid now by an invoice of the subscription that has not been refunded. */
+/**
+ * Whether a live subscription needs nothing more of the person: an invoice of it is paid, or it
+ * starts later, when the paid time already bought ends, and its authorisation is done (Q6).
+ */
+const settled = (db: Db, subscription: StoredSubscription, now: number): boolean => hasPaidInvoice(db, subscription.id) || startsLater(subscription, now);
+
+/**
+ * Whether the payment just made went through: the account is paid now by an invoice of the
+ * subscription that has not been refunded, or the subscription is one that starts when the account's
+ * paid time ends, its authorisation done (Q6).
+ */
 function paidBy(db: Db, accountId: string, subscriptionId: string, now: number): boolean {
+  if (storedSubscriptions(db, accountId).some((stored) => stored.id === subscriptionId && startsLater(stored, now))) return true;
   const row = db.prepare<[string], { readonly n: number }>("select count(*) as n from entitlements where source = 'razorpay' and subscription = ? and refunded_at is null").get(subscriptionId);
   return (row?.n ?? 0) > 0 && stateOf(db, accountId, now) === "paid";
 }
 
+/** One payment of "Your plan": what an invoice bought, times in seconds since 1970, the amount in the currency's smallest unit. */
+interface PlanPayment {
+  readonly paidAt: number;
+  readonly from: number;
+  readonly until: number;
+  readonly amount: number;
+  readonly currency: string;
+  readonly refunded: boolean;
+  readonly invoice: string;
+}
+
+/**
+ * The account's paid invoices, newest first, from the server's own rows. `until` is the period's
+ * end as Razorpay billed it, which a refund or the owner's `end` does not change; a row stored before
+ * it was kept falls back to its paid-until.
+ */
+const paymentsOf = (db: Db, accountId: string): readonly PlanPayment[] =>
+  db
+    .prepare<
+      [string],
+      {
+        readonly reference: string;
+        readonly paid_until: number;
+        readonly created_at: number;
+        readonly period_start: number | null;
+        readonly period_end: number | null;
+        readonly paid_at: number | null;
+        readonly amount: number | null;
+        readonly currency: string | null;
+        readonly refunded_at: number | null;
+      }
+    >(
+      "select reference, paid_until, created_at, period_start, period_end, paid_at, amount, currency, refunded_at from entitlements where account_id = ? and source = 'razorpay' order by coalesce(paid_at, created_at) desc, coalesce(period_start, 0) desc, id desc",
+    )
+    .all(accountId)
+    .map((row) => {
+      const paidAt = row.paid_at ?? row.created_at;
+      return { paidAt, from: row.period_start ?? paidAt, until: row.period_end ?? row.paid_until, amount: row.amount ?? 0, currency: row.currency ?? "INR", refunded: row.refunded_at !== null, invoice: row.reference };
+    });
+
+/** Whether the invoice is one of the account's paid invoices: the only ones whose page the server opens for it. */
+const ownsInvoice = (db: Db, accountId: string, invoiceId: string): boolean =>
+  (db.prepare<[string, string], { readonly n: number }>("select count(*) as n from entitlements where account_id = ? and source = 'razorpay' and reference = ?").get(accountId, invoiceId)?.n ?? 0) > 0;
+
 /**
  * `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`,
- * `billing/cancelled/<subscription>`, `billing/payment-method` and, until "Your plan" replaces it,
- * `billing/portal`, under `/api/v1/billing`. Without a session checkout, the payment method and the
- * portal go back to the app, which shows its sign-in page; the return and the cancelled route need
- * none. When Razorpay cannot be reached the browser goes back to the app with
+ * `billing/cancelled/<subscription>`, `billing/payment-method`, `billing/plan`, `billing/cancel` and
+ * `billing/invoice/<id>`, under `/api/v1/billing`. Without a session the navigations go back to the
+ * app, which shows its sign-in page, and the calls answer 401; the return and the cancelled route
+ * need none. When Razorpay cannot be reached a navigation goes back to the app with
  * `?refused=payment-unavailable`.
  */
 export function billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }: BillingSettings): Hono {
@@ -67,20 +124,26 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
   /**
    * In the account's queue: brings it up to date, decides, and answers the hand-off page for a
    * subscription stored before the person leaves. The sync has cancelled a lapsed account's live
-   * subscriptions, so any still live belong to an account not lapsed.
+   * subscriptions, so any still live belong to an account not lapsed. While paid time already bought
+   * has not ended, as after a cancel or on a grant, the subscription starts when it ends, so nothing
+   * is paid twice, and the person pays now only its authorisation (Q6).
    */
   async function checkout(c: Context, accountId: string): Promise<Response> {
     const at = now();
     await syncAccount(db, razorpay, accountId, at, { log });
     const live = liveSubscriptionsOf(db, accountId);
     // Nothing to buy: a payment still being confirmed would be paid twice, and a failing renewal is fixed from its warning.
-    if (live.length > 0) return c.redirect(live.every(({ id }) => hasPaidInvoice(db, id)) ? "/" : "/?payment=confirming", 302);
+    if (live.length > 0) return c.redirect(live.every((each) => settled(db, each, at)) ? "/" : "/?payment=confirming", 302);
     const { amount, currency } = await planOf();
-    // A second tab, a "Try again" or a quick second visit reuses an unfinished subscription with time left.
-    const unfinished = storedSubscriptions(db, accountId).find(({ id, status, expireBy }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && !hasPaidInvoice(db, id));
+    const until = paidUntil(db, accountId);
+    const startAt = until !== undefined && until > at ? until : undefined;
+    // A second tab, a "Try again" or a quick second visit reuses an unfinished subscription with time left that starts when this one would.
+    const unfinished = storedSubscriptions(db, accountId).find(
+      ({ id, status, expireBy, startAt: starts }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && starts === startAt && !hasPaidInvoice(db, id),
+    );
     let subscriptionId = unfinished?.id;
     if (subscriptionId === undefined) {
-      const made = await razorpay.createSubscription({ planId: settings.planId, accountId, expireBy: at + payLinkLife });
+      const made = await razorpay.createSubscription({ planId: settings.planId, accountId, expireBy: at + payLinkLife, ...(startAt !== undefined && { startAt }) });
       // Subscriptions cannot be listed by customer or note (E15): one not stored here could not be found again.
       storeSubscription(db, accountId, made, at);
       subscriptionId = made.id;
@@ -89,7 +152,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
       checkoutUrl: settings.checkoutUrl.href,
       keyId: settings.keyId,
       subscriptionId,
-      amount,
+      amount: startAt === undefined ? amount : authorisationAmount,
       currency,
       callbackUrl: `${publicUrl}${billingPaths.return}/${subscriptionId}`,
       cancelUrl: `${publicUrl}${billingPaths.cancelled}/${subscriptionId}`,
@@ -172,8 +235,9 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
   // Razorpay's "Cancel Payment" comes here by GET with nothing added (E7); the subscription stays unfinished, to reuse.
   routes.get("/cancelled/:subscription", (c) => c.redirect("/?payment=cancelled", 303));
 
-  /** A navigation to the live subscription's page on Razorpay, which never sends the person back (E9); `orElse` with none live. */
-  const toLivePage = (orElse: string) => async (c: Context) => {
+  // "Change how you pay", opened in a new tab: the live subscription's page on Razorpay, which offers
+  // "Update Payment Method" (E21) and never sends the person back (E9); with none live, the app.
+  routes.get("/payment-method", async (c) => {
     const account = await session.accountOf(c);
     if (account === undefined) return c.redirect("/", 302);
     try {
@@ -184,15 +248,44 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
     } catch {
       return unavailable(c);
     }
-    return c.redirect(orElse, 302);
-  };
+    return c.redirect("/", 302);
+  });
 
-  // "Change how you pay", opened in a new tab: Razorpay's page offers "Update Payment Method" (E21).
-  routes.get("/payment-method", toLivePage("/"));
+  // "Your plan": whether a subscription is live, and the payments, from the server's own rows, with no call to Razorpay.
+  routes.get("/plan", async (c) => {
+    const account = await session.accountOf(c);
+    if (account === undefined) return c.json({ error: "signed-out" }, 401);
+    // A lapsed account cannot open the app to ask.
+    if (stateOf(db, account.id, now()) === "lapsed") return c.json({ error: "lapsed" }, 403);
+    return c.json({ subscription: liveSubscriptionsOf(db, account.id).length > 0 ? "live" : "none", payments: paymentsOf(db, account.id) });
+  });
 
-  // For slice R1 only, until "Your plan" replaces it: "Manage plan" goes to the live subscription's
-  // own page on Razorpay; with none, to checkout.
-  routes.get("/portal", toLivePage(billingPaths.checkout));
+  // "Cancel plan": at once, never at the cycle's end, in the account's queue; 204 also when nothing was live.
+  routes.post("/cancel", requireOwnOrigin(publicUrl), async (c) => {
+    const account = await session.accountOf(c);
+    if (account === undefined) return c.json({ error: "signed-out" }, 401);
+    try {
+      await inAccountQueue(account.id, () => cancelPlan(db, razorpay, account.id, now(), log));
+    } catch {
+      return c.json({ error: "payment-unavailable" }, 502);
+    }
+    return c.body(null, 204);
+  });
+
+  // "Invoice", opened in a new tab: Razorpay's page for one of the account's own paid invoices (E65).
+  // Its address is never stored, since the page shows the person's details.
+  routes.get("/invoice/:id", async (c) => {
+    const account = await session.accountOf(c);
+    const invoiceId = c.req.param("id");
+    if (account === undefined || !ownsInvoice(db, account.id, invoiceId)) return c.redirect("/", 302);
+    let page: string | undefined;
+    try {
+      page = (await razorpay.invoice(invoiceId)).shortUrl;
+    } catch {
+      return unavailable(c);
+    }
+    return c.redirect(page ?? "/", 302);
+  });
 
   return routes;
 }

@@ -146,7 +146,7 @@ test("an account whose subscription Razorpay still reads `created` with its invo
   await server.razorpay.setStatus(subscription, "created");
 
   expect(await server.navigate("/api/v1/billing/checkout", cookie)).toBe("/");
-  expect(await server.navigate("/api/v1/billing/portal", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
   expect(storedSubscriptions(server.db, id)).toHaveLength(1);
 });
 
@@ -321,15 +321,6 @@ test("Cancel Payment's return sends the browser on as cancelled, reads nothing, 
   expect((await server.checkout(cookie)).subscription).toBe(subscription);
 });
 
-test("for R1 the portal sends a paying account to its subscription's own page on Razorpay, and an account with no live subscription to checkout", async () => {
-  const { cookie } = await server.signedIn("portal@example.com");
-  expect(await server.navigate("/api/v1/billing/portal", cookie)).toBe("/api/v1/billing/checkout");
-
-  const { subscription } = await server.pay(cookie);
-
-  expect(await server.navigate("/api/v1/billing/portal", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
-});
-
 test("the payment method sends a paying account to its live subscription's own page on Razorpay, and an account with none live back to the app", async () => {
   const { cookie } = await server.signedIn("payment-method@example.com");
   expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe("/");
@@ -365,11 +356,21 @@ test("Razorpay's page for the subscription, reached through the payment method, 
   expect(decodeJwt(typeof record === "string" ? record : "")).toMatchObject({ paid_until: now + 29 * day, charge_failed: false });
 });
 
-test("with no session, checkout, the payment method and the portal send the browser back to the app", async () => {
-  for (const path of ["/api/v1/billing/checkout", "/api/v1/billing/payment-method", "/api/v1/billing/portal"]) expect(await server.navigate(path, "")).toBe("/");
+test("with no session, checkout, the payment method and an invoice send the browser back to the app, and the plan and the cancel answer signed-out", async () => {
+  for (const path of ["/api/v1/billing/checkout", "/api/v1/billing/payment-method", "/api/v1/billing/invoice/inv_Anything000000"]) expect(await server.navigate(path, "")).toBe("/");
+  const plan = await server.app.request("/api/v1/billing/plan");
+  expect([plan.status, await plan.json()]).toEqual([401, { error: "signed-out" }]);
+  const cancel = await cancelWith("");
+  expect([cancel.status, await cancel.json()]).toEqual([401, { error: "signed-out" }]);
 });
 
-test("when Razorpay cannot be reached, checkout, the payment method and the portal send the browser back saying so, and a signed return goes on as still confirming", async () => {
+test("there is no portal: Razorpay has none, and Manage plan opens Your plan in the app", async () => {
+  const { cookie } = await server.signedIn("no-portal@example.com");
+  const answer = await server.app.request("/api/v1/billing/portal", { headers: { Cookie: cookie } });
+  expect([answer.status, await answer.json()]).toEqual([404, { error: "not-found" }]);
+});
+
+test("when Razorpay cannot be reached, checkout, the payment method and an invoice send the browser back saying so, a cancel answers payment-unavailable and leaves the plan, and a signed return goes on as still confirming", async () => {
   // Nothing listens on the discard port.
   const unreachable = await startTestServer({ razorpayBase: "http://127.0.0.1:9/" });
   try {
@@ -378,11 +379,255 @@ test("when Razorpay cannot be reached, checkout, the payment method and the port
     expect(storedSubscriptions(unreachable.db, id)).toEqual([]);
     unreachable.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Somewhere00000', ?, 'plan_unit', 'active', 0)").run(id);
     expect(await unreachable.navigate("/api/v1/billing/payment-method", cookie)).toBe("/?refused=payment-unavailable");
-    expect(await unreachable.navigate("/api/v1/billing/portal", cookie)).toBe("/?refused=payment-unavailable");
+    unreachable.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'razorpay', 'inv_Somewhere00000', ?, 0)").run(id, unreachable.clock.now + 20 * day);
+    expect(await unreachable.navigate("/api/v1/billing/invoice/inv_Somewhere00000", cookie)).toBe("/?refused=payment-unavailable");
+    const cancel = await unreachable.app.request("/api/v1/billing/cancel", { method: "POST", headers: { Origin: publicUrl, Cookie: cookie } });
+    expect([cancel.status, await cancel.json()]).toEqual([502, { error: "payment-unavailable" }]);
+    expect(storedSubscriptions(unreachable.db, id).map(({ status }) => status)).toEqual(["active"]);
+    expect(recent(unreachable.db, id, 20).some(({ kind }) => kind === "cancelled")).toBe(false);
     const paymentId = "pay_Somewhere00000";
     const signed = { razorpay_payment_id: paymentId, razorpay_subscription_id: "sub_Somewhere00000", razorpay_signature: signatureOf(`${paymentId}|sub_Somewhere00000`, razorpayKey.keySecret) };
     expect(await unreachable.returnFrom("sub_Somewhere00000", signed)).toBe("/?payment=confirming");
   } finally {
     await unreachable.close();
   }
+});
+
+/** The record a check-in's answer carries. */
+function recordIn(answer: unknown): unknown {
+  return typeof answer === "object" && answer !== null ? Reflect.get(answer, "record") : undefined;
+}
+
+/** The body of the newest Create Subscription the stand-in had. */
+async function newestCreated(): Promise<unknown> {
+  const created = await server.razorpay.created();
+  return Array.isArray(created) ? created.at(-1) : undefined;
+}
+
+/** "Cancel plan" as the app sends it: a POST from the app's own page with the session cookie and no body. */
+const cancelWith = (cookie: string, origin = publicUrl) => server.app.request("/api/v1/billing/cancel", { method: "POST", headers: { Origin: origin, Cookie: cookie } });
+
+/** What `billing/plan` answers the session `cookie`. */
+async function planOf(cookie: string): Promise<{ readonly status: number; readonly body: unknown }> {
+  const answer = await server.app.request("/api/v1/billing/plan", { headers: { Cookie: cookie } });
+  expect(answer.headers.get("Cache-Control")).toBe("no-store");
+  return { status: answer.status, body: await answer.json() };
+}
+
+/** The account's renewal flags as the server keeps them. */
+const flagsOf = (accountId: string) =>
+  server.db.prepare<[string], { readonly will_not_renew: number; readonly charge_failed_at: number | null }>("select will_not_renew, charge_failed_at from accounts where id = ?").get(accountId);
+
+test("Your plan's call answers from the server's own rows, with no call to Razorpay: a live subscription and the payments, newest first, each with its period, amount, currency and invoice", async () => {
+  const { cookie } = await server.signedIn("plan@example.com");
+  expect(await planOf(cookie)).toEqual({ status: 200, body: { subscription: "none", payments: [] } });
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - 31 * day, end: now - day });
+  const [first] = await server.razorpay.invoices(subscription);
+  await server.razorpay.renew(subscription, { start: now - day, end: now + 29 * day, paid: true });
+  await server.navigate("/api/v1/billing/checkout", cookie);
+  const [renewal] = await server.razorpay.invoices(subscription);
+  const before = await callCount();
+
+  const { status, body } = await planOf(cookie);
+
+  expect(await callCount()).toBe(before);
+  expect(status).toBe(200);
+  expect(body).toEqual({
+    subscription: "live",
+    payments: [
+      { paidAt: expect.any(Number), from: now - day, until: now + 29 * day, amount: 129900, currency: "INR", refunded: false, invoice: renewal },
+      { paidAt: expect.any(Number), from: now - 31 * day, until: now - day, amount: 129900, currency: "INR", refunded: false, invoice: first },
+    ],
+  });
+});
+
+test("a refunded payment is listed as refunded, with the period it billed, though its paid time ended at the period's start", async () => {
+  const { id, cookie } = await server.signedIn("plan-refunded@example.com");
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - day, end: now + 29 * day });
+  await server.razorpay.refund(subscription);
+  // Checkout brings the account up to date, as `account sync` would after a refund.
+  await server.navigate("/api/v1/billing/checkout", cookie);
+
+  expect(paidUntil(server.db, id)).toBe(now - day);
+  expect((await planOf(cookie)).body).toMatchObject({ payments: [{ from: now - day, until: now + 29 * day, refunded: true }] });
+});
+
+test("a lapsed account's plan call is refused: it cannot open the app to ask", async () => {
+  const { cookie } = await server.signedIn("plan-lapsed@example.com");
+  await server.pay(cookie, { start: server.clock.now - 40 * day, end: server.clock.now - 10 * day });
+
+  expect(await planOf(cookie)).toEqual({ status: 403, body: { error: "lapsed" } });
+});
+
+test("journey 9: cancelling cancels the live subscription at once in Razorpay and its unpaid invoices, keeps paid time, and the plan no longer renews; a second cancel changes nothing", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("cancel@example.com");
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - 31 * day, end: now - day });
+  await server.razorpay.renew(subscription, { start: now - day, end: now + 29 * day, paid: true });
+  await server.navigate("/api/v1/billing/checkout", cookie);
+  // The next period's invoice, issued before it is charged (E13).
+  await server.razorpay.issue(subscription, { start: now + 29 * day, end: now + 59 * day });
+  const until = paidUntil(server.db, id);
+
+  const answer = await cancelWith(cookie);
+
+  expect(answer.status).toBe(204);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid", "paid"] });
+  expect(storedSubscriptions(server.db, id).map(({ status }) => status)).toEqual(["cancelled"]);
+  expect(paidUntil(server.db, id)).toBe(until);
+  expect(flagsOf(id)).toEqual({ will_not_renew: 1, charge_failed_at: null });
+  const record = recordIn(await (await checkIn()).json());
+  expect(decodeJwt(typeof record === "string" ? record : "")).toMatchObject({ paid_until: until, will_not_renew: true });
+  expect(recent(server.db, id, 20).filter(({ kind }) => kind === "cancelled")).toEqual([{ at: now, kind: "cancelled", detail: '{"why":"by-person"}' }]);
+  expect(await planOf(cookie)).toMatchObject({ body: { subscription: "none" } });
+
+  const events = recent(server.db, id, 50);
+  expect((await cancelWith(cookie)).status).toBe(204);
+  expect(recent(server.db, id, 50)).toEqual(events);
+  expect(paidUntil(server.db, id)).toBe(until);
+});
+
+test("cancelling with a failed charge leaves no failed charge to warn of", async () => {
+  const { id, cookie } = await server.signedIn("cancel-failed@example.com");
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - 31 * day, end: now - day });
+  await server.razorpay.renew(subscription, { start: now - day, end: now + 29 * day, paid: false });
+  await server.app.request("/api/v1/account", { headers: { Cookie: cookie } });
+  expect(flagsOf(id)?.charge_failed_at).toBe(now);
+
+  expect((await cancelWith(cookie)).status).toBe(204);
+
+  expect(flagsOf(id)).toEqual({ will_not_renew: 1, charge_failed_at: null });
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
+});
+
+test("a cancel from another origin is refused and changes nothing", async () => {
+  const { id, cookie } = await server.signedIn("cancel-origin@example.com");
+  const { subscription } = await server.pay(cookie);
+
+  const answer = await cancelWith(cookie, "http://elsewhere.test");
+
+  expect([answer.status, await answer.json()]).toEqual([403, { error: "bad-origin" }]);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "active" });
+  expect(flagsOf(id)?.will_not_renew).toBe(0);
+});
+
+test("a cancel Razorpay does not answer is refused as payment-unavailable, and the plan is unchanged", async () => {
+  const { id, cookie } = await server.signedIn("cancel-silent@example.com");
+  const { subscription } = await server.pay(cookie);
+  await server.razorpay.tooMany(3, "0");
+
+  const answer = await cancelWith(cookie);
+
+  expect([answer.status, await answer.json()]).toEqual([502, { error: "payment-unavailable" }]);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "active" });
+  expect(storedSubscriptions(server.db, id).map(({ status }) => status)).toEqual(["active"]);
+  expect(flagsOf(id)?.will_not_renew).toBe(0);
+});
+
+test("a cancel Razorpay refuses, as in the seconds after a first payment, is refused as payment-unavailable and leaves the subscription live", async () => {
+  const { id, cookie } = await server.signedIn("cancel-refused@example.com");
+  const { subscription } = await server.pay(cookie);
+  await server.razorpay.refuseCancel(subscription);
+
+  expect((await cancelWith(cookie)).status).toBe(502);
+
+  expect(storedSubscriptions(server.db, id).map(({ status }) => status)).toEqual(["active"]);
+  expect(recent(server.db, id, 20).some(({ kind }) => kind === "cancelled")).toBe(false);
+});
+
+test("Pay for the plan after a cancel, before paid-until: the new subscription starts at paid-until, the person pays only the ₹5 authorisation, and the plan renews from then; nothing is paid twice", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("again-before@example.com");
+  const now = server.clock.now;
+  await server.pay(cookie, { start: now - day, end: now + 29 * day });
+  expect((await cancelWith(cookie)).status).toBe(204);
+  const until = now + 29 * day;
+
+  const { page, subscription } = await server.checkout(cookie);
+
+  expect(await page.text()).toContain('<input type="hidden" name="amount" value="500">');
+  expect(await newestCreated()).toEqual({ plan_id: "plan_unit", total_count: 1200, quantity: 1, expire_by: now + 3600, customer_notify: false, notes: { account: id }, start_at: until });
+  expect(storedSubscriptions(server.db, id)[0]).toMatchObject({ id: subscription, startAt: until });
+  expect(await server.returnFrom(subscription, await server.razorpay.pay(subscription))).toBe("/?payment=paid");
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "authenticated", invoices: [], authorised: true });
+  expect(paidUntil(server.db, id)).toBe(until);
+  const record = recordIn(await (await checkIn()).json());
+  expect(decodeJwt(typeof record === "string" ? record : "")).toMatchObject({ paid_until: until, will_not_renew: false });
+  expect(await planOf(cookie)).toMatchObject({ body: { subscription: "live" } });
+  // Nothing more to buy, and a check-in has nothing to find until it starts.
+  expect(await server.navigate("/api/v1/billing/checkout", cookie)).toBe("/");
+  const before = await callCount();
+  await checkIn();
+  expect(await callCount()).toBe(before);
+
+  // At paid-until Razorpay charges the first period, which the sync of the renewal window finds.
+  const start = server.clock.now;
+  try {
+    server.clock.now = until + 60;
+    await server.razorpay.renew(subscription, { start: until, end: until + 30 * day, paid: true });
+    await checkIn();
+    expect(paidUntil(server.db, id)).toBe(until + 30 * day);
+  } finally {
+    server.clock.now = start;
+  }
+});
+
+test("a form that sends the plan's amount for a subscription that starts later is refused when the person pays, as Razorpay does", async () => {
+  const { cookie } = await server.signedIn("tampered@example.com");
+  await server.pay(cookie, { start: server.clock.now - day, end: server.clock.now + 29 * day });
+  await cancelWith(cookie);
+  const { subscription } = await server.checkout(cookie);
+
+  const visit = await fetch(new URL("v1/checkout/embedded", server.razorpayPages), {
+    method: "POST",
+    body: new URLSearchParams({ key_id: razorpayKey.keyId, subscription_id: subscription, amount: "129900", currency: "INR", callback_url: `${publicUrl}/back` }),
+  });
+  const pay = /action="(\/checkout\/visit_\w+\/pay)"/.exec(await visit.text())?.[1] ?? "";
+  const posted = await (await fetch(new URL(pay, server.razorpayPages), { method: "POST" })).text();
+
+  expect(posted).toContain('name="error[description]" value="The amount does not match with the expected amount for the transaction. It might have been tampered."');
+  expect(posted).not.toContain("razorpay_signature");
+});
+
+test("Pay for the plan on a grant starts the subscription when the grant ends", async () => {
+  const { id, cookie } = await server.signedIn("grant-pays@example.com");
+  const until = server.clock.now + 40 * day;
+  server.db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', 'grant-pays', 'pilot', ?, ?)").run(id, until, server.clock.now);
+
+  const { page } = await server.checkout(cookie);
+
+  expect(await page.text()).toContain('name="amount" value="500"');
+  expect(await newestCreated()).toMatchObject({ start_at: until });
+});
+
+test("an unfinished subscription made to start at another time is not reused: a later one is made", async () => {
+  const { id, cookie } = await server.signedIn("reuse-start@example.com");
+  const { subscription } = await server.checkout(cookie);
+  server.db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', 'grant-reuse', 'pilot', ?, ?)").run(id, server.clock.now + 40 * day, server.clock.now);
+
+  const later = await server.checkout(cookie);
+
+  expect(later.subscription).not.toBe(subscription);
+  expect(await later.page.text()).toContain('name="amount" value="500"');
+});
+
+test("an invoice opens Razorpay's page for it only for the account whose payment it is", async () => {
+  const { cookie } = await server.signedIn("invoice@example.com");
+  const { subscription } = await server.pay(cookie);
+  const [invoice] = await server.razorpay.invoices(subscription);
+  const other = await server.signedIn("invoice-other@example.com");
+
+  expect(await server.navigate(`/api/v1/billing/invoice/${invoice}`, cookie)).toBe(`${server.razorpayPages}invoices/${invoice}`);
+  expect(await server.navigate(`/api/v1/billing/invoice/${invoice}`, other.cookie)).toBe("/");
+  expect(await server.navigate("/api/v1/billing/invoice/inv_NotTheirs0000", cookie)).toBe("/");
+});
+
+test("Pay for the plan on a grant that ends 10 years or more from now: Razorpay refuses a start so far ahead, and checkout says the payment provider cannot be reached", async () => {
+  const { id, cookie } = await server.signedIn("grant-far@example.com");
+  server.db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', 'grant-far', 'pilot', ?, ?)").run(id, server.clock.now + 11 * 365 * day, server.clock.now);
+
+  expect(await server.navigate("/api/v1/billing/checkout", cookie)).toBe("/?refused=payment-unavailable");
+  expect(storedSubscriptions(server.db, id)).toEqual([]);
 });

@@ -42,6 +42,8 @@ export interface Subscription {
   readonly account: string | undefined;
   /** Razorpay's page for the subscription; never stored, since it shows the person's details. */
   readonly shortUrl: string;
+  /** When it first charges: later than now for one made to start when paid time already bought ends (Q6). */
+  readonly startAt: number | undefined;
 }
 
 const invoiceStatuses = ["draft", "issued", "partially_paid", "paid", "cancelled", "expired", "deleted"] as const;
@@ -58,6 +60,8 @@ export interface Invoice {
   readonly amountPaid: number;
   readonly currency: string;
   readonly createdAt: number;
+  /** Razorpay's page for the invoice, which shows it and offers a download (E65); never stored. */
+  readonly shortUrl: string | undefined;
 }
 
 const paymentStatuses = ["created", "authorized", "captured", "refunded", "failed"] as const;
@@ -125,6 +129,7 @@ function subscriptionOf(value: unknown): Subscription {
     expireBy: optionalCount(read, "expire_by"),
     account: typeof account === "string" ? account : undefined,
     shortUrl: text(read, "short_url"),
+    startAt: optionalCount(read, "start_at"),
   };
 }
 
@@ -142,6 +147,7 @@ function invoiceOf(value: unknown): Invoice {
     amountPaid: count(read, "amount_paid"),
     currency: text(read, "currency"),
     createdAt: count(read, "created_at"),
+    shortUrl: optionalText(read, "short_url"),
   };
 }
 
@@ -208,7 +214,16 @@ export interface NewSubscription {
   readonly planId: string;
   readonly accountId: string;
   readonly expireBy: number;
+  /** When it first charges, if not at once: for a person whose paid time has not yet ended (Q6). */
+  readonly startAt?: number;
 }
+
+/**
+ * What Hosted Checkout takes for a subscription that starts later: a ₹5 authorisation, which
+ * Razorpay refunds by itself. It refuses the plan's amount for one ("The amount does not match with
+ * the expected amount for the transaction"), for cards and UPI alike (E63).
+ */
+export const authorisationAmount = 500;
 
 /** A Razorpay client for the key in `access`, at Razorpay's own address or at `apiBase`. */
 export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
@@ -252,8 +267,18 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
 
   return {
     /** Creates a subscription to the plan, for a hundred years of months, which Razorpay will not notify the person of. */
-    createSubscription: async ({ planId, accountId, expireBy }: NewSubscription) =>
-      subscriptionOf(await request("POST", "/v1/subscriptions", { plan_id: planId, total_count: 1200, quantity: 1, expire_by: expireBy, customer_notify: false, notes: { account: accountId } })),
+    createSubscription: async ({ planId, accountId, expireBy, startAt }: NewSubscription) =>
+      subscriptionOf(
+        await request("POST", "/v1/subscriptions", {
+          plan_id: planId,
+          total_count: 1200,
+          quantity: 1,
+          expire_by: expireBy,
+          customer_notify: false,
+          notes: { account: accountId },
+          ...(startAt !== undefined && { start_at: startAt }),
+        }),
+      ),
     subscription: async (subscriptionId: string) => subscriptionOf(await request("GET", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`)),
     /** Every invoice of the subscription. */
     invoicesOf: async (subscriptionId: string) => (await all(`/v1/invoices?subscription_id=${encodeURIComponent(subscriptionId)}`)).map(invoiceOf),

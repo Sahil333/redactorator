@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { builtApp, fixturePath, inkedPixels, markText, messageText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { builtApp, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
@@ -251,6 +251,43 @@ test.describe("coming back from Razorpay", () => {
     expect(await carried(method)).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined });
     expect(onRazorpay?.isNavigationRequest()).toBe(true);
     expect(await carried(onRazorpay)).toEqual({ method: "GET", body: null, query: "", cookie: undefined, referrer: undefined });
+  });
+});
+
+test.describe("managing the plan", () => {
+  test.use(signedOut);
+
+  test("Your plan's call carries the session cookie and nothing else, Invoice is a new tab's navigation with the cookie and no referrer, and Cancel plan carries the cookie and the Origin with no body; nothing else leaves", async ({ page, context, baseURL }) => {
+    await signInAs(page, newIdentity("email"));
+    const subscription = await subscribedAs(page, { start: secondsNow() - day, end: secondsNow() + 29 * day });
+    const [invoice] = await razorpay.invoices(subscription);
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+    const appOrigin = new URL(baseURL ?? "").origin;
+
+    await accountButton(page).click();
+    await page.getByRole("menuitem", { name: "Manage plan" }).click();
+    const panel = page.getByRole("dialog", { name: "Your plan" });
+    const [invoiceTab] = await Promise.all([context.waitForEvent("page"), panel.getByRole("link", { name: "Invoice" }).click()]);
+    await expect(invoiceTab.getByText(`Invoice ID: ${invoice}`)).toBeVisible();
+    await panel.getByRole("button", { name: "Cancel plan" }).click();
+    await page.getByRole("dialog", { name: "Cancel your plan?" }).getByRole("button", { name: "Cancel plan" }).click();
+    await expect(messageWith(page, "Your plan is cancelled.")).toBeVisible();
+
+    const session = `rd_session=${(await context.cookies()).find(({ name }) => name === "rd_session")?.value}`;
+    // The rupee sign needs a part of the app's typeface not loaded before, which "the app's typeface is bundled with it" checks.
+    const managing = requested.filter((request) => !new URL(request.url()).pathname.startsWith("/assets/"));
+    const described = managing.map((request) => `${request.method()} ${new URL(request.url()).origin === appOrigin ? "app" : "razorpay"} ${new URL(request.url()).pathname}`);
+    // After the cancel, the app checks in at once for the record that says the plan will not renew.
+    expect(described).toEqual(["GET app /api/v1/billing/plan", `GET app /api/v1/billing/invoice/${invoice}`, `GET razorpay /invoices/${invoice}`, "POST app /api/v1/billing/cancel", "GET app /api/v1/account"]);
+    const [plan, toInvoice, onRazorpay, cancel] = managing;
+    expect({ ...(await carried(plan)), origin: (await plan?.allHeaders())?.origin }).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined, origin: undefined });
+    expect(toInvoice?.isNavigationRequest()).toBe(true);
+    expect(await carried(toInvoice)).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined });
+    expect(onRazorpay?.isNavigationRequest()).toBe(true);
+    expect(await carried(onRazorpay)).toEqual({ method: "GET", body: null, query: "", cookie: undefined, referrer: undefined });
+    expect({ ...(await carried(cancel)), origin: (await cancel?.allHeaders())?.origin }).toEqual({ method: "POST", body: null, query: "", cookie: session, referrer: undefined, origin: appOrigin });
   });
 });
 

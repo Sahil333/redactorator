@@ -39,11 +39,14 @@ export const googleSignInAddress = "/api/v1/auth/google";
  */
 export const checkoutAddress = "/api/v1/billing/checkout";
 
-/** Where "Manage plan" goes, until "Your plan" replaces it: the server sends the browser on to Razorpay's page for the live subscription, which does not come back. */
-export const portalAddress = "/api/v1/billing/portal";
-
 /** Opened in a new tab: the server sends it on to Razorpay's page for the live subscription, where the person changes how they pay; that page does not come back. */
 export const paymentMethodAddress = "/api/v1/billing/payment-method";
+
+/** Opened in a new tab: the server checks that the invoice is one of the account's payments and sends it on to Razorpay's page for it. */
+export const invoiceAddress = (invoice: Invoice): string => `/api/v1/billing/invoice/${invoice}`;
+
+/** What the app says when our server gives no answer it can use, on the sign-in card and in "Your plan". */
+export const noServer = "We can't reach our server. Try again shortly.";
 
 /** In what one pays, said before the app is left to pay (docs/designs/payments-razorpay.md, Q14): rupees only until dollars and pounds are built. */
 export const rupeesOnly = "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.";
@@ -194,4 +197,75 @@ export async function sendCode(email: string): Promise<CodeSent> {
 export async function signInWithCode(code: string): Promise<CodeSignIn> {
   const outcome = await signInCall("/api/v1/auth/code/sign-in", { code }, codeSignInRefusals);
   return outcome === "done" ? "signed-in" : outcome;
+}
+
+/** A Razorpay invoice's id, which names the invoice's address: `inv_` and letters or digits only. */
+type Invoice = Brand<string, "Invoice">;
+
+const isInvoice = (value: unknown): value is Invoice => typeof value === "string" && /^inv_[A-Za-z0-9]+$/.test(value);
+
+/** One payment of "Your plan": what an invoice bought, times in seconds since 1970, the amount in the currency's smallest unit. */
+export interface PlanPayment {
+  readonly paidAt: number;
+  readonly from: number;
+  readonly until: number;
+  readonly amount: number;
+  readonly currency: string;
+  readonly refunded: boolean;
+  readonly invoice: Invoice;
+}
+
+/** What "Your plan" shows besides the record: whether a subscription can still charge, and the payments, newest first. */
+export interface Plan {
+  readonly live: boolean;
+  readonly payments: readonly PlanPayment[];
+}
+
+function paymentIn(value: unknown): PlanPayment | undefined {
+  if (!isRecord(value)) return undefined;
+  const { paidAt, from, until, amount, currency, refunded, invoice } = value;
+  if (!isCount(paidAt) || !isCount(from) || !isCount(until) || !isCount(amount) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof refunded !== "boolean" || !isInvoice(invoice)) return undefined;
+  return { paidAt, from, until, amount, currency, refunded, invoice };
+}
+
+function planIn(body: unknown): Plan | undefined {
+  if (!isRecord(body) || (body.subscription !== "live" && body.subscription !== "none") || !Array.isArray(body.payments)) return undefined;
+  const payments = body.payments.map(paymentIn);
+  return payments.every((payment) => payment !== undefined) ? { live: body.subscription === "live", payments } : undefined;
+}
+
+/**
+ * Reads "Your plan" from the server, which answers from its own rows. "turned-away" when it answers
+ * 401 or 403, as for a session that ended or an account that lapsed; anything else it cannot use,
+ * a failed request and one that takes over 10 seconds, is no answer.
+ */
+export async function plan(): Promise<Plan | "turned-away" | "no-answer"> {
+  try {
+    const response = await fetch("/api/v1/billing/plan", { signal: AbortSignal.timeout(limit), cache: "no-store", referrerPolicy: "no-referrer" });
+    if (response.status === 401 || response.status === 403) return "turned-away";
+    return (response.status === 200 ? planIn(await response.json()) : undefined) ?? "no-answer";
+  } catch {
+    return "no-answer";
+  }
+}
+
+/** The server reads Razorpay and cancels in it before it answers, each call within 10 seconds of its own. */
+const cancelLimit = 30_000;
+
+/**
+ * Cancels the plan at once: "cancelled" for the server's 204, also when nothing was live;
+ * "payment-unavailable" when Razorpay did not answer and nothing changed; "turned-away" for a 401 or
+ * 403; and no answer for anything else. It carries the session cookie and the `Origin` the browser
+ * adds, and no body.
+ */
+export async function cancelPlan(): Promise<"cancelled" | "payment-unavailable" | "turned-away" | "no-answer"> {
+  try {
+    const response = await fetch("/api/v1/billing/cancel", { method: "POST", signal: AbortSignal.timeout(cancelLimit), cache: "no-store", referrerPolicy: "no-referrer" });
+    if (response.status === 204) return "cancelled";
+    if (response.status === 401 || response.status === 403) return "turned-away";
+    const body: unknown = await response.json();
+    return response.status === 502 && isRecord(body) && body.error === "payment-unavailable" ? "payment-unavailable" : "no-answer";
+  } catch {
+    return "no-answer";
+  }
 }

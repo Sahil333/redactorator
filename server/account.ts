@@ -26,7 +26,7 @@ function lastState(db: Db, accountId: string): string {
  * event was missed counts.
  */
 function syncDue(db: Db, accountId: string, now: number): boolean {
-  if (storedSubscriptions(db, accountId).some((stored) => unfinished(db, stored))) return true;
+  if (storedSubscriptions(db, accountId).some((stored) => unfinished(db, stored, now))) return true;
   const until = paidUntil(db, accountId);
   return until !== undefined && now > until && now <= lockDate(until) && liveSubscriptionsOf(db, accountId).length > 0;
 }
@@ -64,7 +64,7 @@ export function accountRoutes({ db, razorpay, recordKey, session, now, log }: Ac
     if (state === "lapsed") {
       // A lapsed account never keeps a subscription that could charge: the sync that cancels it runs after the answer.
       // One with no paid invoice was synced before the answer.
-      if (liveSubscriptionsOf(db, id).some((live) => !unfinished(db, live)))
+      if (liveSubscriptionsOf(db, id).some((live) => !unfinished(db, live, now())))
         void inAccountQueue(id, () => syncAccount(db, razorpay, id, now(), { log })).catch((error: unknown) => log(notSynced("check-in", id, error)));
       return c.json({ id, state, email });
     }

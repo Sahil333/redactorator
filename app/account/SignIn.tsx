@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Spinner } from "../Spinner";
-import { forgetPendingSignOut, googleSignInAddress, sendCode, signInWithCode, type CodeSent, type CodeSignIn } from "./client";
+import { forgetPendingSignOut, googleSignInAddress, noServer, sendCode, signInWithCode, type CodeSent, type CodeSignIn } from "./client";
 import { GoogleMark } from "./GoogleMark";
 
 // The sign-in card's two ways in (docs/designs/accounts-and-offline.md, Technical Plan, section 5):
@@ -25,7 +25,7 @@ const faultTexts = {
   "too-many-codes": "Too many codes were asked for. Wait a few minutes, then try again.",
   "provider-unreachable": "We can't reach our sign-in provider. Try again shortly.",
   "sign-in-failed": "Sign-in did not finish. Send a new code and try again.",
-  "no-answer": "We can't reach our server. Try again shortly.",
+  "no-answer": noServer,
 } as const satisfies Record<Exclude<CodeSent | CodeSignIn, "sent" | "signed-in">, string>;
 
 type Fault = keyof typeof faultTexts;

@@ -80,7 +80,7 @@ account id. Messages go to the app's notification area.
 *   **Section N** means section N of this document's Technical Plan; "AO
     section N" means one of `accounts-and-offline.md`'s.
 *   **IST** is India Standard Time, UTC+05:30.
-*   **E1** to **E62** name the facts in the appendix "Evidence", each with its
+*   **E1** to **E65** name the facts in the appendix "Evidence", each with its
     source and whether it is confirmed. **Observed** means seen in the
     business's Razorpay test account on 2026-12-14; **documented** means the
     named body's own publication says so (Razorpay's documentation, unless
@@ -371,16 +371,25 @@ all of it":
     price, and the hand-off page takes the amount from the plan (section 1).
     *How it is settled:* the owner sets it with the accountant's answer on
     whether the price includes GST at 18% (issue 145, items 17 and 21).
-*   **Q6. Paying again before paid-until.** A person who cancels and then
-    wants the plan back gets a new subscription. Charged at once, its first
-    period overlaps the time already paid for. Razorpay documents a
-    `start_at` that starts a subscription later, with a ₹5 authorisation
-    refunded by itself (E47); it was not tried. *Depends on it:* the "Pay for
-    the plan" button in "Your plan" while paid-until is in the future
-    (section 5), and sentence S32. *How it is settled:* `start_at` set to
-    paid-until is tried in the test account before slice R4. If it works, the
-    new subscription starts at paid-until and nothing is paid twice, and S32
-    is not needed. If not, the panel shows S32 before the person pays.
+*   **Q6. Paying again before paid-until. Settled by slice R4's try on
+    2026-12-15: `start_at` works, so S32 is not used.** A person who cancels
+    and then wants the plan back gets a new subscription. Charged at once,
+    its first period would overlap the time already paid for. Razorpay
+    documents a `start_at` that starts a subscription later, with a ₹5
+    authorisation refunded by itself (E47). In the test account a
+    subscription made with `start_at` three weeks ahead was paid through
+    Hosted Checkout by card and by UPI, as the hand-off page posts it, with
+    one difference: the form must send `amount` 500, the ₹5 authorisation.
+    With the plan's amount Razorpay's page shows ₹1,299 and refuses the
+    payment (E63). The return was signed and checked; the subscription read
+    `authenticated` with no invoice at all, so nothing the sync counts as
+    paid time appears before `start_at`; and the ₹5 was refunded within
+    minutes (E63). Razorpay refuses a `start_at` 10 years or more ahead
+    (E64). The server therefore makes the subscription with `start_at` at
+    paid-until whenever paid-until is ahead (section 1). *Not proven in Test
+    Mode*, which cannot wait weeks: the first charge at `start_at`, its
+    invoice's `billing_start` and `billing_end`, and live mode; and an
+    eMandate's authorisation, which Hosted Checkout did not offer.
 *   **Q7. Does cancelling through the API revoke a UPI AutoPay mandate, and
     must "pause" be offered?** NPCI's rules require a merchant to offer a
     revoke on its own site that is sent through UPI, and to support pause
@@ -396,15 +405,18 @@ all of it":
     is settled:* it is now in the message to support. Meanwhile the warning
     says to change how one pays, and the sync picks up any payment that
     follows, whatever brought it.
-*   **Q9. Where does a customer find an invoice, and is it a tax invoice?**
-    Each Razorpay invoice has its own `short_url`; whether that page shows a
-    readable invoice for a subscription is not confirmed, and whether it
-    meets India's rules for a GST invoice is the accountant's question.
-    *Depends on it:* the "Invoice" link in "Your plan" (section 5). *How it is
-    settled:* one is opened in the test account before slice R4. If it shows
-    an invoice, "Invoice" links it; if not, the payments list has no links
-    and Razorpay's charge email (Q5) is the receipt. The accountant answers
-    the second part (issue 145, item 21).
+*   **Q9. Where does a customer find an invoice, and is it a tax invoice?
+    The first part settled by slice R4's try on 2026-12-15: the page is
+    readable, so "Invoice" links it.** Each Razorpay invoice has its own
+    `short_url`. For a paid subscription invoice it opens, with no sign-in,
+    a page with the seller's name and address, the invoice's number, the
+    amount paid, the day paid, the plan's name and description, the totals,
+    and "Download Invoice" (a PDF) and "Print Invoice"; it shows no period
+    and, for the test plan, no tax lines, and "Issued to" is empty for a card
+    subscription. It opens the same after the subscription is cancelled and
+    after a full refund, which it does not mention (E65). Whether it meets
+    India's rules for a GST invoice is still the accountant's question
+    (issue 145, item 21).
 *   **Q10. How soon after a signed return does the invoice read as paid in
     live mode?** In the test account it read paid when read after the return
     (E2). Renewal charges took about six minutes to settle (E22). *Depends
@@ -607,7 +619,7 @@ in the account's queue (below):
 2.  **Decides, from what it now knows:**
     *   The account is not `lapsed` and has a live subscription: `302` to
         `/`, or to `/?payment=confirming` when none of that subscription's
-        invoices is paid yet. There is nothing to buy: a payment still being
+        invoices is paid yet and it does not start later (Q6). There is nothing to buy: a payment still being
         confirmed would otherwise be paid twice (a free account still shows
         "Upgrade" while it is confirmed), and a failing renewal is fixed
         from the warning's link.
@@ -615,7 +627,8 @@ in the account's queue (below):
         of step 1 has cancelled it at once (sections 3 and 4) before going
         on. A lapsed account never keeps a subscription that could charge.
     *   The account has an unfinished subscription (`created`, with no paid
-        invoice) whose `expire_by` is more than 10 minutes away: the server
+        invoice) whose `expire_by` is more than 10 minutes away, made to
+        start when a new one would (corrected in R4, below): the server
         reuses it, so a second tab, a "Try again" or a quick second visit
         does not make another.
     *   Otherwise it creates one.
@@ -629,13 +642,13 @@ in the account's queue (below):
     | `expire_by` | now plus 1 hour | A pay link that is not used within the hour cannot be paid later (E29) |
     | `customer_notify` | `false` until the owner has read Razorpay's messages in test mode, then `true` (Q5; issue 145, item 22) | Razorpay's own messages to the customer |
     | `notes` | `{ "account": "<account id>" }` | The only way to find an account from Razorpay's side after our database is lost (section 9) |
-    | `start_at` | paid-until, only when paid-until is in the future and Q6 finds it works | A person who cancelled and pays again does not pay twice for the same days (section 5) |
+    | `start_at` | paid-until, only when paid-until is in the future (Q6: it works, E63) | A person who cancelled and pays again, or who pays on a grant, does not pay twice for the same days (section 5) |
 
     Nothing else is sent: no email address, name or phone. Razorpay needs
     none to create a subscription (E39).
 4.  **Stores the subscription id before anything else**, in
     `razorpay_subscriptions` (section 7), with its status `created`, its
-    `expire_by` and its plan. Subscriptions cannot be listed by customer or by
+    `expire_by`, its `start_at` and its plan. Subscriptions cannot be listed by customer or by
     note (E15), and card subscriptions have no Razorpay customer (E14), so a
     subscription the server did not store is one it cannot find again except
     by the recovery of section 9.
@@ -687,7 +700,11 @@ with the values filled in and escaped as HTML attribute text:
 *   `amount` and `currency` must be sent: without them Razorpay's page shows
     "₹NaN" and offers one-off methods only; with them and `recurring=1` it
     shows the amount and offers UPI (E3). `amount` is in paise, the plan's
-    `item.amount`.
+    `item.amount`; for a subscription made with `start_at` ahead, it is 500,
+    the ₹5 authorisation, which is the only amount Hosted Checkout takes for
+    one (E63; corrected in R4). Which of the two a reused subscription needs
+    is known from the `start_at` stored with it. Razorpay's page then shows
+    "Amount payable is ₹5".
 *   `name` is what Razorpay's page shows as the seller (E10). `description`
     is shown under it and copied onto the payment.
 *   The key id is public by design: it is in every such form. The key secret
@@ -812,7 +829,7 @@ carries the `Lax` cookie as usual.
 
     | What came back | What the sync found | Where the browser goes |
     | --- | --- | --- |
-    | Signed | The account is paid by an invoice of this subscription | `/?payment=paid` |
+    | Signed | The account is paid by an invoice of this subscription, or the subscription starts later (Q6) and reads live, its authorisation done (added in R4: such a subscription has no invoice until it starts, E63) | `/?payment=paid` |
     | Signed | Not yet paid, or Razorpay did not answer | `/?payment=confirming` |
     | Failure, for a subscription the server has | Anything | `/?payment=failed` |
     | Nothing, a bad signature, or a subscription the server does not have (signed or not, once step 4 has not found it) | No read | `/` |
@@ -1018,7 +1035,7 @@ server restarts; the sweep, the check-in and the next event cover that.
 | `billing/checkout` | the account paying | Yes; `payment-unavailable` if Razorpay does not answer |
 | The return | the subscription's account | Yes, up to 3 reads (section 2) |
 | `billing/cancel` | the account cancelling | Yes |
-| The check-in, when the account has an unfinished subscription: one not ended, with no paid invoice, whatever its age (corrected in R3: it was one made less than 75 minutes ago). The first sync after its hour and the 11 minutes Razorpay takes to mark it expired (E29) finds it paid or ended, so an abandoned checkout costs one sync a check-in only until then | that account | Up to 5 seconds, then answers from what it has; a sync that fails writes a line to the server's log, as in the third row below |
+| The check-in, when the account has an unfinished subscription: one not ended, with no paid invoice, whatever its age (corrected in R3: it was one made less than 75 minutes ago), but for one that starts later and reads live, which has nothing to find before it starts (added in R4: after its `start_at` the account is past paid-until, so the second row and the sweep read it). The first sync after its hour and the 11 minutes Razorpay takes to mark it expired (E29) finds it paid or ended, so an abandoned checkout costs one sync a check-in only until then | that account | Up to 5 seconds, then answers from what it has; a sync that fails writes a line to the server's log, as in the third row below |
 | The check-in, when the account has a live subscription and now is between paid-until and the lock date | that account | Up to 5 seconds, as today; a sync that fails is logged, as above |
 | The check-in, when the account is lapsed and the server still has a live subscription stored with a paid invoice (one with none is synced before the answer, by the first row) | that account | No: it answers `lapsed` and the sync runs after; one that fails writes a line to the server's log, `<time> check-in: <account id> not synced: <why>` |
 | An event from Razorpay (section 6) | the event's subscription's account | No: the event is answered first |
@@ -1083,8 +1100,10 @@ Once an hour, and once at start, it syncs each account that has a subscription
 stored as live and either no paid-until or a paid-until that has passed. That
 is every account in its renewal window, in its 7 days, or lapsed with a
 subscription not yet cancelled. It also syncs each account with an unfinished
-subscription (not ended, no paid invoice, whatever its age), so a payment
-whose return and event never came is found within the hour (section 2). Such
+subscription (not ended, no paid invoice, whatever its age, but for one
+that starts later and reads live, as section 3's first check-in row has it),
+so a payment whose return and event never came is found within the hour
+(section 2). Such
 a subscription leaves the set by itself once a sync stores it as paid,
 expired or cancelled, so an abandoned checkout costs a read an hour only
 until Razorpay marks it expired, a little over an hour after it was made. A
@@ -1137,9 +1156,10 @@ opened, built like the app's other dialogs, and it never leaves the app.
 *   "Pay for the plan" (S25), when it has none: after a cancel, or on a grant.
 *   Under "Payments" (S26), the account's paid invoices, newest first: the day
     paid, the amount with its currency, the period, "Refunded" for a refunded
-    one, and "Invoice" (S27) if Q9 finds that Razorpay's page shows a readable
-    invoice. "No payments yet." (S28)
+    one, and "Invoice" (S27), since Q9 found that Razorpay's page shows a
+    readable invoice (E65). "No payments yet." (S28)
     when there are none.
+*   S33, beside "Pay for the plan", since it leads to Razorpay's page.
 *   "Close".
 
 **The call behind it.** `GET /api/v1/billing/plan`, with the session cookie
@@ -1158,7 +1178,12 @@ and does not spend the rate limit:
 401 { "error": "signed-out" }
 ```
 
-`paidAt` comes from the invoice's `paid_at`, kept with the row. A lapsed
+`paidAt` comes from the invoice's `paid_at`, kept with the row. `from` is
+the period's start and `until` its end as Razorpay billed it, kept with the
+row in `period_end` (corrected in R4: a full refund or `account end` lowers
+the row's `paid_until`, which would otherwise show a refunded period as
+ending before it began; a row written before R4 falls back to its
+`paid_until`). A lapsed
 account is answered `403 { "error": "lapsed" }`; it cannot open the app to ask.
 The panel shows "We can't reach our server. Try again shortly." (S29) when the
 call gets no answer.
@@ -1166,13 +1191,20 @@ call gets no answer.
 **Cancelling.** "Cancel plan" asks first (S30, with "Cancel plan" and "Keep
 plan"). On "Cancel plan" the app calls `POST /api/v1/billing/cancel` with the
 session cookie and the `Origin` header and no body. The server, in the
-account's queue, cancels each live subscription at once, cancels their unpaid
-invoices, records `cancelled` `{ why: "by-person" }`, syncs, and answers:
+account's queue, syncs, cancels each live subscription at once, cancels their
+unpaid invoices, records `cancelled` `{ why: "by-person" }`, writes what a
+sync would with nothing live (`will_not_renew` set, `charge_failed_at`
+cleared), and answers (corrected in R4: the sync comes first, so a
+subscription paid since the last sync is cancelled too, and a sync after the
+cancels that Razorpay did not answer would have left the plan reading as
+renewing until the next sync, which may never come with nothing live):
 
 *   `204`: cancelled, or nothing was live;
 *   `401 { "error": "signed-out" }`; `403 { "error": "bad-origin" }`;
-*   `502 { "error": "payment-unavailable" }`: Razorpay did not answer and
-    nothing was cancelled. The panel says S31.
+*   `502 { "error": "payment-unavailable" }`: Razorpay did not answer, or
+    refused a cancel, as it does in the seconds after a first payment (E57),
+    and a subscription is still live. The panel says S31. When our server
+    gives no answer at all, the panel says S29.
 
 After a `204` the app checks in at once, which brings a record with
 `will_not_renew`, closes the panel and says "Your plan is cancelled. It is paid until the end
@@ -1186,11 +1218,14 @@ the API, cannot be undone, and did not stop a renewal in the test account
 person, because paid time does not depend on the subscription being live.
 
 **Paying again after a cancel**, before paid-until: "Pay for the plan" goes to
-`billing/checkout`. If the test of Q6 finds that `start_at` works, the
-server creates the subscription with `start_at` set to paid-until and the new
-plan charges from then. If not, the panel first says S32 and the new
-subscription charges at once. After paid-until and during the 7 days, the new
-subscription charges at once and nothing is paid twice.
+`billing/checkout`. Q6's try found that `start_at` works (E63), so the
+server creates the subscription with `start_at` set to paid-until, the person
+pays the ₹5 authorisation on Razorpay's page, the return says S8, and the new
+plan charges from paid-until; S32 is not used. The same holds on a grant. After paid-until and during the 7 days, the new
+subscription charges at once and nothing is paid twice. Razorpay refuses a
+`start_at` 10 years or more ahead (E64): for a grant that long, checkout
+answers as when Razorpay does not answer (`/?refused=payment-unavailable`),
+which is a question for the owner.
 
 **Changing how one pays.** "Change how you pay" is a link that opens
 `GET /api/v1/billing/payment-method` in a new tab (`target="_blank"`,
@@ -1216,9 +1251,10 @@ not tried; if it does, a later change could bring the person back.
 `GET /api/v1/billing/invoice/<invoice id>` in a new tab. The server checks
 that the invoice is one of the account's rows, reads it from Razorpay and
 answers `302` to its `short_url`. The server never stores that address: it
-leads to a page that shows the person's details. If Q9 finds that page does not
-show a readable invoice, the link is left out and Razorpay's charge email
-(Q5) is the receipt.
+leads to a page that shows the person's details. As built in R4, as for the
+payment method: an invoice that is not one of the account's, or no session,
+is answered `302 /`; when Razorpay does not answer,
+`302 /?refused=payment-unavailable`. Q9 found the page readable (E65).
 
 ### 6. Events from Razorpay
 
@@ -1302,6 +1338,10 @@ razorpay_subscriptions  id (text, primary key)      -- Razorpay's subscription i
                         read_at (integer, null)     -- when the server last read it
                         index on account_id
 
+razorpay_subscriptions, added in version 3 (R4):
+                        start_at (integer, null)    -- when it first charges, as Razorpay answered its creation;
+                                                    -- paid-until for one made while paid time remains (Q6)
+
 entitlements, added columns (null for grants and for Stripe's rows):
                         subscription (text, null)   -- the subscription the invoice billed
                         period_start (integer, null) -- the invoice's billing_start
@@ -1309,6 +1349,7 @@ entitlements, added columns (null for grants and for Stripe's rows):
                         amount (integer, null)      -- amount_paid, in the currency's smallest unit
                         currency (text, null)       -- INR, later USD or GBP
                         refunded_at (integer, null) -- when the server found the payment fully refunded
+                        period_end (integer, null)  -- version 3 (R4): the invoice's billing_end, never lowered
 ```
 
 An entitlement row from Razorpay keeps AO's meaning: `reference` is the
@@ -1746,13 +1787,13 @@ Q14, except S32, which still depends on Q6. In the words:
 | S24 | "Your plan" | "Cancel plan" | New, approved |
 | S25 | "Your plan", nothing live | "Pay for the plan" | New place for S4's words, approved |
 | S26 | "Your plan" | "Payments"; each row "[day paid]: [amount], for [from] to [until]", the amount written as "₹1,299.00", with "Refunded" where it applies; "Close" | New, approved |
-| S27 | "Your plan", per payment, if Q9 finds a readable invoice | "Invoice" | New, approved |
+| S27 | "Your plan", per payment (Q9 found a readable invoice, E65) | "Invoice" | New, approved |
 | S28 | "Your plan" | "No payments yet." | New, approved |
 | S29 | "Your plan", no answer | "We can't reach our server. Try again shortly." | Kept words (the sign-in page's), new place |
 | S30 | Cancel question | Heading "Cancel your plan?"; "Nothing more will be charged. You can use the app until the end of [last day paid]. Your projects lock 7 days after that, on [lock date], unless you pay again."; "Cancel plan"; "Keep plan" | New, approved |
 | S31 | Cancel, Razorpay not answering | "We can't reach our payment provider. Your plan is unchanged. Try again shortly." | New, approved |
-| S32 | "Pay for the plan" before paid-until, only if Q6 finds that `start_at` does not work | "Your plan is paid until the end of [last day paid]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | New; not yet approved, since it depends on Q6 |
-| S33 | Pay page, "Your plan", and the free documents' note beside "Upgrade" (Q14) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, approved; removed when section 12 is built |
+| S32 | "Pay for the plan" before paid-until, only if Q6 finds that `start_at` does not work | "Your plan is paid until the end of [last day paid]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | Not used: Q6's try found that `start_at` works (E63) |
+| S33 | Pay page, "Your plan" (beside "Pay for the plan"), and the free documents' note beside "Upgrade" (Q14) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, approved; removed when section 12 is built |
 | S34 | After cancelling (notice) | "Your plan is cancelled. It is paid until the end of [last day paid]." | New, approved |
 
 In the "Payments" rows of S26, [until] is written as the last day paid too.
@@ -2047,7 +2088,8 @@ above.
     `portal` as R1's temporary redirect. `syncCustomer`, `stripeClient`,
     `customerOf`, `storedCustomer` and `voidEndedInvoices` go. R2:
     `payment-method`. R4: `plan`, `cancel` (with `requireOwnOrigin`),
-    `invoice/:id`; `portal` goes.
+    `invoice/:id`; `portal` goes; checkout's `start_at` and ₹5 amount, and
+    the return's `paid` for a subscription that starts later (Q6).
 
 #### 3. `server/paidTime.ts` (Create)
 
@@ -2059,8 +2101,9 @@ above.
     `sweepAccounts` and `startSweeping`, the lapse cancel, the duplicate rule,
     cancelling an ended subscription's invoices. Checkout's own cancel of a
     lapsed account's subscriptions, R1's, goes: the sync it starts with does
-    it. R4: `cancelPlan(accountId)`, used by
-    `billing/cancel`. R5: the recovery of `sync --all`.
+    it. R4: `cancelPlan`, used by
+    `billing/cancel`; `startsLater`, and `unfinished` leaving out a
+    subscription that starts later. R5: the recovery of `sync --all`.
 
 #### 4. `server/payPage.ts` (Create)
 
@@ -2130,7 +2173,9 @@ above.
 
 *   **Type / Scope**: The database. R1.
 *   **Proposed Changes**: A second entry in `migrations` with the table and
-    columns of section 7. `firstTables` is not changed.
+    columns of section 7. `firstTables` is not changed. R4 (added; this
+    entry was not listed for R4): a third entry with `entitlements.period_end`
+    and `razorpay_subscriptions.start_at` (section 7).
 
 #### 14. `server/events.ts` (Modify)
 
@@ -2156,6 +2201,11 @@ above.
     pay the newest unpaid invoice when a test asks; and a first payment can be
     held back from confirmation until a test confirms it, for CUJ 2. R3: the settling delay's
     `created` payments on renewal, and a control that settles them at once.
+    R4: a subscription made with `start_at` (no invoice until it starts; its
+    checkout takes ₹5 and refuses the plan's amount, E63; a start 10 years or
+    more ahead refused, E64), an invoice's own page (E65), and controls that
+    issue an invoice without charging it, refuse a subscription's next cancel
+    (E57) and list its invoices.
 
 #### 17. `server/testing.ts` (Modify)
 
@@ -2184,7 +2234,7 @@ above.
 *   **Proposed Changes**: R2: `paymentMethodAddress`; `rupeesOnly`, S33's
     words, which the free note, the pay page and later "Your plan" share;
     the comments name Razorpay. R4: `plan()` and `cancelPlan()`, each returning a fixed word for
-    no answer as `claim` does; `portalAddress` goes. R1 and R3: no change.
+    no answer as `claim` does, and `invoiceAddress`; `portalAddress` goes. R1 and R3: no change.
 
 #### 20. `app/account/PlanNotice.tsx` (Modify)
 
@@ -2236,10 +2286,13 @@ above.
 #### 26. `app/account/PlanDialog.tsx` (Create)
 
 *   **Type / Scope**: React component. R4.
-*   **Proposed Changes**: "Your plan" as section 5, with S20 to S32 and S34.
-    It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
+*   **Proposed Changes**: "Your plan" as section 5, with S20 to S31, S33 and
+    S34 (S32 is not used, Q6). It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
     dialog, focus moved into it and back, every action reachable by keyboard);
-    and its links to Razorpay say they open a new tab to a screen reader.
+    and its links to Razorpay say they open a new tab to a screen reader. As
+    built in R4: S34 is said by the gate (`AccountGate.tsx`), which also
+    checks in after the cancel, and `AskDialog` gains the name of its
+    declining button for "Keep plan".
 
 #### 27. `app/account/AccountMenu.tsx` (Modify)
 
@@ -2469,7 +2522,7 @@ entry says so.
 | E44 | NPCI: at most one attempt and three retries per UPI AutoPay debit; merchants must support pause and must offer a revoke on their own site, sent through UPI | NPCI UPI Consolidated Circular, 18 Sep 2026, section 14 and para 12.8: [npci.org.in](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf) | Confirmed; how it applies to us is Q7 |
 | E45 | Cardholders can pause or cancel a mandate at their bank, UPI users in their UPI app | Documented: [subscriptions FAQ](https://razorpay.com/docs/payments/subscriptions/faqs/) | Confirmed by documentation |
 | E46 | A subscription can be updated for cards only, not UPI or eMandate; a card change by the merchant uses the script's `subscription_card_change` | Documented: [update subscription](https://razorpay.com/docs/api/payments/subscriptions/update-subscription/), [payment retries](https://razorpay.com/docs/payments/subscriptions/payment-retries/) | Confirmed by documentation |
-| E47 | A subscription with a future `start_at` takes a ₹5 authorisation, refunded by itself, and starts charging at `start_at` | Documented: [workflow](https://razorpay.com/docs/payments/subscriptions/workflow/), [create subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) | Unconfirmed: not tried (Q6) |
+| E47 | A subscription with a future `start_at` takes a ₹5 authorisation, refunded by itself, and starts charging at `start_at` | Documented: [workflow](https://razorpay.com/docs/payments/subscriptions/workflow/), [create subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) | The authorisation and its refund confirmed in R4 (E63); the charge at `start_at` not observed |
 | E48 | A UPI debit completes by 9 PM IST on the debit day and may slip a day; an eMandate takes one to two days | Documented: [subscriptions FAQ](https://razorpay.com/docs/payments/subscriptions/faqs/) | Confirmed by documentation |
 | E49 | The return's intermediate address carried `token_recurring_status=rejected`; the subscription renewed regardless | Observed | Unexplained; asked of support, not yet answered |
 | E50 | Hosted Checkout is described as available in India only | Documented: [hosted](https://razorpay.com/docs/payments/payment-gateway/web-integration/hosted/) | Confirmed by documentation; what it means for foreign customers is Q2 |
@@ -2485,6 +2538,9 @@ entry says so.
 | E60 | Hosted Checkout offers UPI as a field for a UPI id, not a QR code; the test id `success@razorpay` pays at once. A payment by UPI from a hand-off page at `http://127.0.0.1:4192` was refused with "Payment blocked as website does not match registered website(s)", while cards from it were taken; from the real suite's page at `http://localhost:4184` UPI was taken | Observed in slice R1, 2026-12-15 | Confirmed; why one local address is taken and not the other is not known (the account's registered websites decide); the real host is checked before launch |
 | E61 | In Chrome, Back from Razorpay's page goes to the app's page, not to the hand-off page: a form submitted before its page has finished loading replaces the page's history entry | Observed in slice R1, 2026-12-15 (the browser tests, against the stand-in) | Confirmed for Chrome |
 | E62 | Right after a first payment on Hosted Checkout, the invoice read `paid` without `billing_end` for about 3 seconds, then with it | Observed in slice R3, 2026-12-15, during the return's reads | Confirmed once |
+| E63 | A subscription made with `start_at` three weeks ahead has no invoice. Hosted Checkout, posted as the hand-off page posts, shows "Amount payable is ₹1,299" with the plan's amount, and when paid posts back an unsigned failure: "The amount does not match with the expected amount for the transaction. It might have been tampered." With `amount` 500 it shows ₹5 and takes card and UPI; the signed return checks; the subscription reads `created`, then `authenticated` within about 5 seconds, with `charge_at` at `start_at` and still no invoice; the ₹5 payment is `authorized`, never captured, names no invoice, and reads fully refunded within about 5 minutes. Its own page says "Your subscription is active. Next due on" the day of `start_at`, with "Update Payment Method". A subscription made without `start_at` reads `start_at` null until paid | Observed in slice R4, 2026-12-15 | Confirmed; the charge at `start_at` and live mode not observed |
+| E64 | `start_at` 10 years or more ahead is refused: "start_at must be less than 10 year/s from now."; 30 seconds and 3,650 days ahead are taken | Observed in slice R4, 2026-12-15 | Confirmed |
+| E65 | A paid subscription invoice's `short_url` opens on Razorpay's invoices site with no sign-in: "This receipt is created for a Test Mode payment." (in Test Mode), the seller's name and address, the invoice's number, the amount paid, the day paid, the plan's name and description, sub-total and total, "Download Invoice" (a PDF) and "Print Invoice"; no period and, for the test plan, no tax lines; "Issued to" empty for a card subscription. It opens unchanged after the subscription is cancelled and after a full refund | Observed in slice R4, 2026-12-15 | Confirmed |
 
 The comparison's facts about other gateways (A1 to A4, A7) come from each
 provider's own pages, read on 2026-12-14; they are summarised, not relied

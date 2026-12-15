@@ -66,12 +66,21 @@ alter table entitlements add column currency text;
 alter table entitlements add column refunded_at integer;
 `;
 
+// Version 3, "Your plan" (docs/designs/payments-razorpay.md, Technical Plan, sections 1, 5 and 7):
+// the end of the period each paid invoice billed, kept as Razorpay gave it, for the list of
+// payments, since a refund or the owner's `end` lowers `paid_until`; and when a subscription first
+// charges, for one made to start when paid time already bought ends (Q6).
+const planTables = `
+alter table entitlements add column period_end integer;
+alter table razorpay_subscriptions add column start_at integer;
+`;
+
 /**
  * The file's versions: each entry brings a file from the version before it to its own, and the
  * file's `user_version` says which it has reached. A later change appends an entry that only adds
  * tables or columns, so the release before it still runs on the newer file.
  */
-const migrations: readonly string[] = [firstTables, razorpayTables];
+const migrations: readonly string[] = [firstTables, razorpayTables, planTables];
 
 /** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
 export function openDatabase(path: string): Db {
