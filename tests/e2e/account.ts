@@ -17,12 +17,16 @@ export const databasePath = `${folder}/accounts.sqlite`;
 export const signedInState = `${folder}/signed-in.json`;
 export const sharedAccountIdFile = `${folder}/shared-account-id`;
 
-export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secret", port: 4174 } as const;
+// The stand-ins listen on the two ports after the app's (4173 unless E2E_PORT names another), so a
+// checkout can run its tests on other ports while another checkout holds the usual ones.
+const appPort = Number(process.env.E2E_PORT ?? "4173");
+
+export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secret", port: appPort + 1 } as const;
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
 export const sessionSecret = "e2e-session-secret-for-the-tests-only";
 
-/** The Razorpay stand-in, on a port of its own beside the app's (4173 unless E2E_PORT says otherwise) and the sign-in stand-in's 4174. */
-export const razorpayStandIn = { port: 4175, keyId: "rzp_test_e2e", keySecret: "e2e-key-secret", webhookSecret: "e2e-webhook-secret", planId: "plan_e2e" } as const;
+/** The Razorpay stand-in, on the port after the sign-in stand-in's. */
+export const razorpayStandIn = { port: appPort + 2, keyId: "rzp_test_e2e", keySecret: "e2e-key-secret", webhookSecret: "e2e-webhook-secret", planId: "plan_e2e" } as const;
 const razorpayApi = `http://127.0.0.1:${razorpayStandIn.port}`;
 /**
  * Where the stand-in's pages are, Hosted Checkout among them: `localhost`, another site than the
