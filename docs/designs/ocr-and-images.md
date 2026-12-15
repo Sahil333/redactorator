@@ -1003,6 +1003,13 @@ MuPDF to delete text in.
     *   **In Redact:** one filled four-corner box is drawn over the padded
         region. What "may be blank" for the checker is the union of the
         slices, which is slightly larger than the drawn box.
+    *   **Its type (author, 15 December 2026).** With "Print type in the
+        redaction box" on, the type leans along the line, centred in the
+        leaning box. The in-app check reads it back there: a letter is the
+        box's own type when its centre lies inside the leaning box, and every
+        other rule on text under a box stays as today. As on an upright box,
+        a box prints no type where another box lies over the letters its type
+        would print.
 *   **T27 (author, brief 15).** For OCR characters only, three of the rules
     above change:
     *   **The half-degree rule does not apply.** A stand-in on a tilted line
@@ -2581,7 +2588,7 @@ before it is cleaned.
 | `engine/pdf-protocol/messages.ts`, `parse.ts`; `engine/pdf/handler.ts`; `engine/core/pdf-client/client.ts`; `engine/core/session/effects/apply.ts`, `open.ts` | Modify | The OCR ranges and quads travel with a page's text to the viewer and with `apply` |
 | `engine/pdf/apply.ts` | Modify | A document with OCR characters and no marks goes through the writer (T34) |
 | `engine/pdf/mupdfFacts.test.ts` | Modify | Q10, before anything else in the slice: which of T34's three ways takes our layer out of a page redaction has rewritten and leaves a stand-in. The slice stops and asks the author if none does |
-| `engine/pdf/write/common.ts`, `redact.ts`, `check.ts`, `index.ts`, `README.md`, `check.test.ts` | Modify | T26, T27, T29, T34. `check.test.ts`: a character that is not OCR's, lying inside a word box, is judged as today; after export every OCR character is gone, no other letter is, and a stand-in stays |
+| `engine/pdf/write/common.ts`, `redact.ts`, `check.ts`, `index.ts`, `README.md`, `check.test.ts` | Modify | T26, T27 but its half-degree rule (which S7 lifts with T36; author, 15 December 2026), T29, T34. `check.test.ts`: a character that is not OCR's, lying inside a word box, is judged as today; after export every OCR character is gone, no other letter is, and a stand-in stays |
 | `app/selection.ts`, `app/useTextSelection.ts`, `app/marks.ts`, `app/pageGeometry.ts` | Modify | Whole-word selection; a leaning mark drawn by its quad |
 | `tests/e2e/scan-redact.spec.ts` | Create | CUJ 4, once on lines at 2 degrees and once at 5; CUJ 10 |
 | `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; S2 joins the list |
@@ -2667,7 +2674,7 @@ for a typed form over a background picture and for a 100-page scan (Q5).
 
 | File | Change | Proposed changes |
 | :--- | :--- | :--- |
-| `engine/pdf/write/redact.ts` | Modify | T28: a turned run of typed text removed one area per letter. T35: a value that can take no stand-in is deleted with none, and `refuseUnwritable` no longer refuses. T36: the size on OCR text |
+| `engine/pdf/write/redact.ts` | Modify | T27's first change: the half-degree rule no longer refuses a run of OCR characters, which S2 left to this slice (author, 15 December 2026). T28: a turned run of typed text removed one area per letter. T35: a value that can take no stand-in is deleted with none, and `refuseUnwritable` no longer refuses. T36: the size on OCR text |
 | `engine/pdf/write/check.ts`, `check.test.ts` | Modify | In `missingStandIn`, "reads back" is split (T35): a letter the page had, still at its place inside a stand-in's box or the value's removal areas, refuses; that the box spells the stand-in, and "shows", no longer refuse. "Other ink" and "stray letter" stay, with T27 for OCR characters; the leaning box (T36). The unit test's cases follow, and one is new: a letter of the value left inside the stand-in's box refuses, on a typed page and on a scan |
 | `engine/pdf/write/README.md` | Modify | Section 9's table as it stands after T27, T28 and T35 |
 | `docs/designs/pseudonyms-and-restore.md` | Modify | A new appendix with the changes Appendix A of this design lists for it |

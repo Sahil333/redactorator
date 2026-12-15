@@ -67,6 +67,8 @@ export interface OcrRemoval {
   readonly letters: readonly Box[];
   /** The padded region cut into slices, each blanked as a pixel-only region (T29). */
   readonly slices: readonly Box[];
+  /** The word's own box, as OCR gave it. */
+  readonly word: Quad;
   /** The padded region: the box drawn over it. */
   readonly quad: Quad;
   /** What the box prints when labels are on; empty for none. */
@@ -133,19 +135,27 @@ export function inQuad(quad: Quad, [x, y]: Point): boolean {
   return sides.every((side) => side > 0) || sides.every((side) => side < 0);
 }
 
-/** Whether `box` and the convex `quad` overlap by more than an edge: no side of either parts them. */
-export function quadOverlaps(quad: Quad, box: Box): boolean {
-  const corners: Point[] = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
-  const axes: Point[] = [[1, 0], [0, 1], ...quad.map((corner, index): Point => {
+/** A box's four corners, in order round it. */
+export const boxQuad = (box: Box): Quad => [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
+
+/** The normals of a four-cornered area's sides. */
+const normals = (quad: Quad): Point[] =>
+  quad.map((corner, index): Point => {
     const next = quad[(index + 1) % 4] ?? corner;
     return [corner[1] - next[1], next[0] - corner[0]];
-  })];
-  return axes.every(([ax, ay]) => {
-    const project = (points: readonly Point[]) => points.map(([x, y]) => x * ax + y * ay);
-    const [q, b] = [project(quad), project(corners)];
-    return Math.min(Math.max(...q), Math.max(...b)) - Math.max(Math.min(...q), Math.min(...b)) > 0.01 * Math.hypot(ax, ay);
+  });
+
+/** Whether two convex four-cornered areas overlap by more than an edge: no side of either parts them. */
+export function quadsOverlap(a: Quad, b: Quad): boolean {
+  return [...normals(a), ...normals(b)].every(([ax, ay]) => {
+    const project = (points: Quad) => points.map(([x, y]) => x * ax + y * ay);
+    const [p, q] = [project(a), project(b)];
+    return Math.min(Math.max(...p), Math.max(...q)) - Math.max(Math.min(...p), Math.min(...q)) > 0.01 * Math.hypot(ax, ay);
   });
 }
+
+/** Whether `box` and the convex `quad` overlap by more than an edge. */
+export const quadOverlaps = (quad: Quad, box: Box): boolean => quadsOverlap(quad, boxQuad(box));
 
 export function openPdf(bytes: Uint8Array): mupdf.PDFDocument {
   const document = mupdf.Document.openDocument(bytes.slice(0), "application/pdf");

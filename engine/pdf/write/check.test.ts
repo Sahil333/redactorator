@@ -4,9 +4,11 @@
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
 import type { Edit, OcrRange } from "../../model/document";
-import { isPageIndex } from "../../model/geometry";
+import { isPageIndex, type PagePoint, type Quad } from "../../model/geometry";
 import { rangeText } from "../../model/pageText";
 import { isStandIn } from "../../model/standIns";
+import { glyphsOf } from "../glyphs";
+import { READING_OPTIONS } from "../readingOptions";
 import { readText, withPage, withPdfPage } from "../text";
 import { writeAndCheck, WriteRefused } from "./index";
 
@@ -193,5 +195,73 @@ describe("a page with our OCR layer", () => {
     const bytes = scan(`${PICTURE} ${layer(0)}`);
     const { original, ocr } = opened(bytes);
     expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr)).code).toBe("check-failed");
+  });
+});
+
+// The type of a box over a word of our layer leans with its line, centred in the box (author,
+// 15 December 2026); the check reads it back there, and judges every other letter under the box
+// as it judges one under an upright box.
+describe("a labelled box over a leaning word of our OCR layer", () => {
+  const DEGREES = 5;
+  const [cos, sin] = [Math.cos((DEGREES * Math.PI) / 180), Math.sin((DEGREES * Math.PI) / 180)];
+  const helvetica = new mupdf.Font("Helvetica");
+  const widthOf = (word: string) => [...word].reduce((sum, c) => sum + helvetica.advanceGlyph(helvetica.encodeCharacter(c.codePointAt(0) ?? 0)), 0) * 12;
+  // Each word's baseline start in PDF user space, along one line turned 5 degrees.
+  const WORDS = [["Paid", 72], ["to", 104], ["Desmond", 124]] as const;
+  const start = (along: number) => [72 + along * cos, 600 + along * sin] as const;
+  const layer = WORDS.map(([word, x], at) => {
+    const [ux, uy] = start(x - 72);
+    const shown = at < WORDS.length - 1 ? `[(${word}) ( ) 0] TJ` : `(${word}) Tj`;
+    return `BT /F1 12 Tf 3 Tr ${cos} ${sin} ${-sin} ${cos} ${ux} ${uy} Tm ${shown} ET`;
+  }).join("\n");
+
+  /** A word's quad in page space, from its baseline start: from 0.2 of its size below it to 0.8 above. */
+  function quadOf(word: string, x: number): Quad {
+    const [ux, uy] = start(x - 72);
+    const at = (along: number, up: number): PagePoint => [ux + along * cos - up * sin, 792 - (uy + along * sin + up * cos)];
+    const width = widthOf(word);
+    return [at(0, 9.6), at(width, 9.6), at(width, -2.4), at(0, -2.4)];
+  }
+
+  function written(extra: string) {
+    const document = new mupdf.PDFDocument();
+    const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+    const stripes = Uint8Array.from({ length: 64 * 64 }, (_, at) => (at % 2 === 0 ? 120 : 220));
+    const picture = document.addRawStream(stripes, { Type: "XObject", Subtype: "Image", Width: 64, Height: 64, ColorSpace: "DeviceGray", BitsPerComponent: 8 });
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, XObject: { Im: picture } }), `q 612 0 0 792 0 0 cm /Im Do Q ${extra} ${layer}`));
+    document.getTrailer().get("Root").delete("Info");
+    const bytes = document.saveToBuffer("").asUint8Array().slice();
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const page = 0;
+    if (original === null || !isPageIndex(page)) throw new Error("Not a PDF");
+    const { text } = withPage(original, page, readText);
+    const read = text.chars.map(({ c }) => c).join("");
+    const ranges: OcrRange[] = WORDS.map(([word, x]) => ({ start: read.indexOf(word), end: read.indexOf(word) + word.length, quad: quadOf(word, x) }));
+    const desmond = ranges[2];
+    if (desmond === undefined) throw new Error("No word");
+    const edit: Edit = { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" };
+    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]));
+  }
+
+  test("prints the type along the line, and the check reads it back there", () => {
+    const { output } = written("")();
+    const read = withPage(output, 0, (page) => readText(page).text.chars.map(({ c }) => c).join("").replace(/\s/g, ""));
+    expect(read).toBe("[PERSON]");
+    // The type's letters run along the line: its last letter lower on the page than its first, by the turn.
+    const glyphs = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ c }) => c.trim() !== "");
+    const [first, last] = [glyphs[0], glyphs.at(-1)];
+    if (first === undefined || last === undefined) throw new Error("No type");
+    const turn = (Math.atan2(first.origin[1] - last.origin[1], last.origin[0] - first.origin[0]) * 180) / Math.PI;
+    expect(turn).toBeCloseTo(DEGREES, 0);
+    output.destroy();
+  });
+
+  test("refuses the file when a typed letter not under the word's letters is left under the leaning box", () => {
+    // A small drawn letter just past the word's end, inside its padded region, which no letter area takes.
+    const [ux, uy] = start(124 - 72 + widthOf("Desmond") + 1);
+    const refused = refusal(written(`BT /F1 3 Tf 0 Tr 0 g ${cos} ${sin} ${-sin} ${cos} ${ux} ${uy + 2} Tm (x) Tj ET`));
+    // Refused by the rule on text under a box, which names the page only; a layer letter left names its boxes.
+    expect(refused).toMatchObject({ code: "check-failed", data: { page: 0 } });
+    expect(refused.data?.boxes).toBeUndefined();
   });
 });

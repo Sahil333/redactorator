@@ -8,7 +8,7 @@ import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { naturalWidth, putReplacement, room, type ReplacementFont } from "../replace";
 import { readText, withPage, type CharPlace } from "../text";
-import { layerLetters, openPdf, paddedRegion, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
+import { boxQuad, layerLetters, openPdf, paddedRegion, quadOverlaps, quadsOverlap, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 // The label font is Helvetica in WinAnsiEncoding, which matches Latin-1 on these code points.
 const inWinAnsi = (c: string) => {
@@ -312,14 +312,14 @@ function typedRuns(text: PageText, edit: Extract<Edit, { kind: "text" }>, ranges
  * A text edit's letters on our layer's words (T26), one removal a word it touches: an area for
  * each of its letters there, and the word's padded region from its stored quad.
  */
-function ocrRemovalsOf({ ink }: PageReading, edit: Extract<Edit, { kind: "text" }>, ranges: readonly OcrRange[]): OcrRemoval[] {
+function ocrRemovalsOf({ ink }: PageReading, edit: Extract<Edit, { kind: "text" }>, ranges: readonly OcrRange[], printed: string): OcrRemoval[] {
   return ranges
     .filter(({ start, end }) => start < edit.end && end > edit.start)
     .map(({ start, end, quad }) => {
       const region = paddedRegion(quad);
       if (region === undefined) throw new WriteRefused("apply-failed");
       const letters = ink.chars.slice(Math.max(start, edit.start), Math.min(end, edit.end)).flatMap((char) => (char.box === undefined || char.c.trim() === "" ? [] : [char.box]));
-      return { letters, slices: region.slices, quad: region.quad, printed: "" };
+      return { letters, slices: region.slices, word: quad, quad: region.quad, printed };
     });
 }
 
@@ -343,7 +343,7 @@ function removalOf(
   if (edit.end > read.text.chars.length || rangeText(read.text, edit.start, edit.end) !== edit.text) throw new WriteRefused("mark-lost", { page: edit.page });
   return {
     redactions: typedRuns(read.text, edit, ranges).flatMap((run) => textAreas(read, run).map((area) => ({ ...area, printed }))),
-    words: ocrRemovalsOf(read, edit, ranges),
+    words: ocrRemovalsOf(read, edit, ranges, printed),
   };
 }
 
@@ -370,7 +370,12 @@ export function editsByPage(original: mupdf.Document, edits: readonly Edit[], oc
   for (const page of new Set([...redactionsOf.keys(), ...partsOf.keys()])) {
     const ours = layerLetters(reading(page).text, ocr.get(page) ?? []);
     const { redactions, parts } = trimmedOnPage(original, page, redactionsOf.get(page) ?? [], fromText, partsOf.get(page) ?? [], ours);
-    trimmedByPage.set(page, { redactions: typesInTheClear(redactions), parts });
+    trimmedByPage.set(page, { redactions: typesInTheClear(redactions, ocrOf.get(page) ?? []), parts });
+  }
+  for (const [page, ranges] of ocr) {
+    const { length } = reading(page).text.chars;
+    // Ranges that do not fit the page's text are not this working copy's: the layer could not be found.
+    if (ranges.some(({ start, end }) => start >= end || end > length)) throw new WriteRefused("apply-failed");
   }
   const { places, pageOf } = placesOf(original, readings, trimmedByPage, units);
   const byPage = new Map<PageIndex, PageEdits>();
@@ -383,7 +388,7 @@ export function editsByPage(original: mupdf.Document, edits: readonly Edit[], oc
       return { standIn, lineBoxes: lines.map(({ box }) => box), inkBands: lines.map(({ textArea }) => textArea), ...(place === undefined ? {} : { place }) };
     });
     const ranges = ocr.get(page) ?? [];
-    byPage.set(page, { redactions, stretches, ocr: ocrOf.get(page) ?? [], layer: ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges) });
+    byPage.set(page, { redactions, stretches, ocr: wordTypesInTheClear(ocrOf.get(page) ?? [], redactions), layer: ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges) });
   }
   return byPage;
 }
@@ -413,14 +418,50 @@ const INK_BELOW = 0.2;
  * would print. Marks may overlap: a type printed there would be painted over by the other box, or
  * be text under it, which the check refuses.
  */
-function typesInTheClear(redactions: readonly Redaction[]): Redaction[] {
+function typesInTheClear(redactions: readonly Redaction[], words: readonly OcrRemoval[]): Redaction[] {
   return redactions.map((redaction) => {
     const { size, x, baseline, width } = typePlace(redaction.box, redaction.printed);
     const letters = around([
       [x, baseline - size * INK_ABOVE],
       [x + width, baseline + size * INK_BELOW],
     ]);
-    return redactions.some((other) => other !== redaction && overlap(other.box, letters)) ? { ...redaction, printed: "" } : redaction;
+    const covered = redactions.some((other) => other !== redaction && overlap(other.box, letters)) || words.some(({ quad }) => quadOverlaps(quad, letters));
+    return covered ? { ...redaction, printed: "" } : redaction;
+  });
+}
+
+const minus = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - by];
+const step = ([x, y]: Point, [ax, ay]: Point, s: number, [dx, dy]: Point, t: number): Point => [x + ax * s + dx * t, y + ay * s + dy * t];
+
+/**
+ * Where the type of a box over a word of our layer is printed (author, 15 December 2026): along
+ * its line, centred in the box, at the size `typePlace` would give an upright box as long as the
+ * word and as high as it. `along` and `down` are unit vectors in page space; `start` is where the
+ * baseline starts; `letters` is the area the type's letters reach.
+ */
+function leaningType({ word, printed }: OcrRemoval) {
+  const [start, end, , lowerStart] = word;
+  const length = Math.hypot(...minus(end, start));
+  const height = Math.hypot(...minus(lowerStart, start));
+  const along: Point = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+  const down: Point = [(lowerStart[0] - start[0]) / height, (lowerStart[1] - start[1]) / height];
+  const em = [...printed].reduce((sum, c) => sum + (HELVETICA_WIDTHS[c] ?? 600), 0) / 1000;
+  const size = Math.min(height * 0.7, (length * 0.9) / em);
+  const width = em * size;
+  // The word's middle is the padded box's middle too, as it is grown evenly.
+  const middle = step(start, along, length / 2, down, height / 2);
+  const baseline = step(middle, along, -width / 2, down, size * 0.35);
+  const letters: Quad = [step(baseline, along, 0, down, -size * INK_ABOVE), step(baseline, along, width, down, -size * INK_ABOVE), step(baseline, along, width, down, size * INK_BELOW), step(baseline, along, 0, down, size * INK_BELOW)];
+  return { size, along, down, baseline, letters };
+}
+
+/** The boxes over words of our layer, each without its type where another box lies over the letters the type would print, as `typesInTheClear` says. */
+function wordTypesInTheClear(words: readonly OcrRemoval[], redactions: readonly Redaction[]): OcrRemoval[] {
+  return words.map((word) => {
+    if (word.printed === "") return word;
+    const { letters } = leaningType(word);
+    const covered = redactions.some(({ box }) => quadsOverlap(boxQuad(box), letters)) || words.some((other) => other !== word && quadsOverlap(other.quad, letters));
+    return covered ? { ...word, printed: "" } : word;
   });
 }
 
@@ -448,7 +489,14 @@ function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions:
     const { size, x, baseline } = typePlace(box, printed);
     content += `BT ${ink} /RedactLabel ${size.toFixed(3)} Tf 1 0 0 -1 ${x.toFixed(3)} ${baseline.toFixed(3)} Tm ${pdfString(printed)} Tj ET ${fill}\n`;
   }
-  for (const { quad } of words) content += quadPath(quad);
+  for (const word of words) {
+    content += quadPath(word.quad);
+    if (!appearance.label || word.printed === "") continue;
+    const { size, along, down, baseline } = leaningType(word);
+    // The letters run along the line, and up is against `down`, in page space.
+    const matrix = [along[0], along[1], -down[0], -down[1], baseline[0], baseline[1]].map((n) => n.toFixed(6)).join(" ");
+    content += `BT ${ink} /RedactLabel ${size.toFixed(3)} Tf ${matrix} Tm ${pdfString(word.printed)} Tj ET ${fill}\n`;
+  }
   content += "Q\n";
 
   const pageObject = page.getObject();

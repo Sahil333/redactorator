@@ -159,8 +159,14 @@ Used inside the folder:
     pixel-only region (T29). The rule is written again, on purpose, in
     `tests/oracle/make_fixtures.py` (`slices`).
   - **Box:** the padded region itself, a filled four-cornered path that leans
-    with the line, drawn with the other boxes (`redact.ts:quadPath`). It prints
-    no label.
+    with the line, drawn with the other boxes (`redact.ts:quadPath`). With
+    labels on, its type is printed along the line, centred in it, at the size
+    `typePlace` gives an upright box as long and as high as the word
+    (`redact.ts:leaningType`); none where another box, upright or leaning, lies
+    over its letters (`redact.ts:wordTypesInTheClear`), and an upright box
+    prints none where a leaning one lies over its type (`typesInTheClear`).
+  - The half-degree rule (D21) still applies to a stretch on our layer: slice
+    S7 lifts it with the leaning stand-in.
   - The guard runs over the whole edit before it is split.
 - **Our layer is taken out (T34; Q10, way 3).** On every page with our layer,
   after the text, pixel and stretch passes and before the boxes are drawn, one
@@ -224,7 +230,11 @@ Used inside the folder:
     its `body` and its centre is not inside any box, or the glyphs centred in
     a box, without whitespace, differ from its label (or from nothing when
     labels are off or the box prints none) (`textUnderBoxes`), the leaning
-    boxes over words of our layer judged by their four corners; or an image or image mask under a box
+    boxes over words of our layer judged by their four corners, a letter
+    centred in one being one whose centre lies inside it. A letter of our layer
+    still where it was, whose ink reaches a box it is not centred in, is let be
+    here and in rule 4's "other ink" clause (T27); without `hadLayer` none is
+    left by then (the rule above refuses first). Or an image or image mask under a box
     or a pixel-only region is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);

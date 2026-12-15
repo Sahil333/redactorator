@@ -27,7 +27,7 @@ export function runs(vector: Vector, mode?: Mode): boolean {
   return needed.every((slice) => mergedSlices.includes(slice));
 }
 
-function pointBox(values: readonly number[]): PointBox {
+export function pointBox(values: readonly number[]): PointBox {
   const [x0, y0, x1, y1, ...rest] = values;
   if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined || rest.length > 0) {
     throw new Error(`a mark's box needs four numbers, not [${values.join(", ")}]`);

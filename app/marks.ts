@@ -32,7 +32,7 @@ export function pagesList(pages: readonly number[]): string {
 }
 
 /** Where a mark is drawn on a page: upright boxes, and boxes that lean with the words of our OCR layer it covers. */
-export interface MarkShapes {
+interface MarkShapes {
   readonly boxes: readonly Box[];
   readonly quads: readonly Quad[];
 }

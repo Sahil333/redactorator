@@ -15,10 +15,11 @@ import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type
  * layer, which lean (T26). Only our own labels may be there: each box's glyphs must spell its
  * label, and any other glyph a box overlaps at all is left behind.
  */
-function textUnderBoxes(glyphs: readonly PageGlyph[], redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance): boolean {
+function textUnderBoxes(glyphs: readonly PageGlyph[], redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance, layer: (glyph: PageGlyph) => boolean): boolean {
   const ours = (glyph: PageGlyph) => redactions.some(({ box }) => inside(box, centre(glyph.box))) || words.some(({ quad }) => inQuad(quad, centre(glyph.box)));
+  // T27: a letter of our OCR layer whose ink only reaches a box, centred in none, is let be.
   const left = glyphs.some(
-    (glyph) => glyph.c.trim() !== "" && !ours(glyph) && (redactions.some(({ box }) => overlap(box, glyph.body)) || words.some(({ quad }) => quadOverlaps(quad, glyph.body))),
+    (glyph) => glyph.c.trim() !== "" && !ours(glyph) && !layer(glyph) && (redactions.some(({ box }) => overlap(box, glyph.body)) || words.some(({ quad }) => quadOverlaps(quad, glyph.body))),
   );
   // Whitespace carries nothing, and MuPDF can leave a widened space where text was.
   const visible = (text: string) => text.replace(/\s/g, "");
@@ -154,7 +155,7 @@ const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 &
  * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
  * touch it, and clipping paths are judged as drawings too.
  */
-function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean, quads: readonly Quad[] = []): Box | "failed" | undefined {
+function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean, quads: readonly Quad[]): Box | "failed" | undefined {
   let found: Box | "failed" | undefined;
   const judge = (part: PathPart, grow: number) => {
     const reach = around(part.points);
@@ -328,14 +329,15 @@ function shows(page: mupdf.Page, box: Box, letters: readonly Box[]): boolean {
  * other letter is centred or has ink, outside the removals' boxes. The first stretch that fails, by
  * one of its line boxes.
  */
-function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits): Box | undefined {
+function missingStandIn(page: mupdf.Page, glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean): Box | undefined {
   const drawn = stretches.flatMap(({ place }) => (place === undefined ? [] : [place.box]));
   const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
   const outsideBoxes = visible.filter((glyph) => !redactions.some(({ box }) => inside(box, centre(glyph.box))));
   const fails = ({ standIn, lineBoxes, place }: StretchLines): Box | undefined => {
     const lineOf = place === undefined ? undefined : lineBoxes[place.line];
     if (place !== undefined) {
-      const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)));
+      // T27: a letter of our OCR layer whose ink only reaches the stand-in's box is let be.
+      const others = visible.filter((glyph) => !inside(place.box, centre(glyph.box)) && !layer(glyph));
       // Judged over each of the stand-in's own letters within its box, so ink of other lines counts for nothing; a
       // letter's whole box, not baseline to cap height, as an underscore's ink lies below the baseline.
       const letters = visible.filter((glyph) => inside(place.box, centre(glyph.box))).map(({ box }) => clippedTo(box, place.box));
@@ -361,12 +363,8 @@ function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code:
 const SAME_PLACE = 0.05;
 const samePlace = (a: Box, b: Box) => [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].every((d) => Math.abs(d) <= SAME_PLACE);
 
-/**
- * T34: the letters of our layer, as the stored ranges said which they were, that the output still
- * holds where they were. None may be left.
- */
-const layerLeft = (ours: readonly PageGlyph[], cleaned: readonly PageGlyph[]): Box[] =>
-  ours.filter((glyph) => glyph.c.trim() !== "" && cleaned.some((each) => each.c === glyph.c && samePlace(each.box, glyph.box))).map(({ box }) => box);
+/** Whether a letter of the output is one of `ours`, the letters of our layer the working copy had: the same character where it was. */
+const oneOf = (ours: readonly PageGlyph[]) => (glyph: PageGlyph) => ours.some((each) => each.c === glyph.c && samePlace(each.box, glyph.box));
 
 /** Every rule but the structure's, on one page. `ranges` are our layer's words on it in the working copy. */
 function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[]): void {
@@ -380,16 +378,18 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
   const missing = missingGlyphs(before, cleaned, deleted);
   if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
   if (movedGlyphs(before, cleaned, deleted).length > 0) throw new WriteRefused("text-moved", { page });
-  const left = layerLeft(all.filter(isOurs), cleaned);
-  if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left });
+  // T34: none of our layer's letters is left where it was.
+  const layer = oneOf(all.filter((glyph) => isOurs(glyph) && glyph.c.trim() !== ""));
+  const left = cleaned.filter(layer);
+  if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left.map(({ box }) => box) });
   if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return;
   const boxes = redactions.map(({ box }) => box);
   const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);
   const slices = ocr.flatMap((word) => word.slices);
-  if (textUnderBoxes(cleaned, redactions, ocr, appearance) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes, ...slices]))) {
+  if (textUnderBoxes(cleaned, redactions, ocr, appearance, layer) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes, ...slices]))) {
     throw new WriteRefused("check-failed", { page });
   }
-  const missingAt = withPage(output, page, (each) => missingStandIn(each, cleaned, edits));
+  const missingAt = withPage(output, page, (each) => missingStandIn(each, cleaned, edits, layer));
   if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
   const quads = ocr.map(({ quad }) => quad);
   const judged = [...boxes, ...slices];
