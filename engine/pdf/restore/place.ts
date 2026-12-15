@@ -3,7 +3,7 @@
 // space before the next character level with it, or to one font size before the page's edge.
 import type { Box, PageIndex } from "../../model/geometry";
 import { rangeBoxes } from "../../model/pageText";
-import { around, type Point } from "../geometry";
+import { along, around, level, type Point } from "../geometry";
 import { naturalWidth, room, type ReplacementFont } from "../replace";
 import type { readText } from "../text";
 import type { FoundStandIn } from "./find";
@@ -23,28 +23,6 @@ export interface Placed {
   readonly area: Box;
   /** Where the value is drawn: from `at`, as wide as it is written, at the stand-in's full height. */
   readonly drawn: Box;
-}
-
-const dot = ([ax, ay]: Point, [bx, by]: Point) => ax * bx + ay * by;
-const corners = (box: Box): Point[] => [
-  [box.x0, box.y0],
-  [box.x1, box.y0],
-  [box.x0, box.y1],
-  [box.x1, box.y1],
-];
-
-/** How far along `direction` from `from` the box starts and ends. */
-function along(box: Box, from: Point, direction: Point): readonly [number, number] {
-  const reach = corners(box).map(([x, y]) => dot([x - from[0], y - from[1]], direction));
-  return [Math.min(...reach), Math.max(...reach)];
-}
-
-/** Whether two boxes overlap across `direction`: in height, for a line that runs to the right. */
-export function level(a: Box, b: Box, direction: Point): boolean {
-  const normal: Point = [-direction[1], direction[0]];
-  const [a0, a1] = along(a, [0, 0], normal);
-  const [b0, b1] = along(b, [0, 0], normal);
-  return Math.min(a1, b1) - Math.max(a0, b0) > 0.01;
 }
 
 /** The box a text `width` long is drawn in from `origin` along `direction`, across the height of `line`. */

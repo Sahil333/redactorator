@@ -3,12 +3,12 @@ import type { Appearance, Edit, OcrRange, PageText, StretchPart, WrittenStandIn 
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { rangeBoxes, rangeText } from "../../model/pageText";
 import type { StandIn } from "../../model/standIns";
-import { around, transform, type Point } from "../geometry";
+import { along, around, corners, dot, level, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { naturalWidth, putReplacement, room, type ReplacementFont } from "../replace";
 import { readText, withPage, type CharPlace } from "../text";
-import { boxQuad, layerLetters, openPdf, paddedRegion, quadOverlaps, quadsOverlap, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
+import { at, boxQuad, layerLetters, openPdf, paddedRegion, quadOverlaps, quadsOverlap, sub, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 // The label font is Helvetica in WinAnsiEncoding, which matches Latin-1 on these code points.
 const inWinAnsi = (c: string) => {
@@ -87,26 +87,6 @@ interface Run {
   readonly width: number;
   /** The run's letters' ink, which says what is level with it. */
   readonly ink: Box;
-}
-
-const dot = ([ax, ay]: Point, [bx, by]: Point) => ax * bx + ay * by;
-const corners = (box: Box): Point[] => [
-  [box.x0, box.y0],
-  [box.x1, box.y0],
-  [box.x0, box.y1],
-  [box.x1, box.y1],
-];
-/** How far along `direction` from `from` the box starts and ends. */
-function along(box: Box, from: Point, direction: Point): readonly [number, number] {
-  const reach = corners(box).map(([x, y]) => dot([x - from[0], y - from[1]], direction));
-  return [Math.min(...reach), Math.max(...reach)];
-}
-/** Whether two boxes overlap across `direction`: in height, for a line that runs to the right. */
-function level(a: Box, b: Box, direction: Point): boolean {
-  const normal: Point = [-direction[1], direction[0]];
-  const [a0, a1] = along(a, [0, 0], normal);
-  const [b0, b1] = along(b, [0, 0], normal);
-  return Math.min(a1, b1) - Math.max(a0, b0) > 0.01;
 }
 
 // How far, in points, two runs' baselines may be apart and still be one baseline.
@@ -430,8 +410,6 @@ function typesInTheClear(redactions: readonly Redaction[], words: readonly OcrRe
   });
 }
 
-const minus = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - by];
-const step = ([x, y]: Point, [ax, ay]: Point, s: number, [dx, dy]: Point, t: number): Point => [x + ax * s + dx * t, y + ay * s + dy * t];
 
 /**
  * Where the type of a box over a word of our layer is printed (author, 15 December 2026): along
@@ -441,17 +419,17 @@ const step = ([x, y]: Point, [ax, ay]: Point, s: number, [dx, dy]: Point, t: num
  */
 function leaningType({ word, printed }: OcrRemoval) {
   const [start, end, , lowerStart] = word;
-  const length = Math.hypot(...minus(end, start));
-  const height = Math.hypot(...minus(lowerStart, start));
+  const length = Math.hypot(...sub(end, start));
+  const height = Math.hypot(...sub(lowerStart, start));
   const along: Point = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
   const down: Point = [(lowerStart[0] - start[0]) / height, (lowerStart[1] - start[1]) / height];
   const em = [...printed].reduce((sum, c) => sum + (HELVETICA_WIDTHS[c] ?? 600), 0) / 1000;
   const size = Math.min(height * 0.7, (length * 0.9) / em);
   const width = em * size;
   // The word's middle is the padded box's middle too, as it is grown evenly.
-  const middle = step(start, along, length / 2, down, height / 2);
-  const baseline = step(middle, along, -width / 2, down, size * 0.35);
-  const letters: Quad = [step(baseline, along, 0, down, -size * INK_ABOVE), step(baseline, along, width, down, -size * INK_ABOVE), step(baseline, along, width, down, size * INK_BELOW), step(baseline, along, 0, down, size * INK_BELOW)];
+  const middle = at(start, along, length / 2, down, height / 2);
+  const baseline = at(middle, along, -width / 2, down, size * 0.35);
+  const letters: Quad = [at(baseline, along, 0, down, -size * INK_ABOVE), at(baseline, along, width, down, -size * INK_ABOVE), at(baseline, along, width, down, size * INK_BELOW), at(baseline, along, 0, down, size * INK_BELOW)];
   return { size, along, down, baseline, letters };
 }
 
@@ -476,8 +454,8 @@ function rgb(colour: string): [number, number, number] {
 /** A path round a four-cornered area, filled. */
 const quadPath = (quad: Quad) => `${quad.map(([x, y], index) => `${x.toFixed(3)} ${y.toFixed(3)} ${index === 0 ? "m" : "l"}`).join(" ")} h f\n`;
 
-/** Our own boxes and labels, drawn in page space through the inverse of the page transform, and the boxes over marked words of our layer, which lean with their lines. */
-function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance) {
+/** The content that draws our boxes and their types, in page space through the inverse of the page transform; the boxes over marked words of our layer lean with their lines. */
+function boxesContent(page: mupdf.PDFPage, redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance): string {
   const [r, g, b] = rgb(appearance.colour);
   const fill = `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)} rg`;
   const ink = 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? "0 g" : "1 g";
@@ -498,7 +476,12 @@ function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions:
     content += `BT ${ink} /RedactLabel ${size.toFixed(3)} Tf ${matrix} Tm ${pdfString(word.printed)} Tj ET ${fill}\n`;
   }
   content += "Q\n";
+  return content;
+}
 
+/** Our own boxes and labels, drawn after the page's content, which is wrapped so its state cannot move them. */
+function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance) {
+  const content = boxesContent(page, redactions, words, appearance);
   const pageObject = page.getObject();
   if (appearance.label) {
     let resources = pageObject.getInheritable("Resources");
@@ -574,36 +557,59 @@ function imageBoxes(page: mupdf.Page): Box[] {
 // other (Q10, way 3). MuPDF.js names no constant for it.
 const REDACT_TEXT_REMOVE_INVISIBLE = 2;
 
-/** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */
-function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, stretches, ocr, layer }: PageEdits, appearance: Appearance, font: () => ReplacementFont): WrittenStandIn[] {
+/** A Redact annotation over `area`. */
+function markArea(page: mupdf.PDFPage, area: Box): mupdf.PDFAnnotation {
+  const made = page.createAnnotation("Redact");
+  made.setRect([area.x0, area.y0, area.x1, area.y1]);
+  return made;
+}
+
+/**
+ * The text pass: every removal's text area, every marked letter of our layer, and each stretch's ink
+ * bands in one pass, in which MuPDF writes each stand-in (patch 0006). The stand-ins it wrote.
+ */
+function textPass(document: mupdf.PDFDocument, page: mupdf.PDFPage, index: PageIndex, { redactions, stretches, ocr }: PageEdits, font: () => ReplacementFont): WrittenStandIn[] {
+  if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return [];
   const written: WrittenStandIn[] = [];
+  for (const { textArea } of redactions) markArea(page, textArea);
+  for (const { letters } of ocr) for (const letter of letters) markArea(page, letter);
+  for (const { standIn, inkBands, place } of stretches) {
+    inkBands.forEach((band, line) => {
+      const made = markArea(page, band);
+      if (place?.line !== line) return;
+      putReplacement(document, page, made, { text: standIn, font: font(), at: place.at, width: place.room });
+      written.push({ page: index, box: place.box, standIn });
+    });
+  }
+  page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+  return written;
+}
+
+/**
+ * Takes our layer out (T34), after the other text passes, so a stand-in written inside it is
+ * already drawn: one annotation holds an area a character, as quad points, which MuPDF takes each as
+ * an area of its own, and only text not drawn goes.
+ */
+function takeLayerOut(page: mupdf.PDFPage, layer: readonly Box[]): void {
+  if (layer.length === 0) return;
+  page.createAnnotation("Redact").setQuadPoints(layer.map(({ x0, y0, x1, y1 }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
+  page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+}
+
+/** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */
+function writePage(document: mupdf.PDFDocument, index: PageIndex, edits: PageEdits, appearance: Appearance, font: () => ReplacementFont): WrittenStandIn[] {
+  const { redactions, stretches, ocr, layer } = edits;
   const page = document.loadPage(index);
+  let written: WrittenStandIn[];
   try {
-    const mark = (area: Box) => {
-      const made = page.createAnnotation("Redact");
-      made.setRect([area.x0, area.y0, area.x1, area.y1]);
-      return made;
-    };
     const apply = (areas: readonly Box[], image: number, text: number) => {
       if (areas.length === 0) return;
-      for (const area of areas) mark(area);
+      for (const area of areas) markArea(page, area);
       page.applyRedactions(false, image, mupdf.PDFPage.REDACT_LINE_ART_NONE, text);
     };
-    if (redactions.length > 0 || stretches.length > 0 || ocr.length > 0) {
-      for (const { textArea } of redactions) mark(textArea);
-      for (const { letters } of ocr) letters.forEach(mark);
-      for (const { standIn, inkBands, place } of stretches) {
-        inkBands.forEach((band, line) => {
-          const made = mark(band);
-          if (place?.line !== line) return;
-          putReplacement(document, page, made, { text: standIn, font: font(), at: place.at, width: place.room });
-          written.push({ page: index, box: place.box, standIn });
-        });
-      }
-      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
-    }
+    written = textPass(document, page, index, edits, font);
     if (redactions.length > 0) {
-      for (const { box } of redactions) mark(box);
+      for (const { box } of redactions) markArea(page, box);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
     }
     // The padded regions of marked words of our layer, as pixel-only regions (T26, T29).
@@ -611,12 +617,7 @@ function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, 
     // Images under a stretch are blanked; no drawing or text is touched, so the stand-ins stay.
     const images = stretches.length > 0 ? imageBoxes(page) : [];
     apply(stretches.flatMap(({ lineBoxes }) => lineBoxes).filter((box) => images.some((image) => overlap(image, box))), mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_TEXT_NONE);
-    // Our layer goes last of the text, so a stand-in written inside it is already drawn (T34). One
-    // annotation holds an area a character, as quad points: MuPDF takes each as an area of its own.
-    if (layer.length > 0) {
-      page.createAnnotation("Redact").setQuadPoints(layer.map(({ x0, y0, x1, y1 }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
-      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
-    }
+    takeLayerOut(page, layer);
     // Applying takes the Redact annotations out of /Annots but leaves the empty array, which
     // the working copy never had and the outside checker's structure check rejects.
     const annotations = page.getObject().get("Annots");

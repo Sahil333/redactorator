@@ -31,7 +31,7 @@ export function open(file: FileNumber, bytes: ArrayBuffer, ocr: readonly (readon
     fail(file, loaded.code, loaded.message);
     return;
   }
-  const pages = ocr.flatMap((ranges, page) => (isPageIndex(page) && ranges.length > 0 ? [[page, ranges] as const] : []));
+  const pages = ocr.flatMap((ranges, page): [PageIndex, readonly OcrRange[]][] => (isPageIndex(page) && ranges.length > 0 ? [[page, ranges]] : []));
   opened = { file, bytes: copy, working: loaded.document, ocr: new Map(pages), output: undefined };
   post({ type: "opened", file, document: loaded.model });
 }

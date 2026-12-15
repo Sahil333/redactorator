@@ -97,8 +97,10 @@ const PAD_ALONG = 0.25;
 const PAD_ACROSS = 0.1;
 const SLICE = 0.5;
 
-const sub = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - by];
-const at = ([x, y]: Point, [ax, ay]: Point, s: number, [cx, cy]: Point, t: number): Point => [x + ax * s + cx * t, y + ay * s + cy * t];
+/** `a` less `b`. */
+export const sub = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - by];
+/** The point `s` along `a` and `t` along `c` from `from`. */
+export const at = ([x, y]: Point, [ax, ay]: Point, s: number, [cx, cy]: Point, t: number): Point => [x + ax * s + cx * t, y + ay * s + cy * t];
 
 /**
  * A word's padded region and its slices (T26), from its quad: from its upper start, its length

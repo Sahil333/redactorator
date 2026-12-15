@@ -2,12 +2,12 @@
 // value reads back where it was written, and no other character on its page was removed or moved.
 import type * as mupdf from "mupdf";
 import type { Box, PageIndex } from "../../model/geometry";
-import { around, quadCorners } from "../geometry";
+import { around, level, quadCorners } from "../geometry";
 import { glyphsOf, missingGlyphs, movedGlyphs, type PageGlyph } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { readsBack } from "../replace";
 import { withPage } from "../text";
-import { level, type Placed } from "./place";
+import type { Placed } from "./place";
 
 /**
  * The areas of the Redact annotations the AI's file already held on a page, which a redaction
