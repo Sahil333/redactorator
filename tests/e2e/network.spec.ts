@@ -3,11 +3,11 @@ import { join, relative } from "node:path";
 import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { builtApp, fixturePath, inkedPixels, markText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { builtApp, fixturePath, inkedPixels, markText, messageText, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles } from "./fakes";
 import { goldenSession } from "./goldenSession";
-import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
+import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -218,7 +218,7 @@ test.describe("coming back from Razorpay", () => {
     const [paying] = subscriptionsOf(person.email);
     await razorpay.confirmed(paying?.id ?? "", false);
     await page.getByRole("button", { name: "Pay", exact: true }).click();
-    await expect(page.getByText("Razorpay has not yet confirmed your payment.", { exact: false })).toBeVisible();
+    await expect(messageText(page, paymentSentences.notYetConfirmed)).toBeVisible();
     const checkIns: Request[] = [];
     context.on("request", (request) => {
       if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request);

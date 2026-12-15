@@ -25,7 +25,7 @@ const confirmFor = 10 * 60 * 1000;
 
 /** What the app says of a way back: "unconfirmed" once 10 minutes have passed with the payment still not confirmed. */
 export interface PaymentNotice {
-  readonly kind: "paid" | "confirming" | "unconfirmed" | "failed" | "cancelled";
+  readonly kind: PaymentReturn | "unconfirmed";
   readonly text: string;
 }
 

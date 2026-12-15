@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
-import { account, accountButton, accountIdOf, day, documentsUsed, newIdentity, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
+import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
+import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
 // Payment, coming back from it, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md,
@@ -15,8 +15,6 @@ const payPage = (page: Page) => page.getByRole("heading", { name: "Your plan has
 const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name });
 const markCount = ["documents", "0", "marks", "length"];
 
-/** A date as the app writes it. */
-const dateOf = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /** Signs a new person in, as a free account that has used `used` documents, on its empty home; with its id. */
 async function signedIn(page: Page, used = 0) {
@@ -31,18 +29,7 @@ async function signedIn(page: Page, used = 0) {
 /** The warning of a plan that will not renew, paid until `until` (S3): it names the last day paid, the day of a second before. */
 const planEnds = (until: number) => `Your plan is paid until the end of ${dateOf(until - 1)}. You lose access to your projects 7 days after the plan ends.`;
 
-// What the app says on the way back from Razorpay (the design's sentences S8 to S12, and S33), word for word.
-const wentThrough = (until: number) => `Your payment went through. Your plan is paid until the end of ${dateOf(until - 1)}, and then renews.`;
-const notYetConfirmed = "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself.";
-const couldNotConfirm = "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again.";
-const didNotGoThrough = "Your payment did not go through. Try again, or pay another way.";
-const leftBeforePaying = "You left Razorpay's page before paying. Nothing was charged.";
-const rupeesOnly = "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.";
-
-/** The notification area's message that holds `text`. */
-const messageWith = (page: Page, text: string) => notifications(page).getByRole("listitem").filter({ hasText: text });
-/** The words of the notification area's message that holds `text`, to compare whole. */
-const messageText = (page: Page, text: string) => messageWith(page, text).locator("div").first();
+const { wentThrough, notYetConfirmed, couldNotConfirm, didNotGoThrough, leftBeforePaying, rupeesOnly } = paymentSentences;
 
 /** The account's paid-until, as `account show` prints it: seconds since 1970. */
 function paidUntilOf(email: string): number {
@@ -176,6 +163,30 @@ test("journey 2, still not confirmed after 10 minutes: the notice says not to pa
   await razorpay.confirmed(paying?.id ?? "", true);
   await checkInNow(page);
   await expectWentThrough(page, person.email);
+});
+
+test("dismissing the notice that a payment is still being confirmed stops the check-ins it brought", async ({ page }) => {
+  await page.clock.install();
+  const person = await signedIn(page, 10);
+  await fromMenu(page, "Upgrade");
+  await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
+  const [paying] = subscriptionsOf(person.email);
+  await razorpay.confirmed(paying?.id ?? "", false);
+  await onCheckout(page, "Pay");
+  await expect(messageText(page, notYetConfirmed)).toBeVisible();
+  const checkIns: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
+  });
+
+  await messageWith(page, notYetConfirmed).getByRole("button", { name: "Dismiss" }).click();
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await page.clock.fastForward(30_000);
+  await page.clock.fastForward(30_000);
+  // A round trip to the page, so a check-in started by the jumps would have been sent.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  expect(checkIns).toEqual([]);
 });
 
 test("journey 3: after a failed payment the app opens as free with the failure, read out at once, and its Try again goes back to paying the same subscription", async ({ page }) => {

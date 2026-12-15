@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { razorpayClient } from "../../server/razorpay";
-import { accountButton, signInHeading } from "../e2e/account";
+import { accountButton, paymentSentences, signInHeading } from "../e2e/account";
+import { messageText } from "../e2e/app";
 import { show, shows, signInOnAuth0 } from "./auth0";
 import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
@@ -80,14 +81,11 @@ async function payByCard(page: Page, outcome: "Success" | "Failure") {
   await page.getByText(outcome, { exact: true }).click();
 }
 
-/** A date as the app writes it. */
-const dateOf = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
 /** What the app says for each way back, word for word; the paid one once the test user's paid-until is known. */
 const notices = {
-  paid: () => `Your payment went through. Your plan is paid until the end of ${dateOf((paidUntil() ?? 0) - 1)}, and then renews.`,
-  failed: () => "Your payment did not go through. Try again, or pay another way.",
-  cancelled: () => "You left Razorpay's page before paying. Nothing was charged.",
+  paid: () => paymentSentences.wentThrough(paidUntil() ?? 0),
+  failed: () => paymentSentences.didNotGoThrough,
+  cancelled: () => paymentSentences.leftBeforePaying,
 };
 
 /**
@@ -99,7 +97,7 @@ async function backWith(page: Page, word: keyof typeof notices) {
   await page.waitForURL((url) => url.origin === appUrl && url.searchParams.get("payment") === word, { timeout: 60_000 });
   await expect(accountButton(page)).toBeVisible();
   const notice = notices[word]();
-  await expect(page.getByRole("list", { name: "Notifications" }).getByRole("listitem").filter({ hasText: notice }).locator("div").first()).toHaveText(notice);
+  await expect(messageText(page, notice)).toHaveText(notice);
   expect(new URL(page.url()).searchParams.has("payment")).toBe(false);
 }
 
