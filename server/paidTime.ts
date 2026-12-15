@@ -204,7 +204,7 @@ async function chargesOf(razorpay: RazorpayClient, live: readonly Read[]): Promi
 /** How long after a sync that found a renewal's charge still settling the account is synced again: a card renewal took about six minutes (E22). */
 const settleDelay = 7 * 60;
 /** The accounts with a sync waiting for a charge to settle: one each. Lost on a restart, when the sweep, the check-in and the next event cover it. */
-const settling = new Map<string, NodeJS.Timeout>();
+const settling = new Set<string>();
 
 /** Syncs the account again, in its queue, once its charge has had time to settle, at the time the sync that found it gave plus the wait. */
 function syncOnceSettled(db: Db, razorpay: RazorpayClient, accountId: string, now: number): void {
@@ -215,7 +215,7 @@ function syncOnceSettled(db: Db, razorpay: RazorpayClient, accountId: string, no
   }, settleDelay * 1000);
   // The owner's command syncs too, and its process does not wait for this.
   timer.unref();
-  settling.set(accountId, timer);
+  settling.add(accountId);
 }
 
 interface SyncOptions {
@@ -376,7 +376,6 @@ export async function sweepAccounts(db: Db, razorpay: RazorpayClient, now: numbe
   }
 }
 
-/** How often the sweep runs. */
 const sweepEveryMs = 60 * 60 * 1000;
 
 /**
