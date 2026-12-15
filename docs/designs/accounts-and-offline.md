@@ -921,7 +921,7 @@ store is opened until the account is known.
     | `good_until` | After this time the app may not run from this record |
     | `paid_until` | Paid records only: the end of the paid time |
     | `charge_failed` | Paid records only: true when the last renewal charge failed |
-    | `will_not_renew` | Paid records only: true when the latest entitlement is a grant, or the current subscription is set to cancel |
+    | `will_not_renew` | Paid records only: true when the latest entitlement is a grant and no subscription is live, or the current subscription is set to cancel (corrected on 2026-12-15, owner, on payments-razorpay.md slice R4: a grant was said never to renew, but a live subscription, one that starts when the grant ends or one already charging, carries the plan on after it) |
 
     The lock date is not a claim; it is always `paid_until` plus 7 days. The
     token's standard expiry claim is not set. The app checks the signature and

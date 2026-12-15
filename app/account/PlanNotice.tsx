@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
 import { checkoutAddress, freeDocuments, grace, paymentMethodAddress, rupeesOnly, secondsNow } from "./client";
-import { dateOf, lastDayPaid } from "./dates";
+import { dateOf, planEnds } from "./dates";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
 
@@ -52,12 +52,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
         </span>
       </>
     );
-  if (willNotRenew && paidUntil - now <= grace)
-    return (
-      <p className={className}>
-        Your plan is paid until the end of {lastDayPaid(paidUntil)}. You lose access to your projects {grace / (24 * 60 * 60)} days after the plan ends.
-      </p>
-    );
+  if (willNotRenew && paidUntil - now <= grace) return <p className={className}>{planEnds(paidUntil)}</p>;
   if (now >= paidUntil + renewalLeeway) return <p className={className}>We can't confirm your renewal. Connect before {lock} to keep working.</p>;
   return null;
 }

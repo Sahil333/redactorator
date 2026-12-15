@@ -191,12 +191,17 @@ an open review still decides the button first.
   (account/dates.ts): a date as the app writes it, and the last day paid. `nextGate`, `refusalIn` (account/state.ts): what the gate
   shows after a check-in, from the answer, the connection, the time and the
   kept record; and the page for a `?refused=` the server sent back.
-- `checkIn`, `claim`, `signOut` (account/client.ts): the app's only calls to
-  the server, and the addresses the browser navigates to for sign-in,
-  checkout, the portal and the payment method.
+- `checkIn`, `claim`, `signOut`, `plan`, `cancelPlan` (account/client.ts): the
+  app's only calls to the server, and the addresses the browser navigates to
+  for sign-in, checkout, the payment method and an invoice.
 - `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
+- `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
+  "Manage plan" opens: the plan's state from the record, "Change how you pay"
+  and "Cancel plan" (which asks first) while a subscription is live, "Pay for
+  the plan" when none is, and the payments with their invoices. After a cancel
+  the gate checks in and says so in the notification area.
 - `GatePage`, `AccountMenu`, `PlanNotice`, `TripLink`: the gate's pages; the
   account's round button, which shows the first character of its address and
   is named "Account: <address>", in the projects page's header and at the
@@ -546,16 +551,18 @@ an open review still decides the button first.
 - The only network requests a file in this folder makes are the account
   calls in `account/client.ts`: the check-in (`GET /api/v1/account`), the
   claim (`POST /api/v1/documents/claim`, whose body is the new documents'
-  random ids and one flag) and the sign-out (`POST /api/v1/auth/signout`),
-  each to the app's own origin with the session cookie the browser adds and
-  no referrer. There is no XHR, `sendBeacon`, WebSocket or EventSource. The
+  random ids and one flag), the sign-out (`POST /api/v1/auth/signout`), and
+  "Your plan"'s read (`GET /api/v1/billing/plan`) and cancel
+  (`POST /api/v1/billing/cancel`, with no body), each to the app's own origin
+  with the session cookie the browser adds and no referrer. There is no XHR, `sendBeacon`, WebSocket or EventSource. The
   browser also fetches the font files that `main.tsx` imports, which are
   bundled assets served from the app's own origin, and the service worker
   fetches the app's built files; none carries document data. Sign-in and
   payment are page navigations to `/api/v1/auth/...` and
   `/api/v1/billing/...`, which the server sends on to Auth0 or Razorpay;
-  "Change how you pay" opens `/api/v1/billing/payment-method` in a new tab
-  with no referrer, and the server sends that tab on to Razorpay's page.
+  "Change how you pay" opens `/api/v1/billing/payment-method`, and "Invoice"
+  `/api/v1/billing/invoice/<invoice>`, in a new tab with no referrer, and the
+  server sends that tab on to Razorpay's page.
   Coming back, `?payment=` is read once and removed from the address, and
   the check-ins that follow carry nothing of it. Outputs leave only as local
   saves: `download.ts:download` uses an object URL, and `download.ts:savePdf`
@@ -752,8 +759,9 @@ an open review still decides the button first.
   `account-sign-out-pending` while a sign-out waits for the server
   (account/client.ts).
 - Network: the account calls of `account/client.ts`; page navigations to
-  `/api/v1/auth/start`, `/api/v1/billing/checkout` and
-  `/api/v1/billing/portal`; the service worker's registration (`sw.js`) and
+  `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
+  navigations to `/api/v1/billing/payment-method` and
+  `/api/v1/billing/invoice/<invoice>`; the service worker's registration (`sw.js`) and
   its fetches of the built files (serviceWorker.ts).
 - `navigator.storage.persist()`, only when projects are kept in the browser
   and at least one exists (`useProjectsFolder.ts:keptInBrowser`).

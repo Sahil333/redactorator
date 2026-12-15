@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { keepFocus } from "./dialogFocus";
 import { restoreRefusalText, type RestoreRefusal } from "./errors";
 import type { Reply } from "./useRestore";
 
@@ -45,17 +46,6 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
     }
   }
 
-  // A modal dialog keeps the page behind it out of reach, but Tab could still leave for the
-  // browser's own controls: from either end it goes round to the other.
-  function keepFocus(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.key !== "Tab") return;
-    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("textarea, input, button:enabled")];
-    const edge = event.shiftKey ? controls[0] : controls.at(-1);
-    if (edge === undefined || document.activeElement !== edge) return;
-    event.preventDefault();
-    (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
-  }
-
   function onFile(event: ChangeEvent<HTMLInputElement>) {
     const [file] = event.target.files ?? [];
     event.target.value = "";
@@ -68,7 +58,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
       aria-labelledby={titleId}
       aria-describedby={noteId}
       onCancel={onClose}
-      onKeyDown={keepFocus}
+      onKeyDown={(event) => keepFocus(event, "textarea, input, button:enabled")}
       className="m-auto w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
     >
       <form

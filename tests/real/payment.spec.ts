@@ -1,19 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { razorpayClient } from "../../server/razorpay";
-import { accountButton, paymentSentences, signInHeading } from "../e2e/account";
+import { accountButton, dateOf, paymentSentences, signInHeading } from "../e2e/account";
 import { messageText } from "../e2e/app";
 import { show, shows, signInOnAuth0 } from "./auth0";
 import { realDatabasePath, realSettings } from "./settings";
 import { appUrl } from "./setup";
 
 // Payment against the business's Razorpay account in Test Mode (docs/designs/payments-razorpay.md,
-// Technical Plan, section 11, steps 1 to 3, 6 and 7): the test user pays on Razorpay's real Hosted
-// Checkout with the Indian test card and Razorpay's demo bank page, typing a made-up phone number
-// and address, and comes back to the app. No event reaches this machine (E32), so what the server
-// knows comes from the return, the check-in and the owner's command. Each way back shows the app's
-// notice, word for word (the design's S8, S11 and S12). Each step logs the statuses and dates
-// Razorpay reports, never an id. Steps 4 and 5 (cancelling in "Your plan", a refund) come with slice R4.
+// Technical Plan, section 11, steps 1 to 7): the test user pays on Razorpay's real Hosted Checkout
+// with the Indian test card and Razorpay's demo bank page, typing a made-up phone number and
+// address, and comes back to the app; cancels in "Your plan"; is refunded by the test key's refund
+// call; and pays again from the lock. No event reaches this machine (E32), so what the server knows
+// comes from the return, the check-in and the owner's command. Each way back shows the app's notice,
+// word for word (the design's S8, S11, S12 and S34). Each step logs the statuses and dates Razorpay
+// reports, never an id. A read of Razorpay made only for the log never fails a run.
 
 const { razorpay: settings, user } = realSettings();
 const api = razorpayClient({ keyId: settings.keyId, keySecret: settings.keySecret, apiBase: undefined });
@@ -42,11 +43,15 @@ function paidUntil(): number | undefined {
   return at === undefined ? undefined : Date.parse(`${at.replace(" ", "T")}Z`) / 1000;
 }
 
-/** What Razorpay holds for the subscription, logged as statuses and dates. */
+/** What Razorpay holds for the subscription, logged as statuses and dates; a read Razorpay does not answer is logged as such, and does not fail the run. */
 async function logRazorpay(step: string, subscriptionId: string) {
-  const [subscription, invoices] = await Promise.all([api.subscription(subscriptionId), api.invoicesOf(subscriptionId)]);
-  console.log(`[${step}] subscription: ${subscription.status}`);
-  for (const invoice of invoices) console.log(`  invoice: ${invoice.status}, paid ${iso(invoice.paidAt)}, period ${iso(invoice.billingStart)} to ${iso(invoice.billingEnd)}`);
+  try {
+    const [subscription, invoices] = await Promise.all([api.subscription(subscriptionId), api.invoicesOf(subscriptionId)]);
+    console.log(`[${step}] subscription: ${subscription.status}`);
+    for (const invoice of invoices) console.log(`  invoice: ${invoice.status}, paid ${iso(invoice.paidAt)}, period ${iso(invoice.billingStart)} to ${iso(invoice.billingEnd)}`);
+  } catch (error) {
+    console.log(`[${step}] Razorpay did not answer the log's read: ${error instanceof Error ? error.message.replace(/\b(sub|inv|pay)_[A-Za-z0-9]+/g, "$1_…") : "no message"}`);
+  }
 }
 
 /** Goes from the app to Razorpay's Hosted Checkout through the hand-off page: the hand-off page's answer. */
@@ -158,11 +163,65 @@ async function payByUpi(page: Page) {
   await payByCard(page, "Success");
 }
 
+/**
+ * Step 4: cancelling in "Your plan": it asks first, the app says the plan is cancelled and paid until
+ * the end of the last day paid, the panel says when a new plan would start and that Razorpay takes
+ * ₹5, the subscription reads cancelled with the test key, paid-until is unchanged, and with the
+ * browser's clock moved to the plan's last 7 days the app says when it ends.
+ */
+async function cancelled(page: Page, made: string) {
+  const until = paidUntil() ?? 0;
+  await fromMenu(page, "Manage plan")();
+  const panel = page.getByRole("dialog", { name: "Your plan" });
+  await expect(panel.getByText(`Your plan is paid until the end of ${dateOf(until - 1)}, and then renews.`, { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Cancel plan" }).click();
+  const question = page.getByRole("dialog", { name: "Cancel your plan?" });
+  await expect(question.getByRole("paragraph")).toHaveText(
+    `Nothing more will be charged. You can use the app until the end of ${dateOf(until - 1)}. Your projects lock 7 days after that, on ${dateOf(until + 7 * 24 * 60 * 60)}, unless you pay again.`,
+  );
+  await question.getByRole("button", { name: "Cancel plan" }).click();
+  const notice = `Your plan is cancelled. It is paid until the end of ${dateOf(until - 1)}.`;
+  await expect(messageText(page, "Your plan is cancelled.")).toHaveText(notice);
+  // The panel stays open, offering to pay for a plan that starts when this one's paid time ends.
+  const lastDay = new Date((until - 1) * 1000);
+  lastDay.setDate(lastDay.getDate() + 1);
+  await expect(panel.getByText(`Your new plan starts on ${dateOf(lastDay.getTime() / 1000)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, { exact: true })).toBeVisible();
+  expect((await api.subscription(made)).status).toBe("cancelled");
+  expect(paidUntil()).toBe(until);
+  expect(subscriptions().map(({ status }) => status)).toEqual(["cancelled"]);
+  await logRazorpay("cancelled", made);
+
+  // The same app, in a tab whose clock is 3 days before paid-until.
+  const later = await page.context().newPage();
+  await later.clock.install({ time: new Date((until - 3 * 24 * 60 * 60) * 1000) });
+  await later.goto("/");
+  await expect(later.getByText(`Your plan is paid until the end of ${dateOf(until - 1)}. You lose access to your projects 7 days after the plan ends.`, { exact: true })).toBeVisible();
+  await later.close();
+}
+
+/** Step 5: the owner refunds the payment with the test key's refund call and runs `account sync`: the period's paid time ends at its start. */
+async function refunded(made: string) {
+  const paidInvoice = (await api.invoicesOf(made)).find(({ status }) => status === "paid");
+  expect(paidInvoice?.paymentId).toBeDefined();
+  const refund = await fetch(`https://api.razorpay.com/v1/payments/${paidInvoice?.paymentId ?? ""}/refund`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${Buffer.from(`${settings.keyId}:${settings.keySecret}`).toString("base64")}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  expect(refund.ok).toBe(true);
+  await refund.body?.cancel();
+  // Razorpay's refund is `pending` for a moment before the payment reads fully refunded.
+  await expect.poll(() => (account("sync", user.email).status === 0 ? paidUntil() : "no answer"), { timeout: 120_000, intervals: [5_000] }).toBe(paidInvoice?.billingStart);
+  expect(shows(user.email, /^Payment: .+ refunded/m)).toBe(true);
+  await logRazorpay("refunded", made);
+}
+
 /** Step 6: the owner ends the account: lapsed; the pay page; paying again from it makes a new subscription and opens the app. The new one's id. */
 async function endedAndPaidAgain(page: Page, made: string): Promise<string> {
   const ended = account("end", user.email);
   expect(ended.status).toBe(0);
-  expect(/^.+: 1 subscriptions cancelled in Razorpay; 1 entitlements ended\./m.test(ended.said)).toBe(true);
+  // The plan was cancelled in step 4, so nothing is left to cancel.
+  expect(/^.+: 0 subscriptions cancelled in Razorpay; 1 entitlements ended\./m.test(ended.said)).toBe(true);
   expect((await api.subscription(made)).status).toBe("cancelled");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
@@ -191,14 +250,16 @@ async function deleted(page: Page, again: string) {
   await expect(signInHeading(page)).toBeVisible();
 }
 
-test("the test user fails a payment, leaves one, and pays on Razorpay's Hosted Checkout, coming back each time with what happened; ended by the owner, they pay again from the lock; deleting the account cancels the subscription in Razorpay", async ({ page }) => {
-  test.setTimeout(10 * 60_000);
+test("the test user fails a payment, leaves one, and pays on Razorpay's Hosted Checkout, coming back each time with what happened; cancels in Your plan and is refunded; ended by the owner, they pay again from the lock; deleting the account cancels the subscription in Razorpay", async ({ page }) => {
+  test.setTimeout(12 * 60_000);
   await page.goto("/");
   await signInOnAuth0(page, () => accountButton(page));
 
   const made = await failedPayment(page);
   await cancelledPayment(page, made);
   await paid(page, made);
+  await cancelled(page, made);
+  await refunded(made);
   const again = await endedAndPaidAgain(page, made);
   await deleted(page, again);
 });

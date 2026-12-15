@@ -1,22 +1,25 @@
-import { useId, type ComponentProps } from "react";
+import { useId, useRef, useState, type ComponentProps } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, portalAddress } from "./client";
+import { checkoutAddress } from "./client";
+import { PlanDialog } from "./PlanDialog";
 
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
- * account's menu: the address, the plan, the way to pay or to manage it on Razorpay's page, and "Sign out".
- * `placement` is "under" in the projects page's header, and "beside" at the foot of an open
- * project's panel strip.
+ * account's menu: the address, the plan, the way to pay or "Manage plan", which opens "Your plan",
+ * and "Sign out". `placement` is "under" in the projects page's header, and "beside" at the foot of
+ * an open project's panel strip. Closing "Your plan" gives focus back to the button.
  */
 export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
   const { account, signOut, leaveFor } = useSignedIn();
   const menuId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [planOpen, setPlanOpen] = useState(false);
   const name = `Account: ${account.email}`;
-  const paid = account.state === "paid";
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         popoverTarget={menuId}
         aria-haspopup="menu"
@@ -32,10 +35,19 @@ export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof M
         <p aria-hidden="true" className="max-w-72 truncate px-3 py-1.5 text-ink-muted">
           {account.email}
         </p>
-        <p className="px-3 py-1.5 text-ink-muted">{paid ? "Paid plan" : "Free plan"}</p>
-        <MenuItem label={paid ? "Manage plan" : "Upgrade"} onSelect={() => leaveFor(paid ? portalAddress : checkoutAddress)} />
+        <p className="px-3 py-1.5 text-ink-muted">{account.state === "paid" ? "Paid plan" : "Free plan"}</p>
+        {account.state === "paid" ? <MenuItem label="Manage plan" onSelect={() => setPlanOpen(true)} /> : <MenuItem label="Upgrade" onSelect={() => leaveFor(checkoutAddress)} />}
         <MenuItem label="Sign out" onSelect={signOut} />
       </MenuPopover>
+      {planOpen && account.state === "paid" ? (
+        <PlanDialog
+          account={account}
+          onClose={() => {
+            setPlanOpen(false);
+            buttonRef.current?.focus();
+          }}
+        />
+      ) : null}
     </>
   );
 }

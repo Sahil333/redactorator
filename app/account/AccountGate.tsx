@@ -1,9 +1,10 @@
 import { createContext, use, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { AllowancePort } from "../../engine/api/facade";
 import { AskDialog } from "../AskDialog";
-import type { Message } from "../Notifications";
+import { occurrenceOf, type Message } from "../Notifications";
 import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNewVersionReady } from "../serviceWorker";
 import { checkoutAddress } from "./client";
+import { lastDayPaid } from "./dates";
 import { GatePage } from "./GatePage";
 import { paymentMessage, usePaymentReturn } from "./paymentReturn";
 import type { RunningAccount } from "./state";
@@ -21,7 +22,11 @@ interface SignedIn {
   readonly setLeaveStep: (step: LeaveStep | undefined) => void;
   /** Says whether a restore tab is open, whose results are held in memory only. */
   readonly setRestoreOpen: (open: boolean) => void;
-  /** What the app says of the way back from Razorpay, for the notification area, until it is dismissed: none or one message. */
+  /** Checks in now, as after the plan was cancelled, so the app runs from the server's new record. */
+  readonly checkIn: () => Promise<void>;
+  /** Says in the notification area that the plan is cancelled, until it is dismissed. */
+  readonly sayCancelled: () => void;
+  /** What the app says of payment, for the notification area, until dismissed: the way back from Razorpay, and a cancel. */
   readonly paymentMessages: readonly Message[];
 }
 
@@ -38,19 +43,28 @@ function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => voi
 
 type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "leaveForUpdate" | "signOut" | "setLeaveStep">;
 
+/** The notice after "Cancel plan" (docs/designs/payments-razorpay.md, S34), naming the last day paid from the record the check-in brought; each cancel a new one. */
+function cancelledMessage(account: RunningAccount, cancel: object | undefined, onDismiss: () => void): readonly Message[] {
+  if (cancel === undefined || account.state !== "paid") return [];
+  return [{ id: occurrenceOf(cancel), tone: "info", text: `Your plan is cancelled. It is paid until the end of ${lastDayPaid(account.paidUntil)}.`, staysOnOpening: true, onDismiss }];
+}
+
 /**
- * The app for one account, and what lives only while it shows: whether a restore tab is open, and
- * the question asked before leaving one. A page in its place drops both. The service worker is
- * registered here, once an account is let in, so a visitor who never signs in gets none.
+ * The app for one account, and what lives only while it shows: whether a restore tab is open, the
+ * question asked before leaving one, and the notice of a cancel. A page in its place drops them. The
+ * service worker is registered here, once an account is let in, so a visitor who never signs in gets none.
  */
-function SignedInApp({ account, running, payment, children }: {
+function SignedInApp({ account, running, check, payment, children }: {
   readonly account: RunningAccount;
   readonly running: Running;
+  readonly check: () => Promise<void>;
   readonly payment: ReturnType<typeof usePaymentReturn>;
   readonly children: ReactNode;
 }) {
   const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep } = running;
   useEffect(registerWorker, []);
+  // The cancel whose notice shows, until it is dismissed.
+  const [cancel, setCancel] = useState<object | undefined>(undefined);
   const restoreOpen = useRef(false);
   // What to do once the person agrees to leave a restore's results behind.
   const [asking, setAsking] = useState<(() => void) | undefined>(undefined);
@@ -67,7 +81,12 @@ function SignedInApp({ account, running, payment, children }: {
     loadNewVersion: () => afterAsking(() => void leaveForUpdate()),
     setLeaveStep,
     setRestoreOpen,
-    paymentMessages: payment.notice === undefined ? [] : [paymentMessage(payment.notice, { onTryAgain: () => goTo(checkoutAddress), onDismiss: payment.dismiss })],
+    checkIn: check,
+    sayCancelled: () => setCancel({}),
+    paymentMessages: [
+      ...(payment.notice === undefined ? [] : [paymentMessage(payment.notice, { onTryAgain: () => goTo(checkoutAddress), onDismiss: payment.dismiss })]),
+      ...cancelledMessage(account, cancel, () => setCancel(undefined)),
+    ],
   };
   return (
     <SignedInContext value={signedIn}>
@@ -118,7 +137,7 @@ export function AccountGate({ children }: { readonly children: ReactNode }) {
   if (gate.page !== "app") return <GatePage gate={gate} payment={payment.notice} {...actions} />;
   // Another account gets an app of its own, started afresh.
   return (
-    <SignedInApp key={gate.account.id} account={gate.account} running={running} payment={payment}>
+    <SignedInApp key={gate.account.id} account={gate.account} running={running} check={check} payment={payment}>
       {children}
     </SignedInApp>
   );

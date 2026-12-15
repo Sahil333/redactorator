@@ -52,14 +52,31 @@ async function fromMenu(page: Page, item: string) {
   await menuItem(page, item).click();
 }
 
+/** "Your plan", which the account menu's "Manage plan" opens. */
+const yourPlan = (page: Page) => page.getByRole("dialog", { name: "Your plan" });
+
+/** Opens "Your plan" and presses its "Pay for the plan". */
+async function payForThePlan(page: Page) {
+  await fromMenu(page, "Manage plan");
+  await yourPlan(page).getByRole("link", { name: "Pay for the plan" }).click();
+}
+
+/** A grant to the end of the day 20 days from now: paid, ending in reach of the subscription that starts after it. */
+function grantFor20Days(email: string) {
+  account("grant", email, "--until", new Date(Date.now() + 20 * day * 1000).toISOString().slice(0, 10), "--note", "pilot", "--yes");
+}
+
 /** Runs a check-in now, as the browser coming back online does. */
 const checkInNow = (page: Page) => page.evaluate(() => dispatchEvent(new Event("online")));
 
-/** On the stand-in's Hosted Checkout, reached through the hand-off page: checks what it was sent and presses `button`. */
-async function onCheckout(page: Page, button: "Pay" | "Fail" | "Cancel Payment") {
+/**
+ * On the stand-in's Hosted Checkout, reached through the hand-off page: checks what it was sent and
+ * presses `button`. A subscription that starts when paid time ends is paid with its ₹5 authorisation.
+ */
+async function onCheckout(page: Page, button: "Pay" | "Fail" | "Cancel Payment", payable = "₹1,299") {
   await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
   await expect(page.getByRole("heading", { name: "LocalGuard AI" })).toBeVisible();
-  await expect(page.getByText("Amount payable is ₹1,299")).toBeVisible();
+  await expect(page.getByText(`Amount payable is ${payable}`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: button, exact: true }).click();
 }
 
@@ -345,7 +362,7 @@ test("Back from Razorpay's page goes back to the app's page, not to the hand-off
   expect(subscriptionsOf(person.email)).toHaveLength(1);
 });
 
-test("paid while Razorpay still reads the subscription `created`, as it does for a few seconds: the app opens as paid, and the menu's Manage plan goes to the subscription's page, not to a second payment", async ({ page }) => {
+test("paid while Razorpay still reads the subscription `created`, as it does for a few seconds: the app opens as paid, and Your plan offers the subscription's page, not a second payment", async ({ page }) => {
   const person = await signedIn(page, 10);
   await fromMenu(page, "Upgrade");
   await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
@@ -357,26 +374,28 @@ test("paid while Razorpay still reads the subscription `created`, as it does for
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["created"]);
   await fromMenu(page, "Manage plan");
 
-  await expect(page.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
+  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), yourPlan(page).getByRole("link", { name: "Change how you pay" }).click()]);
+  await expect(razorpayTab.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
+  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toHaveCount(0);
   expect(subscriptionsOf(person.email)).toHaveLength(1);
 });
 
-test("upgrading from the account menu goes to checkout; for slice R1 the portal link opens the subscription's own page on Razorpay, which does not come back", async ({ page }) => {
-  const person = await signedIn(page, 10);
+test("upgrading from the account menu goes to checkout; once paid, the menu's Manage plan opens Your plan in the app, which leaves nothing", async ({ page }) => {
+  await signedIn(page, 10);
   await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();
   await accountButton(page).click();
   await expect(page.getByRole("menu")).toContainText("Free plan");
   await menuItem(page, "Upgrade").click();
   await onCheckout(page, "Pay");
   await expect(page.getByText(/free documents/)).toHaveCount(0);
-  const [subscription] = subscriptionsOf(person.email);
+  // The app takes the way back's word out of the address once it has read it.
+  await expect.poll(() => new URL(page.url()).search).toBe("");
+  const appAddress = page.url();
 
   await fromMenu(page, "Manage plan");
 
-  await expect(page.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
-  expect(page.url()).toBe(`${razorpayPagesOrigin}/subscriptions/${subscription?.id}`);
-  await expect(page.getByText("Your subscription is active")).toBeVisible();
-  await expect(page.getByRole("link")).toHaveCount(0);
+  await expect(yourPlan(page).getByRole("heading", { name: "Your plan" })).toBeVisible();
+  expect(page.url()).toBe(appAddress);
 });
 
 test("an account whose subscription has not ended is sent back to the app, not to a second payment", async ({ page }) => {
@@ -599,9 +618,9 @@ test("a lapsed answer during a session saves and closes the open project, then s
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
 });
 
-test("when the open project cannot be saved, Manage plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
+test("when the open project cannot be saved, Pay for the plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
   const person = await signedIn(page);
-  account("grant", person.email, "--until", "2099-01-01", "--note", "pilot", "--yes");
+  grantFor20Days(person.email);
   await page.reload();
   await openPdf(page, oneWordPdf);
   await saved(page);
@@ -609,7 +628,8 @@ test("when the open project cannot be saved, Manage plan does not leave: the pro
   await markText(page, 1, janeRoe, "Person");
   await expect(page.getByRole("banner").getByText("Not saved")).toBeVisible();
 
-  await fromMenu(page, "Manage plan");
+  await payForThePlan(page);
+  await yourPlan(page).getByRole("button", { name: "Close" }).click();
 
   // The project is neither held inert nor left: Undo works on it.
   await page.getByRole("button", { name: "Undo" }).click();
@@ -618,9 +638,9 @@ test("when the open project cannot be saved, Manage plan does not leave: the pro
   expect(new URL(page.url()).origin).not.toBe(razorpayPagesOrigin);
 });
 
-test("with a restore tab open, the portal link and Sign out ask first, since a restore's results are not saved", async ({ page }) => {
+test("with a restore tab open, Pay for the plan and Sign out ask first, since a restore's results are not saved", async ({ page }) => {
   const person = await signedIn(page);
-  account("grant", person.email, "--until", "2099-01-01", "--note", "pilot", "--yes");
+  grantFor20Days(person.email);
   await page.reload();
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -630,32 +650,33 @@ test("with a restore tab open, the portal link and Sign out ask first, since a r
   await expect(restoreResult(page)).toBeVisible();
   const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
 
-  await fromMenu(page, "Manage plan");
+  await payForThePlan(page);
   await expect(question).toContainText("Restored results are kept only while this page is open. Download any you need first.");
   await question.getByRole("button", { name: "Cancel" }).click();
+  await yourPlan(page).getByRole("button", { name: "Close" }).click();
   await expect(restoreResult(page)).toBeVisible();
   await fromMenu(page, "Sign out");
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(accountButton(page)).toBeVisible();
 
-  // An account paid by a grant alone has only checkout to manage.
-  await fromMenu(page, "Manage plan");
+  // An account paid by a grant alone pays for a plan that starts when the grant ends.
+  await payForThePlan(page);
   await question.getByRole("button", { name: "Leave" }).click();
-  await onCheckout(page, "Pay");
+  await onCheckout(page, "Pay", "₹5");
   await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
   await expect(restoreResult(page)).toHaveCount(0);
-  expect(account("show", person.email)).toContain(" payment ");
+  expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["authenticated"]);
 });
 
 test("a restore question left open goes with the app when another account takes its place", async ({ page, context }) => {
   const person = await signedIn(page);
-  account("grant", person.email, "--until", "2099-01-01", "--note", "pilot", "--yes");
+  grantFor20Days(person.email);
   await page.reload();
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await setMode(page, "Pseudonymise");
   await restorePasted(page, "PERSON_1");
-  await fromMenu(page, "Manage plan");
+  await payForThePlan(page);
   const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
   await expect(question).toBeVisible();
   const other = newIdentity("email");
@@ -667,6 +688,7 @@ test("a restore question left open goes with the app when another account takes 
 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
   await expect(question).toHaveCount(0);
+  await expect(yourPlan(page)).toHaveCount(0);
 });
 
 test("when Razorpay cannot be reached, a trip to pay comes back to a page that says so, and Back to the app returns", async ({ page }) => {

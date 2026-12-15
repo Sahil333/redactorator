@@ -33,8 +33,8 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
 | `record.ts` | The signed record (see "The record") |
 | `razorpay.ts` | The only file that speaks Razorpay's API: one call each, with a 10-second limit and Razorpay's `429` handled, each answer checked; the checkout's and the webhook's signatures |
-| `paidTime.ts` | `syncAccount`, the one function that writes paid time from Razorpay; the per-account queue; `cancelAtOnce` (see "Payment") |
-| `billing.ts` | `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`, `billing/cancelled/<subscription>` and, for now, `billing/portal` (see "Payment") |
+| `paidTime.ts` | `syncAccount`, the one function that writes paid time from Razorpay; the per-account queue; `cancelAtOnce` and `cancelPlan` (see "Payment") |
+| `billing.ts` | `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`, `billing/cancelled/<subscription>`, `billing/payment-method`, and for "Your plan" `billing/plan`, `billing/cancel` and `billing/invoice/<invoice>` (see "Payment") |
 | `payPage.ts` | The hand-off page and its script |
 | `razorpayWebhook.ts` | `POST /api/v1/razorpay/webhook`: checks Razorpay's signature, answers, then syncs the event's account |
 | `limitedBody.ts` | Reads a request's body up to a limit |
@@ -64,7 +64,7 @@ The app registers a service worker (`sw.js`, made by `vite-plugin-pwa` from Work
 `app/serviceWorker.ts` and `vite.config.ts`) once a signed-in account is let in. It keeps a copy of
 every file the build writes, so the app opens with no connection and while this server is down. It
 never keeps or answers anything under `/api/` or `/models/`, navigations included, so sign-in,
-checkout, the portal, the check-in and the claim always reach this server. A new release is
+checkout, "Your plan", the check-in and the claim always reach this server. A new release is
 fetched in the background when the app is loaded, and the app shows "A new version is ready"
 until the person loads it; it never reloads by itself, but for the update page (the check-in's
 `{ update: true }`).
@@ -259,14 +259,21 @@ Razorpay's runs in the app's pages.
 account's queue (below) the server syncs the account, then:
 
 - an account that is not lapsed and has a live subscription is sent back to `/`, or to
-  `/?payment=confirming` while none of its invoices is paid: there is nothing to buy;
+  `/?payment=confirming` while none of its invoices is paid and it does not start later: there is
+  nothing to buy;
 - a lapsed account's live subscriptions are cancelled at once, with their unpaid invoices, first;
-- an unfinished subscription (`created`, unpaid) with more than 10 minutes of its hour left is
-  reused; otherwise a new one is made, with the plan, `total_count` 1200, `quantity` 1, `expire_by`
-  an hour on, `customer_notify` false and `notes.account`, and stored before anything else, since
-  Razorpay cannot list subscriptions by customer or note;
+- an unfinished subscription (`created`, unpaid) with more than 10 minutes of its hour left, made to
+  start when this one would, is reused; otherwise a new one is made, with the plan, `total_count`
+  1200, `quantity` 1, `expire_by` an hour on, `customer_notify` false and `notes.account`, and stored
+  before anything else, since Razorpay cannot list subscriptions by customer or note;
+- while the account's paid-until is still ahead, as after "Cancel plan" or on a grant, the new
+  subscription is made with `start_at` at paid-until, so nothing is paid twice: Hosted Checkout then
+  takes only a ₹5 authorisation, which Razorpay refunds by itself, the subscription reads
+  `authenticated` with no invoice, and it first charges at paid-until. Razorpay refuses a `start_at`
+  10 years or more ahead; checkout then answers as when Razorpay cannot be reached;
 - the answer is the hand-off page: a form that posts the person on to Hosted Checkout with the key
-  id, the subscription, the plan's amount and currency (read from Razorpay once), `recurring`,
+  id, the subscription, the plan's amount (or the ₹5 authorisation, 500 paise, for a subscription
+  that starts later, which is the only amount Hosted Checkout takes for one) and currency (read from Razorpay once), `recurring`,
   "LocalGuard AI", "Monthly plan" and the two return addresses. `billing/pay.js`, from our own origin,
   submits it; the page's button does when scripts do not run. Its policy alone has `form-action` set
   to Hosted Checkout's origin; every other answer keeps `form-action 'none'`.
@@ -277,8 +284,9 @@ whose subscription is the path's and whose signature checks with the key secret 
 with `error[...]` fields is a *failure*; anything else, a bad signature included, goes to `/` with no
 read. The server finds the account from the subscription it stored (after a database restore, a
 signed return stores a lost subscription again for the account its notes name), syncs, and sends the
-browser on with `303`: `/?payment=paid`, `/?payment=confirming` (a signed return reads up to 3 times,
-2 seconds apart, while the invoice is not yet paid), or `/?payment=failed`. A return for a
+browser on with `303`: `/?payment=paid` (also for a subscription that starts later once its
+authorisation is done), `/?payment=confirming` (a signed return reads up to 3 times, 2 seconds
+apart, while the invoice is not yet paid), or `/?payment=failed`. A return for a
 subscription another return synced in the last 10 seconds reads nothing, unless it is signed with
 a new payment. "Cancel Payment" comes to `GET /api/v1/billing/cancelled/<subscription>`, which sends
 the browser to `/?payment=cancelled`. Paid time comes only from what the server reads with its own key.
@@ -328,16 +336,34 @@ an answer ends the sync without writing; the next trigger reads again.
   syncs its account. An event is a reason to sync, never the data, so a repeated or out-of-order one
   changes nothing. An event about a subscription the server does not have does nothing.
 - The check-in syncs first, waiting at most 5 seconds, while the account has an unfinished
-  subscription (not ended, no paid invoice, whatever its age), and when the account has a live
+  subscription (not ended, no paid invoice, whatever its age, but for one that starts later once
+  its authorisation is done, which has nothing to find before it starts), and when the account has a live
   subscription and the time is between its paid-until and its lock date. A lapsed account with a
   subscription still stored as live is answered `lapsed` at once, and the sync that cancels the
   subscription runs after the answer. A check-in sync that fails, whichever of these started it, is
   written to the server's log as `<time> check-in: <account id> not synced: <why>`. Otherwise it makes no call.
-- `GET /api/v1/billing/portal`, until "Your plan" replaces it: the live subscription's own page on
-  Razorpay, which does not send the person back; with no live subscription, checkout.
+**"Your plan".** Razorpay has no portal, so the app's account menu opens a panel of its own:
 
-A navigation with no session goes back to `/`. When Razorpay cannot be reached, checkout and the
-portal send the browser to `/?refused=payment-unavailable`, which the app shows as a page of its own.
+- `GET /api/v1/billing/plan` answers from the database, with no call to Razorpay:
+  `{ subscription: "live" | "none", payments }`, each payment with when it was paid, its period
+  (`from`, and `until` as Razorpay billed it, which a refund or `account end` does not change), its
+  amount and currency, whether it was fully refunded, and its invoice id. `401 signed-out`;
+  `403 lapsed` for a lapsed account, which cannot open the app.
+- `POST /api/v1/billing/cancel` takes the session cookie and the `Origin` header, no body. In the
+  account's queue it syncs, cancels each live subscription at once with its unpaid invoices, records
+  `cancelled` `{ why: "by-person" }`, and sets `will_not_renew` and clears `charge_failed_at`. Paid
+  time is kept. `204`, also when nothing was live; `403 bad-origin`; `502 payment-unavailable` when
+  Razorpay does not answer, or refuses, and a subscription is left live.
+- `GET /api/v1/billing/payment-method`, "Change how you pay", opened in a new tab: the live
+  subscription's own page on Razorpay, which offers "Update Payment Method" and does not send the
+  person back; with none live, `/`.
+- `GET /api/v1/billing/invoice/<invoice>`, "Invoice", opened in a new tab: for one of the account's
+  own paid invoices, Razorpay's page for it, which shows the invoice and offers a download; for any
+  other, `/`. The address is read from Razorpay each time and never stored.
+
+A navigation with no session goes back to `/`. When Razorpay cannot be reached, checkout, the payment
+method and an invoice send the browser to `/?refused=payment-unavailable`, which the app shows as a
+page of its own.
 
 ### What the owner sets in Razorpay's dashboard
 

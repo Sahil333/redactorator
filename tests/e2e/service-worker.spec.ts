@@ -203,7 +203,7 @@ test("/api/ and /models/ are never answered from the saved copy: online they rea
   await context.setOffline(true);
   // In a tab of its own, run by the same worker, so the browser's error page is not left in the test's page.
   const offline = await context.newPage();
-  for (const path of ["/api/v1/auth/start", "/api/v1/auth/google", "/api/v1/billing/checkout", "/api/v1/billing/portal", "/models/no-such-piece"]) {
+  for (const path of ["/api/v1/auth/start", "/api/v1/auth/google", "/api/v1/billing/checkout", "/api/v1/billing/payment-method", "/api/v1/billing/invoice/inv_None0000000000", "/models/no-such-piece"]) {
     await expect(offline.goto(path)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
   }
   await offline.close();

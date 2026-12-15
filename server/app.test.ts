@@ -200,7 +200,10 @@ test.each(["/../outside.txt", "/assets/../../outside.txt", "/%2e%2e/outside.txt"
 test.each([
   ["the hand-off page's script", "/api/v1/billing/pay.js", "GET"],
   ["checkout with no session", "/api/v1/billing/checkout", "GET"],
-  ["the portal with no session", "/api/v1/billing/portal", "GET"],
+  ["the payment method with no session", "/api/v1/billing/payment-method", "GET"],
+  ["Your plan's call with no session", "/api/v1/billing/plan", "GET"],
+  ["the cancel with no session", "/api/v1/billing/cancel", "POST"],
+  ["an invoice with no session", "/api/v1/billing/invoice/inv_Any00000000000", "GET"],
   ["the return with nothing posted", "/api/v1/billing/return/sub_Any00000000000", "POST"],
   ["the cancelled route", "/api/v1/billing/cancelled/sub_Any00000000000", "GET"],
   ["the webhook", "/api/v1/razorpay/webhook", "POST"],
