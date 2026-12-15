@@ -6,7 +6,7 @@ import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
-import { everyDocument, pending, type DocumentId, type Project, type Settings } from "../../model/project";
+import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
@@ -26,6 +26,7 @@ import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { profileOf, projectOf } from "./effects/profile";
+import { removerOf } from "./effects/remove";
 import { restoreOf } from "./effects/restore";
 import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
@@ -67,8 +68,8 @@ export interface SessionHost {
   readonly restore: RestoreClient;
   /** The OCR worker, which reads documents still being read and writes our layer. */
   readonly ocr: OcrClient;
-  /** Reads chosen files and has the PDF worker prepare them, within the allowance's budget. */
-  intake(files: readonly IncomingFile[]): Promise<Intake>;
+  /** Reads chosen files and has the PDF worker prepare them, within the allowance's budget; a file of `held`, removed from the project, takes its old id (T43). */
+  intake(files: readonly IncomingFile[], held: readonly HeldFile[]): Promise<Intake>;
   readonly allowance: AllowancePort;
   /** Adds a type the user typed to the settings, once. */
   addCustomType(name: string): void;
@@ -152,7 +153,11 @@ export function openSession(
     const files = stored.get(document);
     if (files === undefined) return;
     stored.delete(document);
-    void files.then((read) => findings.reopened(document, read, texts));
+    void files.then((read) => {
+      // A document removed meanwhile opens no review.
+      const now = view()?.parts.record.present.project;
+      if (now !== undefined && documentIn(now, document) !== undefined) findings.reopened(document, read, texts);
+    });
   }
 
   const updater = updaterOf({
@@ -205,7 +210,8 @@ export function openSession(
     },
   };
   const approval = approvalOf({ source, view, allowed, dispatch, change });
-  const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change });
+  const remover = removerOf({ store, folder, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
+  const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
   const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
@@ -287,6 +293,7 @@ export function openSession(
         const at = allowed("query");
         return Promise.resolve(at.ok ? queue.retry() : at);
       },
+      remove: remover.remove,
     },
     viewer,
     detection: { run: detection.run, stop: detection.stop },
@@ -338,8 +345,9 @@ export function openSession(
       dispatch({ type: "closeStarted" });
       // A run is stopped, and its pattern stage's hits lost, as on a reload; a model stage's are on disk already.
       await detection.end();
-      // An add, an approval being worked out or a confirm lands first; an approval waiting for its heads-up is cancelled.
+      // An add, a removal, an approval being worked out or a confirm lands first; an approval waiting for its heads-up is cancelled.
       await adder.settled();
+      await remover.settled();
       await approval.settled();
       await findings.settled();
       await updater.settled();

@@ -1,6 +1,7 @@
 import type { AllowancePort, Engine, IncomingFile, Session } from "../api/facade";
 import type { EngineState, Problem } from "../api/state";
 import { modelStageRunning } from "../model/detection";
+import type { HeldFile } from "../model/project";
 import { detectionClient } from "./detect-client/client";
 import { modelClient } from "./detect-client/modelClient";
 import { createDispatcher } from "./dispatcher";
@@ -125,7 +126,9 @@ export function createEngine(
     if (startsByItself(part, library.settings.settings)) models.download(false);
   });
   const { allowance } = start;
-  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, onPdf);
+  /** Intake over the PDF worker within the allowance's budget; `held`, an open project's removed files, take their old ids. */
+  const take = (files: readonly IncomingFile[], held: readonly HeldFile[], onPdf?: OnPdf) =>
+    intake(files, client, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, held, onPdf);
   // The open Session's reading queue checks the setting `ocr` whenever it changes (docs/designs/ocr-and-images.md, T6).
   let ocrSetting = dispatcher.getState().library.settings.settings.ocr;
   dispatcher.subscribe(() => {
@@ -155,7 +158,10 @@ export function createEngine(
     allowance,
     addCustomType: (name) => addCustomType(name),
   };
-  const { library: facade, addCustomType } = createLibrary({ state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, allowance, intake: take, session }, start);
+  const { library: facade, addCustomType } = createLibrary(
+    { state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, allowance, intake: (files, onPdf) => take(files, [], onPdf), session },
+    start,
+  );
   client.onStatus((status) => dispatcher.dispatch({ type: "workerChanged", worker: workerOf(status) }));
 
   let publishedFrom = dispatcher.getState();

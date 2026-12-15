@@ -2,6 +2,7 @@ import type { DocumentDetection, RunNotice } from "../../../api/state";
 import { foundNothing, stages, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
+import { without } from "./maps";
 
 /** Per document with a run under way or a notice: the run, and each stage's notice about its last run or its dropped findings review. */
 export type DetectionPart = ReadonlyMap<DocumentId, Pick<DocumentDetection, "run" | "notices">>;
@@ -63,7 +64,7 @@ function stageEnded(part: DetectionPart, change: Extract<SessionChange, { readon
  * stage starts), and the notice per stage that a stage which opened no findings review leaves, or
  * a dropped findings review. A new run clears every stage's notice; dismissing one clears that
  * stage's; a findings review that ends clears the notices that a stage found nothing. A pattern
- * stage the model stage follows hands the run on to it.
+ * stage the model stage follows hands the run on to it. A removed document's entry goes.
  */
 export function detection(part: DetectionPart, change: SessionChange): DetectionPart {
   switch (change.type) {
@@ -81,6 +82,8 @@ export function detection(part: DetectionPart, change: SessionChange): Detection
     case "findingsApplied":
     case "findingsClosed":
       return withoutFoundNothing(part, change.document);
+    case "documentRemoved":
+      return without(part, change.document);
     case "noticeSet": {
       const entry = part.get(change.document);
       return new Map(part).set(change.document, { run: entry?.run ?? { state: "idle" }, notices: { ...entry?.notices, [change.stage]: change.notice } });

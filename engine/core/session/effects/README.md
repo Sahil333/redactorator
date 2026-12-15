@@ -61,11 +61,27 @@ records that the [slices](../slices/README.md) reduce.
   - `adderOf(host)`: builds `documents.add` plus `settled()`. A file intake
     marks to be read is written still being read (`ocr: "pending"`), with no
     spread, and queued (`ocrQueued`); `add` names it in `reading` as well as
-    in `added` (docs/designs/ocr-and-images.md, T5).
+    in `added` (docs/designs/ocr-and-images.md, T5). Intake gets the
+    project's `held`; a file given a removed document's id has that id's
+    stored words and findings files removed through the save queue, after any
+    removal under way, before anything is written (T43); the change that
+    writes the documents takes their ids out of `held`.
+- `remove.ts` (docs/designs/ocr-and-images.md, T40)
+  - `removerOf(host)`: builds `documents.remove` plus `settled()`.
+  - `queuedFiles(folder, document)`: a document's stored words folder and its
+    six findings files in this build's tag folder, removed through the save
+    queue.
+  - `clearRemoved(store, folder, project)`: run as a project opens, before
+    its Session: removes again, for each id in `held`, its stored words,
+    findings and prepared files in this build's tag folder, and every file in
+    the project's folder that no document lists and whose bytes are a held
+    file's. A failure waits for the next opening.
 - `ocrQueue.ts` (docs/designs/ocr-and-images.md, T12 to T17)
   - `ocrQueueOf(host)`: the reading queue: `wake()`, `landed(change)`,
     `readNext(document)`, `retry()`, `halt()`, which ends a reading in order
-    and resolves once it has ended, and `resume()`.
+    and resolves once it has ended, `resume()`, and `forget(document)`, which
+    drops what the queue holds of a document about to be removed and, when it
+    is the document whose turn it is, halts the queue (T16, T40).
   - A document's turn is T13's six steps: the worker opens its working copy
     and pictures; the engine is loaded, unless the worker holds one, behind the
     loading mark `ocr/engine-loading.json`, written and waited for first and
@@ -291,7 +307,16 @@ records that the [slices](../slices/README.md) reduce.
   claims their ids from the allowance (`claim.ts:keepClaimed`), removes the
   files of those not granted, and only the granted documents join; the others
   are refused with `free-limit` or `count-unreachable`. A file refused by
-  intake, or an add that fails before the claim, is not counted.
+  intake, or an add that fails before the claim, is not counted. A removed
+  file added again is claimed under its old id, which the server grants at no
+  cost (T43).
+- Removing a document saves the record first; its stored words and findings
+  files are removed through the save queue, behind every write still
+  waiting; only once the save queue has landed are its working copy, text,
+  images and original removed. Older builds' tag folders are left as they are
+  (`remove.ts:removerOf`). A delete that fails is tried again when the project
+  next opens (`remove.ts:clearRemoved`, called from
+  `library/effects/open.ts:openProject`).
 - An approval plan counts every found value of the document's open findings
   review, ticked or not, as `unmarkedFindings` (`plan.ts:run`).
 - A confirm builds one mark per place of each ticked finding with

@@ -363,7 +363,14 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `Settings.ocr` (one of `ocrSettings`) is whether scanned pages and pictures
   are read, `"on"` by default. A document's optional `ocr: "pending"` says it
   is still being read; absent, it has joined (docs/designs/ocr-and-images.md,
-  T1 and T2).
+  T1 and T2). A hidden value's `from` names the document whose approval set
+  it; it is absent once that document was removed (T40).
+- `HeldFile` and `Project.held`: each file removed from the project, by the
+  SHA-256 of its bytes and the id its document had; absent when there are
+  none (T43). `withoutDocument(project, held)` removes a document: its file
+  joins `held`, and each hidden value from it loses `from`; the list of hidden
+  values keeps every value. `withDocuments(project, added)` adds documents
+  after the others and takes the ids they use out of `held`.
 - `joined(project)`, `pending(project)` and `everyDocument(project)`: the
   documents list as each kind of code needs it (T3), each the same array for
   the same record. No other file reads `Project.documents`;
@@ -374,7 +381,10 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `Reach`, `reachOf`, `newFrom`.
 - `TextPlace`, `Change`, `changed`.
 - `hiddenTextKeys`, `keysToFind`.
-- `Approval`, `approve(project, id, readings, textPlaces, removed)`.
+- `Approval`, `approve(project, id, readings, textPlaces, removed)`. A value
+  stops being hidden when the approved document no longer marks it but holds
+  it in its text, or the value came from that document; a value without
+  `from` came from no document.
 - `spreadToAdded(project, added, readings, textPlaces)`.
 
 ### Ground truth (`groundTruth.ts`)

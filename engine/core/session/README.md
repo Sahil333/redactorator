@@ -20,7 +20,8 @@ parts into the published `SessionState`.
     `ocrSettingChanged()`, which has the reading queue check the setting.
   - `SessionHost`: what the engine root gives a Session: `state()`,
     `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `detection`
-    (`DetectionClient`), `ocr` (`OcrClient`), `intake`, `allowance` (the
+    (`DetectionClient`), `ocr` (`OcrClient`), `intake`, which gives a file the
+    project holds as removed its old id, `allowance` (the
     account's `AllowancePort`, which adding documents claims from) and
     `addCustomType`.
 - `changes.ts`
@@ -33,7 +34,8 @@ parts into the published `SessionState`.
     and `standInsLinked` and `standInSplit`: the table with its new links;
     and the reading's (docs/designs/ocr-and-images.md, "Shapes decided here"):
     `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
-    `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`.
+    `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`; and
+    `documentRemoved`, which carries the removed file's `held` entry (T40).
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
@@ -63,7 +65,10 @@ parts into the published `SessionState`.
   this Session is no longer the open one, then the `gate` code
   (`facade.ts:openSession`, `allowed`, `view`).
 - The gate checks in order: closing (`session-closed`), an unknown document
-  (`unknown-document`), found among every document, a document still being read
+  (`unknown-document`), found among every document; for `documents.remove`,
+  then only whether an operation runs, the document's prepared files are not
+  read yet, or a run of Auto or a findings review is on it
+  (`remove-while-busy`, `gate.ts:removing`); for every other command, a document still being read
   (`still-reading`) for `add`, `mark`, `history`, `open`, `apply`, `approve`,
   `run` and the findings commands (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
@@ -120,6 +125,17 @@ parts into the published `SessionState`.
   prepared again (T13, T16). A join is the operation `joining`: it starts only
   when no other operation runs, and while it runs every command that starts an
   operation is refused with `busy-joining` (T14).
+- `documents.remove` (`effects/remove.ts`, T40) asks the queue to forget the
+  document, which ends a reading of it as closing does, any answer in flight
+  dropped, asks the gate again, and then, in the same task, dispatches
+  `documentRemoved`, so the queue cannot pick it up between. The record is
+  saved first, then the stored words and findings files are removed through
+  the save queue, and only once those have landed its prepared files and
+  original. Every slice drops what it holds for the document, the values
+  stand-ins found in it included; the table of stand-ins keeps every
+  record. Adding waits for a removal under way before it clears and writes
+  a removed file's id again (`effects/add.ts`). Closing waits for a
+  removal under way.
 - The OCR worker and the model worker are never alive together (T17). Before
   a run's model stage starts its worker, the Session dispatches `ocrPaused`,
   lets the page in hand finish, and ends the OCR worker, with a layer step in

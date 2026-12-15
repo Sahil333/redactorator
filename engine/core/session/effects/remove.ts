@@ -1,0 +1,94 @@
+// Removing a document from a project (docs/designs/ocr-and-images.md, T40), in a fixed order: the
+// record is saved first; then the document's stored words and findings files are deleted through
+// the Session's save queue, behind every write still waiting; then its other files in this build's
+// tag folder, and its original. A delete that fails is tried again when the project next opens
+// (`clearRemoved`). Older builds' tag folders are left as they are.
+import type { Result } from "../../../api/errors";
+import type { Session } from "../../../api/facade";
+import { everyDocument, type DocumentId, type Project } from "../../../model/project";
+import { READER_TAG } from "../../../pdf-protocol/messages";
+import type { Store } from "../../../storage/store";
+import { sha256 } from "../../hash";
+import { everyFindingsFile } from "../../stored/findings";
+import { ocrDocumentFolder } from "../../stored/ocr";
+import { originalPath, preparedPaths, recordsIn } from "../../stored/projects";
+import type { SessionChange } from "../changes";
+import type { SessionView } from "../gate";
+
+/** What removal uses: where the project is kept, the gate, how changes and files land, and the reading queue. */
+interface RemoveHost {
+  readonly store: Store;
+  readonly folder: string;
+  allowed(command: "remove", document: DocumentId): Result<SessionView>;
+  /** Dispatches a change to the project record, which saves it. */
+  change(change: SessionChange): void;
+  /** Writes a file through the save queue, or removes it when `content` is undefined. */
+  file(path: string, content: string | undefined): void;
+  /** Saves now; resolves once every change so far is written: true when all landed. */
+  flush(): Promise<boolean>;
+  /** The reading queue's part: it forgets the document, ending a reading of it, and reads on. */
+  readonly reading: { forget(document: DocumentId): Promise<void> | undefined; resume(): void };
+}
+
+/**
+ * A document's files that go through the save queue: its stored words, and its findings files in
+ * this build's tag folder. Adding a file under a removed document's id clears them too (T43).
+ */
+export const queuedFiles = (folder: string, document: DocumentId): string[] => [ocrDocumentFolder(folder, document), ...everyFindingsFile(recordsIn(folder, READER_TAG), document)];
+
+/** `documents.remove`, and `settled`, which resolves once no removal is under way. */
+export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"> & { settled(): Promise<unknown> } {
+  const { store, folder } = host;
+  let underWay: Promise<unknown> = Promise.resolve();
+
+  async function remove(id: DocumentId): Promise<Result<void>> {
+    const asked = host.allowed("remove", id);
+    if (!asked.ok) return asked;
+    const halting = host.reading.forget(id);
+    if (halting !== undefined) await halting;
+    // Asked again once a reading of it has ended, as another command may have started meanwhile;
+    // from here to the change nothing waits, so the queue cannot pick the document up again.
+    const at = host.allowed("remove", id);
+    const document = at.ok ? everyDocument(at.value.parts.record.present.project).find((each) => each.id === id) : undefined;
+    if (document !== undefined) host.change({ type: "documentRemoved", document: id, held: { sha256: document.sha256, id } });
+    if (halting !== undefined) host.reading.resume();
+    if (!at.ok) return at;
+    if (document === undefined) return { ok: false, error: { code: "unknown-document" } };
+    for (const path of queuedFiles(folder, id)) host.file(path, undefined);
+    // Until the record has landed, the document's working copy and original stay, so a project
+    // whose record could not be saved still opens with it.
+    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document)].map((path) => store.remove(path)));
+    return { ok: true, value: undefined };
+  }
+
+  return {
+    remove(document) {
+      const removing = remove(document);
+      underWay = Promise.allSettled([underWay, removing]);
+      return removing;
+    },
+    settled: () => underWay,
+  };
+}
+
+/**
+ * Tries again each delete of a removed document's that may not have landed, as the project opens:
+ * the stored words, findings files and prepared files in this build's tag folder of each id in
+ * `held`, and any file in the project's folder that no document lists whose bytes are a removed
+ * file's. A delete that fails waits for the next opening.
+ */
+export async function clearRemoved(store: Store, folder: string, project: Project): Promise<void> {
+  const held = project.held ?? [];
+  if (held.length === 0) return;
+  const listed = new Set(everyDocument(project).map((document) => originalPath(folder, document)));
+  const fingerprints = new Set(held.map((file) => file.sha256));
+  const originals: string[] = [];
+  for (const name of await store.files(folder)) {
+    const path = originalPath(folder, { file: name });
+    if (listed.has(path)) continue;
+    const bytes = await store.read(path);
+    if (bytes !== undefined && fingerprints.has(await sha256(bytes))) originals.push(path);
+  }
+  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id)]);
+  await Promise.allSettled([...paths, ...originals].map((path) => store.remove(path)));
+}

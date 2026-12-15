@@ -3,6 +3,7 @@ import type { Session } from "../../../api/facade";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
+import { clearRemoved } from "../../session/effects/remove";
 import { openSession } from "../../session/facade";
 import { migrateToTag, readProject } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
@@ -24,7 +25,8 @@ function noticeUnreadable(host: LibraryHost, folder: string, standIns: StandInTa
  * since, with its table of stand-ins; the Session holds the lock until it closes. A project last
  * saved by an older build is first copied into this build's tag folder, with its marks' letters,
  * and its Session then prepares every document again. A table that can't be read leaves the
- * project open, with a notice that names its file once the project has opened.
+ * project open, with a notice that names its file once the project has opened. What removing a
+ * document left behind is cleared first.
  */
 export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store): Promise<Result<Session>> {
   const hold = await host.lock.acquire(listed.id);
@@ -37,6 +39,8 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     hold.release();
     return raised(host, readFailed);
   }
+  // A removed document's delete that did not land is tried again before anything can be added (T40).
+  if (current !== undefined && "project" in current) await clearRemoved(store, listed.folder, current.project).catch(() => undefined);
   // While this one was read, projects began to move into another store, where it would be left
   // behind, or another project opened, whose lock would never be let go once this one replaced it.
   const { library, session } = host.state();

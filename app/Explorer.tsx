@@ -45,19 +45,46 @@ function readingText(entry: OcrState["documents"][number] | undefined): string {
   return stateText[entry?.state ?? "waiting"];
 }
 
+/** "Remove" on a document's row, which asks first (docs/designs/ocr-and-images.md, T40). */
+function RemoveButton({ file, onRemove }: { readonly file: string; readonly onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove ${file}`}
+      title="Remove"
+      onClick={onRemove}
+      className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded text-ink-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+        <path d="M4 6h12 M8 6V4h4v2 M6 6l1 10h6l1-10" />
+      </svg>
+    </button>
+  );
+}
+
 /**
  * A document still being read: it cannot be opened (T4). One waiting is moved to the front of the
  * queue when clicked (G8). Its state is part of its name, so a screen reader reads it.
  */
-function ReadingRow({ document, entry, onReadNext }: { readonly document: ProjectDocument; readonly entry: OcrState["documents"][number] | undefined; readonly onReadNext: (id: DocumentId) => void }) {
+function ReadingRow({
+  document,
+  entry,
+  onReadNext,
+  onRemove,
+}: {
+  readonly document: ProjectDocument;
+  readonly entry: OcrState["documents"][number] | undefined;
+  readonly onReadNext: (id: DocumentId) => void;
+  readonly onRemove: () => void;
+}) {
   const waiting = entry === undefined || entry.state === "waiting";
   return (
-    <li className="border-t border-rule">
+    <li className="group relative border-t border-rule">
       <button
         type="button"
         disabled={!waiting}
         onClick={() => onReadNext(document.id)}
-        className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-paper-raised disabled:cursor-default disabled:hover:bg-transparent"
+        className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised disabled:cursor-default disabled:hover:bg-transparent"
       >
         <span className="w-full truncate">{document.file}</span>
         <span className="text-xs text-ink-muted">{document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
@@ -66,6 +93,7 @@ function ReadingRow({ document, entry, onReadNext }: { readonly document: Projec
           {readingText(entry)}
         </span>
       </button>
+      <RemoveButton file={document.file} onRemove={onRemove} />
     </li>
   );
 }
@@ -85,12 +113,14 @@ interface ExplorerProps {
   /** False while switching documents would lose work under way, such as an apply. */
   readonly canOpen: boolean;
   readonly onOpen: (id: DocumentId) => void;
+  /** Asks whether to remove a document from the project. */
+  readonly onRemove: (document: ProjectDocument) => void;
   /** Shown at the foot of the list. */
   readonly children?: ReactNode;
 }
 
-/** Every document in the project, and those being added. Opening one shows it in a tab. */
-export function Explorer({ documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, children }: ExplorerProps) {
+/** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
+export function Explorer({ documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
@@ -100,15 +130,15 @@ export function Explorer({ documents, ocr, onReadNext, detection, adding, active
       <ul>
         {documents.map((document) =>
           document.ocr === "pending" ? (
-            <ReadingRow key={document.id} document={document} entry={queued.get(document.id)} onReadNext={onReadNext} />
+            <ReadingRow key={document.id} document={document} entry={queued.get(document.id)} onReadNext={onReadNext} onRemove={() => onRemove(document)} />
           ) : (
-          <li key={document.id} className="border-t border-rule">
+          <li key={document.id} className="group relative border-t border-rule">
             <button
               type="button"
               aria-current={document.id === active ? "true" : undefined}
               disabled={!canOpen}
               onClick={() => onOpen(document.id)}
-              className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-paper-raised aria-[current=true]:bg-paper-raised aria-[current=true]:shadow-[inset_3px_0_0_var(--color-ink)] disabled:cursor-not-allowed"
+              className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised aria-[current=true]:bg-paper-raised aria-[current=true]:shadow-[inset_3px_0_0_var(--color-ink)] disabled:cursor-not-allowed"
             >
               <span className="w-full truncate">{document.file}</span>
               <span className="text-xs text-ink-muted">
@@ -118,6 +148,7 @@ export function Explorer({ documents, ocr, onReadNext, detection, adding, active
               <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
               <AutoMark detection={detection.get(document.id)} />
             </button>
+            <RemoveButton file={document.file} onRemove={() => onRemove(document)} />
           </li>
           ),
         )}

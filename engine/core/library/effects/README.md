@@ -23,8 +23,9 @@ calls these effects after its gate allows a command.
   - `readFailed`: the `projects-read-failed` error.
 - `open.ts`
   - `openProject(host, listed, store): Promise<Result<Session>>`: locks a
-    listed project, reads it again with its table of stand-ins, opens a
-    Session that holds the lock and the table, and dispatches `opened`. The
+    listed project, reads it again with its table of stand-ins, clears what a
+    removed document's deletes left (`session/effects/remove.ts:clearRemoved`),
+    opens a Session that holds the lock and the table, and dispatches `opened`. The
     close callback it gives the Session dispatches `closed` and refreshes the
     list.
   - `raised(host, error)`: dispatches `problemRaised` and returns the error as

@@ -75,6 +75,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "busy-updating": () => "Documents are being updated for this version of LocalGuard AI. Try again once they are updated.",
   "still-reading": () => "This document is still being read.",
   "busy-joining": () => "A document is being added to the project's work. Try again in a moment.",
+  "remove-while-busy": () => "This document cannot be removed while work is running on it.",
   "detector-not-started": () => "Auto mode could not start. Try again.",
   "recognizer-failed": () => "Auto mode could not load its rules. Try again.",
   "detector-failed": () => "Auto mode stopped because of an error.",

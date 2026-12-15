@@ -16,6 +16,7 @@ import {
   isDocumentId,
   ocrSettings,
   reviewStates,
+  type HeldFile,
   type HiddenValue,
   type Project,
   type ProjectDocument,
@@ -33,7 +34,8 @@ const SETTINGS_FORMAT = "redactorator-settings";
 // A document may carry the removed kinds its approval dialog listed; one without, as before, lists none.
 // From Phase 4 a project may carry a profile and a document its rejected values; a file of any
 // version without them has no profile and nothing rejected. From Phase 7 a document may be still
-// being read (`ocr`); one without the field has joined.
+// being read (`ocr`); one without the field has joined. From Phase 7 a project may carry the files
+// removed from it (`held`), and a hidden value may lack `from`; a file without `held` has none.
 const PROJECT_VERSION = 3;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -141,7 +143,20 @@ function parseHiddenValue(value: unknown): HiddenValue | undefined {
   if (!isRecord(value)) return undefined;
   const { key, text, type, from } = value;
   const anchor = optionalAnchor(value.image);
-  return anchor && isText(key) && key !== "" && isText(text) && isText(type) && isDocumentId(from) ? { key, text, type, from, ...anchor } : undefined;
+  // A value whose document was removed came from no document (Phase 7).
+  if (from !== undefined && !isDocumentId(from)) return undefined;
+  return anchor && isText(key) && key !== "" && isText(text) && isText(type) ? { key, text, type, ...(from !== undefined && { from }), ...anchor } : undefined;
+}
+
+function parseHeldFile(value: unknown): HeldFile | undefined {
+  return isRecord(value) && isText(value.sha256) && isDocumentId(value.id) ? { sha256: value.sha256, id: value.id } : undefined;
+}
+
+/** An optional list of removed files: absent, or a list that is not empty and parses. */
+function optionalHeld(value: unknown): { held?: readonly HeldFile[] } | undefined {
+  if (value === undefined) return {};
+  const held = parseAll(value, parseHeldFile);
+  return held !== undefined && held.length > 0 ? { held } : undefined;
 }
 
 /** The record inside a stored file of `format`, and its version, once that is one this app reads. */
@@ -164,9 +179,10 @@ export function parseProject(text: string): Project | StoredFileProblem {
   const documents = parseAll(data.documents, (document) => parseDocument(document, version));
   const hidden = version === 1 ? [] : parseAll(data.hidden, parseHiddenValue);
   const profile = optionalProfile(data.profile);
+  const held = optionalHeld(data.held);
   const { id, name, created, archived } = data;
-  if (!documents || !hidden || !profile || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  return { id, name, created, archived, documents, hidden, ...profile };
+  if (!documents || !hidden || !profile || !held || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
+  return { id, name, created, archived, documents, hidden, ...profile, ...held };
 }
 
 export const projectJson = (project: Project): string =>
