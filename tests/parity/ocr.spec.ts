@@ -191,7 +191,7 @@ const joined = /Not started|In review|Approved/;
 /** Waits until `file` has joined. */
 const joins = (page: Page, file: string, minutes: number) => expect(inExplorer(page, file)).toContainText(joined, { timeout: minutes * 60_000 });
 
-/** Makes every page that `T42`'s threads rule counts as having `cores` cores: the engine's file, as the OCR worker asks for it, starts by saying so. */
+/** Makes T42's threads rule count `cores` cores: the engine's file, as the OCR worker asks for it, starts by saying so. */
 async function withCores(page: Page, cores: number): Promise<void> {
   await page.route("**/assets/ocrEngine-*.js", async (route) => {
     const response = await route.fetch();
@@ -255,7 +255,7 @@ async function record(name: string, value: unknown): Promise<void> {
   await writeFile(join(out, "measures.json"), `${JSON.stringify(measures, null, 1)}\n`);
 }
 
-/** Opens the app with OCR on and the first document in a new project, which joins or starts being read; the tab's graphics process at rest is read first. */
+/** Opens the app with OCR on and, after it has rested, gives the graphics process's footprint. */
 async function openWithOcr(page: Page): Promise<{ readonly gpu: number }> {
   await openApp(page, "/", { ocr: "on" });
   await new Promise((resolve) => setTimeout(resolve, 5000));

@@ -50,9 +50,6 @@ const sha256Of = (name: string) => files.find((file) => file.name === name)?.sha
 
 const hex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-/** Why the engine did not load, as its `load` rejects with it. */
-const failure = (code: OcrEngineErrorCode): OcrEngineErrorCode => code;
-
 /** A session's one input and first output, as a `Model`. */
 const modelOf =
   (session: ort.InferenceSession): Model =>
@@ -66,12 +63,12 @@ const modelOf =
 /** The model in the build's file `name` at `url`, checked against the manifest; rejects with `engine-missing` when the file cannot be had, and `engine-load` when it is not that file or the runtime cannot make its session. */
 async function model(url: string, name: string): Promise<Model> {
   const response = await fetch(url).catch(() => undefined);
-  if (response?.ok !== true) throw failure("engine-missing");
+  if (response?.ok !== true) throw "engine-missing" satisfies OcrEngineErrorCode;
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256Of(name)) throw failure("engine-load");
+  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256Of(name)) throw "engine-load" satisfies OcrEngineErrorCode;
   return modelOf(
     await ort.InferenceSession.create(bytes).catch(() => {
-      throw failure("engine-load");
+      throw "engine-load" satisfies OcrEngineErrorCode;
     }),
   );
 }
@@ -87,6 +84,6 @@ export async function load(): Promise<OcrEngine> {
   const [detector, recognizer] = await Promise.all([model(detectorUrl, DETECTOR), model(recognizerUrl, RECOGNIZER)]);
   const paddle = { detector, recognizer, chars: charsOf(dictionary) };
   const read = (pixels: EnginePixels) => readPicture(paddle, pixels);
-  if (!(await passesSelfTest(read).catch(() => false))) throw failure("self-test");
+  if (!(await passesSelfTest(read).catch(() => false))) throw "self-test" satisfies OcrEngineErrorCode;
   return { stamp: { engine: engineName, detector: sha256Of(DETECTOR), recognizer: sha256Of(RECOGNIZER), maxSide: MAX_SIDE }, read };
 }

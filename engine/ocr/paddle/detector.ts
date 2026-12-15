@@ -36,7 +36,7 @@ export function detectorTensor(resized: Raster): Tensor {
   return { data, dims: [1, 3, height, width] };
 }
 
-/** The detector's map for `picture`: for each pixel of the resized picture, rows top to bottom, the probability that it is text. */
+/** The detector's map: for each pixel of the resized picture, rows top to bottom, the probability that it is text. */
 export interface TextMap {
   readonly width: number;
   readonly height: number;

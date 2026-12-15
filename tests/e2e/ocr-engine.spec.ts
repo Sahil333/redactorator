@@ -27,6 +27,6 @@ test("a made-up scan is read by the real engine, and joins with the words it rea
   expect(requested.filter((url) => url.origin !== new URL(baseURL ?? "").origin).map(String)).toEqual([]);
   const built = readdirSync(builtAssets);
   const asked = requested.map(({ pathname }) => pathname.replace(/^\/assets\//, "")).filter((name) => engineFiles.includes(unhashed(name)));
-  expect(asked.map(unhashed).toSorted()).toEqual(expect.arrayContaining(engineFiles.toSorted()));
+  expect(asked.map(unhashed)).toEqual(expect.arrayContaining(engineFiles));
   expect(asked.filter((name) => !built.includes(name))).toEqual([]);
 });
