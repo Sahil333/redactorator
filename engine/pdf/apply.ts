@@ -8,7 +8,7 @@ import { checkStructure } from "./structure";
 import { openPdf, writeAndCheck, WriteRefused } from "./write";
 
 /**
- * With no edits and no OCR layer there is nothing to write: the working copy is the cleaned file, downloaded as it
+ * With no edits, and no OCR layer or one the cleaned file keeps, there is nothing to write: the working copy is the cleaned file, downloaded as it
  * is once its structure passes (review answer 6). A copy is posted, as the working bytes stay for
  * the next apply.
  */
@@ -18,7 +18,8 @@ function unchanged(working: mupdf.PDFDocument, workingBytes: Uint8Array): Return
   return { bytes, output: openPdf(bytes), written: [] };
 }
 
-export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appearance): void {
+/** `hadLayer`: the original had another program's text layer, so our layer stays in the cleaned file (T33). */
+export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appearance, hadLayer: boolean): void {
   const document = current(file);
   if (document === undefined) {
     fail(file, "apply-failed", "The open document changed. Open the PDF again.");
@@ -28,9 +29,12 @@ export function apply(file: FileNumber, edits: readonly Edit[], appearance: Appe
   document.output = undefined;
   let output: mupdf.PDFDocument | undefined;
   try {
-    // With our OCR layer on a page, the writer runs with no edits too, as the layer must go (T34).
+    // With our OCR layer on a page, the writer runs with no edits too, as the layer must go (T34),
+    // unless the original had a foreign layer, when ours stays (T33).
     const written =
-      edits.length === 0 && document.ocr.size === 0 ? unchanged(document.working, document.bytes) : writeAndCheck(document.working, document.bytes, edits, appearance, document.ocr);
+      edits.length === 0 && (document.ocr.size === 0 || hadLayer)
+        ? unchanged(document.working, document.bytes)
+        : writeAndCheck(document.working, document.bytes, edits, appearance, document.ocr, hadLayer);
     const bytes = written.bytes;
     output = written.output;
     const model = documentModel(output);

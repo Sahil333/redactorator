@@ -36,7 +36,7 @@ export function handle(data: unknown): void {
       text(request.file, request.page);
       break;
     case "apply":
-      apply(request.file, request.edits, request.appearance);
+      apply(request.file, request.edits, request.appearance, request.hadLayer);
       break;
     case "show":
       show(request.file, request.bytes);

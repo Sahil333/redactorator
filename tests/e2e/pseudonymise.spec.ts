@@ -30,6 +30,7 @@ import {
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
+import { openFixture } from "./leakVectors";
 import { judge, regionOf } from "./oracle";
 
 const standInAt = (pageNumber: number, box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: regionOf(box, pageNumber), standIn });
@@ -104,19 +105,22 @@ test("CUJ 5: a name marked inside an email address gives the email's stand-in on
   ]);
 });
 
+// The scan's hidden text is another program's layer, which preparation deletes; with OCR on, the
+// fake engine reads the scan's words, and the name is marked on our layer
+// (docs/designs/ocr-and-images.md, T7).
 test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stand-in written visibly over it", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-image-invisible.pdf");
   const name: PointBox = [140, 79.1, 280.8, 95.6];
-  await openApp(page);
-  await openPdf(page, fixture);
+  // The name's ink, the scan's dark bars, as our reading boxes its two words: blank once it is written.
+  const ink: PointBox = [140.04, 83.6, 280.76, 92];
+  await openFixture(page, "fixtures/pseudonym-image-invisible.pdf");
   await markText(page, 1, name, "Person");
   const output = await downloadIn(page, "Pseudonymise");
   await judge(fixture, output, [
     { check: "absent", values: ["Gwendolyn Ashworth-Pike"] },
     orderOf("PERSON_1", "Scanned for ", " on 3 May."),
     standInAt(1, name, "PERSON_1"),
-    { check: "pixels", region: regionOf(name).box },
-    { check: "positions", words: ["Gwendolyn Ashworth-Pike"] },
+    { check: "pixels", region: regionOf(ink).box },
   ]);
 });
 
@@ -321,8 +325,10 @@ test("a value on a line turned half a turn is deleted, and nothing else on the p
   ]);
 });
 
-// Each kind of text the patch writes no stand-in for, a line turned 30 degrees, and a picture drawn
-// over the value after it: refused in Pseudonymise with the value's page and box.
+// Each kind of text the patch writes no stand-in for, and a line turned 30 degrees: refused in
+// Pseudonymise with the value's page and box. A picture drawn over a value hides letters preparation
+// deletes (docs/designs/ocr-and-images.md, T30), so it is the leak entry
+// pseudonym-refused-picture-over-benedict's instead.
 const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: ErrorCode }[] = [
   { fixture: "pseudonym-refused-clip-modes", box: [116, 79.1, 210, 95.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-vertical", box: [296, 102.6, 309, 294.6], code: "stand-in-missing" },
@@ -331,7 +337,6 @@ const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; 
   { fixture: "pseudonym-refused-pattern", box: [98.7, 139.1, 154.1, 155.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-soft-mask", box: [117.3, 139.1, 210.7, 155.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-turned-30", box: [110, 120, 190, 160], code: "stand-in-missing" },
-  { fixture: "pseudonym-refused-picture-over", box: [152.7, 79.1, 259.4, 95.6], code: "stand-in-missing" },
   { fixture: "pseudonym-fonts-a-b-a", box: [72, 99.1, 221.4, 115.6], code: "stand-in-missing" },
 ];
 

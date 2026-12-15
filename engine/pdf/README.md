@@ -41,11 +41,17 @@ is asked `restore`, `restorePage` and `restoreClose`.
   keeps the restored PDF open under `file` and posts `restored` (its bytes transferred, its
   pages and its count), or the refusal (`encrypted` or `open-failed` with the reader's sentence,
   or `restore-failed`).
-- `apply.ts`: `apply(file, edits, appearance)`, and `show(file, bytes)`,
+- `apply.ts`: `apply(file, edits, appearance, hadLayer)`, and `show(file, bytes)`,
   which opens a file `apply` made earlier as the open document's output
   again and posts `shown`, writing and checking nothing.
 - `prepareFile.ts`: `prepareFile(preparation, bytes)`, which posts `prepared`
   (the working copy's bytes transferred) or `refused`.
+- `visible.ts`: whether letters show on a page as it is drawn, by four drawings
+  (whole; without the text judged; that text alone on white and on black) at four
+  pixels a point, or fewer so one drawing holds at most 16 million pixels:
+  `shows(page, box, letters)`, the writer's test of a stand-in in its box, and
+  `visibleLetters(page, area, letters)`, preparation's test of every letter over a
+  picture (docs/designs/ocr-and-images.md, T30).
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
 - `match.ts`: `match(number, keys, documents)`, which uses
@@ -122,7 +128,9 @@ is asked `restore`, `restorePage` and `restoreClose`.
   With edits, it posts `applied` (with the bytes transferred, and the stand-ins
   written) only after `writeAndCheck` passed and the output has pages. A
   document with our OCR layer on a page goes through `writeAndCheck` with no
-  edits too, which takes the layer out (T34). With no edits and no layer, the working copy
+  edits too, which takes the layer out (T34), unless `hadLayer` says the original
+  had another program's layer, when ours stays (T33). With no edits and no layer
+  to take out, the working copy
   is the cleaned file: it posts a copy of the working bytes once
   `checkStructure` passes on the working copy, and keeps a fresh open of that
   copy as the output (review answer 6). Any throw destroys the output and

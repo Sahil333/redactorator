@@ -19,18 +19,20 @@ Other errors propagate as plain errors. Either way no output is returned.
 On a scan, the working copy holds our OCR layer: invisible text the OCR worker wrote over the
 picture (docs/designs/ocr-and-images.md, T21). A text edit on its words deletes them by their own
 letters and blanks the picture around them (T26), and the whole layer is taken out of every page
-that has it before the file is checked (T34). Which letters are the layer's is told by the ranges
-the stored page text gives (T23), never by their font.
+that has it before the file is checked (T34). When the original had another program's layer,
+which preparation deleted (`hadLayer`), our layer stays instead, without the marked words (T33).
+Which letters are the layer's is told by the ranges the stored page text gives (T23), never by
+their font.
 
 The only caller is `engine/pdf/apply.ts` (see [../README.md](../README.md)). A document with
-no edits and no OCR layer never reaches this folder: `apply.ts` checks the working copy's
-structure and posts it unchanged.
+no edits, and no OCR layer or one that stays, never reaches this folder: `apply.ts` checks the
+working copy's structure and posts it unchanged.
 
 ## Interface
 
 Public entry (`index.ts`):
 
-- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
+- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer = false): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
   writes the cleaned file and checks it. `ocr` gives, by page, the ranges of
   our OCR layer's words in the working copy's text. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its
@@ -56,10 +58,10 @@ Used inside the folder:
   in, and a box over, a four-cornered area. `layerLetters(text, ranges)`: whether
   a letter, by its character and box as this build reads them, is one of our
   layer's.
-- `redact.ts`: `editsByPage(original, edits, ocr): Map<PageIndex, PageEdits>`, which
+- `redact.ts`: `editsByPage(original, edits, ocr, hadLayer): Map<PageIndex, PageEdits>`, which
   lists a page when it has a removal, a part of a `standIn` edit, or our OCR layer;
   `redact(bytes, byPage, appearance): { bytes, written }`.
-- `check.ts`: `check(original, output, byPage, appearance, ocr): void` (RED-3, and
+- `check.ts`: `check(original, output, byPage, appearance, ocr, hadLayer): void` (RED-3, and
   rules 4 and 7 of section 6). It reads glyphs with `../glyphs.ts:glyphsOf` and
   `READING_OPTIONS`. The stand-in boxes it judges are `place.box`, the same
   boxes `written` lists.
@@ -168,7 +170,9 @@ Used inside the folder:
   - The half-degree rule (D21) still applies to a stretch on our layer: slice
     S7 lifts it with the leaning stand-in.
   - The guard runs over the whole edit before it is split.
-- **Our layer is taken out (T34; Q10, way 3).** On every page with our layer,
+- **Our layer is taken out (T34; Q10, way 3)**, unless `hadLayer`, when
+  `PageEdits.layer` is empty and the layer stays without the marked words (T33).
+  On every page with our layer,
   after the text, pixel and stretch passes and before the boxes are drawn, one
   Redact annotation holds a quad point for each character of the layer, each
   word's letters and the space the layer writes after it, and is applied with
@@ -220,11 +224,14 @@ Used inside the folder:
       letter no `textArea` touches is gone from its baseline
       (`missingGlyphs`). A letter counts as touched when a `textArea`, or an
       `OcrRemoval`'s letter area, overlaps its `body` or contains its centre.
-      Our OCR layer's letters are not judged here (T27, T34): every one goes;
+      Our OCR layer's letters are not judged here (T27, T34): every one goes,
+      or with `hadLayer` a letter of it that is gone is let be, as a neighbour's
+      that an upright letter area took (T27);
     - `text-moved`: such a letter is only elsewhere on its baseline
       (`movedGlyphs`);
     - `check-failed`, with the page and the boxes: a letter of our OCR layer,
-      by the stored ranges, is still where it was (`check.ts:layerLeft`). Every
+      by the stored ranges, is still where it was (`check.ts:layerLeft`); with
+      `hadLayer`, only a letter of a marked word, one centred in its `word` box. Every
       page with our layer is judged so far, and for the two rules above;
   - `check-failed`, with the page: a non-whitespace glyph overlaps a box with
     its `body` and its centre is not inside any box, or the glyphs centred in
@@ -246,7 +253,8 @@ Used inside the folder:
     levels between the page drawn with the stand-in and without it, at four
     pixels a point; the stand-in is told from other text by its glyphs starting
     in its box
-    (`check.ts:shows`: a stand-in under a picture or shape drawn after it, wholly
+    (`../visible.ts:shows`, which preparation's test of a foreign layer shares:
+    a stand-in under a picture or shape drawn after it, wholly
     or mostly, or in the colour behind it, fails), or a letter other than a
     stand-in's is centred in, or has ink in, a stretch's line box outside the
     removals' boxes;

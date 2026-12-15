@@ -13,20 +13,37 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 - `index.ts`: `prepareDocument(bytes)` returns `{ preparedBytes, reading,
   removed }` or `{ code, message? }`. `removed` lists the kinds removed
   (`RemovalKind`), sorted, with no repeats, never what or how much. It runs
-  the nine steps:
+  the nine steps, with another program's text layer deleted between 6 and 7:
   1. open and refuse: an encrypted file that needs a password, one with no
      pages, and a form only XFA draws, with no widget on any page
      (`unsupported-form`; a hybrid form is flattened); record `old-revisions`;
   2. to 4. `annotations.ts`: `flattenAnnotations(document, removed)`;
   5. and 6. `page.ts`: `cleanContent(document, removed)` and
      `removeOutside(document, removed)`;
+  - `foreign.ts`: `deleteForeignLayers(document, removed)` (below);
   7. `../allowlist.ts:stripToAllowlist`;
   8. the save with `garbage=4,compress,encrypt=none`;
-  9. `check.ts`: `preparedWell(original, working)`.
+  9. `check.ts`: `preparedWell(original, working, foreign)`.
 
   The reading it gives is the working copy's: each page's text, its placed
   images, and each page's pictures for OCR to read (`images.ts:drawnPictures`;
   docs/designs/ocr-and-images.md, T9).
+- `foreign.ts`: `deleteForeignLayers(document, removed)`, T30 and T31 of
+  docs/designs/ocr-and-images.md, whether OCR is on or off. On each page that
+  draws a picture it finds the letters, white space left out, whose boxes
+  overlap a picture and that do not show: text in render mode 3, which MuPDF
+  passes to `ignoreText`, and other text that `../visible.ts:visibleLetters`
+  judges by four drawings of the area its letters cover. Text used only as a
+  clip is left out. On a page where it finds any, a first pass takes text in
+  render mode 3 or filled with no opacity over each picture's area ("text
+  method 2"); a second takes every found letter still there, one area a letter,
+  with any other letter such an area reaches into. Neither takes pictures or
+  drawings. It records `foreign-text-layer`, and `text-over-foreign-layer` when
+  a letter that was not found went too. It returns, by page, the letters found,
+  the other letters an area touched, and each picture's place and pixel digest
+  (`picturesOf`), for step 9. Whether a document had such a layer is read from
+  `removed` (`model/document.ts:hadForeignLayer`), not stored apart. `less`
+  takes one letter for each letter given at its place.
 - `layers.ts`: `layersOf(document)`, whether optional content is off in the
   default configuration, by ISO 32000-2 8.11.2: an OCG by `/OFF`, `/ON` and
   `/BaseState`, an OCMD by its `/P` rule. A `/VE` expression throws.
@@ -69,8 +86,13 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   outside go, and those that cross the edge stay.
 - **Step 9 compares drawn letters.** Every letter the original shows inside
   its visible page must be in the working copy at the same place, read with
-  `READING_OPTIONS`; letters flattening added are not compared. Then
-  `checkStructure` runs.
+  `READING_OPTIONS`; letters flattening added are not compared. On a page where
+  a foreign layer was deleted (T31's last check): every letter found is gone,
+  no other letter is gone but those an area touched, and every picture is drawn
+  where it was with the same pixels and mask. Then `checkStructure` runs.
+- **A letter is told from another only by character and place.** A found letter
+  and a visible one of the same character at the same place are told apart by
+  count: what is left beyond the letters that stay is what was found.
 - **Boundaries** (`.fallowrc.json`): zone `pdf-prepare` may import `model`
   and `pdf` only, so it answers with model codes (`ReaderErrorCode`).
 
@@ -81,6 +103,10 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 
 ## Verification
 
+- `tests/e2e/foreign-layer.spec.ts`: CUJ 9 and 17, a cleaned file added again,
+  and what preparation deletes and keeps around another program's layer.
+- `engine/pdf/mupdfFacts.test.ts`, section 8: what text method 2 takes, over what
+  area, and that a four-corner area is taken by its upright rectangle.
 - `tests/e2e/leak-suite.spec.ts` adds each leak vector's fixture and has the
   outside checker judge the working copy it stores, or the export of its
   mark. `pnpm test` runs it.

@@ -10,6 +10,7 @@ import { stripToAllowlist } from "../allowlist";
 import { pageText, withPage, withPdfPage } from "../text";
 import { flattenAnnotations } from "./annotations";
 import { preparedWell } from "./check";
+import { deleteForeignLayers } from "./foreign";
 import { cleanContent, removeOutside } from "./page";
 import { open } from "./reopen";
 
@@ -57,6 +58,7 @@ export function prepareDocument(bytes: ArrayBuffer): Prepared | NotPrepared {
     document = flattenAnnotations(document, removed);
     document = cleanContent(document, removed);
     removeOutside(document, removed);
+    const foreign = deleteForeignLayers(document, removed);
     const stripped = stripToAllowlist(document);
     if (stripped === "refused") return failed;
     for (const kind of stripped) removed.add(kind);
@@ -66,7 +68,7 @@ export function prepareDocument(bytes: ArrayBuffer): Prepared | NotPrepared {
     document.destroy();
     document = open(preparedBytes);
     original = open(new Uint8Array(bytes));
-    if (!preparedWell(original, document)) return failed;
+    if (!preparedWell(original, document, foreign)) return failed;
     const working = document;
     const [first, ...rest] = model.pages.map((page) => withPage(working, page.index, pageText));
     if (first === undefined) return failed;

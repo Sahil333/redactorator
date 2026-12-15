@@ -86,7 +86,8 @@ export interface PageEdits {
   /**
    * The page's characters of our layer, by offset in its text: each word's letters and the space
    * the layer writes after it (T23). Each is taken out, one area a character, once the edits are
-   * written (T34; Q10, way 3).
+   * written (T34; Q10, way 3). Empty when the original had another program's layer: ours then
+   * stays, without the marked words (T33).
    */
   readonly layer: readonly Box[];
 }

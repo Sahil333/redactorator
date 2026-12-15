@@ -21,7 +21,7 @@ status (`starting`, `ready`, `applying` or `stopped`).
     - `open(bytes, ocr)`: `ocr` gives each page's ranges of our OCR layer's
       words, as the stored page text has them.
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
-      appearance)`: these act on the document opened last. `apply` resolves to
+      appearance, hadLayer)`: these act on the document opened last. `apply` resolves to
       the file's bytes, its model and the stand-ins it holds (`written`).
     - `show(bytes)`: keeps a file `apply` made earlier for the document opened
       last open as its output again, so `render` can draw it; it resolves to

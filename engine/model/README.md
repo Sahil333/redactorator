@@ -54,10 +54,13 @@ available are the ones declared in `engine/globals.ts`.
 - `Source` (`"original"`, the document's working copy, or `"output"`).
 - `Mode` (`"redact"` or `"pseudonymise"`): what a file made from the marks
   does with a marked value. The Session holds it.
-- `ReaderTag` (a format's name and a number, like `pdf-4`), `isReaderTag` and
+- `ReaderTag` (a format's name and a number, like `pdf-5`), `isReaderTag` and
   `readerTag`.
 - `RemovalKind` and `removalKinds`: what preparing a document removed, by
-  kind, never what or how much.
+  kind, never what or how much. `hadForeignLayer(removed)`: whether the
+  original had another program's text layer over a picture, which preparation
+  deleted (`foreign-text-layer`); a cleaned file then keeps our own layer
+  without the marked words (docs/designs/ocr-and-images.md, T32, T33).
 - `Pixels` (RGBA bytes).
 
 ### Error codes (`errors.ts`)

@@ -1,5 +1,5 @@
 import type { Result } from "../../../api/errors";
-import type { Edit } from "../../../model/document";
+import { hadForeignLayer, type Edit } from "../../../model/document";
 import { firstPage, toEdits } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
 import { joined, type ProjectDocument } from "../../../model/project";
@@ -11,6 +11,7 @@ import { keptFile } from "../selectors";
 import type { OutputPart } from "../slices/output";
 import type { SessionView } from "../gate";
 import { staleHandle } from "./open";
+import { storedRemoved } from "./readings";
 import { giveStandIns, textsOf, type Giving } from "./standIns";
 
 /** What making a file needs: the PDF worker, and for Pseudonymise the project's store and its saver. */
@@ -94,7 +95,13 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       return made;
     }
     const { tag, written } = made.value;
-    const applied = await host.client.apply(written, tag.appearance);
+    // Whether our OCR layer stays in the file (T33), from what preparation removed.
+    const removed = await storedRemoved(host.source, document);
+    if (!removed.ok) {
+      dispatch({ type: "applyFailed" });
+      return removed;
+    }
+    const applied = await host.client.apply(written, tag.appearance, hadForeignLayer(removed.value));
     if ("code" in applied) {
       dispatch({ type: "applyFailed" });
       return { ok: false, error: applied };

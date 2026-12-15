@@ -877,6 +877,22 @@
    ]
   }
  ],
+ "ocr-foreign-layer-displaced": [
+  {
+   "contents": "6013b7420261f2c2a5d431d71c091d57ada3c41782cee9dbca9048f803a99007",
+   "images": [
+    "6c88c9cc91177cc384804335aafe83585e2a4039b35a649c187d9060011f9955"
+   ]
+  }
+ ],
+ "ocr-foreign-layer-under-picture": [
+  {
+   "contents": "3d7a0c6cb3eb14b87cd13a25f07836978c441facc19f23e1a33a8235af78e4af",
+   "images": [
+    "b5630e004db41a6e868288c776f8792de95909a2b967374831101246185a421d"
+   ]
+  }
+ ],
  "ocr-neighbours-close": [
   {
    "contents": "81b3c9918aa366dfdf56b07a40545a9a0e9ae276fe8296699eb2c67ff0f91d8f",
@@ -1073,9 +1089,9 @@
  ],
  "pseudonym-image-invisible-gwendolyn": [
   {
-   "contents": "14e47207cbd2b3b6ac5104a104eed49ee5dd32dae0adeb5241e37ad344aeae35",
+   "contents": "aca6d5bea62b33dd55e6c95178e2f83d045790c1d6dded24f93ae26426d0db1a",
    "images": [
-    "b2f4ff7dfae22f11c3e3029ed06268a1e2c2779dcc35079e8b13204b9ab38fc4"
+    "a457df45f8acfbf40f764d6445a4c928d3343933b6201a28b8fd811ee5e7f346"
    ]
   }
  ],
@@ -1089,25 +1105,25 @@
  ],
  "pseudonym-invisible-bare-sc-gwendolyn": [
   {
-   "contents": "3c1001cd0a116697f455c2cd9c095050feeed7dd4b915abf9f520f45ac8153a5",
+   "contents": "ac39ff70a8a32a242953d0162a223cb09bdf07e3c461ae2ddb93bb464fb8fdaa",
    "images": [
-    "b2f4ff7dfae22f11c3e3029ed06268a1e2c2779dcc35079e8b13204b9ab38fc4"
+    "a457df45f8acfbf40f764d6445a4c928d3343933b6201a28b8fd811ee5e7f346"
    ]
   }
  ],
  "pseudonym-invisible-grey-gwendolyn": [
   {
-   "contents": "24d093ca4276b091ba5b264b50b8a966e844d6d668e100457a72f85409aa3570",
+   "contents": "fd606cb3c1fd2785f823f1dd0071aa1e942491a2c0bd424d14347b875566857c",
    "images": [
-    "b2f4ff7dfae22f11c3e3029ed06268a1e2c2779dcc35079e8b13204b9ab38fc4"
+    "a457df45f8acfbf40f764d6445a4c928d3343933b6201a28b8fd811ee5e7f346"
    ]
   }
  ],
  "pseudonym-invisible-named-space-gwendolyn": [
   {
-   "contents": "a3ace4ecea40b44c22cb2e3f3e2319a8b7d0b9b4647a9012bcf6497c8d33b271",
+   "contents": "09706f61c5266b2a2bcec3219ad45241b26f81a303d9dd5f5843ea38286d27a1",
    "images": [
-    "b2f4ff7dfae22f11c3e3029ed06268a1e2c2779dcc35079e8b13204b9ab38fc4"
+    "a457df45f8acfbf40f764d6445a4c928d3343933b6201a28b8fd811ee5e7f346"
    ]
   }
  ],
@@ -1185,9 +1201,9 @@
  ],
  "pseudonym-refused-picture-over-benedict": [
   {
-   "contents": "fdd0a10f4bcfcdb9dc167da1ea42fa7c3dd67396434a9e3ce3d20806bfb03969",
+   "contents": "90bdf3280e448b78e3e9a3e4aa1b634ef637fb2a3026362da2a3cf050c3ece45",
    "images": [
-    "565f0288584d16c44c08a555ec47e11dd70a7dcad52f9d2f04d6ee614ea47413"
+    "d57b6492c8ae1a1d30045f6a914d64a62c163b47b2e35ed2ef4fa7ecd1ecc29f"
    ]
   }
  ],
