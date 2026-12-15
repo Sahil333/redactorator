@@ -309,8 +309,8 @@ function truthOf(stem: string): PageTruth {
   return truth;
 }
 
-/** A 16-bit greyscale PNG's samples, as the spike's labels are stored. */
-function labelsOf(path: string): { readonly width: number; readonly height: number; readonly at: (x: number, y: number) => number } {
+/** A PNG's size and its inflated image data; only a 16-bit greyscale picture without interlacing, as the spike's labels are stored. */
+function pngData(path: string): { readonly width: number; readonly height: number; readonly raw: Buffer } {
   const file = readFileSync(path);
   const chunks: Buffer[] = [];
   let [width, height] = [0, 0];
@@ -325,20 +325,35 @@ function labelsOf(path: string): { readonly width: number; readonly height: numb
     if (type === "IDAT") chunks.push(body);
     at += 12 + length;
   }
-  const raw = inflateSync(Buffer.concat(chunks));
+  return { width, height, raw: inflateSync(Buffer.concat(chunks)) };
+}
+
+/** PNG's Paeth predictor: whichever of the three bytes is nearest their guess. */
+function paeth(left: number, up: number, corner: number): number {
+  const guess = left + up - corner;
+  const [toLeft, toUp, toCorner] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
+  if (toLeft <= toUp && toLeft <= toCorner) return left;
+  return toUp <= toCorner ? up : corner;
+}
+
+/** The byte a row's `filter` predicts at `x` from the bytes already undone; two bytes a sample. */
+function predicted(samples: Buffer, filter: number, at: number, stride: number, x: number): number {
+  const left = x >= 2 ? (samples[at - 2] ?? 0) : 0;
+  const up = at >= stride ? (samples[at - stride] ?? 0) : 0;
+  const corner = at >= stride && x >= 2 ? (samples[at - stride - 2] ?? 0) : 0;
+  return [0, left, up, (left + up) >> 1, paeth(left, up, corner)][filter] ?? 0;
+}
+
+/** A 16-bit greyscale PNG's samples, its filters undone. */
+function labelsOf(path: string): { readonly width: number; readonly height: number; readonly at: (x: number, y: number) => number } {
+  const { width, height, raw } = pngData(path);
   const stride = width * 2;
   const samples = Buffer.alloc(stride * height);
   for (let row = 0; row < height; row++) {
-    const filter = raw[row * (stride + 1)];
-    const line = raw.subarray(row * (stride + 1) + 1, (row + 1) * (stride + 1));
+    const filter = raw[row * (stride + 1)] ?? 0;
     for (let x = 0; x < stride; x++) {
-      const left = x >= 2 ? samples[row * stride + x - 2] ?? 0 : 0;
-      const up = row > 0 ? samples[(row - 1) * stride + x] ?? 0 : 0;
-      const corner = row > 0 && x >= 2 ? samples[(row - 1) * stride + x - 2] ?? 0 : 0;
-      const guess = left + up - corner;
-      const nearest = Math.abs(guess - left) <= Math.abs(guess - up) && Math.abs(guess - left) <= Math.abs(guess - corner) ? left : Math.abs(guess - up) <= Math.abs(guess - corner) ? up : corner;
-      const predicted = [0, left, up, (left + up) >> 1, nearest][filter ?? 0] ?? 0;
-      samples[row * stride + x] = ((line[x] ?? 0) + predicted) & 0xff;
+      const at = row * stride + x;
+      samples[at] = ((raw[row * (stride + 1) + 1 + x] ?? 0) + predicted(samples, filter, at, stride, x)) & 0xff;
     }
   }
   return { width, height, at: (x, y) => samples.readUInt16BE(y * stride + x * 2) };
@@ -359,27 +374,45 @@ function inside(quad: readonly Point[], x: number, y: number): boolean {
   return true;
 }
 
-/** For each true word of a page, the read words on it, by the spike's rule. */
-function readWordsOn(truth: PageTruth, labels: ReturnType<typeof labelsOf>, quads: readonly (readonly Point[])[]): Map<number, number[]> {
-  // Labels are 16-bit: the word of each, -1 for none.
-  const wordOfLabel = new Int32Array(1 << 16).fill(-1);
-  for (const [word, { start, end }] of truth.words.entries()) wordOfLabel.fill(word, start + 1, end + 1);
-  const wordInk = new Map<number, number>();
-  for (let y = 0; y < labels.height; y++)
-    for (let x = 0; x < labels.width; x++) {
-      const word = wordOfLabel[labels.at(x, y)] ?? -1;
-      if (word >= 0) wordInk.set(word, (wordInk.get(word) ?? 0) + 1);
+type Labels = ReturnType<typeof labelsOf>;
+
+/** Each label's true word of `truth`, -1 for none: labels are 16-bit, a character's offset plus 1. */
+function wordsOfLabels(truth: PageTruth): Int32Array {
+  const words = new Int32Array(1 << 16).fill(-1);
+  for (const [word, { start, end }] of truth.words.entries()) words.fill(word, start + 1, end + 1);
+  return words;
+}
+
+/** The ink of each true word in the pixels `inBox` gives: all of a page's, or a quad's. */
+function inkOf(labels: Labels, words: Int32Array, inBox: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }, keep: (x: number, y: number) => boolean): Map<number, number> {
+  const ink = new Map<number, number>();
+  for (let y = inBox.y0; y < inBox.y1; y++)
+    for (let x = inBox.x0; x < inBox.x1; x++) {
+      const word = words[labels.at(x, y)] ?? -1;
+      if (word >= 0 && keep(x, y)) ink.set(word, (ink.get(word) ?? 0) + 1);
     }
+  return ink;
+}
+
+/** The pixels around a quad, within the picture. */
+function boxOf(quad: readonly Point[], labels: Labels) {
+  const xs = quad.map(([x]) => x);
+  const ys = quad.map(([, y]) => y);
+  return {
+    x0: Math.max(0, Math.floor(Math.min(...xs))),
+    y0: Math.max(0, Math.floor(Math.min(...ys))),
+    x1: Math.min(labels.width, Math.ceil(Math.max(...xs)) + 1),
+    y1: Math.min(labels.height, Math.ceil(Math.max(...ys)) + 1),
+  };
+}
+
+/** For each true word of a page, the read words on it, by the spike's rule. */
+function readWordsOn(truth: PageTruth, labels: Labels, quads: readonly (readonly Point[])[]): Map<number, number[]> {
+  const words = wordsOfLabels(truth);
+  const wordInk = inkOf(labels, words, { x0: 0, y0: 0, x1: labels.width, y1: labels.height }, () => true);
   const on = new Map<number, number[]>();
   for (const [read, quad] of quads.entries()) {
-    const xs = quad.map(([x]) => x);
-    const ys = quad.map(([, y]) => y);
-    const counts = new Map<number, number>();
-    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(labels.height, Math.ceil(Math.max(...ys)) + 1); y++)
-      for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(labels.width, Math.ceil(Math.max(...xs)) + 1); x++) {
-        const word = wordOfLabel[labels.at(x, y)] ?? -1;
-        if (word >= 0 && inside(quad, x, y)) counts.set(word, (counts.get(word) ?? 0) + 1);
-      }
+    const counts = inkOf(labels, words, boxOf(quad, labels), (x, y) => inside(quad, x, y));
     const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
     for (const [word, count] of counts) if (count >= 0.25 * (wordInk.get(word) ?? 0) || count >= 0.5 * total) on.set(word, [...(on.get(word) ?? []), read]);
   }
