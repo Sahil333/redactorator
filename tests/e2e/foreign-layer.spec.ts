@@ -8,7 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inExplorer, openApp, openPdf, projectFolder, READER, removedKinds, saved, show, storedJson, workingCopy } from "./app";
 import { test } from "./coverage";
-import { makeMark, openFixture, vectors } from "./leakVectors";
+import { makeMark, openFixture, vectors, wordsOf } from "./leakVectors";
 import { judge, judgeListed } from "./oracle";
 
 const displaced = vectors.find((vector) => vector.id === "ocr-foreign-layer-displaced");
@@ -56,6 +56,25 @@ test("with OCR on, a scan with another program's layer is marked on our reading,
   await judgeListed(fixturePath(displaced.fixture), output, displaced.checks);
   // Ours, once: the other program's layer held the same words, set off from the print.
   expect(textOf(output)).toBe(ourWords);
+});
+
+test("with OCR on and no mark, the cleaned file of a scan that came with a layer is the working copy, carrying our whole layer and none of theirs (T33)", async ({ page }) => {
+  await openFixture(page, displaced.fixture);
+  const output = await downloadIn(page, "Redact");
+  expect(textOf(output)).toBe("Visit record Patient: Annika Strandberg Seen by the nurse at ten.");
+  // Their layer, set 6 pt right and 9 pt down from the print, is gone: every letter left lies in one of our words' boxes.
+  // The scan's picture is 1020 pixels across a 612-point page.
+  const words = wordsOf(displaced.fixture).flatMap(({ words: each = [] }) => each.map(({ quad }) => quad.map(([x = 0, y = 0]): [number, number] => [x * 0.6, y * 0.6])));
+  const letters = new mupdf.PDFDocument(readFileSync(output)).loadPage(0).toStructuredText("preserve-whitespace");
+  const outside: string[] = [];
+  letters.walk({
+    onChar(c, _origin, _font, _size, quad) {
+      const [cx, cy] = [(quad[0] + quad[6]) / 2, (quad[1] + quad[7]) / 2];
+      const within = words.some((box) => cx >= Math.min(...box.map(([x]) => x)) && cx <= Math.max(...box.map(([x]) => x)) && cy >= Math.min(...box.map(([, y]) => y)) && cy <= Math.max(...box.map(([, y]) => y)));
+      if (c.trim() !== "" && !within) outside.push(c);
+    },
+  });
+  expect(outside).toEqual([]);
 });
 
 test("with OCR off, a scan with another program's layer joins at once with no text, and leaves with none (CUJ 17)", async ({ page }) => {
