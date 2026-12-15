@@ -132,10 +132,11 @@ export interface SessionState {
 
 /**
  * The reading queue: each document still being read, waiting, being read on page `page` of `of`
- * (its pages with pictures), or stopped with the queue; `stopped` says why.
+ * (its pages with pictures), paused while a run of Auto has its model stage (T17), or stopped with
+ * the queue; `stopped` says why.
  */
 export interface OcrState {
-  readonly documents: readonly { readonly id: DocumentId; readonly state: "waiting" | "reading" | "stopped"; readonly page: number; readonly of: number }[];
+  readonly documents: readonly { readonly id: DocumentId; readonly state: "waiting" | "reading" | "paused" | "stopped"; readonly page: number; readonly of: number }[];
   readonly stopped?: OcrStopCode | "interrupted";
   /** For `interrupted`: the page interrupted twice, of which document. */
   readonly interrupted?: { readonly document: DocumentId; readonly page: PageIndex };

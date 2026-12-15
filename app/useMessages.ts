@@ -62,8 +62,9 @@ interface Sources {
 
 /**
  * The reading's messages (docs/designs/ocr-and-images.md, section 16): each joined document's
- * pages not read, as it joined, and why the queue stopped, with "Try again". `stops` counts the
- * stops, so each shows again.
+ * pages not read, as it joined and again as each run of Auto on it ends, so Auto's result is never
+ * shown bare for it; and why the queue stopped, with "Try again". `stops` counts the stops, so each
+ * shows again.
  */
 function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], stops: number): Message[] {
   const pagesNotRead = unread.map(

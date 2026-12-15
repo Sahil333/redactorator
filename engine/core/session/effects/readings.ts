@@ -6,8 +6,8 @@ import type { DocumentId, ProjectDocument } from "../../../model/project";
 import type { TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
-import type { PdfClient } from "../../pdf-client/client";
 import type { StoredTexts } from "../../formats/project";
+import type { PdfClient } from "../../pdf-client/client";
 import { findOriginal, readImages, readTexts } from "../../stored/projects";
 
 /** A document's reading could not be had, or the engine could not search it, so nothing spread. */
@@ -66,11 +66,11 @@ export async function findPlaces(
 }
 
 /**
- * `document`'s stored text file as this build stored it. Refused with `busy-updating` when it is
- * missing or damaged, for the caller to start the update that prepares the document again; a
- * document whose original is gone cannot be prepared, and says so.
+ * `document`'s text file as this build stored it: its page texts and its pictures. Refused with
+ * `busy-updating` when it is missing or damaged, for the caller to start the update that prepares
+ * the document again; a document whose original is gone cannot be prepared, and says so.
  */
-async function storedText(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<StoredTexts>> {
+export async function storedReading(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<StoredTexts>> {
   const { store, folder } = source;
   const missing: Result<never> = { ok: false, error: { code: "original-missing", data: { file: document.file } } };
   try {
@@ -84,16 +84,16 @@ async function storedText(source: Pick<ReadingSource, "store" | "folder">, docum
   return { ok: false, error: { code: "busy-updating" } };
 }
 
-/** `document`'s page texts as this build stored them, refused as `storedText` says. */
+/** `document`'s page texts as this build stored them, refused as `storedReading` is. */
 export async function storedTexts(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly PageText[]>> {
-  const stored = await storedText(source, document);
-  return stored.ok ? { ok: true, value: stored.value.pages } : stored;
+  const read = await storedReading(source, document);
+  return read.ok ? { ok: true, value: read.value.pages } : read;
 }
 
-/** What preparing `document` removed, by kind, as this build stored it, refused as `storedText` says. */
+/** What preparing `document` removed, by kind, as this build stored it, refused as `storedReading` is. */
 export async function storedRemoved(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly RemovalKind[]>> {
-  const stored = await storedText(source, document);
-  return stored.ok ? { ok: true, value: stored.value.removed ?? [] } : stored;
+  const read = await storedReading(source, document);
+  return read.ok ? { ok: true, value: read.value.removed ?? [] } : read;
 }
 
 /**

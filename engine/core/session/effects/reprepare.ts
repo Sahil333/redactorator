@@ -11,6 +11,7 @@ import { reanchor } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { sha256 } from "../../hash";
+import type { PageWord } from "../../../ocr-protocol/messages";
 import type { OcrClient } from "../../ocr-client/client";
 import type { PdfClient } from "../../pdf-client/client";
 import { layerWords, pagesWithPictures, readOcrPages, unplacedWrites } from "../../stored/ocr";
@@ -39,6 +40,8 @@ interface UpdateHost {
   /** Ends the reading in hand, in order, before documents are prepared again; and lets it read again after. */
   pauseReading(): Promise<void>;
   resumeReading(): void;
+  /** The model stage going now, which resolves as it ends: the layer step waits for it (docs/designs/ocr-and-images.md, T17). */
+  modelStage(): Promise<void> | undefined;
 }
 
 export const pagesOf = (texts: readonly PageText[]): ReadonlyMap<PageIndex, PageText> =>
@@ -118,15 +121,29 @@ export function updaterOf(host: UpdateHost) {
     const stored = await readOcrPages(store, folder, document.id, withPictures);
     const words = layerWords(stored, prepared.reading.texts.length);
     if (!words.some((page) => page.length > 0)) return { files: prepared };
-    const opened = await host.ocr.open(document.id, prepared.preparedBytes, prepared.reading.pictures ?? []);
-    const layered = opened === "opened" ? await host.ocr.layer(document.id, words) : opened;
-    host.ocr.close(document.id);
+    const layered = await layerStep(document.id, prepared, words);
     if (layered === "dropped" || layered === "worker-failed") throw new Error("The OCR worker gave no answer");
     if (typeof layered === "string") return { files: prepared, unread: withPictures };
     for (const [path, content] of unplacedWrites(folder, document.id, stored, layered.unplaced)) host.file(path, content);
     const [first, ...rest] = layered.texts;
     if (first === undefined) return { files: prepared, unread: withPictures };
     return { files: { ...prepared, preparedBytes: layered.bytes, reading: { ...prepared.reading, texts: [first, ...rest] } } };
+  }
+
+  /** The layer step in the OCR worker once no model stage runs; a model stage that starts during it ends it, and it starts again once that stage ends (T17). */
+  async function layerStep(document: DocumentId, prepared: PreparedFiles, words: readonly (readonly PageWord[])[]): ReturnType<OcrClient["layer"]> {
+    for (;;) {
+      const stage = host.modelStage();
+      if (stage !== undefined) {
+        await stage;
+        continue;
+      }
+      const opened = await host.ocr.open(document, prepared.preparedBytes, prepared.reading.pictures ?? []);
+      const answer = opened === "opened" && host.modelStage() === undefined ? await host.ocr.layer(document, words) : opened;
+      host.ocr.close(document);
+      if (answer === "opened" || (answer === "dropped" && host.modelStage() !== undefined)) continue;
+      return answer;
+    }
   }
 
   async function reprepare(document: ProjectDocument): Promise<void> {

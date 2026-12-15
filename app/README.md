@@ -336,7 +336,8 @@ an open review still decides the button first.
   while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
   project, the open document's new marks, and the reading's: each joined
-  document's pages not read, as it joined ("Pages 4, 5 and 9 of scan.pdf were
+  document's pages not read, as it joined and again as each run of Auto on
+  it ends, beside Auto's result ("Pages 4, 5 and 9 of scan.pdf were
   not read. Draw boxes on them by hand.", or "scan.pdf could not be read. Draw
   boxes by hand, or remove it and add it again."), and why the queue stopped,
   with "Try again" (`errors.ts:unreadText`, `errors.ts:stoppedText`; section
@@ -413,7 +414,8 @@ an open review still decides the button first.
   shows at once with "Preparing…". A document still being read has a row of
   its own, which cannot open it: "Waiting to be read", which moves it to the
   front of the queue when clicked, "Reading page 7 of 20", counting its pages
-  with pictures, or "Not read yet" while the queue is stopped; the words are
+  with pictures, "Paused while Auto runs" while a run's model stage keeps the
+  OCR worker ended (T17), or "Not read yet" while the queue is stopped; the words are
   part of its name. Tabs open joined documents only, and an add opens none of
   those still to be read (T4). The list marks a document with a run
   going, "Auto is running" with a spinner, or else with a stage's review
