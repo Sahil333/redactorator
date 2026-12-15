@@ -29,15 +29,13 @@ export interface PaymentNotice {
   readonly text: string;
 }
 
-/** Whether the account is paid by a plan that renews: what a payment that went through leaves. */
-const renewsPaid = (account: RunningAccount | undefined): account is Extract<RunningAccount, { readonly state: "paid" }> => account?.state === "paid" && !account.willNotRenew;
-
 /** The sentence for a way back, for the account the app runs for now, if any. */
 function noticeOf(returned: PaymentReturn, account: RunningAccount | undefined, timedOut: boolean): PaymentNotice {
   if (returned === "failed") return { kind: "failed", text: "Your payment did not go through. Try again, or pay another way." };
   if (returned === "cancelled") return { kind: "cancelled", text: "You left Razorpay's page before paying. Nothing was charged." };
-  // A return the server found paid says so only once the app has the paid record to name its last day.
-  if (renewsPaid(account)) return { kind: "paid", text: `Your payment went through. Your plan is paid until the end of ${lastDayPaid(account.paidUntil)}, and then renews.` };
+  // A return the server found paid says so only once the app has the paid record to name its last
+  // day; a payment that went through leaves a plan that renews.
+  if (account?.state === "paid" && !account.willNotRenew) return { kind: "paid", text: `Your payment went through. Your plan is paid until the end of ${lastDayPaid(account.paidUntil)}, and then renews.` };
   if (timedOut) return { kind: "unconfirmed", text: "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again." };
   return { kind: "confirming", text: "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." };
 }

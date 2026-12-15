@@ -175,24 +175,19 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   // Razorpay's "Cancel Payment" comes here by GET with nothing added (E7); the subscription stays unfinished, to reuse.
   routes.get("/cancelled/:subscription", (c) => c.redirect("/?payment=cancelled", 303));
 
-  /** The `short_url` of the account's live subscription, Razorpay's own page for it, as Razorpay reads it now; undefined when none is live. Throws when Razorpay does not answer. */
-  async function livePage(accountId: string): Promise<string | undefined> {
-    for (const { id } of liveSubscriptionsOf(db, accountId)) {
-      const read = await razorpay.subscription(id);
-      if (!isFinal(read.status)) return read.shortUrl;
-    }
-    return undefined;
-  }
-
   /** A navigation to the live subscription's page on Razorpay, which never sends the person back (E9); `orElse` with none live. */
   const toLivePage = (orElse: string) => async (c: Context) => {
     const account = await session.accountOf(c);
     if (account === undefined) return c.redirect("/", 302);
     try {
-      return c.redirect((await livePage(account.id)) ?? orElse, 302);
+      for (const { id } of liveSubscriptionsOf(db, account.id)) {
+        const read = await razorpay.subscription(id);
+        if (!isFinal(read.status)) return c.redirect(read.shortUrl, 302);
+      }
     } catch {
       return unavailable(c);
     }
+    return c.redirect(orElse, 302);
   };
 
   // "Change how you pay", opened in a new tab: Razorpay's page offers "Update Payment Method" (E21).
