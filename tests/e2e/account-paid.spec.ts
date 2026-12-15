@@ -218,7 +218,8 @@ test("a dismissed notice that the payment is still being confirmed, with nothing
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
 });
 
-test("once a payment has gone through, a later change to the account does not bring back the notice that it is being confirmed", async ({ page }) => {
+test("once a payment has gone through, a later change to the account brings back neither the notice that it is being confirmed nor its check-ins", async ({ page }) => {
+  await page.clock.install();
   const person = await signedIn(page, 10);
   await fromMenu(page, "Upgrade");
   await onCheckout(page, "Pay");
@@ -226,8 +227,17 @@ test("once a payment has gone through, a later change to the account does not br
 
   account("end", person.email);
   await checkInNow(page);
-
   await expect(payCard(page)).toBeVisible();
+  const checkIns: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
+  });
+  await page.clock.fastForward(30_000);
+  await page.clock.fastForward(30_000);
+  // A round trip to the page, so a check-in started by the jumps would have been sent.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  expect(checkIns).toEqual([]);
   await expect(payCard(page).getByRole("status")).toHaveCount(0);
   await expect(page.getByText(notYetConfirmed)).toHaveCount(0);
 });
