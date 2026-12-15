@@ -133,7 +133,7 @@ test("a second grant to an account with paid time asks nothing, and the later en
   expect(await run("grant", "jane.roe@gmail.com", "--until", "2027-03-01", "--note", "second")).toBe(0);
 
   expect(asked).toEqual([]);
-  expect(said).toEqual(["Jane.Roe@gmail.com is paid until the end of 2027-03-01 in India (2027-03-01 18:30:00 UTC)."]);
+  expect(said).toEqual(["Jane.Roe@gmail.com is paid until 2027-06-30 18:30:00 UTC, later than this grant, which ends at the end of 2027-03-01 in India (2027-03-01 18:30:00 UTC)."]);
   expect(paidUntil(db, id)).toBe(Date.UTC(2027, 5, 30, 18, 30) / 1000);
 });
 
@@ -565,7 +565,7 @@ describe("sync --all (goal G13)", () => {
     return made.id;
   }
 
-  /** A subscription made for `accountId` in the stand-in and paid for the period from `start` to `end`, stored and synced unless `stored` is false. */
+  /** A subscription made for `accountId` in the stand-in and paid for the period from `start` to `end`, stored unless `stored` is false. */
   async function paidSubscription(accountId: string, period: { readonly start: number; readonly end: number }, { stored = true } = {}): Promise<string> {
     const made = await client().createSubscription({ planId: "plan_unit", accountId, expireBy: Math.floor(Date.now() / 1000) + 3600 });
     await controls.pay(made.id, period);
@@ -674,6 +674,17 @@ describe("sync --all (goal G13)", () => {
     expect(said.at(-1)).toBe("Synced 1 of 1 accounts.");
     expect(storedSubscriptions(db, id).map(({ id: stored }) => stored)).toEqual([subscription]);
     expect((await controls.calls()).filter((call) => call === "GET /v1/subscriptions")).toHaveLength(3);
+  });
+
+  test("a setting it needs that is missing is named, and nothing is asked of Razorpay", async () => {
+    const missing = () => {
+      throw new Error("Missing settings: RAZORPAY_PLAN_ID");
+    };
+
+    expect(await runAccount(["sync", "--all"], db, now, terminal, client, missing)).toBe(1);
+
+    expect(said).toEqual(["Missing settings: RAZORPAY_PLAN_ID"]);
+    expect(await controls.calls()).toEqual([]);
   });
 
   test("when Razorpay does not answer the list, nothing is stored or synced and it exits 1", async () => {

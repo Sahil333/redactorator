@@ -35,7 +35,7 @@ function account(...args: string[]) {
 }
 
 /** The test user's subscriptions, newest first, as `account show` prints them. */
-const subscriptions = () => [...show(user.email).matchAll(/^Razorpay: +(sub_\S+) (\S+),/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
+const subscriptions = () => [...show(user.email).matchAll(/^Razorpay: +(sub_\S+) (\S+)(?: as a duplicate)?,/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
 
 /** `account show`'s paid-until for the test user, seconds since 1970. */
 function paidUntil(): number | undefined {

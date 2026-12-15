@@ -311,7 +311,7 @@ test("a grant with no subscription: Your plan shows until when it runs, Pay for 
 
 test("in a grant's last 7 days, the plan's end is said only while no subscription is live: not with a plan that starts after the grant, nor with a monthly plan already charging", async ({ page }) => {
   const endIn = (days: number) => new Date(Date.now() + days * day * 1000).toISOString().slice(0, 10);
-  
+
   // A grant alone: S3 beside where files are added, and S21.
   const alone = await signedIn(page);
   account("grant", alone.email, "--until", endIn(5), "--note", "pilot", "--yes");

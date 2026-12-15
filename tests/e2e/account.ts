@@ -165,7 +165,7 @@ export const razorpay = razorpayControls(`${razorpayApi}/`);
 
 /** The account's subscriptions, newest first, as `account show` prints them. */
 export function subscriptionsOf(email: string): readonly { readonly id: string; readonly status: string }[] {
-  return [...account("show", email).matchAll(/^Razorpay: +(sub_\S+) (\S+),/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
+  return [...account("show", email).matchAll(/^Razorpay: +(sub_\S+) (\S+)(?: as a duplicate)?,/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
 }
 
 /** A period Razorpay bills: seconds since 1970, from `start` to `end`. */

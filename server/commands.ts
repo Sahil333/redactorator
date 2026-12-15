@@ -163,7 +163,12 @@ async function grant(db: Db, email: string, options: { readonly until?: string; 
     db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', ?, ?, ?, ?)").run(account.id, `grant-${randomUUID()}`, note, until, now);
     record(db, account.id, now, "grant", { until });
   })();
-  terminal.say(`${account.email} is paid until the end of ${day} in India (${when(until)}).`);
+  const after = paidUntil(db, account.id) ?? until;
+  terminal.say(
+    after > until
+      ? `${account.email} is paid until ${when(after)}, later than this grant, which ends at the end of ${day} in India (${when(until)}).`
+      : `${account.email} is paid until the end of ${day} in India (${when(until)}).`,
+  );
   return 0;
 }
 
@@ -369,8 +374,14 @@ async function sync(db: Db, email: string, now: number, razorpay: () => Razorpay
  * whether any failed. When Razorpay does not answer the list, nothing is stored or synced.
  */
 async function syncAll(db: Db, now: number, razorpay: () => RazorpayClient, planId: () => string, { say }: Terminal): Promise<number> {
-  const client = razorpay();
-  const plan = planId();
+  let client, plan;
+  try {
+    client = razorpay();
+    plan = planId();
+  } catch (error) {
+    say(messageOf(error));
+    return 1;
+  }
   let found;
   try {
     found = await findLostSubscriptions(db, client, plan);
