@@ -1,6 +1,6 @@
 import * as mupdf from "mupdf";
-import type { Appearance, Edit, StretchPart, WrittenStandIn } from "../../model/document";
-import type { Box, PageIndex } from "../../model/geometry";
+import type { Appearance, Edit, OcrRange, PageText, StretchPart, WrittenStandIn } from "../../model/document";
+import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { rangeBoxes, rangeText } from "../../model/pageText";
 import type { StandIn } from "../../model/standIns";
 import { around, transform, type Point } from "../geometry";
@@ -8,7 +8,7 @@ import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { naturalWidth, putReplacement, room, type ReplacementFont } from "../replace";
 import { readText, withPage, type CharPlace } from "../text";
-import { openPdf, WriteRefused, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
+import { layerLetters, openPdf, paddedRegion, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 // The label font is Helvetica in WinAnsiEncoding, which matches Latin-1 on these code points.
 const inWinAnsi = (c: string) => {
@@ -65,10 +65,11 @@ interface PartLines {
  * its stretches' line boxes trimmed the same way. A stretch's letters count as kept here: its stand-in
  * is written on its line, so no box may reach it.
  */
-function trimmedOnPage(original: mupdf.Document, page: PageIndex, redactions: readonly Redaction[], fromText: ReadonlySet<Redaction>, parts: readonly PartLines[]) {
+function trimmedOnPage(original: mupdf.Document, page: PageIndex, redactions: readonly Redaction[], fromText: ReadonlySet<Redaction>, parts: readonly PartLines[], ours: (glyph: PageGlyph) => boolean) {
   if (!redactions.some((redaction) => fromText.has(redaction)) && parts.length === 0) return { redactions: [...redactions], parts: [] };
+  // Our layer's letters all go from the file (T34), so no box need stop short of them.
   const kept = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS)).filter(
-    (glyph) => glyph.c.trim() !== "" && !redactions.some(({ textArea }) => inside(textArea, centre(glyph.body))),
+    (glyph) => glyph.c.trim() !== "" && !ours(glyph) && !redactions.some(({ textArea }) => inside(textArea, centre(glyph.body))),
   );
   return {
     redactions: redactions.map((redaction) => (fromText.has(redaction) ? { ...redaction, box: trimmed(redaction, kept) } : redaction)),
@@ -262,7 +263,7 @@ function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, Pag
 }
 
 /** The edits by page, before boxes are trimmed: each removal's areas, and each part of a `standIn` edit with its lines; `units` are the stand-ins, by edit. */
-function collected(original: mupdf.Document, edits: readonly Edit[]) {
+function collected(original: mupdf.Document, edits: readonly Edit[], ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>) {
   const readings = new Map<PageIndex, PageReading>();
   const reading = (page: PageIndex) => {
     if (page >= original.countPages()) throw new WriteRefused("apply-failed");
@@ -273,42 +274,116 @@ function collected(original: mupdf.Document, edits: readonly Edit[]) {
   const standIns = edits.flatMap((edit) => (edit.kind === "standIn" ? [edit] : []));
   const units = standIns.map(({ standIn }) => standIn);
   const parts = standIns.flatMap((edit, unit) => edit.parts.map((part): PartLines => ({ unit, part, lines: textAreas(reading(part.page), part) })));
-  const removals = edits.flatMap((edit) => (edit.kind === "standIn" ? [] : removalOf(original, edit, reading).map((redaction) => ({ edit, redaction }))));
-  const fromText = new Set(removals.flatMap(({ edit, redaction }) => (edit.kind === "text" ? [redaction] : [])));
-  const redactionsOf = new Map([...Map.groupBy(removals, ({ edit }) => edit.page)].map(([page, each]) => [page, each.map(({ redaction }) => redaction)]));
-  return { redactionsOf, partsOf: Map.groupBy(parts, ({ part }) => part.page), readings, fromText, units };
+  const removals = edits.flatMap((edit) => (edit.kind === "standIn" ? [] : [{ edit, ...removalOf(original, edit, reading, ocr.get(edit.page) ?? []) }]));
+  const flat = removals.flatMap(({ edit, redactions }) => redactions.map((redaction) => ({ edit, redaction })));
+  const fromText = new Set(flat.flatMap(({ edit, redaction }) => (edit.kind === "text" ? [redaction] : [])));
+  const redactionsOf = new Map([...Map.groupBy(flat, ({ edit }) => edit.page)].map(([page, each]) => [page, each.map(({ redaction }) => redaction)]));
+  const ocrOf = new Map([...Map.groupBy(removals, ({ edit }) => edit.page)].map(([page, each]) => [page, each.flatMap(({ words }) => words)]));
+  return { redactionsOf, ocrOf, partsOf: Map.groupBy(parts, ({ part }) => part.page), readings, reading, fromText, units };
 }
 
-/** A removal's redactions: one per line of a text edit, read on the page, or a box edit's box; each with its label. */
-function removalOf(original: mupdf.Document, edit: Exclude<Edit, { kind: "standIn" }>, reading: (page: PageIndex) => PageReading): Redaction[] {
+/** Whether `offset` of a page's text is a letter of one of our layer's words. */
+const inWords = (ranges: readonly OcrRange[], offset: number) => ranges.some(({ start, end }) => offset >= start && offset < end);
+
+/**
+ * The parts of a text edit, by offsets, that lie on no word of our layer: each run of its other
+ * characters, white space at its ends left out. Today's rules write them.
+ */
+function typedRuns(text: PageText, edit: Extract<Edit, { kind: "text" }>, ranges: readonly OcrRange[]): Extract<Edit, { kind: "text" }>[] {
+  const runs: Extract<Edit, { kind: "text" }>[] = [];
+  let from: number | undefined;
+  const close = (to: number) => {
+    if (from === undefined) return;
+    let [start, end] = [from, to];
+    from = undefined;
+    while (start < end && (text.chars[start]?.c.trim() ?? "") === "") start++;
+    while (end > start && (text.chars[end - 1]?.c.trim() ?? "") === "") end--;
+    if (start < end) runs.push({ ...edit, start, end, text: rangeText(text, start, end) });
+  };
+  for (let offset = edit.start; offset < edit.end; offset++) {
+    if (inWords(ranges, offset)) close(offset);
+    else from ??= offset;
+  }
+  close(edit.end);
+  return runs;
+}
+
+/**
+ * A text edit's letters on our layer's words (T26), one removal a word it touches: an area for
+ * each of its letters there, and the word's padded region from its stored quad.
+ */
+function ocrRemovalsOf({ ink }: PageReading, edit: Extract<Edit, { kind: "text" }>, ranges: readonly OcrRange[]): OcrRemoval[] {
+  return ranges
+    .filter(({ start, end }) => start < edit.end && end > edit.start)
+    .map(({ start, end, quad }) => {
+      const region = paddedRegion(quad);
+      if (region === undefined) throw new WriteRefused("apply-failed");
+      const letters = ink.chars.slice(Math.max(start, edit.start), Math.min(end, edit.end)).flatMap((char) => (char.box === undefined || char.c.trim() === "" ? [] : [char.box]));
+      return { letters, slices: region.slices, quad: region.quad, printed: "" };
+    });
+}
+
+/**
+ * A removal's redactions: one per line of a text edit, read on the page, or a box edit's box; each
+ * with its label. A text edit's letters on our layer's words are removed as T26 says instead.
+ */
+function removalOf(
+  original: mupdf.Document,
+  edit: Exclude<Edit, { kind: "standIn" }>,
+  reading: (page: PageIndex) => PageReading,
+  ranges: readonly OcrRange[],
+): { redactions: Redaction[]; words: OcrRemoval[] } {
   if (edit.page >= original.countPages()) throw new WriteRefused("apply-failed");
-  const areas = edit.kind === "box" ? [{ box: edit.box, textArea: edit.box }] : textAreas(reading(edit.page), edit);
   const printed = `[${[...edit.label.toUpperCase()].map((c) => (inWinAnsi(c) ? c : "?")).join("")}]`;
-  return areas.map((area) => ({ ...area, printed }));
+  if (edit.kind === "box") return { redactions: [{ box: edit.box, textArea: edit.box, printed }], words: [] };
+  const read = reading(edit.page);
+  // The guard, over the whole edit, before it is split.
+  const touches = ranges.some(({ start, end }) => start < edit.end && end > edit.start);
+  if (!touches) return { redactions: textAreas(read, edit).map((area) => ({ ...area, printed })), words: [] };
+  if (edit.end > read.text.chars.length || rangeText(read.text, edit.start, edit.end) !== edit.text) throw new WriteRefused("mark-lost", { page: edit.page });
+  return {
+    redactions: typedRuns(read.text, edit, ranges).flatMap((run) => textAreas(read, run).map((area) => ({ ...area, printed }))),
+    words: ocrRemovalsOf(read, edit, ranges),
+  };
+}
+
+/** The boxes of every character of our layer on a page: each word's letters and the space the layer writes after it (T23). */
+function layerAreas(text: PageText, ranges: readonly OcrRange[]): Box[] {
+  return ranges.flatMap(({ start, end }) => {
+    const after = text.chars[end];
+    const space = after?.box !== undefined && after.c.trim() === "" ? [after.box] : [];
+    return [...text.chars.slice(start, end).flatMap((char) => (char.box === undefined ? [] : [char.box])), ...space];
+  });
 }
 
 /**
  * Each page's removals and stretches: text edits turned into one box per line from the original's
- * own text, box edits as they are, and each `standIn` edit's parts into line boxes, ink bands and,
- * on the page of its widest run, where its stand-in is written.
+ * own text, box edits as they are, each `standIn` edit's parts into line boxes, ink bands and, on
+ * the page of its widest run, where its stand-in is written; and each page's letters on our OCR
+ * layer (`ocr`, the stored ranges by page): the marked ones as T26 says, and all of them to be taken
+ * out (T34).
  */
-export function editsByPage(original: mupdf.Document, edits: readonly Edit[]): Map<PageIndex, PageEdits> {
-  const { redactionsOf, partsOf, readings, fromText, units } = collected(original, edits);
+export function editsByPage(original: mupdf.Document, edits: readonly Edit[], ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>): Map<PageIndex, PageEdits> {
+  const { redactionsOf, ocrOf, partsOf, readings, reading, fromText, units } = collected(original, edits, ocr);
+  const layered = [...ocr].filter(([, ranges]) => ranges.length > 0).map(([page]) => page);
   const trimmedByPage = new Map<PageIndex, PageLines>();
   for (const page of new Set([...redactionsOf.keys(), ...partsOf.keys()])) {
-    const { redactions, parts } = trimmedOnPage(original, page, redactionsOf.get(page) ?? [], fromText, partsOf.get(page) ?? []);
+    const ours = layerLetters(reading(page).text, ocr.get(page) ?? []);
+    const { redactions, parts } = trimmedOnPage(original, page, redactionsOf.get(page) ?? [], fromText, partsOf.get(page) ?? [], ours);
     trimmedByPage.set(page, { redactions: typesInTheClear(redactions), parts });
   }
   const { places, pageOf } = placesOf(original, readings, trimmedByPage, units);
   const byPage = new Map<PageIndex, PageEdits>();
-  for (const [page, { redactions, parts }] of trimmedByPage) {
+  for (const page of new Set([...trimmedByPage.keys(), ...ocrOf.keys(), ...layered])) {
+    const { redactions, parts } = trimmedByPage.get(page) ?? { redactions: [], parts: [] };
     const stretches = parts.map(({ unit, lines }): StretchLines => {
       const place = pageOf.get(unit) === page ? places.get(unit) : undefined;
       const standIn = units[unit];
       if (standIn === undefined) throw new WriteRefused("apply-failed");
       return { standIn, lineBoxes: lines.map(({ box }) => box), inkBands: lines.map(({ textArea }) => textArea), ...(place === undefined ? {} : { place }) };
     });
-    byPage.set(page, { redactions, stretches });
+    const ranges = ocr.get(page) ?? [];
+    byPage.set(page, { redactions, stretches, ocr: ocrOf.get(page) ?? [], layer: ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges) });
   }
   return byPage;
 }
@@ -357,8 +432,11 @@ function rgb(colour: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-/** Our own boxes and labels, drawn in page space through the inverse of the page transform. */
-function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions: readonly Redaction[], appearance: Appearance) {
+/** A path round a four-cornered area, filled. */
+const quadPath = (quad: Quad) => `${quad.map(([x, y], index) => `${x.toFixed(3)} ${y.toFixed(3)} ${index === 0 ? "m" : "l"}`).join(" ")} h f\n`;
+
+/** Our own boxes and labels, drawn in page space through the inverse of the page transform, and the boxes over marked words of our layer, which lean with their lines. */
+function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions: readonly Redaction[], words: readonly OcrRemoval[], appearance: Appearance) {
   const [r, g, b] = rgb(appearance.colour);
   const fill = `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)} rg`;
   const ink = 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? "0 g" : "1 g";
@@ -370,6 +448,7 @@ function drawBoxes(document: mupdf.PDFDocument, page: mupdf.PDFPage, redactions:
     const { size, x, baseline } = typePlace(box, printed);
     content += `BT ${ink} /RedactLabel ${size.toFixed(3)} Tf 1 0 0 -1 ${x.toFixed(3)} ${baseline.toFixed(3)} Tm ${pdfString(printed)} Tj ET ${fill}\n`;
   }
+  for (const { quad } of words) content += quadPath(quad);
   content += "Q\n";
 
   const pageObject = page.getObject();
@@ -442,8 +521,13 @@ function imageBoxes(page: mupdf.Page): Box[] {
   return boxes;
 }
 
+// MuPDF's text removal that takes only text not drawn: render mode 3, or no opacity. Our layer is
+// such text, and a stand-in written inside it is drawn, so this pass takes the one and keeps the
+// other (Q10, way 3). MuPDF.js names no constant for it.
+const REDACT_TEXT_REMOVE_INVISIBLE = 2;
+
 /** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */
-function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, stretches }: PageEdits, appearance: Appearance, font: () => ReplacementFont): WrittenStandIn[] {
+function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, stretches, ocr, layer }: PageEdits, appearance: Appearance, font: () => ReplacementFont): WrittenStandIn[] {
   const written: WrittenStandIn[] = [];
   const page = document.loadPage(index);
   try {
@@ -452,32 +536,40 @@ function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, 
       made.setRect([area.x0, area.y0, area.x1, area.y1]);
       return made;
     };
-    for (const { textArea } of redactions) mark(textArea);
-    for (const { standIn, inkBands, place } of stretches) {
-      inkBands.forEach((band, line) => {
-        const made = mark(band);
-        if (place?.line !== line) return;
-        putReplacement(document, page, made, { text: standIn, font: font(), at: place.at, width: place.room });
-        written.push({ page: index, box: place.box, standIn });
-      });
+    const apply = (areas: readonly Box[], image: number, text: number) => {
+      if (areas.length === 0) return;
+      for (const area of areas) mark(area);
+      page.applyRedactions(false, image, mupdf.PDFPage.REDACT_LINE_ART_NONE, text);
+    };
+    if (redactions.length > 0 || stretches.length > 0 || ocr.length > 0) {
+      for (const { textArea } of redactions) mark(textArea);
+      for (const { letters } of ocr) letters.forEach(mark);
+      for (const { standIn, inkBands, place } of stretches) {
+        inkBands.forEach((band, line) => {
+          const made = mark(band);
+          if (place?.line !== line) return;
+          putReplacement(document, page, made, { text: standIn, font: font(), at: place.at, width: place.room });
+          written.push({ page: index, box: place.box, standIn });
+        });
+      }
+      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     }
-    page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     if (redactions.length > 0) {
       for (const { box } of redactions) mark(box);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
     }
+    // The padded regions of marked words of our layer, as pixel-only regions (T26, T29).
+    apply(ocr.flatMap(({ slices }) => slices), mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_TEXT_NONE);
     // Images under a stretch are blanked; no drawing or text is touched, so the stand-ins stay.
     const images = stretches.length > 0 ? imageBoxes(page) : [];
-    const overImages = stretches.flatMap(({ lineBoxes }) => lineBoxes).filter((box) => images.some((image) => overlap(image, box)));
-    if (overImages.length > 0) {
-      for (const box of overImages) mark(box);
-      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_NONE);
-    }
+    apply(stretches.flatMap(({ lineBoxes }) => lineBoxes).filter((box) => images.some((image) => overlap(image, box))), mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_TEXT_NONE);
+    // Our layer goes last of the text, so a stand-in written inside it is already drawn (T34).
+    apply(layer, mupdf.PDFPage.REDACT_IMAGE_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
     // Applying takes the Redact annotations out of /Annots but leaves the empty array, which
     // the working copy never had and the outside checker's structure check rejects.
     const annotations = page.getObject().get("Annots");
     if (annotations.isArray() && annotations.length === 0) page.getObject().delete("Annots");
-    if (redactions.length > 0) drawBoxes(document, page, redactions, appearance);
+    if (redactions.length > 0 || ocr.length > 0) drawBoxes(document, page, redactions, ocr, appearance);
   } finally {
     page.destroy();
   }

@@ -1,5 +1,6 @@
 import type * as mupdf from "mupdf";
-import type { Source } from "../model/document";
+import type { OcrRange, Source } from "../model/document";
+import { isPageIndex, type PageIndex } from "../model/geometry";
 import type { FileNumber } from "../pdf-protocol/messages";
 import { fail, post } from "./messages";
 import { load } from "./read";
@@ -9,6 +10,8 @@ interface Opened {
   /** The document's working copy, which preparation made. Each apply starts again from these bytes. */
   readonly bytes: Uint8Array;
   readonly working: mupdf.PDFDocument;
+  /** Where our OCR layer's words are in each page's text, for the pages that have any (T23). */
+  readonly ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>;
   output: mupdf.Document | undefined;
 }
 
@@ -20,7 +23,7 @@ function closeAll(): void {
   opened = undefined;
 }
 
-export function open(file: FileNumber, bytes: ArrayBuffer): void {
+export function open(file: FileNumber, bytes: ArrayBuffer, ocr: readonly (readonly OcrRange[])[]): void {
   closeAll();
   const copy = new Uint8Array(bytes.slice(0));
   const loaded = load(bytes);
@@ -28,7 +31,8 @@ export function open(file: FileNumber, bytes: ArrayBuffer): void {
     fail(file, loaded.code, loaded.message);
     return;
   }
-  opened = { file, bytes: copy, working: loaded.document, output: undefined };
+  const pages = ocr.flatMap((ranges, page) => (isPageIndex(page) && ranges.length > 0 ? [[page, ranges] as const] : []));
+  opened = { file, bytes: copy, working: loaded.document, ocr: new Map(pages), output: undefined };
   post({ type: "opened", file, document: loaded.model });
 }
 
