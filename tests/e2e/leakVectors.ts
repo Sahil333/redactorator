@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
 import { drawBox, markText, type PointBox } from "./app";
+import type { FakeOcrPicture } from "./fakes";
 
 export { vectors };
 
@@ -31,6 +32,16 @@ function pointBox(values: readonly number[]): PointBox {
     throw new Error(`a mark's box needs four numbers, not [${values.join(", ")}]`);
   }
   return [x0, y0, x1, y1];
+}
+
+/**
+ * The words OCR reads on each picture of `fixture`, as its leak entries give them
+ * (docs/designs/ocr-and-images.md, "The fixed words of a test"), for the fake engine to answer with.
+ */
+export function wordsOf(fixture: string): FakeOcrPicture[] {
+  const entry = vectors.find((vector) => vector.fixture === fixture && "words" in vector);
+  if (entry === undefined || !("words" in entry)) throw new Error(`No leak entry gives the words of ${fixture}`);
+  return entry.words.map(({ page, picture, words }) => ({ page, picture, words }));
 }
 
 export async function makeMark(page: Page, { mark, markType }: Vector): Promise<void> {

@@ -3,6 +3,7 @@ import type { Session } from "../engine/api/facade";
 import type { ApprovalPlan } from "../engine/api/state";
 import { removalKinds, type RemovalKind } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
+import { listed } from "./errors";
 
 /** One line per kind of content preparing a document removes, as the design's Appendix A.3 words it. */
 const removalLines: Record<RemovalKind, string> = {
@@ -29,11 +30,6 @@ const removalLines: Record<RemovalKind, string> = {
 
 const places = (count: number) => (count === 1 ? "1 place" : `${count} places`);
 
-/** "a.pdf", "a.pdf and b.pdf", or "a.pdf, b.pdf and c.pdf". */
-function names(files: readonly string[]): string {
-  const last = files.at(-1) ?? "";
-  return files.length < 2 ? last : `${files.slice(0, -1).join(", ")} and ${last}`;
-}
 
 /** What approving will do beyond this document, said in a sentence or two. */
 function consequences(approval: ApprovalPlan, documents: readonly ProjectDocument[]): string[] {
@@ -49,7 +45,7 @@ function consequences(approval: ApprovalPlan, documents: readonly ProjectDocumen
       total("retyped") > 0 && `changes the type of ${places(total("retyped"))}`,
     ].filter((part) => part !== false);
     lines.push(
-      `It ${names(what)} in ${names(others)}. ${others.length === 1 ? "That document goes" : "Those documents go"} back to In review, with the changes shown as new.`,
+      `It ${listed(what)} in ${listed(others)}. ${others.length === 1 ? "That document goes" : "Those documents go"} back to In review, with the changes shown as new.`,
     );
   }
   if (approval.here.hidden > 0) lines.push(`It also hides ${places(approval.here.hidden)} more in this document, where the same values or images appear.`);

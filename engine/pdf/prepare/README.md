@@ -23,6 +23,10 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   7. `../allowlist.ts:stripToAllowlist`;
   8. the save with `garbage=4,compress,encrypt=none`;
   9. `check.ts`: `preparedWell(original, working)`.
+
+  The reading it gives is the working copy's: each page's text, its placed
+  images, and each page's pictures for OCR to read (`images.ts:drawnPictures`;
+  docs/designs/ocr-and-images.md, T9).
 - `layers.ts`: `layersOf(document)`, whether optional content is off in the
   default configuration, by ISO 32000-2 8.11.2: an OCG by `/OFF`, `/ON` and
   `/BaseState`, an OCMD by its `/P` rule. A `/VE` expression throws.

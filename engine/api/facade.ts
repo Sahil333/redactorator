@@ -89,8 +89,16 @@ export interface Session {
     cancel(planId: number): Result<void>;
   };
   readonly documents: {
-    /** Adds the files that can be added, with the project's hidden values spread into them; the rest are refused. */
-    add(files: readonly IncomingFile[]): Promise<Result<{ readonly added: readonly DocumentId[]; readonly refused: readonly Refusal[] }>>;
+    /**
+     * Adds the files that can be added, with the project's hidden values spread into them, or, when
+     * they have pictures to read and the setting `ocr` is on, still to be read: those are in `reading`
+     * too. The rest are refused.
+     */
+    add(files: readonly IncomingFile[]): Promise<Result<{ readonly added: readonly DocumentId[]; readonly reading: readonly DocumentId[]; readonly refused: readonly Refusal[] }>>;
+    /** Moves a document still being read to the front of the queue: it is read next, after the page in hand. */
+    readNext(document: DocumentId): Promise<Result<void>>;
+    /** Has a stopped queue read on: the engine is loaded again, and the pages with no final outcome are read. */
+    retryReading(): Promise<Result<void>>;
   };
   /** The open document. Results never enter the state. */
   readonly viewer: {
@@ -220,7 +228,7 @@ export type TargetInput =
   | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box };
 
 /** The settings the user edits directly. */
-export type SettingsChange = Partial<Pick<Settings, "appearance" | "auto" | "kinds">>;
+export type SettingsChange = Partial<Pick<Settings, "appearance" | "auto" | "kinds" | "ocr">>;
 
 /**
  * The account's allowance of documents, which the app implements and gives the engine

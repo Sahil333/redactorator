@@ -13,7 +13,7 @@ import type { DocumentFacts } from "../engine/model/groundTruth";
 import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
-import type { DocumentId, Project, ProjectDocument, Settings } from "../engine/model/project";
+import { everyDocument, joined, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
@@ -55,6 +55,7 @@ interface ProjectViewProps {
   readonly settings: Settings;
   readonly onAppearance: (appearance: Appearance) => void;
   readonly onAutoSettings: AutoSettings["onChange"];
+  readonly onOcrSetting: (ocr: OcrSetting) => void;
   readonly model: ModelControls;
   readonly labelling: boolean;
   /** Why something outside this project failed, such as saving the settings. */
@@ -124,7 +125,7 @@ function reviewOf(session: Session, { project, reach, documentStatus }: SessionS
   };
 }
 
-const documentOf = (project: Project, id: DocumentId | undefined) => project.documents.find((document) => document.id === id);
+const documentOf = (project: Project, id: DocumentId | undefined) => joined(project).find((document) => document.id === id);
 
 /** An undo that would remove the marks a run's Accept made, waiting for its dialog. */
 type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
@@ -310,7 +311,9 @@ function useAddFiles(session: Session, initialRefused: readonly Refusal[], onAdd
     void session.documents.add(incoming).then((result) => {
       if (result.ok) {
         setRefused(result.value.refused);
-        onAdded(result.value.added);
+        // A document still being read can't be opened, so it gets no tab (docs/designs/ocr-and-images.md, T4).
+        const reading = new Set(result.value.reading);
+        onAdded(result.value.added.filter((id) => !reading.has(id)));
       } else if (errorText(result.error) !== undefined) {
         // A refusal the app shows no sentence for came from a control it had disabled.
         setRefused((current) => [...current, ...incoming.map(({ name }) => ({ file: name, error: result.error }))]);
@@ -365,6 +368,12 @@ function useProjectMessages(
     renameRefusal,
     newMarks: newMarksOf(activeDocument, opened.newFrom),
     restore,
+    reading: {
+      unread: opened.unread,
+      ocr: opened.ocr,
+      files: new Map(everyDocument(opened.project).map(({ id, file }) => [id, file])),
+      onRetry: () => void session.documents.retryReading(),
+    },
   });
   function rename(name: string) {
     const renamed = session.project.rename(name);
@@ -455,14 +464,15 @@ export function ProjectView(props: ProjectViewProps) {
   const { project, output, save, can, adding } = props.opened;
   useFlushOnLeave(session);
   const restoring = useRestore(session);
-  const tabs = useTabs(project.id, project.documents, props.opened.mode, restoring.results);
+  const documents = joined(project);
+  const tabs = useTabs(project.id, documents, props.opened.mode, restoring.results);
   const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const findings = useFindings(session, props.opened.detection, active, project.documents);
+  const findings = useFindings(session, props.opened.detection, active, documents);
   const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away, tabs: tabs.documents, lock: findings.lock }, settings, failure);
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
@@ -493,6 +503,7 @@ export function ProjectView(props: ProjectViewProps) {
         appearance={settings.appearance}
         {...(!cleaned.shown && { onAppearance: props.onAppearance })}
         autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection.values()) }}
+        reading={{ ocr: settings.ocr, onChange: props.onOcrSetting }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}
@@ -505,11 +516,20 @@ export function ProjectView(props: ProjectViewProps) {
       {restoreView.dialog}
       {labels}
       {undo}
-      <ApproveDialog session={session} approval={props.opened.approval} documents={project.documents} />
+      <ApproveDialog session={session} approval={props.opened.approval} documents={documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
         {panels.documents && (
-          <Explorer documents={project.documents} detection={props.opened.detection} adding={adding} active={tabs.inFront} canOpen={can.switchDocument} onOpen={tabs.open}>
+          <Explorer
+            documents={everyDocument(project)}
+            ocr={props.opened.ocr}
+            onReadNext={(id) => void session.documents.readNext(id)}
+            detection={props.opened.detection}
+            adding={adding}
+            active={tabs.inFront}
+            canOpen={can.switchDocument}
+            onOpen={tabs.open}
+          >
             <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
           </Explorer>
         )}

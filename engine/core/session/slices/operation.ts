@@ -26,6 +26,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "findingsApplied",
   "profileSet",
   "projectRenamed",
+  "documentJoined",
 ]);
 
 /** What the Session does after each record that starts or ends an operation. */
@@ -46,7 +47,15 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
   findingsApplying: "marking",
   findingsApplied: "idle",
   findingsNotApplied: "idle",
+  joinStarted: "joining",
 };
+
+/** The operation after `change`: a join, saved or not, ends the join and no other operation. */
+function operationOf(operation: SessionState["operation"], change: SessionChange): SessionState["operation"] {
+  // A join ends only the join: an update the document's missing files started meanwhile goes on.
+  if (change.type === "ocrStopped" || change.type === "documentJoined") return operation === "joining" ? "idle" : operation;
+  return operationAfter[change.type] ?? operation;
+}
 
 function saveAfter(save: SessionState["save"], change: SessionChange): SessionState["save"] {
   if (changesRecord.has(change.type) || change.type === "filing") return "saving";
@@ -68,7 +77,7 @@ function addingAfter(adding: OperationPart["adding"], change: SessionChange): Op
 /** What the Session is doing, whether the project is saved, whether the Session is closing, and the files being added. */
 export function operation(part: OperationPart, change: SessionChange): OperationPart {
   const next: OperationPart = {
-    operation: operationAfter[change.type] ?? part.operation,
+    operation: operationOf(part.operation, change),
     save: saveAfter(part.save, change),
     closing: closingAfter(part.closing, change),
     adding: addingAfter(part.adding, change),

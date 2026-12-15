@@ -16,11 +16,13 @@ parts into the published `SessionState`.
   - `openSession(host, opening, hold, onClosed): OpenSession`: the Session over
     `opening.project`, holding the `LockHold` until it closes, and holding
     `opening.standIns`, the project's table of stand-ins or `"unreadable"`.
-  - `OpenSession`: `session`, `store`, `folder`, `parts`.
+  - `OpenSession`: `session`, `store`, `folder`, `parts`, `begin()` and
+    `ocrSettingChanged()`, which has the reading queue check the setting.
   - `SessionHost`: what the engine root gives a Session: `state()`,
     `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `detection`
-    (`DetectionClient`), `intake`, `allowance` (the account's
-    `AllowancePort`, which adding documents claims from) and `addCustomType`.
+    (`DetectionClient`), `ocr` (`OcrClient`), `intake`, `allowance` (the
+    account's `AllowancePort`, which adding documents claims from) and
+    `addCustomType`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
     (mark commands, `undo`/`redo`/`restored`, approval, adding,
@@ -28,7 +30,10 @@ parts into the published `SessionState`.
     mode's: a run, a findings review, notices and `profileSet`),
     `projectRenamed`, `standInsGiven`: the table with its new records and
     the values of the stretches found in each document they were given to,
-    and `standInsLinked` and `standInSplit`: the table with its new links.
+    and `standInsLinked` and `standInSplit`: the table with its new links;
+    and the reading's (docs/designs/ocr-and-images.md, "Shapes decided here"):
+    `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
+    `joinStarted` and `documentJoined`.
   - `Edits`: a document's `marks` and kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
@@ -58,7 +63,9 @@ parts into the published `SessionState`.
   this Session is no longer the open one, then the `gate` code
   (`facade.ts:openSession`, `allowed`, `view`).
 - The gate checks in order: closing (`session-closed`), an unknown document
-  (`unknown-document`), an update or prepared files not read yet
+  (`unknown-document`), found among every document, a document still being read
+  (`still-reading`) for `add`, `mark`, `history`, `open`, `apply`, `approve`,
+  `run` and the findings commands (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
   a findings review), an unreadable table of stand-ins for an apply in
@@ -105,6 +112,16 @@ parts into the published `SessionState`.
 - Every record the Session dispatches also tells the findings review, which
   resolves an open review again when the record changed its document's marks
   (`facade.ts:openSession`, `dispatch`).
+- The reading queue (`effects/ocrQueue.ts`) reads the documents still being
+  read, one at a time, in the order the record lists them, unless the user
+  moved one to the front (`documents.readNext`); `documents.retryReading` has
+  a stopped queue read on. It starts when `begin` has queued every document
+  still being read, once the update has settled, and halts while documents are
+  prepared again (T13, T16). A join is the operation `joining`: it starts only
+  when no other operation runs, and while it runs every command that starts an
+  operation is refused with `busy-joining` (T14).
+- Closing waits for the update, then ends the reading in order, taking the
+  mark off the page in hand before it ends the OCR worker (T13).
 - Closing stops a run and ends the detection worker first; the run's hits are
   lost. It ends the restore worker too, and every restored PDF it held. A confirm under way lands before the last save (`facade.ts:close`).
 - `findings.confirm` begins the operation `marking` with `findingsApplying`

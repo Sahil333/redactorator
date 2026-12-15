@@ -2,7 +2,7 @@ import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
 import type { NothingFound, RunRecord, Stage } from "../model/detection";
-import type { DownloadErrorCode, ReaderErrorCode } from "../model/errors";
+import type { DownloadErrorCode, OcrStopCode, ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
 import type { PageIndex } from "../model/geometry";
 import type { MarkType } from "../model/markTypes";
@@ -82,8 +82,11 @@ export interface SessionState {
   readonly folder: string;
   /** `failed` until the next write lands: the next change, or a flush, tries again. */
   readonly save: "saved" | "saving" | "failed";
-  /** Adding, approving, applying, marking confirmed findings and updating documents for a new build run one at a time. */
-  readonly operation: "idle" | "adding" | "planning" | "confirming" | "applying" | "marking" | "updating";
+  /**
+   * Adding, approving, applying, marking confirmed findings, updating documents for a new build and
+   * joining a document whose reading ended run one at a time.
+   */
+  readonly operation: "idle" | "adding" | "planning" | "confirming" | "applying" | "marking" | "updating" | "joining";
   /** While chosen files are being added: the PDFs among them, by name, as chosen. */
   readonly adding: readonly string[];
   /** The approval waiting for the user to read its heads-up, while confirming. */
@@ -119,8 +122,23 @@ export interface SessionState {
   readonly newFrom: readonly string[];
   /** Per document, once it is read: what preparing it removed, its lost marks' ids, and why it could not be prepared again, if it could not. */
   readonly documentStatus: ReadonlyMap<DocumentId, DocumentStatus>;
-  /** Auto mode, per document of the project. */
+  /** Auto mode, per joined document of the project. */
   readonly detection: ReadonlyMap<DocumentId, DocumentDetection>;
+  /** The documents still being read, in the order they are read, and why the queue stopped, while it is stopped (docs/designs/ocr-and-images.md, T12). */
+  readonly ocr: OcrState;
+  /** Joined documents with pages OCR gave no words, as each joined: the pages, and whether that is every page with pictures. */
+  readonly unread: readonly { readonly document: DocumentId; readonly pages: readonly PageIndex[]; readonly all: boolean }[];
+}
+
+/**
+ * The reading queue: each document still being read, waiting, being read on page `page` of `of`
+ * (its pages with pictures), or stopped with the queue; `stopped` says why.
+ */
+export interface OcrState {
+  readonly documents: readonly { readonly id: DocumentId; readonly state: "waiting" | "reading" | "stopped"; readonly page: number; readonly of: number }[];
+  readonly stopped?: OcrStopCode | "interrupted";
+  /** For `interrupted`: the page interrupted twice, of which document. */
+  readonly interrupted?: { readonly document: DocumentId; readonly page: PageIndex };
 }
 
 /**

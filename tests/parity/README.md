@@ -81,7 +81,8 @@ their own (`followup-identity-orgco-b2048`), with other labels, and made no sett
 A row's `start` and `end` count the page's characters as the app reads them: the spike read the
 page text with the app's own MuPDF build, reading options and `readingOrder`
 (`pagetext/extract.mjs`), and its report found it identical, character for character, to the
-text the built app stored for all 106 documents (reader `pdf-3`). Its offsets count characters
+text the built app stored for all 106 documents (reader `pdf-3`; `pdf-4`, from phase 7's slice S1,
+reads a document with no stored words of OCR the same, and the parity run reads none). Its offsets count characters
 (`chars`), as the app's do, not UTF-16 units.
 
 ## What it does

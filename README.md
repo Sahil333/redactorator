@@ -87,7 +87,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 - `vitest.config.ts`: unit tests are the `{app,engine,server,tools}/**/*.test.{ts,tsx}`
   files next to the code, and `tests/devServer.test.ts`, which starts the dev
   server and checks how it serves MuPDF's files. `pnpm test` runs them with
-  `--coverage`, which counts `server/` only, into `coverage/server/`; the
+  `--coverage`, which counts `server/` and the OCR worker's `engine/ocr/` only,
+  into `coverage/unit/`; the
   browser tests' teardown merges that into the file `fallow audit` reads.
 - `.env.example`: the Node server's settings, for a `.env` that `pnpm server`
   reads and git ignores.

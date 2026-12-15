@@ -6,13 +6,15 @@ import type { PageText, RemovalKind } from "../../../model/document";
 import { readerErrorCodes, type ReaderErrorCode } from "../../../model/errors";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import type { Mark } from "../../../model/marks";
-import type { DocumentId, ProjectDocument } from "../../../model/project";
+import { everyDocument, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { reanchor } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { sha256 } from "../../hash";
+import type { OcrClient } from "../../ocr-client/client";
 import type { PdfClient } from "../../pdf-client/client";
-import { findOriginal, readImages, readTexts, readWorking, savePrepared } from "../../stored/projects";
+import { layerWords, pagesWithPictures, readOcrPages, unplacedWrites } from "../../stored/ocr";
+import { findOriginal, readImages, readTexts, readWorking, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
@@ -30,6 +32,13 @@ interface UpdateHost {
   updated(documents: ReadonlySet<DocumentId>): void;
   /** Runs as each document's marks are placed on its prepared page texts, before anything else can act on it. */
   prepared(document: DocumentId, texts: readonly PageText[]): void;
+  /** The OCR worker, which writes a read document's layer again from its stored words. */
+  readonly ocr: Pick<OcrClient, "open" | "layer" | "close">;
+  /** Writes a file through the save queue. */
+  file(path: string, content: string | undefined): void;
+  /** Ends the reading in hand, in order, before documents are prepared again; and lets it read again after. */
+  pauseReading(): Promise<void>;
+  resumeReading(): void;
 }
 
 export const pagesOf = (texts: readonly PageText[]): ReadonlyMap<PageIndex, PageText> =>
@@ -63,7 +72,7 @@ export async function preparedFilesOf(store: Store, folder: string, document: Pr
     readWorking(store, folder, READER_TAG, document),
   ]);
   if (texts === undefined || typeof texts === "string" || texts.removed === undefined || !Array.isArray(images) || working === undefined) return undefined;
-  return { texts: texts.pages, removed: texts.removed, working };
+  return { texts: texts.pages, removed: texts.removed, working, images, pictures: texts.pictures ?? [] };
 }
 
 /**
@@ -75,9 +84,10 @@ export function anchorDocument(
   document: ProjectDocument,
   { texts, removed }: { readonly texts: readonly PageText[]; readonly removed: readonly RemovalKind[] },
   workingChanged: boolean,
+  unread?: readonly PageIndex[],
 ): void {
   const again = placed(document.marks, texts);
-  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost: again.lost });
+  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost: again.lost, ...(unread !== undefined && { unread }) });
   if (workingChanged || again.marks !== document.marks) host.change({ type: "reanchored", document: document.id, marks: again.marks, workingChanged });
   host.prepared(document.id, texts);
 }
@@ -94,6 +104,31 @@ export function updaterOf(host: UpdateHost) {
   const { store, folder, client, view, dispatch } = host;
   let underWay: Promise<void> | undefined;
 
+  /**
+   * A joined document with stored words gets our layer again on its prepared copy, written by the
+   * OCR worker from the words with no engine (T19); its marks are then placed on the text after the
+   * layer. When the step fails its checks, the prepared copy is kept and every page with pictures is
+   * named as not read. A worker that gave no answer fails the preparation, so nothing is saved
+   * without the layer and the next update tries again. A document still being read is only prepared
+   * again: its reading starts again at step 1.
+   */
+  async function withLayer(document: ProjectDocument, prepared: PreparedFiles): Promise<{ readonly files: PreparedFiles; readonly unread?: readonly PageIndex[] }> {
+    if (document.ocr === "pending") return { files: prepared };
+    const withPictures = pagesWithPictures(prepared.reading.pictures ?? []);
+    const stored = await readOcrPages(store, folder, document.id, withPictures);
+    const words = layerWords(stored, prepared.reading.texts.length);
+    if (!words.some((page) => page.length > 0)) return { files: prepared };
+    const opened = await host.ocr.open(document.id, prepared.preparedBytes, prepared.reading.pictures ?? []);
+    const layered = opened === "opened" ? await host.ocr.layer(document.id, words) : opened;
+    host.ocr.close(document.id);
+    if (layered === "dropped" || layered === "worker-failed") throw new Error("The OCR worker gave no answer");
+    if (typeof layered === "string") return { files: prepared, unread: withPictures };
+    for (const [path, content] of unplacedWrites(folder, document.id, stored, layered.unplaced)) host.file(path, content);
+    const [first, ...rest] = layered.texts;
+    if (first === undefined) return { files: prepared, unread: withPictures };
+    return { files: { ...prepared, preparedBytes: layered.bytes, reading: { ...prepared.reading, texts: [first, ...rest] } } };
+  }
+
   async function reprepare(document: ProjectDocument): Promise<void> {
     const failed = (code: ReaderErrorCode) => dispatch({ type: "preparationFailed", document: document.id, code });
     const original = await findOriginal(store, folder, document);
@@ -106,22 +141,27 @@ export function updaterOf(host: UpdateHost) {
     const removedBefore = texts === undefined || typeof texts === "string" ? undefined : texts.removed;
     const prepared = await client.prepare(original);
     if ("code" in prepared) return failed(readerCode(prepared.code));
+    const { files, unread } = await withLayer(document, prepared);
     try {
-      await savePrepared(store, folder, READER_TAG, document.id, prepared);
+      await savePrepared(store, folder, READER_TAG, document.id, files);
     } catch {
       return failed("prepare-failed");
     }
     const workingChanged =
-      working === undefined || removedBefore === undefined || !sameKinds(removedBefore, prepared.removed) || (await sha256(working)) !== (await sha256(prepared.preparedBytes));
+      working === undefined || removedBefore === undefined || !sameKinds(removedBefore, files.removed) || (await sha256(working)) !== (await sha256(files.preparedBytes));
     // The record may have changed while the worker prepared, so the marks placed are its latest.
-    const latest = view()?.parts.record.present.project.documents.find(({ id }) => id === document.id);
-    if (latest !== undefined) anchorDocument(host, latest, { texts: prepared.reading.texts, removed: prepared.removed }, workingChanged);
+    const project = view()?.parts.record.present.project;
+    const latest = project && everyDocument(project).find(({ id }) => id === document.id);
+    if (latest !== undefined) anchorDocument(host, latest, { texts: files.reading.texts, removed: files.removed }, workingChanged, unread);
   }
 
   async function run(): Promise<void> {
     const remade = new Set<DocumentId>();
+    // The queue starts again only once this has settled (T13); an answer in flight is dropped (T16).
+    await host.pauseReading();
     try {
-      for (const document of view()?.parts.record.present.project.documents ?? []) {
+      const project = view()?.parts.record.present.project;
+      for (const document of project === undefined ? [] : everyDocument(project)) {
         if ((await preparedFilesOf(store, folder, document).catch(() => undefined)) !== undefined) continue;
         remade.add(document.id);
         await reprepare(document).catch(() => dispatch({ type: "preparationFailed", document: document.id, code: "prepare-failed" }));
@@ -130,6 +170,7 @@ export function updaterOf(host: UpdateHost) {
       dispatch({ type: "updateFinished" });
       await host.flush();
       host.updated(remade);
+      host.resumeReading();
     }
   }
 

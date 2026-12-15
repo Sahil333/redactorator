@@ -39,6 +39,7 @@ import {
   twoPagePdf,
   workingCopyName,
   type PointBox,
+  READER,
 } from "./app";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
@@ -223,7 +224,7 @@ test("documents prepared again make the file again", async ({ page }) => {
   await show(page, "letter-a.pdf");
 
   // Its working copy is gone, so opening it again prepares the project's documents again.
-  const working = inAccount(`${await projectFolder(page, firstProject)}/.redactorator/pdf-3/working/${await workingCopyName(page, firstProject, "one-word.pdf")}`);
+  const working = inAccount(`${await projectFolder(page, firstProject)}/.redactorator/${READER}/working/${await workingCopyName(page, firstProject, "one-word.pdf")}`);
   await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";

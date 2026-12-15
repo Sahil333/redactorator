@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import { parseProject, parseTexts } from "../../engine/core/formats/project";
 import { isPageIndex } from "../../engine/model/geometry";
 import { rangeText } from "../../engine/model/pageText";
-import { applyAndDownload, crossPagePdf, eyeButton, filesIn, inAccount, janeRoe, loadStorage, markText, marks, oneWordPdf, openApp, saved, show, storedFiles, storedNamesIn } from "./app";
+import { applyAndDownload, crossPagePdf, eyeButton, filesIn, inAccount, janeRoe, loadStorage, markText, marks, oneWordPdf, openApp, saved, show, storedFiles, storedNamesIn, READER } from "./app";
 import { test } from "./coverage";
 import { holdPreparation } from "./fakes";
 import { judge } from "./oracle";
@@ -29,17 +29,17 @@ test("a project stored before reader tags keeps its older files, and its marks o
   const stored = await storedFiles(page);
   const before = await filesIn(join(prePhase3, "cross-page/.redactorator"));
   for (const [path, bytes] of before) expect(stored.get(`cross-page/.redactorator/${path}`), path).toEqual(new Uint8Array(bytes));
-  expect(await storedNamesIn(page, inAccount("cross-page/.redactorator"))).toContain("pdf-3");
+  expect(await storedNamesIn(page, inAccount("cross-page/.redactorator"))).toContain(READER);
 
   // Every text piece reads, in the text this build stored, as the letters it was made on.
-  const project = parseProject(decoder.decode(stored.get("cross-page/.redactorator/pdf-3/project.json")));
+  const project = parseProject(decoder.decode(stored.get(`cross-page/.redactorator/${READER}/project.json`)));
   if (typeof project === "string") throw new Error(`The migrated project is ${project}`);
   const pieces = project.documents.flatMap((document) =>
     document.marks.flatMap((mark) => (mark.target.kind === "text" ? mark.target.pieces.map((piece) => ({ document, piece })) : [])),
   );
   expect(pieces.length).toBeGreaterThan(0);
   for (const { document, piece } of pieces) {
-    const texts = parseTexts(decoder.decode(stored.get(`cross-page/.redactorator/pdf-3/text/${document.id}.json`)), document.pages);
+    const texts = parseTexts(decoder.decode(stored.get(`cross-page/.redactorator/${READER}/text/${document.id}.json`)), document.pages);
     if (typeof texts === "string") throw new Error(`${document.file}'s text is ${texts}`);
     const text = isPageIndex(piece.page) ? texts.pages[piece.page] : undefined;
     expect(piece.text, document.file).not.toBe("");

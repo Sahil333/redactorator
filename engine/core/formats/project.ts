@@ -2,18 +2,19 @@
 // app's `settings.json`. All are read from storage the user's browser keeps across app
 // versions, so each carries a version and is checked whole when read.
 import { countries, industries, type Profile } from "../../model/detection";
-import { isReaderTag, type PageChar, type PageText, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
-import { isPageIndex, parseBox, pointBox } from "../../model/geometry";
+import { isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
+import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
 import type { Mark, MarkTarget, TextPiece } from "../../model/marks";
 import { modelSpec, type KindId } from "../../model/modelSpec";
-import { isFingerprint, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
+import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
   autoRuns,
   defaultSettings,
   downloadStates,
   isDocumentId,
+  ocrSettings,
   reviewStates,
   type HiddenValue,
   type Project,
@@ -31,13 +32,16 @@ const SETTINGS_FORMAT = "redactorator-settings";
 // text piece may carry its letters; one without them, as every version 3 file before, reads as "".
 // A document may carry the removed kinds its approval dialog listed; one without, as before, lists none.
 // From Phase 4 a project may carry a profile and a document its rejected values; a file of any
-// version without them has no profile and nothing rejected.
+// version without them has no profile and nothing rejected. From Phase 7 a document may be still
+// being read (`ocr`); one without the field has joined.
 const PROJECT_VERSION = 3;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
+// From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
+// one without them has none.
 const TEXT_VERSION = 2;
 const IMAGES_VERSION = 1;
-// From Phase 6 settings carry what Auto runs and the model's kinds the user switched; a file
-// without them has the defaults.
+// From Phase 6 settings carry what Auto runs and the model's kinds the user switched, and from
+// Phase 7 whether OCR reads; a file without them has the defaults.
 const SETTINGS_VERSION = 1;
 
 /** Why a stored file could not be used. Shown to the user. */
@@ -112,8 +116,10 @@ function parseDocument(value: unknown, version: number): ProjectDocument | undef
   const marks = parseAll(value.marks, (mark) => parseMark(mark, version));
   const review = marks && parseReview(value, version, marks);
   const rejected = value.rejected === undefined ? [] : parseStrings(value.rejected);
+  if (value.ocr !== undefined && value.ocr !== "pending") return undefined;
+  const ocr = value.ocr === "pending" ? ({ ocr: "pending" } as const) : {};
   return marks && review && rejected && isOffset(pages) && pages > 0
-    ? { id: value.id, file: value.file, sha256: value.sha256, pages, marks, ...review, rejected }
+    ? { id: value.id, file: value.file, sha256: value.sha256, pages, marks, ...review, rejected, ...ocr }
     : undefined;
 }
 
@@ -166,40 +172,49 @@ export function parseProject(text: string): Project | StoredFileProblem {
 export const projectJson = (project: Project): string =>
   JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project });
 
-// A page's text as stored: its characters, and four numbers for the box of each that has one.
-// Boxes are kept to a hundredth of a point; they only draw marks, and apply reads the original.
+// A page's text as stored: its characters, four numbers for the box of each that has one, and
+// the ranges of our layer's words with their quads. Boxes and quads are kept to a hundredth of a
+// point; they only draw marks, and apply reads the original.
 interface StoredPage {
   readonly chars: readonly string[];
   readonly boxes: readonly number[];
+  readonly ocrWords?: readonly { readonly start: number; readonly end: number; readonly quad: Quad }[];
 }
 
 const hundredths = (n: number) => Math.round(n * 100) / 100;
 
-/** A document's reading as one build read it: which build, what preparation removed, and each page's text. */
+/**
+ * A document's reading as one build read it: which build, what preparation removed, each page's
+ * text, and each page's pictures to read.
+ */
 export interface StoredTexts {
   readonly pages: PageText[];
   /** Absent from version 1, written before reader tags. */
   readonly readerTag?: ReaderTag;
   readonly removed?: readonly RemovalKind[];
+  readonly pictures?: readonly (readonly Picture[])[];
 }
 
-export const textsJson = (texts: readonly PageText[], readerTag: ReaderTag, removed: readonly RemovalKind[]): string =>
-  JSON.stringify({
-    format: TEXT_FORMAT,
-    version: TEXT_VERSION,
-    readerTag,
-    removed,
-    pages: texts.map(({ chars }): StoredPage => ({
-      chars: chars.map((char) => char.c),
-      boxes: chars.flatMap(({ box }) => (box === undefined ? [] : [box.x0, box.y0, box.x1, box.y1].map(hundredths))),
-    })),
-  });
+const storedPoint = ([x, y]: PagePoint): PagePoint => [hundredths(x), hundredths(y)];
+const storedQuad = ([a, b, c, d]: Quad): Quad => [storedPoint(a), storedPoint(b), storedPoint(c), storedPoint(d)];
+
+function storedPage({ chars, ocrWords }: PageText): StoredPage {
+  return {
+    chars: chars.map((char) => char.c),
+    boxes: chars.flatMap(({ box }) => (box === undefined ? [] : [box.x0, box.y0, box.x1, box.y1].map(hundredths))),
+    ...(ocrWords !== undefined && { ocrWords: ocrWords.map(({ start, end, quad }) => ({ start, end, quad: storedQuad(quad) })) }),
+  };
+}
+
+export const textsJson = (texts: readonly PageText[], readerTag: ReaderTag, removed: readonly RemovalKind[], pictures?: readonly (readonly Picture[])[]): string =>
+  JSON.stringify({ format: TEXT_FORMAT, version: TEXT_VERSION, readerTag, removed, pages: texts.map(storedPage), ...(pictures !== undefined && { pictures }) });
 
 function parseStoredPage(value: unknown): PageText | undefined {
   if (!isRecord(value)) return undefined;
   const chars = parseStrings(value.chars);
   const boxes = parseAll(value.boxes, (n) => (typeof n === "number" ? n : undefined));
-  if (chars === undefined || boxes === undefined) return undefined;
+  const words = chars && optionalOcrWords(value.ocrWords, chars.length);
+  if (chars === undefined || boxes === undefined || words === undefined) return undefined;
   const parsed: PageChar[] = [];
   let at = 0;
   for (const c of chars) {
@@ -212,7 +227,7 @@ function parseStoredPage(value: unknown): PageText | undefined {
     parsed.push({ c, box });
     at += 4;
   }
-  return at === boxes.length ? { chars: parsed } : undefined;
+  return at === boxes.length ? { chars: parsed, ...words } : undefined;
 }
 
 export function parseTexts(text: string, pages: number): StoredTexts | StoredFileProblem {
@@ -223,7 +238,8 @@ export function parseTexts(text: string, pages: number): StoredTexts | StoredFil
   if (!texts || texts.length !== pages) return "damaged";
   if (version === 1) return { pages: texts };
   const removed = parseAll(data.removed, parseRemovalKind);
-  return isReaderTag(data.readerTag) && removed ? { pages: texts, readerTag: data.readerTag, removed } : "damaged";
+  const pictures = optionalPictures(data.pictures, pages);
+  return isReaderTag(data.readerTag) && removed && pictures ? { pages: texts, readerTag: data.readerTag, removed, ...pictures } : "damaged";
 }
 
 export const imagesJson = (images: readonly PlacedImage[]): string => JSON.stringify({ format: IMAGES_FORMAT, version: IMAGES_VERSION, images });
@@ -259,7 +275,8 @@ export function parseSettings(text: string): Settings | StoredFileProblem {
   const customTypes = parseAll(data.customTypes, (value) => (isText(value) && value.trim() !== "" ? value : undefined));
   const auto = data.auto === undefined ? defaultSettings.auto : oneOf(autoRuns, data.auto);
   const kinds = parseKinds(data.kinds);
-  return appearance && customTypes && auto && kinds ? { appearance, customTypes, auto, kinds } : "damaged";
+  const ocr = data.ocr === undefined ? defaultSettings.ocr : oneOf(ocrSettings, data.ocr);
+  return appearance && customTypes && auto && kinds && ocr ? { appearance, customTypes, auto, kinds, ocr } : "damaged";
 }
 
 export const settingsJson = (settings: Settings): string =>

@@ -8,7 +8,7 @@ import type { DetectionErrorCode } from "../../../model/errors";
 import type { DroppedReason, Finding, FindingChange, Hit } from "../../../model/findings";
 import { isMarkType, type MarkType } from "../../../model/markTypes";
 import { markedAgain, type Mark } from "../../../model/marks";
-import type { DocumentId } from "../../../model/project";
+import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding } from "../../../model/edges";
 import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
@@ -97,7 +97,7 @@ const unloaded = new Set<DetectionErrorCode>(["model-missing", "model-damaged", 
 /** The page texts as the workers read them, one page each. */
 const searchedOf = (texts: readonly PageText[]): SearchedPage[] => texts.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
 
-const documentIn = (view: SessionView, document: DocumentId) => view.parts.record.present.project.documents.find(({ id }) => id === document);
+const documentIn = (view: SessionView, document: DocumentId) => joined(view.parts.record.present.project).find(({ id }) => id === document);
 
 /** The findings of `review`'s hits in `document` as `view` holds it: against its marks that are not lost, and its rejected values. */
 function findingsIn(view: SessionView, document: DocumentId, review: Pick<ResolverInput, "hits" | "changes" | "pages" | "owned">): readonly Finding[] {

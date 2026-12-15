@@ -1,5 +1,20 @@
-import { removalKinds, type Appearance, type DocumentModel, type Edit, type PageChar, type PageModel, type PageText, type PlacedImage, type Reading, type RemovalKind, type StretchPart, type WrittenStandIn } from "./document";
-import { isMatrix, isPageIndex, isPoints, parseBox } from "./geometry";
+import {
+  removalKinds,
+  type Appearance,
+  type DocumentModel,
+  type Edit,
+  type OcrRange,
+  type PageChar,
+  type PageModel,
+  type PageText,
+  type Picture,
+  type PlacedImage,
+  type Reading,
+  type RemovalKind,
+  type StretchPart,
+  type WrittenStandIn,
+} from "./document";
+import { isMatrix, isPageIndex, isPoints, parseBox, parseQuad } from "./geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, parseAll } from "./guards";
 import { isStandIn } from "./standIns";
 
@@ -60,9 +75,26 @@ function parsePageChar(value: unknown): PageChar | undefined {
   return box && { c: value.c, box };
 }
 
+/** A word's range in a page's text of `length` characters, and its quad. */
+function parseOcrRange(value: unknown, length: number): OcrRange | undefined {
+  if (!isRecord(value) || !isOffset(value.start) || !isOffset(value.end)) return undefined;
+  const { start, end } = value;
+  const quad = parseQuad(value.quad);
+  return quad && start < end && end <= length ? { start, end, quad } : undefined;
+}
+
+/** A page text's OCR ranges, absent or each within its characters; undefined when one is not. */
+export function optionalOcrWords(value: unknown, length: number): { readonly ocrWords?: readonly OcrRange[] } | undefined {
+  if (value === undefined) return {};
+  const ocrWords = parseAll(value, (range) => parseOcrRange(range, length));
+  return ocrWords && { ocrWords };
+}
+
 export function parsePageText(value: unknown): PageText | undefined {
-  const chars = isRecord(value) ? parseAll(value.chars, parsePageChar) : undefined;
-  return chars && { chars };
+  if (!isRecord(value)) return undefined;
+  const chars = parseAll(value.chars, parsePageChar);
+  const words = chars && optionalOcrWords(value.ocrWords, chars.length);
+  return chars && words && { chars, ...words };
 }
 
 export const isFingerprint = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{16}$/.test(value);
@@ -75,11 +107,28 @@ export function parsePlacedImage(value: unknown): PlacedImage | undefined {
     : undefined;
 }
 
+const isPixelSide = (value: unknown): value is number => isPositiveNumber(value) && Number.isInteger(value);
+
+function parsePicture(value: unknown): Picture | undefined {
+  if (!isRecord(value)) return undefined;
+  const { key, place, width, height } = value;
+  return isName(key) && isMatrix(place) && isPixelSide(width) && isPixelSide(height) ? { key, place, width, height } : undefined;
+}
+
+/** Each page's pictures, absent or one list for each of `pages` pages; undefined when it is neither. */
+export function optionalPictures(value: unknown, pages: number): { readonly pictures?: readonly (readonly Picture[])[] } | undefined {
+  if (value === undefined) return {};
+  const pictures = parseAll(value, (page) => parseAll(page, parsePicture));
+  return pictures?.length === pages ? { pictures } : undefined;
+}
+
 export function parseReading(value: unknown): Reading | undefined {
   if (!isRecord(value)) return undefined;
-  const [first, ...rest] = parseAll(value.texts, parsePageText) ?? [];
+  const texts = parseAll(value.texts, parsePageText) ?? [];
+  const [first, ...rest] = texts;
   const images = parseAll(value.images, parsePlacedImage);
-  return first && images && { texts: [first, ...rest], images };
+  const pictures = optionalPictures(value.pictures, texts.length);
+  return first && images && pictures && { texts: [first, ...rest], images, ...pictures };
 }
 
 export const parseRemovalKind = (value: unknown): RemovalKind | undefined => removalKinds.find((kind) => kind === value);

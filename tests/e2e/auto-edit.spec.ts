@@ -3,7 +3,7 @@
 // and every change is stored (docs/designs/auto-mode.md, slice R3; docs/designs/auto-mode-polish.md,
 // piece 1). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen } from "./app";
+import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER } from "./app";
 import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
@@ -282,7 +282,7 @@ test("a chosen type and the moves are stored: a reload shows both, with the titl
   await lengthenAccount(page);
   await saved(page);
   const document = await documentId(page, firstProject, "auto-edges.pdf");
-  const findings = `${await projectFolder(page, firstProject)}/.redactorator/pdf-3/findings/${document}`;
+  const findings = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/findings/${document}`;
   const run = field(await storedJson(page, `${findings}.run.json`), "run");
   expect(field(await storedJson(page, `${findings}.state.json`), "changes")).toEqual({
     "77882211": {

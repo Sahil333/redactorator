@@ -37,3 +37,9 @@ export function startFetchWorker(): WorkerChannel {
   // fallow-ignore-next-line boundary-violation
   return channelOf(new Worker(new URL("../fetch/fetchWorker.ts", import.meta.url), { type: "module" }));
 }
+
+/** Starts an OCR worker, a Web Worker running MuPDF and, once asked for, the OCR engine, and gives the channel to it. */
+export function startOcrWorker(): WorkerChannel {
+  // fallow-ignore-next-line boundary-violation
+  return channelOf(new Worker(new URL("../ocr/ocrWorker.ts", import.meta.url), { type: "module" }));
+}

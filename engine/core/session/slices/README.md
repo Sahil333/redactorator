@@ -17,7 +17,7 @@ and the facade do that.
     `viewer: ViewerPart`, `output: OutputPart | undefined`, `kept: KeptPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: FindingsPart`,
-    `standIns: StandInsPart`.
+    `standIns: StandInsPart`, `ocr: OcrPart`.
   - `firstParts(project, table)`: the parts of a freshly opened Session, with
     the project's table of stand-ins as read, or `"unreadable"`.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
@@ -59,6 +59,17 @@ and the facade do that.
   - `ApprovalPart`: the `plan` waiting for its heads-up, the record it was
     worked out `from`, and the `project` record it makes.
   - `approval(part, change)`.
+- `ocr.ts` (docs/designs/ocr-and-images.md, T12)
+  - `OcrPart`: the queue's `order`, the document being read, each document's
+    progress (`done` of `of` pages with pictures), why the queue stopped and,
+    for `interrupted`, at which page, and the joined documents with pages not
+    read (`Unread`, one object each time they are named).
+  - `firstOcr`, `ocr(part, change)`: `ocrQueued` adds documents at the end of
+    the order; `ocrStarted` sets the one being read and its progress and clears
+    a stop; `ocrPageDone` counts a page; `ocrNext` moves a document to the
+    front; `ocrStopped` stops the queue; `documentJoined` takes its document out
+    and names its pages not read; `documentPrepared` with `unread` names a
+    document's pages whose layer could not be written again.
 - `documents.ts`
   - `DocumentsPart`: per document, its removed kinds, lost marks and failed
     preparation, set by `documentPrepared` and `preparationFailed`.
@@ -129,6 +140,12 @@ and the facade do that.
 - `approved` removes the undo and redo history of every document it changed,
   and `reanchored` that of its document, as the snapshots hold offsets this
   build no longer reads (`history.ts:history`).
+- `documentJoined` removes its document's `ocr` field and gives it the marks
+  spread into it and its review state, counting an edit; it changes the record,
+  so it is saved (`marks.ts:joined`, `operation.ts:changesRecord`).
+  `joinStarted` sets the operation `joining`, which `documentJoined` and
+  `ocrStopped` end; neither ends any other operation, such as an update that
+  started meanwhile.
 - `reanchored` replaces a document's marks without counting an edit; an
   approved document whose marks or working copy changed goes back to
   `in-review` (`marks.ts:reanchored`). It changes the project record, so it is

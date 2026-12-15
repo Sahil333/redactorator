@@ -6,7 +6,7 @@ import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies } from "./images";
 import { markKey, markName, nextId, type Mark } from "./marks";
-import type { DocumentId, HiddenValue, Project, ProjectDocument } from "./project";
+import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a hidden value reaches in the project. */
 export interface Reach {
@@ -17,7 +17,7 @@ export interface Reach {
 /** How many places, in how many documents, each value is marked, by key. */
 export function reachOf(project: Project): Map<string, Reach> {
   const reach = new Map<string, Reach>();
-  for (const document of project.documents) {
+  for (const document of joined(project)) {
     const keys = document.marks.flatMap((mark) => markKey(mark) ?? []);
     for (const key of new Set(keys)) {
       const { places = 0, documents = 0 } = reach.get(key) ?? {};
@@ -31,7 +31,9 @@ export function reachOf(project: Project): Map<string, Reach> {
 export function newFrom(project: Project, document: ProjectDocument): string[] {
   const hidden = new Map(project.hidden.map((value) => [value.key, value]));
   const from = new Set(document.marks.filter((mark) => mark.isNew).flatMap((mark) => hidden.get(markKey(mark) ?? "")?.from ?? []));
-  return project.documents.filter((each) => from.has(each.id) && each.id !== document.id).map((each) => each.file);
+  return joined(project)
+    .filter((each) => from.has(each.id) && each.id !== document.id)
+    .map((each) => each.file);
 }
 
 /** Where a key was found in one document's stored text. */
@@ -162,7 +164,7 @@ export const hiddenTextKeys = (project: Project): string[] => project.hidden.fla
 
 /** The text keys to look for when approving document `id`: the project's hidden values and the document's own. */
 export function keysToFind(project: Project, id: DocumentId): string[] {
-  const own = project.documents.find((document) => document.id === id)?.marks.flatMap((mark) => (mark.target.kind === "text" ? (markKey(mark) ?? []) : [])) ?? [];
+  const own = joined(project).find((document) => document.id === id)?.marks.flatMap((mark) => (mark.target.kind === "text" ? (markKey(mark) ?? []) : [])) ?? [];
   return [...new Set([...hiddenTextKeys(project), ...own])];
 }
 
@@ -227,7 +229,7 @@ export function approve(
   textPlaces: readonly TextPlace[],
   removed: readonly RemovalKind[],
 ): Approval | undefined {
-  const found = project.documents.find((document) => document.id === id);
+  const found = joined(project).find((document) => document.id === id);
   if (found === undefined) return undefined;
   const approving = anchored(found, readings.get(id));
   const own = ownValues(approving);
@@ -250,7 +252,9 @@ export function approve(
 
   const changes: Change[] = [];
   let here: Change = { document: id, hidden: 0, shown: 0, retyped: 0 };
-  const documents = project.documents.map((each): ProjectDocument => {
+  // A document still being read takes no part: it joins with the values hidden as they are then.
+  const documents = everyDocument(project).map((each): ProjectDocument => {
+    if (each.ocr === "pending") return each;
     const isApproving = each.id === id;
     const document = isApproving ? approving : each;
     const texts = readings.get(document.id)?.texts ?? [];

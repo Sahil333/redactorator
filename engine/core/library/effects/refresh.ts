@@ -1,5 +1,6 @@
 import type { EngineError, Result } from "../../../api/errors";
 import type { ProjectSummary } from "../../../api/state";
+import { everyDocument } from "../../../model/project";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { listProjects, type ProjectEntries } from "../../stored/projects";
 import type { LibraryHost } from "../host";
@@ -10,14 +11,16 @@ export const summaries = (entries: ProjectEntries): ProjectSummary[] =>
   entries.map((entry) => {
     if ("problem" in entry) return { folder: entry.folder, unreadable: entry.problem };
     const { folder, project } = entry;
+    // A document still being read counts as one of the project's, with no marks and not approved.
+    const documents = everyDocument(project);
     return {
       folder,
       id: project.id,
       name: project.name,
       archived: project.archived,
-      marks: project.documents.reduce((sum, document) => sum + document.marks.length, 0),
-      approved: project.documents.filter((document) => document.review === "approved").length,
-      documents: project.documents.length,
+      marks: documents.reduce((sum, document) => sum + document.marks.length, 0),
+      approved: documents.filter((document) => document.review === "approved").length,
+      documents: documents.length,
     };
   });
 

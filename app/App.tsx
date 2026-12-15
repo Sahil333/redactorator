@@ -232,6 +232,7 @@ export function App() {
         settings={state.library.settings}
         onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
         onAutoSettings={(change) => facade?.library.settings.update(change)}
+        onOcrSetting={(ocr) => facade?.library.settings.update({ ocr })}
         model={{
           state: state.model,
           onDownload: () => facade?.model.download(),

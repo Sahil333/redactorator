@@ -41,16 +41,18 @@ export function adderOf({ store, folder, client, allowance, intake, allowed, dis
   /** Ends the add with nothing added: `refused` are every chosen file it refuses. */
   function failed(refused: readonly Refusal[]): Added {
     dispatch({ type: "addFailed" });
-    return { ok: true, value: { added: [], refused } };
+    return { ok: true, value: { added: [], reading: [], refused } };
   }
 
   async function run(files: readonly IncomingFile[], from: Project): Promise<Added> {
     const taken = await intake(files);
     const refuseAll = (code: ErrorCode) => failed([...taken.refused, ...refusals(taken.added.map(({ file }) => file), code)]);
     // Searched before anything is written, so no document joins without the project's hidden values.
+    // A document still to be read joins later, with the values as they are then (T5).
     let places: TextPlace[];
     try {
-      places = await findPlaces(client, hiddenTextKeys(from), taken.added.map(({ id, reading }) => ({ id, texts: reading.texts })));
+      const joining = taken.added.filter(({ toRead }) => !toRead);
+      places = await findPlaces(client, hiddenTextKeys(from), joining.map(({ id, reading }) => ({ id, texts: reading.texts })));
     } catch {
       return refuseAll("add-search-failed");
     }
@@ -62,10 +64,13 @@ export function adderOf({ store, folder, client, allowance, intake, allowed, dis
     }
     const { documents } = written;
     const readings = new Map(taken.added.map((each) => [each.id, each.reading]));
-    change({ type: "documentsAdded", documents: spreadToAdded(from, documents, readings, places) });
-    const joined = new Set(documents.map(({ id }) => id));
-    for (const { id, removed } of taken.added) if (joined.has(id)) dispatch({ type: "documentPrepared", document: id, removed, lost: [] });
-    return { ok: true, value: { added: [...joined], refused: [...taken.refused, ...written.refused] } };
+    const spread = new Map(spreadToAdded(from, documents.filter(({ ocr }) => ocr === undefined), readings, places).map((document) => [document.id, document]));
+    change({ type: "documentsAdded", documents: documents.map((document) => spread.get(document.id) ?? document) });
+    const kept = new Set(documents.map(({ id }) => id));
+    for (const { id, removed } of taken.added) if (kept.has(id)) dispatch({ type: "documentPrepared", document: id, removed, lost: [] });
+    const toRead = documents.filter(({ ocr }) => ocr === "pending").map(({ id }) => id);
+    if (toRead.length > 0) dispatch({ type: "ocrQueued", documents: toRead });
+    return { ok: true, value: { added: [...kept], reading: toRead, refused: [...taken.refused, ...written.refused] } };
   }
 
   return {

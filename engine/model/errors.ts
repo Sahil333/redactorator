@@ -27,3 +27,18 @@ export type DetectionErrorCode = (typeof detectionErrorCodes)[number];
 const downloadErrorCodes = ["fetch-failed", "hash-mismatch", "storage-full", "storage-failed"] as const;
 
 export type DownloadErrorCode = (typeof downloadErrorCodes)[number];
+
+/** Why OCR gave a page no words (docs/designs/ocr-and-images.md, "Shapes decided here"). */
+export const ocrPageErrorCodes = ["picture-unreadable", "picture-too-large", "engine-error", "interrupted", "layer-failed"] as const;
+
+export type OcrPageErrorCode = (typeof ocrPageErrorCodes)[number];
+
+/** Why the OCR engine could not be used: it is not there, it did not load, or it failed its self-test. */
+export const ocrEngineErrorCodes = ["engine-missing", "engine-load", "self-test"] as const;
+
+export type OcrEngineErrorCode = (typeof ocrEngineErrorCodes)[number];
+
+/** Why the reading queue stopped: the engine could not be used, or what was read could not be saved. */
+const ocrStopCodes = [...ocrEngineErrorCodes, "save-failed"] as const;
+
+export type OcrStopCode = (typeof ocrStopCodes)[number];

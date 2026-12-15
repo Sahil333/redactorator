@@ -17,6 +17,7 @@ import {
   storedText,
   storeUnderOlderReader,
   writeStored,
+  READER,
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
@@ -37,7 +38,7 @@ type FindingsFile = "hits" | "state" | "run";
 
 /** A document's findings file in its project's reader folder: the project named `project`. */
 const findingsFile = async (page: Page, project: string, document: string, file: FindingsFile) =>
-  `${await projectFolder(page, project)}/.redactorator/pdf-3/findings/${document}.${file}.json`;
+  `${await projectFolder(page, project)}/.redactorator/${READER}/findings/${document}.${file}.json`;
 
 const droppedNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: "of this document were dropped" });
 
