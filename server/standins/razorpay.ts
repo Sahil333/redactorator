@@ -482,7 +482,8 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     subscription.methodPays = true;
     return c.body(null, 204);
   });
-  // Has Razorpay not yet confirm the subscription's first payment, or confirm it now (`confirmed`).
+  // Holds back Razorpay's confirmation of the subscription's first payment (`confirmed` false), or gives it (true).
+  // Only the API's reads change; the checkout page and the subscription's page still see the payment.
   app.post("/test/subscriptions/:id/unconfirmed", async (c) => {
     const subscription = controlled(c);
     const { confirmed } = await controlOf(c);
