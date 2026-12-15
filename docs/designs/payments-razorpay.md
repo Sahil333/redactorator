@@ -1536,7 +1536,9 @@ id too; the others need the database only. As built in R5.
     still charge it on its own date, or on the day it starts for one made
     to start later, which it names, so the person may pay for days the
     grant covers. It answers
-    `<address> is paid until the end of <day> in India (<time> UTC).`
+    `<address> is paid until the end of <day> in India (<time> UTC).`, or,
+    when the account was already paid until later,
+    `<address> is paid until <time> UTC, later than this grant, which ends at the end of <day> in India (<time> UTC).`
 *   **`account uncount`**: unchanged.
 *   **How `end` and `delete` find what to cancel.** They run outside the
     server's queue and the database may be behind, so they first read from
