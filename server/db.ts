@@ -75,12 +75,21 @@ alter table entitlements add column period_end integer;
 alter table razorpay_subscriptions add column start_at integer;
 `;
 
+// Version 4, the owner's tools (docs/designs/payments-razorpay.md, Technical Plan, section 9): which
+// subscriptions the server cancelled as a second live one, and, for an account whose sync in the
+// hourly sweep keeps failing, since when and the last reason, which a sync that succeeds clears.
+const ownerTables = `
+alter table razorpay_subscriptions add column duplicate integer not null default 0;
+alter table accounts add column sweep_failing_since integer;
+alter table accounts add column sweep_failure text;
+`;
+
 /**
  * The file's versions: each entry brings a file from the version before it to its own, and the
  * file's `user_version` says which it has reached. A later change appends an entry that only adds
  * tables or columns, so the release before it still runs on the newer file.
  */
-const migrations: readonly string[] = [firstTables, razorpayTables, planTables];
+const migrations: readonly string[] = [firstTables, razorpayTables, planTables, ownerTables];
 
 /** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
 export function openDatabase(path: string): Db {

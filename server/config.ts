@@ -106,6 +106,12 @@ export function readRazorpayAccess(env: Env): RazorpayAccess {
   return { keyId, keySecret: env.RAZORPAY_KEY_SECRET ?? "", apiBase: base === "" ? undefined : new URL(originOf(base, "RAZORPAY_API_BASE")) };
 }
 
+/** The plan the server sells, which the `account` command needs only for `sync --all`. */
+export function readRazorpayPlanId(env: Env): string {
+  missing(env, ["RAZORPAY_PLAN_ID"]);
+  return env.RAZORPAY_PLAN_ID ?? "";
+}
+
 /** The record's private key: a P-256 key in the PEM file `path` names. */
 function recordKeyAt(path: string): KeyObject {
   let key: KeyObject;
@@ -159,7 +165,7 @@ function readClientIpHeader(value: string): string | undefined {
 
 function readRazorpaySettings(env: Env): RazorpaySettings {
   const checkout = env.RAZORPAY_CHECKOUT_URL ?? "";
-  return { ...readRazorpayAccess(env), webhookSecret: env.RAZORPAY_WEBHOOK_SECRET ?? "", planId: env.RAZORPAY_PLAN_ID ?? "", checkoutUrl: readCheckoutUrl(checkout === "" ? razorpayCheckout : checkout) };
+  return { ...readRazorpayAccess(env), webhookSecret: env.RAZORPAY_WEBHOOK_SECRET ?? "", planId: readRazorpayPlanId(env), checkoutUrl: readCheckoutUrl(checkout === "" ? razorpayCheckout : checkout) };
 }
 
 /** `RAZORPAY_CHECKOUT_URL`, an http or https address with a path. */

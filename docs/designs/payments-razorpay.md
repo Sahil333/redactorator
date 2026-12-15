@@ -64,8 +64,8 @@ account id. Messages go to the app's notification area.
 *   **Paid-until**, the **lock date** (paid-until plus 7 days), the **record**
     and the **check-in** are as `accounts-and-offline.md` defines them.
 *   **[last day paid]**, in the sentences the app shows, is the day of
-    paid-until minus one second, since a paid period ends at midnight IST
-    (Q13): "paid until the end of 13 January 2027".
+    paid-until minus one second, since a paid period, and a grant, ends at
+    midnight IST (Q13): "paid until the end of 13 January 2027".
 *   A **live subscription** is one that can still charge: its status is
     `authenticated`, `active`, `pending`, `halted` or `paused`, or it is
     `created` with an invoice already paid, which Razorpay shows for a few
@@ -273,8 +273,10 @@ now has twelve questions; each is named here by its topic.
     very start of a day: "Your plan ends on 14 January 2027" would mean the
     plan ended as 14 January began. The app writes "paid until the end of
     13 January 2027": the day of paid-until minus one second, in the
-    browser's own time zone, as the app writes dates today. A grant, which
-    ends at the last second of its day in UTC, keeps its own day. The lock
+    browser's own time zone, as the app writes dates today. A grant ends
+    at midnight IST too, as the day after its last day begins (corrected
+    in R5: it ended at the last second of its day in UTC, which a browser
+    in India read as the day after; section 9). The lock
     date ("before [lock date]", "on [lock date]") is not changed: the lock
     falls at the start of that day. The sentences this changes are S3, S8,
     S20, S21, S30, S32 and S34 (see "Every user-facing sentence").
@@ -306,7 +308,9 @@ all of it":
 
 *   **A failing sweep in `account show`: yes, in slice R5**, with the owner's
     other tools (entry 11). Until then a failing sync of the sweep is a line
-    in the server's log at every pass (section 4).
+    in the server's log at every pass (section 4). Built in R5, "recorded
+    once per run of failures, not once per pass" (owner, 2026-12-15):
+    section 9.
 *   **The settling timer stops after 3 reads.** For one unsettled renewal
     charge the server reads the account again 7 minutes after the sync that
     found it, at most 3 times in a row; if the payment is still `created`
@@ -347,7 +351,7 @@ all of it":
     (E63).
 *   **A grant given after someone paid again:** `account grant` warns the
     owner when the account has a live subscription, since Razorpay still
-    charges on its own date. Built in slice R5 (entry 11).
+    charges on its own date. Built in slice R5 (entry 11; section 9).
 *   **S33 in "Your plan" beside "Pay for the plan" only:** accepted as built.
 *   **A grant followed by a live subscription renews.** Raised while
     building the answers above: the record said a grant that ends last never
@@ -1159,7 +1163,10 @@ within an hour. An account whose sync fails, because Razorpay does not
 answer or does not recognise a stored subscription (section 3), does not
 stop the pass: it is written to the server's log, one line at every pass
 until it syncs (`<time> sweep: <account id> not synced: <why>`), and the
-other accounts are synced. On the stop signal no pass starts again, and a
+other accounts are synced. Added in R5 (owner, 2026-12-15): the account
+keeps when the run of failures began and the last pass's reason, which
+`account show` prints (section 9), with one event a run; a sync of the
+account that succeeds, whatever started it, clears them. On the stop signal no pass starts again, and a
 running pass ends after the account it is syncing. As built in R3, the
 pass is `sweepAccounts(db, razorpay, now, log)` and `startSweeping` starts
 and stops it.
@@ -1398,6 +1405,12 @@ entitlements, added columns (null for grants and for Stripe's rows):
                         currency (text, null)       -- INR, later USD or GBP
                         refunded_at (integer, null) -- when the server found the payment fully refunded
                         period_end (integer, null)  -- version 3 (R4): the invoice's billing_end, never lowered
+
+added in version 4 (R5), for `account show` (section 9):
+razorpay_subscriptions  duplicate (integer, 0)      -- 1 once the server cancelled it as a second live subscription
+accounts                sweep_failing_since (integer, null) -- the first pass of the sweep that could not sync the account,
+                                                    -- kept through the run of failures
+                        sweep_failure (text, null)  -- that pass's reason, as the server's log has it, at most 300 characters
 ```
 
 An entitlement row from Razorpay keeps AO's meaning: `reference` is the
@@ -1432,7 +1445,8 @@ body of an event.
 `razorpay` (an event's type, or `invoice-without-period`), `subscription`
 (`{ status }`), `refund` (`{ until }`) and `cancelled`
 (`{ why: "by-person" | "lapsed" | "duplicate" | "owner" }`), and loses
-`stripe`. Details stay numbers and fixed words. `payment` (`{ until }`) is
+`stripe`. R5 adds `sweep-failing` (`{}`), once at the start of a run of the
+sweep's failed syncs of the account. Details stay numbers and fixed words. `payment` (`{ until }`) is
 kept.
 
 ### 8. What leaves the browser, and what goes to Razorpay
@@ -1494,16 +1508,36 @@ policy page; proposed wording for the owner to adapt):
 ### 9. The owner's commands
 
 `pnpm account <command>`, as AO section 13, with these changes. `end`,
-`delete` and `sync` need the Razorpay settings; the others need the database
-only.
+`delete` and `sync` need the Razorpay settings, and `sync --all` the plan's
+id too; the others need the database only. As built in R5.
 
 *   **`account show <email>`**: as today, with the line `Stripe:` replaced by
     one line per subscription, newest first, from the database:
     `Razorpay:   sub_… active, made 2026-12-14 08:12 UTC, read 2026-12-14 09:00 UTC`.
-    A subscription cancelled as a duplicate says so. Then the payments: each
+    A subscription cancelled as a duplicate says so:
+    `sub_… cancelled as a duplicate, made …` (from `duplicate`, section 7).
+    Then the payments: each
     row's period, amount and currency, and "refunded" where it applies. The
-    renewal line reads as today. It makes no call to Razorpay.
-*   **`account grant`** and **`account uncount`**: unchanged.
+    renewal line reads as today. While the hourly sweep cannot sync the
+    account (section 4), a line
+    `Sweep:      not synced since 2026-12-15 09:00:00 UTC; last: <why>`, the
+    time of the run's first failed pass and the last pass's reason. It makes
+    no call to Razorpay.
+*   **`account grant <email> --until <day>`**: the grant ends at the end of
+    `<day>` in India, midnight IST as the next day begins, the instant a
+    Razorpay period ending that day ends (E11). So the app's [last day paid]
+    is `<day>` and a plan paid for during the grant starts the day after, in
+    a browser in India. (Corrected in R5: it ended at 23:59:59 UTC, which a
+    browser in India read as the day after.) A browser east of India reads
+    a grant's last day, as it reads a paid period's, one day late; this is
+    not solved. Before it gives the grant it warns, and asks unless `--yes`:
+    as AO has it for an account with no paid time; and, decided by the
+    owner on 2026-12-15, for each live subscription, that Razorpay will
+    still charge it on its own date, or on the day it starts for one made
+    to start later, which it names, so the person may pay for days the
+    grant covers. It answers
+    `<address> is paid until the end of <day> in India (<time> UTC).`
+*   **`account uncount`**: unchanged.
 *   **How `end` and `delete` find what to cancel.** They run outside the
     server's queue and the database may be behind, so they first read from
     Razorpay every stored subscription that is not in a final state
@@ -1543,11 +1577,21 @@ only.
 *   **`account sync --all`** (new, Q17): first lists every subscription of
     each plan the server is set with (`GET /v1/subscriptions?plan_id=…`,
     100 at a time, E15). Any subscription whose `notes.account` names an
-    existing account and that the server does not have is stored for it.
-    Then it syncs every account that has a subscription. It is the remedy
-    after a database restore (AO, Backups): without it, a subscription made
-    after the last replicated change would be unknown to the server.
-    Subscriptions whose note names no account are listed for the owner.
+    existing account and that the server does not have is stored for it,
+    with Razorpay's `created_at` as the time it was made, oldest first, so
+    the duplicate rule still keeps the earliest made. Then it syncs every
+    account that has a subscription, one at a time, in the account's queue,
+    reading every paid invoice's payment as `account sync <email>` does. It
+    is the remedy after a database restore (AO, Backups): without it, a
+    subscription made after the last replicated change would be unknown to
+    the server. Subscriptions whose note names no account here are counted
+    and left alone (corrected in R5: they were to be listed; the test
+    account holds hundreds, of databases long gone). It prints what it
+    found, then per account the subscriptions it stored again and what the
+    sync changed, in the lines of `account sync`, or why it was not synced,
+    and goes on; it ends with a count and exits 1 when an account was not
+    synced. When Razorpay does not answer the list, nothing is stored or
+    synced. A `429` is retried as for every call (section 3).
 
 The commands run in their own process, outside the server's per-account
 queue. A command and the server syncing one account at the same moment can
@@ -2033,7 +2077,7 @@ design.
 | Item 16 | **International payments** requested in the dashboard (Account & Settings, International payments), with a purpose code chosen with the accountant; then the dollar and pound check repeated | Q2 |
 | Item 17 | **The live plan** in rupees, at the owner's price, its id set as `RAZORPAY_PLAN_ID` | Q4 |
 | Item 18 | **The live webhook endpoint** at `<PUBLIC_URL>/api/v1/razorpay/webhook` with the events of section 6 and its own secret as `RAZORPAY_WEBHOOK_SECRET`; one event checked in `account show`, which also checks E56 | — |
-| Item 19 | **Live keys** in the host's secret store, never in a file; and, if Razorpay's dashboard offers it, the live key limited to the server's outgoing IP address (Razorpay's documentation of this was not part of the evidence) | — |
+| Item 19 | **Live keys** in the host's secret store, never in a file; and, if Razorpay's dashboard offers it, the live key limited to the server's outgoing IP address (Razorpay's documentation of this was not part of the evidence). The live host starts with an empty database (section 3, owner on 2026-12-15) | — |
 | Item 20 | **Razorpay's support answers** to the owner's message of twelve questions: Hosted Checkout for subscriptions (with `token_recurring_status`); dollars and pounds; failed renewals; cancel at the end of the cycle; customer ids; erasure; UPI and eMandate in live mode; the subscription's page; `expire_by`; webhooks on a tunnel; whether cancelling revokes a UPI AutoPay mandate and whether pause must be offered; what "Update Payment Method" does after a failed renewal. Each answer goes into the question it settles | Q1, Q2, Q3, Q7, Q8 |
 | Item 21 | **The accountant's answers**: GST on the rupee price and whether it includes it; whether Razorpay's invoice can serve as a GST invoice; registration; whether NPCI's "support pause" binds the merchant; and, before section 12, exports, UK VAT and US sales tax | Q4, Q7, Q9 |
 | Item 22 | **Razorpay's own messages to the customer**, switched on once the owner has read each in test mode; the brand name and logo on Razorpay's pages set in its dashboard | Q5 (decided) |
@@ -2089,7 +2133,9 @@ sixth, for dollars and pounds, waits for Q2.
     G8; the real suite's steps 4 and 5; the network test's new rows.
 5.  **R5. The owner's tools and the documents.** `account sync --all`, the
     full `show` (with an account whose sync in the sweep keeps failing), the checklists and READMEs, the proposed `AGENTS.md` line.
-    *Proves*: G13 in `commands.test.ts`.
+    *Proves*: G13 in `commands.test.ts`. Built in R5, with `grant`'s
+    warning and a grant's day in India time (section 9), and the fourth
+    migration (entry 13).
 6.  **R6, later. Dollars and pounds** (section 12), after Q2.
 
 The table lists the entries of each slice.
@@ -2120,7 +2166,8 @@ above.
     with one function per call of section 3 and 1 (`createSubscription`,
     `subscription`, `invoicesOf`, `invoice`, `payment`, `orderPayments`,
     `cancelSubscription`, `cancelInvoice`, `plan`; `subscriptionsOfPlan`, used
-    only by `account sync --all`, comes with R5),
+    only by `account sync --all`, came with R5, and with it a subscription's
+    `created_at`),
     each checking the fields it reads and returning a narrow type. One
     `request` function with Basic authentication, a 10-second limit and the
     `429` handling of section 3, throwing `RazorpayUnavailable` for anything
@@ -2152,7 +2199,9 @@ above.
     lapsed account's subscriptions, R1's, goes: the sync it starts with does
     it. R4: `cancelPlan`, used by
     `billing/cancel`; `startsLater`, and `unfinished` leaving out a
-    subscription that starts later. R5: the recovery of `sync --all`.
+    subscription that starts later. R5: the recovery of `sync --all`
+    (`findLostSubscriptions`), the duplicate's mark, and the sweep's failing
+    sync kept for `account show` and cleared by a sync that succeeds.
 
 #### 4. `server/payPage.ts` (Create)
 
@@ -2210,15 +2259,18 @@ above.
     failing sync of an account in `show` (owner, 2026-12-15), `grant`
     warning the owner when the account has a live subscription, which
     Razorpay still charges on its own date (owner, 2026-12-15, on R4's
-    questions), and the usage text.
+    questions), and the usage text. Built in R5, which also moved a grant's
+    end to the end of its day in India (section 9). `runAccount` takes the
+    plan's id as a function of its own, read only by `sync --all`.
 
 #### 12. `server/config.ts` (Modify)
 
 *   **Type / Scope**: Settings. R1.
 *   **Proposed Changes**: `RazorpayAccess` and `RazorpaySettings` with the
     settings of section 10 in place of `StripeAccess` and `StripeSettings`;
-    `readRazorpayAccess`; the key id's start checked. R6: the plans per
-    currency.
+    `readRazorpayAccess`; the key id's start checked. R5 (added; this entry
+    was not listed for R5): `readRazorpayPlanId`, for `account sync --all`.
+    R6: the plans per currency.
 
 #### 13. `server/db.ts` (Modify)
 
@@ -2226,13 +2278,17 @@ above.
 *   **Proposed Changes**: A second entry in `migrations` with the table and
     columns of section 7. `firstTables` is not changed. R4 (added; this
     entry was not listed for R4): a third entry with `entitlements.period_end`
-    and `razorpay_subscriptions.start_at` (section 7).
+    and `razorpay_subscriptions.start_at` (section 7). R5 (added; this entry
+    was not listed for R5): a fourth entry with
+    `razorpay_subscriptions.duplicate`, `accounts.sweep_failing_since` and
+    `accounts.sweep_failure` (section 7), which `account show` needs.
 
 #### 14. `server/events.ts` (Modify)
 
 *   **Type / Scope**: The support log. R1.
 *   **Proposed Changes**: The kinds of section 7; `RazorpayEventType` and
-    `razorpayEventTypeOf` in place of the Stripe ones.
+    `razorpayEventTypeOf` in place of the Stripe ones. R5 (added; this entry
+    was not listed for R5): `sweep-failing`.
 
 #### 15. `server/record.ts` and `server/plan.ts` (Check)
 
@@ -2277,7 +2333,9 @@ above.
     `account.test.ts`, `commands.test.ts`, `config.test.ts`, `db.test.ts`,
     `app.test.ts`; R2 `billing.test.ts` for `payment-method`; R3
     `paidTime.test.ts`, `account.test.ts` and `commands.test.ts` for the
-    payments in `show`; R4 `billing.test.ts`; R5 `commands.test.ts`.
+    payments in `show`; R4 `billing.test.ts`; R5 `commands.test.ts` (G13,
+    `show`'s new lines, `grant`'s warning and its day in India) and
+    `db.test.ts` (the fourth migration).
 
 **The app**
 
@@ -2410,7 +2468,10 @@ above.
     POST, the return and the cancelled route (today's test, which expects
     `[checkout, return, portal, return]` as GETs with the cookie, is
     rewritten); in R2 `payment-method`; in R4 `plan`, `cancel` and
-    `invoice`.
+    `invoice`. R5 (added): in `account-plan.spec.ts`, a grant's day read in
+    a browser set to India's time zone, in "Your plan", in the warning of
+    the last 7 days and in S35; `tests/e2e/account.ts` gains `grantEnd`, a
+    grant's end as the command gives it.
 
 #### 33. `tests/real/` and `playwright.real.config.ts` (Modify)
 
@@ -2423,7 +2484,8 @@ above.
     section 11; `README.md` says what the owner adds to the settings file and
     the renewal checked by hand. R3: the renewal by hand in `README.md`,
     with what `account sync` and `account show` say at each step. R4:
-    steps 4 and 5.
+    steps 4 and 5. R5: `README.md` gains `account sync --all` run by hand
+    against the test account.
 
 **Build, rules and documents**
 
@@ -2442,7 +2504,7 @@ above.
     check-in's third row, `show`'s payments and the stand-in's settling.
     R4: "Your plan". R5: the commands, "Backups" with `account sync --all`,
     and "Before launch" with this document's list in place of "Stripe, live
-    mode".
+    mode". Built in R5; "Before launch" names issue 145's items 14 to 24.
 
 #### 36. `.env.example` (Modify)
 
@@ -2465,7 +2527,8 @@ above.
 
 *   **Type / Scope**: Documentation. R1, R5.
 *   **Proposed Changes**: The list of what leaves the browser gains section
-    8's rows; Stripe is replaced by Razorpay.
+    8's rows; Stripe is replaced by Razorpay. R5: the server's line names
+    `account sync --all`.
 
 #### 39. `docs/designs/accounts-and-offline.md` (Modify)
 
@@ -2491,6 +2554,7 @@ above.
 *   **Proposed Changes**: The line "The account calls and what each may carry
     are listed in `docs/designs/accounts-and-offline.md`, section 12." gains
     ", and for payment in `docs/designs/payments-razorpay.md`, section 8".
+    Proposed in R5's pull request.
 
 Not changed, and why: the engine, the record's claims and keys
 (`app/account/keys.ts`, `app/account/record.ts`), the service worker (`/api/`

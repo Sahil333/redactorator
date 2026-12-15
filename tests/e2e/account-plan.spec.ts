@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { messageText, messageWith, openApp } from "./app";
-import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
+import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, grantEnd, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
 
 // "Your plan" (docs/designs/payments-razorpay.md, CUJs 8 and 9, goal G8, Technical Plan, section 5),
 // against the Razorpay stand-in: the plan's state, changing how one pays, cancelling, paying again,
@@ -283,7 +283,7 @@ test("the payments, newest first, each with the day paid, the amount, the period
 test("a grant with no subscription: Your plan shows until when it runs, Pay for the plan with when a new plan would start and what one pays in, and no payments yet; paying makes a plan that starts after the grant, which Your plan then shows", async ({ page }) => {
   const person = await signedIn(page);
   const end = new Date(Date.now() + 40 * day * 1000).toISOString().slice(0, 10);
-  const until = Date.parse(`${end}T23:59:59Z`) / 1000;
+  const until = grantEnd(end);
   account("grant", person.email, "--until", end, "--note", "pilot", "--yes");
   await page.reload();
 
@@ -311,13 +311,12 @@ test("a grant with no subscription: Your plan shows until when it runs, Pay for 
 
 test("in a grant's last 7 days, the plan's end is said only while no subscription is live: not with a plan that starts after the grant, nor with a monthly plan already charging", async ({ page }) => {
   const endIn = (days: number) => new Date(Date.now() + days * day * 1000).toISOString().slice(0, 10);
-  const endOf = (date: string) => Date.parse(`${date}T23:59:59Z`) / 1000;
-
+  
   // A grant alone: S3 beside where files are added, and S21.
   const alone = await signedIn(page);
   account("grant", alone.email, "--until", endIn(5), "--note", "pilot", "--yes");
   await page.reload();
-  await expect(page.getByText(sentences.ends(endOf(endIn(5))), { exact: true })).toBeVisible();
+  await expect(page.getByText(sentences.ends(grantEnd(endIn(5))), { exact: true })).toBeVisible();
 
   // The same grant, then a plan that starts when it ends.
   await subscribedAs(page, { start: secondsNow(), end: secondsNow() + 30 * day });
@@ -326,7 +325,7 @@ test("in a grant's last 7 days, the plan's end is said only while no subscriptio
   expect(subscriptionsOf(alone.email).map(({ status }) => status)).toEqual(["authenticated"]);
   await expect(page.getByText(/You lose access to your projects/)).toHaveCount(0);
   await openYourPlan(page);
-  await expect(stateIn(page)).toHaveText(sentences.renews(endOf(endIn(5))));
+  await expect(stateIn(page)).toHaveText(sentences.renews(grantEnd(endIn(5))));
   await yourPlan(page).getByRole("button", { name: "Close" }).click();
 
   // A monthly plan already charging, and a grant given after it that ends later.
@@ -335,16 +334,16 @@ test("in a grant's last 7 days, the plan's end is said only while no subscriptio
   account("grant", monthly.email, "--until", endIn(5), "--note", "pilot", "--yes");
   await page.reload();
   await expect(accountButton(page)).toBeVisible();
-  expect(paidUntilOf(monthly.email)).toBe(endOf(endIn(5)));
+  expect(paidUntilOf(monthly.email)).toBe(grantEnd(endIn(5)));
   await expect(page.getByText(/You lose access to your projects/)).toHaveCount(0);
   await openYourPlan(page);
-  await expect(stateIn(page)).toHaveText(sentences.renews(endOf(endIn(5))));
+  await expect(stateIn(page)).toHaveText(sentences.renews(grantEnd(endIn(5))));
 });
 
 test("a grant that ends more than 9 years from now: Pay for the plan is shown disabled, since Razorpay would refuse a plan starting after it, and no start day is given", async ({ page }) => {
   const person = await signedIn(page);
   const end = new Date(Date.now() + 9.5 * 365 * day * 1000).toISOString().slice(0, 10);
-  const until = Date.parse(`${end}T23:59:59Z`) / 1000;
+  const until = grantEnd(end);
   account("grant", person.email, "--until", end, "--note", "pilot", "--yes");
   await page.reload();
 
@@ -460,4 +459,28 @@ test("by keyboard alone: Your plan opens from the menu, keeps focus inside, clos
 
   await expect(yourPlan(page)).toHaveCount(0);
   await expect(accountButton(page)).toBeFocused();
+});
+
+test.describe("a grant's day in a browser in India", () => {
+  test.use({ timezoneId: "Asia/Kolkata" });
+
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  /** A day as the app writes it, from its year, month and day, without the app's own code. */
+  const written = (at: Date) => `${at.getUTCDate()} ${months[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+
+  test("a grant until a day reads as paid until the end of that day beside where files are added in its last 7 days and in Your plan, and a new plan starts the day after", async ({ page }) => {
+    const person = await signedIn(page);
+    // The day 5 days from today in India, as the owner types it.
+    const last = new Date((secondsNow() + 5 * day + 5.5 * 60 * 60) * 1000);
+    const typed = last.toISOString().slice(0, 10);
+    const next = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate() + 1));
+    account("grant", person.email, "--until", typed, "--note", "pilot", "--yes");
+    await page.reload();
+
+    const ends = `Your plan is paid until the end of ${written(last)}. You lose access to your projects 7 days after the plan ends.`;
+    await expect(page.getByText(ends, { exact: true })).toBeVisible();
+    await openYourPlan(page);
+    await expect(stateIn(page)).toHaveText(ends);
+    await expect(yourPlan(page).getByText(`Your new plan starts on ${written(next)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, { exact: true })).toBeVisible();
+  });
 });

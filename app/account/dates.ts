@@ -4,9 +4,8 @@ import { grace } from "./client";
 export const dateOf = (seconds: number): string => new Date(seconds * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /**
- * The last day paid for: the day of paid-until minus one second, since a paid period ends at
- * midnight IST, as the next day begins (docs/designs/payments-razorpay.md, Q13). A grant, which ends
- * at the last second of its day, keeps its own day.
+ * The last day paid for: the day of paid-until minus one second, since a paid period, and a grant,
+ * ends at midnight IST, as the next day begins (docs/designs/payments-razorpay.md, Q13).
  */
 export const lastDayPaid = (paidUntil: number): string => dateOf(paidUntil - 1);
 

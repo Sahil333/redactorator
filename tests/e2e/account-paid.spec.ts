@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
-import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, madeEarlier, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, startedCheckout, subscribedAs, subscriptionsOf } from "./account";
+import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, grantEnd, madeEarlier, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, startedCheckout, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
 // Payment, coming back from it, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md,
@@ -574,14 +574,14 @@ test("the three warnings: a failed charge, a plan that will not renew, and a ren
   const end = new Date(Date.now() + 3 * day * 1000).toISOString().slice(0, 10);
   account("grant", granted.email, "--until", end, "--note", "pilot", "--yes");
   await page.reload();
-  await expect(page.getByText(planEnds(Date.parse(`${end}T23:59:59Z`) / 1000))).toBeVisible();
+  await expect(page.getByText(planEnds(grantEnd(end)))).toBeVisible();
 });
 
 test("journey 9: a grant opens the app as paid at the next check-in, shows its end date from 7 days before it, and locks 7 days after it", async ({ page }) => {
   await page.clock.install();
   const person = await signedIn(page, 10);
   const end = new Date(Date.now() + 10 * day * 1000).toISOString().slice(0, 10);
-  const until = Date.parse(`${end}T23:59:59Z`) / 1000;
+  const until = grantEnd(end);
 
   account("grant", person.email, "--until", end, "--note", "pilot", "--yes");
   await checkInNow(page);

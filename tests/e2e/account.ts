@@ -232,6 +232,9 @@ export const paymentSentences = {
 export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 export const day = 24 * 60 * 60;
 
+/** The end of a grant until `date`, a day written YYYY-MM-DD: midnight in India as the next day begins, as `account grant` gives it. */
+export const grantEnd = (date: string): number => Date.parse(`${date}T00:00:00+05:30`) / 1000 + day;
+
 /** A record signed with the test key, or with a key of another id or none the app knows, carrying exactly `claims`. */
 export async function signedRecord(claims: JWTPayload, signer: "test-key" | "unknown-key" = "test-key"): Promise<string> {
   const key = signer === "test-key" ? createPrivateKey(readFileSync(recordPrivateKey)) : generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;

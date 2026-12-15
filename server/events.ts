@@ -37,7 +37,8 @@ type EventKind =
   | "refund"
   | "cancelled"
   | "payment"
-  | "end";
+  | "end"
+  | "sweep-failing";
 
 /** Writes one event of `accountId` at `at`, seconds since 1970. */
 export function record(db: Db, accountId: string, at: number, kind: EventKind, detail: Detail = {}): void {

@@ -61,15 +61,15 @@ export const storedSubscriptionIds = (db: Db, accountId: string): readonly strin
 export const accountOfSubscription = (db: Db, subscriptionId: string): string | undefined =>
   db.prepare<[string], { readonly account: string }>("select account_id as account from razorpay_subscriptions where id = ?").get(subscriptionId)?.account;
 
-/** Stores a subscription for the account, before the person is sent to pay it; storing it again changes nothing. */
-export function storeSubscription(db: Db, accountId: string, subscription: Subscription, now: number): void {
+/** Stores a subscription for the account, made at `madeAt`, before the person is sent to pay it; storing it again changes nothing. */
+export function storeSubscription(db: Db, accountId: string, subscription: Subscription, madeAt: number): void {
   db.prepare("insert or ignore into razorpay_subscriptions (id, account_id, plan_id, status, expire_by, created_at, start_at) values (?, ?, ?, ?, ?, ?, ?)").run(
     subscription.id,
     accountId,
     subscription.planId,
     subscription.status,
     subscription.expireBy ?? null,
-    now,
+    madeAt,
     subscription.startAt ?? null,
   );
 }
@@ -301,6 +301,7 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
   // Before `enforce`, whose call Razorpay may not answer: the charge is still to be read once settled.
   if (charges.settling) syncOnceSettled(db, razorpay, accountId, now, { log, reads: settlingRead });
   await enforce(db, razorpay, accountId, { reads, live }, now);
+  db.prepare("update accounts set sweep_failing_since = null, sweep_failure = null where id = ?").run(accountId);
 }
 
 /**
@@ -323,6 +324,8 @@ async function enforce(db: Db, razorpay: RazorpayClient, accountId: string, { re
       if (lapsed || !(error instanceof RazorpayRefused)) throw error;
       continue;
     }
+    // Any payment it took is the owner's to refund: `account show` marks it.
+    if (!lapsed) db.prepare("update razorpay_subscriptions set duplicate = 1 where id = ?").run(subscription.id);
     record(db, accountId, now, "cancelled", { why: lapsed ? "lapsed" : "duplicate" });
   }
   for (const { subscription, invoices } of reads) if (isFinal(subscription.status)) await cancelUnpaid(razorpay, invoices);
@@ -456,8 +459,61 @@ export async function sweepAccounts(db: Db, razorpay: RazorpayClient, now: numbe
       await inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now, { log }));
     } catch (error) {
       log(notSynced("sweep", accountId, error));
+      sweepFailed(db, accountId, now, error);
     }
   }
+}
+
+/** The most of a failure's message an account keeps. */
+const longestFailure = 300;
+
+/**
+ * Keeps, for `account show`, that the sweep could not sync the account (owner, 2026-12-15): since
+ * when, from the first pass of a run of failures, and the last pass's reason, with one event a run.
+ * A sync that succeeds, whatever started it, clears both.
+ */
+function sweepFailed(db: Db, accountId: string, now: number, error: unknown): void {
+  db.transaction(() => {
+    const failing = db.prepare<[string], { readonly since: number | null }>("select sweep_failing_since as since from accounts where id = ?").get(accountId);
+    if (failing === undefined) return;
+    db.prepare("update accounts set sweep_failing_since = coalesce(sweep_failing_since, ?), sweep_failure = ? where id = ?").run(now, messageOf(error).slice(0, longestFailure), accountId);
+    if (failing.since === null) record(db, accountId, now, "sweep-failing");
+  })();
+}
+
+/** What `findLostSubscriptions` found: how many subscriptions the plan has, those it stored again by account, and how many name no account the server has. */
+interface Found {
+  readonly listed: number;
+  readonly storedAgain: ReadonlyMap<string, readonly string[]>;
+  readonly strangers: number;
+}
+
+/**
+ * Finds again the subscriptions a restored database lost, for `account sync --all` (section 9):
+ * lists every subscription of the plan in Razorpay, which cannot list them by customer or note
+ * (E15), and stores each the server does not have for the account its `notes.account` names, with
+ * the time Razorpay made it, so the earliest made stays the one the duplicate rule keeps. One whose
+ * note names no account the server has, as one of a deleted account or one the server did not make,
+ * is counted and left alone. Throws when Razorpay does not answer the list.
+ */
+export async function findLostSubscriptions(db: Db, razorpay: RazorpayClient, planId: string): Promise<Found> {
+  // A subscription made while the list is read can push one onto the next page twice.
+  const listed = new Map((await razorpay.subscriptionsOfPlan(planId)).map((subscription) => [subscription.id, subscription]));
+  const storedAgain = new Map<string, string[]>();
+  let strangers = 0;
+  // Oldest first, so that of two made in the same second the earlier keeps the earlier row: Razorpay lists the newest first.
+  for (const subscription of [...listed.values()].toReversed().toSorted((a, b) => a.createdAt - b.createdAt)) {
+    const owner = subscription.account;
+    const stored = db.transaction(() => {
+      if (accountOfSubscription(db, subscription.id) !== undefined) return "kept";
+      if (owner === undefined || accountById(db, owner) === undefined) return "stranger";
+      storeSubscription(db, owner, subscription, subscription.createdAt);
+      return "stored";
+    })();
+    if (stored === "stranger") strangers += 1;
+    if (stored === "stored" && owner !== undefined) storedAgain.set(owner, [...(storedAgain.get(owner) ?? []), subscription.id]);
+  }
+  return { listed: listed.size, storedAgain, strangers };
 }
 
 const sweepEveryMs = 60 * 60 * 1000;

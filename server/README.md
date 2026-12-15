@@ -321,7 +321,9 @@ its lock date an account can no longer be charged, even if its person never open
 one account at a time, through the account's queue, and never runs two passes at once. An account
 whose sync fails, as when Razorpay does not answer or does not recognise a stored subscription, is
 written to the server's log, `<time> sweep: <account id> not synced: <why>`, at every pass until it
-syncs; the others are synced.
+syncs; the others are synced. The account also keeps, for `pnpm account show`, when the run of
+failures began and the last pass's reason, with one `sweep-failing` event for the run; a sync of the
+account that succeeds, whatever started it, clears them.
 
 **The account's queue.** Checkout, the return, the check-in's sync, an event's sync, the settling
 timer's and the sweep's sync of one account run one after another, never at once, so two tabs that pay at the same moment get one
@@ -380,13 +382,21 @@ For the Test Mode account the real suite uses:
 
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
   Razorpay subscriptions newest first, each with its status as last read and when it was made and
-  read, its paid invoices newest first, each with its period, amount, subscription and "refunded"
-  where it was (a refunded one shows only its start) (a payment on a subscription the server had cancelled is one to refund if the owner
-  chooses), whether its last charge failed and whether it renews, and, under "Recent events, newest
-  first:", its last 20 events but the record issued at every check-in. It makes no call to Razorpay.
+  read (one the server cancelled as a second live subscription reads `cancelled as a duplicate`),
+  its paid invoices newest first, each with its period, amount, subscription and "refunded" where it
+  was (a refunded one shows only its start) (a payment on a subscription the server had cancelled,
+  a duplicate's included, is one to refund if the owner chooses), whether its last charge failed and
+  whether it renews, and, under "Recent events, newest first:", its last 20 events but the record
+  issued at every check-in. While the hourly sweep cannot sync the account it adds
+  `Sweep:      not synced since <time>; last: <why>`. Times are in UTC. It makes no call to Razorpay.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
-  UTC. For an account with no paid time yet it first says that the account will lock 7 days after
-  its paid time ends, documents added while free included, and asks; `--yes` skips the question.
+  India: midnight IST as the next day begins (18:30 UTC on the day named), the instant a Razorpay
+  period ending that day ends. The app then says "paid until the end of" that day, and a plan paid
+  for during the grant starts the day after. Before it gives the grant it warns, and asks unless
+  `--yes`: when the account has had no paid time yet, that it will lock 7 days after its paid time
+  ends, documents added while free included; and for each live subscription, that Razorpay will
+  still charge it on its own date, or on the day it starts for one made to start later, so the
+  person may pay for days the grant covers.
 - `uncount <email> <n>`: removes the account's `n` most recently counted documents, which gives a
   free account that many back: the remedy when documents were counted and not added.
 - `end <email>`: for a refund. Reads each stored subscription that has not ended and cancels at once,
@@ -423,10 +433,20 @@ For the Test Mode account the real suite uses:
   for "I paid but the app says free". Like every sync, it then cancels in Razorpay what the rules
   ask for: a lapsed account's live subscriptions, a second live one, an ended one's unpaid invoices.
   An account with no subscription makes no call.
+- `sync --all`: after a restore (see "Backups"), or to bring every account up to date. It lists every
+  subscription of `RAZORPAY_PLAN_ID` in Razorpay, 100 a page, since Razorpay cannot list them by
+  customer or note, and stores each the server does not have for the account its `notes.account`
+  names, with the time Razorpay made it. One whose note names no account here, as one of a deleted
+  account, is counted and left alone. Then it syncs, one at a time and as `sync <email>` does, every
+  account that has a subscription. It prints how many subscriptions it read and what it did with
+  them, then for each account the subscriptions it stored again and what its sync changed, or why it
+  was not synced, and goes on to the next; it ends with how many accounts it synced, and exits 1 if
+  any was not. A `429` is sent again as every call's is. When Razorpay does not answer the list it
+  stores and syncs nothing. A second run changes nothing.
 
 `end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
-`RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel; the
-other commands need only `DATABASE_PATH`.
+`RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel, and
+`sync --all` needs them and `RAZORPAY_PLAN_ID` always; the other commands need only `DATABASE_PATH`.
 
 ## Counting documents
 
@@ -543,15 +563,20 @@ snapshot:
   ```
 
   To put it in service, stop the server, move the restored file to `DATABASE_PATH` (removing the
-  old file's `-wal` and `-shm` files with it), and start the server.
+  old file's `-wal` and `-shm` files with it), start the server, and then run
+  `pnpm account sync --all` with the server's settings: it finds again the subscriptions made after
+  the last change Litestream sent and brings every account's paid time up to date from Razorpay.
+  It says what it did for each account; one it could not sync is named, and the command is run
+  again for it.
 - **What a restore loses**: counts, grants and accounts made after the last change Litestream sent.
-  An account's paid time comes back from Razorpay at the next sync of its subscriptions: checkout,
-  a return, a webhook event, a check-in in its renewal window, or `pnpm account sync <email>`. A
-  subscription made after that change is unknown to the server until a signed return names it,
-  which stores it again for the account its notes name; `account sync --all`, which finds every
-  such subscription, is to come (`docs/designs/payments-razorpay.md`, slice R5). An account made
-  after that change is gone: its person gets a new account at the next sign-in (the design's Risks
-  table says how the owner relinks it).
+  An account's paid time comes back from Razorpay with `account sync --all`, or else at the next
+  sync of its subscriptions: checkout, a return, a webhook event, a check-in in its renewal window,
+  or `pnpm account sync <email>`. A subscription made after that change is unknown to the server
+  until `account sync --all` finds it, or a signed return names it, either of which stores it again
+  for the account its notes name. A lost grant does not come back: the owner gives it again. An
+  account made after that change is gone, and with it what its subscriptions name: `sync --all`
+  counts them and leaves them alone, and its person gets a new account at the next sign-in (the
+  design's Risks table says how the owner relinks it).
 
 ## Before launch: the pass on the real host
 
@@ -602,20 +627,45 @@ before the first user. Each item names where it is described.
 **Razorpay, live mode**
 
 The owner's list is the design's "Before launch" (`docs/designs/payments-razorpay.md`), issue 145's
-items 14 to 24. What the server needs from it:
+items 14 to 24, each item named here by its number there. Item 16, international payments, is
+needed only for dollars and pounds, which are not built; item 24's Stripe items have left this list.
 
-- [ ] The live plan in rupees at the owner's price; its id is `RAZORPAY_PLAN_ID`.
-- [ ] Live keys: `RAZORPAY_KEY_ID` (`rzp_live_…`) and `RAZORPAY_KEY_SECRET`, in the host's secret store.
+- [ ] Razorpay's verification of the business, and the account activated; subscriptions, UPI
+      AutoPay and bank mandates switched on in live mode, with their price (item 14).
+- [ ] The product's website registered with Razorpay: Hosted Checkout can refuse UPI from a page
+      whose website it does not have registered ("Payment blocked as website does not match
+      registered website(s)", seen in Test Mode on 2026-12-15 from one local address) (item 14).
+- [ ] The four policy pages on the product's website: terms, privacy, refund and cancellation, and
+      shipping. The privacy page says what Razorpay collects on its own pages and keeps (the
+      design's section 8) (item 15).
+- [ ] The live plan in rupees at the owner's price, set with the accountant's answer on GST; its id
+      is `RAZORPAY_PLAN_ID`. A Razorpay plan cannot be edited, so the price is set before it is
+      made (items 17 and 21).
 - [ ] The webhook endpoint at `<PUBLIC_URL>/api/v1/razorpay/webhook` with the events the server
       follows (`subscription.*`, `invoice.paid`, `invoice.expired`, `payment.captured`,
       `payment.failed`, `refund.processed`); its secret is `RAZORPAY_WEBHOOK_SECRET`. One event is
-      checked in `pnpm account show`.
-- [ ] The product's website registered with Razorpay: Hosted Checkout can refuse UPI from a page
-      whose website it does not have registered ("Payment blocked as website does not match
-      registered website(s)", seen in Test Mode on 2026-12-15 from one local address).
+      checked in `pnpm account show` (item 18).
+- [ ] Live keys: `RAZORPAY_KEY_ID` (`rzp_live_…`) and `RAZORPAY_KEY_SECRET`, in the host's secret
+      store; the live key limited to the server's outgoing IP address if the dashboard offers it
+      (item 19).
+- [ ] **The live host starts with an empty database**, never one that held Test Mode
+      subscriptions: Razorpay would not know them with the live key, and their accounts' syncs
+      would fail at every trigger, which `pnpm account show` reports as `Sweep:` (item 19).
+- [ ] Razorpay's support has answered the owner's questions, above all whether Hosted Checkout is
+      supported for a subscription in live mode; and the accountant has answered on GST, the
+      invoice and UPI's "pause" (items 20 and 21). An answer that changes the design goes to it first.
+- [ ] Razorpay's own messages to the customer read in Test Mode; once none contradicts the app, the
+      server is changed to send `customer_notify: true` (it sends `false`), and the brand name and
+      logo are set in the dashboard (item 22).
 - [ ] One payment with a real card and one by UPI on the real host: the return as paid, the event in
-      `pnpm account show`, then a refund in Razorpay's dashboard, `pnpm account sync`,
-      `pnpm account end` and `pnpm account delete`; then the first live renewal watched.
+      `pnpm account show`, "Change how you pay", "Cancel plan", then a refund in Razorpay's
+      dashboard, `pnpm account sync`, `pnpm account end` and `pnpm account delete`; then the first
+      live renewal watched, and how soon a payment reads paid after the return noted (item 23).
+- [ ] A restore practised with `pnpm account sync --all` ("Backups: Litestream"): it lists the live
+      plan's subscriptions, stores none twice, and syncs every account.
+- [ ] A grant by hand to a test account: `pnpm account grant <address> --until <a day>`, then in a
+      browser set to India's time zone the app says "paid until the end of" that day (and "Your
+      new plan starts on" the next).
 
 **The host**
 

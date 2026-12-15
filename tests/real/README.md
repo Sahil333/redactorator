@@ -202,3 +202,13 @@ it would anyway. Only step 4 needs it.
 
    It can be done once per period per subscription. If step 4 still says nothing changed after ten
    minutes, open the subscription's invoices in the dashboard and note the newest one's status.
+7. **`account sync --all` against the test account** (the design's section 9), as after a restore
+   that lost every account. With the Test Mode key and plan, and `DATABASE_PATH` naming a file that
+   does not exist yet, `pnpm build:server`, then `pnpm account sync --all`. It lists every
+   subscription of the test plan, 100 a page, finds that each names an account this new database
+   does not have, stores none and syncs no account: its two lines are
+   `Razorpay lists <n> subscriptions of the plan: 0 stored here already, 0 stored again for the
+   accounts their notes name, <n> naming no account here, left alone.` and
+   `Synced 0 of 0 accounts.` Delete the file, with its `-wal` and `-shm`, after. Run in slice R5 on
+   2026-12-15: 55 subscriptions (40 cancelled, 2 expired, 5 created, 7 active, 1 pending), one page,
+   one call, no `429`, 1.7 seconds; Razorpay listed them newest first.

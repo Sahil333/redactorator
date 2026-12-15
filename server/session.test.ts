@@ -62,7 +62,10 @@ test("an account deleted with `account delete` has its cookie refused at once", 
   expect((await checkIn({ Cookie: gone })).status).toBe(200);
 
   const terminal = { say: () => undefined, confirm: async () => false };
-  expect(await runAccount(["delete", "gone@example.com", "--yes"], server.db, server.clock.now, terminal, () => { throw new Error("Razorpay was asked"); })).toBe(0);
+  const notAsked = () => {
+    throw new Error("Razorpay was asked");
+  };
+  expect(await runAccount(["delete", "gone@example.com", "--yes"], server.db, server.clock.now, terminal, notAsked, notAsked)).toBe(0);
 
   const refused = await checkIn({ Cookie: gone });
   expect(refused.status).toBe(401);
