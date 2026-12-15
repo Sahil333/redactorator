@@ -33,7 +33,7 @@ export const logoB = new URL("../../fixtures/logo-b.pdf", import.meta.url).pathn
  * The reader tag this build stores a project's records under, `.redactorator/<tag>/`, and the one
  * an older build used: a move of the tag changes the first line (docs/designs/ocr-and-images.md, T41).
  */
-export const READER = "pdf-4";
+export const READER = "pdf-5";
 export const OLDER_READER = `pdf-${Number(READER.slice("pdf-".length)) - 1}`;
 
 /** A rectangle in the app's box convention: PDF points, origin top-left. See tests/oracle/README.md. */

@@ -26,7 +26,7 @@ export const isPreparationNumber = (value: unknown): value is PreparationNumber 
  * preparation, to reading, or to vendor/mupdf's patches or SHA256SUMS. The worker's `ready` says it
  * too, so a worker of another build is never used.
  */
-export const READER_TAG: ReaderTag = readerTag("pdf-4");
+export const READER_TAG: ReaderTag = readerTag("pdf-5");
 
 export const isMatchNumber = (value: unknown): value is MatchNumber =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
@@ -56,11 +56,14 @@ export type PdfRequest =
       readonly scale: number;
     }
   | { readonly type: "text"; readonly file: FileNumber; readonly page: PageIndex }
+  // `hadLayer`: the original had another program's text layer, which preparation deleted, so the
+  // cleaned file keeps our layer without the marked words (docs/designs/ocr-and-images.md, T33).
   | {
       readonly type: "apply";
       readonly file: FileNumber;
       readonly edits: readonly Edit[];
       readonly appearance: Appearance;
+      readonly hadLayer: boolean;
     }
   // A file `apply` made and checked earlier for the open document, kept by the engine: the worker
   // opens it as the document's output, so `render` can draw it, and writes and checks nothing.

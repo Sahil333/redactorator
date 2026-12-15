@@ -1,8 +1,9 @@
 // Six facts about the repo's MuPDF.js build that Phase 5 relies on, each asserted as observed: the
 // second layer of D20 in docs/designs/pseudonyms-and-restore.md, whose appendix "Facts about
 // MuPDF.js (slice S0b)" records them. A seventh, Phase 7's question Q10, says how our OCR layer can
-// be taken out of a page that redaction rewrote (docs/designs/ocr-and-images.md, T34). A new build
-// that changes one fails here.
+// be taken out of a page that redaction rewrote (docs/designs/ocr-and-images.md, T34), and an eighth
+// what the removal of text not drawn takes, and over what area, which deleting another program's
+// layer rests on (T31). A new build that changes one fails here.
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
 import { putReplacement } from "./replace";
@@ -428,5 +429,55 @@ describe("7. Taking our layer out of a page redaction rewrote (Q10)", () => {
     const after = reopened(saved).loadPage(0);
     expect(textOf(after).replace(/\s/g, "")).toBe("PAIDTypedlinePERSON_1");
     expect(contentOf(after)).toMatch(/\/Im\w* Do/);
+  });
+});
+
+describe("8. The removal of text not drawn, and the area it takes (T31)", () => {
+  const REDACT_TEXT_REMOVE_INVISIBLE = 2;
+  const PICTURE = `q 200 0 0 200 100 100 cm /Im Do Q`;
+  // Each word on its own line, over the picture (y 100 to 300) but the first, which is drawn before it.
+  const TEXT = [
+    "BT /F 12 Tf 0 Tr 1 0 0 1 110 280 Tm (Under) Tj ET",
+    PICTURE,
+    "BT /F 12 Tf 0 Tr 1 0 0 1 110 260 Tm (Shown) Tj ET",
+    "BT /F 12 Tf 3 Tr 1 0 0 1 110 240 Tm (Hidden) Tj ET",
+    "q /Clear gs BT /F 12 Tf 0 Tr 1 0 0 1 110 220 Tm (Clear) Tj ET Q",
+    "q BT /F 12 Tf 7 Tr 1 0 0 1 110 200 Tm (Clip) Tj ET Q",
+    "BT /F 12 Tf 1 g 0 Tr 1 0 0 1 110 180 Tm (White) Tj ET",
+  ].join("\n");
+  const page = () =>
+    onePage(TEXT, (document) => ({
+      ...helvetica(document),
+      ExtGState: { Clear: document.addObject({ Type: "ExtGState", ca: 0 }) },
+      XObject: { Im: document.addStream(new Uint8Array(100).fill(255), { Type: "XObject", Subtype: "Image", Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: "DeviceGray" }) },
+    })).loadPage(0);
+
+  test("takes text in render mode 3 and text filled with no opacity; keeps visible text, text under a picture, text used as a clip and white text", () => {
+    const each = page();
+    expect(textOf(each)).toBe("UnderShownHiddenClearClipWhite");
+    redactArea(each, [0, 0, HEIGHT, HEIGHT], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    expect(textOf(each)).toBe("UnderShownClipWhite");
+    expect(contentOf(each)).toMatch(/\/Im\w* Do/);
+  });
+
+  test("takes such text only where its area reaches into the letter, as the text removal does", () => {
+    const each = page();
+    // "Hidden" lies from y 240 to about 252 in PDF space; MuPDF's page space runs y down.
+    redactArea(each, [100, HEIGHT - 250, 130, HEIGHT - 245], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    expect(textOf(each)).toBe("UnderShownenClearClipWhite");
+  });
+
+  test("takes a four-corner area by its upright rectangle", () => {
+    const each = page();
+    const [hidden] = readChars(each).filter(({ c }) => c === "H");
+    if (hidden === undefined) throw new Error("No letter");
+    const [x0, y0] = hidden.box;
+    // A thin band along the rising diagonal of a square whose upper left corner holds the "H": the
+    // band passes far from the letter, and its upright rectangle is the whole square.
+    const [left, top, side] = [x0 - 1, y0 - 1, 60];
+    each.createAnnotation("Redact").setQuadPoints([[left, top + side - 1, left + side - 1, top, left + 1, top + side, left + side, top + 1]]);
+    each.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    // "Hidden" lies in the square and the band does not cross it; "Clear", below, is in the square too.
+    expect(textOf(each)).toBe("UnderShownClipWhite");
   });
 });

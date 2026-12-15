@@ -340,7 +340,11 @@ before it writes it, as "The fixtures' ink" above says.
 | `ocr-stamp-in-word.pdf` | A grey scan, and "PAID" typed in red Helvetica 8 pt inside the box of the scanned word "today", beside the value | "Benedikt Sorensen" |
 | `ocr-typed-turned.pdf` | Typed Helvetica, no picture: "Notice of transfer", then "Copy to Rosamund Okafor and the bank" turned 5 degrees about its start (72, 640) | "Rosamund Okafor" |
 | `ocr-foreign-displaced.pdf` | A grey scan, and the same lines as invisible Helvetica text set off 6 pt right and 9 pt down from the print | "Annika Strandberg" |
-| `ocr-foreign-stamp.pdf` | Invisible Helvetica text of the lines drawn before the scan, then "APPROVED 4400 7301" typed after it | "Teodor Malinowski" |
+| `ocr-foreign-stamp.pdf` | Invisible Helvetica text of the lines drawn before the scan, then "APPROVED 4400 7301" typed after it in render mode 0 | "Teodor Malinowski" |
+| `ocr-foreign-stamp-over.pdf` | Phase 5's bar scan with "Paid to Imogen Rask in full." as invisible text, and "PAID" printed in red over the layer's words; no entry | — |
+| `ocr-foreign-clear.pdf` | The bar scan with that line in render mode 0, filled with no opacity, drawn after the picture; no entry | — |
+| `ocr-foreign-edge.pdf` | A picture over `[200 300 500 600]` under a typed title, invisible text over it, an invisible "7" whose box reaches 0.2 pt into the picture's left edge, and a visible "#" typed over the 7; no entry | — |
+| `ocr-typed-over-picture.pdf` | Three typed lines over a light picture of the whole page; no entry | — |
 | `picture-meta.png`, `.jpg`, `.webp` | A 640 × 240 visitor pass, with EXIF holding a GPS position and a 64 × 24 JPEG thumbnail in IFD1, a text block (PNG `tEXt`, JPEG comment, WebP `XMP `) holding `4400 7302`, an sRGB profile, and `Tail 4400 7303` after the end | "Gideon Ferreira-Lowe" |
 | `picture-alpha.png`, `.webp` | An opaque 480 × 180 picture, and the value's letters as fully transparent pixels in the ink's colour; no mark | "Leontyne Abara" |
 | `picture-sideways.jpg` | A 560 × 280 parcel label stored a quarter turn anticlockwise, with EXIF orientation 6 | "Ottoline Varga-Mbeki" |
@@ -373,7 +377,7 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-twelve-phones.pdf` | Twelve lines, "01632 960 101" to "01632 960 112" | Each, so a project gives PHONE_1 to PHONE_12 |
 | `pseudonym-brackets.pdf` | "Ring (555) 123-4567, or write.", "Deliver to 12 High Street (rear), Leeds.", "Witness (Jane Roe) signed; Jane Roe paid.", "Fax [(555) 987-6543] only." and "Ref (Ext 12 open." | Each case of decision 56: "(555) 123-4567,", "12 High Street (rear),", "(Jane Roe)" and "Jane Roe", "[(555) 987-6543]" and "(Ext 12" |
 | `pseudonym-image-visible.pdf` | "Patient: Hamish Calloway-Reid" in black over a grey picture of the page | "Hamish Calloway-Reid" |
-| `pseudonym-image-invisible.pdf` | A scan: dark bars for each word over the page, and "Scanned for Gwendolyn Ashworth-Pike on 3 May." / "Filed by the clerk." as invisible text over them, the fill colour unset; then a box in that fill | "Gwendolyn Ashworth-Pike" (CUJ 13) |
+| `pseudonym-image-invisible.pdf` | A scan: dark bars for each word over the page, and "Scanned for Gwendolyn Ashworth-Pike on 3 May." / "Filed by the clerk." as invisible text over them, the fill colour unset; then a box in that fill. From slice S6 the invisible text is another program's layer, which preparation deletes: the four entries carry `words`, the bars' boxes in the 153 × 198 picture, and run with OCR on against the app's own layer, with no `positions` check | "Gwendolyn Ashworth-Pike" (CUJ 13) |
 | `pseudonym-invisible-grey.pdf`, `-invisible-named-space.pdf`, `-invisible-bare-sc.pdf` | The same scan, the fill set before the text by `0.3 g`, by `/CS0 cs` (a CalRGB space, after a red fill), and by a bare `0.5 sc` | "Gwendolyn Ashworth-Pike" |
 | `pseudonym-rotated.pdf` | "Reviewer: Marisol Etxeberria" turned a quarter turn, "Copied to Dorothea Vanstone" half a turn, "Filed by Leopold Kowalczyk" three quarters | Each name |
 | `pseudonym-justified.pdf` | "The estate of Cosima Albrecht passes to her heirs.", word spacing 9 | "Cosima Albrecht" |
@@ -413,7 +417,7 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-refused-clipped-away.pdf` | "Clipped: Aurelio Fontanesi-Vale" in a clip that ends inside the name; MuPDF reads it only up to "Fontanesi-Va" | The name as MuPDF reads it. Refused |
 | `pseudonym-refused-pattern.pdf`, `-refused-soft-mask.pdf` | "Pattern: Isadora Penhallow" inside a tiling pattern, and "Mask: Florian Esterhazy" inside a soft mask. MuPDF reads them; pdfminer, PDFium and pypdf do not | Each name. Refused: MuPDF's redaction does not reach them |
 | `pseudonym-refused-turned-30.pdf` | "Copy to Dorothea Vanstone please." turned 30 degrees | The name. Refused |
-| `pseudonym-refused-picture-over.pdf` | "Received from Benedict Ashcombe today.", and a picture drawn after it over `[140 694 240 718]` | "Benedict Ashcombe". Refused: the stand-in would not show |
+| `pseudonym-refused-picture-over.pdf` | "Received from Benedict Ashcombe today.", and a picture drawn after it over `[140 694 240 718]` | "Benedict Ashcombe". From slice S6, preparation deletes the letters the picture hides, as it would another program's layer (T30), so its entry has no mark: the hidden name is not in the working copy |
 
 There is no fixture for a text mode PDF does not define (`8 Tr`): MuPDF reads no text from it,
 so it can't be marked.
@@ -462,10 +466,10 @@ item 28). Each entry expects one of three outcomes:
   stored text (`tests/e2e/anchoring.spec.ts`). A scan's file adds two refusals of the writer's
   own, as it takes the app's OCR layer out: a letter of that layer left in the file
   (`check-failed`), and a letter that is not the layer's lost with it (`extra-text-removed`).
-  `engine/pdf/write/check.test.ts` reaches both on pages it builds. Through the app, only the
-  second is reached, and only until slice S6 deletes another program's text layer at preparation:
-  a scan that came with one is refused where that layer's letters lie in the app's own. The
-  `ocr-foreign-*` entries wait for S6.
+  `engine/pdf/write/check.test.ts` reaches both on pages it builds. Through the app, neither is
+  reached: from slice S6, preparation deletes another program's text layer over a picture, so no
+  letter but the app's own lies in its layer's areas; and a file that came with such a layer keeps
+  the app's layer, without the marked words, instead of losing it (T33).
 
 An entry whose mark is text of a type other than Redacted, on a value with a letter or a digit,
 also has `pseudonymise: { expect, checks }`: what the file written in Pseudonymise must be. It
@@ -496,9 +500,10 @@ fields"):
   the entry is skipped in that mode. A test that runs in no mode, an entry with no mark or one
   refused when added, waits for both. Entries without `since` run as before.
 
-For an entry with `words` on a PDF, the meta-test's negative control judges the fixture with those
-words added as an invisible text layer, which the app's working copy holds once the scan is read:
-a scan arrives with no text, so `absent` could not fail on it alone. An image fixture takes only the
+For an entry with `words` on a phase 7 scan, the meta-test's negative control judges the fixture
+with those words added as an invisible text layer, which the app's working copy holds once the
+scan is read: a scan arrives with no text, so `absent` could not fail on it alone. Phase 5's scans
+with `words` arrive with their text as another program's layer, and are judged as they are. An image fixture takes only the
 checks that judge image files, and a PDF only those that judge PDFs. The refusals a chosen file
 reaches also include `unsupported-file`, `image-too-large` and `image-frames`, at add.
 

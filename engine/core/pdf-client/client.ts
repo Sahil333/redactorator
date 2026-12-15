@@ -43,7 +43,7 @@ export interface PdfClient {
   render(source: Source, page: PageIndex, scale: number): Promise<Pixels | ClientError>;
   text(page: PageIndex): Promise<PageText | ClientError>;
   /** Writes the output, checks it and keeps it open, so `render` can draw it. */
-  apply(edits: readonly Edit[], appearance: Appearance): Promise<Applied | ClientError>;
+  apply(edits: readonly Edit[], appearance: Appearance, hadLayer: boolean): Promise<Applied | ClientError>;
   /** Keeps open as the output, so `render` can draw it, a file `apply` made earlier for the open document. */
   show(bytes: Uint8Array): Promise<ClientError | undefined>;
 }
@@ -243,11 +243,11 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
         post({ type: "text", file, page });
       });
     },
-    apply(edits, appearance) {
+    apply(edits, appearance, hadLayer) {
       return aboutOpenFile<Applied>((file, settle) => {
         setStatus({ state: "applying" });
         asked.push({ kind: "apply", file, about: "", settle });
-        post({ type: "apply", file, edits, appearance });
+        post({ type: "apply", file, edits, appearance, hadLayer });
       });
     },
     show(bytes) {

@@ -2491,9 +2491,10 @@ SCANS: dict[str, list[ScanPage]] = {
     "ocr-tilt-5.pdf": [ScanPage(OCR_TILT_5)],
     "ocr-stamp-in-word.pdf": [ScanPage(OCR_STAMP, after=stamp_inside(OCR_STAMP, "today", OCR_STAMP_TEXT, 8))],
     "ocr-foreign-displaced.pdf": [ScanPage(OCR_FOREIGN_DISPLACED, after=foreign_layer(OCR_FOREIGN_DISPLACED, 6, 9))],
-    # The other program's layer is drawn first, so the picture covers it; the stamp is drawn last.
+    # The other program's layer is drawn first, so the picture covers it; the stamp is drawn last, its
+    # render mode set back from the layer's, which the text state keeps after the layer's ET.
     "ocr-foreign-stamp.pdf": [ScanPage(OCR_FOREIGN_STAMP, before=foreign_layer(OCR_FOREIGN_STAMP, 0, 0),
-                                       after=f"0.8 0 0 rg BT /F1 14 Tf 380 720 Td {literal(OCR_FOREIGN_STAMP_TEXT)} Tj ET\n")],
+                                       after=f"0 Tr 0.8 0 0 rg BT /F1 14 Tf 380 720 Td {literal(OCR_FOREIGN_STAMP_TEXT)} Tj ET\n")],
 }
 
 
@@ -2793,10 +2794,55 @@ def leak_entries() -> list[dict]:
     return entries
 
 
+# Pages for the browser tests of foreign layers (docs/designs/ocr-and-images.md, T30, T31), with no
+# leak entry: what preparation deletes, and what it keeps.
+FOREIGN_LINE = "Paid to Imogen Rask in full."
+
+
+def foreign_stamp_over() -> bytes:
+    """A scan whose words are dark bars, another program's layer over them, and a red stamp printed
+    over the layer's words: the layer goes and the stamp stays."""
+    content = (f"BT 3 Tr /F1 12 Tf 72 700 Td {literal(FOREIGN_LINE)} Tj ET\n"
+               f"0 Tr 0.8 0 0 rg BT /F1 14 Tf 120 697 Td (PAID) Tj ET\n")
+    return image_page(content, word_bars(72, 700, 12, FOREIGN_LINE))
+
+
+def foreign_clear() -> bytes:
+    """A scan whose layer is filled with no opacity, in render mode 0, drawn after the picture."""
+    content = f"q /Clear gs BT /F1 12 Tf 72 700 Td {literal(FOREIGN_LINE)} Tj ET Q\n"
+    return image_page(content, word_bars(72, 700, 12, FOREIGN_LINE), " /ExtGState << /Clear << /ca 0 >> >>")
+
+
+def foreign_edge() -> bytes:
+    """A picture over part of the page under a typed title; a layer over the picture, and one layer
+    letter, a 7, whose box reaches 0.2 points into the picture's left edge, with a visible # typed
+    over it: the area that takes the 7 takes the # too."""
+    seven = 200.2 - width("7", 12)
+    content = (line(72, 720, 12, "Statement of account")
+               + "q 300 0 0 300 200 300 cm /Im1 Do Q\n"
+               + f"BT 3 Tr /F1 12 Tf 210 500 Td {literal('Account holder Imogen Rask')} Tj ET\n"
+               + f"BT 3 Tr /F1 12 Tf {seven:.3f} 450 Td (7) Tj ET\n"
+               + f"BT 0 Tr /F1 12 Tf {seven:.3f} 450 Td (#) Tj ET\n")
+    return one_page(content, "/Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >>",
+                    [grey_image((100, 100), word_bars(210, 500, 12, "Account holder Imogen Rask"), (200, 300, 500, 600))])
+
+
+FOREIGN_FORM = ["Employee: Rosalind Achebe", "Tax year 2026 to 2027, code 1257L", "Paid monthly by transfer."]
+
+
+def typed_over_picture() -> bytes:
+    """A typed form drawn over a light background picture of the whole page: nothing is a layer."""
+    return image_page(text_lines(FOREIGN_FORM))
+
+
 # The fixtures phase 7 adds, by file name.
 PHASE_7 = {
     **{name: lambda pages=pages: scan_pdf(pages) for name, pages in SCANS.items()},
     "ocr-typed-turned.pdf": ocr_typed_turned,
+    "ocr-foreign-stamp-over.pdf": foreign_stamp_over,
+    "ocr-foreign-clear.pdf": foreign_clear,
+    "ocr-foreign-edge.pdf": foreign_edge,
+    "ocr-typed-over-picture.pdf": typed_over_picture,
     **{f"picture-meta.{extension}": lambda kind=kind: picture_meta(kind) for kind, extension in (("png", "png"), ("jpeg", "jpg"), ("webp", "webp"))},
     **{f"picture-alpha.{extension}": lambda kind=extension: picture_alpha(kind) for extension in ("png", "webp")},
     "picture-sideways.jpg": picture_sideways,

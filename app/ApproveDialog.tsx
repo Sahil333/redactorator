@@ -26,6 +26,8 @@ const removalLines: Record<RemovalKind, string> = {
   thumbnails: "Page thumbnails: removed",
   "app-data": "Private application data: removed",
   "old-revisions": "Earlier versions of the file: removed",
+  "foreign-text-layer": "Text another program read from the picture: removed",
+  "text-over-foreign-layer": "Visible text printed over that text: removed",
 };
 
 const places = (count: number) => (count === 1 ? "1 place" : `${count} places`);

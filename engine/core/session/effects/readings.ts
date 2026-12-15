@@ -1,7 +1,7 @@
 // What spreading searches: each document's reading (its pages' text and images) as this build
 // stored it in the tag folder, and where the PDF worker finds values in the text.
 import type { Result } from "../../../api/errors";
-import type { PageText, PlacedImage, Reading } from "../../../model/document";
+import type { PageText, PlacedImage, Reading, RemovalKind } from "../../../model/document";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import type { TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -88,6 +88,12 @@ export async function storedReading(source: Pick<ReadingSource, "store" | "folde
 export async function storedTexts(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly PageText[]>> {
   const read = await storedReading(source, document);
   return read.ok ? { ok: true, value: read.value.pages } : read;
+}
+
+/** What preparing `document` removed, by kind, as this build stored it, refused as `storedReading` is. */
+export async function storedRemoved(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly RemovalKind[]>> {
+  const read = await storedReading(source, document);
+  return read.ok ? { ok: true, value: read.value.removed ?? [] } : read;
 }
 
 /**

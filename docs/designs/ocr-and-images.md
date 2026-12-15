@@ -1086,16 +1086,22 @@ content is drawn: what is drawn after covers what was drawn before.
         gone; no other letter is gone but the visible ones counted above; and
         no picture pixel changed. A file that fails it is refused as a file
         that could not be prepared, as today.
-*   **T32 (drafted).** Preparation reports `hadLayer` with the document's
-    text. A file this app cleaned, added again, is treated the same way: its
-    layer is deleted and it is read afresh.
+*   **T32 (drafted; changed in slice S6 by the author, 15 December 2026).**
+    Whether the original had a foreign layer (`hadLayer`) is not stored as a
+    fact of its own: it is true exactly when the removal kinds preparation
+    stored with the document's text hold `foreign-text-layer`
+    (`hadForeignLayer(removed)` in `engine/model/document.ts`). The reading is
+    saved again when the document joins, and a second copy of the fact would
+    be lost there. A file this app cleaned, added again, is treated the same
+    way: its layer is deleted and it is read afresh.
 
 ### 11. What a cleaned file carries
 
 *   **T33 (author, brief 18).** A cleaned file carries a text layer when, and
-    only when, `hadLayer` is set and our layer has words: our layer, without
-    the marked words. With OCR off, or nothing read, there is no layer to
-    carry.
+    only when, `hadLayer` is set (T32: the stored removal kinds hold
+    `foreign-text-layer`) and our layer has words: our layer, without the
+    marked words. With OCR off, or nothing read, there is no layer to carry.
+    The apply request carries `hadLayer` to the PDF worker (slice S6).
 *   **T34 (drafted; changed in both reviews and the re-check).** Without
     `hadLayer`, the writer removes our layer and no other text.
     *   **What must hold:** every OCR character is gone, no other letter is
@@ -2215,7 +2221,6 @@ tag folder):
 ```text
 Reading.pictures?: Picture[][]                       per page; absent reads as none   (S1)
   Picture = { key, place (a matrix), width, height }
-Reading.hadLayer?: boolean                           absent reads as false            (S6)
 PageText.ocrWords?: { start, end, quad }[]           ranges of OCR characters, one
                                                      per word; absent reads as none   (S1)
 ```
@@ -2658,12 +2663,13 @@ against the typed ones.
 | `engine/pdf/visible.ts` | Create | The drawing device and the test of whether a letter shows, moved from `engine/pdf/write/check.ts` with its behaviour for the writer unchanged, and opened to a whole page, at a scale that keeps a drawing within T30's limit |
 | `engine/pdf/prepare/foreign.ts` | Create | T30 and T31: white space not judged; both passes take text only |
 | `engine/pdf/prepare/index.ts`, `check.ts`, `README.md` | Modify | The step, before the last check. The check requires that every letter T30 found is gone, that no other letter is gone but the visible ones T31 counts, and that no picture pixel changed |
-| `engine/model/document.ts`, `parse.ts`; `engine/core/formats/project.ts`; `engine/core/stored/projects.ts`; `engine/pdf-protocol/messages.ts`, `parse.ts`; `engine/core/session/effects/apply.ts` | Modify | The two removal kinds; `Reading.hadLayer`, from the prepared reply to the stored text and on to `apply`; `READER_TAG` is `pdf-5` |
-| `engine/pdf/write/redact.ts`, `check.ts`, `README.md` | Modify | With `hadLayer` our layer stays without the marked words (T33); `check.ts` uses `visible.ts` |
+| `engine/model/document.ts`; `engine/pdf-protocol/messages.ts`, `parse.ts`; `engine/core/session/effects/apply.ts`, `readings.ts`; `engine/core/pdf-client/client.ts` | Modify | The two removal kinds; `hadForeignLayer(removed)` (T32), read from the stored removal kinds and carried by the apply request; `READER_TAG` is `pdf-5` |
+| `engine/pdf/write/index.ts`, `redact.ts`, `check.ts`, `README.md`; the comment on `PageEdits.layer` in `common.ts` | Modify | With `hadLayer` our layer stays without the marked words (T33); `check.ts` uses `visible.ts` |
 | `engine/pdf/mupdfFacts.test.ts` | Modify | Facts pinned: the mode that removes only invisible text, and over what area; a four-corner area taken by its upright rectangle |
 | `app/ApproveDialog.tsx` | Modify | The two kinds' words |
 | `tests/e2e/foreign-layer.spec.ts` | Create | CUJ 9 with OCR on; CUJ 17 with it off; a file the app cleaned, added again; a stamp drawn after a layer; text with no opacity drawn after the picture; a layer letter that only touches the picture's edge; a typed form over a background picture, whose spaces and letters all stay |
-| `tests/oracle/leak-vectors.json`, `fixtures/golden/redact-content.json`, `tests/e2e/pseudonymise.spec.ts` | Modify | The four phase 5 entries that mark hidden text over a scan, their recorded content, and the browser test of the same case: each runs with OCR on and fixed words, against our layer |
+| `tests/oracle/leak-vectors.json`, `fixtures/golden/redact-content.json`, `tests/e2e/pseudonymise.spec.ts` | Modify | The four phase 5 entries that mark hidden text over a scan, their recorded content, and the browser test of the same case: each runs with OCR on and fixed words, against our layer, without `positions` (author, 15 December 2026). `pseudonym-refused-picture-over-benedict` becomes an entry with no mark, judged by `absent`, and its CUJ 23 row goes: preparation deletes the letters the picture hides (T30) |
+| `tests/oracle/make_fixtures.py`; `fixtures/ocr-foreign-stamp.pdf` and four new fixtures | Modify, Create | The stamp of `ocr-foreign-stamp.pdf` set back to render mode 0; a stamp printed over a layer's words, a layer with no opacity drawn after the picture, a layer letter at the picture's edge, and a typed form over a background picture, with no leak entry (author, 15 December 2026) |
 | `tests/e2e/app.ts`; `fixtures/golden/project/`, `expected/`, `expected-old/` | Modify | The tag's constant; recorded again |
 | `tests/e2e/leakVectors.ts`; `tests/oracle/README.md` | Modify | S6 joins the list; the notes on files with a text layer |
 

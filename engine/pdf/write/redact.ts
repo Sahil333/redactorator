@@ -341,9 +341,9 @@ function layerAreas(text: PageText, ranges: readonly OcrRange[]): Box[] {
  * own text, box edits as they are, each `standIn` edit's parts into line boxes, ink bands and, on
  * the page of its widest run, where its stand-in is written; and each page's letters on our OCR
  * layer (`ocr`, the stored ranges by page): the marked ones as T26 says, and all of them to be taken
- * out (T34).
+ * out (T34) unless `hadLayer` (T33).
  */
-export function editsByPage(original: mupdf.Document, edits: readonly Edit[], ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>): Map<PageIndex, PageEdits> {
+export function editsByPage(original: mupdf.Document, edits: readonly Edit[], ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): Map<PageIndex, PageEdits> {
   const { redactionsOf, ocrOf, partsOf, readings, reading, fromText, units } = collected(original, edits, ocr);
   const layered = [...ocr].filter(([, ranges]) => ranges.length > 0).map(([page]) => page);
   const trimmedByPage = new Map<PageIndex, PageLines>();
@@ -368,7 +368,8 @@ export function editsByPage(original: mupdf.Document, edits: readonly Edit[], oc
       return { standIn, lineBoxes: lines.map(({ box }) => box), inkBands: lines.map(({ textArea }) => textArea), ...(place === undefined ? {} : { place }) };
     });
     const ranges = ocr.get(page) ?? [];
-    byPage.set(page, { redactions, stretches, ocr: wordTypesInTheClear(ocrOf.get(page) ?? [], redactions), layer: ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges) });
+    const layer = hadLayer || ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges);
+    byPage.set(page, { redactions, stretches, ocr: wordTypesInTheClear(ocrOf.get(page) ?? [], redactions), layer });
   }
   return byPage;
 }

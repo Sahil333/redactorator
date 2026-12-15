@@ -2,12 +2,13 @@ import * as mupdf from "mupdf";
 import type { Appearance, OcrRange } from "../../model/document";
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { around, transform, type Point } from "../geometry";
-import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, type PageGlyph } from "../glyphs";
+import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, SAME_PLACE, samePlace, type PageGlyph } from "../glyphs";
 import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
 import { readsBack } from "../replace";
 import { checkStructure } from "../structure";
 import { readText, withPage, type CharPlace } from "../text";
+import { shows } from "../visible";
 import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StretchLines } from "./common";
 
 /**
@@ -184,145 +185,6 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
   return found;
 }
 
-// How far, in levels of 255, a pixel of a stand-in's letter must change for the letter to show: a
-// letter drawn almost in the colour behind it does not.
-const SHOWS_CONTRAST = 32;
-// How many pixels a point the check draws a stand-in at.
-const SHOWS_SCALE = 4;
-
-// A device callback's colour has as many components as its space; the device's methods take four.
-const asColour = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): mupdf.Color => [a, b, c, d];
-
-/** What a drawing of a stand-in's box keeps: everything, everything but the stand-in, or the stand-in alone. */
-type Layer = "all" | "no-stand-in" | "stand-in";
-
-/**
- * `text`'s glyphs split by where they start, placed on the page by `ctm`: those starting in `box`, which are the stand-in's, as rule 4 lets no other letter be centred there, and the rest.
- */
-function split(text: mupdf.Text, ctm: mupdf.Matrix, box: Box): { readonly standIn: mupdf.Text; readonly rest: mupdf.Text } {
-  const parts = { standIn: new mupdf.Text(), rest: new mupdf.Text() };
-  text.walk({
-    showGlyph(font, trm, glyph, unicode, wmode) {
-      // A hundredth of an em along the baseline: the first letter starts on the box's edge.
-      const [x, y] = transform(ctm, [trm[4] + trm[0] * 0.01, trm[5] + trm[1] * 0.01]);
-      (inside(box, [x, y]) ? parts.standIn : parts.rest).showGlyph(font, trm, glyph, unicode, wmode);
-    },
-  });
-  return parts;
-}
-
-/**
- * `to`, passed the page as `layer` draws it: every call, with the stand-in's glyphs (those starting
- * in `box`, page space) left out of each text; or the stand-in's glyphs alone, with no clip, so a clip that
- * cuts a letter counts against it.
- */
-function only(layer: Exclude<Layer, "all">, box: Box, to: mupdf.Device, failed: () => void): mupdf.Device {
-  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted.
-  const safely = <A extends unknown[]>(call: (...args: A) => void) => (...args: A) => {
-    try {
-      call(...args);
-    } catch {
-      failed();
-    }
-  };
-  // The device draws at SHOWS_SCALE; a glyph is placed back in page space, where `box` is.
-  const toPage = mupdf.Matrix.scale(1 / SHOWS_SCALE, 1 / SHOWS_SCALE);
-  const pick = (text: mupdf.Text, ctm: mupdf.Matrix) => split(text, mupdf.Matrix.concat(ctm, toPage), box)[layer === "stand-in" ? "standIn" : "rest"];
-  const text = {
-    fillText: safely((text: mupdf.Text, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) => to.fillText(pick(text, ctm), ctm, space, asColour(colour), alpha)),
-    strokeText: safely((text: mupdf.Text, stroke: mupdf.StrokeState, ctm: mupdf.Matrix, space: mupdf.ColorSpace, colour: number[], alpha: number) =>
-      to.strokeText(pick(text, ctm), stroke, ctm, space, asColour(colour), alpha),
-    ),
-  };
-  if (layer === "stand-in") return new mupdf.Device(text);
-  return new mupdf.Device({
-    ...text,
-    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
-    strokePath: safely((path, stroke, ctm, space, colour, alpha) => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha)),
-    fillShade: safely((...args) => to.fillShade(...args)),
-    fillImage: safely((...args) => to.fillImage(...args)),
-    fillImageMask: safely((image, ctm, space, colour, alpha) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
-    clipPath: safely((...args) => to.clipPath(...args)),
-    clipStrokePath: safely((...args) => to.clipStrokePath(...args)),
-    clipText: safely((...args) => to.clipText(...args)),
-    clipStrokeText: safely((...args) => to.clipStrokeText(...args)),
-    clipImageMask: safely((...args) => to.clipImageMask(...args)),
-    popClip: safely(() => to.popClip()),
-    beginMask: safely((area, luminosity, space, colour) => to.beginMask(area, luminosity, space, asColour(colour))),
-    endMask: safely(() => to.endMask()),
-    beginGroup: safely((...args) => to.beginGroup(...args)),
-    endGroup: safely(() => to.endGroup()),
-    beginTile: (...args) => {
-      try {
-        return to.beginTile(...args);
-      } catch {
-        failed();
-        return 0;
-      }
-    },
-    endTile: safely(() => to.endTile()),
-    beginLayer: safely((...args) => to.beginLayer(...args)),
-    endLayer: safely(() => to.endLayer()),
-  });
-}
-
-/** The pixel rectangle `box` covers at `SHOWS_SCALE` pixels a point. */
-const pixelsOf = (box: Box): mupdf.Rect => [Math.floor(box.x0 * SHOWS_SCALE), Math.floor(box.y0 * SHOWS_SCALE), Math.ceil(box.x1 * SHOWS_SCALE), Math.ceil(box.y1 * SHOWS_SCALE)];
-
-/** The stand-in's `box` of the page drawn with `layer` on a `background` of 0 or 255, three bytes a pixel; undefined when drawing failed. */
-function drawn(page: mupdf.Page, box: Box, layer: Layer, background: number): Uint8ClampedArray | undefined {
-  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, pixelsOf(box), false);
-  let failed = false;
-  try {
-    pixmap.clear(background);
-    const draw = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
-    const device = layer === "all" ? draw : only(layer, box, draw, () => (failed = true));
-    try {
-      page.run(device, mupdf.Matrix.scale(SHOWS_SCALE, SHOWS_SCALE));
-      device.close();
-      if (device !== draw) draw.close();
-    } finally {
-      if (device !== draw) device.destroy();
-      draw.destroy();
-    }
-    return failed ? undefined : pixmap.getPixels().slice();
-  } finally {
-    pixmap.destroy();
-  }
-}
-
-// The share of a stand-in letter's own ink that must change the page for the letter to show.
-const SHOWS_SHARE = 0.5;
-
-/**
- * Whether each of `letters` shows in the stand-in's `box`: of the pixels the letter inks when its
- * text is drawn alone (on white and on black, so a white letter counts), at least `SHOWS_SHARE` look
- * different on the page with its text and without it. A letter under a picture or a shape drawn
- * after it, in whole or in most part, or in the colour of what is behind it, does not show.
- */
-function shows(page: mupdf.Page, box: Box, letters: readonly Box[]): boolean {
-  const bounds = pixelsOf(box);
-  const [all, bare, onWhite, onBlack] = [drawn(page, box, "all", 255), drawn(page, box, "no-stand-in", 255), drawn(page, box, "stand-in", 255), drawn(page, box, "stand-in", 0)];
-  if (all === undefined || bare === undefined || onWhite === undefined || onBlack === undefined) return false;
-  const width = bounds[2] - bounds[0];
-  const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray | number, at: number) =>
-    [0, 1, 2].some((channel) => Math.abs((a[at + channel] ?? 0) - (typeof b === "number" ? b : (b[at + channel] ?? 0))) >= SHOWS_CONTRAST);
-  return letters.every((letter) => {
-    const [x0, y0, x1, y1] = pixelsOf(letter);
-    let inked = 0;
-    let shown = 0;
-    for (let y = Math.max(y0, bounds[1]); y < Math.min(y1, bounds[3]); y++) {
-      for (let x = Math.max(x0, bounds[0]); x < Math.min(x1, bounds[2]); x++) {
-        const at = ((y - bounds[1]) * width + (x - bounds[0])) * 3;
-        if (!differs(onWhite, 255, at) && !differs(onBlack, 0, at)) continue;
-        inked++;
-        if (differs(all, bare, at)) shown++;
-      }
-    }
-    return inked > 0 && shown >= inked * SHOWS_SHARE;
-  });
-}
-
 /**
  * Rule 4, for a page's stretches: the letters centred in the box each stand-in is drawn in spell it,
  * no other letter's ink reaches that box, and it shows; and in every line box of every stretch, no
@@ -359,23 +221,19 @@ function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code:
   if (found !== undefined) throw new WriteRefused(code, { page, boxes: [found] });
 }
 
-// How far, in points, a letter may be from where it was and still be where it was.
-const SAME_PLACE = 0.05;
-const samePlace = (a: Box, b: Box) => [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].every((d) => Math.abs(d) <= SAME_PLACE);
-
 /** Whether a letter of the output is one of `ours`, the letters of our layer the working copy had: the same character where it was. */
 const oneOf = (ours: readonly PageGlyph[]) => (glyph: PageGlyph) => ours.some((each) => each.c === glyph.c && samePlace(each.box, glyph.box));
 
-/** A letter of our layer in the working copy: its character and where it is drawn. */
-type LayerLetter = { readonly c: string; readonly place: CharPlace };
+/** A letter of our layer in the working copy: its character, its box and where it is drawn. */
+type LayerLetter = { readonly c: string; readonly box: Box; readonly place: CharPlace };
 
 /** Each letter of our layer on a page, by the stored ranges (T23). */
 function layerLettersOf(original: mupdf.PDFDocument, page: PageIndex, ranges: readonly OcrRange[]) {
   const { text, places } = withPage(original, page, readText);
   const letters = ranges.flatMap(({ start, end }) =>
-    text.chars.slice(start, end).flatMap(({ c }, at): LayerLetter[] => {
+    text.chars.slice(start, end).flatMap(({ c, box }, at): LayerLetter[] => {
       const place = places[start + at];
-      return place === undefined || c.trim() === "" ? [] : [{ c, place }];
+      return place === undefined || box === undefined || c.trim() === "" ? [] : [{ c, box, place }];
     }),
   );
   return { letters, isOurs: layerLetters(text, ranges) };
@@ -392,25 +250,31 @@ function layerLeft(cleaned: readonly PageGlyph[], letters: readonly LayerLetter[
   return cleaned.filter((glyph) => glyph.c.trim() !== "" && !kept(glyph) && !written.some((ours) => ours(glyph)) && letters.some((letter) => onLine(glyph, letter))).map(({ box }) => box);
 }
 
-/** Every rule but the structure's, on one page. `ranges` are our layer's words on it in the working copy. */
-function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[]): void {
+/**
+ * Every rule but the structure's, on one page. `ranges` are our layer's words on it in the working
+ * copy; with `hadLayer`, the unmarked ones stay in the file (T33).
+ */
+function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[], hadLayer: boolean): void {
   const { redactions, stretches, ocr } = edits;
   const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
   const all = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
-  // Our layer's letters are not judged as the page's other letters: they all go (T27, T34).
   const { letters, isOurs } = ranges.length === 0 ? { letters: [], isOurs: () => false } : layerLettersOf(original, page, ranges);
-  const before = all.filter((glyph) => !isOurs(glyph));
+  // The letters of our layer that must go: every one (T34), or with `hadLayer` those of the marked words.
+  const marked = (box: Box) => !hadLayer || ocr.some(({ word }) => inQuad(word, centre(box)));
+  const going = (glyph: PageGlyph) => isOurs(glyph) && marked(glyph.box);
+  // A letter of our layer that is gone is let be, as one of a neighbour's word an upright area took (T27).
+  const before = hadLayer ? all : all.filter((glyph) => !isOurs(glyph));
   const deleted = [...redactions.map(({ textArea }) => textArea), ...ocr.flatMap(({ letters }) => letters), ...stretches.flatMap(({ inkBands }) => inkBands)];
-  const missing = missingGlyphs(before, cleaned, deleted);
+  const missing = missingGlyphs(before, cleaned, deleted).filter((glyph) => !isOurs(glyph));
   if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
-  if (movedGlyphs(before, cleaned, deleted).length > 0) throw new WriteRefused("text-moved", { page });
-  // T34: none of our layer's letters is left. Types and stand-ins are told by where we wrote them.
+  if (movedGlyphs(before, cleaned, deleted).some((glyph) => !isOurs(glyph))) throw new WriteRefused("text-moved", { page });
+  // T34: none of the letters of our layer that must go is left. Types and stand-ins are told by where we wrote them.
   const layer = oneOf(all.filter((glyph) => isOurs(glyph) && glyph.c.trim() !== ""));
   const written = [
     (glyph: PageGlyph) => redactions.some(({ box }) => inside(box, centre(glyph.box))) || ocr.some(({ quad }) => inQuad(quad, centre(glyph.box))),
     (glyph: PageGlyph) => stretches.some(({ place }) => place !== undefined && inside(place.box, centre(glyph.box))),
   ];
-  const left = layerLeft(cleaned, letters, oneOf(before), written);
+  const left = layerLeft(cleaned, letters.filter(({ box }) => marked(box)), oneOf(all.filter((glyph) => !going(glyph))), written);
   if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left });
   if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return;
   const boxes = redactions.map(({ box }) => box);
@@ -429,9 +293,10 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
 
 /**
  * RED-3, and its rules for stand-ins and our OCR layer: re-read the written file and refuse it on
- * anything left behind or missing. `ocr` gives our layer's words in the working copy, by page.
+ * anything left behind or missing. `ocr` gives our layer's words in the working copy, by page;
+ * `hadLayer`, that the original had another program's layer, so ours stays without the marked words.
  */
-export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>): void {
+export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): void {
   if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
-  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance, ocr.get(page) ?? []);
+  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance, ocr.get(page) ?? [], hadLayer);
 }

@@ -18,10 +18,11 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - Branded numbers, and the guard for each: `FileNumber` / `isFileNumber`,
   `PreparationNumber` / `isPreparationNumber`, `MatchNumber` / `isMatchNumber`.
   Each guard accepts only a positive integer.
-- `READER_TAG` (`"pdf-4"`): how this build prepares and reads PDFs, its MuPDF
+- `READER_TAG` (`"pdf-5"`): how this build prepares and reads PDFs, its MuPDF
   build included. It became `pdf-4` in phase 7's slice S1, where a working copy
-  can first hold our OCR layer and a prepared reading lists its pictures to read
-  (docs/designs/ocr-and-images.md, T41). It changes on any change to preparation, to reading, or to
+  can first hold our OCR layer and a prepared reading lists its pictures to read,
+  and `pdf-5` in slice S6, where preparation deletes another program's text layer
+  over a picture (docs/designs/ocr-and-images.md, T41). It changes on any change to preparation, to reading, or to
   `vendor/mupdf`'s patches or `SHA256SUMS`. The core reads it from here, so
   the core and the worker share one constant.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
@@ -29,7 +30,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `ocr`: each page's `OcrRange`s, as the stored page text has them, empty for
   a page with none),
   `render` (`file`, `source`, `page`, `scale`), `text` (`file`, `page`),
-  `apply` (`file`, `edits`, `appearance`), `show` (`file`, `bytes`: a file
+  `apply` (`file`, `edits`, `appearance`, `hadLayer`: the original had another
+  program's text layer, so our layer stays without the marked words, T33), `show` (`file`, `bytes`: a file
   `apply` made earlier for the open document, opened again as its output),
   or, for the restore worker only,
   `restore` (`file`, `bytes`, and `records`, each a stand-in and the text it stood

@@ -2843,14 +2843,30 @@
     "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
     "markType": "Person",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }],
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
       { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
-    ] }
+    ] },
+    "words": [
+      { "page": 1, "picture": 0, "words": [
+        { "text": "Scanned", "quad": [[18.0, 20.9], [29.84, 20.9], [29.84, 23.0], [18.0, 23.0]], "line": 0 },
+        { "text": "for", "quad": [[30.68, 20.9], [34.18, 20.9], [34.18, 23.0], [30.68, 23.0]], "line": 0 },
+        { "text": "Gwendolyn", "quad": [[35.01, 20.9], [50.02, 20.9], [50.02, 23.0], [35.01, 23.0]], "line": 0 },
+        { "text": "Ashworth-Pike", "quad": [[50.85, 20.9], [70.19, 20.9], [70.19, 23.0], [50.85, 23.0]], "line": 0 },
+        { "text": "on", "quad": [[71.02, 20.9], [74.36, 20.9], [74.36, 23.0], [71.02, 23.0]], "line": 0 },
+        { "text": "3", "quad": [[75.19, 20.9], [76.86, 20.9], [76.86, 23.0], [75.19, 23.0]], "line": 0 },
+        { "text": "May.", "quad": [[77.69, 20.9], [84.19, 20.9], [84.19, 23.0], [77.69, 23.0]], "line": 0 },
+        { "text": "Filed", "quad": [[18.0, 25.9], [24.5, 25.9], [24.5, 28.0], [18.0, 28.0]], "line": 1 },
+        { "text": "by", "quad": [[25.34, 25.9], [28.5, 25.9], [28.5, 28.0], [25.34, 28.0]], "line": 1 },
+        { "text": "the", "quad": [[29.34, 25.9], [33.51, 25.9], [33.51, 28.0], [29.34, 28.0]], "line": 1 },
+        { "text": "clerk.", "quad": [[34.34, 25.9], [41.51, 25.9], [41.51, 28.0], [34.34, 28.0]], "line": 1 }
+      ] }
+    ],
+    "since": { "redact": "S6", "pseudonymise": "S7" }
   },
   {
     "id": "pseudonym-invisible-grey-gwendolyn",
@@ -2863,14 +2879,30 @@
     "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
     "markType": "Person",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }],
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
       { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
-    ] }
+    ] },
+    "words": [
+      { "page": 1, "picture": 0, "words": [
+        { "text": "Scanned", "quad": [[18.0, 20.9], [29.84, 20.9], [29.84, 23.0], [18.0, 23.0]], "line": 0 },
+        { "text": "for", "quad": [[30.68, 20.9], [34.18, 20.9], [34.18, 23.0], [30.68, 23.0]], "line": 0 },
+        { "text": "Gwendolyn", "quad": [[35.01, 20.9], [50.02, 20.9], [50.02, 23.0], [35.01, 23.0]], "line": 0 },
+        { "text": "Ashworth-Pike", "quad": [[50.85, 20.9], [70.19, 20.9], [70.19, 23.0], [50.85, 23.0]], "line": 0 },
+        { "text": "on", "quad": [[71.02, 20.9], [74.36, 20.9], [74.36, 23.0], [71.02, 23.0]], "line": 0 },
+        { "text": "3", "quad": [[75.19, 20.9], [76.86, 20.9], [76.86, 23.0], [75.19, 23.0]], "line": 0 },
+        { "text": "May.", "quad": [[77.69, 20.9], [84.19, 20.9], [84.19, 23.0], [77.69, 23.0]], "line": 0 },
+        { "text": "Filed", "quad": [[18.0, 25.9], [24.5, 25.9], [24.5, 28.0], [18.0, 28.0]], "line": 1 },
+        { "text": "by", "quad": [[25.34, 25.9], [28.5, 25.9], [28.5, 28.0], [25.34, 28.0]], "line": 1 },
+        { "text": "the", "quad": [[29.34, 25.9], [33.51, 25.9], [33.51, 28.0], [29.34, 28.0]], "line": 1 },
+        { "text": "clerk.", "quad": [[34.34, 25.9], [41.51, 25.9], [41.51, 28.0], [34.34, 28.0]], "line": 1 }
+      ] }
+    ],
+    "since": { "redact": "S6", "pseudonymise": "S7" }
   },
   {
     "id": "pseudonym-invisible-named-space-gwendolyn",
@@ -2883,14 +2915,30 @@
     "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
     "markType": "Person",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }],
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
       { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
-    ] }
+    ] },
+    "words": [
+      { "page": 1, "picture": 0, "words": [
+        { "text": "Scanned", "quad": [[18.0, 20.9], [29.84, 20.9], [29.84, 23.0], [18.0, 23.0]], "line": 0 },
+        { "text": "for", "quad": [[30.68, 20.9], [34.18, 20.9], [34.18, 23.0], [30.68, 23.0]], "line": 0 },
+        { "text": "Gwendolyn", "quad": [[35.01, 20.9], [50.02, 20.9], [50.02, 23.0], [35.01, 23.0]], "line": 0 },
+        { "text": "Ashworth-Pike", "quad": [[50.85, 20.9], [70.19, 20.9], [70.19, 23.0], [50.85, 23.0]], "line": 0 },
+        { "text": "on", "quad": [[71.02, 20.9], [74.36, 20.9], [74.36, 23.0], [71.02, 23.0]], "line": 0 },
+        { "text": "3", "quad": [[75.19, 20.9], [76.86, 20.9], [76.86, 23.0], [75.19, 23.0]], "line": 0 },
+        { "text": "May.", "quad": [[77.69, 20.9], [84.19, 20.9], [84.19, 23.0], [77.69, 23.0]], "line": 0 },
+        { "text": "Filed", "quad": [[18.0, 25.9], [24.5, 25.9], [24.5, 28.0], [18.0, 28.0]], "line": 1 },
+        { "text": "by", "quad": [[25.34, 25.9], [28.5, 25.9], [28.5, 28.0], [25.34, 28.0]], "line": 1 },
+        { "text": "the", "quad": [[29.34, 25.9], [33.51, 25.9], [33.51, 28.0], [29.34, 28.0]], "line": 1 },
+        { "text": "clerk.", "quad": [[34.34, 25.9], [41.51, 25.9], [41.51, 28.0], [34.34, 28.0]], "line": 1 }
+      ] }
+    ],
+    "since": { "redact": "S6", "pseudonymise": "S7" }
   },
   {
     "id": "pseudonym-invisible-bare-sc-gwendolyn",
@@ -2903,14 +2951,30 @@
     "mark": { "page": 1, "select": [140.0, 79.1, 280.8, 95.6] },
     "markType": "Person",
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }, { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] }],
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] }],
     "pseudonymise": { "expect": "clean", "checks": [
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
       { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
       { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
-    ] }
+    ] },
+    "words": [
+      { "page": 1, "picture": 0, "words": [
+        { "text": "Scanned", "quad": [[18.0, 20.9], [29.84, 20.9], [29.84, 23.0], [18.0, 23.0]], "line": 0 },
+        { "text": "for", "quad": [[30.68, 20.9], [34.18, 20.9], [34.18, 23.0], [30.68, 23.0]], "line": 0 },
+        { "text": "Gwendolyn", "quad": [[35.01, 20.9], [50.02, 20.9], [50.02, 23.0], [35.01, 23.0]], "line": 0 },
+        { "text": "Ashworth-Pike", "quad": [[50.85, 20.9], [70.19, 20.9], [70.19, 23.0], [50.85, 23.0]], "line": 0 },
+        { "text": "on", "quad": [[71.02, 20.9], [74.36, 20.9], [74.36, 23.0], [71.02, 23.0]], "line": 0 },
+        { "text": "3", "quad": [[75.19, 20.9], [76.86, 20.9], [76.86, 23.0], [75.19, 23.0]], "line": 0 },
+        { "text": "May.", "quad": [[77.69, 20.9], [84.19, 20.9], [84.19, 23.0], [77.69, 23.0]], "line": 0 },
+        { "text": "Filed", "quad": [[18.0, 25.9], [24.5, 25.9], [24.5, 28.0], [18.0, 28.0]], "line": 1 },
+        { "text": "by", "quad": [[25.34, 25.9], [28.5, 25.9], [28.5, 28.0], [25.34, 28.0]], "line": 1 },
+        { "text": "the", "quad": [[29.34, 25.9], [33.51, 25.9], [33.51, 28.0], [29.34, 28.0]], "line": 1 },
+        { "text": "clerk.", "quad": [[34.34, 25.9], [41.51, 25.9], [41.51, 28.0], [34.34, 28.0]], "line": 1 }
+      ] }
+    ],
+    "since": { "redact": "S6", "pseudonymise": "S7" }
   },
   {
     "id": "pseudonym-rotated-marisol",
@@ -3397,16 +3461,15 @@
   {
     "id": "pseudonym-refused-picture-over-benedict",
     "spec": "8.9 Images",
-    "howItLeaks": "A picture drawn after the value would hide its stand-in, so Pseudonymise refuses the file",
-    "rule": "keep-redact",
-    "kind": null,
+    "howItLeaks": "A picture drawn over a typed value hides its letters: they are text another program's layer could be, so preparation deletes them, and the hidden name must not be in the file",
+    "rule": "strip",
+    "kind": "foreign-text-layer",
     "fixture": "fixtures/pseudonym-refused-picture-over.pdf",
-    "value": "Benedict Ashcombe",
-    "mark": { "page": 1, "select": [152.7, 79.1, 259.4, 95.6] },
-    "markType": "Person",
+    "value": null,
+    "mark": null,
+    "markType": null,
     "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Benedict Ashcombe"] }, { "check": "positions", "words": ["Benedict Ashcombe"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "checks": [{ "check": "absent", "values": ["Benedict Ashcombe"] }]
   },
   {
     "id": "pseudonym-tight-lines-image-lorcan",

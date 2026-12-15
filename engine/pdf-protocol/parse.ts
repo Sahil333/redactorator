@@ -59,7 +59,8 @@ function parseOutputRequest(data: Record<string, unknown>, file: FileNumber): Pd
     case "apply": {
       const edits = parseAll(data.edits, parseEdit);
       const appearance = parseAppearance(data.appearance);
-      return edits && appearance && { type: "apply", file, edits, appearance };
+      const { hadLayer } = data;
+      return edits && appearance && typeof hadLayer === "boolean" ? { type: "apply", file, edits, appearance, hadLayer } : undefined;
     }
     case "show":
       return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;

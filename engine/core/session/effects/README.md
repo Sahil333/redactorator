@@ -27,7 +27,9 @@ records that the [slices](../slices/README.md) reduce.
     passing a refusal's code and data through. `host` is the PDF client, the
     project's store and folder, and the saver's `file` and `flush`. A document
     with a lost mark (`documentStatus`) is refused as `mark-lost`, naming its
-    first page, before the worker is asked. When the Session keeps a file for
+    first page, before the worker is asked. Whether our OCR layer stays in the
+    file (`hadLayer`, T33) is read from the removal kinds the document's stored
+    text holds (`model/document.ts:hadForeignLayer`). When the Session keeps a file for
     the document whose tag still matches (`selectors.ts:keptFile`), it writes
     nothing: `PdfClient.show` opens the kept bytes as the output, and
     `keptShown` is dispatched with the kept pages object itself, so the app
@@ -112,6 +114,8 @@ records that the [slices](../slices/README.md) reduce.
     when its original is gone too. `detect.ts` reads through it.
   - `storedTexts(source, document)`: the page texts of `storedReading`, refused
     as it is. `findings.ts`, `open.ts` and `standIns.ts` read through it.
+  - `storedRemoved(source, document)`: what preparing the document removed, by
+    kind, from the same file and refused as it is; `apply.ts` reads it.
 - `reprepare.ts`
   - `updaterOf(host)`: `update()` prepares again, one document at a time,
     every document whose tag-folder files are missing or damaged, then saves;

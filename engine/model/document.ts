@@ -172,6 +172,15 @@ export const removalKinds = [
   "thumbnails",
   "app-data",
   "old-revisions",
+  "foreign-text-layer",
+  "text-over-foreign-layer",
 ] as const;
 
 export type RemovalKind = (typeof removalKinds)[number];
+
+/**
+ * Whether the document's original had another program's text layer over a picture, which
+ * preparation deleted (docs/designs/ocr-and-images.md, T32): its cleaned file then carries our own
+ * layer, without the marked words (T33).
+ */
+export const hadForeignLayer = (removed: readonly RemovalKind[]): boolean => removed.includes("foreign-text-layer");
