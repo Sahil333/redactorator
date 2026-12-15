@@ -13,7 +13,7 @@ import { expect } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { applyAndDownload, firstProject, fixturePath, openApp, openPdf, saved, workingCopy } from "./app";
 import { test } from "./coverage";
-import { makeMark, vectors } from "./leakVectors";
+import { makeMark, runs, vectors } from "./leakVectors";
 
 const recordPath = new URL("../../fixtures/golden/redact-content.json", import.meta.url).pathname;
 const recording = process.env.REDACT_RECORD === "1";
@@ -77,7 +77,8 @@ function judge(ids: readonly string[], path: string): void {
   writeFileSync(recordPath, `${JSON.stringify(sorted, null, 1)}\n`);
 }
 
-const written = vectors.filter((vector) => typeof vector.expect === "string");
+// An entry with `since` joins once its Redact slice, or with no mark both its slices, have merged.
+const written = vectors.filter((vector) => typeof vector.expect === "string" && runs(vector, vector.mark === null ? undefined : "Redact"));
 
 // While it is recorded, the record is still being written.
 if (!recording) {

@@ -1,5 +1,7 @@
 """Each check passes on a hand-made clean file and fails on the uncleaned fixture."""
 
+import pytest
+
 import make_fixtures as fx
 from oracle import checks
 
@@ -496,3 +498,716 @@ def test_link_finds_the_address_of_a_link_on_the_page():
     assert checks.link(fx.form_and_link(), 1, "mailto:t.blackwood@example.net") == [
         "no link on page 1 goes to 'mailto:t.blackwood@example.net'; the links go to ['mailto:EMAIL_1']"]
     assert checks.link(field_file("x", "x", "mailto:t.blackwood@example.net?x"), 1, "mailto:t.blackwood@example.net") != []
+
+
+# Phase 7: pictures judged by their own pixels, and image files (docs/designs/ocr-and-images.md).
+OCR_ENTRIES = {entry["id"]: entry for entry in fx.leak_entries()}
+
+
+def ink_of(entry_id: str) -> dict:
+    return next(check for check in OCR_ENTRIES[entry_id]["checks"] if check["check"] == "ink")
+
+
+def regions_of(check: dict) -> list[list[float]]:
+    return [region["box"] for region in check["may"]]
+
+
+def judge_ink(source: bytes, output: bytes, check: dict, tolerance: float = 0) -> list[str]:
+    return checks.ink(source, output, check["must"], check["may"], tolerance)
+
+
+def all_left(reasons: list[str], value: str) -> bool:
+    """Whether the first reason says every ink pixel of `value` is left."""
+    ink, left = reasons[0].split(" ink pixels")[0].split(" of the ")
+    return ink == left and reasons[0].endswith(f"ink pixels of {value!r} are left in its regions, more than 0%")
+
+
+def test_ink_passes_a_scan_whose_slices_are_blanked_and_fails_the_scan_as_it_came():
+    for entry_id, name in (("ocr-neighbours-close", "ocr-neighbours.pdf"), ("ocr-tilt-5-degrees", "ocr-tilt-5.pdf")):
+        check, source = ink_of(entry_id), fx.PHASE_7[name]()
+        assert judge_ink(source, fx.scan_blanked(name, 1, regions_of(check)), check) == []
+        assert all_left(judge_ink(source, source, check), check["must"][0]["value"])
+
+
+def test_ink_reads_one_bit_and_jpeg_pictures_and_a_one_bit_page_blanked_white_passes():
+    check, source = ink_of("ocr-scan-name-on-page-2"), fx.PHASE_7["ocr-scan.pdf"]()
+    # The value is on page 2, a one-bit picture; pages 1 (grey) and 3 (a JPEG) must come out as they were.
+    assert judge_ink(source, fx.scan_blanked("ocr-scan.pdf", 2, regions_of(check)), check) == []
+    jpeg_value = fx.OCR_SCAN[2].values[0]
+    on_jpeg = {"must": [{"value": jpeg_value, "regions": [{"picture": {"page": 3, "index": 0}, "box": box} for box in fx.OCR_SCAN[2].must(jpeg_value)]}],
+               "may": []}
+    assert all_left(judge_ink(source, source, on_jpeg), jpeg_value)
+
+
+def test_ink_needs_every_pixel_outside_the_regions_unchanged_and_nothing_of_a_may_region():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    must = [region["box"] for value in check["must"] for region in value["regions"]]
+    # Only the letters' boxes blanked: the rest of each slice is left, which is allowed.
+    assert judge_ink(source, fx.scan_blanked("ocr-tilt-5.pdf", 1, must), check) == []
+    # A pixel blanked outside every region is a change the check finds.
+    stray = fx.scan_blanked("ocr-tilt-5.pdf", 1, regions_of(check) + [[40, 40, 41, 41]])
+    assert judge_ink(source, stray, check) == ["1 pixels of picture 0 on page 1 changed outside its regions"]
+
+
+# A letter for the measure of ink left: a 40 x 20 picture of paper, the letter's core 8 x 8 pixels of
+# ink and around it a one-pixel edge a quarter of the way from the paper to the ink, as a drawn
+# letter's anti-aliased edge is. Its box is [1, 1, 11, 11], its slice [0, 0, 12, 12].
+GREY, COLOUR = (fx.PAPER, fx.INK), ((242, 238, 226), fx.BLUE_INK)
+LETTER_MUST = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]}]
+LETTER_MAY = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+
+
+def letter(colours: tuple[object, object]) -> "fx.Image.Image":
+    paper, ink = colours
+    mode = "L" if isinstance(paper, int) else "RGB"
+    edge = round(paper + (ink - paper) / 4) if mode == "L" else tuple(round(p + (i - p) / 4) for p, i in zip(paper, ink))
+    picture = fx.Image.new(mode, (40, 20), paper)
+    picture.paste(edge, (1, 1, 11, 11))
+    picture.paste(ink, (2, 2, 10, 10))
+    return picture.convert("RGB")
+
+
+def ink_left(colours: tuple[object, object], write, levels: int = 8, tolerance: float = 0) -> list[str]:
+    """The measure on the letter, after `write` (a function of the picture) does what a writer would."""
+    before = letter(colours)
+    pictures = {(1, 0): checks.Drawn(before, None, None)}, {(1, 0): checks.Drawn(write(before.copy()), None, None)}
+    return checks.judged(LETTER_MUST, LETTER_MAY, tolerance, *pictures, checks.picture_at, levels)
+
+
+def painted(colour: tuple[int, int, int], box: tuple[int, int, int, int] = (0, 0, 12, 12)):
+    def paint(picture):
+        picture.paste(colour, box)
+        return picture
+    return paint
+
+
+def veiled(share: float, box: tuple[int, int, int, int] = (0, 0, 12, 12)):
+    """`share` of white blended into the box, as a box drawn at less than full opacity leaves it."""
+    def veil(picture):
+        part = picture.crop(box)
+        picture.paste(fx.Image.blend(part, fx.Image.new("RGB", part.size, (255, 255, 255)), share), box)
+        return picture
+    return veil
+
+
+def whitened_below_128(picture):
+    """Only the pixels darker than luminance 128 made white: the light edge is left."""
+    dark = picture.convert("L").point(lambda level: 255 if level < 128 else 0)
+    picture.paste((255, 255, 255), mask=dark)
+    return picture
+
+
+def test_a_black_box_or_a_white_blank_removes_the_ink():
+    for colours in (GREY, COLOUR):
+        assert ink_left(colours, painted((0, 0, 0))) == [], colours
+        assert ink_left(colours, painted((255, 255, 255))) == [], colours
+
+
+def test_ink_left_as_it_was_or_under_a_veil_is_ink_left():
+    for colours in (GREY, COLOUR):
+        assert ink_left(colours, lambda picture: picture) == ["100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"]
+        # 12% of white moves the ink by more than 8 levels, and by far less than half its contrast.
+        assert ink_left(colours, veiled(0.12)) == ["100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"], colours
+
+
+def test_whitening_only_the_dark_pixels_leaves_the_light_edge():
+    for colours in (GREY, COLOUR):
+        # The 36 pixels of the edge are ink too.
+        assert ink_left(colours, whitened_below_128) == ["36 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"]
+
+
+def test_ink_passes_at_most_the_tolerance_of_a_values_ink_left():
+    def five_left(picture):
+        # The slice blanked white but for five pixels of the core, which stay as they were.
+        kept = picture.crop((2, 2, 7, 3))
+        picture.paste((255, 255, 255), (0, 0, 12, 12))
+        picture.paste(kept, (2, 2))
+        return picture
+    assert ink_left(GREY, five_left, tolerance=0.05) == []
+    assert ink_left(GREY, five_left, tolerance=0.04) == ["5 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 4%"]
+    assert ink_left(GREY, five_left, tolerance=0.06) == ["a tolerance of 0.06 is not between 0 and 0.05"]
+
+
+def test_jpeg_noise_neither_removes_ink_nor_leaves_it():
+    def shifted(picture):
+        # Every pixel moved by 12 levels, within a JPEG's 15.
+        return picture.point(lambda level: max(0, level - 12))
+    assert ink_left(COLOUR, shifted, levels=15) == ["100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"]
+    def blanked_with_noise(picture):
+        # The slice blanked white, and the paper outside every region moved by 12 levels.
+        noisy = picture.point(lambda level: level - 12)
+        noisy.paste((255, 255, 255), (0, 0, 12, 12))
+        return noisy
+    assert ink_left(COLOUR, blanked_with_noise, levels=15) == []
+    assert ink_left(COLOUR, blanked_with_noise, levels=8) == ["656 pixels of picture 0 on page 1 changed outside its regions"]
+
+
+def test_fixture_ink_obeys_the_colour_rule():
+    fx.assert_ink_colour(fx.INK, fx.PAPER)
+    fx.assert_ink_colour(fx.BLUE_INK, (242, 238, 226))
+    # Black ink: a black box over it leaves it as it was.
+    for ink, paper in ((0, 255), ((0, 0, 0), (242, 238, 226))):
+        with pytest.raises(AssertionError, match="breaks the colour rule"):
+            fx.assert_ink_colour(ink, paper)
+
+
+def one_picture(image: bytes, *extra: bytes) -> bytes:
+    """A page drawing object 6, a picture, upright over user space [100 300 300 400]; more objects follow it."""
+    return fx.write_pdf(fx.page_objects("/MediaBox [0 0 612 792]", fx.stream("", b"q 200 0 0 100 100 300 cm /Im Do Q"),
+                                        "/XObject << /Im 6 0 R >>") + [image, *extra], "/Root 1 0 R")
+
+
+GREY_HEAD = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8"
+
+
+def grey_letter(blank: bool = False) -> bytes:
+    picture = letter(GREY).convert("L")
+    if blank:
+        picture.paste(255, (0, 0, 12, 12))
+    return picture.tobytes()
+
+
+def test_ink_reads_a_picture_drawn_inside_a_form_xobject():
+    def page(blank: bool) -> bytes:
+        image = fx.stream(GREY_HEAD, grey_letter(blank), compress=True)
+        form = fx.stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /Im 7 0 R >> >>", b"/Im Do")
+        return fx.write_pdf(fx.page_objects("/MediaBox [0 0 612 792]", fx.stream("", b"q 200 0 0 100 100 300 cm /Fm Do Q"),
+                                            "/XObject << /Fm 6 0 R >>") + [form, image], "/Root 1 0 R")
+    assert checks.ink(page(False), page(True), LETTER_MUST, LETTER_MAY, 0) == []
+    assert all_left(checks.ink(page(False), page(False), LETTER_MUST, LETTER_MAY, 0), "Jane Roe")
+
+
+def stored_reasons(reasons: list[str]) -> list[str]:
+    return [reason for reason in reasons if reason.startswith("the stream at byte")]
+
+
+def test_ink_reads_the_stored_samples_under_a_decode_array_that_hides_them():
+    source = one_picture(fx.stream(GREY_HEAD, grey_letter(), compress=True))
+    # Every sample kept; /Decode [0.96 0.96] draws every one as the paper, so the picture looks blank.
+    flattened = one_picture(fx.stream(GREY_HEAD + " /Decode [0.96 0.96]", grey_letter(), compress=True))
+    reasons = checks.ink(source, flattened, LETTER_MUST, LETTER_MAY, 0)
+    assert reasons[0] == "100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"
+    assert len(stored_reasons(reasons)) == 1
+    inverted = one_picture(fx.stream(GREY_HEAD + " /Decode [1 0]", grey_letter(), compress=True))
+    assert checks.ink(source, inverted, LETTER_MUST, LETTER_MAY, 0)[0] == "100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"
+
+
+def test_ink_reads_the_stored_indexes_under_a_palette_mapped_to_paper():
+    def indexed(palette: str) -> bytes:
+        indexes = letter(GREY).convert("L").point(lambda level: 0 if level == fx.PAPER else 1).tobytes()
+        return one_picture(fx.stream("/Type /XObject /Subtype /Image /Width 40 /Height 20 /BitsPerComponent 8 "
+                                     f"/ColorSpace [/Indexed /DeviceRGB 1 <{palette}>]", indexes, compress=True))
+    source, mapped = indexed("F2EEE2141E8C"), indexed("F2EEE2F2EEE2")
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]}]
+    reasons = checks.ink(source, mapped, must, LETTER_MAY, 0)
+    assert reasons[0] == "100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%" and stored_reasons(reasons)
+
+
+def test_no_stream_in_the_output_may_still_hold_the_picture():
+    original = fx.stream(GREY_HEAD, grey_letter(), compress=True)
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    source = one_picture(original)
+    assert checks.ink(source, one_picture(blank), LETTER_MUST, LETTER_MAY, 0) == []
+    # The original kept as an object that nothing draws or reaches.
+    [reason] = checks.ink(source, one_picture(blank, original), LETTER_MUST, LETTER_MAY, 0)
+    assert reason.startswith("the stream at byte") and reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
+    # The original in an earlier revision, replaced by an incremental update.
+    revised = fx.append_revision(source, 6, blank, 7, "/Root 1 0 R")
+    [reason] = checks.ink(source, revised, LETTER_MUST, LETTER_MAY, 0)
+    assert reason.startswith("the stream at byte") and reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
+
+
+def test_another_page_of_the_scan_is_not_taken_for_the_page_cleaned():
+    # Two pages whose lines fall at the same heights, so some of page 1's ink lies where page 2's
+    # value is; page 2's slices blanked, page 1 as it was.
+    check = ink_of("ocr-scan-name-on-page-2")
+    for encoding in ("grey", "one-bit"):
+        pages = [fx.ScanPage(fx.OCR_SCAN[0], encoding), fx.ScanPage(fx.OCR_SCAN[1], encoding)]
+        source = fx.scan_pdf(pages)
+        cleaned = fx.scan_pdf([pages[0], fx.ScanPage(fx.OCR_SCAN[1], encoding, blank=tuple(tuple(box) for box in regions_of(check)))])
+        assert judge_ink(source, cleaned, check) == [], encoding
+
+
+def test_a_picture_written_anew_without_its_decode_array_is_not_taken_for_the_original():
+    # The input stores its samples inverted under /Decode [1 0]; the output stores the blanked picture
+    # plainly, so its white is stored as the input's black was.
+    inverted = letter(GREY).convert("L").point(lambda level: 255 - level).tobytes()
+    source = one_picture(fx.stream(GREY_HEAD + " /Decode [1 0]", inverted, compress=True))
+    blank = one_picture(fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True))
+    assert checks.ink(source, blank, LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_kept_original_is_found_with_a_boolean_before_its_width():
+    original = fx.stream("/Type /XObject /Subtype /Image /Interpolate true /Width 40 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                         grey_letter(), compress=True)
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    [reason] = checks.ink(one_picture(original), one_picture(blank, original), LETTER_MUST, LETTER_MAY, 0)
+    assert reason.endswith("still stores 100 of the 100 ink pixels of 'Jane Roe'")
+
+
+def stored_left(reasons: list[str]) -> list[str]:
+    return [reason for reason in reasons if reason.startswith("the stream at byte") and "still stores" in reason]
+
+
+def with_more_ink(picture: "fx.Image.Image") -> "fx.Image.Image":
+    """The letter, and another one outside every region, as a page has other words."""
+    more = picture.copy()
+    more.paste(picture.crop((0, 0, 12, 12)), (20, 4))
+    return more
+
+
+def test_a_kept_copy_is_found_whatever_else_it_changed():
+    letter_grey = letter(GREY).convert("L")
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    # One paper pixel changed in the copy.
+    nudged = letter_grey.copy()
+    nudged.putpixel((30, 15), 244)
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, nudged.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    # Only the value's slice kept, on paper, as a crop or an overlay layer would hold it.
+    crop = fx.Image.new("L", (40, 20), fx.PAPER)
+    crop.paste(letter_grey.crop((0, 0, 12, 12)), (0, 0))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, crop.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    # A JPEG original, and a copy of it written again at quality 90.
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(letter_grey)
+    copy = fx.jpeg_bytes(fx.decoded(original), 90)
+    jpeg_blank = fx.jpeg_bytes(fx.Image.frombytes("L", (40, 20), grey_letter(blank=True)))
+    source = one_picture(fx.stream(jpeg_head, original))
+    assert stored_left(checks.ink(source, one_picture(fx.stream(jpeg_head, jpeg_blank), fx.stream(jpeg_head, copy)), LETTER_MUST, LETTER_MAY, 0))
+    # A stencil mask of the letter, kept apart: one bit a sample.
+    stencil = letter_grey.point(lambda level: 0 if level < 200 else 255).convert("1")
+    stencil_head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /ImageMask true"
+    source = one_picture(fx.stream(stencil_head, stencil.tobytes(), compress=True))
+    blank_stencil = stencil.copy()
+    blank_stencil.paste(1, (0, 0, 12, 12))
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]}]
+    reasons = checks.ink(source, one_picture(fx.stream(stencil_head, blank_stencil.tobytes(), compress=True),
+                                             fx.stream(stencil_head, stencil.tobytes())), must, LETTER_MAY, 0)
+    assert stored_left(reasons)
+
+
+def test_a_palette_renumbered_to_hide_the_value_is_found():
+    # Index 0 paper, 1 ink. The output maps index 1 to the paper and draws the ink outside every
+    # region with a new index 2, so the page looks clean; the region still holds index 1.
+    indexes = with_more_ink(letter(GREY)).convert("L").point(lambda level: 0 if level == fx.PAPER else 1)
+    head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceRGB {} <{}>]"
+    source = one_picture(fx.stream(head.format(1, "F5F5F55A5A5A"), indexes.tobytes(), compress=True))
+    renumbered = indexes.copy()
+    renumbered.paste(indexes.crop((12, 0, 40, 20)).point(lambda index: 2 * index), (12, 0))
+    output = one_picture(fx.stream(head.format(2, "F5F5F5F5F5F55A5A5A"), renumbered.tobytes(), compress=True))
+    reasons = checks.ink(source, output, LETTER_MUST, LETTER_MAY, 0)
+    assert reasons[0] == "100 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%" and stored_left(reasons)
+
+
+def test_a_scan_page_kept_whole_beside_its_cleaned_copy_is_found():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    cleaned = fx.scan_blanked("ocr-tilt-5.pdf", 1, regions_of(check))
+    original = fx.picture_xobject(fx.SCANS["ocr-tilt-5.pdf"][0])
+    kept = fx.append_revision(cleaned, 7, original, 8, "/Root 1 0 R")
+    [reason] = judge_ink(source, kept, check)
+    assert reason.startswith("the stream at byte") and "still stores" in reason
+
+
+def pages_of(*pictures: bytes) -> bytes:
+    """One page for each picture stream, each drawn upright over user space [100 300 300 400]."""
+    count = len(pictures)
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Kids [{' '.join(f'{3 + 3 * at} 0 R' for at in range(count))}] /Count {count} >>".encode()]
+    for at, picture in enumerate(pictures):
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im {5 + 3 * at} 0 R >> >> "
+                    f"/Contents {4 + 3 * at} 0 R >>".encode(), fx.stream("", b"q 200 0 0 100 100 300 cm /Im Do Q"), picture]
+    return fx.write_pdf(objects, "/Root 1 0 R")
+
+
+def lit(paper: "fx.Image.Image") -> "fx.Image.Image":
+    """The letter's ink and edge on `paper` in place of an even grey."""
+    picture = paper.copy()
+    mask = letter(GREY).convert("L").point(lambda level: 255 if level != fx.PAPER else 0)
+    picture.paste(letter(GREY).convert("L"), mask=mask)
+    return picture
+
+
+GRADIENT = fx.Image.linear_gradient("L").rotate(90, expand=True).resize((40, 20)).point(lambda level: 250 - level * 40 // 255)
+
+
+def test_a_copy_under_uneven_light_written_again_is_found():
+    # Paper falling from 250 to 210 across the page; the original a JPEG at quality 90, the copy at 75.
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(lit(GRADIENT), 90)
+    blank = lit(GRADIENT)
+    blank.paste(255, (0, 0, 12, 12))
+    copy = fx.jpeg_bytes(fx.decoded(original), 75)
+    source = one_picture(fx.stream(jpeg_head, original))
+    reasons = checks.ink(source, one_picture(fx.stream(jpeg_head, fx.jpeg_bytes(blank, 90)), fx.stream(jpeg_head, copy)), LETTER_MUST, LETTER_MAY, 0)
+    assert stored_left(reasons)
+
+
+def test_an_earlier_revision_that_blanked_only_another_value_is_found():
+    both = with_more_ink(letter(GREY)).convert("L")
+    other_gone, all_gone = both.copy(), both.copy()
+    other_gone.paste(255, (20, 4, 32, 16))
+    all_gone.paste(255, (20, 4, 32, 16))
+    all_gone.paste(255, (0, 0, 12, 12))
+    may = LETTER_MAY + [{"picture": {"page": 1, "index": 0}, "box": [20, 4, 32, 16]}]
+    source = one_picture(fx.stream(GREY_HEAD, both.tobytes(), compress=True))
+    earlier = one_picture(fx.stream(GREY_HEAD, other_gone.tobytes(), compress=True))
+    revised = fx.append_revision(earlier, 6, fx.stream(GREY_HEAD, all_gone.tobytes(), compress=True), 7, "/Root 1 0 R")
+    assert stored_left(checks.ink(source, revised, LETTER_MUST, may, 0))
+
+
+def test_another_page_under_the_same_light_or_shading_is_not_taken_for_the_page_cleaned():
+    shaded = fx.Image.new("L", (40, 20), 255)
+    shaded.paste(225, (0, 0, 40, 12))
+    for paper in (GRADIENT, shaded):
+        page_1 = lit(paper)
+        # Page 2: other ink at the value's place, on the same paper.
+        page_2 = paper.copy()
+        page_2.paste(90, (3, 2, 5, 10))
+        page_2.paste(90, (6, 6, 12, 8))
+        cleaned = page_1.copy()
+        cleaned.paste(255, (0, 0, 12, 12))
+        stream = lambda picture: fx.stream(GREY_HEAD, picture.tobytes(), compress=True)
+        assert checks.ink(pages_of(stream(page_1), stream(page_2)), pages_of(stream(cleaned), stream(page_2)), LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_crop_of_the_value_on_another_fill_is_found():
+    letter_grey = letter(GREY).convert("L")
+    crop = fx.Image.new("L", (40, 20), 255)
+    crop.paste(letter_grey.crop((0, 0, 12, 12)), (0, 0))
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, crop.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+
+
+def test_an_earlier_revision_that_blanked_a_neighbour_whose_slice_meets_the_value_is_found():
+    # Value A's ink at (2, 2)-(10, 10), value B's beside it; B's slice reaches into A's box.
+    picture = letter(GREY).convert("L")
+    picture.paste(picture.crop((1, 1, 11, 11)), (15, 1))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [1, 1, 11, 11]}]},
+            {"value": "B", "regions": [{"picture": {"page": 1, "index": 0}, "box": [14, 1, 26, 11]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 13, 12]}, {"picture": {"page": 1, "index": 0}, "box": [10, 0, 30, 12]}]
+    neighbour_gone, all_gone = picture.copy(), picture.copy()
+    neighbour_gone.paste(255, (12, 0, 30, 12))
+    all_gone.paste(255, (0, 0, 30, 12))
+    source = one_picture(fx.stream(GREY_HEAD, picture.tobytes(), compress=True))
+    earlier = one_picture(fx.stream(GREY_HEAD, neighbour_gone.tobytes(), compress=True))
+    revised = fx.append_revision(earlier, 6, fx.stream(GREY_HEAD, all_gone.tobytes(), compress=True), 7, "/Root 1 0 R")
+    assert any("of 'A'" in reason for reason in stored_left(checks.ink(source, revised, must, may, 0)))
+
+
+def test_a_copy_repainted_around_the_letters_or_cropped_to_them_is_found():
+    letter_grey = letter(GREY).convert("L")
+    source = one_picture(fx.stream(GREY_HEAD, letter_grey.tobytes(), compress=True))
+    blank = fx.stream(GREY_HEAD, grey_letter(blank=True), compress=True)
+    repainted = letter_grey.copy()
+    for fill in (255, 200):
+        repainted.paste(fill, (0, 0, 12, 1))
+        repainted.paste(fill, (0, 11, 12, 12))
+        repainted.paste(fill, (0, 0, 1, 12))
+        repainted.paste(fill, (11, 0, 12, 12))
+        assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, repainted.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+    cropped = fx.Image.new("L", (40, 20), 255)
+    cropped.paste(letter_grey.crop((2, 2, 10, 10)), (2, 2))
+    assert stored_left(checks.ink(source, one_picture(blank, fx.stream(GREY_HEAD, cropped.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0))
+
+
+def test_a_copy_under_steep_light_written_again_is_found():
+    # Paper falling from 250 to 190 across the page; the letter in the middle; quality 95, then 85.
+    steep = fx.Image.linear_gradient("L").rotate(90, expand=True).resize((40, 20)).point(lambda level: 250 - level * 60 // 255)
+    moved = lambda box: [box[0] + 10, box[1], box[2] + 10, box[3]]
+    must = [{"value": "Jane Roe", "regions": [{"picture": {"page": 1, "index": 0}, "box": moved([1, 1, 11, 11])}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": moved([0, 0, 12, 12])}]
+    picture = steep.copy()
+    mask = letter(GREY).convert("L").point(lambda level: 255 if level != fx.PAPER else 0).crop((0, 0, 30, 20))
+    picture.paste(letter(GREY).convert("L").crop((0, 0, 30, 20)), (10, 0), mask)
+    jpeg_head = GREY_HEAD + " /Filter /DCTDecode"
+    original = fx.jpeg_bytes(picture, 95)
+    blank = fx.decoded(original)
+    blank.paste(255, (10, 0, 22, 12))
+    source = one_picture(fx.stream(jpeg_head, original))
+    reasons = checks.ink(source, one_picture(fx.stream(jpeg_head, fx.jpeg_bytes(blank, 95)), fx.stream(jpeg_head, fx.jpeg_bytes(fx.decoded(original), 85))), must, may, 0)
+    assert stored_left(reasons)
+
+
+def test_ink_what_covers_it_leaves_where_it_was_counts_as_left():
+    # Light letters on a dark fill blanked white, and black letters under a black box with a white
+    # label: under the cover the ink is as it was, which can't be told from ink left, so it fails
+    # closed. The fixtures' colour rule keeps their ink from either case.
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(60, (0, 0, 30, 16))
+    picture.paste(250, (3, 3, 11, 11))
+    blanked = picture.copy()
+    blanked.paste(255, (0, 0, 12, 12))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(blanked)), must, may, 0)[0].startswith("64 of the 64 ink pixels of 'A' are left")
+    digits = fx.Image.new("L", (40, 20), 255)
+    digits.paste(0, (3, 3, 5, 11))
+    digits.paste(0, (7, 3, 9, 11))
+    boxed = digits.copy()
+    boxed.paste(0, (0, 0, 12, 12))
+    boxed.paste(255, (5, 5, 7, 9))
+    check = {"must": [{"value": "11", "regions": [{"box": [2, 2, 10, 12]}]}], "may": [{"box": [0, 0, 12, 12]}], "outside": 0, "tolerance": 0}
+    png = lambda each: fx.plain(each.convert("RGB"), "png")
+    assert judge_image(png(digits), png(boxed), check)[0].startswith("32 of the 32 ink pixels of '11' are left")
+
+def test_letters_recoloured_a_little_are_left():
+    # An H at 90 on 245, its letters made 60: they moved by less than half their contrast with the
+    # paper, and still show.
+    picture = fx.Image.new("L", (40, 20), 245)
+    picture.paste(90, (3, 3, 5, 11))
+    picture.paste(90, (9, 3, 11, 11))
+    picture.paste(90, (5, 6, 9, 8))
+    recoloured = picture.point(lambda level: 60 if level == 90 else level)
+    must = [{"value": "H", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    assert checks.ink(one_picture(stream(picture)), one_picture(stream(recoloured)), must, may, 0)[0].startswith("40 of the 40 ink pixels of 'H' are left")
+
+
+def test_a_blank_that_reaches_only_some_rows_leaves_the_rest():
+    picture = one_picture(fx.stream(GREY_HEAD, grey_letter(), compress=True))
+    short = letter(GREY).convert("L")
+    short.paste(255, (0, 0, 12, 6))
+    reasons = checks.ink(picture, one_picture(fx.stream(GREY_HEAD, short.tobytes(), compress=True)), LETTER_MUST, LETTER_MAY, 0)
+    assert reasons[0] == "50 of the 100 ink pixels of 'Jane Roe' are left in its regions, more than 0%"
+
+
+def test_an_earlier_revision_blanked_around_light_letters_still_holds_them():
+    # Light letters on a dark fill. The drawn picture is boxed black; an earlier revision blanked the
+    # fill white around the letters, which keep their own samples there.
+    picture = fx.Image.new("L", (40, 20), 255)
+    picture.paste(60, (0, 0, 30, 16))
+    picture.paste(250, (3, 3, 11, 11))
+    blanked, boxed = picture.copy(), picture.copy()
+    blanked.paste(255, (0, 0, 12, 12))
+    blanked.paste(250, (3, 3, 11, 11))
+    boxed.paste(0, (0, 0, 12, 12))
+    must = [{"value": "A", "regions": [{"picture": {"page": 1, "index": 0}, "box": [2, 2, 12, 12]}]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": [0, 0, 12, 12]}]
+    stream = lambda each: fx.stream(GREY_HEAD, each.tobytes(), compress=True)
+    revised = fx.append_revision(one_picture(stream(blanked)), 6, stream(boxed), 7, "/Root 1 0 R")
+    assert stored_left(checks.ink(one_picture(stream(picture)), revised, must, may, 0))
+
+def test_a_copy_written_again_at_a_low_jpeg_quality_is_found():
+    check = ink_of("ocr-scan-name-on-page-2")
+    page = fx.OCR_SCAN[0]
+    value = page.values[0]
+    must = [{"value": value, "regions": [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.must(value)]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.may(value)]
+    source = fx.scan_pdf([fx.ScanPage(page)])
+    cleaned = fx.scan_pdf([fx.ScanPage(page, blank=tuple(tuple(box) for box in page.may(value)))])
+    for quality in (60, 30):
+        copy = fx.stream(GREY_HEAD.replace("40", str(page.size[0])).replace("20", str(page.size[1])) + " /Filter /DCTDecode",
+                         fx.jpeg_bytes(page.picture(), quality))
+        kept = fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R")
+        assert stored_left(checks.ink(source, kept, must, may, 0)), quality
+
+
+def test_another_indexed_page_is_not_taken_for_the_page_cleaned():
+    head = "/Type /XObject /Subtype /Image /Width 40 /Height 20 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceGray 1 <F55A>]"
+    indexes = lambda picture: picture.point(lambda level: 0 if level == fx.PAPER else 1).tobytes()
+    page_1 = letter(GREY).convert("L").point(lambda level: fx.PAPER if level == fx.PAPER else 90)
+    page_2 = fx.Image.new("L", (40, 20), fx.PAPER)
+    page_2.paste(90, (3, 2, 5, 10))
+    page_2.paste(90, (6, 6, 12, 8))
+    cleaned = page_1.copy()
+    cleaned.paste(fx.PAPER, (0, 0, 12, 12))
+    stream = lambda picture: fx.stream(head, indexes(picture), compress=True)
+    assert checks.ink(pages_of(stream(page_1), stream(page_2)), pages_of(stream(cleaned), stream(page_2)), LETTER_MUST, LETTER_MAY, 0) == []
+
+
+def test_a_colour_jpeg_copy_with_its_chroma_subsampled_is_found():
+    page = fx.SCANS["ocr-scan.pdf"][2]
+    value = page.sheet.values[0]
+    must = [{"value": value, "regions": [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.sheet.must(value)]}]
+    may = [{"picture": {"page": 1, "index": 0}, "box": box} for box in page.sheet.may(value)]
+    source = fx.scan_pdf([page])
+    cleaned = fx.scan_pdf([fx.ScanPage(page.sheet, "jpeg", blank=tuple(tuple(box) for box in page.sheet.may(value)))])
+    original = fx.decoded(fx.jpeg_bytes(fx.coloured(page.sheet.picture())))
+    w, h = page.sheet.size
+    for quality in (95, 75):
+        copy = fx.stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+                         fx.jpeg_bytes(original, quality, subsampling=2))
+        assert stored_left(checks.ink(source, fx.append_revision(cleaned, 7, copy, 8, "/Root 1 0 R"), must, may, 0)), quality
+
+
+def test_ink_finds_a_picture_gone_or_resized():
+    check = ink_of("ocr-tilt-5-degrees")
+    source = fx.PHASE_7["ocr-tilt-5.pdf"]()
+    assert judge_ink(source, fx.one_word(cleaned=True), check) == ["the output has no picture 0 on page 1"]
+
+
+def reddest(picture: "fx.Image.Image") -> tuple[float, float]:
+    """The middle of the red pixels, as a share of the picture's width and height."""
+    red = [(x + 0.5, y + 0.5) for y in range(picture.height) for x in range(picture.width)
+           if picture.getpixel((x, y))[0] - picture.getpixel((x, y))[1] > 100]
+    return sum(x for x, _ in red) / len(red) / picture.width, sum(y for _, y in red) / len(red) / picture.height
+
+
+def test_upright_turns_a_picture_as_the_page_draws_it():
+    # A 3 x 2 picture with one red pixel, drawn in each of the eight ways a quarter turn and a mirror
+    # can place it: the upright picture has its red pixel where PDFium draws it on the page.
+    picture = fx.Image.new("RGB", (3, 2), (200, 200, 200))
+    picture.putpixel((0, 0), (255, 0, 0))
+    for a, b, c, d in [(30, 0, 0, 20), (-30, 0, 0, 20), (30, 0, 0, -20), (-30, 0, 0, -20),
+                       (0, 30, 20, 0), (0, -30, 20, 0), (0, 30, -20, 0), (0, -30, -20, 0)]:
+        page = fx.write_pdf(
+            fx.page_objects("/MediaBox [-40 -40 40 40]", fx.stream("", f"q {a} {b} {c} {d} 0 0 cm /Im Do Q".encode()), "/XObject << /Im 6 0 R >>")
+            + [fx.image_stream(picture.tobytes(), (3, 2))], "/Root 1 0 R")
+        drawn = checks.renders(page)[0]
+        drawn = drawn.crop(drawn.convert("L").point(lambda level: 255 if level < 250 else 0).getbbox())
+        turned = checks.upright(picture, (a, b, c, d, 0, 0))
+        assert turned.size[0] / turned.size[1] == pytest.approx(drawn.size[0] / drawn.size[1], rel=0.1), (a, b, c, d)
+        assert reddest(turned) == pytest.approx(reddest(drawn), abs=0.15), (a, b, c, d)
+
+
+def image_ink_of(entry_id: str) -> dict:
+    return next(check for check in OCR_ENTRIES[entry_id]["checks"] if check["check"] == "image-ink")
+
+
+def judge_image(source: bytes, output: bytes, check: dict) -> list[str]:
+    return checks.image_ink(source, output, check["must"], check["may"], check["outside"], check["tolerance"])
+
+
+# Pillow's JPEG writer at quality 95 moves pixels by up to 24 levels outside the regions of the blue
+# ink's picture; the entries' 15 is what MuPDF's writer did in probe 5, until slice S8 measures its own.
+PILLOW_JPEG_OUTSIDE = 25
+
+
+def test_image_ink_passes_each_format_written_anew_with_the_slices_blanked_and_fails_it_as_it_came():
+    for kind in ("png", "jpeg", "webp"):
+        check, source = image_ink_of(f"picture-meta-{kind}"), fx.picture_meta(kind)
+        written = check | {"outside": PILLOW_JPEG_OUTSIDE} if kind == "jpeg" else check
+        assert judge_image(source, fx.picture_meta(kind, cleaned=True), written) == [], kind
+        assert judge_image(source, source, check)[0].endswith("are left in its regions, more than 0%"), kind
+
+
+def test_image_ink_finds_a_one_percent_veil_on_a_png():
+    check, source = image_ink_of("picture-meta-png"), fx.picture_meta("png")
+    pixels = checks.images.pixels(source)
+    for box in regions_of(check):
+        veiled(0.01, checks.pixel_span(box))(pixels)
+    assert judge_image(source, fx.plain(pixels, "png"), check)[0].endswith(
+        "ink pixels of 'Gideon Ferreira-Lowe' are left in its regions, more than 0%")
+
+
+def drawn_over(fill: tuple[int, int, int], text: str, colour: tuple[int, int, int]):
+    """The value's slices filled, and `text` drawn over them anti-aliased, as Pseudonymise draws a
+    stand-in into an image file's pixels, or Redact a box with its label."""
+    sheet, value = fx.PICTURE_META, fx.PICTURE_META.values[0]
+    def draw(picture):
+        picture.paste(fill, mask=fx.mask_of(sheet.size, sheet.may(value)))
+        x0, y0, x1, y1 = fx.select_box(sheet, value, 1)
+        fx.ImageDraw.Draw(picture).text((x0 + 2, (y0 + y1) / 2), text, font=fx.ImageFont.load_default(size=int(y1 - y0) - 4), fill=colour, anchor="lm")
+        return picture
+    return draw
+
+
+def test_image_ink_passes_a_stand_in_or_a_labelled_box_drawn_into_the_pixels():
+    check, source = image_ink_of("picture-meta-png"), fx.picture_meta("png")
+    stand_in = fx.plain(drawn_over((255, 255, 255), "PERSON_1", (0, 0, 0))(checks.images.pixels(source)), "png")
+    assert judge_image(source, stand_in, check) == []
+    labelled = fx.plain(drawn_over((0, 0, 0), "PERSON", (255, 255, 255))(checks.images.pixels(source)), "png")
+    # One anti-aliased pixel of the label happens to be within 3 levels of a faint edge of the ink,
+    # 17 levels from the paper: drawn text can match ink by chance, which a tolerance of 0 refuses.
+    assert judge_image(source, labelled, check) == ["1 of the 2020 ink pixels of 'Gideon Ferreira-Lowe' are left in its regions, more than 0%"]
+    assert judge_image(source, labelled, check | {"tolerance": 0.01}) == []
+
+
+def test_image_ink_judges_outside_within_its_own_levels():
+    check = image_ink_of("picture-meta-jpeg")
+    source, cleaned = fx.picture_meta("jpeg"), fx.picture_meta("jpeg", cleaned=True)
+    assert judge_image(source, cleaned, check | {"outside": 0})[0].endswith("changed outside its regions")
+    assert judge_image(source, cleaned, check | {"outside": PILLOW_JPEG_OUTSIDE}) == []
+
+
+def test_image_ink_judges_the_colour_of_transparent_pixels():
+    check = image_ink_of("picture-alpha-png")
+    for kind in ("png", "webp"):
+        source = fx.PHASE_7[f"picture-alpha.{kind}"]()
+        with fx.Image.open(fx.io.BytesIO(source)) as picture:
+            flattened = fx.Image.new("RGB", picture.size, (255, 255, 255))
+            flattened.paste(picture.convert("RGB"), mask=picture.getchannel("A"))
+        # Flattened onto white, as the app reads a picture with transparency, the hidden value is gone.
+        assert judge_image(source, fx.plain(flattened, kind), check) == [], kind
+        assert judge_image(source, source, check)[0].endswith("are left in its regions, more than 0%"), kind
+
+
+def test_image_ink_reads_regions_in_upright_pixels():
+    check = image_ink_of("picture-sideways-jpeg")
+    source = fx.picture_sideways()
+    upright = checks.images.pixels(source)
+    written = fx.plain(fx.blanked(upright, [region["box"] for region in check["may"]], (255, 255, 255)), "jpeg")
+    assert judge_image(source, written, check | {"outside": PILLOW_JPEG_OUTSIDE}) == []
+    # Written sideways, as it was stored, the picture is the wrong size.
+    stored = fx.plain(fx.decoded(source), "jpeg")
+    assert judge_image(source, stored, check) == ["picture 0 of page 1 is (280, 560) pixels, not (560, 280)"]
+
+
+def test_image_data_passes_what_the_encoders_write_and_nothing_else():
+    for kind in ("png", "jpeg", "webp"):
+        assert checks.image_data(fx.picture_meta(kind, cleaned=True)) == [], kind
+
+
+def test_image_data_finds_every_piece_of_metadata_and_bytes_after_the_end():
+    assert checks.image_data(fx.picture_meta("png")) == [
+        "the output holds a 'iCCP' chunk", "the output holds a 'tEXt' chunk", "the output holds a 'eXIf' chunk",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_meta("jpeg")) == [
+        "the output holds an APP1 segment", "the output holds an APP2 segment", "the output holds a comment segment",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_meta("webp")) == [
+        "the output holds a 'ICCP' chunk", "the output holds a 'EXIF' chunk", "the output holds a 'XMP ' chunk",
+        "the output holds 14 bytes after its end"]
+    assert checks.image_data(fx.picture_sideways()) == ["the output holds an APP1 segment"]
+
+
+def jfif(thumbnail: tuple[int, int] = (0, 0)) -> bytes:
+    """A JPEG of the cleaned picture whose JFIF header is replaced by one with a thumbnail of that size."""
+    jpeg = fx.picture_meta("jpeg", cleaned=True)
+    w, h = thumbnail
+    body = b"JFIF\x00\x01\x01\x01\x00\x60\x00\x60" + bytes([w, h]) + bytes(3 * w * h)
+    return jpeg[:2] + fx.segment(0xE0, body) + jpeg[4 + int.from_bytes(jpeg[4:6], "big"):]
+
+
+def test_image_data_keeps_a_bare_jfif_header_alone():
+    assert checks.image_data(jfif()) == []
+    assert checks.image_data(jfif((2, 1))) == ["the output holds an APP0 segment"]
+    adobe = fx.segment(0xEE, b"Adobe\x00\x64\x00\x00\x00\x00\x01")
+    after_jfif = 4 + int.from_bytes(jfif()[4:6], "big")
+    assert checks.image_data(jfif()[:after_jfif] + adobe + jfif()[after_jfif:]) == ["the output holds an Adobe APP14 segment"]
+    other = fx.segment(0xEE, b"Other 4400 7304")
+    assert checks.image_data(jfif()[:after_jfif] + other + jfif()[after_jfif:]) == ["the output holds an APP14 segment"]
+
+
+def test_image_data_finds_the_colour_profile_chrome_writes():
+    # Chrome's lossless WebP: VP8X, ICCP and VP8L. The app cuts ICCP; left, it is found.
+    webp = fx.picture_meta("webp", cleaned=True)
+    simple = webp[12:]
+    profile = fx.colour_profile()
+    chunks = (b"VP8X" + (10).to_bytes(4, "little") + bytes([0x20, 0, 0, 0]) + (639).to_bytes(3, "little") + (239).to_bytes(3, "little")
+              + b"ICCP" + len(profile).to_bytes(4, "little") + profile + simple)
+    assert checks.image_data(b"RIFF" + (4 + len(chunks)).to_bytes(4, "little") + b"WEBP" + chunks) == ["the output holds a 'ICCP' chunk"]
+
+
+def test_a_check_given_the_wrong_kind_of_file_says_so(tmp_path):
+    from oracle.__main__ import run
+
+    image, pdf = tmp_path / "picture.png", tmp_path / "page.pdf"
+    image.write_bytes(fx.picture_meta("png", cleaned=True))
+    pdf.write_bytes(fx.one_word(cleaned=True))
+    assert run({"input": str(image), "output": str(image), "checks": [{"check": "metadata"}]}) == [
+        "metadata judges a pdf file, and the input or the output is not one"]
+    assert run({"input": str(pdf), "output": str(pdf), "checks": [{"check": "image-data"}]}) == [
+        "image-data judges a image file, and the input or the output is not one"]
+
+
+def test_image_pixels_reads_sixteen_bits_as_eight():
+    out = fx.io.BytesIO()
+    fx.Image.new("I;16", (4, 2), 40000).save(out, "PNG")
+    assert checks.images.pixels(out.getvalue()).getpixel((0, 0)) == (155, 155, 155)

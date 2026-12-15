@@ -1,4 +1,4 @@
-"""Writes the phase 1 fixture PDFs into fixtures/ by hand, byte by byte.
+"""Writes the fixture files into fixtures/: PDFs by hand, byte by byte, and phase 7's pictures of text.
 
 Every fixture is synthetic. Each builder can also write a "cleaned" variant, made
 the way a correct redaction should come out, which the checker's own tests use to
@@ -8,12 +8,17 @@ Run: uv run --project tests/oracle python tests/oracle/make_fixtures.py
 """
 
 import base64
+import io
 import json
+import math
 import re
 import zlib
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdfminer.fontmetrics import FONT_METRICS
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
@@ -2074,6 +2079,768 @@ AI = {
 }
 
 
+# Phase 7: pictures of text, and image files (docs/designs/ocr-and-images.md, "The fixtures").
+#
+# Every picture is drawn here from made-up text, letter by letter, so each letter's place is known.
+# For each fixture this also computes what its leak entries need, in the picture's own pixels after
+# it is turned upright (T10), origin top-left: `words`, the fixed reading a test gives the fake
+# engine; for each marked value one upright box around each of its letters (`must`); and the
+# padded region of each of the value's words cut into slices (`may`), with T26's numbers. The app
+# computes the slices with its own code (slice S2): the rule is written twice on purpose.
+# `leak_entries()` gives the entries, and running this file writes them into leak-vectors.json.
+
+# Aileron Regular, which Pillow carries, so every machine draws the same letters.
+SCAN_FONT = ImageFont.load_default(size=28)
+PAGE_PICTURE = (1020, 1320)
+# A letter-size page, 612 x 792 points, drawn by a picture of 1020 x 1320 pixels: 120 pixels an inch.
+POINTS_A_PIXEL = 612 / 1020
+# The outside checker counts ink removed where it moved by at least half its contrast with the paper,
+# and by more than the noise level. The ink, and each of its blends with the paper at a letter's
+# edge, is drawn so that a black box or stand-in over it, and a white blank, each move it that far
+# (`assert_ink_colour`): mid grey in a grey picture, pure blue in a colour one. An anti-aliased
+# stand-in or box label drawn into an image file's pixels over blue ink moves it by at least half too.
+PAPER, INK = 245, 90
+BLUE_INK = (0, 0, 255)
+REMOVED_SHARE = 0.5
+# The largest noise level a check of these fixtures uses: `outside` for a JPEG file.
+LARGEST_NOISE = 15
+# T26: a word's box grows by 25% of its height at each end along its line and 10% across it, and is
+# cut into slices no longer than half its height.
+PAD_ALONG, PAD_ACROSS, SLICE = 0.25, 0.10, 0.5
+Point = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Letter:
+    char: str
+    origin: Point  # where it is drawn: its left end on the baseline, before the picture is turned
+    box: tuple[float, float, float, float]  # its ink, before the picture is turned
+
+
+@dataclass(frozen=True)
+class Word:
+    text: str
+    line: int
+    letters: tuple[Letter, ...]
+
+
+@dataclass(frozen=True)
+class Line:
+    x: float
+    baseline: float
+    text: str
+    gap: float | None = None  # the space between its words in pixels; a space of the font's when None
+
+
+@dataclass
+class Sheet:
+    """A picture of lines of text, turned by `angle` degrees about its centre as a tilted scan is."""
+    lines: list[Line]
+    values: list[str]  # the values whose letters get `must` boxes and whose words get `may` slices
+    angle: float = 0
+    size: tuple[int, int] = PAGE_PICTURE
+    words: list[Word] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.words = [word for number, line in enumerate(self.lines) for word in typeset(number, line)]
+
+    def turned(self, point: Point) -> Point:
+        """Where a point lands once the picture is turned, as Pillow's `rotate` turns it."""
+        if not self.angle:
+            return point
+        cx, cy = self.size[0] / 2, self.size[1] / 2
+        t = math.radians(self.angle)
+        dx, dy = point[0] - cx, point[1] - cy
+        return cx + dx * math.cos(t) + dy * math.sin(t), cy - dx * math.sin(t) + dy * math.cos(t)
+
+    def value_words(self, value: str) -> list[Word]:
+        """The words that spell `value`, on one line."""
+        parts = value.split(" ")
+        for at in range(len(self.words) - len(parts) + 1):
+            run = self.words[at : at + len(parts)]
+            if [word.text.strip(",.:;") for word in run] == parts and len({word.line for word in run}) == 1:
+                return run
+        raise LookupError(f"{value!r} is not on the sheet")
+
+    def value_letters(self, value: str) -> list[Letter]:
+        """The letters of `value`: its words' letters, without punctuation that ends a word."""
+        letters = []
+        for word in self.value_words(value):
+            letters += [letter for letter in word.letters[: len(word.text.rstrip(",.:;"))]]
+        return letters
+
+    def layer(self, letters: list[Letter]) -> Image.Image:
+        """How much ink covers each pixel, 0 to 255, when only `letters` are drawn."""
+        cover = Image.new("L", self.size, 0)
+        draw = ImageDraw.Draw(cover)
+        for letter in letters:
+            draw.text(letter.origin, letter.char, font=SCAN_FONT, fill=255, anchor="ls")
+        return cover.rotate(self.angle, resample=Image.Resampling.BICUBIC, center=(self.size[0] / 2, self.size[1] / 2)) if self.angle else cover
+
+    def all_letters(self) -> list[Letter]:
+        return [letter for word in self.words for letter in word.letters]
+
+    def picture(self) -> Image.Image:
+        return on_paper(self.layer(self.all_letters()))
+
+    def quad(self, word: Word) -> list[list[float]]:
+        """A word's four corners from its start, clockwise: the box of its ink along its line, turned."""
+        x0 = min(letter.box[0] for letter in word.letters)
+        y0 = min(letter.box[1] for letter in word.letters)
+        x1 = max(letter.box[2] for letter in word.letters)
+        y1 = max(letter.box[3] for letter in word.letters)
+        return [[float(round(v, 2)) for v in self.turned(corner)] for corner in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+
+    def reading(self) -> list[dict]:
+        """The words a test gives the fake engine for this picture."""
+        return [{"text": word.text, "quad": self.quad(word), "line": word.line} for word in self.words]
+
+    def must(self, value: str) -> list[list[int]]:
+        """One upright box around each of the value's letters, a pixel wider than its turned ink."""
+        boxes = []
+        for letter in self.value_letters(value):
+            x0, y0, x1, y1 = letter.box
+            corners = [self.turned(corner) for corner in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+            boxes.append([math.floor(min(x for x, _ in corners)) - 1, math.floor(min(y for _, y in corners)) - 1,
+                          math.ceil(max(x for x, _ in corners)) + 1, math.ceil(max(y for _, y in corners)) + 1])
+        return boxes
+
+    def may(self, value: str) -> list[list[float]]:
+        return [box for word in self.value_words(value) for box in slices(self.quad(word))]
+
+
+def typeset(number: int, line: Line) -> list[Word]:
+    """A line's words, each letter placed where `Sheet.layer` draws it."""
+    gap = SCAN_FONT.getlength(" ") if line.gap is None else line.gap
+    words, x = [], line.x
+    for text in line.text.split(" "):
+        letters = []
+        for at, char in enumerate(text):
+            origin = (x + SCAN_FONT.getlength(text[:at]), line.baseline)
+            left, top, right, bottom = SCAN_FONT.getbbox(char, anchor="ls")
+            letters.append(Letter(char, origin, (origin[0] + left, origin[1] + top, origin[0] + right, origin[1] + bottom)))
+        words.append(Word(text, number, tuple(letters)))
+        x += SCAN_FONT.getlength(text) + gap
+    return words
+
+
+def slices(quad: list[list[float]]) -> list[list[float]]:
+    """T26's slices of a word: its box from its quad, grown by 25% of its height at each end along
+    its line and 10% across it, cut into the fewest slices of equal length no longer than half its
+    height; each slice's upright box, rounded outwards to a hundredth of a pixel."""
+    (sx, sy), (ex, ey), _, (bx, by) = quad
+    length, height = math.dist((sx, sy), (ex, ey)), math.dist((sx, sy), (bx, by))
+    along = ((ex - sx) / length, (ey - sy) / length)
+    across = ((bx - sx) / height, (by - sy) / height)
+    start = (sx - PAD_ALONG * height * along[0] - PAD_ACROSS * height * across[0],
+             sy - PAD_ALONG * height * along[1] - PAD_ACROSS * height * across[1])
+    padded_length, padded_height = length + 2 * PAD_ALONG * height, height * (1 + 2 * PAD_ACROSS)
+    count = math.ceil(padded_length / (SLICE * height))
+    boxes = []
+    for at in range(count):
+        a, b = padded_length * at / count, padded_length * (at + 1) / count
+        corners = [(start[0] + s * along[0] + t * across[0], start[1] + s * along[1] + t * across[1])
+                   for s in (a, b) for t in (0, padded_height)]
+        boxes.append([math.floor(min(x for x, _ in corners) * 100) / 100, math.floor(min(y for _, y in corners) * 100) / 100,
+                      math.ceil(max(x for x, _ in corners) * 100) / 100, math.ceil(max(y for _, y in corners) * 100) / 100])
+    return boxes
+
+
+def assert_ink_colour(ink: int | tuple[int, ...], paper: int | tuple[int, ...]) -> None:
+    """The colour rule above: for the ink and every blend of it with the paper that the checker counts
+    as ink, black and white each lie at least half its contrast away, and further than the noise."""
+    ink_channels = (ink,) if isinstance(ink, int) else ink
+    paper_channels = (paper,) if isinstance(paper, int) else paper
+    for step in range(1, 21):
+        blend = [round(p + step / 20 * (i - p)) for i, p in zip(ink_channels, paper_channels)]
+        contrast = max(abs(b - p) for b, p in zip(blend, paper_channels))
+        if contrast <= LARGEST_NOISE:
+            continue
+        for moved in (max(blend), max(255 - b for b in blend)):
+            assert moved > LARGEST_NOISE and moved >= REMOVED_SHARE * contrast, f"ink {ink} on {paper} breaks the colour rule"
+
+
+def on_paper(cover: Image.Image, paper: int | tuple[int, ...] = PAPER, ink: int | tuple[int, ...] = INK) -> Image.Image:
+    assert_ink_colour(ink, paper)
+    mode = "L" if isinstance(paper, int) else "RGB"
+    picture = Image.new(mode, cover.size, paper)
+    picture.paste(ink, mask=cover)
+    return picture
+
+
+def mask_of(size: tuple[int, int], boxes: list[list[float]]) -> Image.Image:
+    """255 on every pixel a box overlaps by more than an edge, as the outside checker reads a region."""
+    mask = Image.new("L", size, 0)
+    for x0, y0, x1, y1 in boxes:
+        mask.paste(255, (math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1)))
+    return mask
+
+
+def ink_of(picture: Image.Image, paper: tuple[int, ...] | int, noise: int) -> Image.Image:
+    """255 on every pixel the outside checker counts as ink: one that differs from the paper by more
+    than the noise level in a channel."""
+    difference = ImageChops.difference(picture, Image.new(picture.mode, picture.size, paper))
+    largest = difference.split()[0]
+    for band in difference.split()[1:]:
+        largest = ImageChops.lighter(largest, band)
+    return largest.point(lambda level: 255 if level > noise else 0)
+
+
+def paper_around(picture: Image.Image, ring: Image.Image) -> tuple[int, ...] | int:
+    """The paper's colour as the outside checker takes it: each channel's most common level among the
+    pixels of the ring (`ring_around`), or of the whole picture where the ring is empty."""
+    levels = picture.histogram(mask=ring if held(ring) else None)
+    colour = tuple(max(range(256), key=lambda level: levels[band * 256 + level]) for band in range(len(picture.getbands())))
+    return colour if len(colour) > 1 else colour[0]
+
+
+def held(mask: Image.Image) -> int:
+    return mask.histogram()[255]
+
+
+def ring_around(sheet: Sheet, value: str) -> Image.Image:
+    """The pixels the outside checker reads a value's paper from: the slices of the sheet that meet its
+    letters' boxes and no other value's, outside every value's boxes."""
+    boxes = sheet.must(value)
+    others = [box for other in sheet.values if other != value for box in sheet.must(other)]
+    def meets(each: list[float], among: list[list[int]]) -> bool:
+        return any(each[0] < box[2] and box[0] < each[2] and each[1] < box[3] and box[1] < each[3] for box in among)
+    own = [each for other in sheet.values for each in sheet.may(other) if meets(each, boxes) and not meets(each, others)]
+    return ImageChops.subtract(mask_of(sheet.size, own), mask_of(sheet.size, boxes + others))
+
+
+def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noise: int) -> None:
+    """What the regions promise, on the picture as it is stored (`draw` draws some of the sheet's
+    letters so), with ink as the outside checker counts it: every pixel of a value's ink lies in its
+    `must` boxes, no other letter's does, and every ink pixel in a `must` box lies in a `may` slice.
+    So a writer that blanks the slices leaves none of the value's ink."""
+    whole = draw(sheet.all_letters())
+    for value in sheet.values:
+        own = set(map(id, sheet.value_letters(value)))
+        must, may = mask_of(sheet.size, sheet.must(value)), mask_of(sheet.size, sheet.may(value))
+        paper = paper_around(whole, ring_around(sheet, value))
+        alone = ink_of(draw(sheet.value_letters(value)), paper, noise)
+        others = ink_of(draw([letter for letter in sheet.all_letters() if id(letter) not in own]), paper, noise)
+        assert held(ImageChops.subtract(alone, must)) == 0, f"{value!r} has ink outside its letters' boxes"
+        assert held(ImageChops.multiply(others, must)) == 0, f"another letter's ink is inside a box of {value!r}"
+        assert held(alone) > 0, f"{value!r} has no ink"
+        counted_in_boxes = ImageChops.multiply(ink_of(whole, paper, noise), must)
+        assert held(ImageChops.subtract(counted_in_boxes, may)) == 0, f"the slices of {value!r} miss ink in its boxes"
+
+
+def flate_picture(picture: Image.Image) -> bytes:
+    """A grey picture, or a one-bit one, as an image XObject under FlateDecode."""
+    if picture.mode == "1":
+        # One bit a pixel, 1 white, rows padded to a byte, as Pillow's "1" mode packs them.
+        return stream(f"/Type /XObject /Subtype /Image /Width {picture.width} /Height {picture.height} "
+                      "/ColorSpace /DeviceGray /BitsPerComponent 1", picture.tobytes(), compress=True)
+    return stream(f"/Type /XObject /Subtype /Image /Width {picture.width} /Height {picture.height} "
+                  "/ColorSpace /DeviceGray /BitsPerComponent 8", picture.tobytes(), compress=True)
+
+
+# The fixtures' JPEGs: quality 98 and every channel at full resolution, so the ringing JPEG leaves
+# around a letter stays inside the letter's box.
+JPEG_QUALITY = 98
+
+
+def jpeg_bytes(picture: Image.Image, quality: int = JPEG_QUALITY, **options: object) -> bytes:
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=quality, **({"subsampling": 0} | options))
+    return out.getvalue()
+
+
+def decoded(data: bytes) -> Image.Image:
+    """The pixels alone: none of the file's metadata comes with them."""
+    with Image.open(io.BytesIO(data)) as picture:
+        pixels = picture.convert(picture.mode if picture.mode in ("L", "RGB") else "RGB")
+    pixels.info = {}
+    return pixels
+
+
+@dataclass(frozen=True)
+class ScanPage:
+    """One page drawn by a picture of its whole area: what is drawn before it and after it. With
+    `blank`, every pixel those boxes touch is white, as a correct writer leaves the pixels it blanks."""
+    sheet: Sheet
+    encoding: str = "grey"  # "grey", "one-bit" or "jpeg" (DCTDecode, in colour)
+    before: str = ""
+    after: str = ""
+    blank: tuple[tuple[float, float, float, float], ...] = ()
+
+
+def blanked(picture: Image.Image, boxes: tuple[tuple[float, float, float, float], ...] | list[list[float]], white: int | tuple[int, ...] = 255) -> Image.Image:
+    picture = picture.copy()
+    picture.paste(white, mask=mask_of(picture.size, [list(box) for box in boxes]))
+    return picture
+
+
+def to_one_bit(drawn: Image.Image) -> Image.Image:
+    """A one-bit scan, as a black-and-white scanner writes one. Its ink can only be black, the one
+    picture the colour rule cannot hold for: in a PDF nothing is drawn into a picture's own pixels,
+    so a black box cannot meet its ink there, and a white blank still changes it."""
+    return drawn.point(lambda level: 255 if level >= 128 else 0).convert("1")
+
+
+def coloured(drawn: Image.Image) -> Image.Image:
+    """A grey sheet as a colour scan: its ink pure blue on a cream paper."""
+    return on_paper(ImageChops.invert(drawn.point(lambda level: (level - INK) * 255 // (PAPER - INK))), (242, 238, 226), BLUE_INK)
+
+
+def picture_xobject(page: ScanPage) -> bytes:
+    sheet = page.sheet
+    w, h = sheet.size
+    if page.encoding == "one-bit":
+        check_regions(sheet, lambda letters: to_one_bit(on_paper(sheet.layer(letters))).convert("L"), 8)
+        return flate_picture(to_one_bit(blanked(sheet.picture(), page.blank)))
+    if page.encoding == "jpeg":
+        check_regions(sheet, lambda letters: decoded(jpeg_bytes(coloured(on_paper(sheet.layer(letters))))), 8)
+        data = jpeg_bytes(blanked(coloured(sheet.picture()), page.blank, (255, 255, 255)))
+        return stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", data)
+    check_regions(sheet, lambda letters: on_paper(sheet.layer(letters)), 8)
+    return flate_picture(blanked(sheet.picture(), page.blank))
+
+
+def scan_pdf(pages: list[ScanPage]) -> bytes:
+    """Pages of 612 x 792 points, each drawing its picture over its whole area; Helvetica as /F1."""
+    kids = " ".join(f"{4 + 3 * at} 0 R" for at in range(len(pages)))
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode(),
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    for at, page in enumerate(pages):
+        content = f"{page.before}q 612 0 0 792 0 0 cm /Im1 Do Q\n{page.after}"
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> "
+                    f"/XObject << /Im1 {6 + 3 * at} 0 R >> >> /Contents {5 + 3 * at} 0 R >>".encode(),
+                    stream("", content.encode(), compress=True), picture_xobject(page)]
+    return write_pdf(objects, "/Root 1 0 R")
+
+
+def in_points(box: list[float]) -> list[float]:
+    """A box in a page picture's pixels, in the app's box convention: points, origin top-left."""
+    return [round(v * POINTS_A_PIXEL, 1) for v in box]
+
+
+def user_space(x: float, y: float) -> tuple[float, float]:
+    """A point in a page picture's pixels, in PDF user space."""
+    return round(x * POINTS_A_PIXEL, 2), round(792 - y * POINTS_A_PIXEL, 2)
+
+
+def select_box(sheet: Sheet, value: str, scale: float = POINTS_A_PIXEL) -> list[float]:
+    """The box the test drags along to select the value: the upright box of its words' quads, in points."""
+    corners = [corner for word in sheet.value_words(value) for corner in sheet.quad(word)]
+    box = [min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners), max(y for _, y in corners)]
+    return [round(v * scale, 1) for v in box]
+
+
+def foreign_layer(sheet: Sheet, dx: float, dy: float) -> str:
+    """The sheet's lines as invisible Helvetica text, as another program's OCR wrote it, set off by
+    (`dx`, `dy`) points from the print."""
+    size = round(28 * POINTS_A_PIXEL, 1)
+    shows = []
+    for line in sheet.lines:
+        x, y = user_space(line.x, line.baseline)
+        shows.append(f"BT 3 Tr /F1 {size} Tf {x + dx:.2f} {y - dy:.2f} Td {literal(line.text)} Tj ET")
+    return "\n".join(shows) + "\n"
+
+
+def form_lines(texts: list[str], top: float = 150, pitch: float = 44, x: float = 120) -> list[Line]:
+    return [Line(x, top + pitch * at, text) for at, text in enumerate(texts)]
+
+
+OCR_SCAN = [
+    Sheet(form_lines(["Claim form", "Page 1 of 3", "Claimant: Marisol Quintero-Hale", "Policy number 4471 2290",
+                      "Received on 3 May 2026 at the front desk."]), ["Marisol Quintero-Hale"]),
+    Sheet(form_lines(["Witness statement", "Page 2 of 3", "Witness: Desmond Achterberg", "I saw the van turn left at the lights.",
+                      "Signed in the presence of the clerk."]), ["Desmond Achterberg"]),
+    Sheet(form_lines(["Payment details", "Page 3 of 3", "Payee: Ottilie Brannagh-Moss", "Paid by transfer on 9 May 2026.",
+                      "Reference CF-20931"]), ["Ottilie Brannagh-Moss"]),
+]
+# Lines 28 pixels apart, one pixel more than the font's ink needs, and words half a space apart:
+# the padded region of the value reaches into the words beside it and the lines above and below.
+OCR_NEIGHBOURS = Sheet([Line(120, 200 + 28 * at, text, SCAN_FONT.getlength(" ") / 2) for at, text in enumerate([
+    "Payment is due on the first of each month", "and is held for Florian Weisskopf only by", "the agent named in the schedule below"])],
+    ["Florian Weisskopf"])
+OCR_TILT_2 = Sheet(form_lines(["Tenancy agreement", "Tenant: Caspar Lindqvist of flat 4", "Rent is paid on the first of the month."]),
+                   ["Caspar Lindqvist"], angle=2)
+OCR_TILT_5 = Sheet(form_lines(["Delivery note", "Signed for by Ines Varga at noon", "Two boxes, left at the side door."]),
+                   ["Ines Varga"], angle=5)
+OCR_STAMP = Sheet(form_lines(["Receipt", "Received from Benedikt Sorensen today in full", "Cash, counted twice."]),
+                  ["Benedikt Sorensen"])
+OCR_STAMP_TEXT = "PAID"
+OCR_FOREIGN_DISPLACED = Sheet(form_lines(["Visit record", "Patient: Annika Strandberg", "Seen by the nurse at ten."]),
+                              ["Annika Strandberg"])
+OCR_FOREIGN_STAMP = Sheet(form_lines(["Leave request", "Employee: Teodor Malinowski", "Five days from 2 June."]),
+                          ["Teodor Malinowski"])
+OCR_FOREIGN_STAMP_TEXT = "APPROVED 4400 7301"
+
+
+def stamp_inside(sheet: Sheet, word: str, text: str, size: float) -> str:
+    """`text` in Helvetica, red, centred inside the box of the sheet's word `word`."""
+    found = next(each for each in sheet.words if each.text == word)
+    (x0, y0), _, (x1, y1), _ = sheet.quad(found)
+    left, top = user_space(x0, y0)
+    right, bottom = user_space(x1, y1)
+    x = (left + right - width(text, size)) / 2
+    y = (top + bottom) / 2 - 0.35 * size
+    return f"1 0 0 rg BT /F1 {size} Tf {x:.2f} {y:.2f} Td {literal(text)} Tj ET\n"
+
+
+# The scans, by file name: each page's sheet, how its picture is stored, and what is drawn around it.
+SCANS: dict[str, list[ScanPage]] = {
+    "ocr-scan.pdf": [ScanPage(OCR_SCAN[0]), ScanPage(OCR_SCAN[1], "one-bit"), ScanPage(OCR_SCAN[2], "jpeg")],
+    "ocr-neighbours.pdf": [ScanPage(OCR_NEIGHBOURS)],
+    "ocr-tilt-2.pdf": [ScanPage(OCR_TILT_2, "jpeg")],
+    "ocr-tilt-5.pdf": [ScanPage(OCR_TILT_5)],
+    "ocr-stamp-in-word.pdf": [ScanPage(OCR_STAMP, after=stamp_inside(OCR_STAMP, "today", OCR_STAMP_TEXT, 8))],
+    "ocr-foreign-displaced.pdf": [ScanPage(OCR_FOREIGN_DISPLACED, after=foreign_layer(OCR_FOREIGN_DISPLACED, 6, 9))],
+    # The other program's layer is drawn first, so the picture covers it; the stamp is drawn last.
+    "ocr-foreign-stamp.pdf": [ScanPage(OCR_FOREIGN_STAMP, before=foreign_layer(OCR_FOREIGN_STAMP, 0, 0),
+                                       after=f"0.8 0 0 rg BT /F1 14 Tf 380 720 Td {literal(OCR_FOREIGN_STAMP_TEXT)} Tj ET\n")],
+}
+
+
+def scan_blanked(name: str, page: int, boxes: list[list[float]]) -> bytes:
+    """The scan with every pixel `boxes` touch on its 1-based `page` white: what a writer that blanks them leaves."""
+    pages = list(SCANS[name])
+    pages[page - 1] = ScanPage(pages[page - 1].sheet, pages[page - 1].encoding, pages[page - 1].before, pages[page - 1].after,
+                               tuple(tuple(box) for box in boxes))
+    return scan_pdf(pages)
+
+
+# ocr-typed-turned.pdf: typed text, no picture. The second line is turned 5 degrees about its start.
+TYPED_TURNED = ("Copy to ", "Rosamund Okafor", " and the bank")
+TYPED_TURNED_AT, TYPED_TURNED_SIZE, TYPED_TURNED_ANGLE = (72, 640), 12, 5
+
+
+def ocr_typed_turned() -> bytes:
+    c, s = math.cos(math.radians(TYPED_TURNED_ANGLE)), math.sin(math.radians(TYPED_TURNED_ANGLE))
+    x, y = TYPED_TURNED_AT
+    content = line(72, 700, 12, "Notice of transfer")
+    content += f"BT /F1 {TYPED_TURNED_SIZE} Tf {c:.5f} {s:.5f} {-s:.5f} {c:.5f} {x} {y} Tm {literal(''.join(TYPED_TURNED))} Tj ET\n"
+    return one_page(content)
+
+
+def typed_turned_select() -> list[float]:
+    """The value's upright box on its turned line, in the app's box convention."""
+    c, s = math.cos(math.radians(TYPED_TURNED_ANGLE)), math.sin(math.radians(TYPED_TURNED_ANGLE))
+    start, end = width(TYPED_TURNED[0], TYPED_TURNED_SIZE), width(TYPED_TURNED[0] + TYPED_TURNED[1], TYPED_TURNED_SIZE)
+    x, y = TYPED_TURNED_AT
+    corners = [(x + u * c - v * s, y + u * s + v * c) for u in (start, end) for v in (-0.2 * TYPED_TURNED_SIZE, 0.8 * TYPED_TURNED_SIZE)]
+    return [round(min(cx for cx, _ in corners), 1), round(792 - max(cy for _, cy in corners), 1),
+            round(max(cx for cx, _ in corners), 1), round(792 - min(cy for _, cy in corners), 1)]
+
+
+# Image files. An image file is one page of one point a pixel, and its regions name no picture.
+PICTURE_META = Sheet([Line(40, 70, "Visitor pass"), Line(40, 130, "Name: Gideon Ferreira-Lowe"), Line(40, 190, "Valid until 30 June 2026")],
+                     ["Gideon Ferreira-Lowe"], size=(640, 240))
+PICTURE_ALPHA = Sheet([Line(40, 70, "Seal of the registry"), Line(40, 140, "Leontyne Abara")], ["Leontyne Abara"], size=(480, 180))
+PICTURE_SIDEWAYS = Sheet([Line(40, 80, "Parcel label"), Line(40, 150, "To: Ottoline Varga-Mbeki"), Line(40, 220, "Unit 7, Quay Road")],
+                         ["Ottoline Varga-Mbeki"], size=(560, 280))
+PHOTO_PAPER = (236, 230, 214)
+
+
+def photo(sheet: Sheet, letters: list[Letter] | None = None) -> Image.Image:
+    """The sheet's letters, all unless named, in blue ink on a warm, even paper."""
+    return on_paper(sheet.layer(sheet.all_letters() if letters is None else letters), PHOTO_PAPER, BLUE_INK)
+
+
+def tiff_ifd(entries: list[tuple[int, int, int, bytes]], at: int, next_ifd: int = 0) -> bytes:
+    """A little-endian TIFF IFD at offset `at`, each entry (tag, type, count, value); a value longer
+    than four bytes follows the IFD."""
+    head = len(entries).to_bytes(2, "little")
+    tail = b""
+    data_at = at + 2 + 12 * len(entries) + 4
+    body = b""
+    for tag, kind, count, value in entries:
+        if len(value) <= 4:
+            slot = value.ljust(4, b"\0")
+        else:
+            slot = (data_at + len(tail)).to_bytes(4, "little")
+            tail += value + (b"\0" if len(value) % 2 else b"")
+        body += tag.to_bytes(2, "little") + kind.to_bytes(2, "little") + count.to_bytes(4, "little") + slot
+    return head + body + next_ifd.to_bytes(4, "little") + tail
+
+
+def rational(*values: tuple[int, int]) -> bytes:
+    return b"".join(n.to_bytes(4, "little") + d.to_bytes(4, "little") for n, d in values)
+
+
+def exif(orientation: int | None = None, location: bool = True, thumbnail: bytes | None = None) -> bytes:
+    """EXIF data as a camera writes it: an orientation, location data in a GPS IFD, and a JPEG
+    thumbnail in IFD1, each when asked."""
+    ifd0 = [(0x010F, 2, 8, b"Example\0")]
+    if orientation is not None:
+        ifd0.append((0x0112, 3, 1, orientation.to_bytes(2, "little")))
+    if location:
+        ifd0.append((0x8825, 4, 1, b"GPS!"))  # the GPS IFD's offset, filled in below
+    ifd0.sort()
+    size0 = 2 + 12 * len(ifd0) + 4 + 8
+    gps_at = 8 + size0
+    gps = [(1, 2, 2, b"N\0"), (2, 5, 3, rational((51, 1), (30, 1), (2650, 100))),
+           (3, 2, 2, b"W\0"), (4, 5, 3, rational((0, 1), (7, 1), (3990, 100)))] if location else []
+    gps_bytes = tiff_ifd(gps, gps_at) if location else b""
+    ifd1_at = gps_at + len(gps_bytes)
+    ifd0 = [(tag, kind, count, gps_at.to_bytes(4, "little") if value == b"GPS!" else value) for tag, kind, count, value in ifd0]
+    ifd1 = b""
+    if thumbnail is not None:
+        thumb_at = ifd1_at + 2 + 12 * 2 + 4
+        ifd1 = tiff_ifd([(0x0201, 4, 1, thumb_at.to_bytes(4, "little")), (0x0202, 4, 1, len(thumbnail).to_bytes(4, "little"))],
+                        ifd1_at) + thumbnail
+    first = tiff_ifd(ifd0, 8, ifd1_at if thumbnail is not None else 0)
+    assert len(first) == size0, "the first IFD's size"
+    return b"II*\0" + (8).to_bytes(4, "little") + first + gps_bytes + ifd1
+
+
+# A JPEG's APP1 starts its EXIF data with this; PNG's eXIf and WebP's EXIF chunks hold the TIFF data alone.
+EXIF_HEADER = b"Exif\x00\x00"
+
+
+def colour_profile() -> bytes:
+    """An sRGB profile, its creation time (header bytes 24 to 36) fixed so the files come out the same on every run."""
+    from PIL import ImageCms
+
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    return profile[:24] + bytes(12) + profile[36:]
+
+
+META_TEXT = "Visitor Gideon Ferreira-Lowe, desk 4400 7302"
+META_TAIL = b"Tail 4400 7303"
+
+
+def plain(picture: Image.Image, kind: str) -> bytes:
+    """The picture as the app's encoders write it, with nothing but its pixels: what a cleaned image file is."""
+    out = io.BytesIO()
+    if kind == "png":
+        picture.save(out, "PNG")
+    elif kind == "jpeg":
+        # As MuPDF writes it: quality 95, every channel at full resolution.
+        picture.save(out, "JPEG", quality=95, subsampling=0)
+    else:
+        picture.save(out, "WEBP", lossless=True)
+    return out.getvalue()
+
+
+def picture_meta(kind: str, cleaned: bool = False) -> bytes:
+    """PICTURE_META with location data and a thumbnail in EXIF, a text block, a colour profile, and
+    bytes after the end marker. Cleaned, the value's slices are white and the file holds its pixels alone."""
+    if kind == "jpeg":
+        check_regions(PICTURE_META, lambda letters: decoded(jpeg_bytes(photo(PICTURE_META, letters))), JPEG_OUTSIDE)
+    else:
+        check_regions(PICTURE_META, lambda letters: photo(PICTURE_META, letters), 0)
+    if cleaned:
+        # Read back as the app reads it, then written anew.
+        return plain(blanked(decoded(picture_meta(kind)), PICTURE_META.may(PICTURE_META.values[0]), (255, 255, 255)), kind)
+    picture = photo(PICTURE_META)
+    thumbnail = jpeg_bytes(picture.resize((64, 24)), 80)
+    data = exif(thumbnail=thumbnail)
+    out = io.BytesIO()
+    if kind == "png":
+        from PIL import PngImagePlugin
+
+        text = PngImagePlugin.PngInfo()
+        text.add_text("Comment", META_TEXT)
+        picture.save(out, "PNG", exif=data, icc_profile=colour_profile(), pnginfo=text)
+    elif kind == "jpeg":
+        picture.save(out, "JPEG", quality=JPEG_QUALITY, subsampling=0, exif=EXIF_HEADER + data, icc_profile=colour_profile(), comment=META_TEXT)
+    else:
+        xmp = f'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>{META_TEXT}</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>'
+        picture.save(out, "WEBP", lossless=True, exif=data, icc_profile=colour_profile(), xmp=xmp.encode())
+    return out.getvalue() + META_TAIL
+
+
+ALPHA_INK = BLUE_INK
+
+
+def picture_alpha(kind: str) -> bytes:
+    """An opaque picture whose one visible line is ink, and whose value's letters are pixels that are
+    fully transparent and keep the ink's colour, so no viewer shows them."""
+    sheet = PICTURE_ALPHA
+    hidden = sheet.value_letters(sheet.values[0])
+    shown = [letter for letter in sheet.all_letters() if letter not in hidden]
+    picture = on_paper(sheet.layer(shown), (250, 250, 247), ALPHA_INK).convert("RGBA")
+    letters = sheet.layer(hidden).point(lambda level: 255 if level else 0)
+    picture.paste(ALPHA_INK + (0,), mask=letters)
+    out = io.BytesIO()
+    if kind == "png":
+        picture.save(out, "PNG")
+    else:
+        picture.save(out, "WEBP", lossless=True, exact=True)
+    alpha_regions_hold_every_hidden_pixel(out.getvalue())
+    return out.getvalue()
+
+
+def alpha_regions_hold_every_hidden_pixel(data: bytes) -> None:
+    with Image.open(io.BytesIO(data)) as picture:
+        hidden = picture.getchannel("A").point(lambda level: 255 if level == 0 else 0)
+    must = mask_of(PICTURE_ALPHA.size, PICTURE_ALPHA.must(PICTURE_ALPHA.values[0]))
+    assert held(ImageChops.subtract(hidden, must)) == 0, "a transparent pixel lies outside the value's boxes"
+
+
+def picture_sideways() -> bytes:
+    """A photo stored a quarter turn anticlockwise, with the orientation tag that turns it upright."""
+    check_regions(PICTURE_SIDEWAYS, lambda letters: decoded(jpeg_bytes(photo(PICTURE_SIDEWAYS, letters).transpose(Image.Transpose.ROTATE_90))).transpose(
+        Image.Transpose.ROTATE_270), JPEG_OUTSIDE)
+    out = io.BytesIO()
+    photo(PICTURE_SIDEWAYS).transpose(Image.Transpose.ROTATE_90).save(out, "JPEG", quality=JPEG_QUALITY, subsampling=0, exif=EXIF_HEADER + exif(orientation=6, location=False))
+    return out.getvalue()
+
+
+def picture_frames(kind: str) -> bytes:
+    """Two frames, each a line of its own."""
+    sheets = [Sheet([Line(30, 60, f"Frame {name}")], [], size=(240, 100)) for name in ("one", "two")]
+    frames = [sheet.picture() for sheet in sheets]
+    out = io.BytesIO()
+    options = {"lossless": True} if kind == "webp" else {}
+    frames[0].save(out, "PNG" if kind == "png" else "WEBP", save_all=True, append_images=frames[1:], duration=500, **options)
+    return out.getvalue()
+
+
+def image_checks(sheet: Sheet, outside: int) -> list[dict]:
+    return [{"check": "image-ink", "must": [{"value": value, "regions": [{"box": box} for box in sheet.must(value)]} for value in sheet.values],
+             "may": [{"box": box} for value in sheet.values for box in sheet.may(value)], "tolerance": 0, "outside": outside}]
+
+
+def ink_check(sheets: dict[int, Sheet], values: dict[str, int]) -> dict:
+    """`ink` for values on pages of one-picture scans: `values` maps each value to its 1-based page."""
+    def regions(page: int, boxes: list[list[float]]) -> list[dict]:
+        return [{"picture": {"page": page, "index": 0}, "box": box} for box in boxes]
+
+    return {"check": "ink", "must": [{"value": value, "regions": regions(page, sheets[page].must(value))} for value, page in values.items()],
+            "may": [region for value, page in values.items() for region in regions(page, sheets[page].may(value))], "tolerance": 0}
+
+
+def words_field(sheets: dict[int, Sheet]) -> list[dict]:
+    return [{"page": page, "picture": 0, "words": sheet.reading()} for page, sheet in sheets.items()]
+
+
+def scan_entry(entry_id: str, how: str, fixture: str, sheets: dict[int, Sheet], value: str, page: int, checks: list[dict],
+               since: dict[str, str], spec: str = "8.9 Images") -> dict:
+    """An entry that marks `value` on `page` of a scan; Pseudonymise is judged by the same checks."""
+    return {"id": entry_id, "spec": spec, "howItLeaks": how, "rule": "keep-redact", "kind": None, "fixture": fixture,
+            "value": value, "mark": {"page": page, "select": select_box(sheets[page], value)}, "markType": "Person",
+            "expect": "clean", "checks": checks, "pseudonymise": {"expect": "clean", "checks": checks},
+            "words": words_field(sheets), "since": since}
+
+
+OCR_SINCE = {"redact": "S2", "pseudonymise": "S7"}
+FOREIGN_SINCE = {"redact": "S6", "pseudonymise": "S7"}
+IMAGE_SINCE = {"redact": "S8", "pseudonymise": "S8"}
+# The largest change a JPEG written at quality 95 made outside a box in probe 5 (T39); slice S8
+# measures its own and sets it.
+JPEG_OUTSIDE = 15
+
+
+def leak_entries() -> list[dict]:
+    """Phase 7's entries in leak-vectors.json, with the geometry computed from the fixtures' sheets."""
+    scan = dict(enumerate(OCR_SCAN, start=1))
+    names = [sheet.values[0] for sheet in OCR_SCAN]
+    entries = [
+        scan_entry("ocr-scan-name-on-page-2", "A name read by OCR on a scan: its pixels stay unless the padded region of its words is blanked, and our text layer carries every name read on every page",
+                   "fixtures/ocr-scan.pdf", scan, names[1], 2, [ink_check(scan, {names[1]: 2}), {"check": "absent", "values": names}], OCR_SINCE),
+        {"id": "ocr-scan-no-mark", "spec": "8.9 Images", "howItLeaks": "A scan downloaded with no mark: our text layer, which holds every name read, must not leave with it",
+         "rule": "strip", "kind": None, "fixture": "fixtures/ocr-scan.pdf", "value": None, "mark": None, "markType": None, "expect": "clean",
+         "checks": [{"check": "absent", "values": names}], "words": words_field(scan), "since": {"redact": "S2", "pseudonymise": "S2"}},
+        scan_entry("ocr-neighbours-close", "A value read by OCR with a word close on each side and lines set close above and below: its padding blanks some of theirs, and its own ink must go",
+                   "fixtures/ocr-neighbours.pdf", {1: OCR_NEIGHBOURS}, "Florian Weisskopf", 1, [ink_check({1: OCR_NEIGHBOURS}, {"Florian Weisskopf": 1})], OCR_SINCE),
+        scan_entry("ocr-tilt-2-degrees", "A value on a scan tilted 2 degrees: upright areas miss the ends of a leaning word unless they follow it",
+                   "fixtures/ocr-tilt-2.pdf", {1: OCR_TILT_2}, "Caspar Lindqvist", 1, [ink_check({1: OCR_TILT_2}, {"Caspar Lindqvist": 1})], OCR_SINCE),
+        scan_entry("ocr-tilt-5-degrees", "A value on a scan tilted 5 degrees: upright areas miss the ends of a leaning word unless they follow it",
+                   "fixtures/ocr-tilt-5.pdf", {1: OCR_TILT_5}, "Ines Varga", 1, [ink_check({1: OCR_TILT_5}, {"Ines Varga": 1})], OCR_SINCE),
+        scan_entry("ocr-stamp-in-word", "A typed stamp inside the box of a scanned word beside the value: the value's pixels go, and the stamp's letters, which are not OCR's, stay",
+                   "fixtures/ocr-stamp-in-word.pdf", {1: OCR_STAMP}, "Benedikt Sorensen", 1,
+                   [ink_check({1: OCR_STAMP}, {"Benedikt Sorensen": 1}), {"check": "kept", "values": [OCR_STAMP_TEXT]}], OCR_SINCE),
+        {"id": "ocr-typed-turned-line", "spec": "9.4.2 Text-positioning operators", "howItLeaks": "A value on a typed line turned 5 degrees: one upright area takes the words beside it unless each letter is removed by an area of its own",
+         "rule": "keep-redact", "kind": None, "fixture": "fixtures/ocr-typed-turned.pdf", "value": TYPED_TURNED[1],
+         "mark": {"page": 1, "select": typed_turned_select()}, "markType": "Person", "expect": "clean",
+         "checks": [{"check": "absent", "values": [TYPED_TURNED[1]]}, {"check": "kept", "values": [TYPED_TURNED[0].strip(), TYPED_TURNED[2].strip()]}],
+         "pseudonymise": {"expect": "clean", "checks": [{"check": "absent", "values": [TYPED_TURNED[1]]}, {"check": "kept", "values": [TYPED_TURNED[0].strip(), TYPED_TURNED[2].strip()]}]},
+         "since": {"redact": "S7", "pseudonymise": "S7"}},
+        scan_entry("ocr-foreign-layer-displaced", "A scan whose text layer from another program is set off from the print: deleting the value where that layer puts it leaves both the printed value and the layer's",
+                   "fixtures/ocr-foreign-displaced.pdf", {1: OCR_FOREIGN_DISPLACED}, "Annika Strandberg", 1,
+                   [ink_check({1: OCR_FOREIGN_DISPLACED}, {"Annika Strandberg": 1}), {"check": "absent", "values": ["Annika Strandberg"]}], FOREIGN_SINCE),
+        scan_entry("ocr-foreign-layer-under-picture", "Another program's text layer drawn before the picture, with a typed stamp after it: the layer under the picture holds the value though nothing shows it",
+                   "fixtures/ocr-foreign-stamp.pdf", {1: OCR_FOREIGN_STAMP}, "Teodor Malinowski", 1,
+                   [ink_check({1: OCR_FOREIGN_STAMP}, {"Teodor Malinowski": 1}), {"check": "absent", "values": ["Teodor Malinowski"]}], FOREIGN_SINCE),
+    ]
+    meta = PICTURE_META.values[0]
+    for kind, extension, spec in (("png", "png", "PNG 11.3 Ancillary chunks"), ("jpeg", "jpg", "JPEG (ITU T.81) B.2.4 Marker segments"),
+                                  ("webp", "webp", "WebP Extended File Format")):
+        entries.append({"id": f"picture-meta-{kind}", "spec": spec,
+                        "howItLeaks": "An image file with location data and a thumbnail in EXIF, a text block, a colour profile and bytes after its end: each leaves with the pixels unless the file is written anew",
+                        "rule": "keep-redact", "kind": None, "fixture": f"fixtures/picture-meta.{extension}", "value": meta,
+                        "mark": {"page": 1, "select": select_box(PICTURE_META, meta, 1)}, "markType": "Person", "expect": "clean",
+                        "checks": image_checks(PICTURE_META, JPEG_OUTSIDE if kind == "jpeg" else 0) + [{"check": "image-data"}],
+                        "pseudonymise": {"expect": "clean", "checks": image_checks(PICTURE_META, JPEG_OUTSIDE if kind == "jpeg" else 0) + [{"check": "image-data"}]},
+                        "words": [{"page": 1, "picture": 0, "words": PICTURE_META.reading()}], "since": IMAGE_SINCE})
+    for kind, extension in (("png", "png"), ("webp", "webp")):
+        entries.append({"id": f"picture-alpha-{kind}", "spec": "PNG 6.2 Alpha representation" if kind == "png" else "WebP Lossless Bitstream",
+                        "howItLeaks": "A value drawn in fully transparent pixels: no viewer shows it, but their colour holds it until transparency is flattened",
+                        "rule": "rewrite", "kind": None, "fixture": f"fixtures/picture-alpha.{extension}", "value": PICTURE_ALPHA.values[0],
+                        "mark": None, "markType": None, "expect": "clean",
+                        "checks": [{"check": "image-ink", "must": [{"value": PICTURE_ALPHA.values[0], "regions": [{"box": box} for box in PICTURE_ALPHA.must(PICTURE_ALPHA.values[0])]}],
+                                    "may": [], "tolerance": 0, "outside": 0}], "since": IMAGE_SINCE})
+    sideways = PICTURE_SIDEWAYS.values[0]
+    entries.append({"id": "picture-sideways-jpeg", "spec": "EXIF 2.32 4.6.4 Orientation",
+                    "howItLeaks": "A photo stored sideways with an orientation tag: its value is where the upright picture shows it, and the tag is metadata to drop once the pixels are turned",
+                    "rule": "keep-redact", "kind": None, "fixture": "fixtures/picture-sideways.jpg", "value": sideways,
+                    "mark": {"page": 1, "select": select_box(PICTURE_SIDEWAYS, sideways, 1)}, "markType": "Person", "expect": "clean",
+                    "checks": image_checks(PICTURE_SIDEWAYS, JPEG_OUTSIDE) + [{"check": "image-data"}],
+                    "pseudonymise": {"expect": "clean", "checks": image_checks(PICTURE_SIDEWAYS, JPEG_OUTSIDE) + [{"check": "image-data"}]},
+                    "words": [{"page": 1, "picture": 0, "words": PICTURE_SIDEWAYS.reading()}], "since": IMAGE_SINCE})
+    for kind, extension in (("png", "png"), ("webp", "webp")):
+        entries.append({"id": f"picture-frames-{kind}", "spec": "APNG acTL" if kind == "png" else "WebP ANIM and ANMF",
+                        "howItLeaks": "An image file with two frames: a viewer may show only the first, so the second's pixels would leave unread",
+                        "rule": "refuse", "kind": None, "fixture": f"fixtures/picture-frames.{extension}", "value": None, "mark": None,
+                        "markType": None, "expect": {"refusal": "image-frames", "at": "add"}, "checks": [], "since": IMAGE_SINCE})
+    return entries
+
+
+# The fixtures phase 7 adds, by file name.
+PHASE_7 = {
+    **{name: lambda pages=pages: scan_pdf(pages) for name, pages in SCANS.items()},
+    "ocr-typed-turned.pdf": ocr_typed_turned,
+    **{f"picture-meta.{extension}": lambda kind=kind: picture_meta(kind) for kind, extension in (("png", "png"), ("jpeg", "jpg"), ("webp", "webp"))},
+    **{f"picture-alpha.{extension}": lambda kind=extension: picture_alpha(kind) for extension in ("png", "webp")},
+    "picture-sideways.jpg": picture_sideways,
+    **{f"picture-frames.{extension}": lambda kind=extension: picture_frames(kind) for extension in ("png", "webp")},
+}
+
+
+def json_value(value: object) -> str:
+    """A value as leak-vectors.json writes one: on one line, with a space inside braces."""
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{json.dumps(key)}: {json_value(each)}" for key, each in value.items()) + " }" if value else "{}"
+    if isinstance(value, list):
+        return "[" + ", ".join(json_value(each) for each in value) + "]"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def entry_text(entry: dict) -> str:
+    """One entry as leak-vectors.json writes it; each word of `words` on a line of its own."""
+    fields = []
+    for key, value in entry.items():
+        if key == "words":
+            pictures = ",\n".join("      { " + f'"page": {each["page"]}, "picture": {each["picture"]}, "words": [\n'
+                                  + ",\n".join(f"        {json_value(word)}" for word in each["words"]) + "\n      ] }" for each in value)
+            fields.append(f'    "words": [\n{pictures}\n    ]')
+        else:
+            fields.append(f"    {json.dumps(key)}: {json_value(value)}")
+    return "  {\n" + ",\n".join(fields) + "\n  }"
+
+
+def write_leak_entries(path: Path) -> None:
+    """Puts phase 7's entries at the end of leak-vectors.json, in place of those it held."""
+    text = path.read_text()
+    ours = {entry["id"] for entry in leak_entries()}
+    kept = json.loads(text)
+    first = next((at for at, entry in enumerate(kept) if entry["id"] in ours), len(kept))
+    if any(entry["id"] not in ours for entry in kept[first:]):
+        raise ValueError("phase 7's entries must be the last in leak-vectors.json")
+    if first < len(kept):
+        head = text[: text.index(f'  {{\n    "id": "{kept[first]["id"]}"')].rstrip().removesuffix(",")
+    else:
+        head = text.rstrip().removesuffix("]").rstrip()
+    path.write_text(head + ",\n" + ",\n".join(entry_text(entry) for entry in leak_entries()) + "\n]\n")
+
+
 if __name__ == "__main__":
     for name, build in [("one-word", one_word), ("image", image), ("rotated-cropped", rotated_cropped),
                         ("encrypted", encrypted), ("cross-page", cross_page), ("masked-image", masked_image),
@@ -2104,3 +2871,8 @@ if __name__ == "__main__":
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")
+    for name, build in PHASE_7.items():
+        (FIXTURES / name).write_bytes(build())
+        print(f"wrote fixtures/{name}")
+    write_leak_entries(Path(__file__).resolve().parent / "leak-vectors.json")
+    print("wrote phase 7's entries into tests/oracle/leak-vectors.json")

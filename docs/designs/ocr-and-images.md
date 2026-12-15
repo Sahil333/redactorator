@@ -1176,7 +1176,10 @@ content is drawn: what is drawn after covers what was drawn before.
 
 *   **T38 (drafted).** An image file is decoded by the browser, which applies
     its orientation and reads WebP, and wrapped as a one-page PDF, one point
-    per pixel. Transparency is flattened onto white; 16 bits become 8.
+    per pixel. A file with a colour profile other than sRGB has its colours
+    converted to sRGB as it is decoded, so the cleaned picture looks the
+    same; the profile itself is not written out **(author, 15 December
+    2026)**. Transparency is flattened onto white; 16 bits become 8.
     *   More than one frame, or more than 40 million pixels, is refused at
         add. The size and the frames are known only once the browser has
         decoded the file, so the refusal comes after decoding.
@@ -2300,11 +2303,41 @@ image-data  { }                                                                 
     entry's `words` with T26's numbers. The rule is written twice on purpose,
     once in the app and once in the fixture maker, and the checker's README
     states it.
-*   **A pixel is dark** when its luminance is below 128. In an input with
-    transparency, colour is judged without it.
-*   **`ink` and `image-ink` pass** when, for each value, the dark pixels left
-    in its `must` regions are at most `tolerance` of those regions' dark
-    pixels in the input. `tolerance` is 0.05 unless the entry says less.
+*   **Ink** is every pixel in a `must` region that differs from the paper
+    by more than the noise level in a channel, a letter's light edge
+    included; the paper's colour is each channel's most common level in the
+    padding of the slices that meet the value's boxes and no other value's,
+    outside every value's boxes (the whole picture where there is none), so
+    a page's lighting or shading is the paper there.
+    The noise level is 8 levels for a PDF's pictures and `outside` for an
+    image file. In an input with transparency, colour is judged without it
+    **(author, S0)**.
+*   **Ink is removed** where the output moved it by more than the noise
+    level and by at least half its contrast with the paper. Anything less is
+    ink left: a white blank, a black box or a stand-in removes it; a veil, or
+    a letter whose dark body is whitened and whose light edge is not, leaves
+    it. Ink that what covers it leaves where it was, black ink under a black
+    box, can't be told from ink left and counts as left; the fixtures' colour
+    rule keeps their ink from it **(author, S0)**.
+*   **`ink` also reads the stored samples,** before the colour space and
+    `/Decode` are applied. Ink is left if either the picture as PDFium
+    decodes it or its stored samples still hold it, so a picture that keeps
+    its samples under another `/Decode` or palette fails **(author, S0)**.
+*   **No stream may still hold the picture.** `ink` fails when any stream of
+    the output, drawn or not, reachable or not, in the last revision or an
+    earlier one, stores samples that still hold a value's ink: stored at the
+    picture's size and channels, it keeps more of the value's ink inside its
+    regions than it changes pixels there by half the ink's median contrast
+    in the samples (a step of one palette index), a lossy copy keeping ink
+    moved by less than that. Another page of a scan changes more than it keeps **(author, S0)**.
+*   **`ink` and `image-ink` pass** when, for each value, the ink left in its
+    `must` regions is at most `tolerance` of that value's ink. `tolerance` is
+    0.05 unless the entry says less.
+*   **The fixtures' ink** is drawn so that a black box and a white blank each
+    move it, and each of its blends with the paper, by at least half its
+    contrast and by more than the noise level: mid grey on grey paper, pure
+    blue on a cream one. `make_fixtures.py` asserts it for each value it
+    draws **(author, S0)**.
 *   **Outside every region,** a PDF's picture is unchanged within 8 levels a
     channel, as today's `pixels` check allows. An image file is unchanged
     within `outside`, the largest change of any channel: 0 for PNG and WebP,
@@ -2331,7 +2364,10 @@ since: { redact: slice, pseudonymise: slice }
 `tests/e2e/leakVectors.ts` holds the list of slices merged so far, and each
 slice adds its own name. The leak suite skips an entry in a mode until that
 mode's slice is in the list. An entry with no mark, and an image file, is
-judged on the downloaded file, not on the stored working copy.
+judged on the downloaded file, not on the stored working copy. The meta-test's
+negative control for an entry with `words` runs on the fixture with those
+words added as an invisible text layer, which the app's working copy holds
+once the scan is read **(author, S0)**.
 
 **The fixtures** (S0 makes all but the last):
 
@@ -2381,6 +2417,7 @@ Both results are given to the author, and S1's pull request records them.
 | `tests/oracle/tests/test_manifest.py` | Modify | Accepts `.png`, `.jpg` and `.webp` fixtures, the fields `words` and `since`, and the refusals `unsupported-file`, `image-too-large` and `image-frames` |
 | `tests/oracle/README.md` | Modify | The new checks, the region, and T26's rule for `may` |
 | The fixture files of P3's table, but `ocr-strips.pdf` | Create | As the table lists |
+| `tests/e2e/leakVectors.ts`, `leak-suite.spec.ts`, `redact-unchanged.spec.ts` | Modify | Reads an entry's `since`; the list of merged slices, empty. An entry with `since` is skipped in a mode until that mode's slice is in the list; one run in no mode, with no mark or refused when added, waits for both. `redact-unchanged.spec.ts` records an entry once its Redact slice is in the list. Entries without `since` run as today, so `pnpm test` passes with S0's entries skipped **(author, S0)** |
 
 **Done when** each new check passes `test_checks.py`, and the manifest test's
 existing control holds for each new entry: its leak checks fail on the fixture
@@ -2424,7 +2461,7 @@ before it is cleaned.
 | `app/errors.ts`, `app/useMessages.ts` | Modify | Section 16's sentences for `still-reading` and `busy-joining`, for pages not read, and for a reading that stopped |
 | `tests/e2e/app.ts` | Modify | `openApp` takes `ocr`, off unless asked; one constant for the tag folder's name |
 | `tests/e2e/fakes.ts` | Modify | `fakeOcrEngine(page, table)`: serves the fake in place of the engine's file. The table is P3's fixed words, and may name a picture that fails, holds or ends the tab |
-| `tests/e2e/leakVectors.ts` | Modify | Reads an entry's `words` and `since`; the list of merged slices, empty |
+| `tests/e2e/leakVectors.ts` | Modify | Reads an entry's `words` |
 | `tests/e2e/reading.spec.ts` | Create | CUJ 1, 2, 3, 8, 15, 18 and 19; CUJ 17 on a scan with no foreign layer; and the cases under this table |
 | The 15 browser tests and helpers that name `pdf-3`: `account-free.spec.ts`, `anchoring.spec.ts`, `app.ts`, `approval.spec.ts`, `auto-edit.spec.ts`, `auto-review.spec.ts`, `auto-stored.spec.ts`, `auto.ts`, `folder.spec.ts`, `golden.spec.ts`, `kept-file.spec.ts`, `projects.spec.ts`, `pseudonymise.spec.ts`, `spreading.spec.ts`, `stand-ins.spec.ts`, all in `tests/e2e/` | Modify | They use the constant |
 | `fixtures/golden/project/`, `expected/`, `expected-old/` | Modify | Recorded again with `GOLDEN_UPDATE=1`: the tag folder's name, and `ocr` in the settings file |
@@ -2473,7 +2510,7 @@ before it is cleaned.
 | `engine/pdf/write/common.ts`, `redact.ts`, `check.ts`, `index.ts`, `README.md`, `check.test.ts` | Modify | T26, T27, T29, T34. `check.test.ts`: a character that is not OCR's, lying inside a word box, is judged as today; after export every OCR character is gone, no other letter is, and a stand-in stays |
 | `app/selection.ts`, `app/useTextSelection.ts`, `app/marks.ts`, `app/pageGeometry.ts` | Modify | Whole-word selection; a leaning mark drawn by its quad |
 | `tests/e2e/scan-redact.spec.ts` | Create | CUJ 4, once on lines at 2 degrees and once at 5; CUJ 10 |
-| `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; an entry is skipped in a mode until its slice has merged; S2 joins the list |
+| `tests/e2e/leakVectors.ts`, `oracle.ts`, `leak-suite.spec.ts` | Modify | Regions, words and the download pass to the outside checker; S2 joins the list |
 | `tests/oracle/README.md` | Modify | Its notes on refused files, for scans |
 
 **Done when** the entries whose Redact slice is S2 pass the outside checker,
@@ -2591,6 +2628,18 @@ refused in each mode on the probes' four sets.
 change outside a region, which sets `outside` for the JPEG entries; each
 format's change in size; and the time and the PDF worker's peak memory for an
 image at the limit, in Chrome, from which the limit is kept or lowered (Q6).
+
+**Also in S8 (author, S0):** one point open, one decided.
+
+*   **EXIF orientation in PNG and WebP.** The outside checker turns a PNG or
+    WebP file upright by an orientation tag in its `eXIf` or `EXIF` chunk.
+    An image file comes out upright as the browser shows it (T38), so S8
+    finds out with a fixture in each format whether Chrome applies the tag,
+    and the checker follows Chrome.
+*   **Colour profiles.** S8 adds a fixture with a wide-colour profile
+    (Display P3) in each format that can carry one, and the outside checker
+    converts the input by its profile before it compares pixels outside the
+    regions, within a tolerance S8 measures.
 
 #### S9. Mixed pages, strips and the documents
 
