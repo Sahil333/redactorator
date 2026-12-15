@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { Message } from "../Notifications";
 import { lastDayPaid } from "./dates";
 import type { Gate, RunningAccount } from "./state";
@@ -50,6 +50,7 @@ export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<vo
   const [since] = useState(Date.now);
   const [timedOut, setTimedOut] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const checkAgain = useEffectEvent(() => void check());
   const notice = returned === undefined || dismissed ? undefined : noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
   // Only where the notice shows: the app, or the pay page.
   const confirming = notice?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
@@ -63,13 +64,13 @@ export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<vo
 
   useEffect(() => {
     if (!confirming) return;
-    const every = setInterval(() => void check(), confirmEvery);
+    const every = setInterval(checkAgain, confirmEvery);
     const end = setTimeout(() => setTimedOut(true), Math.max(0, since + confirmFor - Date.now()));
     return () => {
       clearInterval(every);
       clearTimeout(end);
     };
-  }, [confirming, check, since]);
+  }, [confirming, since]);
 
   return { notice, dismiss: () => setDismissed(true) };
 }
