@@ -56,6 +56,7 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   say(paidUntilLine(until));
   say(`Counted:    ${countedIds(db, account.id).size} documents`);
   for (const line of subscriptionLines(db, account.id)) say(`Razorpay:   ${line}`);
+  for (const line of paymentLines(db, account.id)) say(`Payment:    ${line}`);
   say(`Renewal:    ${renewalOf(db, account.id)}`);
   // A record is issued at every check-in, which would leave no room for anything else.
   say("Recent events, newest first:");
@@ -72,6 +73,22 @@ function subscriptionLines(db: Db, accountId: string): readonly string[] {
     .all(accountId);
   if (rows.length === 0) return ["no subscription"];
   return rows.map(({ id, status, created_at, read_at }) => `${id} ${status}, made ${when(created_at)}, read ${read_at === null ? "never" : when(read_at)}`);
+}
+
+/**
+ * The account's paid invoices, newest first, a line each: the period, the amount and currency, the
+ * subscription, and whether it was refunded. A payment on a subscription the server cancelled, as one
+ * landing at the moment of a cancel, is the owner's to refund if they choose.
+ */
+function paymentLines(db: Db, accountId: string): readonly string[] {
+  return db
+    .prepare<[string], { readonly from: number | null; readonly until: number; readonly amount: number | null; readonly currency: string | null; readonly subscription: string | null; readonly refunded: number | null }>(
+      "select period_start as \"from\", paid_until as until, amount, currency, subscription, refunded_at as refunded from entitlements where account_id = ? and source = 'razorpay' order by coalesce(period_start, paid_until) desc, id desc",
+    )
+    .all(accountId)
+    .map(({ from, until, amount, currency, subscription, refunded }) =>
+      [`${from === null ? "?" : when(from)} to ${when(until)}`, `${((amount ?? 0) / 100).toFixed(2)} ${currency ?? "?"}`, subscription ?? "?", ...(refunded === null ? [] : ["refunded"])].join(", "),
+    );
 }
 
 /** Whether the account's last charge failed, and whether its plan renews. */

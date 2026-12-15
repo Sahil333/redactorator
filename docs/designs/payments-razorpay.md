@@ -589,9 +589,9 @@ in the account's queue (below):
         confirmed would otherwise be paid twice (a free account still shows
         "Upgrade" while it is confirmed), and a failing renewal is fixed
         from the warning's link.
-    *   The account is `lapsed` and still has a live subscription: the server
-        cancels it at once (section 4) before going on. A lapsed account
-        never keeps a subscription that could charge.
+    *   The account is `lapsed` and still has a live subscription: the sync
+        of step 1 has cancelled it at once (sections 3 and 4) before going
+        on. A lapsed account never keeps a subscription that could charge.
     *   The account has an unfinished subscription (`created`, with no paid
         invoice) whose `expire_by` is more than 10 minutes away: the server
         reuses it, so a second tab, a "Try again" or a quick second visit
@@ -1037,10 +1037,19 @@ Once an hour, and once at start, it syncs each account that has a subscription
 stored as live and either no paid-until or a paid-until that has passed. That
 is every account in its renewal window, in its 7 days, or lapsed with a
 subscription not yet cancelled. Accounts before their paid-until are not
-read. One account at a time, through the account's queue. The sync cancels
-the live subscriptions of a lapsed account. So within an hour of its lock
-date an account stops being chargeable, even if the person never opens the
-app again, and a renewal whose event was missed is found within an hour.
+read. One account at a time, through the account's queue; never two passes
+at once, so an hour that comes while a pass is still running is skipped.
+The sync cancels the live subscriptions of a lapsed account. So within an
+hour of its lock date an account stops being chargeable, even if the person
+never opens the app again, and a renewal whose event was missed is found
+within an hour. An account whose sync fails, because Razorpay does not
+answer or does not recognise a stored subscription (section 3), does not
+stop the pass: it is written to the server's log, one line at every pass
+until it syncs (`<time> sweep: <account id> not synced: <why>`), and the
+other accounts are synced. On the stop signal no pass starts again, and a
+running pass ends after the account it is syncing. As built in R3, the
+pass is `sweepAccounts(db, razorpay, now, log)` and `startSweeping` starts
+and stops it.
 
 **What if the person pays in the meantime.** Any payment Razorpay takes on a
 live subscription in the 7 days, whether a retry of Razorpay's own, one
@@ -1492,9 +1501,9 @@ documentation:
     `created` for a while before `expired` (E29); several live subscriptions
     for one person are allowed (E20).
 *   **A charge that takes time to settle**: a renewal's payment is `created`
-    first and becomes `captured` or `failed` after a delay a test sets
-    (six minutes by default, as observed, E22; a test sets seconds), or at
-    once on a control.
+    first and becomes `captured` or `failed` after a delay a test sets in
+    seconds (Razorpay's took about six minutes, E22), or at once on a
+    control. A renewal for which the test sets no delay is charged at once.
 *   **Controls under `/test/`**, for a test to: renew a subscription (paying
     or failing, with chosen invoice dates); set its status (`pending`,
     `halted` and the rest, which Razorpay's test mode cannot reach); refund a
@@ -1945,7 +1954,7 @@ The table lists the entries of each slice.
 | --- | --- |
 | R1 | 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41 |
 | R2 | 2, 16, 18, 19, 20, 21, 22, 23, 24, 25, 28, 31, 32, 40 |
-| R3 | 3, 7, 10, 15, 16, 18, 20, 31, 40 |
+| R3 | 3, 7, 10, 11, 15, 16, 18, 20, 31, 33, 35, 40 |
 | R4 | 2, 3, 4, 18, 19, 26, 27, 28, 31, 32, 33, 35, 40 |
 | R5 | 3, 11, 18, 35, 38, 40, 42 |
 
@@ -1993,8 +2002,10 @@ above.
     section 3, the per-account queue (`inAccountQueue(accountId, task)`),
     `liveSubscriptionsOf`, and a `thorough` option that reads every paid
     invoice's payment, for `account sync`. R3: the settling timer,
-    `sweepAccounts`, the lapse cancel, the duplicate rule, cancelling an ended
-    subscription's invoices. R4: `cancelPlan(accountId)`, used by
+    `sweepAccounts` and `startSweeping`, the lapse cancel, the duplicate rule,
+    cancelling an ended subscription's invoices. Checkout's own cancel of a
+    lapsed account's subscriptions, R1's, goes: the sync it starts with does
+    it. R4: `cancelPlan(accountId)`, used by
     `billing/cancel`. R5: the recovery of `sync --all`.
 
 #### 4. `server/payPage.ts` (Create)
@@ -2046,8 +2057,11 @@ above.
 *   **Type / Scope**: The owner's commands.
 *   **Proposed Changes**: R1: `show`'s Razorpay lines, `end`, `delete` and
     `sync <email>` as section 9, with `stripe: () => Stripe` replaced by
-    `razorpay: () => RazorpayClient`. R5: `sync --all`, the payments in
-    `show`, and the usage text.
+    `razorpay: () => RazorpayClient`. R3: the payments in `show`, a line
+    each with its period, amount and currency, subscription and "refunded",
+    so that a payment landing at the moment of a cancel (section 4) can be
+    found. R5: `sync --all`, a duplicate's mark in `show`, and the usage
+    text.
 
 #### 12. `server/config.ts` (Modify)
 
@@ -2086,7 +2100,7 @@ above.
     subscription with no paid invoice needs it. R2: the subscription's page can
     pay the newest unpaid invoice when a test asks; and a first payment can be
     held back from confirmation until a test confirms it, for CUJ 2. R3: the settling delay's
-    `created` payments on renewal.
+    `created` payments on renewal, and a control that settles them at once.
 
 #### 17. `server/testing.ts` (Modify)
 
@@ -2104,8 +2118,8 @@ above.
     `billing.test.ts`, `razorpayWebhook.test.ts`, and changes to
     `account.test.ts`, `commands.test.ts`, `config.test.ts`, `db.test.ts`,
     `app.test.ts`; R2 `billing.test.ts` for `payment-method`; R3
-    `paidTime.test.ts` and `account.test.ts`; R4 `billing.test.ts`; R5
-    `commands.test.ts`.
+    `paidTime.test.ts`, `account.test.ts` and `commands.test.ts` for the
+    payments in `show`; R4 `billing.test.ts`; R5 `commands.test.ts`.
 
 **The app**
 
@@ -2246,7 +2260,9 @@ above.
     `setup.ts` no longer starts Stripe's tool or a clock, and passes a
     random `RAZORPAY_WEBHOOK_SECRET`; `payment.spec.ts` rewritten with steps 1 to 3, 6 and 7 of
     section 11; `README.md` says what the owner adds to the settings file and
-    the renewal checked by hand. R4: steps 4 and 5.
+    the renewal checked by hand. R3: the renewal by hand in `README.md`,
+    with what `account sync` and `account show` say at each step. R4:
+    steps 4 and 5.
 
 **Build, rules and documents**
 
@@ -2261,6 +2277,8 @@ above.
 *   **Proposed Changes**: R1: "Payment" rewritten for Razorpay; the settings
     table; what the owner sets in Razorpay's dashboard for the test account
     (the plan, the keys, no webhook needed); "The Stripe API version" removed.
+    R3: the sync's changes in Razorpay, the settling timer, the sweep, the
+    check-in's third row, `show`'s payments and the stand-in's settling.
     R4: "Your plan". R5: the commands, "Backups" with `account sync --all`,
     and "Before launch" with this document's list in place of "Stripe, live
     mode".

@@ -8,6 +8,13 @@ import { TripLink } from "./TripLink";
 
 const link = "underline hover:text-ink";
 
+/**
+ * How long after paid-until a renewal may still be completing before the app says it cannot confirm
+ * it: a UPI renewal completes by 9 PM IST on the debit day or the next, an eMandate in one to two days
+ * (docs/designs/payments-razorpay.md, Q12, E48).
+ */
+const renewalLeeway = 2 * 24 * 60 * 60;
+
 /** The time in seconds since 1970, read again once a minute, so a warning appears when its day comes with the app open. */
 function useMinute(): number {
   const [now, setNow] = useState(secondsNow);
@@ -51,7 +58,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
         Your plan is paid until the end of {lastDayPaid(paidUntil)}. You lose access to your projects {grace / (24 * 60 * 60)} days after the plan ends.
       </p>
     );
-  if (now > paidUntil) return <p className={className}>We can't confirm your renewal. Connect before {lock} to keep working.</p>;
+  if (now >= paidUntil + renewalLeeway) return <p className={className}>We can't confirm your renewal. Connect before {lock} to keep working.</p>;
   return null;
 }
 

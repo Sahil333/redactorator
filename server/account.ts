@@ -22,7 +22,7 @@ function lastState(db: Db, accountId: string): string {
 }
 
 /**
- * Whether the check-in syncs first (docs/designs/payments-razorpay.md, section 3, "When it runs"):
+ * Whether the check-in syncs before it answers (docs/designs/payments-razorpay.md, section 3, "When it runs"):
  * while a checkout is in progress, so a payment whose return never came counts; and between
  * paid-until and the lock date with a live subscription, so a renewal whose event was missed counts.
  */
@@ -60,7 +60,11 @@ export function accountRoutes({ db, razorpay, recordKey, session, now }: Account
     await syncWhenDue(db, razorpay, id, now());
     const state = stateOf(db, id, now());
     if (lastState(db, id) !== state) record(db, id, now(), "state", { to: state });
-    if (state === "lapsed") return c.json({ id, state, email });
+    if (state === "lapsed") {
+      // A lapsed account never keeps a subscription that could charge: the sync that cancels it runs after the answer.
+      if (liveSubscriptionsOf(db, id).length > 0) void inAccountQueue(id, () => syncAccount(db, razorpay, id, now())).catch(() => undefined);
+      return c.json({ id, state, email });
+    }
     const signed = await issueRecord(db, recordKey, id, state, now());
     return c.json(state === "free" ? { id, state, email, remaining: remainingOf(db, id), record: signed } : { id, state, email, record: signed });
   });

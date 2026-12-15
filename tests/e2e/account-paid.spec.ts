@@ -418,6 +418,69 @@ test("journey 6: a failed renewal warns with the lock date and a link to Razorpa
   await expect(page.getByText("Code: lapsed")).toBeVisible();
 });
 
+test("journey 6 at the lock date: the next check-in shows the pay page, and after answering the server cancels the subscription and its unpaid invoices, so nothing more can be charged", async ({ page }) => {
+  const person = await signedIn(page);
+  // Paid time that ended 7 days less 20 seconds ago, its renewal failed: the account lapses 20 seconds from now.
+  const until = secondsNow() - 7 * day + 20;
+  const subscription = await subscribedAs(page, { start: until - 30 * day, end: until }, [{ start: until, end: until + 30 * day, paid: false }]);
+  await page.reload();
+  await expect(page.getByText(`Your payment failed. Change how you pay before ${dateOf(until + 7 * day)}`, { exact: true })).toBeVisible();
+  expect(await razorpay.subscription(subscription)).toMatchObject({ status: "active", invoices: ["issued", "paid"] });
+
+  await expect.poll(() => account("show", person.email), { timeout: 30_000 }).toContain("State:      lapsed");
+  await checkInNow(page);
+
+  await expect(payPage(page)).toBeVisible();
+  await expect.poll(() => razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
+  expect(subscriptionsOf(person.email)).toEqual([{ id: subscription, status: "cancelled" }]);
+  expect(account("show", person.email)).toContain('cancelled  {"why":"lapsed"}');
+});
+
+test("journey 5: while a renewal's charge settles nothing is shown as failed; once Razorpay settles it, paid-until moves to the new invoice's end and the warning goes at the next check-in", async ({ page }) => {
+  const person = await signedIn(page);
+  const until = secondsNow() - 3 * day;
+  const subscription = await subscribedAs(page, { start: until - 30 * day, end: until });
+  await razorpay.renew(subscription, { start: until, end: until + 30 * day, paid: true, settlesIn: 60 * 60 });
+  await page.reload();
+
+  const notConfirmed = page.getByText(`We can't confirm your renewal. Connect before ${dateOf(until + 7 * day)} to keep working.`, { exact: true });
+  await expect(notConfirmed).toBeVisible();
+  await checkInNow(page);
+  await expect(notConfirmed).toBeVisible();
+  await expect(page.getByText(/^Your payment failed/)).toHaveCount(0);
+  expect(account("show", person.email)).toContain("Renewal:    no failed charge; renews");
+
+  await razorpay.settle(subscription);
+  await checkInNow(page);
+
+  await expect(notConfirmed).toHaveCount(0);
+  expect(paidUntilOf(person.email)).toBe(until + 30 * day);
+});
+
+test("the renewal warning shows only from 2 days after paid-until, with the browser's clock moved; a failed payment's warning shows at once", async ({ page }) => {
+  await page.clock.install();
+  await signedIn(page);
+  const until = secondsNow() - 60 * 60;
+  await subscribedAs(page, { start: until - 30 * day, end: until });
+  await page.reload();
+  await expect(accountButton(page)).toBeVisible();
+  const notConfirmed = page.getByText(`We can't confirm your renewal. Connect before ${dateOf(until + 7 * day)} to keep working.`, { exact: true });
+  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(notConfirmed).toHaveCount(0);
+
+  // Two minutes short of 2 days after paid-until, then past it.
+  await page.clock.fastForward((until + 2 * day - 120 - secondsNow()) * 1000);
+  await expect(notConfirmed).toHaveCount(0);
+  await page.clock.fastForward(3 * 60 * 1000);
+  await expect(notConfirmed).toBeVisible();
+
+  await signedIn(page);
+  const failed = secondsNow() - 60 * 60;
+  await subscribedAs(page, { start: failed - 30 * day, end: failed }, [{ start: failed, end: failed + 30 * day, paid: false }]);
+  await page.reload();
+  await expect(page.getByText(`Your payment failed. Change how you pay before ${dateOf(failed + 7 * day)}`, { exact: true })).toBeVisible();
+});
+
 test("journey 7: paying again from the lock cancels the old subscription at once, makes a new one, and opens the app as paid until a month from now", async ({ page }) => {
   const person = await signedIn(page);
   const old = await subscribedAs(page, { start: secondsNow() - 38 * day, end: secondsNow() - 8 * day }, [{ start: secondsNow() - 8 * day, end: secondsNow() + 22 * day, paid: false }]);

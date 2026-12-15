@@ -2,6 +2,7 @@ import { createServer, type Socket } from "node:net";
 import { jwtVerify } from "jose";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { recent } from "./events";
+import { inAccountQueue } from "./paidTime";
 import { paidUntil } from "./plan";
 import { startTestServer, type TestServer } from "./testing";
 
@@ -145,5 +146,38 @@ test("when Razorpay does not answer within 5 seconds, the check-in that syncs an
     for (const socket of sockets) socket.destroy();
     silent.close();
     await slow.close();
+  }
+});
+
+test("G7: a lapsed account's check-in answers lapsed without waiting for Razorpay, and the sync after it cancels the live subscription and its unpaid invoices", { timeout: 30_000 }, async () => {
+  const { id, cookie } = await server.signedIn("lapsing@example.com");
+  const { subscription } = await server.pay(cookie);
+  const until = paidUntil(server.db, id) ?? 0;
+  await server.razorpay.renew(subscription, { start: until, end: until + 30 * day, paid: false });
+  const now = server.clock.now;
+  try {
+    server.clock.now = until + 7 * day + 1;
+    // The first session has ended by now.
+    const { checkIn } = await server.signedIn("lapsing@example.com");
+    // Razorpay does not answer the first call of the sync that follows.
+    await server.razorpay.silent(1);
+    const started = Date.now();
+    expect((await answerOf(checkIn)).answer).toEqual({ id, state: "lapsed", email: "lapsing@example.com" });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await inAccountQueue(id, async () => undefined);
+    expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "active" });
+
+    // The next check-in tries again, and this time Razorpay answers.
+    expect((await answerOf(checkIn)).answer).toMatchObject({ state: "lapsed" });
+    await inAccountQueue(id, async () => undefined);
+    expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
+    expect(recent(server.db, id, 20).filter(({ kind }) => kind === "cancelled")).toEqual([{ at: until + 7 * day + 1, kind: "cancelled", detail: '{"why":"lapsed"}' }]);
+
+    // With nothing live left, a check-in makes no call.
+    const before = (await server.razorpay.calls()).length;
+    await checkIn();
+    expect((await server.razorpay.calls()).length).toBe(before);
+  } finally {
+    server.clock.now = now;
   }
 });
