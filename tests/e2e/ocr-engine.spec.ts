@@ -1,7 +1,7 @@
 // The real OCR engine in the built app (docs/designs/ocr-and-images.md, slice S5): the one browser
-// test that does not install the fake engine. A made-up scan is read by PaddleOCR on ONNX Runtime
-// Web, and joins with the words it read as its page text; the engine asks only the app's own
-// address for its files, which are the build's own.
+// test in which the real engine reads (reading.spec.ts's CUJ 18 keeps its models from it). A
+// made-up scan is read by PaddleOCR on ONNX Runtime Web, and joins with the words it read as its
+// page text; the engine asks only the app's own address for its files, which are the build's own.
 import { readdirSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { test } from "./coverage";

@@ -23,7 +23,7 @@ replace (T45). `ocrEngine.ts` is built as a file of its own,
 `assets/ocrEngine-<hash>.js`, because the worker imports it only with a dynamic
 `import()` when the engine is first asked for; a test serves a fake in its place
 as the worker asks for it (`tests/e2e/fakes.ts:fakeOcrEngine`).
-`tests/e2e/ocr-engine.spec.ts` is the one browser test that runs it.
+`tests/e2e/ocr-engine.spec.ts` is the one browser test in which it reads; `reading.spec.ts`'s CUJ 18 serves its models as missing.
 
 ```text
 load: models fetched from the build ─▶ SHA-256 checked ─▶ sessions ─▶ self-test ─▶ stamp

@@ -64,7 +64,9 @@ const modelOf =
 async function model(url: string, name: string): Promise<Model> {
   const response = await fetch(url).catch(() => undefined);
   if (response?.ok !== true) throw "engine-missing" satisfies OcrEngineErrorCode;
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const body = await response.arrayBuffer().catch(() => undefined);
+  if (body === undefined) throw "engine-missing" satisfies OcrEngineErrorCode;
+  const bytes = new Uint8Array(body);
   if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256Of(name)) throw "engine-load" satisfies OcrEngineErrorCode;
   return modelOf(
     await ort.InferenceSession.create(bytes).catch(() => {

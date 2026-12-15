@@ -197,7 +197,8 @@ test("a project made from typed PDFs and scans opens once they are prepared, the
 });
 
 test("when the engine cannot be loaded, the scan is not read, the user is told, and turning OCR off joins it unread (CUJ 18)", async ({ page }) => {
-  // No fake: the engine's own file, which until slice S5 holds no engine.
+  // No fake: the engine's own file, whose models cannot be had, as on a machine where they did not arrive.
+  await page.route("**/assets/*.onnx", (route) => route.fulfill({ status: 404 }));
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, scanPdf);
   await expect(row(page, "ocr-scan.pdf")).toContainText("Not read yet");

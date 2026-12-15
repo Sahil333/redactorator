@@ -18,7 +18,7 @@ import type { EnginePixels, EngineWord } from "../ocrEngine";
 import selfTest from "../assets/self-test.json";
 import { passesSelfTest } from "../selfTest";
 import { boxes } from "./boxes";
-import { crop, resize, type Corners, type Crop, type Point, type Projective, type Raster } from "./crops";
+import { crop, rasterOf, resize, type Corners, type Crop, type Point, type Projective, type Raster } from "./crops";
 import { detectorSize, detectorTensor, type Model, type Tensor, type TextMap } from "./detector";
 import { batches, decode, recognizerTensor, type Line, type Span } from "./recognizer";
 import { charsOf, readPicture, wordsOf } from "./words";
@@ -247,6 +247,10 @@ test("the self-test passes the words the reference read in its picture, and fail
 });
 
 describe.each(pictures)("$name", (picture) => {
+  test("the picture reaches the models in OpenCV's order, blue, green, red", () => {
+    expect(rasterOf(pixelsOf(picture))).toStrictEqual(raster(picture));
+  });
+
   test("the detector's input: the picture resized within one level, then its tensor exactly", () => {
     const { resized, tensor } = picture.detector;
     expect(detectorSize(picture.width, picture.height)).toStrictEqual([resized.width, resized.height]);
