@@ -172,10 +172,26 @@ it would anyway. Only step 4 needs it.
    treats a finished emailed code as proof of the address whatever this flag says; the answer is
    recorded in the design's open questions.
 6. **A renewal** (the design's section 11; Razorpay's Test Mode has no clock and sends no events
-   here). With `pnpm server` and the Test Mode settings (the key, the plan and any webhook secret),
-   sign in as the test user, choose "Upgrade" and pay with the test card. In Razorpay's dashboard
-   (Test Mode, Subscriptions), open that subscription and press "Charge this now"; the dashboard may
-   say "Charge attempt failed" even after a success, which is wrong and is ignored. About six minutes
-   later run `pnpm account sync <address>` with the same settings: paid-until moves by a month, to
-   the new invoice's `billing_end`. It can be done once per period per subscription. Then
-   `pnpm account delete <address>` cancels the subscription.
+   here). "Charge this now" charges before paid-until, when neither the check-in nor the hourly
+   sweep reads Razorpay (they read only once paid-until has passed), so `pnpm account sync` is what
+   finds it. With `pnpm server` and the Test Mode settings (the key, the plan and any webhook
+   secret), sign in as the test user, choose "Upgrade" and pay with the test card (demo bank
+   **Success**). Then:
+   1. `pnpm account show <address>`: one `Razorpay:` line, the subscription `active`; one
+      `Payment:` line, its period ending at midnight IST a month on (18:30 UTC the day before), the
+      same time as `Paid until:`; `Renewal:    no failed charge; renews`.
+   2. In Razorpay's dashboard, in Test Mode: Subscriptions, open that subscription (its id is on the
+      `Razorpay:` line), and press **Charge this now**, confirming if the dashboard asks. It may
+      say "Charge attempt failed" even after a success; that is wrong and is ignored.
+   3. At once, `pnpm account sync <address>`: "synced; nothing changed.". The renewal's payment is
+      still `created` while it settles, and the new invoice is issued with its dates but not paid,
+      which moves nothing.
+   4. About six minutes later, `pnpm account sync <address>` again: it says `Paid until:` changed,
+      to a month after the first period's end. `pnpm account show <address>` now lists two
+      `Payment:` lines on the one subscription, the newer for the next period, and still
+      `no failed charge; renews`.
+   5. In the app, reload the page: it stays on the paid plan, with no warning.
+   6. `pnpm account delete <address> --yes` cancels the subscription.
+
+   It can be done once per period per subscription. If step 4 still says nothing changed after ten
+   minutes, open the subscription's invoices in the dashboard and note the newest one's status.

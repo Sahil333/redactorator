@@ -1,8 +1,12 @@
 // Six facts about the repo's MuPDF.js build that Phase 5 relies on, each asserted as observed: the
 // second layer of D20 in docs/designs/pseudonyms-and-restore.md, whose appendix "Facts about
-// MuPDF.js (slice S0b)" records them. A new build that changes one fails here.
+// MuPDF.js (slice S0b)" records them. A seventh, Phase 7's question Q10, says how our OCR layer can
+// be taken out of a page that redaction rewrote (docs/designs/ocr-and-images.md, T34). A new build
+// that changes one fails here.
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
+import { putReplacement } from "./replace";
+import { readText } from "./text";
 
 const HEIGHT = 400;
 type Resources = (document: mupdf.PDFDocument) => Record<string, unknown>;
@@ -321,5 +325,108 @@ describe("6. Applying redactions on a page", () => {
     redactArea(page, [5, HEIGHT - 205, 70, HEIGHT - 175], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     expect(textOf(page)).toBe("");
     expect(page.getObject().get("Annots").length).toBe(0);
+  });
+});
+
+describe("7. Taking our layer out of a page redaction rewrote (Q10)", () => {
+  // MuPDF's text removal that takes only text not drawn (render mode 3, or no opacity); MuPDF.js
+  // names no constant for it.
+  const REDACT_TEXT_REMOVE_INVISIBLE = 2;
+  const PICTURE = `q ${HEIGHT} 0 0 ${HEIGHT} 0 0 cm /Im Do Q`;
+  // A typed stamp inside the box of the layer's word "Claim", and a typed line apart.
+  const TYPED = "BT /F 6 Tf 0 Tr 0 g 1 0 0 1 62 301 Tm (PAID) Tj ET BT /F 12 Tf 0 Tr 0 g 1 0 0 1 60 100 Tm (Typed line) Tj ET";
+  // Our layer as the layer step writes it: one text object a word, render mode 3, a space after
+  // each word but the last of its line.
+  const LAYER = [
+    "BT /F 12 Tf 3 Tr 1 0 0 1 60 300 Tm [(Claim) ( ) 0] TJ ET",
+    "BT /F 12 Tf 3 Tr 1 0 0 1 106 300 Tm [(Desmond) ( ) 0] TJ ET",
+    "BT /F 12 Tf 3 Tr 1 0 0 1 168 300 Tm (Achterberg) Tj ET",
+  ].join("\n");
+  type Way = "named mark" | "form" | "second pass";
+
+  /** The page: a picture over it all, the typed text, and our layer held the way `way` holds it. */
+  function scan(way: Way): mupdf.PDFDocument {
+    let ocg: mupdf.PDFObject | undefined;
+    const document = onePage(way === "named mark" ? `${PICTURE} ${TYPED} /OC /OCR BDC ${LAYER} EMC` : way === "form" ? `${PICTURE} ${TYPED} /OCR Do` : `${PICTURE} ${TYPED} ${LAYER}`, (each) => {
+      const font = helvetica(each);
+      ocg = each.addObject({ Type: "OCG", Name: "OCR" });
+      const layer = each.addStream(LAYER, { Type: "XObject", Subtype: "Form", BBox: [0, 0, HEIGHT, HEIGHT], Resources: font });
+      const picture = each.addStream(new Uint8Array(100).fill(200), { Type: "XObject", Subtype: "Image", Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: "DeviceGray" });
+      return { ...font, XObject: { Im: picture, ...(way === "form" ? { OCR: layer } : {}) }, Properties: { OCR: ocg } };
+    });
+    if (way === "named mark" && ocg !== undefined) document.getTrailer().get("Root").put("OCProperties", { OCGs: [ocg], D: { ON: [ocg] } });
+    return document;
+  }
+
+  /** The writer's text pass: "Desmond" removed, and the stand-in PERSON_1 written at its place (patch 0006). */
+  function pseudonymised(document: mupdf.PDFDocument): void {
+    const page = document.loadPage(0);
+    const { text, ink, places } = readText(page);
+    const start = text.chars.map(({ c }) => c).join("").indexOf("Desmond");
+    const bands = ink.chars.slice(start, start + "Desmond".length).flatMap(({ box }) => (box === undefined ? [] : [box]));
+    const area: mupdf.Rect = [Math.min(...bands.map((b) => b.x0)), Math.min(...bands.map((b) => b.y0)), Math.max(...bands.map((b) => b.x1)), Math.max(...bands.map((b) => b.y1))];
+    const annotation = page.createAnnotation("Redact");
+    annotation.setRect(area);
+    const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+    const at = places[start]?.origin;
+    if (at === undefined) throw new Error("No origin");
+    putReplacement(document, page, annotation, { text: "PERSON_1", font: { object: font, advance: () => 600 }, at, width: 80 });
+    page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+  }
+
+  /** `document` saved with a layer that is off, opened again (MuPDF reads which layers are off as it opens a file), and saved with `drop-hidden-oc`. */
+  function droppingHidden(document: mupdf.PDFDocument, off: mupdf.PDFObject): Uint8Array {
+    document.getTrailer().get("Root").put("OCProperties", { OCGs: [off], D: { OFF: [off] } });
+    return reopened(document.saveToBuffer("").asUint8Array()).saveToBuffer("drop-hidden-oc,garbage=4,compress").asUint8Array().slice();
+  }
+
+  /** The three things T34 asks of a page once our layer is taken out. */
+  function judged(saved: Uint8Array) {
+    const read = textOf(reopened(saved).loadPage(0)).replace(/\s/g, "");
+    return { ocrGone: !/Claim|Desmond|Achterberg/.test(read), othersKept: read.includes("PAID") && read.includes("Typedline"), standIn: read.includes("PERSON_1") };
+  }
+
+  test("way 1: redaction keeps a named mark round the layer, but writes the stand-in inside it, so taking the mark out takes the stand-in", () => {
+    const document = scan("named mark");
+    pseudonymised(document);
+    const content = contentOf(document.loadPage(0)).replace(/\s+/g, " ");
+    expect(content).toMatch(/\/OC ?\/OCR BDC.*PERSON_1.*EMC/);
+    const ocg = document.loadPage(0).getObject().get("Resources").get("Properties").get("OCR");
+    expect(judged(droppingHidden(document, ocg))).toEqual({ ocrGone: true, othersKept: true, standIn: false });
+  });
+
+  test("way 2: redaction draws a copy of the layer's form and writes the stand-in inside the copy, so taking the form out takes the stand-in", () => {
+    const document = scan("form");
+    pseudonymised(document);
+    const page = document.loadPage(0);
+    const forms: string[] = [];
+    page.getObject().get("Resources").get("XObject").forEach((value) => {
+      if (value.get("Subtype").asName() === "Form") forms.push(value.readStream().asString());
+    });
+    expect(forms).toHaveLength(1);
+    expect(forms[0]).toContain("PERSON_1");
+    expect(contentOf(page)).not.toContain("PERSON_1");
+    const off = document.addObject({ Type: "OCG", Name: "OCR" });
+    page.getObject().get("Resources").get("XObject").forEach((value) => {
+      if (value.get("Subtype").asName() === "Form") value.put("OC", off);
+    });
+    expect(judged(droppingHidden(document, off))).toEqual({ ocrGone: true, othersKept: true, standIn: false });
+  });
+
+  test("way 3 holds: a second pass that takes only text not drawn, one area a layer character, takes every one and keeps the typed stamp inside a word box and the stand-in, which the patch writes drawn", () => {
+    // The areas as the writer gives them: one Redact annotation, one quad point a character.
+    // The layer's characters, read where the layer step put them: its spaces too.
+    const layer = readChars(onePage(LAYER, helvetica).loadPage(0));
+    const document = scan("second pass");
+    pseudonymised(document);
+    const page = document.loadPage(0);
+    page.createAnnotation("Redact").setQuadPoints(layer.map(({ box: [x0, y0, x1, y1] }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
+    page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    const saved = document.saveToBuffer("garbage=4,compress").asUint8Array().slice();
+    expect(judged(saved)).toEqual({ ocrGone: true, othersKept: true, standIn: true });
+    // Nothing of the layer is left, not even its spaces, and the picture is still drawn.
+    const after = reopened(saved).loadPage(0);
+    expect(textOf(after).replace(/\s/g, "")).toBe("PAIDTypedlinePERSON_1");
+    expect(contentOf(after)).toMatch(/\/Im\w* Do/);
   });
 });

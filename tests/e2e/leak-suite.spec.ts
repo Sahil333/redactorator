@@ -6,6 +6,9 @@
 // downloads as. Each also checks that preparing it recorded the entry's kind, which the app reports
 // as removed. A refusal entry is one test: the file is refused with its sentence at its stage, and
 // nothing is downloaded. An entry with `since` is skipped until its slice has merged (leakVectors.ts).
+// A scan's entry is read with OCR on, the fake engine giving its words, and an entry of phase 7 with
+// no mark is judged on the file downloaded in each mode, as the app writes our layer out of it
+// (docs/designs/ocr-and-images.md, T34).
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
@@ -13,7 +16,7 @@ import type { ErrorCode } from "../../engine/api/errors";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
 import { downloadIn, expectNotAdded, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
 import { test } from "./coverage";
-import { makeMark, runs, vectors, type Mode } from "./leakVectors";
+import { makeMark, openFixture, runs, vectors, type Mode } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
 // The reader's own sentences, which it sends with these refusals (engine/pdf/read.ts); `open-failed`
@@ -64,8 +67,7 @@ for (const vector of vectors) {
     const declare = runs(vector, mode) ? test : test.skip;
     if (typeof outcome !== "string") {
       declare(`${vector.id} is refused in ${mode} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
-        await openApp(page);
-        await openPdf(page, fixturePath(vector.fixture));
+        await openFixture(page, vector.fixture);
         await setMode(page, mode);
         await makeMark(page, vector);
         await eyeButton(page).click();
@@ -75,19 +77,27 @@ for (const vector of vectors) {
       continue;
     }
     declare(`${vector.id} in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
-      const fixture = fixturePath(vector.fixture);
-      await openApp(page);
-      await openPdf(page, fixture);
+      await openFixture(page, vector.fixture);
       await makeMark(page, vector);
-      await judgeListed(fixture, await downloadIn(page, mode), judged.checks);
+      await judgeListed(fixturePath(vector.fixture), await downloadIn(page, mode), judged.checks);
     });
   }
 }
 
 const markless = vectors.filter((vector) => vector.mark === null && typeof vector.expect === "string");
-const unmarked = Map.groupBy(markless.filter((vector) => runs(vector)), (vector) => vector.fixture);
-
 for (const vector of markless.filter((each) => !runs(each))) test.skip(`${vector.id}: ${vector.howItLeaks}`, () => {});
+
+// Phase 7's entries with no mark: the file a document with no marks downloads as, in each mode.
+for (const vector of markless.filter((each) => runs(each) && "since" in each)) {
+  for (const mode of ["Redact", "Pseudonymise"] as const) {
+    test(`${vector.id}, downloaded in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
+      await openFixture(page, vector.fixture);
+      await judgeListed(fixturePath(vector.fixture), await downloadIn(page, mode), vector.checks);
+    });
+  }
+}
+
+const unmarked = Map.groupBy(markless.filter((vector) => runs(vector) && !("since" in vector)), (vector) => vector.fixture);
 
 for (const [fixture, entries] of unmarked) {
   test(`preparing ${fixture} cleans it, or keeps what it keeps by decision: ${entries.map((entry) => entry.id).join(", ")}`, async ({ page }) => {

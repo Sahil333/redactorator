@@ -3,7 +3,7 @@ import { isPageIndex, parseBox } from "../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
 import type { RestoreRecord } from "../model/restore";
 import { isStandIn } from "../model/standIns";
-import { parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind, parseWrittenStandIn } from "../model/parse";
+import { optionalOcrWords, parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind, parseWrittenStandIn } from "../model/parse";
 import {
   engineErrorCodes,
   isFileNumber,
@@ -37,8 +37,11 @@ export function parsePdfRequest(data: unknown): PdfRequest | undefined {
   if (!isRecord(data) || !isFileNumber(data.file)) return undefined;
   const { file } = data;
   switch (data.type) {
-    case "open":
-      return data.bytes instanceof ArrayBuffer ? { type: "open", file, bytes: data.bytes } : undefined;
+    case "open": {
+      // A page's ranges are checked against its text where they are used, so here only for their shape.
+      const ocr = parseAll(data.ocr, (page) => optionalOcrWords(page, Number.MAX_SAFE_INTEGER)?.ocrWords);
+      return data.bytes instanceof ArrayBuffer && ocr ? { type: "open", file, bytes: data.bytes, ocr } : undefined;
+    }
     case "render":
       return isSource(data.source) && isPageIndex(data.page) && isPositiveNumber(data.scale)
         ? { type: "render", file, source: data.source, page: data.page, scale: data.scale }

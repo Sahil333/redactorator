@@ -291,12 +291,32 @@ amount and currency; a full refund ends that period at its start (a partial one 
 `charge_failed_at` when past paid-until a live subscription is `pending` or `halted` or a payment of
 its newest unpaid invoice failed; and `will_not_renew` when no subscription is live. A subscription's
 own dates (`current_start`, `current_end`, `charge_at`) are never read: they move on whether or not a
-renewal is paid. It changes nothing in Razorpay. It reads Razorpay's present state, so calling it
-twice, late or in any order gives the same result. A subscription Razorpay still reads `created`
-once its first invoice is paid, as it does for a few seconds after paying, counts as live.
+renewal is paid. It reads Razorpay's present state, so calling it twice, late or in any order gives
+the same result. A subscription Razorpay still reads `created` once its first invoice is paid, as it
+does for a few seconds after paying, counts as live. Then it makes the changes the rules ask of
+Razorpay, each cancel at once and never at the cycle's end: a lapsed account's live subscriptions are
+cancelled with their unpaid invoices, so it can no longer be charged (but for one made by a checkout
+still in progress, the person paying again); of several live subscriptions,
+all but the earliest made; and an ended subscription's unpaid invoices. When it finds a renewal's
+payment still `created`, as a charge is for some minutes before it settles, it syncs the account
+again 7 minutes later, at most 3 times in a row (a timer in memory, one per account, lost on a
+restart); a timer's sync that fails is written to the server's log as
+`<time> settling: <account id> not synced: <why>`.
 
-**The account's queue.** Checkout, the return, the check-in's sync and an event's sync of one
-account run one after another, never at once, so two tabs that pay at the same moment get one
+**The hourly sweep.** `startSweeping` in `paidTime.ts`, started by `index.ts` once the database is
+open and stopped on `SIGINT` or `SIGTERM`, syncs once at start and then every hour each account with
+a subscription stored as live and either no paid-until or one that has passed: every account in its
+renewal window, in its 7 days, or lapsed with a subscription not yet cancelled; and each account with
+an unfinished subscription (not ended, no paid invoice), so a payment whose return and event never
+came is found. So within an hour of
+its lock date an account can no longer be charged, even if its person never opens the app. It syncs
+one account at a time, through the account's queue, and never runs two passes at once. An account
+whose sync fails, as when Razorpay does not answer or does not recognise a stored subscription, is
+written to the server's log, `<time> sweep: <account id> not synced: <why>`, at every pass until it
+syncs; the others are synced.
+
+**The account's queue.** Checkout, the return, the check-in's sync, an event's sync, the settling
+timer's and the sweep's sync of one account run one after another, never at once, so two tabs that pay at the same moment get one
 subscription. The `account` command runs in its own process, outside it.
 
 **Calls to Razorpay.** Every call has a 10-second limit. A `429` is sent again after the seconds its
@@ -307,9 +327,12 @@ an answer ends the sync without writing; the next trigger reads again.
   bad-signature` when it does not check), answers `200`, then finds the event's subscription and
   syncs its account. An event is a reason to sync, never the data, so a repeated or out-of-order one
   changes nothing. An event about a subscription the server does not have does nothing.
-- The check-in syncs first, waiting at most 5 seconds, while a checkout is in progress (a
-  subscription with no paid invoice made in the last 75 minutes), and when the account has a live
-  subscription and the time is between its paid-until and its lock date. Otherwise it makes no call.
+- The check-in syncs first, waiting at most 5 seconds, while the account has an unfinished
+  subscription (not ended, no paid invoice, whatever its age), and when the account has a live
+  subscription and the time is between its paid-until and its lock date. A lapsed account with a
+  subscription still stored as live is answered `lapsed` at once, and the sync that cancels the
+  subscription runs after the answer. A check-in sync that fails, whichever of these started it, is
+  written to the server's log as `<time> check-in: <account id> not synced: <why>`. Otherwise it makes no call.
 - `GET /api/v1/billing/portal`, until "Your plan" replaces it: the live subscription's own page on
   Razorpay, which does not send the person back; with no live subscription, checkout.
 
@@ -331,7 +354,9 @@ For the Test Mode account the real suite uses:
 
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
   Razorpay subscriptions newest first, each with its status as last read and when it was made and
-  read, whether its last charge failed and whether it renews, and, under "Recent events, newest
+  read, its paid invoices newest first, each with its period, amount, subscription and "refunded"
+  where it was (a refunded one shows only its start) (a payment on a subscription the server had cancelled is one to refund if the owner
+  chooses), whether its last charge failed and whether it renews, and, under "Recent events, newest
   first:", its last 20 events but the record issued at every check-in. It makes no call to Razorpay.
 - `grant <email> --until <YYYY-MM-DD> --note <text> [--yes]`: paid time until the end of that day in
   UTC. For an account with no paid time yet it first says that the account will lock 7 days after
@@ -369,7 +394,9 @@ For the Test Mode account the real suite uses:
 
 - `sync <email>`: reads the account's subscriptions from Razorpay, the refund of every paid invoice
   included, writes what it finds, and says what changed: after a refund in Razorpay's dashboard, or
-  for "I paid but the app says free". An account with no subscription makes no call.
+  for "I paid but the app says free". Like every sync, it then cancels in Razorpay what the rules
+  ask for: a lapsed account's live subscriptions, a second live one, an ended one's unpaid invoices.
+  An account with no subscription makes no call.
 
 `end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
 `RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel; the
@@ -606,7 +633,8 @@ Razorpay words it: an unknown field on create, a filter by customer or note, a s
 cancel of an invoice that is not issued. It records each create's body and each call, for tests that
 the server sent only what it should or read nothing. It does what the test account showed: a
 subscription's first invoice is issued with no period until it is paid, a renewal moves the
-subscription's own dates whether or not it is paid, a refund leaves its invoice paid, a cancel at the
+subscription's own dates whether or not it is paid, a renewal's payment can stay `created` until a
+delay the test sets has passed or a control settles it, a refund leaves its invoice paid, a cancel at the
 cycle's end answers and changes nothing, and a subscription past its `expire_by` refuses payment but
 reads `created` for 11 minutes more. Its Hosted Checkout page shows the posted name and amount ("₹NaN"
 without it) and three buttons: Pay posts the signed fields back, Fail the unsigned error fields, and
@@ -614,7 +642,7 @@ Cancel Payment goes to `cancel_url` by GET. A subscription's own page offers "Up
 and never sends the person back. Its pages are served as `localhost` while the API is at
 `127.0.0.1`, two sites, so the return carries no session cookie in the browser tests either. Its
 controls under `/test/` (`razorpayControls`) pay or fail a first payment, renew a subscription with
-chosen dates, paid or failed, refund, set a status, answer the next calls `429` or not at all, and
+chosen dates, paid or failed, at once or settling, settle a renewal's charge now, refund, set a status, answer the next calls `429` or not at all, and
 send a signed event to the server's webhook. The real suite is the check on it: a journey that fails
 against Razorpay's Test Mode where it passes against the stand-in shows the stand-in is wrong.
 

@@ -2,11 +2,11 @@ import { use, useEffect, useId, useRef, type ComponentProps, type MouseEvent, ty
 import type { PageModel, PageText } from "../engine/model/document";
 import type { FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
-import { boxesOn, type Mark, type MarkTarget } from "../engine/model/marks";
-import type { Pending, Tool } from "./marks";
+import type { Mark, MarkTarget } from "../engine/model/marks";
+import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import { rangeBoxes } from "../engine/model/pageText";
-import { boxStyle, CSS_PIXELS_PER_POINT, markElementId, pageFrameId, PageScale } from "./pageGeometry";
+import { boxStyle, CSS_PIXELS_PER_POINT, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
@@ -87,6 +87,8 @@ function InView({ page, box }: { readonly page: PageModel; readonly box: Box }) 
 
 interface MarkLayerProps {
   readonly page: PageModel;
+  /** The page's text, once it has arrived: where the words of our OCR layer lean. */
+  readonly text: PageText | undefined;
   readonly marks: readonly Mark[];
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
@@ -99,16 +101,21 @@ interface MarkLayerProps {
  * The marks, a new mark waiting for its type, and the selection being made. Only the highlighted
  * mark shows its type, on a tag above it, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, marks, pending, highlighted, selection, focusBox, refused }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBox, refused }: MarkLayerProps) {
+  // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
+  const shapesOf = (target: MarkTarget) => {
+    const { boxes, quads } = markShapes(target, page.index, text);
+    return [...boxes.map((box) => boxStyle(page, box)), ...quads.map((quad) => quadStyle(page, quad))];
+  };
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       {marks.flatMap((mark) =>
-        boxesOn(mark.target, page.index).map((box, index) => (
+        shapesOf(mark.target).map((style, index) => (
           <div
             key={`${mark.id}-${index}`}
             {...(index === 0 && { id: markElementId(mark.id) })}
             className={markStyle(mark.target, mark.id === highlighted, mark.isNew)}
-            style={boxStyle(page, box)}
+            style={style}
           >
             {index === 0 && mark.id === highlighted && (
               <span className={`absolute bottom-full -left-[1.5px] mb-px max-w-40 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${mark.isNew ? "bg-accent" : "bg-mark"}`}>
@@ -119,8 +126,8 @@ function MarkLayer({ page, marks, pending, highlighted, selection, focusBox, ref
         )),
       )}
       {pending &&
-        boxesOn(pending.target, page.index).map((box, index) => (
-          <div key={`pending-${index}`} className={markStyle(pending.target, false)} style={boxStyle(page, box)} />
+        shapesOf(pending.target).map((style, index) => (
+          <div key={`pending-${index}`} className={markStyle(pending.target, false)} style={style} />
         ))}
       {selection.map((box, index) => (
         <div key={index} className="absolute border border-accent bg-accent/20" style={boxStyle(page, box)} />
@@ -249,6 +256,7 @@ export function PageView({
       <FindingLayer page={page} found={found} />
       <MarkLayer
         page={page}
+        text={found.text}
         marks={marks}
         pending={pending}
         highlighted={highlighted}

@@ -5,7 +5,9 @@
 // decoded bytes of its content streams, its form XObjects' included, and one of the decoded pixels of
 // each image it draws, in drawing order, with its soft mask's. fixtures/golden/redact-content.json holds
 // them by entry id. REDACT_RECORD=1 records them; it was recorded from the writer as it was before Phase
-// 5's writer, and is not recorded again.
+// 5's writer, and is not recorded again. An entry of phase 7 is recorded once, when its Redact slice
+// merges, from the writer of that slice; one with no mark is the file it downloads as, since the
+// writer takes our OCR layer out of it (docs/designs/ocr-and-images.md, T34).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -13,7 +15,7 @@ import { expect } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { applyAndDownload, firstProject, fixturePath, openApp, openPdf, saved, workingCopy } from "./app";
 import { test } from "./coverage";
-import { makeMark, runs, vectors } from "./leakVectors";
+import { makeMark, openFixture, runs, vectors } from "./leakVectors";
 
 const recordPath = new URL("../../fixtures/golden/redact-content.json", import.meta.url).pathname;
 const recording = process.env.REDACT_RECORD === "1";
@@ -89,14 +91,20 @@ if (!recording) {
 
 for (const vector of written.filter(({ mark }) => mark !== null)) {
   test(`${vector.id}: Redact writes the same page content and pixels`, async ({ page }) => {
-    await openApp(page);
-    await openPdf(page, fixturePath(vector.fixture));
+    await openFixture(page, vector.fixture);
     await makeMark(page, vector);
     judge([vector.id], await applyAndDownload(page));
   });
 }
 
-const unmarked = Map.groupBy(written.filter(({ mark }) => mark === null), ({ fixture }) => fixture);
+for (const vector of written.filter((each) => each.mark === null && "since" in each)) {
+  test(`${vector.id}: the file a document with no marks downloads as has the same page content and pixels`, async ({ page }) => {
+    await openFixture(page, vector.fixture);
+    judge([vector.id], await applyAndDownload(page));
+  });
+}
+
+const unmarked = Map.groupBy(written.filter((vector) => vector.mark === null && !("since" in vector)), ({ fixture }) => fixture);
 
 for (const [fixture, entries] of unmarked) {
   test(`${fixture} with no mark is stored with the same page content and pixels`, async ({ page }) => {

@@ -1,11 +1,10 @@
 import { Hono, type Context } from "hono";
 import type { RazorpaySettings } from "./config";
 import type { Db } from "./db";
-import { record } from "./events";
 import { securityHeaders } from "./headers";
 import { accountById } from "./identity";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, cancelAtOnce, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
+import { accountOfSubscription, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount, type Log } from "./paidTime";
 import { payPage, payScript } from "./payPage";
 import { stateOf } from "./plan";
 import { checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
@@ -35,6 +34,8 @@ interface BillingSettings {
   readonly publicUrl: string;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
+  /** The server's log, where a sync's settling timer writes that it failed. */
+  readonly log: Log;
 }
 
 /** Whether the account is paid now by an invoice of the subscription that has not been refunded. */
@@ -51,7 +52,7 @@ function paidBy(db: Db, accountId: string, subscriptionId: string, now: number):
  * none. When Razorpay cannot be reached the browser goes back to the app with
  * `?refused=payment-unavailable`.
  */
-export function billingRoutes({ db, razorpay, settings, publicUrl, session, now }: BillingSettings): Hono {
+export function billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }: BillingSettings): Hono {
   const routes = new Hono();
   const unavailable = (c: Context) => c.redirect("/?refused=payment-unavailable", 302);
 
@@ -63,21 +64,17 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
       throw error;
     }));
 
-  /** In the account's queue: brings it up to date, decides, and answers the hand-off page for a subscription stored before the person leaves. */
+  /**
+   * In the account's queue: brings it up to date, decides, and answers the hand-off page for a
+   * subscription stored before the person leaves. The sync has cancelled a lapsed account's live
+   * subscriptions, so any still live belong to an account not lapsed.
+   */
   async function checkout(c: Context, accountId: string): Promise<Response> {
     const at = now();
-    await syncAccount(db, razorpay, accountId, at);
+    await syncAccount(db, razorpay, accountId, at, { log });
     const live = liveSubscriptionsOf(db, accountId);
-    if (stateOf(db, accountId, at) !== "lapsed") {
-      // Nothing to buy: a payment still being confirmed would be paid twice, and a failing renewal is fixed from its warning.
-      if (live.length > 0) return c.redirect(live.every(({ id }) => hasPaidInvoice(db, id)) ? "/" : "/?payment=confirming", 302);
-    } else {
-      // A lapsed account never keeps a subscription that could charge.
-      for (const { id } of live) {
-        await cancelAtOnce(db, razorpay, accountId, id, at);
-        record(db, accountId, at, "cancelled", { why: "lapsed" });
-      }
-    }
+    // Nothing to buy: a payment still being confirmed would be paid twice, and a failing renewal is fixed from its warning.
+    if (live.length > 0) return c.redirect(live.every(({ id }) => hasPaidInvoice(db, id)) ? "/" : "/?payment=confirming", 302);
     const { amount, currency } = await planOf();
     // A second tab, a "Try again" or a quick second visit reuses an unfinished subscription with time left.
     const unfinished = storedSubscriptions(db, accountId).find(({ id, status, expireBy }) => status === "created" && expireBy !== undefined && expireBy > at + reuseMargin && !hasPaidInvoice(db, id));
@@ -142,7 +139,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   /** Syncs the account; a signed return reads again, up to `returnReads` reads, until an invoice of the subscription shows paid. Whether Razorpay answered. */
   async function readUntilPaid(accountId: string, subscriptionId: string, signed: boolean): Promise<boolean> {
     for (let read = 1; ; read += 1) {
-      const answered = await syncAccount(db, razorpay, accountId, now()).then(
+      const answered = await syncAccount(db, razorpay, accountId, now(), { log }).then(
         () => true,
         () => false,
       );

@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import Database from "better-sqlite3";
 import { SignJWT, type JWTPayload } from "jose";
 import { codeControls, signingInAs, type StandInIdentity } from "../../server/standins/oidc";
 import { razorpayControls } from "../../server/standins/razorpay";
@@ -17,16 +18,14 @@ export const databasePath = `${folder}/accounts.sqlite`;
 export const signedInState = `${folder}/signed-in.json`;
 export const sharedAccountIdFile = `${folder}/shared-account-id`;
 
-// The stand-ins listen on the two ports after the app's (4173 unless E2E_PORT names another), so a
-// checkout can run its tests on other ports while another checkout holds the usual ones.
-const appPort = Number(process.env.E2E_PORT ?? "4173");
-
-export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secret", port: appPort + 1 } as const;
+// The stand-ins' ports, 4174 and 4175 unless E2E_SIGN_IN_PORT and E2E_RAZORPAY_PORT name others, for a
+// run while another checkout holds them, as E2E_PORT does for the app's.
+export const standIn = { clientId: "e2e-client", clientSecret: "e2e-client-secret", port: Number(process.env.E2E_SIGN_IN_PORT ?? "4174") } as const;
 const standInOrigin = `http://127.0.0.1:${standIn.port}`;
 export const sessionSecret = "e2e-session-secret-for-the-tests-only";
 
-/** The Razorpay stand-in, on the port after the sign-in stand-in's. */
-export const razorpayStandIn = { port: appPort + 2, keyId: "rzp_test_e2e", keySecret: "e2e-key-secret", webhookSecret: "e2e-webhook-secret", planId: "plan_e2e" } as const;
+/** The Razorpay stand-in, on a port of its own beside the app's and the sign-in stand-in's. */
+export const razorpayStandIn = { port: Number(process.env.E2E_RAZORPAY_PORT ?? "4175"), keyId: "rzp_test_e2e", keySecret: "e2e-key-secret", webhookSecret: "e2e-webhook-secret", planId: "plan_e2e" } as const;
 const razorpayApi = `http://127.0.0.1:${razorpayStandIn.port}`;
 /**
  * Where the stand-in's pages are, Hosted Checkout among them: `localhost`, another site than the
@@ -175,17 +174,36 @@ interface Period {
   readonly end: number;
 }
 
+/** Starts checkout for the account `page` is signed in as, as the app's navigation does, without leaving for Razorpay: the subscription the server stored. */
+export async function startedCheckout(page: Page): Promise<string> {
+  // Checkout stores the subscription and answers the hand-off page, which this request does not submit.
+  const handOff = await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 });
+  expect(handOff.status()).toBe(200);
+  const subscription = /name="subscription_id" value="([^"]+)"/.exec(await handOff.text())?.[1];
+  if (subscription === undefined) throw new Error("The hand-off page names no subscription");
+  return subscription;
+}
+
+/**
+ * Has the server's database say the subscription was made `seconds` earlier than it was: the
+ * server's clock is the real one, so a test that needs a checkout hours old moves the checkout.
+ */
+export function madeEarlier(subscription: string, seconds: number): void {
+  const db = new Database(databasePath);
+  try {
+    db.prepare("update razorpay_subscriptions set created_at = created_at - ? where id = ?").run(seconds, subscription);
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Gives the account `page` is signed in as a subscription paid through the stand-in for `paid`,
  * then a renewal for each of `renewals`, paid or failed, and comes back through the server's return,
  * as Razorpay's page does, so the server has read it all. The subscription's id.
  */
 export async function subscribedAs(page: Page, paid: Period, renewals: readonly (Period & { readonly paid: boolean })[] = []): Promise<string> {
-  // Checkout stores the subscription and answers the hand-off page, which this request does not submit.
-  const handOff = await page.request.get("/api/v1/billing/checkout", { maxRedirects: 0 });
-  expect(handOff.status()).toBe(200);
-  const subscription = /name="subscription_id" value="([^"]+)"/.exec(await handOff.text())?.[1];
-  if (subscription === undefined) throw new Error("The hand-off page names no subscription");
+  const subscription = await startedCheckout(page);
   const fields = await razorpay.pay(subscription, paid);
   for (const renewal of renewals) await razorpay.renew(subscription, renewal);
   const back = await page.request.post(`/api/v1/billing/return/${subscription}`, { form: fields, maxRedirects: 0 });

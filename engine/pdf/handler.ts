@@ -27,7 +27,7 @@ export function handle(data: unknown): void {
       match(request.match, request.keys, request.documents);
       break;
     case "open":
-      open(request.file, request.bytes);
+      open(request.file, request.bytes, request.ocr);
       break;
     case "render":
       render(request.file, request.source, request.page, request.scale);
