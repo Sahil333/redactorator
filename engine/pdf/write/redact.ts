@@ -368,7 +368,6 @@ export function editsByPage(original: mupdf.Document, edits: readonly Edit[], oc
       return { standIn, lineBoxes: lines.map(({ box }) => box), inkBands: lines.map(({ textArea }) => textArea), ...(place === undefined ? {} : { place }) };
     });
     const ranges = ocr.get(page) ?? [];
-    // When the original had another program's layer, ours stays without the marked words (T33).
     const layer = hadLayer || ranges.length === 0 ? [] : layerAreas(reading(page).text, ranges);
     byPage.set(page, { redactions, stretches, ocr: wordTypesInTheClear(ocrOf.get(page) ?? [], redactions), layer });
   }

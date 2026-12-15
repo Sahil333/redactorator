@@ -451,13 +451,12 @@ describe("8. The removal of text not drawn, and the area it takes (T31)", () => 
       ExtGState: { Clear: document.addObject({ Type: "ExtGState", ca: 0 }) },
       XObject: { Im: document.addStream(new Uint8Array(100).fill(255), { Type: "XObject", Subtype: "Image", Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: "DeviceGray" }) },
     })).loadPage(0);
-  const words = (each: mupdf.Page) => textOf(each);
 
   test("takes text in render mode 3 and text filled with no opacity; keeps visible text, text under a picture, text used as a clip and white text", () => {
     const each = page();
-    expect(words(each)).toBe("UnderShownHiddenClearClipWhite");
+    expect(textOf(each)).toBe("UnderShownHiddenClearClipWhite");
     redactArea(each, [0, 0, HEIGHT, HEIGHT], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
-    expect(words(each)).toBe("UnderShownClipWhite");
+    expect(textOf(each)).toBe("UnderShownClipWhite");
     expect(contentOf(each)).toMatch(/\/Im\w* Do/);
   });
 
@@ -465,7 +464,7 @@ describe("8. The removal of text not drawn, and the area it takes (T31)", () => 
     const each = page();
     // "Hidden" lies from y 240 to about 252 in PDF space; MuPDF's page space runs y down.
     redactArea(each, [100, HEIGHT - 250, 130, HEIGHT - 245], mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
-    expect(words(each)).toBe("UnderShownenClearClipWhite");
+    expect(textOf(each)).toBe("UnderShownenClearClipWhite");
   });
 
   test("takes a four-corner area by its upright rectangle", () => {
@@ -479,6 +478,6 @@ describe("8. The removal of text not drawn, and the area it takes (T31)", () => 
     each.createAnnotation("Redact").setQuadPoints([[left, top + side - 1, left + side - 1, top, left + 1, top + side, left + side, top + 1]]);
     each.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
     // "Hidden" lies in the square and the band does not cross it; "Clear", below, is in the square too.
-    expect(words(each)).toBe("UnderShownClipWhite");
+    expect(textOf(each)).toBe("UnderShownClipWhite");
   });
 });

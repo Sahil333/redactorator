@@ -81,11 +81,11 @@ function drawnOn(page: mupdf.Page): Drawn {
     }
   };
   const device = new mupdf.Device({
-    fillText: (text, ctm) => starts(found.painted)(text, ctm),
+    fillText: starts(found.painted),
     strokeText: (text, _stroke, ctm) => starts(found.painted)(text, ctm),
-    clipText: (text, ctm) => starts(found.clipping)(text, ctm),
+    clipText: starts(found.clipping),
     clipStrokeText: (text, _stroke, ctm) => starts(found.clipping)(text, ctm),
-    ignoreText: (text, ctm) => starts(found.hidden)(text, ctm),
+    ignoreText: starts(found.hidden),
     fillImage: picture,
     fillImageMask: picture,
   });
@@ -118,10 +118,9 @@ function foundOn(page: mupdf.Page, glyphs: readonly PageGlyph[], { pictures, hid
       judged.push(glyph);
     }
   }
-  const [first, ...rest] = judged;
-  if (first === undefined) return found;
+  if (judged.length === 0) return found;
   const [x0, y0, x1, y1] = page.getBounds();
-  const reach = around([first, ...rest].flatMap(({ box }) => [[box.x0, box.y0] as const, [box.x1, box.y1] as const]));
+  const reach = around(judged.flatMap(({ box }): Point[] => [[box.x0, box.y0], [box.x1, box.y1]]));
   // Only what the page shows is drawn: a whole page at most.
   const area = around([
     [Math.max(reach.x0, x0), Math.max(reach.y0, y0)],
