@@ -563,8 +563,12 @@ function writePage(document: mupdf.PDFDocument, index: PageIndex, { redactions, 
     // Images under a stretch are blanked; no drawing or text is touched, so the stand-ins stay.
     const images = stretches.length > 0 ? imageBoxes(page) : [];
     apply(stretches.flatMap(({ lineBoxes }) => lineBoxes).filter((box) => images.some((image) => overlap(image, box))), mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_TEXT_NONE);
-    // Our layer goes last of the text, so a stand-in written inside it is already drawn (T34).
-    apply(layer, mupdf.PDFPage.REDACT_IMAGE_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    // Our layer goes last of the text, so a stand-in written inside it is already drawn (T34). One
+    // annotation holds an area a character, as quad points: MuPDF takes each as an area of its own.
+    if (layer.length > 0) {
+      page.createAnnotation("Redact").setQuadPoints(layer.map(({ x0, y0, x1, y1 }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
+      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
+    }
     // Applying takes the Redact annotations out of /Annots but leaves the empty array, which
     // the working copy never had and the outside checker's structure check rejects.
     const annotations = page.getObject().get("Annots");

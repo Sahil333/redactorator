@@ -129,6 +129,20 @@ function pastRunning(
   return at;
 }
 
+/**
+ * A range grown at either end to the whole of each word of our OCR layer it touches
+ * (docs/designs/ocr-and-images.md, T25): a selection on a scan takes whole words.
+ */
+function wholeWords(text: PageText, start: number, end: number): [number, number] {
+  let [from, to] = [start, end];
+  for (const word of text.ocrWords ?? []) {
+    if (word.start >= to || word.end <= from) continue;
+    from = Math.min(from, word.start);
+    to = Math.max(to, word.end);
+  }
+  return [from, to];
+}
+
 /** A text mark's part on one page, before its boxes and text are worked out. */
 export type TextPieceRange = Omit<TextPiece, "boxes" | "text">;
 
@@ -143,6 +157,7 @@ export function selectionPieces(texts: Texts, first: Position, last: Position): 
     if (found === undefined) return "page-text-missing";
     const [page, text] = found;
     let [start, end] = pieceRange(texts, page, text, first, last);
+    if (start < end) [start, end] = wholeWords(text, start, end);
     while (start < end && !shown(text, start)) start++;
     while (end > start && !shown(text, end - 1)) end--;
     if (start < end) pieces.push({ page, start, end });

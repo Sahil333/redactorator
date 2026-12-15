@@ -414,12 +414,13 @@ describe("7. Taking our layer out of a page redaction rewrote (Q10)", () => {
   });
 
   test("way 3 holds: a second pass that takes only text not drawn, one area a layer character, takes every one and keeps the typed stamp inside a word box and the stand-in, which the patch writes drawn", () => {
+    // The areas as the writer gives them: one Redact annotation, one quad point a character.
     // The layer's characters, read where the layer step put them: its spaces too.
     const layer = readChars(onePage(LAYER, helvetica).loadPage(0));
     const document = scan("second pass");
     pseudonymised(document);
     const page = document.loadPage(0);
-    for (const { box } of layer) page.createAnnotation("Redact").setRect(box);
+    page.createAnnotation("Redact").setQuadPoints(layer.map(({ box: [x0, y0, x1, y1] }): mupdf.Quad => [x0, y0, x1, y0, x0, y1, x1, y1]));
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
     const saved = document.saveToBuffer("garbage=4,compress").asUint8Array().slice();
     expect(judged(saved)).toEqual({ ocrGone: true, othersKept: true, standIn: true });

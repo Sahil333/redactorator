@@ -1,7 +1,7 @@
 // Where a page is on screen: its frame's id, its scale, and screen points as points on the page.
 import { createContext } from "react";
 import type { PageModel } from "../engine/model/document";
-import type { Box, PageIndex } from "../engine/model/geometry";
+import type { Box, PageIndex, Quad } from "../engine/model/geometry";
 
 // PDF points are 1/72 inch and CSS pixels 1/96 inch, so this shows a page at its printed size.
 export const CSS_PIXELS_PER_POINT = 96 / 72;
@@ -32,6 +32,23 @@ export const boxStyle = (page: PageModel, box: Box) => ({
   width: `${((box.x1 - box.x0) / page.width) * 100}%`,
   height: `${((box.y1 - box.y0) / page.height) * 100}%`,
 });
+
+/**
+ * A box that leans, as a word of a tilted scan does: placed at its upper start, as long as its
+ * upper edge and as high as its start edge, turned with its line. Shares of the page, as `boxStyle`.
+ */
+export function quadStyle(page: PageModel, [start, end, , lowerStart]: Quad) {
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const height = Math.hypot(lowerStart[0] - start[0], lowerStart[1] - start[1]);
+  return {
+    left: `${(start[0] / page.width) * 100}%`,
+    top: `${(start[1] / page.height) * 100}%`,
+    width: `${(length / page.width) * 100}%`,
+    height: `${(height / page.height) * 100}%`,
+    transform: `rotate(${Math.atan2(end[1] - start[1], end[0] - start[0])}rad)`,
+    transformOrigin: "0 0",
+  };
+}
 
 /** Names the element that shows a mark's first box. */
 export const markElementId = (mark: number) => `mark-${mark}`;
