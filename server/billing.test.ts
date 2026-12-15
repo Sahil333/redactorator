@@ -344,6 +344,24 @@ test("the payment method sends a paying account to its live subscription's own p
   expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe("/");
 });
 
+test("Razorpay's page for the subscription, reached through the payment method, takes an update; one that pays the failed renewal shows at the next check-in", async () => {
+  const { id, cookie, checkIn } = await server.signedIn("method-pays@example.com");
+  const now = server.clock.now;
+  const { subscription } = await server.pay(cookie, { start: now - 31 * day, end: now - day });
+  await server.razorpay.renew(subscription, { start: now - day, end: now + 29 * day, paid: false });
+  expect(await server.navigate("/api/v1/billing/payment-method", cookie)).toBe(`${server.razorpayPages}subscriptions/${subscription}`);
+  const update = () => fetch(new URL(`subscriptions/${subscription}/payment-method`, server.razorpayPages), { method: "POST" });
+
+  expect((await update()).status).toBe(200);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 1, invoices: ["issued", "paid"] });
+  await server.razorpay.methodPays(subscription);
+  expect((await update()).status).toBe(200);
+  await checkIn();
+
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ methodUpdates: 2, invoices: ["paid", "paid"] });
+  expect(paidUntil(server.db, id)).toBe(now + 29 * day);
+});
+
 test("with no session, checkout, the payment method and the portal send the browser back to the app", async () => {
   for (const path of ["/api/v1/billing/checkout", "/api/v1/billing/payment-method", "/api/v1/billing/portal"]) expect(await server.navigate(path, "")).toBe("/");
 });

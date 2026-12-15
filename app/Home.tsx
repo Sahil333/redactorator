@@ -484,7 +484,7 @@ export function Home(props: HomeProps) {
   const asking = where?.kind === "reopen" || where?.kind === "missing";
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
-  const { paymentNotice } = useSignedIn();
+  const { paymentMessages } = useSignedIn();
   return (
     <ScreenFrame
       header={
@@ -510,7 +510,7 @@ export function Home(props: HomeProps) {
       </DropZone>
       <Notifications
         messages={[
-          ...(paymentNotice === undefined ? [] : [paymentNotice]),
+          ...paymentMessages,
           ...failures,
           ...(otherAccounts === undefined ? [] : [otherAccountsNotice(otherAccounts, onDismissOthers)]),
           ...notAddedMessages(refused, onForget),
