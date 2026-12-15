@@ -1,7 +1,8 @@
-// The OCR engine in the built app (docs/designs/ocr-and-images.md, slice S5, G30), run by
+// The OCR engine in the built app (docs/designs/ocr-and-images.md, slices S5 and S3, G30), run by
 // `pnpm parity` only: the real engine reads the phase 7 spike's synthetic pages, through the whole
 // app, from add to join, and its words are compared with those the spike's own browser worker read
-// of the same pictures. A difference is not a failure: the list is for the owner to read, as G30's
+// of the same pictures; and Auto's recall on those scanned forms is measured against the same forms
+// as typed PDFs. A difference is not a failure: the list is for the owner to read, as G30's
 // measures are, which the run records beside it. README.md here says what the data folder holds.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,10 +10,18 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { inflateSync } from "node:zlib";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import * as mupdf from "mupdf";
+import { parseHits } from "../../engine/core/formats/findings";
+import { parseModelHits } from "../../engine/core/formats/modelFindings";
+import type { PackId } from "../../engine/model/detection";
+import type { FindingChange, FindingPlace, Hit } from "../../engine/model/findings";
+import type { PageIndex } from "../../engine/model/geometry";
 import { isRecord } from "../../engine/model/guards";
-import { addDocuments, documentId, explorer, firstProject, inExplorer, openApp, openPdf, projectFolder, show, storedJson } from "../e2e/app";
+import { resolve } from "../../engine/model/resolver";
+import { addDocuments, documentId, explorer, firstProject, inExplorer, openApp, openPdf, projectFolder, READER, saved as allSaved, show, storedJson, storedText } from "../e2e/app";
+import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
 /** The phase 7 spike's data folder, or a link to it, inside the data folder. */
@@ -29,9 +38,17 @@ const SAME_PLACE = 2;
 
 const stems = (set: string) => (existsSync(spikeReadings(set)) ? readdirSync(spikeReadings(set)).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort() : []);
 
+/** The spike's truth of each page of its sets: the typed form's words and labelled values, offsets in the form's page text (`tools/ocr-spike/auto.py`). */
+const pagesFile = join(ocrData, "sets", "pages.json");
+/** Each pixel of a page's picture labelled with its character's offset in the typed page's text, plus 1; 0 where no letter is. */
+const inkPath = (set: string, stem: string) => join(ocrData, "sets", set, `${stem}.ink.png`);
+/** The typed forms of phase 6, which the scans were made from. */
+const formPath = (document: string) => join(data, "filled", `${document}.pdf`);
+
 function missingFromData(): string[] {
-  const needed = sets.flatMap((set) => (stems(set).length === 0 ? [`${spikeReadings(set)}/*.json`] : stems(set).map((stem) => picturePath(set, stem))));
-  return needed.filter((path) => path.endsWith("*.json") || !existsSync(path));
+  const needed = sets.flatMap((set) => (stems(set).length === 0 ? [`${spikeReadings(set)}/*.json`] : stems(set).flatMap((stem) => [picturePath(set, stem), inkPath(set, stem)])));
+  const forms = existsSync(pagesFile) ? [...new Set(sets.flatMap((set) => stems(set).map((stem) => truthOf(stem).doc)))].map(formPath) : [pagesFile];
+  return [...needed, ...forms, join(data, "models", "published")].filter((path) => path.endsWith("*.json") || !existsSync(path));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,6 +264,211 @@ function compare(app: readonly Word[], spike: readonly Word[]) {
   return { counts, moved };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Auto's recall (G30): the scanned forms against the same forms as typed PDFs, scored as the
+// spike's `tools/ocr-spike/auto.py` and `score.py` scored them (branch claude/awesome-jang-b7c44a,
+// b80d1ba). A labelled value is found by a stage when a finding of that stage, of any type, overlaps
+// it: on a typed form, its characters; on a scan, the characters of the read words on it. A read
+// word is on a true word when its quad holds at least 25% of that word's ink, or that word's ink is
+// at least half the true ink inside the quad; a value's read words are those on any true word it
+// touches.
+
+/** The packs the spike's pattern findings were made with. */
+const recallPacks: readonly PackId[] = ["universal", "us", "in", "finance"];
+
+interface LabelledValue {
+  readonly id: string;
+  readonly type: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+interface PageTruth {
+  readonly doc: string;
+  readonly page: number;
+  readonly words: readonly { readonly start: number; readonly end: number }[];
+  readonly values: readonly LabelledValue[];
+}
+
+const hasOffsets = (value: Record<string, unknown>): value is Record<string, unknown> & { readonly start: number; readonly end: number } => typeof value.start === "number" && typeof value.end === "number";
+
+let truths: Map<string, PageTruth> | undefined;
+
+/** The spike's truth of page `stem`. */
+function truthOf(stem: string): PageTruth {
+  truths ??= new Map(
+    Object.entries(Object(JSON.parse(readFileSync(pagesFile, "utf8")))).flatMap(([name, page]): [string, PageTruth][] => {
+      if (!isRecord(page) || typeof page.doc !== "string" || typeof page.page !== "number" || !Array.isArray(page.words) || !Array.isArray(page.values)) return [];
+      const values = page.values.flatMap((value: unknown) => (isRecord(value) && hasOffsets(value) && typeof value.id === "string" && typeof value.type === "string" ? [{ id: value.id, type: value.type, start: value.start, end: value.end }] : []));
+      const words = page.words.flatMap((word: unknown) => (isRecord(word) && hasOffsets(word) ? [{ start: word.start, end: word.end }] : []));
+      return [[name, { doc: page.doc, page: page.page, words, values }]];
+    }),
+  );
+  const truth = truths.get(stem);
+  if (truth === undefined) throw new Error(`${stem} is not in ${pagesFile}`);
+  return truth;
+}
+
+/** A 16-bit greyscale PNG's samples, as the spike's labels are stored. */
+function labelsOf(path: string): { readonly width: number; readonly height: number; readonly at: (x: number, y: number) => number } {
+  const file = readFileSync(path);
+  const chunks: Buffer[] = [];
+  let [width, height] = [0, 0];
+  for (let at = 8; at < file.length; ) {
+    const length = file.readUInt32BE(at);
+    const type = file.toString("latin1", at + 4, at + 8);
+    const body = file.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      [width, height] = [body.readUInt32BE(0), body.readUInt32BE(4)];
+      if (body[8] !== 16 || body[9] !== 0 || body[12] !== 0) throw new Error(`${path} is not a 16-bit greyscale PNG without interlacing`);
+    }
+    if (type === "IDAT") chunks.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = width * 2;
+  const samples = Buffer.alloc(stride * height);
+  for (let row = 0; row < height; row++) {
+    const filter = raw[row * (stride + 1)];
+    const line = raw.subarray(row * (stride + 1) + 1, (row + 1) * (stride + 1));
+    for (let x = 0; x < stride; x++) {
+      const left = x >= 2 ? samples[row * stride + x - 2] ?? 0 : 0;
+      const up = row > 0 ? samples[(row - 1) * stride + x] ?? 0 : 0;
+      const corner = row > 0 && x >= 2 ? samples[(row - 1) * stride + x - 2] ?? 0 : 0;
+      const guess = left + up - corner;
+      const nearest = Math.abs(guess - left) <= Math.abs(guess - up) && Math.abs(guess - left) <= Math.abs(guess - corner) ? left : Math.abs(guess - up) <= Math.abs(guess - corner) ? up : corner;
+      const predicted = [0, left, up, (left + up) >> 1, nearest][filter ?? 0] ?? 0;
+      samples[row * stride + x] = ((line[x] ?? 0) + predicted) & 0xff;
+    }
+  }
+  return { width, height, at: (x, y) => samples.readUInt16BE(y * stride + x * 2) };
+}
+
+type Point = readonly [number, number];
+
+/** Whether pixel (x, y) lies inside the quad, its corners rounded as the spike's `fillPoly` takes them. */
+function inside(quad: readonly Point[], x: number, y: number): boolean {
+  let sign = 0;
+  for (const [at, [ax, ay]] of quad.entries()) {
+    const [bx, by] = quad[(at + 1) % quad.length] ?? [ax, ay];
+    const cross = (Math.round(bx) - Math.round(ax)) * (y - Math.round(ay)) - (Math.round(by) - Math.round(ay)) * (x - Math.round(ax));
+    if (cross === 0) continue;
+    if (sign !== 0 && Math.sign(cross) !== sign) return false;
+    sign = Math.sign(cross);
+  }
+  return true;
+}
+
+/** For each true word of a page, the read words on it, by the spike's rule. */
+function readWordsOn(truth: PageTruth, labels: ReturnType<typeof labelsOf>, quads: readonly (readonly Point[])[]): Map<number, number[]> {
+  // Labels are 16-bit: the word of each, -1 for none.
+  const wordOfLabel = new Int32Array(1 << 16).fill(-1);
+  for (const [word, { start, end }] of truth.words.entries()) wordOfLabel.fill(word, start + 1, end + 1);
+  const wordInk = new Map<number, number>();
+  for (let y = 0; y < labels.height; y++)
+    for (let x = 0; x < labels.width; x++) {
+      const word = wordOfLabel[labels.at(x, y)] ?? -1;
+      if (word >= 0) wordInk.set(word, (wordInk.get(word) ?? 0) + 1);
+    }
+  const on = new Map<number, number[]>();
+  for (const [read, quad] of quads.entries()) {
+    const xs = quad.map(([x]) => x);
+    const ys = quad.map(([, y]) => y);
+    const counts = new Map<number, number>();
+    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(labels.height, Math.ceil(Math.max(...ys)) + 1); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(labels.width, Math.ceil(Math.max(...xs)) + 1); x++) {
+        const word = wordOfLabel[labels.at(x, y)] ?? -1;
+        if (word >= 0 && inside(quad, x, y)) counts.set(word, (counts.get(word) ?? 0) + 1);
+      }
+    const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    for (const [word, count] of counts) if (count >= 0.25 * (wordInk.get(word) ?? 0) || count >= 0.5 * total) on.set(word, [...(on.get(word) ?? []), read]);
+  }
+  return on;
+}
+
+type Found = Readonly<Record<"patterns" | "model", readonly FindingPlace[]>>;
+
+/** Whether one of `places` on page `page` overlaps the range and holds one of `positions` (all of it when none are given). */
+const overlaps = (places: readonly FindingPlace[], page: number, start: number, end: number, positions?: ReadonlySet<number>) =>
+  places.some((place) => place.page === page && place.start < end && place.end > start && (positions === undefined || Array.from({ length: place.end - place.start }, (_, at) => place.start + at).some((at) => positions.has(at))));
+
+interface Scored {
+  readonly stem: string;
+  readonly id: string;
+  readonly type: string;
+  readonly patterns: boolean;
+  readonly model: boolean;
+}
+
+const scored = (stem: string, value: LabelledValue, found: (stage: keyof Found) => boolean): Scored => ({ stem, id: value.id, type: value.type, patterns: found("patterns"), model: found("model") });
+
+/** The share of values each stage found, and either, over all and by type. */
+function recallOf(scores: readonly Scored[]) {
+  const shares = (of: readonly Scored[]) => ({
+    values: of.length,
+    patterns: of.filter((each) => each.patterns).length / of.length,
+    model: of.filter((each) => each.model).length / of.length,
+    either: of.filter((each) => each.patterns || each.model).length / of.length,
+  });
+  return { ...shares(scores), byType: Object.fromEntries([...Map.groupBy(scores, ({ type }) => type)].map(([type, of]) => [type, shares(of)])) };
+}
+
+/** Runs Auto on the document in front, answering the download question the first time, until its model stage has ended. */
+async function runAuto(page: Page): Promise<void> {
+  const ended = /^Model · (?!waiting$|starting$|reading page )/;
+  const download = page.getByRole("dialog", { name: "Download the model?" });
+  await expect(runButton(page)).toBeEnabled();
+  await runButton(page).click();
+  await expect(download.or(sectionHeader(page, "Model"))).toBeVisible();
+  if (await download.isVisible()) {
+    await download.getByRole("button", { name: "Download", exact: true }).click();
+    // Nothing runs on the document when the download ends: Auto is pressed again.
+    await expect(runButton(page)).toBeEnabled({ timeout: 30 * 60_000 });
+    await runButton(page).click();
+  }
+  await expect(sectionHeader(page, "Model")).toHaveText(ended, { timeout: 30 * 60_000 });
+  await allSaved(page);
+}
+
+/** The findings of each stage of the last run on `file`, at each of their places, as its review resolves them. */
+async function foundIn(page: Page, file: string): Promise<Found> {
+  const id = await documentId(page, firstProject, file);
+  const resolved = (hits: readonly Hit[], owned?: Parameters<typeof resolve>[0]["owned"]) =>
+    resolve({ hits, marks: [], rejected: [], changes: new Map<string, FindingChange>(), pages: new Map<PageIndex, string[]>(), ...(owned && { owned }) }).flatMap(({ places }) => places);
+  const patterns = parseHits((await storedText(page, await findingsFile(page, id, "hits"))) ?? "")?.hits ?? [];
+  const model = parseModelHits((await storedText(page, await findingsFile(page, id, "model.hits"))) ?? "");
+  return { patterns: resolved(patterns), model: model === undefined ? [] : resolved(model.hits, model.owned) };
+}
+
+/** Each page's OCR words of `file` as its stored text holds them: their characters and their quads in the picture's pixels. */
+async function ocrWordsOf(page: Page, file: string): Promise<{ readonly start: number; readonly end: number; readonly quad: readonly Point[] }[][]> {
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const pages: unknown = isRecord(stored) ? stored.pages : undefined;
+  return (Array.isArray(pages) ? pages : []).map((each: unknown) =>
+    isRecord(each) && Array.isArray(each.ocrWords)
+      ? each.ocrWords.flatMap((word: unknown) => (isRecord(word) && hasOffsets(word) && isQuad(word.quad) ? [{ start: word.start, end: word.end, quad: word.quad.map(([x, y]): Point => [x / POINTS_PER_PIXEL, y / POINTS_PER_PIXEL]) }] : []))
+      : [],
+  );
+}
+
+/** Scores each labelled value of `set`'s pages on the app's reading of its scan. */
+async function scoreScan(page: Page, set: (typeof sets)[number], file: string): Promise<Scored[]> {
+  const found = await foundIn(page, file);
+  const words = await ocrWordsOf(page, file);
+  return stems(set).flatMap((stem, index) => {
+    const truth = truthOf(stem);
+    const read = words[index] ?? [];
+    const on = readWordsOn(truth, labelsOf(inkPath(set, stem)), read.map(({ quad }) => quad));
+    return truth.values.map((value) => {
+      const touched = truth.words.flatMap(({ start, end }, word) => (start < value.end && end > value.start ? [word] : []));
+      const marked = [...new Set(touched.flatMap((word) => on.get(word) ?? []))];
+      const positions = new Set(marked.flatMap((word) => Array.from({ length: (read[word]?.end ?? 0) - (read[word]?.start ?? 0) }, (_, at) => (read[word]?.start ?? 0) + at)));
+      const [first, last] = [Math.min(...positions), Math.max(...positions)];
+      return scored(stem, value, (stage) => positions.size > 0 && overlaps(found[stage], index, first, last + 1, positions));
+    });
+  });
+}
+
 const measures: Record<string, unknown> = {};
 
 async function record(name: string, value: unknown): Promise<void> {
@@ -365,3 +587,40 @@ test("how long a page view takes to draw while a reading runs, against while non
   await joins(page, "scan.pdf", 15);
   await record("a page view's draw", { millisecondsAtRest: idle, millisecondsWhileReading: reading, medianAtRest: median(idle), medianWhileReading: median(reading) });
 });
+
+test("Auto's recall on the same forms as typed PDFs, OCR off: the measure the scans are set against (G30)", async ({ page }) => {
+  test.setTimeout(120 * 60_000);
+  const forms = Map.groupBy(stems("s1-t2"), (stem) => truthOf(stem).doc);
+  await openApp(page, "/", { auto: "model", ocr: "off" });
+  const scores: Scored[] = [];
+  for (const [index, [form, formStems]] of [...forms].entries()) {
+    const file = `${form}.pdf`;
+    if (index === 0) await openPdf(page, formPath(form));
+    else await addDocuments(page, formPath(form));
+    await joins(page, file, 2);
+    await show(page, file);
+    if (index === 0) await chooseProfile(page, recallPacks.flatMap(choiceOf));
+    await runAuto(page);
+    const found = await foundIn(page, file);
+    for (const stem of formStems) {
+      const truth = truthOf(stem);
+      scores.push(...truth.values.map((value) => scored(stem, value, (stage) => overlaps(found[stage], truth.page, value.start, value.end))));
+    }
+  }
+  await record("Auto's recall, typed forms", recallOf(scores));
+});
+
+for (const set of sets) {
+  test(`Auto's recall on ${set}, read by the app, against the same forms as typed PDFs (G30)`, async ({ page }, testInfo) => {
+    test.setTimeout(90 * 60_000);
+    const file = `${set}-auto.pdf`;
+    const pdf = scanPdf(stems(set).map((stem) => picturePath(set, stem)), testInfo.outputPath(file));
+    await openApp(page, "/", { auto: "model", ocr: "on" });
+    await openPdf(page, pdf);
+    await joins(page, file, 30);
+    await show(page, file);
+    await chooseProfile(page, recallPacks.flatMap(choiceOf));
+    await runAuto(page);
+    await record(`Auto's recall, ${set}`, recallOf(await scoreScan(page, set, file)));
+  });
+}

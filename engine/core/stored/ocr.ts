@@ -77,3 +77,12 @@ export const layerFailedWrites = (folder: string, document: DocumentId, stored: 
     const was = stored.get(page);
     return was?.outcome === "read" ? [[ocrPageFile(folder, document, page), pageContent({ ...was, outcome: { failed: "layer-failed" } })] satisfies [string, string]] : [];
   });
+
+/** The pages of `withPictures` OCR gave no words, and whether that is every one of them. */
+export function unreadOf(pages: ReadonlyMap<PageIndex, OcrPage>, withPictures: readonly PageIndex[]): { readonly pages: readonly PageIndex[]; readonly all: boolean } {
+  const failed = withPictures.filter((page) => {
+    const outcome = pages.get(page)?.outcome;
+    return typeof outcome === "object" && "failed" in outcome;
+  });
+  return { pages: failed, all: failed.length > 0 && failed.length === withPictures.length };
+}

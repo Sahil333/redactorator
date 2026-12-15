@@ -15,7 +15,7 @@ import type { Store } from "../../../storage/store";
 import { isFinal, type Attempt, type OcrPage } from "../../formats/ocr";
 import type { Layered, OcrClient } from "../../ocr-client/client";
 import type { PdfClient } from "../../pdf-client/client";
-import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites } from "../../stored/ocr";
+import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites, unreadOf } from "../../stored/ocr";
 import { findOriginal, saveProject, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
@@ -62,13 +62,21 @@ interface Base {
 /**
  * The queue over `host`. `wake` has it look for work; `readNext` and `retry` are the user's
  * commands; `halt` ends a reading in order, taking the mark off what was in hand, and resolves
- * once it is ended; `resume` lets it read again after a halt; `landed` tells it of each change.
+ * once it is ended; `resume` lets it read again after a halt; `pause` and `unpause` do the same
+ * around a model stage, `pause` letting the page in hand finish first (T17); `landed` tells it of
+ * each change.
  */
 export function ocrQueueOf(host: QueueHost) {
   const { store, folder, ocr: client, view, dispatch } = host;
   let running: Promise<void> | undefined;
   let again = false;
   let halted = false;
+  let paused = false;
+  /** The page being read now, and whether the worker has been asked for it: a pause lets a page asked for finish. */
+  let pageInHand: Promise<unknown> | undefined;
+  let asking = false;
+  /** Documents whose stored working copy is as preparation made it, since this Session read a page of them: their layer step needs no preparation first (T16). */
+  const plain = new Set<DocumentId>();
   /** The user asked a stopped queue to read on: a loading mark found from before does not stop it again. */
   let fresh = false;
   let stamp: OcrStamp | undefined;
@@ -78,6 +86,8 @@ export function ocrQueueOf(host: QueueHost) {
 
   const settings = () => view()?.settings;
   const isOff = () => settings()?.ocr === "off";
+  /** Whether nothing more is asked of the worker: checked just before each request, so none starts a worker during a halt or a model stage. */
+  const stopping = () => halted || paused;
 
   function stopped(code: OcrStopCode | "interrupted", interrupted?: { readonly document: DocumentId; readonly page: PageIndex }): Turn {
     dispatch({ type: "ocrStopped", code, ...(interrupted && { interrupted }) });
@@ -93,6 +103,7 @@ export function ocrQueueOf(host: QueueHost) {
   /** The worker holds `document` open, with `bytes` and `pictures`; false when it went away. */
   async function ensureOpen(document: DocumentId, base: Pick<Base, "working" | "pictures">): Promise<"opened" | "halted" | "failed"> {
     if (opened === document) return "opened";
+    if (stopping()) return "halted";
     const answer = await client.open(document, base.working, base.pictures);
     if (answer === "dropped") return "halted";
     if (answer === "worker-failed") return "failed";
@@ -115,8 +126,8 @@ export function ocrQueueOf(host: QueueHost) {
     const attempt: Attempt = found === 1 ? 2 : 1;
     host.file(loadingFile(folder), loadingContent(attempt));
     if (!(await host.flush())) return stopped("save-failed");
-    // A halt that came while the mark was written asks for nothing more.
-    const answer = halted ? "dropped" : await client.engine();
+    // A halt or a pause that came while the mark was written asks for nothing more.
+    const answer = stopping() ? "dropped" : await client.engine();
     host.file(loadingFile(folder), undefined);
     const landed = await host.flush();
     if (answer === "dropped") return "halted";
@@ -133,12 +144,16 @@ export function ocrQueueOf(host: QueueHost) {
    * the page; the page in hand of a reading that ends in order is left with no outcome.
    */
   async function askPage(document: DocumentId, base: Base, page: PageIndex, attempt: Attempt): Promise<ReadAnswer | Turn> {
+    // A pause between a page's two tries leaves its first try's mark, so it is read again as its second (T15).
+    if (stopping()) return "halted";
     const engine = await ensureEngine();
     if (engine !== "ready") return engine;
     const open = await ensureOpen(document, base);
     if (open === "halted") return "halted";
     if (!(await writePage(document, page, { outcome: { progress: attempt }, words: [] }))) return stopped("save-failed");
-    const answer = halted ? "dropped" : open === "failed" ? "worker-failed" : await client.page(document, page);
+    asking = true;
+    const answer = stopping() ? "dropped" : open === "failed" ? "worker-failed" : await client.page(document, page);
+    asking = false;
     if (answer === "dropped") {
       // The project closes, or its documents are prepared again: the page in hand has no outcome.
       await writePage(document, page, undefined);
@@ -201,9 +216,9 @@ export function ocrQueueOf(host: QueueHost) {
     return "joined";
   }
 
-  /** The base the layer is written on: the stored working copy, or, when no page was read in this turn, the document prepared again, since the stored copy may hold our layer already (T16). */
-  async function baseFor(document: ProjectDocument, stored: Base, readNow: boolean): Promise<Base | undefined> {
-    if (readNow) return stored;
+  /** The base the layer is written on: the stored working copy when it is known to be as preparation made it, or else the document prepared again, since the stored copy may hold our layer already (T16). */
+  async function baseFor(document: ProjectDocument, stored: Base, isPlain: boolean): Promise<Base | undefined> {
+    if (isPlain) return stored;
     const original = await findOriginal(store, folder, document);
     const prepared = original === undefined ? undefined : await host.pdf.prepare(original);
     if (prepared === undefined || "code" in prepared) return undefined;
@@ -225,7 +240,7 @@ export function ocrQueueOf(host: QueueHost) {
   /** Step 4 on `base`: the layer written by the worker; or a stop, when the worker went away, which is not the step failing its checks. */
   async function layerOn(document: DocumentId, base: Base, words: readonly (readonly PageWord[])[]): Promise<Layered | "layer-failed" | Turn> {
     const open = await ensureOpen(document, base);
-    if (open === "halted") return "halted";
+    if (open === "halted" || stopping()) return "halted";
     const layered = open === "failed" ? "worker-failed" : await client.layer(document, words);
     if (layered === "dropped") return "halted";
     if (layered !== "worker-failed") return layered;
@@ -248,11 +263,11 @@ export function ocrQueueOf(host: QueueHost) {
   }
 
   /** Steps 4 to 6 once every page has a final outcome: the layer step, saving, and the join. */
-  async function finish(document: ProjectDocument, stored: Base, pages: Map<PageIndex, OcrPage>, readNow: boolean): Promise<Turn> {
+  async function finish(document: ProjectDocument, stored: Base, pages: Map<PageIndex, OcrPage>): Promise<Turn> {
     const unread = unreadOf(pages, pagesWithPictures(stored.pictures));
     const words = layerWords(pages, stored.texts.length);
     if (!words.some((page) => page.length > 0)) return join(document.id, stored, unread);
-    const base = await baseFor(document, stored, readNow);
+    const base = await baseFor(document, stored, plain.has(document.id));
     if (base === undefined) return joinWithoutLayer(document.id, stored, stored, pages);
     // A document prepared again is opened again, with its new working copy.
     if (base !== stored) opened = undefined;
@@ -261,6 +276,7 @@ export function ocrQueueOf(host: QueueHost) {
     if (typeof layered === "string") return layered;
     const result: Base = { ...base, working: layered.bytes, texts: layered.texts };
     for (const [path, content] of unplacedWrites(folder, document.id, pages, layered.unplaced)) host.file(path, content);
+    plain.delete(document.id);
     if (!(await saveWorking(document.id, result)) || !(await host.flush())) return stopped("save-failed");
     return join(document.id, result, unread);
   }
@@ -276,20 +292,23 @@ export function ocrQueueOf(host: QueueHost) {
     return fresh ? undefined : stopped("interrupted", { document: id, page });
   }
 
-  /** Step 3: each page with no final outcome read in turn, checking the setting and what is to be read next before each. Whether a page was read, or how the turn ended. */
-  async function readPages(id: DocumentId, stored: Base, withPictures: readonly PageIndex[], pages: Map<PageIndex, OcrPage>): Promise<boolean | Turn> {
-    let readNow = false;
+  /** Step 3: each page with no final outcome read in turn, checking the setting, a halt or pause, and what is to be read next before each. How the turn ended, if it did. */
+  async function readPages(id: DocumentId, stored: Base, withPictures: readonly PageIndex[], pages: Map<PageIndex, OcrPage>): Promise<Turn | undefined> {
     for (const page of withPictures) {
       if (isDone(pages, page)) continue;
-      if (isOff() || halted) break;
+      if (isOff() || stopping()) break;
       if (view()?.parts.ocr.order[0] !== id) return "switched";
-      const read = await readPage(id, stored, page, pages.get(page));
+      const reading = readPage(id, stored, page, pages.get(page));
+      pageInHand = reading;
+      const read = await reading.finally(() => {
+        pageInHand = undefined;
+      });
       if (typeof read === "string") return read;
       pages.set(page, read);
-      readNow = true;
+      plain.add(id);
       dispatch({ type: "ocrPageDone", document: id, page, outcome: outcomeOf(read) });
     }
-    return halted ? "halted" : readNow;
+    return stopping() ? "halted" : undefined;
   }
 
   /** Pages left unread because OCR is off: `none`, with no notice. */
@@ -317,17 +336,13 @@ export function ocrQueueOf(host: QueueHost) {
     const withPictures = pagesWithPictures(stored.pictures);
     const pages = await readOcrPages(store, folder, id, withPictures);
     dispatch({ type: "ocrStarted", document: id, of: withPictures.length, done: withPictures.filter((page) => isDone(pages, page)).length });
-    let readNow = false;
     if (!isOff()) {
-      const stop = await interruptedTwice(id, withPictures, pages);
+      const stop = (await interruptedTwice(id, withPictures, pages)) ?? (await readPages(id, stored, withPictures, pages));
       if (stop !== undefined) return stop;
-      const read = await readPages(id, stored, withPictures, pages);
-      if (typeof read === "string") return read;
-      readNow = read;
     }
     noneLeft(id, withPictures, pages);
     if (!(await host.flush())) return stopped("save-failed");
-    return finish(document, stored, pages, readNow);
+    return finish(document, stored, pages);
   }
 
   /** What the queue does next: nothing, as the Session closes, its documents are prepared again or it is halted; wait, with nothing to read or stopped; or read a document. */
@@ -338,8 +353,8 @@ export function ocrQueueOf(host: QueueHost) {
     return document === undefined ? { kind: "wait" } : { kind: "read", document };
   }
 
-  /** Whether the queue reads nothing now: it is halted, the Session closes, or its documents are prepared again. */
-  const ends = ({ parts }: SessionView) => halted || parts.operation.closing || parts.operation.operation === "updating";
+  /** Whether the queue reads nothing now: it is halted or paused, the Session closes, or its documents are prepared again. */
+  const ends = ({ parts }: SessionView) => stopping() || parts.operation.closing || parts.operation.operation === "updating";
 
   /** The first document of the queue; none while it is stopped, as a stopped queue reads on only when the user asks. With OCR off, what waits joins unread. */
   const firstToRead = ({ parts, settings }: SessionView) => (parts.ocr.stopped !== undefined && !fresh && settings.ocr === "on" ? undefined : parts.ocr.order[0]);
@@ -369,14 +384,14 @@ export function ocrQueueOf(host: QueueHost) {
 
   function wake(): void {
     again = true;
-    if (running !== undefined || halted) return;
+    if (running !== undefined || stopping()) return;
     running = loop()
       .catch(() => {
         dispatch({ type: "ocrStopped", code: "save-failed" });
       })
       .finally(() => {
         running = undefined;
-        if (again && !halted) wake();
+        if (again && !stopping()) wake();
       });
   }
 
@@ -415,6 +430,21 @@ export function ocrQueueOf(host: QueueHost) {
       halted = false;
       wake();
     },
+    /**
+     * A model stage is about to start: the page in hand finishes, its answer written, and the
+     * worker is then ended, with whatever else it held, a layer step included, which starts again
+     * at step 4 on `unpause` (T17). Resolves once the worker is ended.
+     */
+    async pause(): Promise<void> {
+      paused = true;
+      if (asking) await pageInHand;
+      client.end();
+      opened = undefined;
+    },
+    unpause(): void {
+      paused = false;
+      wake();
+    },
   };
 }
 
@@ -428,12 +458,3 @@ const isDone = (pages: ReadonlyMap<PageIndex, OcrPage>, page: PageIndex): boolea
   const outcome = pages.get(page)?.outcome;
   return outcome !== undefined && isFinal(outcome);
 };
-
-/** The pages of `withPictures` OCR gave no words, and whether that is every one of them. */
-function unreadOf(pages: ReadonlyMap<PageIndex, OcrPage>, withPictures: readonly PageIndex[]): Unread {
-  const failed = withPictures.filter((page) => {
-    const outcome = pages.get(page)?.outcome;
-    return typeof outcome === "object" && "failed" in outcome;
-  });
-  return { pages: failed, all: failed.length > 0 && failed.length === withPictures.length };
-}

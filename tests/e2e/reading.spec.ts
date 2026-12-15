@@ -32,18 +32,14 @@ import {
   storedPages,
   inAccount,
 } from "./app";
-import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
+import { fakeOcrEngine, readAs, type FakeOcrPicture } from "./fakes";
 import { wordsOf } from "./leakVectors";
 
 const scanPdf = fixturePath("fixtures/ocr-scan.pdf");
 const scanWords = wordsOf("fixtures/ocr-scan.pdf");
 
 /** The scan's words, with "Desmond Achterberg" on page 2 read as "Jane Roe", a value one-word.pdf holds. */
-const janeRoeOnPage2: FakeOcrPicture[] = scanWords.map((picture) =>
-  picture.page !== 2
-    ? picture
-    : { ...picture, words: (picture.words ?? []).map((word) => ({ ...word, text: word.text === "Desmond" ? "Jane" : word.text === "Achterberg" ? "Roe" : word.text })) },
-);
+const janeRoeOnPage2 = readAs(scanWords, 2, { Desmond: "Jane", Achterberg: "Roe" });
 
 /** The scan's words, but page `page`'s picture does `does`. */
 const withPage = (page: number, does: NonNullable<FakeOcrPicture["does"]>): FakeOcrPicture[] => scanWords.map((picture) => (picture.page === page ? { ...picture, does } : picture));

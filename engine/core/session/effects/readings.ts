@@ -6,6 +6,7 @@ import type { DocumentId, ProjectDocument } from "../../../model/project";
 import type { TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
+import type { StoredTexts } from "../../formats/project";
 import type { PdfClient } from "../../pdf-client/client";
 import { findOriginal, readImages, readTexts } from "../../stored/projects";
 
@@ -65,22 +66,28 @@ export async function findPlaces(
 }
 
 /**
- * `document`'s page texts as this build stored them. Refused with `busy-updating` when they are
- * missing or damaged, for the caller to start the update that prepares the document again; a
- * document whose original is gone cannot be prepared, and says so.
+ * `document`'s text file as this build stored it: its page texts and its pictures. Refused with
+ * `busy-updating` when it is missing or damaged, for the caller to start the update that prepares
+ * the document again; a document whose original is gone cannot be prepared, and says so.
  */
-export async function storedTexts(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly PageText[]>> {
+export async function storedReading(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<StoredTexts>> {
   const { store, folder } = source;
   const missing: Result<never> = { ok: false, error: { code: "original-missing", data: { file: document.file } } };
   try {
     const texts = await readTexts(store, folder, READER_TAG, document);
-    if (texts !== undefined && typeof texts !== "string") return { ok: true, value: texts.pages };
+    if (texts !== undefined && typeof texts !== "string") return { ok: true, value: texts };
     if ((await findOriginal(store, folder, document)) === undefined) return missing;
   } catch {
     // As opening the document does: a folder that cannot be read is told as its original missing.
     return missing;
   }
   return { ok: false, error: { code: "busy-updating" } };
+}
+
+/** `document`'s page texts as this build stored them, refused as `storedReading` is. */
+export async function storedTexts(source: Pick<ReadingSource, "store" | "folder">, document: ProjectDocument): Promise<Result<readonly PageText[]>> {
+  const read = await storedReading(source, document);
+  return read.ok ? { ok: true, value: read.value.pages } : read;
 }
 
 /**

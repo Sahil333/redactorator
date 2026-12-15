@@ -973,3 +973,31 @@ export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrF
     },
   };
 }
+
+/** `pictures` with each word of page `page`, counted from 1, read as `as` names it: so a test plants a value of its own in a fixture's words. */
+export const readAs = (pictures: readonly FakeOcrPicture[], page: number, as: Readonly<Record<string, string>>): FakeOcrPicture[] =>
+  pictures.map((picture) => (picture.page !== page ? picture : { ...picture, words: (picture.words ?? []).map((word) => ({ ...word, text: as[word.text] ?? word.text })) }));
+
+/**
+ * Holds the first OCR worker's answer to its layer step for as long as that worker lives: a worker
+ * started after it answers as it ships. So a test catches a reading in its layer step. The returned
+ * function waits until the answer is held.
+ */
+export async function holdOcrLayer(page: Page): Promise<() => Promise<void>> {
+  const fakes = await fakesOf(page);
+  fakes.expected.add("holdOcrLayer");
+  const prelude = sourceOf((scope: { postMessage: (message: unknown, transfer?: Transferable[]) => void }, acted) => {
+    const post = scope.postMessage.bind(scope);
+    scope.postMessage = (message, transfer) => {
+      if (typeof message === "object" && message !== null && Reflect.get(message, "type") === "layered") acted("holdOcrLayer");
+      else post(message, transfer);
+    };
+  });
+  let served = 0;
+  await page.route("**/assets/ocrWorker-*.js", async (route) => {
+    served += 1;
+    const response = await route.fetch();
+    await route.fulfill({ response, body: served === 1 ? `${prelude}\n${await response.text()}` : await response.text() });
+  });
+  return () => heldSomething(fakes, "holdOcrLayer");
+}

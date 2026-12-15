@@ -168,6 +168,7 @@ export function openSession(
     file: saving.file,
     pauseReading: () => queue.halt(),
     resumeReading: () => queue.resume(),
+    modelStage: () => modelStage?.promise,
     // The open document's working copy was made again, or could not be: the worker's copy is
     // stale, and is let go. The app opens it again, and shows why when it can't be.
     updated(remade) {
@@ -183,11 +184,29 @@ export function openSession(
     unavailable: () => void updater.update(),
   };
   const queue = ocrQueueOf({ store, folder, ocr: host.ocr, pdf: host.client, view, dispatch, change, file: saving.file, flush: saving.flush, unavailable: source.unavailable });
+  /** The model stage going now, which resolves as it ends: until then no OCR worker is alive (docs/designs/ocr-and-images.md, T17). */
+  let modelStage: PromiseWithResolvers<void> | undefined;
+  const heavy = {
+    async modelStarting() {
+      modelStage = Promise.withResolvers();
+      dispatch({ type: "ocrPaused" });
+      await queue.pause();
+      // An update's layer step in hand is ended too: it starts again when the stage ends.
+      host.ocr.end();
+    },
+    modelEnded() {
+      const ended = modelStage;
+      modelStage = undefined;
+      dispatch({ type: "ocrResumed" });
+      queue.unpause();
+      ended?.resolve();
+    },
+  };
   const approval = approvalOf({ source, view, allowed, dispatch, change });
   const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
-  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel });
+  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
   const profile = profileOf({ allowed, change });
 
   /**

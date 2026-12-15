@@ -109,8 +109,12 @@ export type SessionChange =
   | { readonly type: "modelLoaded"; readonly document: DocumentId }
   /** One page of the stage running answered. */
   | { readonly type: "pageSearched"; readonly document: DocumentId; readonly stage: Stage; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
-  /** The stage running ended, finished, stopped or failed: what it did. `next`: the stage that starts now, in the same run. */
-  | ({ readonly type: "runEnded"; readonly document: DocumentId } & (
+  /**
+   * The stage running ended, finished, stopped or failed: what it did. `next`: the stage that starts
+   * now, in the same run. `unread`, on the run's last stage: the document's pages OCR gave no words,
+   * from its stored words, named again with Auto's result (docs/designs/ocr-and-images.md, section 16).
+   */
+  | ({ readonly type: "runEnded"; readonly document: DocumentId; readonly unread?: { readonly pages: readonly PageIndex[]; readonly all: boolean } } & (
       | { readonly stage: "patterns"; readonly record: RunRecord; readonly next?: "model" }
       | { readonly stage: "model"; readonly record: ModelRunRecord }
     ))
@@ -177,6 +181,10 @@ export type SessionChange =
   | { readonly type: "ocrNext"; readonly document: DocumentId }
   /** The queue stopped, and reads on only when the user asks; for `interrupted`, at the page interrupted twice. */
   | { readonly type: "ocrStopped"; readonly code: OcrStopCode | "interrupted"; readonly interrupted?: { readonly document: DocumentId; readonly page: PageIndex } }
+  /** A run of Auto reaches its model stage: the reading stops at the end of its page, and its worker is ended (T17). */
+  | { readonly type: "ocrPaused" }
+  /** The model stage ended: the reading picks up (T17). */
+  | { readonly type: "ocrResumed" }
   /** A document whose reading ended joins the project: the operation `joining` (T14). */
   | { readonly type: "joinStarted"; readonly document: DocumentId }
   /**

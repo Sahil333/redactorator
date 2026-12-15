@@ -8,13 +8,15 @@ import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
 import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
+import type { Picture } from "../../../model/document";
 import type { DetectionClient } from "../../detect-client/client";
 import type { ModelClient } from "../../detect-client/modelClient";
 import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/modelFindings";
+import { pagesWithPictures, readOcrPages, unreadOf } from "../../stored/ocr";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
-import { storedTexts, workerChars, type ReadingSource } from "./readings";
+import { storedReading, workerChars, type ReadingSource } from "./readings";
 
 /**
  * What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes
@@ -30,9 +32,15 @@ interface DetectionHost {
   readonly findings: Pick<FindingsReview, "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
   /** Has the stored model's pieces checked against their hashes. */
   checkModel(): void;
+  /**
+   * The OCR worker and the model worker are never alive together (docs/designs/ocr-and-images.md,
+   * T17): `modelStarting` resolves once no OCR worker is alive, and none starts until `modelEnded`.
+   */
+  readonly heavy: { modelStarting(): Promise<void>; modelEnded(): void };
 }
 
 type Pages = Parameters<DetectionClient["run"]>[0]["pages"];
+type Unread = NonNullable<Extract<SessionChange, { readonly type: "runEnded" }>["unread"]>;
 type Ended = Awaited<ReturnType<DetectionClient["run"]>>;
 type ModelEnded = Awaited<ReturnType<ModelClient["run"]>>;
 
@@ -49,13 +57,23 @@ const checkedAfter = new Set<DetectionErrorCode>(["model-missing", "model-damage
 
 /**
  * `document`'s page texts as this build stored them, each page as the characters the client
- * sends. Missing or damaged texts start the update that prepares the document again.
+ * sends, and its pictures. Missing or damaged texts start the update that prepares the document again.
  */
-async function storedPages(source: ReadingSource, document: ProjectDocument): Promise<Result<Pages>> {
-  const texts = await storedTexts(source, document);
-  if (texts.ok) return { ok: true, value: texts.value.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : [])) };
-  if (texts.error.code === "busy-updating") source.unavailable();
-  return texts;
+async function storedPages(source: ReadingSource, document: ProjectDocument): Promise<Result<{ readonly pages: Pages; readonly pictures: readonly (readonly Picture[])[] }>> {
+  const read = await storedReading(source, document);
+  if (read.ok) {
+    const pages = read.value.pages.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
+    return { ok: true, value: { pages, pictures: read.value.pictures ?? [] } };
+  }
+  if (read.error.code === "busy-updating") source.unavailable();
+  return read;
+}
+
+/** `document`'s pages with pictures that OCR gave no words, from its stored words (docs/designs/ocr-and-images.md, section 16). */
+async function unreadIn({ store, folder }: ReadingSource, document: DocumentId, pictures: readonly (readonly Picture[])[]): Promise<Unread> {
+  const withPictures = pagesWithPictures(pictures);
+  const stored = withPictures.length === 0 ? new Map() : await readOcrPages(store, folder, document, withPictures).catch(() => new Map());
+  return unreadOf(stored, withPictures);
 }
 
 function hitsPerRule(hits: readonly Hit[]): RunRecord["hitsPerRule"] {
@@ -74,10 +92,15 @@ const ownedBy = (hits: readonly Hit[]): ModelHits["owned"] => ({
 const endingOf = (ended: ModelEnded["ended"]): Pick<ModelRunRecord, "ended" | "code"> =>
   ended === "finished" || ended === "stopped" ? { ended } : { ended: "failed", code: ended };
 
-/** The run in progress: its document, the stage running, and whether Stop was pressed, which also keeps a model stage that is about to start from starting. */
+/**
+ * The run in progress: its document, the stage running, and whether Stop was pressed, which also
+ * keeps a model stage that is about to start from starting; and the document's pages not read,
+ * which the run's end names again.
+ */
 interface Going {
   readonly document: DocumentId;
   readonly run: string;
+  readonly unread: Unread;
   stage: Stage;
   stopped: boolean;
 }
@@ -89,7 +112,7 @@ interface Going {
  * section 2). The pages that answered keep their hits however a stage ends. `end` stops a run and
  * ends its worker, as the Session closes, and resolves once that run has ended.
  */
-export function detectionOf({ source, allowed, dispatch, client, model, findings, checkModel }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
+export function detectionOf({ source, allowed, dispatch, client, model, findings, checkModel, heavy }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
   let underWay: Promise<void> = Promise.resolve();
   let going: Going | undefined;
 
@@ -128,26 +151,25 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
     let stored: ModelHits = { run: run.run, specId: modelSpec.id, owned, pages: pages.length, read: [], hits: [], dropped: 0 };
     const written = await findings.modelStarting(document, stored);
     let answering = true;
-    const result =
-      written && !run.stopped
-        ? await model
-            .run({
-              kinds,
-              pages,
-              onReady(specId, threads) {
-                if (!answering) return;
-                stored = { ...stored, specId, threads };
-                dispatch({ type: "modelLoaded", document });
-              },
-              onPage(page, hits, dropped) {
-                if (!answering) return;
-                stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
-                findings.modelRead(document, stored, pages);
-                dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
-              },
-            })
-            .catch(() => modelFailed)
-        : modelNotStarted;
+    const read = () =>
+      model
+        .run({
+          kinds,
+          pages,
+          onReady(specId, threads) {
+            if (!answering) return;
+            stored = { ...stored, specId, threads };
+            dispatch({ type: "modelLoaded", document });
+          },
+          onPage(page, hits, dropped) {
+            if (!answering) return;
+            stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
+            findings.modelRead(document, stored, pages);
+            dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
+          },
+        })
+        .catch(() => modelFailed);
+    const result = written && !run.stopped ? await withoutOcr(run, read) : modelNotStarted;
     answering = false;
     const ending = endingOf(result.ended);
     const ended: EndedModel = { ...stored, ...(result.threads !== undefined && { threads: result.threads }), ...ending };
@@ -157,21 +179,31 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
     try {
       findings.modelEnded(document, record, ended, pages);
     } finally {
-      dispatch({ type: "runEnded", document, stage: "model", record });
+      dispatch({ type: "runEnded", document, stage: "model", record, unread: run.unread });
     }
     if (ending.code !== undefined && checkedAfter.has(ending.code)) checkModel();
   }
 
+  /** The model worker's stage, once no OCR worker is alive; the reading picks up when it ends (T17). Stop pressed meanwhile starts no worker. */
+  async function withoutOcr(run: Going, read: () => Promise<ModelEnded>): Promise<ModelEnded> {
+    await heavy.modelStarting();
+    try {
+      return run.stopped ? modelNotStarted : await read();
+    } finally {
+      heavy.modelEnded();
+    }
+  }
+
   /** One run: the pattern stage, then the model stage when `kinds` is given and the pattern stage finished. */
-  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined): Promise<void> {
-    const run: Going = { document, run: crypto.randomUUID(), stage: "patterns", stopped: false };
+  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined, unread: Unread): Promise<void> {
+    const run: Going = { document, run: crypto.randomUUID(), unread, stage: "patterns", stopped: false };
     going = run;
     const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
     dispatch({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
     findings.started(document);
     const { record, hits } = await patterns(document, run.run, profile, pages);
     const next = kinds !== undefined && record.ended === "finished" && !run.stopped ? "model" : undefined;
-    dispatch(next === undefined ? { type: "runEnded", document, stage: "patterns", record } : { type: "runEnded", document, stage: "patterns", record, next });
+    dispatch(next === undefined ? { type: "runEnded", document, stage: "patterns", record, unread } : { type: "runEnded", document, stage: "patterns", record, next });
     // A run handed on to the model stage is still going: the model stage ends it, whatever the pattern stage's review did.
     try {
       findings.ended(document, record, hits, pages);
@@ -193,15 +225,16 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       const record = joined(project).find(({ id }) => id === document);
       if (chosen === undefined) return noProfile;
       if (record === undefined) return { ok: false, error: { code: "unknown-document" } };
-      const pages = await storedPages(source, record);
-      if (!pages.ok) return pages;
+      const stored = await storedPages(source, record);
+      if (!stored.ok) return stored;
+      const unread = await unreadIn(source, document, stored.value.pictures);
       // Another run, an approval or an update may have begun while the texts were read.
       const again = allowed("run", document);
       if (!again.ok) return again;
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
       const kinds = modelKinds(modelSpec, settings);
-      underWay = search(document, chosen, pages.value, kinds);
+      underWay = search(document, chosen, stored.value.pages, kinds, unread);
       return done;
     },
     stop(document) {
