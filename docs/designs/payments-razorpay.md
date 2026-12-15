@@ -321,6 +321,42 @@ all of it":
     check-in sync that fails, since the first two rows' syncs also run on
     after the answer once their 5 seconds have passed.
 
+### Decided by the owner on 2026-12-15, on slice R4's questions (PR 158)
+
+*   **Cancelling keeps the panel open.** "'Cancel plan' shall keep the panel
+    open with cancel button showing a loading circular icon and disabled."
+    After the cancel question is answered, "Your plan" stays open; "Cancel
+    plan" is disabled and shows the app's turning icon (still with reduced
+    motion) and `aria-busy`, and "Change how you pay" and "Close" are
+    disabled, until our server answers. Escape and a click outside do
+    nothing meanwhile, so a cancel never fails unseen. Then the panel shows
+    the plan with nothing live and the notice S34, or S31 (section 5). No
+    words were added for a screen reader: the button keeps its name and is
+    announced busy and disabled.
+*   **A grant that ends 10 years or more ahead:** "Pay for the plan" is shown
+    disabled, not hidden, when paid-until is more than 9 years ahead, a
+    margin under Razorpay's limit (E64). "Ideally such a grant will never
+    happen. We plan to give a grant of at most 2 months." No new sentence.
+    Checkout's answer for a refused start stays as the last line of defence.
+    A granted person sees until when the grant runs in "Your plan" (S21).
+*   **The ₹5 is explained before the person leaves:** S35, beside "Pay for
+    the plan" and above S33, only when paying now makes a subscription that
+    starts later (paid time remains, as after a cancel or on a grant). Not
+    in the 7 days after paid-until, not on the pay page, not beside a free
+    account's "Upgrade". The ₹5 was seen returned for a card and for UPI
+    (E63).
+*   **A grant given after someone paid again:** `account grant` warns the
+    owner when the account has a live subscription, since Razorpay still
+    charges on its own date. Built in slice R5 (entry 11).
+*   **S33 in "Your plan" beside "Pay for the plan" only:** accepted as built.
+*   **A grant followed by a live subscription renews.** Raised while
+    building the answers above: the record said a grant that ends last never
+    renews, so a person who paid on a grant was shown S21 and S3 ("You lose
+    access…") and came back to S9 instead of S8. Decided: a grant that ends
+    last counts as not renewing only while no subscription is live (section 3;
+    AO section 6, corrected), whether the subscription starts after the grant
+    or was already charging when it was given.
+
 ### Still open
 
 *   **Q1. Is Hosted Checkout supported for a subscription?** Razorpay
@@ -973,9 +1009,13 @@ account:
     showed for cards (E23, Q3).
 5.  **`will_not_renew`** is 1 when the account has no live subscription, and
     0 when it has one; a `created` subscription whose invoice this sync found
-    paid is live (E57). With the record's rule that a grant never renews (AO
-    section 6), S3, "Your plan is paid until the end of…", shows for a cancelled plan, an ended one
-    and a grant.
+    paid is live (E57). With the record's rule that a grant that ends last
+    does not renew while no subscription is live (AO section 6, as corrected
+    in R4 with the owner on 2026-12-15), S3, "Your plan is paid until the end
+    of…", shows for a cancelled plan, an ended one and a grant with nothing
+    live after it. A grant with a live subscription, one that starts when the
+    grant ends (Q6) or a monthly plan already charging, reads as renewing:
+    S20 in "Your plan", no S3, and S8 on the way back from paying.
 6.  **Events**: `payment` with the new paid-until for each new row; `refund`
     for each period a refund ended; `subscription` with the new status when it
     changed.
@@ -1206,9 +1246,15 @@ renewing until the next sync, which may never come with nothing live):
     and a subscription is still live. The panel says S31. When our server
     gives no answer at all, the panel says S29.
 
-After a `204` the app checks in at once, which brings a record with
-`will_not_renew`, closes the panel and says "Your plan is cancelled. It is paid until the end
-of [last day paid]." (S34) in the notification area. Paid time is kept: it comes from the
+While the call waits, the panel stays open and cannot be closed; "Cancel
+plan" is disabled, busy, with the app's turning icon, and "Change how you
+pay" is disabled (owner, 2026-12-15). After a `204` the app checks in at
+once, which brings a record with `will_not_renew`, says "Your plan is
+cancelled. It is paid until the end of [last day paid]." (S34) in the
+notification area, and the panel, still open, shows the plan with nothing
+live: S21, "Pay for the plan" with S35 and S33. (Corrected in R4 on the
+owner's answer: the panel closed after a cancel.) On a refusal the panel says
+S31, or S29 for no answer, with the plan unchanged. Paid time is kept: it comes from the
 paid invoices, which a cancel does not touch, and Razorpay keeps the
 subscription's period too (E18).
 
@@ -1223,9 +1269,11 @@ server creates the subscription with `start_at` set to paid-until, the person
 pays the ₹5 authorisation on Razorpay's page, the return says S8, and the new
 plan charges from paid-until; S32 is not used. The same holds on a grant. After paid-until and during the 7 days, the new
 subscription charges at once and nothing is paid twice. Razorpay refuses a
-`start_at` 10 years or more ahead (E64): for a grant that long, checkout
-answers as when Razorpay does not answer (`/?refused=payment-unavailable`),
-which is a question for the owner.
+`start_at` 10 years or more ahead (E64): for a grant more than 9 years
+ahead "Pay for the plan" is shown disabled (owner, 2026-12-15), and should
+checkout still be reached, it answers as when Razorpay does not answer
+(`/?refused=payment-unavailable`). Before the person leaves, S35 says when
+the new plan starts and that Razorpay takes ₹5 and returns it.
 
 **Changing how one pays.** "Change how you pay" is a link that opens
 `GET /api/v1/billing/payment-method` in a new tab (`target="_blank"`,
@@ -1795,6 +1843,7 @@ Q14, except S32, which still depends on Q6. In the words:
 | S32 | "Pay for the plan" before paid-until, only if Q6 finds that `start_at` does not work | "Your plan is paid until the end of [last day paid]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | Not used: Q6's try found that `start_at` works (E63) |
 | S33 | Pay page, "Your plan" (beside "Pay for the plan"), and the free documents' note beside "Upgrade" (Q14) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, approved; removed when section 12 is built |
 | S34 | After cancelling (notice) | "Your plan is cancelled. It is paid until the end of [last day paid]." | New, approved |
+| S35 | "Your plan", beside "Pay for the plan" and above S33, only while paid time remains | "Your new plan starts on [first day of the new plan]. Razorpay takes ₹5 now to confirm how you pay, and returns it." | New, approved by the owner on 2026-12-15. [first day of the new plan] is the day after [last day paid] |
 
 In the "Payments" rows of S26, [until] is written as the last day paid too.
 
@@ -2051,7 +2100,7 @@ The table lists the entries of each slice.
 | R2 | 2, 16, 18, 19, 20, 21, 22, 23, 24, 25, 28, 31, 32, 40 |
 | R3 | 3, 7, 10, 11, 15, 16, 18, 20, 31, 33, 35, 40 |
 | R4 | 2, 3, 4, 18, 19, 26, 27, 28, 31, 32, 33, 35, 40 |
-| R5 | 3, 11, 18, 35, 38, 40, 42 |
+| R5 | 3, 11, 18, 35, 38, 40, 42 (entry 11 gains `grant`'s warning, owner on R4's questions) |
 
 Entry 39, the pointer notes in `accounts-and-offline.md`, is made in the
 pull request of this design, not in a slice.
@@ -2158,8 +2207,10 @@ above.
     each with its period, amount and currency, subscription and "refunded",
     so that a payment landing at the moment of a cancel (section 4) can be
     found. R5: `sync --all`, a duplicate's mark in `show`, a sweep's
-    failing sync of an account in `show` (owner, 2026-12-15), and the usage
-    text.
+    failing sync of an account in `show` (owner, 2026-12-15), `grant`
+    warning the owner when the account has a live subscription, which
+    Razorpay still charges on its own date (owner, 2026-12-15, on R4's
+    questions), and the usage text.
 
 #### 12. `server/config.ts` (Modify)
 
@@ -2185,6 +2236,8 @@ above.
 
 #### 15. `server/record.ts` and `server/plan.ts` (Check)
 
+*   R4 (added, owner on 2026-12-15): `record.ts`'s `will_not_renew` holds
+    for a grant that ends last only while no subscription is live.
 *   R1 and R3: no change is expected. `will_not_renew` and `charge_failed`
     are read from `accounts` as today, and paid-until from `entitlements`. A
     test confirms each claim with Razorpay's rows.
@@ -2286,8 +2339,8 @@ above.
 #### 26. `app/account/PlanDialog.tsx` (Create)
 
 *   **Type / Scope**: React component. R4.
-*   **Proposed Changes**: "Your plan" as section 5, with S20 to S31, S33 and
-    S34 (S32 is not used, Q6). It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
+*   **Proposed Changes**: "Your plan" as section 5, with S20 to S31, S33,
+    S34 and S35 (S32 is not used, Q6). It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
     dialog, focus moved into it and back, every action reachable by keyboard);
     and its links to Razorpay say they open a new tab to a screen reader. As
     built in R4: S34 is said by the gate (`AccountGate.tsx`), which also
@@ -2538,7 +2591,7 @@ entry says so.
 | E60 | Hosted Checkout offers UPI as a field for a UPI id, not a QR code; the test id `success@razorpay` pays at once. A payment by UPI from a hand-off page at `http://127.0.0.1:4192` was refused with "Payment blocked as website does not match registered website(s)", while cards from it were taken; from the real suite's page at `http://localhost:4184` UPI was taken | Observed in slice R1, 2026-12-15 | Confirmed; why one local address is taken and not the other is not known (the account's registered websites decide); the real host is checked before launch |
 | E61 | In Chrome, Back from Razorpay's page goes to the app's page, not to the hand-off page: a form submitted before its page has finished loading replaces the page's history entry | Observed in slice R1, 2026-12-15 (the browser tests, against the stand-in) | Confirmed for Chrome |
 | E62 | Right after a first payment on Hosted Checkout, the invoice read `paid` without `billing_end` for about 3 seconds, then with it | Observed in slice R3, 2026-12-15, during the return's reads | Confirmed once |
-| E63 | A subscription made with `start_at` three weeks ahead has no invoice. Hosted Checkout, posted as the hand-off page posts, shows "Amount payable is ₹1,299" with the plan's amount, and when paid posts back an unsigned failure: "The amount does not match with the expected amount for the transaction. It might have been tampered." With `amount` 500 it shows ₹5 and takes card and UPI; the signed return checks; the subscription reads `created`, then `authenticated` within about 5 seconds, with `charge_at` at `start_at` and still no invoice; the ₹5 payment is `authorized`, never captured, names no invoice, and reads fully refunded within about 5 minutes. Its own page says "Your subscription is active. Next due on" the day of `start_at`, with "Update Payment Method". A subscription made without `start_at` reads `start_at` null until paid | Observed in slice R4, 2026-12-15 | Confirmed; the charge at `start_at` and live mode not observed |
+| E63 | A subscription made with `start_at` three weeks ahead has no invoice. Hosted Checkout, posted as the hand-off page posts, shows "Amount payable is ₹1,299" with the plan's amount, and when paid posts back an unsigned failure: "The amount does not match with the expected amount for the transaction. It might have been tampered." With `amount` 500 it shows ₹5 and takes card and UPI; the signed return checks; the subscription reads `created`, then `authenticated` within about 5 seconds, with `charge_at` at `start_at` and still no invoice; the ₹5 payment is `authorized`, never captured, names no invoice, and reads fully refunded within about 5 minutes, for the card payment and the UPI one alike. Its own page says "Your subscription is active. Next due on" the day of `start_at`, with "Update Payment Method". A subscription made without `start_at` reads `start_at` null until paid | Observed in slice R4, 2026-12-15 | Confirmed; the charge at `start_at` and live mode not observed |
 | E64 | `start_at` 10 years or more ahead is refused: "start_at must be less than 10 year/s from now."; 30 seconds and 3,650 days ahead are taken | Observed in slice R4, 2026-12-15 | Confirmed |
 | E65 | A paid subscription invoice's `short_url` opens on Razorpay's invoices site with no sign-in: "This receipt is created for a Test Mode payment." (in Test Mode), the seller's name and address, the invoice's number, the amount paid, the day paid, the plan's name and description, sub-total and total, "Download Invoice" (a PDF) and "Print Invoice"; no period and, for the test plan, no tax lines; "Issued to" empty for a card subscription. It opens unchanged after the subscription is cancelled and after a full refund | Observed in slice R4, 2026-12-15 | Confirmed |
 

@@ -133,7 +133,7 @@ async function controlOf(c: Context) {
   };
   const type = field("type");
   const status = field("status");
-  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), settlesIn: number("settlesIn"), paid: flag("paid"), full: flag("full"), confirmed: flag("confirmed"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
+  return { status: statuses.find((each) => each === status), start: number("start"), end: number("end"), settlesIn: number("settlesIn"), paid: flag("paid"), full: flag("full"), refused: flag("refused"), confirmed: flag("confirmed"), times: number("times"), retryAfter: field("retryAfter"), type: typeof type === "string" ? type : undefined };
 }
 
 export const signatureOf = (message: string, secret: string) => createHmac("sha256", secret).update(message).digest("hex");
@@ -153,6 +153,8 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   const trouble: { tooMany: number; retryAfter: string | undefined; silent: number } = { tooMany: 0, retryAfter: undefined, silent: 0 };
   /** The subscriptions whose next cancel is refused, as Razorpay refuses one in the seconds after a first payment (E57). */
   const busy = new Set<string>();
+  /** Cancels a test holds back, each answered once the test lets it go: done, or refused. */
+  const held = new Map<string, { readonly arrived: PromiseWithResolvers<void>; readonly release: PromiseWithResolvers<boolean> }>();
   let pages = "";
 
   const subscriptionOf = (id: string) => {
@@ -399,6 +401,13 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
   app.post("/v1/subscriptions/:id/cancel", async (c) => {
     const subscription = subscriptionOf(c.req.param("id"));
     if (subscription === undefined) return noSuchId(c);
+    const holding = held.get(subscription.id);
+    if (holding !== undefined) {
+      holding.arrived.resolve();
+      const refused = await holding.release.promise;
+      held.delete(subscription.id);
+      if (refused) busy.add(subscription.id);
+    }
     const body: unknown = await c.req.json().catch(() => ({}));
     const atCycleEnd: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "cancel_at_cycle_end") : undefined;
     // Answered 200, and nothing readable changes (E17).
@@ -531,6 +540,22 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     const subscription = controlled(c);
     if (subscription === undefined) return c.text("No such subscription", 404);
     busy.add(subscription.id);
+    return c.body(null, 204);
+  });
+  // Holds the subscription's next cancel until a test lets it go, done or refused; answered once it has arrived.
+  app.post("/test/subscriptions/:id/hold-cancel", (c) => {
+    const subscription = controlled(c);
+    if (subscription === undefined) return c.text("No such subscription", 404);
+    held.set(subscription.id, { arrived: Promise.withResolvers<void>(), release: Promise.withResolvers<boolean>() });
+    return c.body(null, 204);
+  });
+  // Waits until the held cancel has arrived, then lets it go: refused when `refused` is true, as Razorpay refuses one in the seconds after a first payment (E57).
+  app.post("/test/subscriptions/:id/release-cancel", async (c) => {
+    const holding = held.get(c.req.param("id"));
+    if (holding === undefined) return c.text("No cancel is held", 400);
+    const { refused } = await controlOf(c);
+    await holding.arrived.promise;
+    holding.release.resolve(refused === true);
     return c.body(null, 204);
   });
   app.get("/test/subscriptions/:id/invoices", (c) => c.json(invoicesOf(c.req.param("id")).map(({ id }) => id)));
@@ -667,6 +692,10 @@ export function razorpayControls(base: string) {
     settle: (subscription: string) => send("POST", `subscriptions/${subscription}/settle`),
     /** Issues an invoice for the period from `start` to `end`, not charged. */
     issue: (subscription: string, period: { readonly start: number; readonly end: number }) => send("POST", `subscriptions/${subscription}/issue`, period),
+    /** Holds the subscription's next cancel until `releaseCancel`. */
+    holdCancel: (subscription: string) => send("POST", `subscriptions/${subscription}/hold-cancel`),
+    /** Lets a held cancel go once it has arrived: done, or refused as in the seconds after a first payment. */
+    releaseCancel: (subscription: string, outcome: "done" | "refused") => send("POST", `subscriptions/${subscription}/release-cancel`, { refused: outcome === "refused" }),
     /** Has the subscription's next cancel refused, as Razorpay refuses one in the seconds after a first payment. */
     refuseCancel: (subscription: string) => send("POST", `subscriptions/${subscription}/refuse-cancel`),
     /** The ids of the subscription's invoices, newest first. */

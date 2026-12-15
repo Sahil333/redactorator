@@ -10,6 +10,16 @@ export const dateOf = (seconds: number): string => new Date(seconds * 1000).toLo
  */
 export const lastDayPaid = (paidUntil: number): string => dateOf(paidUntil - 1);
 
+/**
+ * The first day of a plan that starts when paid time ends: the day after the last day paid, as the
+ * calendar counts it in the browser's time zone.
+ */
+export function firstDayAfter(paidUntil: number): string {
+  const day = new Date((paidUntil - 1) * 1000);
+  day.setDate(day.getDate() + 1);
+  return dateOf(day.getTime() / 1000);
+}
+
 export const graceDays = grace / (24 * 60 * 60);
 
 /** A plan that will not renew, paid until `paidUntil` (docs/designs/payments-razorpay.md, S3 beside where files are added, S21 in "Your plan"). */

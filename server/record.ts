@@ -2,6 +2,7 @@ import { SignJWT } from "jose";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record as logEvent } from "./events";
+import { liveSubscriptionsOf } from "./paidTime";
 import { day, lockDate, paidUntil } from "./plan";
 
 // The signed record of an account's state (docs/designs/accounts-and-offline.md, Technical Plan,
@@ -16,9 +17,14 @@ interface PaymentRow {
   readonly will_not_renew: number;
 }
 
-/** Whether the entitlement that ends last is a grant, which never renews. */
-const latestIsGrant = (db: Db, accountId: string): boolean =>
-  db.prepare<[string], { readonly source: string }>("select source from entitlements where account_id = ? order by paid_until desc, id desc limit 1").get(accountId)?.source === "grant";
+/**
+ * Whether the entitlement that ends last is a grant with no subscription live after it: a grant does
+ * not renew, but a live subscription, one that starts when the grant ends or one already charging,
+ * carries the plan on (owner, 2026-12-15, on slice R4's questions).
+ */
+const endsWithGrant = (db: Db, accountId: string): boolean =>
+  db.prepare<[string], { readonly source: string }>("select source from entitlements where account_id = ? order by paid_until desc, id desc limit 1").get(accountId)?.source === "grant" &&
+  liveSubscriptionsOf(db, accountId).length === 0;
 
 /** The record's claims for a free or paid account at `now`, seconds since 1970. */
 function claimsOf(db: Db, accountId: string, state: "free" | "paid", now: number) {
@@ -30,7 +36,7 @@ function claimsOf(db: Db, accountId: string, state: "free" | "paid", now: number
     good_until: Math.min(lockDate(until), now + paidRecordLife),
     paid_until: until,
     charge_failed: payment?.charge_failed_at !== null && payment?.charge_failed_at !== undefined,
-    will_not_renew: latestIsGrant(db, accountId) || payment?.will_not_renew === 1,
+    will_not_renew: endsWithGrant(db, accountId) || payment?.will_not_renew === 1,
   };
 }
 
