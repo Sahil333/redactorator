@@ -164,7 +164,8 @@ test("journey 2, still not confirmed after 10 minutes: the notice says not to pa
   await expectWentThrough(page, person.email);
 });
 
-test("dismissing the notice that a payment is still being confirmed stops the check-ins it brought", async ({ page }) => {
+/** A free account that has used its 10 documents comes back from paying before Razorpay confirms it, and dismisses the notice that says so; its id, the subscription, and the check-ins sent from then on. */
+async function dismissedWhileConfirming(page: Page) {
   await page.clock.install();
   const person = await signedIn(page, 10);
   await fromMenu(page, "Upgrade");
@@ -177,15 +178,45 @@ test("dismissing the notice that a payment is still being confirmed stops the ch
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
   });
-
   await messageWith(page, notYetConfirmed).getByRole("button", { name: "Dismiss" }).click();
   await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  return { email: person.email, subscription: paying?.id ?? "", checkIns };
+}
+
+test("a dismissed notice that the payment is still being confirmed does not stop the check-ins: once Razorpay confirms it, the app turns paid at the next one and says the payment went through", async ({ page }) => {
+  const { email, subscription, checkIns } = await dismissedWhileConfirming(page);
+
   await page.clock.fastForward(30_000);
+  await expect.poll(() => checkIns.length).toBe(1);
+  // Not said again.
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await razorpay.confirmed(subscription, true);
   await page.clock.fastForward(30_000);
-  // A round trip to the page, so a check-in started by the jumps would have been sent.
+
+  await expectWentThrough(page, email);
+  await expect(page.getByText(/free documents/)).toHaveCount(0);
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await messageWith(page, "Your payment went through.").getByRole("button", { name: "Dismiss" }).click();
+  await expect(messageWith(page, "Your payment went through.")).toHaveCount(0);
+  await page.clock.fastForward(60_000);
+  await expect(messageWith(page, "Your payment went through.")).toHaveCount(0);
+});
+
+test("a dismissed notice that the payment is still being confirmed, with nothing confirmed for 10 minutes: the check-ins stop then and nothing more is said", async ({ page }) => {
+  const { checkIns } = await dismissedWhileConfirming(page);
+
+  await page.clock.fastForward(10 * 60_000);
+  await expect.poll(() => checkIns.length).toBeGreaterThan(0);
+  await expect(messageWith(page, couldNotConfirm)).toHaveCount(0);
+  await expect(messageWith(page, notYetConfirmed)).toHaveCount(0);
+  await expect(page.getByText("You have used your 10 free documents. Upgrade")).toBeVisible();
+  const checked = checkIns.length;
+  await page.clock.fastForward(2 * 60_000);
+  // A round trip to the page, so a check-in started by the jump would have been sent.
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-  expect(checkIns).toEqual([]);
+  expect(checkIns).toHaveLength(checked);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
 });
 
 test("journey 3: after a failed payment the app opens as free with the failure, read out at once, and its Try again goes back to paying the same subscription", async ({ page }) => {

@@ -418,11 +418,13 @@ folders) are unchanged.
     6 seconds with the reads themselves).
 *   **Then**: the app opens as free, with "Razorpay has not yet confirmed your
     payment. This can take a few minutes; the app checks again by itself." The
-    app checks in every 30 seconds. When the payment shows, the app becomes
-    paid and the notice changes to "Your payment went through…". If after
-    10 minutes nothing shows, the notice says "We could not confirm your
-    payment yet. If you paid, your plan starts as soon as Razorpay confirms
-    it; you don't need to pay again."
+    app checks in every 30 seconds, also after the person dismisses the
+    notice. When the payment shows, the app becomes paid and the notice
+    changes to "Your payment went through…", which shows even if the first
+    notice was dismissed. If after 10 minutes nothing shows, the notice says
+    "We could not confirm your payment yet. If you paid, your plan starts as
+    soon as Razorpay confirms it; you don't need to pay again.", unless the
+    first notice was dismissed, in which case nothing more is said.
 
 ### CUJ 3: Coming back after a failed payment
 
@@ -816,11 +818,12 @@ address with `history.replaceState`, so a reload does not repeat the notice.
 *   For a lapsed account, the pay page shows the same sentence in its card,
     under its own text. That is the card's content, as a sign-in fault is the
     sign-in card's, not a block at the top of a page.
-*   `confirming`: the app checks in every 30 seconds while the notice shows,
-    for at most 10 minutes. The check-in syncs a checkout in progress
-    (section 3, "When it runs"), so the app turns paid as soon as Razorpay
-    shows the invoice paid, and the notice becomes the `paid` one. After
-    10 minutes it becomes S10.
+*   `confirming`: the app checks in every 30 seconds, on the app or the pay
+    page, for at most 10 minutes counted from the page's load (owner,
+    2026-12-15). The check-in syncs a checkout in progress (section 3, "When
+    it runs"), so the app turns paid as soon as Razorpay shows the invoice
+    paid, and the notice becomes the `paid` one. After 10 minutes it becomes
+    S10.
 *   `failed` offers "Try again", a navigation to `billing/checkout`, which
     reuses the subscription, asking first when a restore's results would be
     lost, as "Upgrade" does. On the pay page "Pay for the plan" is that
@@ -831,9 +834,14 @@ address with `history.replaceState`, so a reload does not repeat the notice.
     its check-ins. A `paid` return finds that record at the first check-in,
     since the server has just written it.
 *   A notice dismissed in the notification area stays dismissed for the
-    page's life; a dismissed S9 stops the check-ins, which the hourly
-    check-in then stands in for. On the pay page the sentence cannot be
-    dismissed. It is a status there, and a failure is an alert, so a screen
+    page's life. Dismissing S9 does not stop the check-ins (owner,
+    2026-12-15): someone who has just paid and closes the message should not
+    wait for the hourly check-in to be treated as paid, nor miss the
+    confirmation. S9 is not shown again; when the payment is confirmed the
+    app turns paid and shows S8, which is then dismissed like any notice; if
+    the 10 minutes end with nothing confirmed, nothing more is said (no
+    S10), and the hourly check-in carries on. On the pay page the sentence
+    cannot be dismissed. It is a status there, and a failure is an alert, so a screen
     reader reads each out as it reads a sign-in fault on the sign-in card.
 
 **What an attacker could do by posting to the return, and why it does not
@@ -1131,9 +1139,10 @@ mandate (E21). The page never returns the person (E9), which is why it opens
 in a new tab: the app's tab is left as it was, with nothing to save. With no
 live subscription the route answers `302 /`; without a session, `302 /` too;
 and when Razorpay does not answer, `302 /?refused=payment-unavailable`, the
-page that exists today, in the new tab. The warning of section 4 uses the
-same link, and a screen reader is told, as the link's description, that it
-"Opens in a new tab".
+page that exists today, in the new tab (accepted by the owner on
+2026-12-15). The warning of section 4 uses the same link, and a screen
+reader is told, as the link's description, that it "Opens in a new tab"
+(S1a).
 
 Razorpay documents a card change through its script
 (`subscription_card_change`), which the app does not load, and its update call
@@ -1652,6 +1661,7 @@ Q14, except S32, which still depends on Q6. In the words:
 | # | Where | Words | Status |
 | --- | --- | --- | --- |
 | S1 | Paid warning, a failed charge (`PlanNotice.tsx`) | "Your payment failed. [Change how you pay] before [lock date]" | Changed, approved. It was "Your payment failed. [Update your card] before [lock date]", the link to Stripe's portal; the link now opens Razorpay's page in a new tab |
+| S1a | The link of S1, for a screen reader only (its description) | "Opens in a new tab" | New, approved by the owner on 2026-12-15 |
 | S2 | Paid warning, renewal not confirmed | "We can't confirm your renewal. Connect before [lock date] to keep working." | Kept words; shown from 2 days after paid-until, not from paid-until (Q12), approved |
 | S3 | Paid warning, plan will not renew | "Your plan is paid until the end of [last day paid]. You lose access to your projects 7 days after the plan ends." | Changed (Q13), approved. It was "Your plan ends on [paid-until]. You lose access to your projects 7 days after the plan ends." |
 | S4 | Pay page (lapsed) | "Your plan has lapsed"; "Your paid time and the 7 days after it have ended, so your projects are locked until the plan is paid."; "Signed in as [address]"; "Pay for the plan"; "Sign out"; "Code: lapsed" | Kept |
@@ -2122,7 +2132,8 @@ above.
 *   **Proposed Changes**: Reads `?payment=` once and removes it from the
     address; gives the notice for each word (S8 to S12) as a message for the
     notification area; for `confirming`, asks the gate to check in every
-    30 seconds for 10 minutes and then gives S10. With it, R2 creates
+    30 seconds for 10 minutes, a dismissal of S9 included, and then gives
+    S10 unless S9 was dismissed. With it, R2 creates
     `app/account/dates.ts`: a date as the app writes it, and [last day paid],
     which `PlanNotice.tsx` and the notices share.
 
@@ -2211,7 +2222,8 @@ above.
         checkout and **Pay**; the "payment-unavailable" test.
     *   R1, `account-free.spec.ts`: "Upgrade" then **Pay** on the stand-in,
         where today's stand-in completes at once.
-    *   R2: CUJs 2 to 4. R3: CUJs 5 and 6, the lapse cancel. R4: the "will
+    *   R2: CUJs 2 to 4, with S9 dismissed both before a confirmation and
+        through the 10 minutes. R3: CUJs 5 and 6, the lapse cancel. R4: the "will
         not renew" warning after a cancel; the portal test goes.
 
 #### 32. `tests/e2e/account-plan.spec.ts` (Create) and `tests/e2e/network.spec.ts` (Modify)

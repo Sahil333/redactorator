@@ -39,21 +39,26 @@ function noticeOf(returned: PaymentReturn, account: RunningAccount | undefined, 
   return { kind: "confirming", text: "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." };
 }
 
+/** Whether a notice of `kind` stays put away once `dismissed` was: the same notice, and after a dismissed S9 its 10-minute sequel (owner, 2026-12-15). */
+const putAway = (kind: PaymentNotice["kind"], dismissed: PaymentNotice["kind"] | undefined): boolean =>
+  kind === dismissed || (kind === "unconfirmed" && dismissed === "confirming");
+
 /**
  * The way back from Razorpay this page was opened with, read once, and what the app says of it
- * while the gate shows `gate`; undefined when it came with none or once the notice is dismissed.
- * While the payment is being confirmed and the notice shows, `check` runs every 30 seconds, for
- * at most 10 minutes.
+ * while the gate shows `gate`; undefined when it came with none or while the notice is put away.
+ * While the payment is being confirmed, on the app or the pay page, `check` runs every 30 seconds
+ * for at most 10 minutes, whether or not the notice was dismissed, so a payment confirmed after a
+ * dismissal still turns the app paid and says so.
  */
 export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<void>) {
   const [returned] = useState(() => paymentReturnIn(location.search));
   const [since] = useState(Date.now);
   const [timedOut, setTimedOut] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<PaymentNotice["kind"] | undefined>(undefined);
   const checkAgain = useEffectEvent(() => void check());
-  const notice = returned === undefined || dismissed ? undefined : noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
-  // Only where the notice shows: the app, or the pay page.
-  const confirming = notice?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
+  const said = returned === undefined ? undefined : noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
+  const notice = said === undefined || putAway(said.kind, dismissed) ? undefined : said;
+  const confirming = said?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
 
   useEffect(() => {
     if (returned === undefined) return;
@@ -72,7 +77,7 @@ export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<vo
     };
   }, [confirming, since]);
 
-  return { notice, dismiss: () => setDismissed(true) };
+  return { notice, dismiss: () => setDismissed(notice?.kind) };
 }
 
 /** The notice as a message of the notification area: a failure with "Try again" for a failed payment, the others notices; each stays until dismissed. */
