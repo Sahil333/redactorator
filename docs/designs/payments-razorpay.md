@@ -80,7 +80,7 @@ account id. Messages go to the app's notification area.
 *   **Section N** means section N of this document's Technical Plan; "AO
     section N" means one of `accounts-and-offline.md`'s.
 *   **IST** is India Standard Time, UTC+05:30.
-*   **E1** to **E61** name the facts in the appendix "Evidence", each with its
+*   **E1** to **E62** name the facts in the appendix "Evidence", each with its
     source and whether it is confirmed. **Observed** means seen in the
     business's Razorpay test account on 2026-12-14; **documented** means the
     named body's own publication says so (Razorpay's documentation, unless
@@ -932,9 +932,14 @@ account:
     (`billing_start`), `paid_at`, `amount` (`amount_paid`, in the currency's
     smallest unit), `currency` and `subscription` (section 7). The unique key on
     (source, reference) makes writing it twice harmless. An invoice whose
-    `billing_end` is missing writes no row and records the event
-    `razorpay` with `{ type: "invoice-without-period" }`, for the owner to
-    see (the field is in Razorpay's samples, not its field tables, E12).
+    `billing_end` is missing writes no row; a later sync writes it once
+    the period shows. When the period is still missing 10 minutes after the
+    invoice was paid, the sync records the event `razorpay` with
+    `{ type: "invoice-without-period" }`, once, for the owner to see (the
+    field is in Razorpay's samples, not its field tables, E12). Razorpay
+    leaves it out for a few seconds after a first payment (E62), which is no
+    reason to tell the owner; R3 added the 10 minutes, after the event was
+    recorded for such a moment in the real suite.
 3.  **A full refund ends its period at its start.** For a paid invoice whose
     payment has `refund_status: "full"`, the row's `paid_until` becomes the
     smaller of its value and `period_start`, and `refunded_at` is set. A
@@ -2477,6 +2482,7 @@ entry says so.
 | E59 | Hosted Checkout asks for the phone number and the email address on its own page, beside the card or UPI fields; a failure posts back only the `error[...]` fields; "Cancel Payment" comes back by GET with nothing added and no referrer, for a subscription too | Observed in slice R1, 2026-12-15 | Confirmed |
 | E60 | Hosted Checkout offers UPI as a field for a UPI id, not a QR code; the test id `success@razorpay` pays at once. A payment by UPI from a hand-off page at `http://127.0.0.1:4192` was refused with "Payment blocked as website does not match registered website(s)", while cards from it were taken; from the real suite's page at `http://localhost:4184` UPI was taken | Observed in slice R1, 2026-12-15 | Confirmed; why one local address is taken and not the other is not known (the account's registered websites decide); the real host is checked before launch |
 | E61 | In Chrome, Back from Razorpay's page goes to the app's page, not to the hand-off page: a form submitted before its page has finished loading replaces the page's history entry | Observed in slice R1, 2026-12-15 (the browser tests, against the stand-in) | Confirmed for Chrome |
+| E62 | Right after a first payment on Hosted Checkout, the invoice read `paid` without `billing_end` for about 3 seconds, then with it | Observed in slice R3, 2026-12-15, during the return's reads | Confirmed once |
 
 The comparison's facts about other gateways (A1 to A4, A7) come from each
 provider's own pages, read on 2026-12-14; they are summarised, not relied

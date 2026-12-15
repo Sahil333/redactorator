@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Db } from "./db";
 import { razorpayEventTypeOf, record } from "./events";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, inAccountQueue, syncAccount } from "./paidTime";
+import { accountOfSubscription, inAccountQueue, syncAccount, type Log } from "./paidTime";
 import { eventOf, signatureValid, type EventReference, type RazorpayClient } from "./razorpay";
 
 // Events from Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section 6). An event is
@@ -18,7 +18,7 @@ interface WebhookSettings {
   readonly webhookSecret: string;
   readonly now: () => number;
   /** The server's log, where a sync's settling timer writes that it failed. */
-  readonly log: (line: string) => void;
+  readonly log: Log;
 }
 
 /**

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { RecordKey } from "./config";
 import type { Db } from "./db";
 import { record } from "./events";
-import { inAccountQueue, liveSubscriptionsOf, notSynced, storedSubscriptions, syncAccount, unfinished } from "./paidTime";
+import { inAccountQueue, liveSubscriptionsOf, notSynced, storedSubscriptions, syncAccount, unfinished, type Log } from "./paidTime";
 import { lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import type { RazorpayClient } from "./razorpay";
 import { issueRecord } from "./record";
@@ -32,7 +32,7 @@ function syncDue(db: Db, accountId: string, now: number): boolean {
 }
 
 /** Syncs when due, waiting for it no longer than `razorpayWaitMs`; a sync that takes longer goes on after the answer. */
-async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, now: number, log: (line: string) => void): Promise<void> {
+async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, now: number, log: Log): Promise<void> {
   if (!syncDue(db, accountId, now)) return;
   let timer: NodeJS.Timeout | undefined;
   const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, razorpayWaitMs)));
@@ -47,7 +47,7 @@ interface AccountSettings {
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
   /** The server's log, for a sync after the answer that fails. */
-  readonly log: (line: string) => void;
+  readonly log: Log;
 }
 
 /**

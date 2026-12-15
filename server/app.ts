@@ -11,6 +11,7 @@ import type { Config } from "./config";
 import type { Db } from "./db";
 import { securityHeaders } from "./headers";
 import { publishedFile } from "./models";
+import type { Log } from "./paidTime";
 import { razorpayClient } from "./razorpay";
 import { razorpayWebhookRoutes } from "./razorpayWebhook";
 import { sessions, tokens } from "./session";
@@ -21,7 +22,7 @@ const headers = securityHeaders();
 /** What the application works with besides its settings. `now` is the time in seconds since 1970. */
 interface Services {
   readonly db: Db;
-  readonly log: (line: string) => void;
+  readonly log: Log;
   readonly now: () => number;
 }
 

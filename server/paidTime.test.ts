@@ -201,18 +201,22 @@ test("when Razorpay does not answer, the sync writes nothing and says so", async
   expect(hasPaidInvoice(db, subscription)).toBe(true);
 });
 
-test("a paid invoice with no billing_end writes no row, and is reported once for the owner", async () => {
+test("a paid invoice with no billing_end writes no row; it is normal in the seconds after paying, and reported once for the owner only when still missing 10 minutes after", async () => {
   const subscription = await paidFor(now, now + 30 * day);
+  const paidAt = (await razorpay.invoicesOf(subscription)).find(({ status }) => status === "paid")?.paidAt ?? now;
   const withoutPeriod: RazorpayClient = {
     ...razorpay,
     invoicesOf: async (id) => (await razorpay.invoicesOf(id)).map((invoice) => ({ ...invoice, billingEnd: undefined })),
   };
 
-  await syncAccount(db, withoutPeriod, accountId, now, { log });
-  await syncAccount(db, withoutPeriod, accountId, now, { log });
+  await syncAccount(db, withoutPeriod, accountId, paidAt + 5, { log });
+  expect(eventsOf("razorpay")).toEqual([]);
+
+  await syncAccount(db, withoutPeriod, accountId, paidAt + 10 * 60, { log });
+  await syncAccount(db, withoutPeriod, accountId, paidAt + 20 * 60, { log });
 
   expect(hasPaidInvoice(db, subscription)).toBe(false);
-  expect(eventsOf("razorpay")).toEqual([{ at: now, kind: "razorpay", detail: '{"type":"invoice-without-period"}' }]);
+  expect(eventsOf("razorpay")).toEqual([{ at: paidAt + 10 * 60, kind: "razorpay", detail: '{"type":"invoice-without-period"}' }]);
 });
 
 test("will_not_renew is 0 while a subscription is live and 1 once none is; paid time stays after a cancel", async () => {

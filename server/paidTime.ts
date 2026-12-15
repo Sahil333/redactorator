@@ -220,8 +220,7 @@ const settling = new Set<string>();
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** The server's log line for a sync of the account that `what` started and that failed: the time, the trigger, the account's id and why. */
-export const notSynced = (what: string, accountId: string, error: unknown): string => `${new Date().toISOString()} ${what}: ${accountId} not synced: ${messageOf(error)}`;
+export const notSynced = (trigger: string, accountId: string, error: unknown): string => `${new Date().toISOString()} ${trigger}: ${accountId} not synced: ${messageOf(error)}`;
 
 /**
  * Syncs the account again, in its queue, once its charge has had time to settle, at the time the sync
@@ -240,7 +239,7 @@ function syncOnceSettled(db: Db, razorpay: RazorpayClient, accountId: string, no
 }
 
 /** Where the server writes a line for the owner: its log, or the owner's terminal for a command. */
-type Log = (line: string) => void;
+export type Log = (line: string) => void;
 
 interface SyncOptions {
   /** Where the settling timer's sync writes that it failed. */
@@ -328,8 +327,10 @@ async function cancelUnpaid(razorpay: RazorpayClient, invoices: readonly Invoice
 /** An entitlement for each paid invoice of one subscription, and the end of each fully refunded period. */
 function writePaid(db: Db, accountId: string, { subscription, invoices, refunded }: Read, now: number): void {
   const paid = invoices.filter(({ status }) => status === "paid");
-  // In Razorpay's samples but not its field tables (E12): the owner sees it in `account show`.
-  if (paid.some(({ billingEnd }) => billingEnd === undefined) && !hasEvent(db, accountId, "invoice-without-period")) record(db, accountId, now, "razorpay", { type: "invoice-without-period" });
+  // In Razorpay's samples but not its field tables (E12), and missing for a few seconds after a first
+  // payment (E62): the owner sees it in `account show` once it is still missing well after the payment.
+  const periodLost = paid.some(({ billingEnd, paidAt, createdAt }) => billingEnd === undefined && (paidAt ?? createdAt) <= now - periodLag);
+  if (periodLost && !hasEvent(db, accountId, "invoice-without-period")) record(db, accountId, now, "razorpay", { type: "invoice-without-period" });
   for (const invoice of paid) {
     if (invoice.billingEnd !== undefined) writeInvoice(db, accountId, subscription.id, { ...invoice, billingEnd: invoice.billingEnd }, refunded.has(invoice.id), now);
   }
@@ -349,6 +350,9 @@ function writeInvoice(db: Db, accountId: string, subscriptionId: string, invoice
   const ended = db.prepare("update entitlements set paid_until = min(paid_until, ?), refunded_at = ? where source = 'razorpay' and reference = ? and refunded_at is null").run(end, now, id);
   if (ended.changes > 0) record(db, accountId, now, "refund", { until: end });
 }
+
+/** How long after its payment an invoice may read paid without its period before the owner is told: Razorpay took about 3 seconds after a first payment (E62). */
+const periodLag = 10 * 60;
 
 const hasEvent = (db: Db, accountId: string, type: string): boolean =>
   db.prepare<[string, string], { readonly n: number }>("select count(*) as n from account_events where account_id = ? and kind = 'razorpay' and json_extract(detail, '$.type') = ?").get(accountId, type)?.n !== 0;

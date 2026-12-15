@@ -4,7 +4,7 @@ import type { Db } from "./db";
 import { securityHeaders } from "./headers";
 import { accountById } from "./identity";
 import { limitedBody } from "./limitedBody";
-import { accountOfSubscription, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount } from "./paidTime";
+import { accountOfSubscription, payLinkLife, hasPaidInvoice, inAccountQueue, liveSubscriptionsOf, storedSubscriptions, storeSubscription, syncAccount, type Log } from "./paidTime";
 import { payPage, payScript } from "./payPage";
 import { stateOf } from "./plan";
 import { checkoutReturnOf, isFinal, type CheckoutReturn, type Plan, type RazorpayClient } from "./razorpay";
@@ -35,7 +35,7 @@ interface BillingSettings {
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
   /** The server's log, where a sync's settling timer writes that it failed. */
-  readonly log: (line: string) => void;
+  readonly log: Log;
 }
 
 /** Whether the account is paid now by an invoice of the subscription that has not been refunded. */
