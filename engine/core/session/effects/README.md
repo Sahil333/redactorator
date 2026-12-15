@@ -89,7 +89,8 @@ records that the [slices](../slices/README.md) reduce.
   - `pause()` and `unpause()` keep the OCR worker apart from the model
     worker (T17): `pause` lets a page already asked for finish, its answer
     written, then ends the worker, with an engine loading, an open or a layer
-    step in hand; it resolves once the worker is ended. Every request to the
+    step in hand; it resolves once the worker is ended, or at once without
+    ending it when `unpause` came while the page finished. Every request to the
     worker is checked against a halt or a pause just before it is sent, so
     none starts a worker then. A page paused between its two tries keeps its
     first try's mark and is read again as its second (T15). A layer step
@@ -161,8 +162,9 @@ records that the [slices](../slices/README.md) reduce.
     `model-damaged` or `self-test-failed` calls `host.checkModel`.
     Before the model worker starts, `host.heavy.modelStarting()` resolves
     once no OCR worker is alive, and `host.heavy.modelEnded()` follows the
-    stage's end, however it ends (T17); the pattern stage alone touches
-    neither. `run` also reads the document's pages not read from its stored
+    stage's end, however it ends (T17); Stop, or the Session closing, ends
+    that wait for the page in hand and starts no worker; the pattern stage
+    alone touches neither. `run` also reads the document's pages not read from its stored
     words, and the run's last `runEnded` carries them as `unread`, so they are
     named again with Auto's result (docs/designs/ocr-and-images.md, section
     16). `stop` stops the stage running on that document: the detection worker in

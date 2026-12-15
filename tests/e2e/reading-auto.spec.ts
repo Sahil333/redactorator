@@ -3,8 +3,8 @@
 // the model worker are fakes (fakes.ts); the OCR worker, its layer step and Auto's runs ship.
 import { copyFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { addDocuments, approve, documentId, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, READER, show, storedPages } from "./app";
-import { accept, chooseProfile, findingRows, openWithModel, runButton, sectionHeader } from "./auto";
+import { addDocuments, approve, documentId, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, READER, show, storedNamesIn, storedPages } from "./app";
+import { accept, chooseProfile, findingRows, openWithModel, openWithStoredModel, runButton, sectionHeader, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeOcrEngine, holdOcrLayer, holdPreparation, readAs, type FakeModelHit, type FakeOcrPicture } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -111,6 +111,52 @@ test("Auto with the model while another scan is read: the reading stops at the e
   // The reading picked up at the page after the one it finished.
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0", "1 0", "2 0", "3 0"]);
   await expect.poll(() => heavyWorkers(page)).toEqual({ ocr: 0, model: 0 });
+  expect(await overlaps()).toBe(0);
+});
+
+test("Stop while the model stage waits for the page in hand ends the run, starts no model worker, and the reading goes on (T17)", async ({ page }) => {
+  const engine = await fakeOcrEngine(page, { pictures: withPage(2, "hold") });
+  await openWithStoredModel(page, "on");
+  await openPdf(page, oneWordPdf, scanPdf);
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
+  await show(page, "one-word.pdf");
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Paused while Auto runs");
+
+  await stopButton(page).click();
+
+  await expect(runButton(page)).toBeVisible();
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
+  expect(heavyWorkers(page)).toEqual({ ocr: 1, model: 0 });
+  await engine.release();
+  await joins(page, "ocr-scan.pdf");
+  expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
+});
+
+test("a model stage that starts while the engine loads ends the load, takes its mark away, and the engine loads again when the run ends (T17)", async ({ page }) => {
+  const overlaps = await watchHeavyWorkers(page);
+  const engine = await fakeOcrEngine(page, { pictures: scanWords, load: "hold" });
+  const model = await openWithModel(page, { load: "hold" }, "on");
+  await openPdf(page, oneWordPdf, scanPdf);
+  await expect.poll(() => engine.loads()).toBe(1);
+  const loading = async () => (await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/ocr`)).catch((): string[] => [])).includes("engine-loading.json");
+  expect(await loading()).toBe(true);
+
+  await show(page, "one-word.pdf");
+  await chooseProfile(page, []);
+  await runButton(page).click();
+
+  await expect.poll(() => heavyWorkers(page)).toEqual({ ocr: 0, model: 1 });
+  await expect.poll(loading).toBe(false);
+  await model.release();
+  // The engine loads again, on its first attempt, once the run has ended.
+  await expect.poll(() => engine.loads()).toBe(2);
+  // The first release counts the hold of the worker that was ended; the second lets the new load go.
+  await engine.release();
+  await engine.release();
+  await joins(page, "ocr-scan.pdf");
+  expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
   expect(await overlaps()).toBe(0);
 });
 

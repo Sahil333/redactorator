@@ -437,6 +437,8 @@ export function ocrQueueOf(host: QueueHost) {
       paused = true;
       // A page that fails is the loop's to report: the worker is ended all the same.
       if (asking) await pageInHand?.catch(() => undefined);
+      // Unpaused while the page finished: the stage did not start, and the reading went on.
+      if (!paused) return;
       client.end();
       opened = undefined;
     },

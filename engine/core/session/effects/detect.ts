@@ -93,15 +93,22 @@ const endingOf = (ended: ModelEnded["ended"]): Pick<ModelRunRecord, "ended" | "c
 
 /**
  * The run in progress: its document, the stage running, and whether Stop was pressed, which also
- * keeps a model stage that is about to start from starting; and the document's pages not read,
- * which the run's end names again.
+ * keeps a model stage that is about to start from starting, and settles `stopping`; and the
+ * document's pages not read, which the run's end names again.
  */
 interface Going {
   readonly document: DocumentId;
   readonly run: string;
   readonly unread: PagesNotRead;
+  readonly stopping: PromiseWithResolvers<void>;
   stage: Stage;
   stopped: boolean;
+}
+
+/** Stop was pressed on `run`, or the Session closes. */
+function stopRun(run: Going): void {
+  run.stopped = true;
+  run.stopping.resolve();
 }
 
 /**
@@ -183,10 +190,13 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
     if (ending.code !== undefined && checkedAfter.has(ending.code)) checkModel();
   }
 
-  /** The model worker's stage, once no OCR worker is alive; the reading picks up when it ends (T17). Stop pressed meanwhile starts no worker. */
+  /**
+   * The model worker's stage, once no OCR worker is alive; the reading picks up when it ends (T17).
+   * Stop pressed meanwhile, or the Session closing, ends the wait for the page in hand and starts no worker.
+   */
   async function withoutOcr(run: Going, read: () => Promise<ModelEnded>): Promise<ModelEnded> {
-    await heavy.modelStarting();
     try {
+      await Promise.race([heavy.modelStarting(), run.stopping.promise]);
       return run.stopped ? modelNotStarted : await read();
     } finally {
       heavy.modelEnded();
@@ -195,7 +205,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
 
   /** One run: the pattern stage, then the model stage when `kinds` is given and the pattern stage finished. */
   async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined, unread: PagesNotRead): Promise<void> {
-    const run: Going = { document, run: crypto.randomUUID(), unread, stage: "patterns", stopped: false };
+    const run: Going = { document, run: crypto.randomUUID(), unread, stopping: Promise.withResolvers(), stage: "patterns", stopped: false };
     going = run;
     const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
     dispatch({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
@@ -242,13 +252,13 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       const run = going;
       if (at.value.parts.detection.get(document)?.run.state !== "running" || run?.document !== document) return done;
       // Stop stops the stage that is running; the detection worker is kept between runs.
-      run.stopped = true;
+      stopRun(run);
       if (run.stage === "patterns") client.stop();
       else model.stop();
       return done;
     },
     end() {
-      if (going !== undefined) going.stopped = true;
+      if (going !== undefined) stopRun(going);
       client.stop();
       model.stop();
       return underWay;

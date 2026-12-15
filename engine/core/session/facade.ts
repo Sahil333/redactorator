@@ -188,11 +188,13 @@ export function openSession(
   let modelStage: PromiseWithResolvers<void> | undefined;
   const heavy = {
     async modelStarting() {
-      modelStage = Promise.withResolvers();
+      const stage = Promise.withResolvers<void>();
+      modelStage = stage;
       dispatch({ type: "ocrPaused" });
       await queue.pause();
-      // An update's layer step in hand is ended too: it starts again when the stage ends.
-      host.ocr.end();
+      // An update's layer step in hand is ended too: it starts again when the stage ends. A stage
+      // that ended while the page in hand finished ends nothing.
+      if (modelStage === stage) host.ocr.end();
     },
     modelEnded() {
       const ended = modelStage;
