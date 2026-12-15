@@ -143,8 +143,9 @@ and the facade do that.
 - `documentJoined` removes its document's `ocr` field and gives it the marks
   spread into it and its review state, counting an edit; it changes the record,
   so it is saved (`marks.ts:joined`, `operation.ts:changesRecord`).
-  `joinStarted` sets the operation `joining`, which `documentJoined` ends, and
-  `ocrStopped` ends while a join runs, and no other operation.
+  `joinStarted` sets the operation `joining`, which `documentJoined` and
+  `ocrStopped` end; neither ends any other operation, such as an update that
+  started meanwhile.
 - `reanchored` replaces a document's marks without counting an edit; an
   approved document whose marks or working copy changed goes back to
   `in-review` (`marks.ts:reanchored`). It changes the project record, so it is

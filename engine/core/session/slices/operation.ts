@@ -48,12 +48,12 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
   findingsApplied: "idle",
   findingsNotApplied: "idle",
   joinStarted: "joining",
-  documentJoined: "idle",
 };
 
-/** The operation after `change`: a join that could not be saved stops the queue, which ends the join, and no other operation. */
+/** The operation after `change`: a join, saved or not, ends the join and no other operation. */
 function operationOf(operation: SessionState["operation"], change: SessionChange): SessionState["operation"] {
-  if (change.type === "ocrStopped") return operation === "joining" ? "idle" : operation;
+  // A join ends only the join: an update the document's missing files started meanwhile goes on.
+  if (change.type === "ocrStopped" || change.type === "documentJoined") return operation === "joining" ? "idle" : operation;
   return operationAfter[change.type] ?? operation;
 }
 

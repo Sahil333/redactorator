@@ -70,27 +70,33 @@ export function ocrHandler(loadEngine: () => Promise<OcrEngine>): (data: unknown
     return answer({ type: "engineReady", request, stamp: engine.stamp });
   }
 
-  /** The words of every picture on `page`, each read once for the document; or why the page gave none. */
+  /** The engine's words of one listed picture: read once for the document, by its key and turn (T11); or why it gave none. */
+  async function pictureWords(from: Open, reader: OcrEngine, page: PageIndex, at: number, decoded: ReadonlyMap<number, Decoded>): Promise<EngineWord[] | OcrPageErrorCode> {
+    const picture = from.pictures[page]?.[at];
+    if (picture === undefined) return "picture-unreadable";
+    const turn = turnOf(picture.place);
+    const known = from.read.get(picture, turn);
+    if (known !== undefined) return known;
+    const pixels = decoded.get(at) ?? "picture-unreadable";
+    if (typeof pixels === "string") return pixels;
+    const read = await reader.read(pixels, { page, index: at }).catch(() => undefined);
+    if (read === undefined || !read.every(isWord)) return "engine-error";
+    from.read.set(picture, turn, read);
+    return read;
+  }
+
+  /** The words of every picture on `page`, in page points, each picture's lines after the one's before; or why the page gave none. */
   async function readPage(from: Open, reader: OcrEngine, page: PageIndex): Promise<{ readonly words: PageWord[]; readonly outcome: ReadOutcome }> {
     const failed = (code: OcrPageErrorCode) => ({ words: [], outcome: { failed: code } });
     const listed = from.pictures[page] ?? [];
-    const turns = listed.map((picture) => turnOf(picture.place));
-    const known = listed.map((picture, at) => from.read.get(picture, turns[at] ?? turnOf(picture.place)));
-    const wanted = new Set(known.flatMap((words, at) => (words === undefined ? [at] : [])));
+    const wanted = new Set(listed.flatMap((picture, at) => (from.read.get(picture, turnOf(picture.place)) === undefined ? [at] : [])));
     const decoded: ReadonlyMap<number, Decoded> = wanted.size === 0 ? new Map() : withPage(from.pdf, page, (loaded) => decodePictures(loaded, listed, wanted));
     const words: PageWord[] = [];
     let lines = 0;
     for (const [at, picture] of listed.entries()) {
-      const turn = turns[at] ?? turnOf(picture.place);
-      let read = known[at];
-      if (read === undefined) {
-        const pixels = decoded.get(at) ?? "picture-unreadable";
-        if (typeof pixels === "string") return failed(pixels);
-        read = await reader.read(pixels, { page, index: at }).catch(() => undefined);
-        if (read === undefined || !read.every(isWord)) return failed("engine-error");
-        from.read.set(picture, turn, read);
-      }
-      const onPage = wordsOnPage(read, readToPage(picture, turn), lines);
+      const read = await pictureWords(from, reader, page, at, decoded);
+      if (typeof read === "string") return failed(read);
+      const onPage = wordsOnPage(read, readToPage(picture, turnOf(picture.place)), lines);
       if (!onPage.every((word) => parsePageWord(word) !== undefined)) return failed("engine-error");
       words.push(...onPage);
       lines += Math.max(-1, ...read.map(({ line }) => line)) + 1;

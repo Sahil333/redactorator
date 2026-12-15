@@ -107,8 +107,10 @@ export function updaterOf(host: UpdateHost) {
   /**
    * A joined document with stored words gets our layer again on its prepared copy, written by the
    * OCR worker from the words with no engine (T19); its marks are then placed on the text after the
-   * layer. When the step fails, the prepared copy is kept and every page with pictures is named as
-   * not read. A document still being read is only prepared again: its reading starts again at step 1.
+   * layer. When the step fails its checks, the prepared copy is kept and every page with pictures is
+   * named as not read. A worker that gave no answer fails the preparation, so nothing is saved
+   * without the layer and the next update tries again. A document still being read is only prepared
+   * again: its reading starts again at step 1.
    */
   async function withLayer(document: ProjectDocument, prepared: PreparedFiles): Promise<{ readonly files: PreparedFiles; readonly unread?: readonly PageIndex[] }> {
     if (document.ocr === "pending") return { files: prepared };
@@ -117,8 +119,9 @@ export function updaterOf(host: UpdateHost) {
     const words = layerWords(stored, prepared.reading.texts.length);
     if (!words.some((page) => page.length > 0)) return { files: prepared };
     const opened = await host.ocr.open(document.id, prepared.preparedBytes, prepared.reading.pictures ?? []);
-    const layered = opened === "opened" ? await host.ocr.layer(document.id, words) : "layer-failed";
+    const layered = opened === "opened" ? await host.ocr.layer(document.id, words) : opened;
     host.ocr.close(document.id);
+    if (layered === "dropped" || layered === "worker-failed") throw new Error("The OCR worker gave no answer");
     if (typeof layered === "string") return { files: prepared, unread: withPictures };
     for (const [path, content] of unplacedWrites(folder, document.id, stored, layered.unplaced)) host.file(path, content);
     const [first, ...rest] = layered.texts;

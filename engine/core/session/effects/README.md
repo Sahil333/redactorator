@@ -107,8 +107,9 @@ records that the [slices](../slices/README.md) reduce.
     the reading queue first, which drops an answer in flight, and lets it read
     again when it has finished (T13, T16). A joined document with stored words
     gets our layer again on its prepared copy from the OCR worker, with no
-    engine (T19); when that step fails, the prepared copy is saved and every
-    page with pictures is named as not read. A document still being read is
+    engine (T19); when that step fails its checks, the prepared copy is saved
+    and every page with pictures is named as not read, and when the worker
+    gives no answer the preparation fails, so the next update tries again. A document still being read is
     only prepared again: its reading starts again at its first step.
   - `preparedFilesOf(store, folder, document)`: its text, removed kinds and
     working copy from the tag folder, or undefined when one is missing or

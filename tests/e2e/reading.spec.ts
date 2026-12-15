@@ -195,13 +195,14 @@ test("adding goes on while scans are read, and the one clicked is read next, aft
 });
 
 test("a project made from typed PDFs and scans opens once they are prepared, the typed ones joined (CUJ 15)", async ({ page }) => {
-  await fakeOcrEngine(page, { pictures: withPage(1, "hold") });
+  const engine = await fakeOcrEngine(page, { pictures: withPage(1, "hold") });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, oneWordPdf, scanPdf);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/one-word\.pdf/);
   await expect(row(page, "one-word.pdf")).toContainText("Not started");
-  await expect(row(page, "ocr-scan.pdf")).toContainText(/Reading page 1 of 3|Waiting to be read/);
+  await expect(row(page, "ocr-scan.pdf")).toContainText("Reading page 1 of 3");
+  await expect.poll(() => engine.reads()).toEqual(["1 0"]);
 });
 
 test("when the engine cannot be loaded, the scan is not read, the user is told, and turning OCR off joins it unread (CUJ 18)", async ({ page }) => {
@@ -286,8 +287,10 @@ test("an engine that ends the tab as it loads does so twice, then the reading sh
     return names.includes("engine-loading.json") ? Reflect.get(Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/ocr/engine-loading.json`)), "attempt") : undefined;
   };
   await expect.poll(loading).toBe(1);
+  await expect.poll(() => engine.loads()).toBe(1);
   await page.reload();
   await expect.poll(loading).toBe(2);
+  await expect.poll(() => engine.loads()).toBe(2);
   await page.reload();
   await expect(row(page, "ocr-scan.pdf")).toContainText("Not read yet");
   await expect(notice(page, "Reading scanned pages could not start. Try again, or turn it off in Settings.")).toBeVisible();

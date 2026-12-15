@@ -2,8 +2,8 @@ import { ocrEngineErrorCodes, ocrPageErrorCodes } from "../model/errors";
 import { isPageIndex, parseQuad } from "../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
 import { optionalPictures, parsePageText } from "../model/parse";
-import { isDocumentId } from "../model/project";
-import { isOcrRequestNumber, type OcrReply, type OcrRequest, type OcrStamp, type PageWord, type ReadOutcome, type Unplaced } from "./messages";
+import { isDocumentId, type DocumentId } from "../model/project";
+import { isOcrRequestNumber, type OcrReply, type OcrRequestNumber, type OcrRequest, type OcrStamp, type PageWord, type ReadOutcome, type Unplaced } from "./messages";
 
 const isScore = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
 
@@ -33,13 +33,8 @@ function parseUnplaced(value: unknown): Unplaced | undefined {
   return isRecord(value) && isPageIndex(value.page) && isOffset(value.word) ? { page: value.page, word: value.word } : undefined;
 }
 
-export function parseOcrRequest(data: unknown): OcrRequest | undefined {
-  if (!isRecord(data)) return undefined;
-  if (data.type === "close") return isDocumentId(data.document) ? { type: "close", document: data.document } : undefined;
-  const { request, document } = data;
-  if (!isOcrRequestNumber(request)) return undefined;
-  if (data.type === "engine") return { type: "engine", request };
-  if (!isDocumentId(document)) return undefined;
+/** A request about one document: `open`, `page` or `layer`. */
+function parseDocumentRequest(data: Record<string, unknown>, request: OcrRequestNumber, document: DocumentId): OcrRequest | undefined {
   switch (data.type) {
     case "open": {
       const pictures = Array.isArray(data.pictures) ? optionalPictures(data.pictures, data.pictures.length)?.pictures : undefined;
@@ -54,6 +49,15 @@ export function parseOcrRequest(data: unknown): OcrRequest | undefined {
     default:
       return undefined;
   }
+}
+
+export function parseOcrRequest(data: unknown): OcrRequest | undefined {
+  if (!isRecord(data)) return undefined;
+  if (data.type === "close") return isDocumentId(data.document) ? { type: "close", document: data.document } : undefined;
+  const { request, document } = data;
+  if (!isOcrRequestNumber(request)) return undefined;
+  if (data.type === "engine") return { type: "engine", request };
+  return isDocumentId(document) ? parseDocumentRequest(data, request, document) : undefined;
 }
 
 export function parseOcrReply(data: unknown): OcrReply | undefined {

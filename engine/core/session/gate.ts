@@ -180,13 +180,20 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
   return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
 }
 
+/** Why `command` on `document` is refused for the document itself: it is not in the project, or is still being read. */
+function documentRefusal(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  if (document === undefined) return undefined;
+  const found = everyDocument(parts.record.present.project).find(({ id }) => id === document);
+  if (found === undefined) return "unknown-document";
+  return found.ocr === "pending" && needsJoined.has(command) ? "still-reading" : undefined;
+}
+
 /** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review a `findings` command acts on. */
 export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   const { worker, parts } = view;
   if (parts.operation.closing) return "session-closed";
-  const found = document === undefined ? undefined : everyDocument(parts.record.present.project).find(({ id }) => id === document);
-  if (document !== undefined && found === undefined) return "unknown-document";
-  if (found?.ocr === "pending" && needsJoined.has(command)) return "still-reading";
+  const missing = documentRefusal(parts, command, document);
+  if (missing !== undefined) return missing;
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
   const unprepared = preparing(parts, command, document);
   if (unprepared !== undefined) return unprepared;

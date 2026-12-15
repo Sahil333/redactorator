@@ -70,3 +70,10 @@ export function unplacedWrites(folder: string, document: DocumentId, stored: Map
   }
   return writes;
 }
+
+/** The writes that record each read page of `pages` as `layer-failed`, its words kept (T24). */
+export const layerFailedWrites = (folder: string, document: DocumentId, stored: ReadonlyMap<PageIndex, OcrPage>, pages: readonly PageIndex[]): [string, string][] =>
+  pages.flatMap((page) => {
+    const was = stored.get(page);
+    return was?.outcome === "read" ? [[ocrPageFile(folder, document, page), pageContent({ ...was, outcome: { failed: "layer-failed" } })] satisfies [string, string]] : [];
+  });

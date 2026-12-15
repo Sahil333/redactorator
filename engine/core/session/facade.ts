@@ -328,6 +328,8 @@ export function openSession(
       if (view()?.parts.operation.operation === "confirming") dispatch({ type: "approvalCancelled" });
       if (!(await saving.flush())) {
         dispatch({ type: "closeFailed" });
+        // The project stays open, so its documents still being read are read on.
+        queue.resume();
         return { ok: false, error: { code: "save-failed" } };
       }
       // Every restored PDF goes with the project's restore tabs, once the project does close.
