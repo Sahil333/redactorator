@@ -2,7 +2,7 @@ import * as mupdf from "mupdf";
 import type { Appearance, OcrRange } from "../../model/document";
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { around, transform, type Point } from "../geometry";
-import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, type PageGlyph } from "../glyphs";
+import { centre, glyphsOf, inside, missingGlyphs, movedGlyphs, overlap, SAME_PLACE, samePlace, type PageGlyph } from "../glyphs";
 import { drawnParts, type PathPart } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
 import { readsBack } from "../replace";
@@ -220,10 +220,6 @@ function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code:
   if (found === "failed") throw new WriteRefused("check-failed", { page });
   if (found !== undefined) throw new WriteRefused(code, { page, boxes: [found] });
 }
-
-// How far, in points, a letter may be from where it was and still be where it was.
-const SAME_PLACE = 0.05;
-const samePlace = (a: Box, b: Box) => [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].every((d) => Math.abs(d) <= SAME_PLACE);
 
 /** Whether a letter of the output is one of `ours`, the letters of our layer the working copy had: the same character where it was. */
 const oneOf = (ours: readonly PageGlyph[]) => (glyph: PageGlyph) => ours.some((each) => each.c === glyph.c && samePlace(each.box, glyph.box));

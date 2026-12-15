@@ -44,8 +44,8 @@ export const overlap = (a: Box, b: Box) =>
   Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > TOUCH && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > TOUCH;
 
 // How far, in points, a letter may be from where it was and still be where it was.
-const SAME_PLACE = 0.05;
-const samePlace = (a: Box, b: Box) =>
+export const SAME_PLACE = 0.05;
+export const samePlace = (a: Box, b: Box) =>
   Math.abs(a.x0 - b.x0) <= SAME_PLACE &&
   Math.abs(a.y0 - b.y0) <= SAME_PLACE &&
   Math.abs(a.x1 - b.x1) <= SAME_PLACE &&

@@ -4,7 +4,7 @@ import * as mupdf from "mupdf";
 import type { RemovalKind } from "../../model/document";
 import type { Box } from "../../model/geometry";
 import { around, transform, type Point } from "../geometry";
-import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
+import { centre, glyphsOf, inside, overlap, SAME_PLACE, samePlace, type PageGlyph } from "../glyphs";
 import { eachDrawnImage } from "../images";
 import { READING_OPTIONS } from "../readingOptions";
 import { withPdfPage } from "../text";
@@ -13,8 +13,6 @@ import { visibleLetters } from "../visible";
 // MuPDF's text removal that takes only text not drawn: render mode 3, or filled with no opacity
 // (mupdfFacts.test.ts, section 8). MuPDF.js names no constant for it.
 const REDACT_TEXT_REMOVE_INVISIBLE = 2;
-// How far, in points, a letter may be from another and still be at its place.
-const SAME_PLACE = 0.05;
 
 /** What T30 and T31 did to one page, for the last check (`check.ts`) to judge. */
 export interface ForeignPage {
@@ -44,7 +42,6 @@ interface Drawn {
   readonly clipping: Start[];
 }
 
-const samePlace = (a: Box, b: Box) => [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].every((d) => Math.abs(d) <= SAME_PLACE);
 const startsAt = (glyph: PageGlyph) => (start: Start) =>
   start.c === glyph.c && Math.abs(start.at[0] - glyph.origin[0]) <= SAME_PLACE && Math.abs(start.at[1] - glyph.origin[1]) <= SAME_PLACE;
 
