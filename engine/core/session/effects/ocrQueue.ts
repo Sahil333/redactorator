@@ -15,7 +15,7 @@ import type { Store } from "../../../storage/store";
 import { isFinal, type Attempt, type OcrPage } from "../../formats/ocr";
 import type { Layered, OcrClient } from "../../ocr-client/client";
 import type { PdfClient } from "../../pdf-client/client";
-import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites, unreadOf } from "../../stored/ocr";
+import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites, unreadOf, type PagesNotRead } from "../../stored/ocr";
 import { findOriginal, saveProject, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
@@ -44,8 +44,6 @@ interface QueueHost {
 /** A page's answer from the worker: its words, and how OCR ended on it. */
 type ReadAnswer = { readonly words: readonly PageWord[]; readonly outcome: ReadOutcome };
 
-/** Pages not read of a joining document, as `documentJoined` names them. */
-type Unread = { readonly pages: readonly PageIndex[]; readonly all: boolean };
 
 /** How a document's turn in the queue ended. */
 type Turn = "joined" | "switched" | "halted" | "stopped";
@@ -193,7 +191,7 @@ export function ocrQueueOf(host: QueueHost) {
    * with the code adding uses, in one change that removes `ocr`. The record is written first: if it
    * cannot be, the document stays still being read and the queue stops (T14).
    */
-  async function join(id: DocumentId, base: Base, unread: Unread): Promise<Turn> {
+  async function join(id: DocumentId, base: Base, unread: PagesNotRead): Promise<Turn> {
     await idle();
     if (halted) return "halted";
     dispatch({ type: "joinStarted", document: id });
@@ -437,7 +435,8 @@ export function ocrQueueOf(host: QueueHost) {
      */
     async pause(): Promise<void> {
       paused = true;
-      if (asking) await pageInHand;
+      // A page that fails is the loop's to report: the worker is ended all the same.
+      if (asking) await pageInHand?.catch(() => undefined);
       client.end();
       opened = undefined;
     },

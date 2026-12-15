@@ -10,6 +10,7 @@ import type { MarkType } from "../../model/markTypes";
 import type { DocumentId, Project, ProjectDocument, ReviewState } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
+import type { PagesNotRead } from "../stored/ocr";
 
 /** What the user changes in a document, and undo and redo take back. */
 export type Edits = Pick<ProjectDocument, "marks" | "shown">;
@@ -114,7 +115,7 @@ export type SessionChange =
    * now, in the same run. `unread`, on the run's last stage: the document's pages OCR gave no words,
    * from its stored words, named again with Auto's result (docs/designs/ocr-and-images.md, section 16).
    */
-  | ({ readonly type: "runEnded"; readonly document: DocumentId; readonly unread?: { readonly pages: readonly PageIndex[]; readonly all: boolean } } & (
+  | ({ readonly type: "runEnded"; readonly document: DocumentId; readonly unread?: PagesNotRead } & (
       | { readonly stage: "patterns"; readonly record: RunRecord; readonly next?: "model" }
       | { readonly stage: "model"; readonly record: ModelRunRecord }
     ))
@@ -197,5 +198,5 @@ export type SessionChange =
       readonly document: DocumentId;
       readonly marks: readonly Mark[];
       readonly review: ReviewState;
-      readonly unread: { readonly pages: readonly PageIndex[]; readonly all: boolean };
+      readonly unread: PagesNotRead;
     };

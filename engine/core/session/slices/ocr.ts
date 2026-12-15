@@ -2,6 +2,7 @@ import type { OcrStopCode } from "../../../model/errors";
 import type { PageIndex } from "../../../model/geometry";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
+import type { PagesNotRead } from "../../stored/ocr";
 
 /** How far a document's reading has got: its pages with pictures that have a final outcome, of all its pages with pictures. */
 export interface OcrProgress {
@@ -10,10 +11,8 @@ export interface OcrProgress {
 }
 
 /** Pages OCR gave no words, of a joined document, and whether that is every one of its pages with pictures. One object for each time they are named. */
-export interface Unread {
+export interface Unread extends PagesNotRead {
   readonly document: DocumentId;
-  readonly pages: readonly PageIndex[];
-  readonly all: boolean;
 }
 
 /** The reading queue (docs/designs/ocr-and-images.md, T12): kept in the Session only; the record keeps `ocr: "pending"`. */

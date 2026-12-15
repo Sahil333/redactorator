@@ -13,8 +13,7 @@ const scanPdf = fixturePath("fixtures/ocr-scan.pdf");
 const scanWords = wordsOf("fixtures/ocr-scan.pdf");
 
 /** The scan's words, but page `page`'s picture does `does`. */
-const withPage = (pictures: readonly FakeOcrPicture[], page: number, does: NonNullable<FakeOcrPicture["does"]>): FakeOcrPicture[] =>
-  pictures.map((picture) => (picture.page === page ? { ...picture, does } : picture));
+const withPage = (page: number, does: NonNullable<FakeOcrPicture["does"]>): FakeOcrPicture[] => scanWords.map((picture) => (picture.page === page ? { ...picture, does } : picture));
 
 /** The fake model's finding on the first page of the scan: the claimant's first name. */
 const marisol: FakeModelHit = { text: "Marisol", identifier: "person", label: "first_name", strong: true };
@@ -26,11 +25,9 @@ function secondScan(): string {
   return path;
 }
 
-const row = (page: Page, file: string) => inExplorer(page, file);
-
 /** Waits until `file` has joined: its row shows its review state. */
 async function joins(page: Page, file: string): Promise<void> {
-  await expect(row(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
+  await expect(inExplorer(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
 }
 
 const notice = (page: Page, text: string) => notifications(page).getByRole("listitem").filter({ hasText: text });
@@ -86,26 +83,26 @@ async function deleteStoredText(page: Page, file: string): Promise<void> {
 
 test("Auto with the model while another scan is read: the reading stops at the end of its page, the model runs, and the reading picks up where it stopped (CUJ 5)", async ({ page }) => {
   const overlaps = await watchHeavyWorkers(page);
-  const engine = await fakeOcrEngine(page, { pictures: withPage(scanWords, 2, "hold") });
+  const engine = await fakeOcrEngine(page, { pictures: withPage(2, "hold") });
   const model = await openWithModel(page, { load: "hold", hits: { 0: [marisol] } }, "on");
   await openPdf(page, scanPdf);
   await engine.release();
   await joins(page, "ocr-scan.pdf");
   await addDocuments(page, secondScan());
-  await expect(row(page, "second-scan.pdf")).toContainText("Reading page 2 of 3");
+  await expect(inExplorer(page, "second-scan.pdf")).toContainText("Reading page 2 of 3");
 
   await show(page, "ocr-scan.pdf");
   await chooseProfile(page, []);
   await runButton(page).click();
 
   // The model stage waits for the page in hand: its worker does not start while the OCR worker lives.
-  await expect(row(page, "second-scan.pdf")).toContainText("Paused while Auto runs");
+  await expect(inExplorer(page, "second-scan.pdf")).toContainText("Paused while Auto runs");
   await expect(sectionHeader(page, "Model")).toHaveText("Model · starting");
   expect(heavyWorkers(page)).toEqual({ ocr: 1, model: 0 });
   await engine.release();
   // The page finished; the OCR worker is ended, and only then the model worker started.
   await expect.poll(() => heavyWorkers(page)).toEqual({ ocr: 0, model: 1 });
-  await expect(row(page, "second-scan.pdf")).toContainText("Paused while Auto runs");
+  await expect(inExplorer(page, "second-scan.pdf")).toContainText("Paused while Auto runs");
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0", "1 0", "2 0"]);
 
   await model.release();
@@ -137,28 +134,28 @@ test("a pattern identifier and a model finding on a scan's OCR text are found, m
   await expect(marks(page).filter({ hasText: email })).toContainText("page 3");
   await expect(marks(page).filter({ hasText: "Marisol" })).toContainText("page 1");
   await approve(page, undefined);
-  await expect(row(page, "ocr-scan.pdf")).toContainText("Approved");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Approved");
 });
 
 test("the pattern stage alone does not stop a reading", async ({ page }) => {
-  const engine = await fakeOcrEngine(page, { pictures: withPage(scanWords, 2, "hold") });
+  const engine = await fakeOcrEngine(page, { pictures: withPage(2, "hold") });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, oneWordPdf, scanPdf);
-  await expect(row(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
   await show(page, "one-word.pdf");
   await chooseProfile(page, []);
 
   await runButton(page).click();
 
   await expect(notice(page, nothingNew)).toBeVisible();
-  await expect(row(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Reading page 2 of 3");
   expect(heavyWorkers(page).ocr).toBe(1);
   await engine.release();
   await joins(page, "ocr-scan.pdf");
 });
 
 test("a page OCR could not read: the user is told as the scan joins and again when Auto ends on it, also after a reload, and boxes it by hand (CUJ 6)", async ({ page }) => {
-  await fakeOcrEngine(page, { pictures: withPage(scanWords, 2, "fail") });
+  await fakeOcrEngine(page, { pictures: withPage(2, "fail") });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, scanPdf);
   await joins(page, "ocr-scan.pdf");
@@ -216,7 +213,7 @@ test("a run that reaches its model stage during a layer step ends the step, whic
   await runButton(page).click();
 
   await expect.poll(() => heavyWorkers(page)).toEqual({ ocr: 0, model: 1 });
-  await expect(row(page, "ocr-scan.pdf")).toContainText("Paused while Auto runs");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Paused while Auto runs");
   await model.release();
   await joins(page, "ocr-scan.pdf");
   expect((await storedPages(page, "ocr-scan.pdf"))[0]).toContain("Claimant: Marisol Quintero-Hale");
@@ -244,7 +241,7 @@ test("a scan prepared again while the model runs waits for the run to end before
   await expect.poll(() => heavyWorkers(page)).toEqual({ ocr: 0, model: 1 });
 
   // Opening the scan finds its text gone, and prepares it again; its layer step waits for the run.
-  await row(page, "ocr-scan.pdf").click();
+  await inExplorer(page, "ocr-scan.pdf").click();
   await releasePreparation();
   await page.waitForTimeout(1000);
   expect(heavyWorkers(page)).toEqual({ ocr: 0, model: 1 });

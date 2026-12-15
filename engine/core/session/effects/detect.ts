@@ -12,7 +12,7 @@ import type { Picture } from "../../../model/document";
 import type { DetectionClient } from "../../detect-client/client";
 import type { ModelClient } from "../../detect-client/modelClient";
 import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/modelFindings";
-import { pagesWithPictures, readOcrPages, unreadOf } from "../../stored/ocr";
+import { pagesWithPictures, readOcrPages, unreadOf, type PagesNotRead } from "../../stored/ocr";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
@@ -40,7 +40,6 @@ interface DetectionHost {
 }
 
 type Pages = Parameters<DetectionClient["run"]>[0]["pages"];
-type Unread = NonNullable<Extract<SessionChange, { readonly type: "runEnded" }>["unread"]>;
 type Ended = Awaited<ReturnType<DetectionClient["run"]>>;
 type ModelEnded = Awaited<ReturnType<ModelClient["run"]>>;
 
@@ -70,7 +69,7 @@ async function storedPages(source: ReadingSource, document: ProjectDocument): Pr
 }
 
 /** `document`'s pages with pictures that OCR gave no words, from its stored words (docs/designs/ocr-and-images.md, section 16). */
-async function unreadIn({ store, folder }: ReadingSource, document: DocumentId, pictures: readonly (readonly Picture[])[]): Promise<Unread> {
+async function unreadIn({ store, folder }: ReadingSource, document: DocumentId, pictures: readonly (readonly Picture[])[]): Promise<PagesNotRead> {
   const withPictures = pagesWithPictures(pictures);
   const stored = withPictures.length === 0 ? new Map() : await readOcrPages(store, folder, document, withPictures).catch(() => new Map());
   return unreadOf(stored, withPictures);
@@ -100,7 +99,7 @@ const endingOf = (ended: ModelEnded["ended"]): Pick<ModelRunRecord, "ended" | "c
 interface Going {
   readonly document: DocumentId;
   readonly run: string;
-  readonly unread: Unread;
+  readonly unread: PagesNotRead;
   stage: Stage;
   stopped: boolean;
 }
@@ -195,7 +194,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
   }
 
   /** One run: the pattern stage, then the model stage when `kinds` is given and the pattern stage finished. */
-  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined, unread: Unread): Promise<void> {
+  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined, unread: PagesNotRead): Promise<void> {
     const run: Going = { document, run: crypto.randomUUID(), unread, stage: "patterns", stopped: false };
     going = run;
     const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
