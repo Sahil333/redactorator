@@ -22,6 +22,7 @@ import { savePrepared } from "../stored/projects";
 import type { SessionChange } from "./changes";
 import { openSession, type OpenSession, type SessionHost } from "./facade";
 import { firstParts, session as reduce } from "./slices";
+import { ocrClient } from "../ocr-client/client";
 
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // marks.add needs neither: it works from the page texts the Session already holds.
@@ -105,6 +106,10 @@ function sessionOver(
       throw new Error("No model worker in this test");
     }),
     checkModel: () => undefined,
+    // No document of theirs has pictures to read, so no OCR worker is started.
+    ocr: ocrClient(() => {
+      throw new Error("No OCR worker in this test");
+    }),
     restore: restoreClient(startNoRestoreWorker),
     intake: () => Promise.resolve({ added: [], refused: [] }),
     allowance: unlimited,

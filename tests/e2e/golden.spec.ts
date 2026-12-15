@@ -7,7 +7,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { filesIn, loadStorage, markText, openApp, reference, saved, show, storedFiles } from "./app";
+import { filesIn, loadStorage, markText, openApp, reference, saved, show, storedFiles, READER } from "./app";
 import { goldenSession } from "./goldenSession";
 
 const golden = new URL("../../fixtures/golden/", import.meta.url).pathname;
@@ -15,7 +15,7 @@ const recording = process.env.GOLDEN_UPDATE === "1";
 
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const isoDate = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
-const TAG_FOLDER = ".redactorator/pdf-3";
+const TAG_FOLDER = `.redactorator/${READER}`;
 
 /** Replaces `value` by the placeholder `kind` numbered in order of first appearance. */
 function numbered(seen: Map<string, string>, value: string, kind: string): string {

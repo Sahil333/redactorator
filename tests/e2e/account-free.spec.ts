@@ -26,6 +26,7 @@ import {
   standInForFolderPicker,
   storedNamesIn,
   twoPagePdf,
+  READER,
 } from "./app";
 import { account, accountIdOf, countedFor, documentsUsed, newIdentity, razorpayPagesOrigin, signedOut, signInAs, signInHeading, signOut } from "./account";
 import { holdPreparation } from "./fakes";
@@ -238,7 +239,7 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   expect(countedFor(person.email)).toBe(1);
   const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);
   expect(await storedNamesIn(page, folder)).toEqual([".redactorator", "one-word.pdf"]);
-  expect(await storedNamesIn(page, `${folder}/.redactorator/pdf-3/working`)).toHaveLength(1);
+  expect(await storedNamesIn(page, `${folder}/.redactorator/${READER}/working`)).toHaveLength(1);
 
   // An import claims too, even of the account's own project, and copies nothing with no answer.
   await goHome(page);

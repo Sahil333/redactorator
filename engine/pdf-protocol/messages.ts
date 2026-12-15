@@ -26,7 +26,7 @@ export const isPreparationNumber = (value: unknown): value is PreparationNumber 
  * preparation, to reading, or to vendor/mupdf's patches or SHA256SUMS. The worker's `ready` says it
  * too, so a worker of another build is never used.
  */
-export const READER_TAG: ReaderTag = readerTag("pdf-3");
+export const READER_TAG: ReaderTag = readerTag("pdf-4");
 
 export const isMatchNumber = (value: unknown): value is MatchNumber =>
   typeof value === "number" && Number.isInteger(value) && value > 0;

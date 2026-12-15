@@ -3,7 +3,7 @@ import type { Session } from "../../../api/facade";
 import type { DocumentHandle } from "../../../api/state";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
-import type { DocumentId } from "../../../model/project";
+import { joined, type DocumentId } from "../../../model/project";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { PdfClient } from "../../pdf-client/client";
 import { findOriginal, readWorking } from "../../stored/projects";
@@ -51,7 +51,7 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
       if (!at.ok) return at;
       const asked = ++latest;
       texts = new Map();
-      const record = at.value.parts.record.present.project.documents.find(({ id }) => id === document);
+      const record = joined(at.value.parts.record.present.project).find(({ id }) => id === document);
       dispatch({ type: "opening", document });
       if (record === undefined) return staleHandle;
       const failed = source.failed(document);
@@ -104,7 +104,7 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
     async images(document) {
       const at = allowed("query", document);
       if (!at.ok) return at;
-      const record = at.value.parts.record.present.project.documents.find(({ id }) => id === document);
+      const record = joined(at.value.parts.record.present.project).find(({ id }) => id === document);
       try {
         return { ok: true, value: record && (await imagesOf(source, record)) };
       } catch {

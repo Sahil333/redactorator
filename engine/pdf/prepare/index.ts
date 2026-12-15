@@ -3,11 +3,11 @@
 import type * as mupdf from "mupdf";
 import type { Reading, RemovalKind } from "../../model/document";
 import type { ReaderErrorCode } from "../../model/errors";
-import { placedImages } from "../images";
+import { drawnPictures, placedImages } from "../images";
 import { nameAt, objectAt, valuesOf } from "../objects";
 import { load } from "../read";
 import { stripToAllowlist } from "../allowlist";
-import { pageText, withPage } from "../text";
+import { pageText, withPage, withPdfPage } from "../text";
 import { flattenAnnotations } from "./annotations";
 import { preparedWell } from "./check";
 import { cleanContent, removeOutside } from "./page";
@@ -71,7 +71,8 @@ export function prepareDocument(bytes: ArrayBuffer): Prepared | NotPrepared {
     const [first, ...rest] = model.pages.map((page) => withPage(working, page.index, pageText));
     if (first === undefined) return failed;
     const images = model.pages.flatMap((page) => withPage(working, page.index, (loadedPage) => placedImages(loadedPage, page.index)));
-    return { preparedBytes, reading: { texts: [first, ...rest], images }, removed: [...removed].toSorted() };
+    const pictures = model.pages.map((page) => withPdfPage(working, page.index, (loadedPage) => drawnPictures(loadedPage, page.index)));
+    return { preparedBytes, reading: { texts: [first, ...rest], images, pictures }, removed: [...removed].toSorted() };
   } catch {
     return failed;
   } finally {

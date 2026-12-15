@@ -46,6 +46,7 @@ import {
   twoPagePdf,
   unnamed,
   writeStored,
+  READER,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -490,12 +491,12 @@ test("a document whose original and working copy are gone from the project says 
   await openPdf(page, oneWordPdf, twoPagePdf);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // The working copy is what is shown; with it gone it would be made again from the original.
-  await page.evaluate(async (path) => {
+  await page.evaluate(async ({ path, tag }) => {
     let project = await navigator.storage.getDirectory();
     for (const name of path.split("/")) project = await project.getDirectoryHandle(name);
     await project.removeEntry("two-pages.pdf");
-    await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle("pdf-3")).removeEntry("working", { recursive: true });
-  }, inAccount(await projectFolder(page, firstProject)));
+    await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle(tag)).removeEntry("working", { recursive: true });
+  }, { path: inAccount(await projectFolder(page, firstProject)), tag: READER });
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
 
@@ -621,7 +622,7 @@ test("of two lists of the projects read at once, the one started last stays, tho
   const release = await holdRead(page, "project.json", 2);
   await rename(firstProject, "First");
   // Saved, and so let go, before the second rename asks for the project's lock.
-  await expect.poll(() => storedText(page, `${folder}/.redactorator/pdf-3/project.json`)).toContain('"name":"First"');
+  await expect.poll(() => storedText(page, `${folder}/.redactorator/${READER}/project.json`)).toContain('"name":"First"');
   await rename(firstProject, "Second");
   await expect(projectRow(page, "Second")).toBeVisible();
   await release();

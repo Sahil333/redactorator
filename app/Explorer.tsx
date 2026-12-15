@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DocumentDetection, SessionState } from "../engine/api/state";
+import type { DocumentDetection, OcrState, SessionState } from "../engine/api/state";
 import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
 
@@ -33,8 +33,44 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
   );
 }
 
+/** Where a document still being read is, in the words its row shows (docs/designs/ocr-and-images.md, section 16). */
+function readingText(entry: OcrState["documents"][number] | undefined): string {
+  if (entry?.state === "reading") return `Reading page ${entry.page} of ${entry.of}`;
+  return entry?.state === "stopped" ? "Not read yet" : "Waiting to be read";
+}
+
+/**
+ * A document still being read: it cannot be opened (T4). One waiting is moved to the front of the
+ * queue when clicked (G8). Its state is part of its name, so a screen reader reads it.
+ */
+function ReadingRow({ document, entry, onReadNext }: { readonly document: ProjectDocument; readonly entry: OcrState["documents"][number] | undefined; readonly onReadNext: (id: DocumentId) => void }) {
+  const waiting = entry === undefined || entry.state === "waiting";
+  return (
+    <li className="border-t border-rule">
+      <button
+        type="button"
+        disabled={!waiting}
+        onClick={() => onReadNext(document.id)}
+        className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-paper-raised disabled:cursor-default disabled:hover:bg-transparent"
+      >
+        <span className="w-full truncate">{document.file}</span>
+        <span className="text-xs text-ink-muted">{document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
+        <span className="flex items-center gap-1 text-xs text-accent">
+          {entry?.state === "reading" && <Spinner />}
+          {readingText(entry)}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 interface ExplorerProps {
+  /** Every document, joined or still being read. */
   readonly documents: readonly ProjectDocument[];
+  /** The reading queue, for the rows of documents still being read. */
+  readonly ocr: OcrState;
+  /** Moves a waiting document to the front of the queue. */
+  readonly onReadNext: (id: DocumentId) => void;
   /** Auto mode on each document, for its mark. */
   readonly detection: SessionState["detection"];
   /** The PDFs being added, by name, each shown until it joins the project or is refused. */
@@ -48,14 +84,18 @@ interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab. */
-export function Explorer({ documents, detection, adding, active, canOpen, onOpen, children }: ExplorerProps) {
+export function Explorer({ documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, children }: ExplorerProps) {
+  const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
         Documents <span className="text-xs font-normal text-ink-muted">{documents.length}</span>
       </h2>
       <ul>
-        {documents.map((document) => (
+        {documents.map((document) =>
+          document.ocr === "pending" ? (
+            <ReadingRow key={document.id} document={document} entry={queued.get(document.id)} onReadNext={onReadNext} />
+          ) : (
           <li key={document.id} className="border-t border-rule">
             <button
               type="button"
@@ -73,7 +113,8 @@ export function Explorer({ documents, detection, adding, active, canOpen, onOpen
               <AutoMark detection={detection.get(document.id)} />
             </button>
           </li>
-        ))}
+          ),
+        )}
         {adding.map((file, index) => (
           <li key={index} className="flex flex-col gap-0.5 border-t border-rule px-3 py-2">
             <span className="w-full truncate">{file}</span>

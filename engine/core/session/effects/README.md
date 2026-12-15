@@ -56,7 +56,37 @@ records that the [slices](../slices/README.md) reduce.
     hold one no earlier approval of it listed, or when the document's findings
     review is open; otherwise it lands at once.
 - `add.ts`
-  - `adderOf(host)`: builds `documents.add` plus `settled()`.
+  - `adderOf(host)`: builds `documents.add` plus `settled()`. A file intake
+    marks to be read is written still being read (`ocr: "pending"`), with no
+    spread, and queued (`ocrQueued`); `add` names it in `reading` as well as
+    in `added` (docs/designs/ocr-and-images.md, T5).
+- `ocrQueue.ts` (docs/designs/ocr-and-images.md, T12 to T17)
+  - `ocrQueueOf(host)`: the reading queue: `wake()`, `landed(change)`,
+    `readNext(document)`, `retry()`, `halt()`, which ends a reading in order
+    and resolves once it has ended, and `resume()`.
+  - A document's turn is T13's six steps: the worker opens its working copy
+    and pictures; the engine is loaded, unless the worker holds one, behind the
+    loading mark `ocr/engine-loading.json`, written and waited for first and
+    taken away when the worker answers; each page with pictures and no final
+    outcome is marked `progress` with its attempt, written and waited for,
+    asked for, and its answer written and waited for, a page the engine gives
+    no words asked for once more; the layer step; the working copy and text
+    saved in the tag folder, and the words left out marked `unplaced`; and the
+    join, which spreads the project's hidden values as they are then, with the
+    code adding uses, and writes the record before it dispatches
+    `documentJoined`, so a record that cannot be saved leaves the document
+    still being read and stops the queue with `save-failed`.
+  - The setting `ocr` is checked before each page: off, the page in hand
+    finishes, the rest are recorded `none`, and every document waiting, or
+    stopped, joins unread, with its layer when pages were read (T6).
+  - A page found with `progress` on its first attempt is read again; on its
+    second it is `failed` with `interrupted`, and the queue stops. A loading
+    mark found on its first attempt loads the engine again; on its second the
+    queue stops with `engine-load`. `retry()` reads on from there (T15).
+  - A reading stopped after its last page starts again at the layer step, on
+    the document prepared again from its original (T16).
+  - The worker is ended when the queue is empty or stops (T17).
+- `reprepare.ts`
 - `readings.ts`
   - `ReadingSource`: `store`, `folder`, `failed(document)` (it could not be
     prepared again) and `unavailable()` (a reading is missing or damaged).
@@ -73,11 +103,18 @@ records that the [slices](../slices/README.md) reduce.
 - `reprepare.ts`
   - `updaterOf(host)`: `update()` prepares again, one document at a time,
     every document whose tag-folder files are missing or damaged, then saves;
-    `settled()`. It is the only code that prepares a document again.
+    `settled()`. It is the only code that prepares a document again. It halts
+    the reading queue first, which drops an answer in flight, and lets it read
+    again when it has finished (T13, T16). A joined document with stored words
+    gets our layer again on its prepared copy from the OCR worker, with no
+    engine (T19); when that step fails its checks, the prepared copy is saved
+    and every page with pictures is named as not read, and when the worker
+    gives no answer the preparation fails, so the next update tries again. A document still being read is
+    only prepared again: its reading starts again at its first step.
   - `preparedFilesOf(store, folder, document)`: its text, removed kinds and
     working copy from the tag folder, or undefined when one is missing or
     damaged.
-  - `anchorDocument(host, document, files, workingChanged)`: dispatches
+  - `anchorDocument(host, document, files, workingChanged, unread?)`: dispatches
     `documentPrepared`, and `reanchored` when its marks moved or its working
     copy changed, then calls `host.prepared(document, texts)`, which opens the
     document's stored findings review.

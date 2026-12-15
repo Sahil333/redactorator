@@ -41,7 +41,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     (`{ landed: true }`) when it changes nothing beyond the document's review
     state. Otherwise it resolves to `{ landed: false, plan }`, and the plan
     waits in the state for `confirm` or `cancel` (`facade.ts:Session.approval`).
-  - `documents`: `add`
+  - `documents`: `add`, whose result names in `reading` the documents written still to be read; `readNext(document)`, which moves one to the front of the reading queue; and `retryReading()`, which has a stopped queue read on
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
@@ -81,7 +81,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   `boolean`, not a `Result`: `true` when every change so far was written
   (`facade.ts:Session.flush`).
 - `TargetInput` is the text pieces from `selectionPieces`, or a drawn box.
-- `SettingsChange` is a partial `appearance`, `auto` and `kinds`.
+- `SettingsChange` is a partial `appearance`, `auto`, `kinds` and `ocr`.
 - `IncomingFile` has `name`, `path`, `type` and `read()`.
 - `AllowancePort`, the account's allowance of documents, which the app
   implements and gives the engine: `budget()`, the number of documents the
@@ -107,9 +107,15 @@ limit this folder to importing [engine/model](../model/README.md) and
   `writtenStandIns`, `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
   `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
-  and `detection`: per document, its `DocumentDetection`. The operation
-  `"marking"` runs while confirmed findings become marks. The project's
-  `profile` is part of `project`.
+  and `detection`: per joined document, its `DocumentDetection`. The operation
+  `"marking"` runs while confirmed findings become marks, and `"joining"` while
+  a document whose reading ended joins. The project's `profile` is part of
+  `project`. `ocr` (`OcrState`) is the reading queue: each document still being
+  read, in the order it is read, `waiting`, `reading` on `page` of `of` (its
+  pages with pictures) or `stopped`, why the queue stopped, and for
+  `interrupted`, at which page; `unread` lists the joined documents with pages
+  OCR gave no words, as each joined (docs/designs/ocr-and-images.md, "Shapes
+  decided here").
 - `DocumentStatus`.
 - `StandInRow`: one row of the Stand-ins tab, for a stand-in in use: the
   stand-in, its spellings with its own first (each a key and a text, so a
@@ -146,9 +152,11 @@ limit this folder to importing [engine/model](../model/README.md) and
     project's folder;
   - `busy-updating`, while documents are prepared again, and for an approval
     of a document whose prepared files are not read yet;
-  - `busy-adding`, `busy-approving`, `busy-applying` and `busy-marking`, while
-    another operation runs: the app shows them where no state disables the
-    control, as when setting the profile or for a dropped file;
+  - `busy-adding`, `busy-approving`, `busy-applying`, `busy-marking` and
+    `busy-joining`, while another operation runs: the app shows them where no
+    state disables the control, as when setting the profile or for a dropped
+    file;
+  - `still-reading`: a command on a document still being read;
   - `DetectionErrorCode` from [engine/model](../model/README.md): why a run of
     Auto mode ended as failed;
   - `RestoreErrorCode` from [engine/model](../model/README.md): `restore-failed`,
@@ -180,8 +188,8 @@ These are contracts stated in the type docs. The implementation in
   exception is `flush()`, which resolves to `false` when a change did not land.
   The app maps each code, with its `data`, to a sentence. `message` carries a
   sentence that the PDF worker composed, unchanged (`errors.ts:EngineError`).
-- Adding, approving, applying, marking confirmed findings and updating
-  documents run one at a time (`state.ts:SessionState.operation`). A run of
+- Adding, approving, applying, marking confirmed findings, updating documents
+  and joining a document run one at a time (`state.ts:SessionState.operation`). A run of
   Auto mode is not an operation: one runs at a time in a project.
 - Viewer results (pixels, page text, images) never enter the state
   (`facade.ts:Session.viewer`).

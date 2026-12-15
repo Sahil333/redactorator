@@ -6,7 +6,7 @@ import type { Profile } from "../engine/model/detection";
 import type { Appearance } from "../engine/model/document";
 import { isOn, kindsOn } from "../engine/model/kinds";
 import { modelSpec } from "../engine/model/modelSpec";
-import type { Settings } from "../engine/model/project";
+import type { OcrSetting, Settings } from "../engine/model/project";
 import { AskDialog } from "./AskDialog";
 import type { ModelControls } from "./AutoControls";
 import { modelMegabytes, removeRefusals } from "./errors";
@@ -20,6 +20,13 @@ interface SettingsPanelProps {
   readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly auto: AutoSettings;
   readonly model: ModelControls;
+  readonly reading: ReadingSetting;
+}
+
+/** Whether scanned pages and pictures are read, and how to change it (docs/designs/ocr-and-images.md, T6). */
+export interface ReadingSetting {
+  readonly ocr: OcrSetting;
+  readonly onChange: (ocr: OcrSetting) => void;
 }
 
 /** What Auto runs and what the model looks for, as the settings hold them, and how to change them. */
@@ -31,7 +38,7 @@ export interface AutoSettings {
   readonly modelInUse: boolean;
 }
 
-const sections = ["Appearance", "Auto"] as const;
+const sections = ["Appearance", "Auto", "Reading"] as const;
 type Section = (typeof sections)[number];
 
 const gear =
@@ -128,6 +135,7 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
             <AppearanceSection appearance={settings.appearance} {...(settings.onAppearance && { onAppearance: settings.onAppearance })} />
           )}
           {section === "Auto" && <AutoSection {...settings} />}
+          {section === "Reading" && <ReadingSection reading={settings.reading} />}
           {/* Last in the panel, so Tab from the menu reaches the section first. */}
           <button
             type="button"
@@ -239,6 +247,25 @@ function Switch({ id, on, onSwitch }: { readonly id: string; readonly on: boolea
         <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-white motion-reduce:transition-none" />
       </span>
     </button>
+  );
+}
+
+/**
+ * "Read scanned pages and pictures", on by default. Off, a file with pictures joins at once
+ * unread, and its pictures take boxes drawn by hand; a reading under way finishes its page.
+ */
+function ReadingSection({ reading }: Pick<SettingsPanelProps, "reading">) {
+  const id = useId();
+  return (
+    <>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+        <label htmlFor={id}>Read scanned pages and pictures</label>
+        <Switch id={id} on={reading.ocr === "on"} onSwitch={(on) => reading.onChange(on ? "on" : "off")} />
+      </div>
+      <p className="mt-4 text-ink-muted">
+        Documents added while it is off are not read: draw boxes on their pictures by hand. Documents already read keep what was read.
+      </p>
+    </>
   );
 }
 

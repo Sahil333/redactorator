@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn } from "./app";
+import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, READER } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -113,7 +113,7 @@ test("while the projects move into a folder, no project opens until the move end
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
-  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.redactorator/pdf-3`))).toContain("project.json");
+  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.redactorator/${READER}`))).toContain("project.json");
 });
 
 test("a project renamed before it moves keeps its folder's name", async ({ page }) => {

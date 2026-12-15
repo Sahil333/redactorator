@@ -10,6 +10,8 @@ browser or folder across app versions:
 - each document's images;
 - each document's findings review and the record of its last run, for each
   stage;
+- each page's stored words, what OCR read there, and the mark that an engine
+  is being loaded;
 - a project's table of stand-ins, `stand-ins.json`;
 - the app's `settings.json`.
 
@@ -23,17 +25,34 @@ write project folders.
   - `StoredFileProblem`: `"damaged" | "newer"`, the reason a stored file could
     not be used. It is shown to the user.
   - `parseProject(text)` and `projectJson(project)`: format
-    `redactorator-project`, version 3.
-  - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed)`:
-    format `redactorator-text`, version 2, `{ readerTag, removed, pages }`.
-    `parseTexts` returns `StoredTexts`, `{ pages, readerTag?, removed? }`;
-    version 1, with neither, is still read, to migrate marks from it.
+    `redactorator-project`, version 3. A document's `ocr: "pending"` is read
+    when present; a file without it, of any version, has every document
+    joined.
+  - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed,
+    pictures?)`: format `redactorator-text`, version 2, `{ readerTag, removed,
+    pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of
+    `ocrWords` kept to a hundredth of a point as boxes are. `parseTexts`
+    returns `StoredTexts`, `{ pages, readerTag?, removed?, pictures? }`;
+    version 1, with neither tag nor kinds, is still read, to migrate marks
+    from it. A file without pictures or OCR ranges, of either version, has
+    none (docs/designs/ocr-and-images.md, "Shapes decided here").
   - `parseImages(text, pages)` and `imagesJson(images)`: format
     `redactorator-images`, version 1.
   - `parseSettings(text)` and `settingsJson(settings)`: format
     `redactorator-settings`, version 1. `auto` and `kinds` are read with their
-    defaults when absent, as in a file written before phase 6.
+    defaults when absent, as in a file written before phase 6, and `ocr`,
+    `"on"`, when absent, as in one written before phase 7.
   - `versioned`, `oneOf` and `parseProfile`, which `findings.ts` shares.
+- `ocr.ts` (docs/designs/ocr-and-images.md, T18)
+  - `parseOcrPage(text)` and `ocrPageJson(page)`: format
+    `redactorator-ocr-page`, version 1, `OcrPage`: `{ stamp?, outcome, words }`,
+    the outcome `"none"`, `{ progress: 1 | 2 }`, `"read"` or `{ failed: code }`,
+    each word `{ text, quad, line, score, unplaced? }`. It holds the words read.
+    A damaged or newer file reads as undefined, as a page with no file.
+  - `parseLoading(text)` and `loadingJson(attempt)`: format
+    `redactorator-ocr-loading`, version 1, `{ attempt: 1 | 2 }`.
+  - `isFinal(outcome)`: all but `progress`; `withUnplaced(page, unplaced)`:
+    the page with exactly those words marked as left out of the layer.
 - `findings.ts` (docs/designs/auto-mode.md, Technical Plan, section 5)
   - `parseHits(text)` and `hitsJson(stored)`: format `redactorator-hits`,
     version 1, `{ run, notSearched, hits }` (`StoredHits`). It holds the found

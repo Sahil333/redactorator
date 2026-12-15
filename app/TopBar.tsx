@@ -4,7 +4,7 @@ import { AutoControls, type Auto } from "./AutoControls";
 import { ModeSwitch } from "./ModeSwitch";
 import { PickFiles } from "./PickFiles";
 import { Logo } from "./Logo";
-import { SettingsPanel, type AutoSettings } from "./SettingsPanel";
+import { SettingsPanel, type AutoSettings, type ReadingSetting } from "./SettingsPanel";
 import type { Tool } from "./marks";
 import { projectName, type ReviewState } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
@@ -83,6 +83,7 @@ interface TopBarProps {
   /** Absent while the cleaned pages show, where the appearance can't be changed. */
   readonly onAppearance?: (appearance: Appearance) => void;
   readonly autoSettings: AutoSettings;
+  readonly reading: ReadingSetting;
   /** The mode files are made in, as the engine holds it. */
   readonly mode: Mode;
   readonly onMode: (mode: Mode) => void;
@@ -390,6 +391,7 @@ export function TopBar(props: TopBarProps) {
         onSetProfile={props.auto.onSetProfile}
         auto={props.autoSettings}
         model={props.auto.model}
+        reading={props.reading}
       />
     </header>
   );

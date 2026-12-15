@@ -1,6 +1,6 @@
 import type { DocumentDetection, DocumentStatus, SessionState, StageReview } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
-import type { DocumentId, ProjectDocument } from "../../model/project";
+import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
 import { newFrom, reachOf } from "../../model/spread";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
@@ -78,7 +78,7 @@ function can(view: SessionView): SessionState["can"] {
 
 /** Each document's status, with lost marks only while the document still has them. */
 function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, DocumentStatus> {
-  const { documents } = parts.record.present.project;
+  const documents = everyDocument(parts.record.present.project);
   return new Map(
     [...parts.documents].map(([id, status]) => {
       const marks = new Set(documents.find((document) => document.id === id)?.marks.map((mark) => mark.id));
@@ -119,7 +119,7 @@ function standInRows(view: SessionView): SessionState["standIns"] {
   if (table === "unreadable") return "unreadable";
   if (view.parts.mode === "redact") return [];
   const reach = new Map<StandIn, { readonly places: number; readonly documents: ReadonlySet<DocumentId> }>();
-  for (const document of view.parts.record.present.project.documents) {
+  for (const document of joined(view.parts.record.present.project)) {
     for (const value of documentValues(view, document)) {
       const standIn = writtenWith(table, value);
       if (standIn === undefined) continue;
@@ -169,11 +169,22 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
   };
 }
 
+/** The reading queue as the app shows it: each document in the order it is read, and why the queue stopped. */
+function ocrState({ ocr }: SessionView["parts"]): SessionState["ocr"] {
+  const documents = ocr.order.map((id) => {
+    const { done = 0, of = 0 } = ocr.progress.get(id) ?? {};
+    const state = ocr.stopped !== undefined ? "stopped" : ocr.reading === id ? "reading" : "waiting";
+    return { id, state, page: Math.min(of, done + 1), of } as const;
+  });
+  if (ocr.stopped === undefined) return { documents };
+  return { documents, stopped: ocr.stopped, ...(ocr.interrupted && { interrupted: ocr.interrupted }) };
+}
+
 /** The open Session's part of the published state. */
 export function sessionState(view: SessionView, folder: string): SessionState {
   const { project } = view.parts.record.present;
   const { handle } = view.parts.viewer;
-  const document = handle && project.documents.find(({ id }) => id === handle.document);
+  const document = handle && joined(project).find(({ id }) => id === handle.document);
   const valid = validOutput(view);
   const { approval } = view.parts;
   return {
@@ -191,6 +202,8 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     reach: reachOf(project),
     newFrom: document === undefined ? [] : newFrom(project, document),
     documentStatus: documentStatus(view),
-    detection: new Map(project.documents.map(({ id }) => [id, documentDetection(view, id)])),
+    detection: new Map(joined(project).map(({ id }) => [id, documentDetection(view, id)])),
+    ocr: ocrState(view.parts),
+    unread: [...view.parts.ocr.unread.values()],
   };
 }

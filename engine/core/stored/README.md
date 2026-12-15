@@ -5,7 +5,7 @@
 Projects as they are kept in a `Store` (`engine/storage/store.ts`). Each
 project is a folder that holds its original files under their own names and its
 records in a hidden `.redactorator/` folder. Each reader tag (`READER_TAG`,
-such as `pdf-3`) has a folder of its own there, and files are only ever added:
+such as `pdf-4`) has a folder of its own there, and files are only ever added:
 an older build still finds the project as it last saw it
 (docs/designs/pdf-leak-suite.md, part 3).
 
@@ -34,6 +34,15 @@ an older build still finds the project as it last saw it
 Everything in a tag folder but `project.json` is derived from the original, so
 any of it that is missing or damaged is made again by preparing that document.
 
+`<folder>/.redactorator/ocr/<documentId>/<page>.json` holds what OCR read on one
+page of a document, a file a page counted from 0, and
+`<folder>/.redactorator/ocr/engine-loading.json` the mark that an engine is
+being loaded for the project (docs/designs/ocr-and-images.md, T18). Like the
+table of stand-ins, they sit beside the tag folders: they are data of record,
+which nothing but a reading makes, so a new build keeps them, and copying,
+moving and importing a project take them with it. They hold the words read,
+so a document's text.
+
 `<folder>/.redactorator/stand-ins.json` is the project's table of stand-ins
 (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 3). It sits
 beside the tag folders, not in one: a stand-in rests on a value's text and
@@ -53,7 +62,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       tag folder, or `"root"`, it was read from (`ProjectSource`).
     - `PreparedFiles`: a working copy's bytes, its reading and its removed
       kinds. `NewDocument` adds a prepared file's `id`, `file`, `bytes` (as
-      the user picked it) and `sha256`.
+      the user picked it), `sha256`, and `toRead`: whether it is written
+      still to be read (docs/designs/ocr-and-images.md, T5).
     - `ProjectEntries`.
   - Reading projects (each takes this build's `tag`):
     - `readProject(store, folder, tag)`: returns a `ReadProject`, an
@@ -81,13 +91,15 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     - `duplicateProject(store, read, tag)`: in a new folder named by the
       copy's id.
     - `writeOriginals(store, stored, added, tag, keep)`: returns the new
-      `ProjectDocument`s, each with no marks and nothing `rejected`. Once
+      `ProjectDocument`s, each with no marks and nothing `rejected`, and
+      `ocr: "pending"` when its `toRead` is set. Once
       every file is written it asks `keep` which ids to keep,
       removes the files of the others with the paths it holds for undoing a
       failed write, and returns those others' chosen files as refusals with
       the reason `keep` gave (`free-limit` or `count-unreachable`).
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
-      copy, text and images.
+      copy, text (with each page's pictures to read and our layer's ranges)
+      and images.
   - Moving and importing:
     - `moveProjects(from, into, locks, tag)`: each folder keeps its name,
       unless its project's id is already in `into` with other content: then it
@@ -107,6 +119,19 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     absent) and `saveSettings(store, settings)`.
   - `unnamed(taken)`: "Unnamed (1)", "Unnamed (2)" and so on, the lowest not
     in `taken`, compared without regard to case.
+
+- `ocr.ts`
+  - `ocrDocumentFolder(folder, document)`, `ocrPageFile(folder, document,
+    page)` and `loadingFile(folder)`: the paths of the stored words and of the
+    loading mark.
+  - `pageContent(page)` and `loadingContent(attempt)`: what the save queue
+    writes for each; writes and removals go through the Session's save queue.
+  - `readOcrPages(store, folder, document, pages)`: the stored words of each of
+    `pages` that has a file this build can read; `readLoading(store, folder)`:
+    the attempt the loading mark records.
+  - `pagesWithPictures(pictures)`, `layerWords(stored, pages)`: the pages to
+    read, and each page's words to write into the layer; `unplacedWrites`:
+    the writes that record which words the layer left out.
 
 - `standIns.ts`
   - `standInsFile(folder)`: the table's path.

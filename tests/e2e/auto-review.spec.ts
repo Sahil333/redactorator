@@ -24,6 +24,7 @@ import {
   showOriginal,
   storedJson,
   type PointBox,
+  READER,
 } from "./app";
 import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
@@ -54,7 +55,7 @@ const hundreds = Array.from({ length: 300 }, (_, at) => {
 const wholeCard: PointBox = [145.4, 109.1, 262.1, 125.6];
 const cardStart: PointBox = [145.4, 109.1, 202.1, 125.6];
 
-const projectFile = (folder: string) => `${folder}/.redactorator/pdf-3/project.json`;
+const projectFile = (folder: string) => `${folder}/.redactorator/${READER}/project.json`;
 
 /** The check digit that makes `body` pass the Luhn check, as the fixture generator makes it. */
 function luhnDigit(body: string): number {

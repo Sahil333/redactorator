@@ -184,7 +184,7 @@ test("the tools are icons named for a screen reader and on hover; the chosen one
   expect(await background(draw)).not.toEqual(await background(select));
 });
 
-test("the settings panel opens in the middle of the window with Appearance and Auto, which holds the patterns, and takes focus and gives it back", async ({ page }) => {
+test("the settings panel opens in the middle of the window with Appearance, Auto and Reading, Auto holding the patterns, and takes focus and gives it back", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   const button = page.getByRole("banner").getByRole("button", { name: "Settings", exact: true });
@@ -192,7 +192,7 @@ test("the settings panel opens in the middle of the window with Appearance and A
   await page.keyboard.press("Enter");
 
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Auto"]);
+  await expect(settings.getByRole("tab")).toHaveText(["Appearance", "Auto", "Reading"]);
   const appearance = settings.getByRole("tab", { name: "Appearance" });
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");
@@ -208,10 +208,10 @@ test("the settings panel opens in the middle of the window with Appearance and A
     expect(Math.abs(box.y + box.height / 2 - window.height / 2)).toBeLessThan(2);
   }
 
-  // The arrow keys go round the two tabs.
+  // The arrow keys go round the tabs.
   await page.keyboard.press("ArrowUp");
+  await expect(settings.getByRole("tab", { name: "Reading" })).toBeFocused();
   const auto = settings.getByRole("tab", { name: "Auto" });
-  await expect(auto).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(appearance).toBeFocused();
   await expect(appearance).toHaveAttribute("aria-selected", "true");

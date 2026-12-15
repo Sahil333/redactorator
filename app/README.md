@@ -294,8 +294,10 @@ an open review still decides the button first.
   stores a change at once. A refusal shows its sentence in either.
 - `SettingsPanel` (SettingsPanel.tsx): the settings button and the panel it
   opens in the middle of the window: Appearance (box colour, and a checkbox
-  that sets `appearance.label` to print the type in each box) and Auto, as
-  tabs in a menu on the left. Auto (docs/designs/model-stage.md, Technical
+  that sets `appearance.label` to print the type in each box), Auto and
+  Reading, as tabs in a menu on the left. Reading holds the switch "Read
+  scanned pages and pictures", the setting `ocr`, on by default
+  (docs/designs/ocr-and-images.md, T6). Auto (docs/designs/model-stage.md, Technical
   Plan, section 13) sets `auto`, "Patterns only" or "Patterns and the model",
   holds the project's patterns (`PatternsSection`) under the heading
   "Patterns", and sets `kinds`, with a switch per kind of the model in the spec's
@@ -333,7 +335,12 @@ an open review still decides the button first.
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
-  project, and the open document's new marks. A new occurrence comes with a new id.
+  project, the open document's new marks, and the reading's: each joined
+  document's pages not read, as it joined ("Pages 4, 5 and 9 of scan.pdf were
+  not read. Draw boxes on them by hand.", or "scan.pdf could not be read. Draw
+  boxes by hand, or remove it and add it again."), and why the queue stopped,
+  with "Try again" (`errors.ts:unreadText`, `errors.ts:stoppedText`; section
+  16). A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview`, `ReviewPanel`, `PanelSection`
   (useFindings.ts): reads `detection` from the state for the open document and
   the project's run in progress, and wraps `detection.run` and `detection.stop`.
@@ -403,7 +410,12 @@ an open review still decides the button first.
   notification area; and the ground-truth label form.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`, `Tab`,
   `tabKey`: the tab row and the document list, where each PDF being added
-  shows at once with "Preparing…". The list marks a document with a run
+  shows at once with "Preparing…". A document still being read has a row of
+  its own, which cannot open it: "Waiting to be read", which moves it to the
+  front of the queue when clicked, "Reading page 7 of 20", counting its pages
+  with pictures, or "Not read yet" while the queue is stopped; the words are
+  part of its name. Tabs open joined documents only, and an add opens none of
+  those still to be read (T4). The list marks a document with a run
   going, "Auto is running" with a spinner, or else with a stage's review
   waiting, "Findings to review" with a dot; the words are in the document's
   button, so they are part of its name. A tab is one of three kinds: a document,

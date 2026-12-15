@@ -346,15 +346,17 @@ Two more things have to change for OCR to fit:
 
 ## Open Questions
 
-*   **Q1. The memory of MuPDF and the engine in one worker** (T37). Measured
-    in M0, before slice S1.
+*   **Q1. The memory of MuPDF and the engine in one worker** (T37).
+    **Answered by M0:** the tab peaks at 2.73 GB reading pictures 3,300
+    pixels square, against 2.36 GB without MuPDF. The author accepted it on
+    15 December 2026, so T42's limits stand.
 *   **Q2. Single digits and letters in comb boxes.** PaddleOCR leaves some
     unread or gives them a box far smaller than the digit, at any padding. Tax
     forms are full of them. No answer was found; the user boxes them by hand.
     It is closed only by a later phase.
 *   **Q3. Whether MuPDF reads back a layer written in a font that draws
-    nothing** (T22). Answered beside M0, before S1, by the layer step's unit
-    test.
+    nothing** (T22). **Answered by M0: yes,** with T22's first construction
+    and a `CIDToGIDMap` stream; slice S1's `layer.test.ts` asserts it.
 *   **Q4. What reading strip by strip costs** (T8). Measured in slice S9.
 *   **Q5. What recognising a foreign layer adds to the time of an add** (T30).
     Measured in slice S6.
@@ -902,30 +904,50 @@ Changed:
 
 ### 8. Our layer
 
-*   **T21 (drafted).** The layer step writes each stored word into the
-    working copy as invisible text: text render mode 3, one text object per
-    word, at the word's own box, leaning with it, its length fitted with
-    horizontal scaling. Each stored word carries the number of its line, as
-    the engine gave it. Words of a line are written in reading order with
-    their gaps, so a space is read between them. Padding is never written.
-    The whole layer of a page goes into a content stream of its own, added
-    after the page's other content.
-*   **T22 (drafted).** The layer's font is one font for the document that
-    draws nothing and maps every character to its Unicode value.
-    *   **First construction tried:** a Type 0 font with the Identity-H
-        encoding, glyphs that draw nothing, one width for every code, and a
-        ToUnicode map. A Type 3 font is not used: it holds 256 codes at most.
-    *   **The proof (Q3):** the layer step's unit test writes words at 0, 2
-        and 5 degrees and asserts that MuPDF reads each letter back with its
-        text and, within half a point, its box, with a space between words.
-        It is run beside M0, before slice S1.
-    *   **If it fails:** Helvetica is used, and a word with a character
-        Helvetica lacks is left out of the layer and counted (T24).
+*   **T21 (drafted; changed after M0 by the author, 15 December 2026).** The
+    layer step writes each stored word into the working copy as invisible
+    text: text render mode 3, one text object per word, at the word's own
+    box, leaning with it, its length fitted with horizontal scaling. Each
+    stored word carries the number of its line, as the engine gave it. Words
+    of a line are written in reading order with their gaps, and each word but
+    the last on its line ends with a space code of no width inside its own
+    text object (`[<codes> <0020> 500] TJ`), so one space is read between
+    neighbouring words whatever their gap, two words whose boxes touch
+    included. M0 measured why: with the gaps alone, a space was read between
+    only 93.5% to 94.8% of the engine's neighbouring words; this way, between
+    99.6% to 99.7%. Padding is never written. The whole layer of a page goes
+    into a content stream of its own, added after the page's other content.
+*   **T22 (drafted; settled by M0 and the author, 15 December 2026).** The
+    layer's font is one font for the document that draws nothing and maps
+    every character to its Unicode value.
+    *   **The construction M0 proved:** a Type 0 font with the Identity-H
+        encoding; an embedded TrueType of about 200 bytes whose one glyph has
+        no outline; the width 500 for every code; a ToUnicode map; and a
+        `CIDToGIDMap` stream that sends every code to glyph 0, so MuPDF draws
+        nothing and warns of nothing even in render mode 0. A character of the
+        Basic Multilingual Plane is written as its own code; one beyond it
+        gets a code in the surrogate block, D800 to DFFF, in order of first
+        use. The PDF objects are in section 2.2 of M0's report. A Type 3 font
+        is not used: it holds 256 codes at most.
+    *   **The proof (Q3):** M0 read every letter back with its character and
+        its box exactly where it was placed, at 0, 2 and 5 degrees. The layer
+        step's unit test, `layer.test.ts`, asserts it: each letter reads back
+        with its character and, within half a point, its box, at 0, 2 and 5
+        degrees, with one space between neighbouring words of a line.
+    *   **No Helvetica fallback is built.**
+    *   **Characters beyond the Basic Multilingual Plane** read back cut,
+        because MuPDF.js's `StructuredText.walk` keeps only the low 16 bits of
+        a code point (M0, section 3.2). Two characters of the engine's Latin
+        dictionary are such. A word that holds one fails T24's read-back and is
+        recorded as `unplaced`. The author chose to leave the bug alone for
+        now.
 *   **T23 (drafted).** Which characters are OCR's is known from the stored
     words. After writing, the worker reads the page text and records each
     stored word's offsets in it; the stored page text carries those ranges
     and each word's four corners. A letter that only lies inside a word box,
-    such as a typed stamp, is not OCR's.
+    such as a typed stamp, is not OCR's. The space our layer writes after a
+    word (T21) belongs to our layer, but is in no word's range: it is read
+    between two words' ranges, and a mark on a word does not hold it.
 *   **T24 (drafted; changed in both reviews).** The layer step checks each
     word: it reads back at its offsets with its text and, within half a
     point, its box. A word that fails is left out of the layer and recorded
@@ -1064,9 +1086,8 @@ content is drawn: what is drawn after covers what was drawn before.
     *   **What must hold:** every OCR character is gone, no other letter is
         gone, and each stand-in the writer wrote is still there.
     *   **How the result is judged:** by the stored ranges of OCR characters
-        (T23), never by a font. Phase 5's stand-ins are written in Helvetica,
-        which is also the layer's fallback font, so a font cannot tell ours
-        apart.
+        (T23), never by a font: the ranges say which characters are ours,
+        whatever font a stand-in or another program's text is written in.
     *   **How it is done is not settled (Q10).** MuPDF's redaction rewrites
         the content of every page it touches, so a stream the layer step
         added cannot be found again afterwards, and a stand-in is written at
@@ -1131,10 +1152,11 @@ content is drawn: what is drawn after covers what was drawn before.
     build, on WebAssembly. They are assets of the build. The steps around the
     models are written in TypeScript, ported from the spike's browser page,
     and compared with a Python reference in tiers, as phase 6 did.
-*   **T42 (drafted).** Limits and threads.
+*   **T42 (drafted; kept after M0 by the author, 15 December 2026).** Limits
+    and threads.
     *   **A picture longer than 3,300 pixels on a side** is scaled down for
         reading. The spike measured a page of 2,550 by 3,300 pixels. A
-        picture 3,300 pixels square is larger, and M0 measures it.
+        picture 3,300 pixels square is larger, and M0 measured it (below).
     *   **A picture of more than 40 million pixels** is not decoded for
         reading: its page gets the outcome `failed` with `picture-too-large`.
         The number is not measured.
@@ -1143,8 +1165,15 @@ content is drawn: what is drawn after covers what was drawn before.
         with four threads on an Apple M3 Pro. Slice S5 records seconds a
         page with two threads, and how long a page view takes to draw during
         a reading.
+    *   **M0's measure (Q1):** with the engine and MuPDF in one worker,
+        reading pictures 3,300 pixels square, the tab peaks at 2.73 GB
+        (median of three runs; 2.69 to 2.85 GB). The author accepted it on
+        15 December 2026, so these limits stand.
 *   **Memory.** 2.36 GB in the tab in the spike, without MuPDF in the worker.
-    The two together are measured in M0, before slice S1.
+    With MuPDF in the same worker, as T37 has it, M0 measured 2.73 GB at
+    T42's limit of 3,300 pixels a side: about 0.26 GB from MuPDF and 0.13 GB
+    from the larger picture. A 100-page PDF of 121 MB held open in MuPDF
+    added nothing measurable.
 *   **T45 (author, second review).** How tests replace the engine.
     *   The engine is one module with one function, `read`. It is built as a
         file of its own, which the OCR worker loads when the first page is
@@ -1826,7 +1855,7 @@ and A51 is no longer used.
 | A line cut by a strip's edge is read wrongly, with no sign (T8) | Recorded; measured in slice S9 |
 | A typed PDF with a logo waits, behind every file added before it (T9, T12) | Accepted by the author. "Read next" moves it forward; the setting turns reading off |
 | A page crashes the tab | T15: twice at most, then the user is asked |
-| The engine and MuPDF in one worker need more memory than the tab has | M0 measures it before slice S1; T15's engine rule tells the user |
+| The engine and MuPDF in one worker need more memory than the tab has | M0 measured 2.73 GB at T42's limit, which the author accepted; T15's engine rule tells the user |
 | Reading takes the processor from the user's own work | T42 leaves two cores free. Slice S5 records how long a page view takes to draw during a reading |
 | A decoder meets a hostile picture: MuPDF in the OCR worker, the browser for an image file | Both decoders already read untrusted files today. A crash is a failed page or a refused file (T15, T38); nothing decoded leaves the browser |
 | Visible letters lost with a foreign layer; a picture drawn after a typed line taken for a layer (T30, T31) | Listed at approval. How common either is in real files is unknown |
@@ -2403,6 +2432,22 @@ No file in the repository.
     decides which font S1 builds.
 
 Both results are given to the author, and S1's pull request records them.
+
+**The results** (M0's report: `phase-7-research/m0.md` on the branch
+`claude/gallant-aryabhata-1f606d` at commit `43813b8`; the data stays in the
+author's data folder). The author decided three things from them on
+15 December 2026:
+
+*   **Memory (Q1):** 2.73 GB at the tab's peak with the engine and MuPDF in
+    one worker on pictures 3,300 pixels square. Accepted: T42's limits stand.
+*   **The font (Q3):** T22's first construction reads back exactly, with a
+    `CIDToGIDMap` stream sending every code to glyph 0. It is the layer's
+    font, and the Helvetica fallback is not built (T22).
+*   **Spaces:** each word but the last on its line ends with a space code of
+    no width inside its own text object (T21, T23).
+*   M0 also found that MuPDF.js's `StructuredText.walk` cuts characters
+    beyond the Basic Multilingual Plane. The author left it alone for now; a
+    word that holds one is recorded as `unplaced` (T22, T24).
 
 #### S0. The outside checker and the fixtures
 

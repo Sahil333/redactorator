@@ -1,7 +1,7 @@
 import type { Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
 import { isPdfFile } from "../model/document";
-import { newDocumentId } from "../model/project";
+import { newDocumentId, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
 import type { NewDocument } from "./stored/projects";
@@ -35,9 +35,10 @@ export function chosenPdfs(files: readonly IncomingFile[], budget: Budget): stri
 /**
  * Reads each chosen file and has the PDF worker prepare it, in the order a folder lists them,
  * until as many are accepted as `budget` allows; the PDFs after that are not read, and are refused
- * with `free-limit`. It stores nothing.
+ * with `free-limit`. A file is to be read when `ocr` is on and preparation listed pictures to read
+ * (docs/designs/ocr-and-images.md, T5). It stores nothing.
  */
-export async function intake(files: readonly IncomingFile[], client: PdfClient, budget: Budget, onPdf?: OnPdf): Promise<Intake> {
+export async function intake(files: readonly IncomingFile[], client: PdfClient, budget: Budget, ocr: OcrSetting, onPdf?: OnPdf): Promise<Intake> {
   const added: NewDocument[] = [];
   const refused: Refusal[] = [];
   const total = chosenPdfs(files, budget).length;
@@ -62,7 +63,10 @@ export async function intake(files: readonly IncomingFile[], client: PdfClient, 
     }
     const prepared = await client.prepare(bytes);
     if ("code" in prepared) refused.push({ file: file.name, error: prepared });
-    else added.push({ ...prepared, id: newDocumentId(), file: file.name, bytes, sha256: await sha256(bytes) });
+    else {
+      const toRead = ocr === "on" && (prepared.reading.pictures ?? []).some((pictures) => pictures.length > 0);
+      added.push({ ...prepared, id: newDocumentId(), file: file.name, bytes, sha256: await sha256(bytes), toRead });
+    }
   }
   return { added, refused };
 }

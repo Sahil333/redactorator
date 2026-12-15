@@ -40,6 +40,7 @@ import {
   storedNamesIn,
   toScreen,
   type PointBox,
+  READER,
 } from "./app";
 import { holdApprovalSearch, holdPreparation, stopWorkerOnSearch } from "./fakes";
 import { judge } from "./oracle";
@@ -79,11 +80,11 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
   await saved(page);
   const folder = inAccount(await projectFolder(page, project));
   await page.evaluate(
-    async ({ folder, gone }) => {
+    async ({ folder, gone, tag }) => {
       let project = await navigator.storage.getDirectory();
       for (const name of folder.split("/")) project = await project.getDirectoryHandle(name);
       const records = await project.getDirectoryHandle(".redactorator");
-      const tagged = await records.getDirectoryHandle("pdf-3");
+      const tagged = await records.getDirectoryHandle(tag);
       const added = new Set(["hidden", "review", "download", "shown", "isNew"]);
       const text = (await (await (await tagged.getFileHandle("project.json")).getFile()).text()).replace('"version":3', '"version":1');
       // A piece is the only record with boxes; its letters came with Phase 3.
@@ -96,10 +97,10 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
       const writable = await (await records.getFileHandle("project.json", { create: true })).createWritable();
       await writable.write(JSON.stringify(older(JSON.parse(text))));
       await writable.close();
-      await records.removeEntry("pdf-3", { recursive: true });
+      await records.removeEntry(tag, { recursive: true });
       for (const name of gone) await project.removeEntry(name);
     },
-    { folder, gone },
+    { folder, gone, tag: READER },
   );
   await page.reload();
 }
@@ -109,10 +110,10 @@ async function loseReading(page: Page, project: string, file: string): Promise<v
   await saved(page);
   const folder = inAccount(`${await projectFolder(page, project)}/.redactorator`);
   await page.evaluate(
-    async ({ folder, file }) => {
+    async ({ folder, file, tag }) => {
       let records = await navigator.storage.getDirectory();
       for (const name of folder.split("/")) records = await records.getDirectoryHandle(name);
-      const tagged = await records.getDirectoryHandle("pdf-3");
+      const tagged = await records.getDirectoryHandle(tag);
       const project: unknown = JSON.parse(await (await (await tagged.getFileHandle("project.json")).getFile()).text());
       const documents: unknown = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
       const document: unknown = Array.isArray(documents) ? documents.find((each: unknown) => typeof each === "object" && each !== null && Reflect.get(each, "file") === file) : undefined;
@@ -120,7 +121,7 @@ async function loseReading(page: Page, project: string, file: string): Promise<v
       if (typeof id !== "string") throw new Error(`${file} is not in the project`);
       await (await tagged.getDirectoryHandle("text")).removeEntry(`${id}.json`);
     },
-    { folder, file },
+    { folder, file, tag: READER },
   );
 }
 
@@ -500,7 +501,7 @@ test("a project saved before review states opens with its marks, in review, and 
   await approve(page, undefined);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Approved");
   // Opening it prepared the document again for this build, keeping the text the old project never kept.
-  expect(await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/pdf-3/text`))).toHaveLength(1);
+  expect(await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/${READER}/text`))).toHaveLength(1);
 });
 
 test("in a project saved before review states, a document whose original is gone doesn't stop another being approved", async ({ page }) => {

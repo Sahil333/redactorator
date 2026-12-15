@@ -5,7 +5,7 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { PageText } from "../../../model/document";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
-import type { DocumentId, ProjectDocument } from "../../../model/project";
+import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { give, link, split, type LinkRefusal, type StandInTable } from "../../../model/standIns";
 import { needsPageText, stretchValues, type StretchValue } from "../../../model/stretches";
 import { standInsJson } from "../../formats/standIns";
@@ -59,7 +59,7 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
  */
 export async function giveStandIns(view: SessionView, giving: Giving): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
   const found = new Map<DocumentId, readonly StretchValue[]>();
-  for (const document of view.parts.record.present.project.documents) {
+  for (const document of joined(view.parts.record.present.project)) {
     const values = await valuesOf(view, giving.source, document);
     if (values !== undefined) found.set(document.id, values);
   }

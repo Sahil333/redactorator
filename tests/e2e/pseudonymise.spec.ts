@@ -26,6 +26,7 @@ import {
   storedJson,
   storedText,
   type PointBox,
+  READER,
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
@@ -223,11 +224,11 @@ test("CUJ 17: setting the switch changes nothing; the first pseudonymised file g
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const before = await storedText(page, `${folder}/.redactorator/pdf-3/project.json`);
+  const before = await storedText(page, `${folder}/.redactorator/${READER}/project.json`);
 
   await setMode(page, "Pseudonymise");
   await saved(page);
-  expect(await storedText(page, `${folder}/.redactorator/pdf-3/project.json`)).toBe(before);
+  expect(await storedText(page, `${folder}/.redactorator/${READER}/project.json`)).toBe(before);
   expect(await storedText(page, `${folder}/.redactorator/stand-ins.json`)).toBeUndefined();
 
   await eyeButton(page).click();

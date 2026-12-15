@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
-import type { DocumentHandle } from "../engine/api/state";
+import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { errorText } from "./errors";
+import { errorText, stoppedText, unreadText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
@@ -51,6 +51,34 @@ interface Sources {
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
   /** The last restore's count, and why the last save of a restore result saved nothing. */
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
+  /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
+  readonly reading: {
+    readonly unread: SessionState["unread"];
+    readonly ocr: SessionState["ocr"];
+    readonly files: ReadonlyMap<DocumentId, string>;
+    readonly onRetry: () => void;
+  };
+}
+
+/**
+ * The reading's messages (docs/designs/ocr-and-images.md, section 16): each joined document's
+ * pages not read, as it joined, and why the queue stopped, with "Try again". `stops` counts the
+ * stops, so each shows again.
+ */
+function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], stops: number): Message[] {
+  const pagesNotRead = unread.map(
+    (entry): Message => ({ id: occurrenceOf(entry), tone: entry.all ? "failure" : "info", text: unreadText(files.get(entry.document) ?? "", entry.pages, entry.all), staysOnOpening: true }),
+  );
+  if (ocr.stopped === undefined) return pagesNotRead;
+  const at = ocr.interrupted && { file: files.get(ocr.interrupted.document) ?? "", page: ocr.interrupted.page };
+  const stopped: Message = {
+    id: `reading-stopped-${stops}`,
+    tone: "failure",
+    text: stoppedText(ocr.stopped, at),
+    staysOnOpening: true,
+    actions: [{ label: "Try again", disabled: false, onClick: onRetry }],
+  };
+  return [...pagesNotRead, stopped];
 }
 
 /**
@@ -113,7 +141,8 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore, reading }: Sources): Message[] {
+  const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
   const saveFailures = useOccurrence(saveFailed);
@@ -136,6 +165,7 @@ export function useMessages({ findings, error, making, mode, checked, missing, s
     renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, staysOnOpening: false },
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), staysOnOpening: true },
     ...restoreMessages(restore),
+    ...readingMessages(reading, stops),
   ];
   return messages.filter((message) => message !== undefined);
 }

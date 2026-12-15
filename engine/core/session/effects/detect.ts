@@ -7,7 +7,7 @@ import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
-import type { DocumentId, ProjectDocument } from "../../../model/project";
+import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import type { DetectionClient } from "../../detect-client/client";
 import type { ModelClient } from "../../detect-client/modelClient";
 import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/modelFindings";
@@ -190,7 +190,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       if (!at.ok) return at;
       const { project } = at.value.parts.record.present;
       const chosen = profile ?? project.profile;
-      const record = project.documents.find(({ id }) => id === document);
+      const record = joined(project).find(({ id }) => id === document);
       if (chosen === undefined) return noProfile;
       if (record === undefined) return { ok: false, error: { code: "unknown-document" } };
       const pages = await storedPages(source, record);

@@ -1,5 +1,5 @@
 import type { DocumentDetection } from "../../../api/state";
-import type { DocumentId, Project } from "../../../model/project";
+import { everyDocument, type DocumentId, type Project } from "../../../model/project";
 import type { Edits, SessionChange } from "../changes";
 
 // Undo goes back this many changes per document.
@@ -32,7 +32,7 @@ export const withNoHistory = <P>(present: P): HistoryPart<P> => ({ present, step
 export const stepsOf = (part: HistoryPart<unknown>, document: DocumentId): Steps => part.steps.get(document) ?? noSteps;
 
 function editsOf(project: Project, id: DocumentId): Edits {
-  const document = project.documents.find((each) => each.id === id);
+  const document = everyDocument(project).find((each) => each.id === id);
   return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
 }
 

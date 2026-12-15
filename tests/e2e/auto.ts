@@ -5,7 +5,7 @@ import { packNames, type PackId } from "../../engine/model/detection";
 import { isRecord, isText, parseAll } from "../../engine/model/guards";
 import { keyOf } from "../../engine/model/match";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { firstProject, fixturePath, openApp, projectFile, projectFolder } from "./app";
+import { firstProject, fixturePath, openApp, projectFile, projectFolder, READER } from "./app";
 import { fakeModel, fakeModelFiles, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
@@ -194,7 +194,7 @@ export const sectionRows = (page: Page, stage: "Patterns" | "Model"): Locator =>
 export const statement: FakeModelHit = { text: "Statement", identifier: "company", label: "company", strong: true };
 
 /** A document's findings file in the first project's reader folder. */
-export const findingsFile = async (page: Page, document: string, file: string) => `${await projectFolder(page, firstProject)}/.redactorator/pdf-3/findings/${document}.${file}.json`;
+export const findingsFile = async (page: Page, document: string, file: string) => `${await projectFolder(page, firstProject)}/.redactorator/${READER}/findings/${document}.${file}.json`;
 
 export const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
 

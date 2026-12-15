@@ -13,14 +13,14 @@ through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`), which the model client starts for each model stage
   of a run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
-- `intake.ts:intake(files, client, budget, onPdf?): Promise<Intake>` returns
+- `intake.ts:intake(files, client, budget, ocr, onPdf?): Promise<Intake>` returns
   `{ added: NewDocument[]; refused: Refusal[] }`; `budget` is the number of
   documents the account may still add, or `"unlimited"`; `onPdf` is told the
   number of each chosen PDF, from 1, as intake starts on it, up to the total
@@ -52,6 +52,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
   - [detect-client](./detect-client/README.md): the engine-side clients for Auto mode's detection and model workers, and the page loop they share.
   - [restore-client](./restore-client/README.md): the engine-side client for the restore worker, which restores an AI's PDF.
   - [model-store](./model-store/README.md): the model's state at the root, and the client of the download worker.
+  - [ocr-client](./ocr-client/README.md): the engine-side client for the OCR worker.
 - `hash.ts` exports again `sha256`, which moved to `engine/storage`.
 
 ## Invariants
@@ -85,9 +86,11 @@ through `AllowancePort` in `engine/api/facade.ts`.
   `unreadable-file`, and one the worker's preparation refuses with the
   worker's own error. Every added file gets a new `newDocumentId()`, its
   SHA-256 (`storage/hash.ts:sha256`) and what preparation made of it; intake stores
-  nothing.
+  nothing. A file is to be read (`toRead`) when the setting `ocr` is on and
+  preparation listed pictures to read (docs/designs/ocr-and-images.md, T5).
 - `.fallowrc.json`: the `core` zone may import only `model`, `storage`, `api`,
-  `pdf-protocol`, `detect-protocol`, `model-protocol` and `fetch-protocol`.
+  `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol` and
+  `ocr-protocol`.
 - The model's download starts by itself, with no question, once the stored
   settings have been read and whenever they or the model's state change, when
   the model is absent, the user has agreed, and `auto` asks for the model
@@ -108,6 +111,10 @@ through `AllowancePort` in `engine/api/facade.ts`.
 - Builds the model-store client over `start.startFetchWorker`, which starts the
   download worker at once and asks it whether the model is stored
   (`createEngine.ts`, `modelStoreClient`).
+- Builds the OCR client over `start.startOcrWorker` and gives it to every
+  Session, whose reading queue starts its worker for a reading or a layer step
+  and ends it when the queue is empty or the Session closes. It tells the open
+  Session each time the setting `ocr` changes (`OpenSession.ocrSettingChanged`).
 - Builds the restore client over `start.startRestoreWorker` and gives it to every
   Session (`createEngine.ts`). It starts no worker until a PDF is restored, and its
   worker's status is not the engine's `worker`.

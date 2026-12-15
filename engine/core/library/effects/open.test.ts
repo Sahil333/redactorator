@@ -21,6 +21,7 @@ import type { LibraryHost } from "../host";
 import { firstLibrary } from "../slices";
 import { noPlace } from "../slices/place";
 import { openProject } from "./open";
+import { ocrClient } from "../../ocr-client/client";
 
 const folder = "Letters";
 const project: Project = { id: "p", name: "Letters", created: "2026-12-01T00:00:00.000Z", archived: false, hidden: [], documents: [] };
@@ -78,6 +79,10 @@ async function opened(store: Store) {
       throw new Error("No model worker in this test");
     }),
     checkModel: () => undefined,
+    // No document of theirs has pictures to read, so no OCR worker is started.
+    ocr: ocrClient(() => {
+      throw new Error("No OCR worker in this test");
+    }),
     restore: restoreClient(() => {
       throw new Error("No restore worker in this test");
     }),

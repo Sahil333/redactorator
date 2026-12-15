@@ -27,6 +27,7 @@ import {
   storedText,
   writeStored,
   type PointBox,
+  READER,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -92,7 +93,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await showCleaned(page);
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const stored = async () => [await storedText(page, `${folder}/.redactorator/pdf-3/project.json`), await storedText(page, `${folder}/.redactorator/stand-ins.json`)];
+  const stored = async () => [await storedText(page, `${folder}/.redactorator/${READER}/project.json`), await storedText(page, `${folder}/.redactorator/stand-ins.json`)];
   const before = await stored();
 
   await openStandIns(page);

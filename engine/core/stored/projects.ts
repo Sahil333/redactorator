@@ -22,6 +22,7 @@ import {
 } from "../formats/project";
 import {
   defaultSettings,
+  everyDocument,
   type DocumentId,
   type Project,
   type ProjectDocument,
@@ -84,6 +85,8 @@ export interface NewDocument extends PreparedFiles {
   /** The file as the user picked it. */
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly sha256: string;
+  /** Whether it is written still to be read: OCR is on and preparation listed pictures to read (T5). */
+  readonly toRead: boolean;
 }
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
@@ -175,14 +178,14 @@ async function oldTexts(store: Store, folder: string, source: ProjectSource, doc
  */
 export async function migrateToTag(store: Store, { folder, project, source }: ReadProject, tag: ReaderTag): Promise<ReadProject> {
   const documents = await Promise.all(
-    project.documents.map(async (document): Promise<ProjectDocument> => {
+    everyDocument(project).map(async (document): Promise<ProjectDocument> => {
       const texts = await oldTexts(store, folder, source, document);
       const marks = document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, texts) } : mark));
       return { ...document, marks };
     }),
   );
   const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
-  for (const { id } of project.documents) {
+  for (const { id } of everyDocument(project)) {
     if ((await readHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(findingsFiles(recordsIn(folder, tag), id).state, dropped);
     if ((await readModelHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(modelFindingsFiles(recordsIn(folder, tag), id).state, dropped);
   }
@@ -202,7 +205,7 @@ const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [worki
 export async function savePrepared(store: Store, folder: string, tag: ReaderTag, id: DocumentId, { preparedBytes, reading, removed }: PreparedFiles): Promise<void> {
   const [working, text, images] = preparedPaths(folder, tag, id);
   await store.write(working, preparedBytes);
-  await store.write(text, textsJson(reading.texts, tag, removed));
+  await store.write(text, textsJson(reading.texts, tag, removed, reading.pictures));
   await store.write(images, imagesJson(reading.images));
 }
 
@@ -226,15 +229,27 @@ export interface Written {
  * others are removed, and their chosen files are refused with the reason `keep` gave.
  */
 export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep: Keep): Promise<Written> {
-  const taken = project.documents.map((document) => document.file);
+  const taken = everyDocument(project).map((document) => document.file);
   const started: { readonly document: ProjectDocument; readonly chosen: string; readonly paths: readonly string[] }[] = [];
   let decided: Awaited<ReturnType<Keep>>;
   try {
     for (const each of added) {
-      const { id, file, bytes, sha256, reading } = each;
+      const { id, file, bytes, sha256, reading, toRead } = each;
       const name = unique(safeName(file, "Document.pdf"), [...taken, RECORDS]);
       taken.push(name);
-      const document: ProjectDocument = { id, file: name, sha256, pages: reading.texts.length, marks: [], review: "not-started", download: "none", shown: [], removedSeen: [], rejected: [] };
+      const document: ProjectDocument = {
+        id,
+        file: name,
+        sha256,
+        pages: reading.texts.length,
+        marks: [],
+        review: "not-started",
+        download: "none",
+        shown: [],
+        removedSeen: [],
+        rejected: [],
+        ...(toRead && { ocr: "pending" }),
+      };
       started.push({ document, chosen: file, paths: [`${folder}/${name}`, ...preparedPaths(folder, tag, id)] });
       await store.write(`${folder}/${name}`, bytes);
       await savePrepared(store, folder, tag, id, each);
@@ -321,7 +336,7 @@ export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag
   const name = `${project.name} (copy)`;
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (target) => {
-    for (const document of project.documents) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
+    for (const document of everyDocument(project)) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
     await copyFolder(store, `${folder}/${RECORDS}`, store, `${target}/${RECORDS}`);
     const copied = await inTag(store, { ...read, folder: target }, tag);
     const copy = { folder: target, project: { ...copied, id, name, created: new Date().toISOString() } };
@@ -369,7 +384,7 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
     const copied = await readProject(into, target, tag);
     const readable = copied !== undefined && "project" in copied ? copied : undefined;
     // The folder may have changed since its documents were claimed.
-    if (only !== undefined && readable?.project.documents.every(({ id }) => only.has(id)) !== true) throw new Error("The project changed while it was imported");
+    if (only !== undefined && (readable === undefined || !everyDocument(readable.project).every(({ id }) => only.has(id)))) throw new Error("The project changed while it was imported");
     if (!twin || readable === undefined) return;
     // Given its own id in this build's tag folder only; the older builds' files stay as copied.
     const current = await inTag(into, readable, tag);
@@ -469,7 +484,7 @@ export async function importProject(from: Store, into: Store, tag: ReaderTag, al
   const found = await readProject(from, "", tag);
   if (found === undefined) return (await listProjects(from, tag)).length > 0 ? "projects" : "missing";
   if ("problem" in found) return found.problem;
-  const claimed = found.project.documents.map(({ id }) => id);
+  const claimed = everyDocument(found.project).map(({ id }) => id);
   const refusal = await allowed(claimed);
   if (refusal !== undefined) return refusal;
   await copyProjectInto(from, "", into, tag, undefined, new Set(claimed));
