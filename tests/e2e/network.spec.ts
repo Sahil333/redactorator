@@ -235,8 +235,7 @@ test.describe("coming back from Razorpay", () => {
   test("Change how you pay is a new tab's navigation to the payment method with the session cookie and no referrer, which the server sends on to Razorpay's page for the live subscription; nothing else leaves", async ({ page, context, baseURL }) => {
     await signInAs(page, newIdentity("email"));
     const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
-    await page.goto("/");
-    await expect(accountButton(page)).toBeVisible();
+    await openApp(page, "/", { account: await accountIdOf(page) });
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
     const appOrigin = new URL(baseURL ?? "").origin;

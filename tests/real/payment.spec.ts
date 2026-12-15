@@ -104,9 +104,7 @@ async function backWith(page: Page, word: keyof typeof notices) {
 /** Step 1: the demo bank refuses: back as failed, still free, with the subscription stored and not paid. Its id. */
 async function failedPayment(page: Page): Promise<string> {
   await toCheckout(page, fromMenu(page, "Upgrade"));
-  const back = backWith(page, "failed");
-  await payByCard(page, "Failure");
-  await back;
+  await Promise.all([backWith(page, "failed"), payByCard(page, "Failure")]);
   expect(shows(user.email, /^State: +free$/m)).toBe(true);
   expect(subscriptions().map(({ status }) => status)).toEqual(["created"]);
   const made = subscriptions()[0]?.id ?? "";
@@ -117,9 +115,7 @@ async function failedPayment(page: Page): Promise<string> {
 /** Step 2: "Cancel Payment" on Razorpay's page, on the same subscription: back as cancelled (E7, checked for a subscription). */
 async function cancelledPayment(page: Page, made: string) {
   await toCheckout(page, fromMenu(page, "Upgrade"));
-  const back = backWith(page, "cancelled");
-  await page.getByRole("button", { name: "Cancel Payment" }).click();
-  await back;
+  await Promise.all([backWith(page, "cancelled"), page.getByRole("button", { name: "Cancel Payment" }).click()]);
   // Compared as whether each is the first, so a failure prints no id.
   expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
 }
@@ -128,9 +124,7 @@ async function cancelledPayment(page: Page, made: string) {
 async function paid(page: Page, made: string) {
   const handOff = await toCheckout(page, fromMenu(page, "Upgrade"));
   expect(handOff.headers()["content-security-policy"]).toContain("form-action https://api.razorpay.com;");
-  const back = backWith(page, "paid");
-  await payByCard(page, "Success");
-  await back;
+  await Promise.all([backWith(page, "paid"), payByCard(page, "Success")]);
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   expect(subscriptions().map(({ id }) => id === made)).toEqual([true]);
   await logRazorpay("paid", made);
@@ -173,9 +167,7 @@ async function endedAndPaidAgain(page: Page, made: string): Promise<string> {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
   await toCheckout(page, () => page.getByRole("link", { name: "Pay for the plan" }).click());
-  const back = backWith(page, "paid");
-  await payByUpi(page);
-  await back;
+  await Promise.all([backWith(page, "paid"), payByUpi(page)]);
   expect(shows(user.email, /^State: +paid$/m)).toBe(true);
   const [again, old] = subscriptions();
   expect(again?.id === made).toBe(false);

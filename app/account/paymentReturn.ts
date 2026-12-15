@@ -52,7 +52,8 @@ export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<vo
   const [timedOut, setTimedOut] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const notice = returned === undefined || dismissed ? undefined : noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
-  const confirming = notice?.kind === "confirming";
+  // Only where the notice shows: the app, or the pay page.
+  const confirming = notice?.kind === "confirming" && (gate?.page === "app" || gate?.page === "lapsed");
 
   useEffect(() => {
     if (returned === undefined) return;
