@@ -31,12 +31,12 @@ function syncDue(db: Db, accountId: string, now: number): boolean {
   return until !== undefined && now > until && now <= lockDate(until) && liveSubscriptionsOf(db, accountId).length > 0;
 }
 
-/** Syncs when due, waiting for it no longer than `razorpayWaitMs`; a sync that takes longer goes on after the answer. */
+/** Syncs when due, waiting for it no longer than `razorpayWaitMs`; a sync that takes longer goes on after the answer, and one that fails is logged. */
 async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, now: number, log: Log): Promise<void> {
   if (!syncDue(db, accountId, now)) return;
   let timer: NodeJS.Timeout | undefined;
   const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, razorpayWaitMs)));
-  await Promise.race([inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now, { log })).catch(() => undefined), waited]);
+  await Promise.race([inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now, { log })).catch((error: unknown) => log(notSynced("check-in", accountId, error))), waited]);
   clearTimeout(timer);
 }
 
@@ -46,7 +46,7 @@ interface AccountSettings {
   readonly recordKey: RecordKey;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
-  /** The server's log, for a sync after the answer that fails and for the settling timer a sync starts. */
+  /** The server's log, for a sync that fails and for the settling timer a sync starts. */
   readonly log: Log;
 }
 

@@ -168,7 +168,6 @@ async function cancelOpen(db: Db, razorpay: () => RazorpayClient, accountId: str
   return cancelled;
 }
 
-
 /**
  * For a refund: cancels the account's subscriptions in Razorpay at once, then ends every entitlement
  * more than 7 days before now, so the grace is over too and the account is lapsed from its next

@@ -221,3 +221,12 @@ test("while a lapsed account pays again, its check-in reads Razorpay once, befor
   expect((await server.razorpay.calls()).slice(before).filter((call) => call === `GET /v1/subscriptions/${subscription}`)).toHaveLength(1);
   expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "authenticated" });
 });
+
+test("a check-in whose sync fails, as for an unfinished subscription Razorpay does not recognise, answers from what it has and writes one line to the server's log", async () => {
+  const { id, checkIn } = await server.signedIn("unknown-subscription@example.com");
+  server.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Unknown0000001', ?, 'plan_unit', 'created', ?)").run(id, server.clock.now);
+
+  expect((await answerOf(checkIn)).answer).toMatchObject({ state: "free" });
+
+  expect(server.logged.filter((line) => line.includes(` check-in: ${id} `))).toEqual([expect.stringMatching(/ not synced: Razorpay refused \(400\): The id provided does not exist$/)]);
+});
