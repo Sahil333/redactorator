@@ -87,7 +87,6 @@ export const hasPaidInvoice = (db: Db, subscriptionId: string): boolean =>
  */
 const canCharge = (status: SubscriptionStatus, paid: boolean): boolean => isLive(status) || (status === "created" && paid);
 
-/** Whether the subscription is a checkout still in progress: made within the checkout window, with no invoice paid yet. */
 export const inCheckout = (db: Db, { id, createdAt }: StoredSubscription, now: number): boolean => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id);
 
 /** The account's subscriptions that can still charge, as last read, newest first. */
@@ -262,8 +261,9 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
     })
     .immediate();
   if (!written) return;
-  await enforce(db, razorpay, accountId, { reads, live }, now);
+  // Before `enforce`, whose call Razorpay may not answer: the charge is still to be read once settled.
   if (charges.settling) syncOnceSettled(db, razorpay, accountId, now);
+  await enforce(db, razorpay, accountId, { reads, live }, now);
 }
 
 /**

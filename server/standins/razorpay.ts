@@ -241,7 +241,6 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     return payment;
   }
 
-  /** Settles the charges whose time has come, or every one of `subscription`'s when it is given. */
   function settleDue(subscription?: string): void {
     for (const each of unsettled.filter(({ invoice, at }) => (subscription === undefined ? at <= seconds() : invoice.subscriptionId === subscription))) {
       unsettled.splice(unsettled.indexOf(each), 1);
@@ -470,7 +469,6 @@ export async function startRazorpayStandIn({ keyId, keySecret, planId, webhook, 
     charge(invoice, paid, start, end, settlesIn);
     return c.json({ invoice: invoice.id });
   });
-  // Settles the subscription's renewal charges now, however long they had left.
   app.post("/test/subscriptions/:id/settle", (c) => {
     const subscription = controlled(c);
     if (subscription === undefined) return c.text("No such subscription", 404);
