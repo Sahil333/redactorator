@@ -1,0 +1,25 @@
+[project]
+name = "redactorator-ocr"
+version = "0"
+description = "The OCR engine's Python reference: PaddleOCR PP-OCRv5's steps around its two models, which make the parity fixture and the self-test picture the app's engine is held to."
+# The spike measured the engine on Python 3.12 with these versions (tools/ocr-spike/uv.lock at
+# commit b80d1ba): another version of OpenCV may resize or warp a picture otherwise.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.5",
+  "onnxruntime==1.32.0",
+  "opencv-python-headless==5.1.0.95",
+  "pillow==13.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

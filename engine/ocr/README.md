@@ -16,12 +16,19 @@ page:   pictures listed for the page ─▶ decoded, turned, scaled ─▶ engin
 layer:  stored words ─▶ one text object per word ─▶ read back ─▶ saved working copy, page texts
 ```
 
-The engine is the one seam browser tests replace (T45). `ocrEngine.ts` is
-built as a file of its own, `assets/ocrEngine-<hash>.js`, because the worker
-imports it only with a dynamic `import()` when the engine is first asked for;
-a test serves a fake in its place as the worker asks for it
-(`tests/e2e/fakes.ts:fakeOcrEngine`). Until slice S5 brings PaddleOCR, its
-`load` fails with `engine-missing`.
+The engine is PaddleOCR PP-OCRv5's mobile detector and Latin recognizer on ONNX
+Runtime Web, on WebAssembly (G3, section 13), with the steps around the two
+models ported to TypeScript in `paddle/`. It is the one seam browser tests
+replace (T45). `ocrEngine.ts` is built as a file of its own,
+`assets/ocrEngine-<hash>.js`, because the worker imports it only with a dynamic
+`import()` when the engine is first asked for; a test serves a fake in its place
+as the worker asks for it (`tests/e2e/fakes.ts:fakeOcrEngine`).
+`tests/e2e/ocr-engine.spec.ts` is the one browser test in which it reads; `reading.spec.ts`'s CUJ 18 serves its models as missing.
+
+```text
+load: models fetched from the build ─▶ SHA-256 checked ─▶ sessions ─▶ self-test ─▶ stamp
+read: picture ─▶ detector ─▶ boxes ─▶ crops ─▶ recognizer ─▶ words in the picture's pixels
+```
 
 ## Interface
 
@@ -37,7 +44,26 @@ a test serves a fake in its place as the worker asks for it
   layer step; `close` drops the document. A message it cannot read, or one
   about a document it does not hold, rejects.
 - `ocrEngine.ts`: P3's `EnginePixels`, `EngineWord`, `OcrEngine` and `load()`.
-  No file imports it but by type, which the build erases.
+  No file imports it but by type, which the build erases. `load` sets the
+  runtime's threads to T42's (the machine's cores less two, at least one and at
+  most four), fetches the two models, which the build emits as its own files,
+  checks each against `assets/manifest.json`, makes their sessions and runs the
+  self-test. It rejects with `engine-missing` when a model cannot be fetched,
+  `engine-load` when one is not the manifest's file or the runtime cannot make
+  its session, and `self-test` when the self-test fails. Its stamp names the
+  engine, both models' SHA-256 and `MAX_SIDE`.
+- `selfTest.ts`: `passesSelfTest(read)`, whether the engine reads the made-up
+  picture of `assets/self-test.json` as `tools/ocr/reference.py` read it: the
+  same words, in order, on the same lines, each corner within 2 pixels.
+- `limits.ts`: T42's `MAX_SIDE`, in a module of its own because the worker and
+  the engine's own file both import it.
+- `paddle/`: [the port](./paddle/README.md) of PaddleOCR's steps around the two
+  models.
+- `assets/`: the two models (`PP-OCRv5_mobile_det.onnx`,
+  `latin_PP-OCRv5_mobile_rec.onnx`), the recognizer's characters
+  (`latin_dict.txt`), `manifest.json` (each file's size and SHA-256, the licence,
+  Apache-2.0, and the archives they came from), `LICENSE` and `NOTICE`, and
+  `self-test.json`, written by `tools/ocr/reference.py`.
 - `pictures.ts` (T9, T10, T11, T42): `turnOf(place)`, the quarter turn and
   mirror at which a page draws a picture; `decodePictures(page, listed,
   wanted)`, the listed pictures' pixels, turned upright, scaled so no side is
@@ -81,14 +107,18 @@ a test serves a fake in its place as the worker asks for it
 
 ## Side Effects
 
-- Runs MuPDF in the worker; posts messages to the core. Its one request is the
-  dynamic import of `ocrEngine.ts`, a file of the app's own origin. No request
-  carries a document.
+- Runs MuPDF and ONNX Runtime in the worker; posts messages to the core. Its
+  requests are the dynamic import of `ocrEngine.ts` and, when the engine loads,
+  its two models and the runtime's loader and WebAssembly: all files of the
+  app's own origin, which the service worker keeps. No request carries a
+  document.
 
 ## Verification
 
-- Run: `pnpm test`. The unit tests `pictures.test.ts`, `layer.test.ts` and
-  `handler.test.ts` cover this folder, and the audit counts their coverage
-  (docs/designs/ocr-and-images.md, T46): no browser test sees a worker that has
-  ended. `tests/e2e/reading.spec.ts` runs the worker in the browser with a fake
-  engine.
+- Run: `pnpm test`. The unit tests `pictures.test.ts`, `layer.test.ts`,
+  `handler.test.ts` and `paddle/parity.test.ts` cover this folder, and the
+  audit counts their coverage (docs/designs/ocr-and-images.md, T46): no browser
+  test sees a worker that has ended. `tests/e2e/reading.spec.ts` runs the worker
+  in the browser with a fake engine; `tests/e2e/ocr-engine.spec.ts` with the
+  real one. `pnpm parity` runs the models under Node (`paddle/parity.test.ts`'s
+  second tier) and in the built app (`tests/parity/ocr.spec.ts`).

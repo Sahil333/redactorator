@@ -7,7 +7,7 @@ import { isDocumentId } from "../model/project";
 import type { OcrReply } from "../ocr-protocol/messages";
 import { drawnPictures } from "../pdf/images";
 import { ocrHandler } from "./handler";
-import { load, type EngineWord, type OcrEngine } from "./ocrEngine";
+import type { EngineWord, OcrEngine } from "./ocrEngine";
 
 const document = "doc-1";
 if (!isDocumentId(document)) throw new Error("No id");
@@ -114,8 +114,8 @@ describe("ocrHandler", () => {
     expect(await reply(handle, { type: "page", request: 3, document, page: 1 })).toEqual({ type: "words", request: 3, words: [], outcome: "read" });
   });
 
-  test("tells why the engine could not load: missing, as the build ships it, its own code, or any other failure as a load", async () => {
-    expect(await reply(ocrHandler(load), { type: "engine", request: 1 })).toEqual({ type: "engineFailed", request: 1, code: "engine-missing" });
+  test("tells why the engine could not load: its own code, or any other failure as a load", async () => {
+    expect(await reply(ocrHandler(() => Promise.reject("engine-missing")), { type: "engine", request: 1 })).toEqual({ type: "engineFailed", request: 1, code: "engine-missing" });
     expect(await reply(ocrHandler(() => Promise.reject("self-test")), { type: "engine", request: 1 })).toEqual({ type: "engineFailed", request: 1, code: "self-test" });
     expect(await reply(ocrHandler(() => Promise.reject(new Error("no memory"))), { type: "engine", request: 1 })).toEqual({ type: "engineFailed", request: 1, code: "engine-load" });
     const broken = ocrHandler(async () => ({ ...fakeEngine(async () => []).engine, stamp: { ...stamp, engine: "" } }));

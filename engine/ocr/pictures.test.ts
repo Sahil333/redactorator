@@ -4,7 +4,8 @@ import type { Picture } from "../model/document";
 import { isPageIndex, type Matrix, type PageIndex } from "../model/geometry";
 import { drawnPictures } from "../pdf/images";
 import type { EnginePixels } from "./ocrEngine";
-import { decodePictures, MAX_SIDE, readToPage, scaleFor, turnOf, wordsOnPage } from "./pictures";
+import { MAX_SIDE } from "./limits";
+import { decodePictures, readToPage, scaleFor, turnOf, wordsOnPage } from "./pictures";
 
 const pageAt = (index: number): PageIndex => {
   if (!isPageIndex(index)) throw new Error("No page");
