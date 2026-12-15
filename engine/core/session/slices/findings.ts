@@ -4,6 +4,7 @@ import type { Finding, FindingChange, Hit } from "../../../model/findings";
 import type { PageIndex } from "../../../model/geometry";
 import type { Owned } from "../../../model/resolver";
 import type { SessionChange } from "../changes";
+import { without } from "./maps";
 
 /**
  * A stage's open findings review: its run's hits, the characters of the pages that hold them,
@@ -40,7 +41,7 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
  * resolved again as the document's marks change, and ended when confirmed or closed, every stage's
- * together, or when nothing is left to offer.
+ * together, or when nothing is left to offer, or when the document is removed.
  */
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
@@ -63,6 +64,8 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
     case "findingsApplied":
     case "findingsClosed":
       return change.stages.reduce((ended, stage) => (ended.get(change.document)?.[stage] === undefined ? ended : withReview(ended, change.document, stage, undefined)), part);
+    case "documentRemoved":
+      return without(part, change.document);
     default:
       return part;
   }

@@ -1,7 +1,7 @@
 import { expect, type Page, type Request } from "@playwright/test";
 import type { JWTPayload } from "jose";
 import { test } from "./coverage";
-import { addDocuments, expectNotAdded, explorer, oneWordPdf, openApp, openPdf, saved, standInForFolderPicker, twoPagePdf } from "./app";
+import { addDocuments, documentButtons, expectNotAdded, oneWordPdf, openApp, openPdf, saved, standInForFolderPicker, twoPagePdf } from "./app";
 import {
   account,
   accountButton,
@@ -56,7 +56,7 @@ test("journey 11 and 10: a free record opens the app and its projects with no an
   await noAnswer(page);
   await page.reload();
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   const calls = accountCalls(page);
   await addDocuments(page, twoPagePdf);
@@ -77,7 +77,7 @@ test("journey 5: a paid record opens the app with no answer, and an add works wi
 
   await openPdf(page, oneWordPdf, twoPagePdf);
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
 });
 

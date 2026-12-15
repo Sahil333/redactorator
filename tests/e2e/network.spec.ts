@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { builtApp, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -111,7 +111,7 @@ test.describe("as a free account", () => {
     });
 
     await openPdf(page, oneWordPdf, twoPagePdf);
-    await expect(page.getByRole("navigation", { name: "Documents" }).getByRole("button")).toHaveCount(2);
+    await expect(documentButtons(page)).toHaveCount(2);
 
     expect(claims).toHaveLength(1);
     const [claim] = claims;

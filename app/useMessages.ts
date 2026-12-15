@@ -45,8 +45,8 @@ interface Sources {
   readonly problem: string | undefined;
   /** Counts the refusals the problem explains, each of which shows it again. */
   readonly problemAgain: number;
-  /** Why the last rename from the top bar was refused; a new object for each refusal. */
-  readonly renameRefusal: { readonly text: string } | undefined;
+  /** Why the last rename from the top bar, or the last removal of a document, was refused; a new object for each refusal. */
+  readonly refusal: { readonly text: string } | undefined;
   /** The open document's new marks, and the documents whose approval brought them. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
   /** The last restore's count, and why the last save of a restore result saved nothing. */
@@ -142,7 +142,7 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, renameRefusal, newMarks, restore, reading }: Sources): Message[] {
+export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -163,7 +163,7 @@ export function useMessages({ findings, error, making, mode, checked, missing, s
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
     // Each refusal the problem explains shows it again.
     problemMessage(problem, `${problems}-${problemAgain}`),
-    renameRefusal && { id: occurrenceOf(renameRefusal), tone: "failure", text: renameRefusal.text, staysOnOpening: false },
+    refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), staysOnOpening: true },
     ...restoreMessages(restore),
     ...readingMessages(reading, stops),

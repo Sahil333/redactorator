@@ -41,7 +41,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     (`{ landed: true }`) when it changes nothing beyond the document's review
     state. Otherwise it resolves to `{ landed: false, plan }`, and the plan
     waits in the state for `confirm` or `cancel` (`facade.ts:Session.approval`).
-  - `documents`: `add`, whose result names in `reading` the documents written still to be read; `readNext(document)`, which moves one to the front of the reading queue; and `retryReading()`, which has a stopped queue read on
+  - `documents`: `add`, whose result names in `reading` the documents written still to be read; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto or a findings review is on it (docs/designs/ocr-and-images.md, T40)
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
@@ -157,6 +157,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     state disables the control, as when setting the profile or for a dropped
     file;
   - `still-reading`: a command on a document still being read;
+  - `remove-while-busy`: a removal refused while work runs on the document;
   - `DetectionErrorCode` from [engine/model](../model/README.md): why a run of
     Auto mode ended as failed;
   - `RestoreErrorCode` from [engine/model](../model/README.md): `restore-failed`,

@@ -1293,7 +1293,13 @@ content is drawn: what is drawn after covers what was drawn before.
         first. Then the document's stored words and findings are deleted
         through the Session's save queue, behind every write still waiting,
         and its other files after that. A delete that fails is tried again
-        when the project next opens;
+        when the project next opens: before its Session starts, each id in
+        `held` has its stored words, findings files and prepared files in this
+        build's tag folder deleted again, and a file in the project's folder
+        that no document lists and whose bytes are a held file's is deleted
+        (S4). The working copy and the original are deleted only once the
+        record has been saved, so a record that could not be saved still
+        opens with the document;
     *   **leaves older builds' tag folders as they are (drafted).** The store
         only ever adds files to them, and an older build's folder still holds
         the document's working copy and its marks' text. There are no users
@@ -1307,7 +1313,8 @@ content is drawn: what is drawn after covers what was drawn before.
         the allowance, so it is taken even when none is left.
     *   **One id, one document.** A held id goes to one file of an add, the
         first with that fingerprint. A second copy chosen with it is a new
-        document with a new id. The entry leaves `held` in the change that
+        document with a new id, unless `held` holds a second id with that
+        fingerprint, from a second copy removed before (S4). The entry leaves `held` in the change that
         writes the document into the record, so a later copy is new too.
     *   **Nothing of the old document is left for the new one.** Before a
         held id is written, its folder of stored words and its findings files
@@ -2621,12 +2628,13 @@ worker's peak memory while writing it are recorded (Q7).
 | `engine/api/facade.ts`, `errors.ts` | Modify | `documents.remove`; `remove-while-busy` |
 | `engine/core/session/effects/remove.ts` | Create | T40, in its order: the record saved first, then the deletions behind the save queue's waiting writes; a delete that failed is tried again at the next opening |
 | `engine/core/session/effects/ocrQueue.ts`; `engine/core/session/facade.ts` | Modify | A removed document leaves the queue, and answers in flight for it are dropped; the command |
-| `engine/core/session/changes.ts`, `gate.ts`; `engine/core/session/slices/ocr.ts`, `marks.ts`, `history.ts`, `output.ts`, `viewer.ts`, `findings.ts`, `detection.ts`, `approval.ts`, `operation.ts` | Modify | `documentRemoved`: each drops what it holds for the document, and the change joins `changesRecord` |
-| `engine/core/session/slices/standIns.ts` | Not changed | The table keeps every record (T40) |
+| `engine/core/session/changes.ts`, `gate.ts`; `engine/core/session/slices/ocr.ts`, `marks.ts`, `history.ts`, `output.ts`, `viewer.ts`, `findings.ts`, `detection.ts`, `documents.ts`, `operation.ts`; `maps.ts` (new) | Modify | `documentRemoved`: each drops what it holds for the document, and the change joins `changesRecord`; `standIns.ts` is in its own row. `approval.ts` holds nothing for a document then, as removal is refused while approval plans or waits, so it is not changed (S4) |
+| `engine/core/session/slices/standIns.ts` | Modify | The table keeps every record (T40). Only the Session's `found` map, the values found in each document when stand-ins were last given, drops the removed document, so a file added again under its id reads none of them (author, S4) |
 | `engine/core/stored/projects.ts`, `ocr.ts`, `findings.ts`, `modelFindings.ts`; `engine/core/stored/README.md` | Modify | Deleting a document's files in this build's tag folder, its original and its stored words; the README's "files are only ever added" gains this one case |
 | `engine/model/project.ts`, `engine/model/spread.ts`, `engine/core/formats/project.ts` | Modify | `held` (T43); `HiddenValue.from` is optional, removal clears it for the removed document, and `approve` reads a value without it as one that came from no document |
 | `engine/core/session/effects/add.ts`; `engine/core/stored/projects.ts` | Modify | A held id is given to one file of an add; its stored words and findings are cleared before the document is written; the change that writes it takes the id out of `held` |
-| `engine/core/intake.ts`; `engine/core/createEngine.ts`; `engine/core/library/host.ts`; the two tests that build a host by hand | Modify | Intake takes the project's `held`: it fingerprints a file before it applies the allowance, gives a held file its old id, and counts it against no allowance. `chosenPdfs`, which gives the number shown, cannot know a held file before it is read, so the progress stops at the files taken |
+| `engine/core/library/effects/open.ts` | Modify | The deletes of T40 tried again before the Session starts (S4) |
+| `engine/core/intake.ts`; `engine/core/createEngine.ts` | Modify | Intake takes the project's `held`: it fingerprints a file before it applies the allowance, gives a held file its old id, and counts it against no allowance. `chosenPdfs`, which gives the number shown, cannot know a held file before it is read, so the progress stops at the files taken. `engine/core/library/host.ts` and the two tests that build a host by hand need no change: the Library's intake takes no `held`, and the Session's is given it (S4) |
 | `app/RemoveDocumentDialog.tsx` | Create | The question |
 | `app/Explorer.tsx`, `app/ProjectView.tsx`, `app/useTabs.ts`, `app/errors.ts` | Modify | "Remove" on a row; the tab closes; the sentence for `remove-while-busy` |
 | `tests/e2e/remove.spec.ts` | Create | CUJ 14 and the end of CUJ 7: no file of the document is left in this build's folders; other documents keep their marks; the table of stand-ins is unchanged; a value approved in the removed document is marked in a document added afterwards. A value the same file no longer shows as text, added again and approved, stays hidden in the other documents. A scan removed while it is read, and added again, is read from its first page, with no finding of the old reading. Two copies of a removed file chosen together become two documents with two ids |

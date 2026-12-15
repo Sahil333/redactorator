@@ -1,7 +1,8 @@
 // Projects in a store: each is a folder holding its originals under their own names and its
 // records in a hidden `.redactorator/` folder. Each reader tag has its own folder there, holding
 // that build's project file and what it derived from the originals; files are only ever added, so
-// an older build still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3).
+// an older build still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3),
+// but for a removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
 import { isReaderTag, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import { isPageIndex } from "../../model/geometry";
@@ -199,7 +200,7 @@ export const inTag = async (store: Store, read: ReadProject, tag: ReaderTag): Pr
   read.source === tag ? read.project : (await migrateToTag(store, read, tag)).project;
 
 /** The paths a document's prepared files take in the tag folder: its working copy, text and images. */
-const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [workingFile(folder, tag, id), textFile(folder, tag, id), imagesFile(folder, tag, id)] as const;
+export const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [workingFile(folder, tag, id), textFile(folder, tag, id), imagesFile(folder, tag, id)] as const;
 
 /** Writes a document's working copy, text and images into the tag folder. */
 export async function savePrepared(store: Store, folder: string, tag: ReaderTag, id: DocumentId, { preparedBytes, reading, removed }: PreparedFiles): Promise<void> {
@@ -491,9 +492,12 @@ export async function importProject(from: Store, into: Store, tag: ReaderTag, al
   return undefined;
 }
 
+/** The path of a document's original in the project's folder. */
+export const originalPath = (folder: string, document: Pick<ProjectDocument, "file">) => `${folder}/${document.file}`;
+
 /** A document's original, or undefined when it is gone from the project's folder. */
 export const findOriginal = (store: Store, folder: string, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> =>
-  store.read(`${folder}/${document.file}`);
+  store.read(originalPath(folder, document));
 
 async function readOriginal(store: Store, folder: string, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer>> {
   const file = await findOriginal(store, folder, document);

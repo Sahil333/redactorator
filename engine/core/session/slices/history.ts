@@ -40,7 +40,7 @@ function editsOf(project: Project, id: DocumentId): Edits {
  * Wraps `inner` with per-document undo and redo. `undoable` names the document an undoable record
  * changes, and tags its step. Undo and redo reach `inner` as a `restored` record, which it applies
  * with its own rules. An approval can't be undone, so it ends the history of every document it
- * changed; placing a document's marks again ends its history too.
+ * changed; placing a document's marks again, or removing it, ends its history too.
  */
 export function history<P extends { readonly project: Project }>(
   inner: Slice<P>,
@@ -62,8 +62,9 @@ export function history<P extends { readonly project: Project }>(
   return (part, change) => {
     if (change.type === "undo" || change.type === "redo") return step(part, change.document, change.type);
     const present = inner(part.present, change);
-    if (change.type === "approved" || change.type === "reanchored") {
-      // Snapshots from before would bring back marks at offsets this build no longer reads.
+    if (change.type === "approved" || change.type === "reanchored" || change.type === "documentRemoved") {
+      // Snapshots from before would bring back marks at offsets this build no longer reads, or, for
+      // a removed document, the marks of a document gone; a file added again under its id starts afresh.
       const steps = new Map(part.steps);
       for (const document of change.type === "approved" ? change.changedDocuments : [change.document]) steps.delete(document);
       return { present, steps };

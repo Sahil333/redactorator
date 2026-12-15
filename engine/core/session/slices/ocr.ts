@@ -3,6 +3,7 @@ import type { PageIndex } from "../../../model/geometry";
 import type { DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 import type { PagesNotRead } from "../../stored/ocr";
+import { without } from "./maps";
 
 /** How far a document's reading has got: its pages with pictures that have a final outcome, of all its pages with pictures. */
 export interface OcrProgress {
@@ -57,6 +58,22 @@ function runEnded(part: OcrPart, { document, unread }: Extract<SessionChange, { 
   return known === undefined ? part : { ...part, unread: new Map(part.unread).set(document, { ...known }) };
 }
 
+/**
+ * A removed document leaves the queue, with what this Session knew of its reading. A stop for a page
+ * of it interrupted twice goes with it, as that page is gone (T40).
+ */
+function removed(part: OcrPart, document: DocumentId): OcrPart {
+  const onIt = part.interrupted?.document === document;
+  return {
+    ...part,
+    order: part.order.filter((id) => id !== document),
+    reading: part.reading === document ? undefined : part.reading,
+    progress: without(part.progress, document),
+    unread: without(part.unread, document),
+    ...(onIt && { stopped: undefined, interrupted: undefined }),
+  };
+}
+
 export function ocr(part: OcrPart, change: SessionChange): OcrPart {
   switch (change.type) {
     case "ocrQueued": {
@@ -81,6 +98,8 @@ export function ocr(part: OcrPart, change: SessionChange): OcrPart {
       return change.stage === "patterns" && change.next !== undefined ? part : runEnded(part, change);
     case "documentJoined":
       return joined(part, change.document, change.unread);
+    case "documentRemoved":
+      return removed(part, change.document);
     case "documentPrepared":
       return change.unread === undefined || change.unread.length === 0
         ? part

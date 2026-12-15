@@ -25,7 +25,8 @@ export const mode = (part: Mode, change: SessionChange): Mode => (change.type ==
 /**
  * The latest cleaned file; another document opening, a new apply, or preparing
  * the documents again, which can change the working copy it was written from, drops it, and so
- * does placing its document's marks again, which changes them without raising the edit count.
+ * does placing its document's marks again, which changes them without raising the edit count, or
+ * removing its document.
  */
 export function output(part: OutputPart | undefined, change: SessionChange): OutputPart | undefined {
   switch (change.type) {
@@ -37,6 +38,7 @@ export function output(part: OutputPart | undefined, change: SessionChange): Out
     case "updateStarted":
       return undefined;
     case "reanchored":
+    case "documentRemoved":
       return part?.tag.document === change.document ? undefined : part;
     default:
       return part;
@@ -66,6 +68,7 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
     case "keptShown":
       return keptWith(part, change.tag.document, { tag: change.tag, bytes: change.bytes, shown: change.shown, written: change.written });
     case "reanchored":
+    case "documentRemoved":
       return part.has(change.document) ? keptWith(part, change.document, undefined) : part;
     case "updateStarted":
       return part.size === 0 ? part : new Map();

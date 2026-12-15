@@ -47,6 +47,7 @@ import {
   unnamed,
   writeStored,
   READER,
+  documentButtons,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -69,7 +70,7 @@ test("PDFs dropped on home become one project, named “Unnamed (1)”", async (
   await dropFiles(page, page.getByRole("main"), [oneWordPdf, twoPagePdf]);
 
   await expect(projectName(page)).toContainText(firstProject);
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/one-word\.pdf/);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
 });
@@ -159,7 +160,7 @@ test("PDFs dropped on the projects page show the new project's tile at once, cou
   await expect(page.getByLabel("New project")).toBeDisabled();
   await release();
   await expect(projectName(page)).toContainText(unnamed(2));
-  await expect(explorer(page).getByRole("button")).toHaveText([/^cross-page\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^cross-page\.pdf/, /^two-pages\.pdf/]);
 });
 
 test("documents being added show in the documents list at once, each preparing, until they join the project, and a screen reader hears it with the list hidden too", async ({ page }) => {
@@ -180,7 +181,7 @@ test("documents being added show in the documents list at once, each preparing, 
   await expect(announced).toHaveCount(1);
   await documentsPanel.click();
   await release();
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/, /^two-pages\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^cross-page\.pdf/, /^two-pages\.pdf/]);
   await expect(explorer(page).getByText("Preparing…")).toHaveCount(0);
   await expect(announced).toHaveCount(0);
 });
@@ -195,7 +196,7 @@ test("a chosen folder becomes a project, and files that cannot be added are list
 
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
   const locked = await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["c-locked.pdf"]);
   const notPdf = await expectNotAdded(page, "This is not a PDF.", ["d-notes.txt"]);
   // A fault is read out at once, and its message stays while another document opens, until Dismiss.
@@ -587,7 +588,7 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
   await page.reload();
 
   await expect(projectName(page)).toContainText(firstProject);
-  await expect(explorer(page).getByRole("button")).toHaveCount(2);
+  await expect(documentButtons(page)).toHaveCount(2);
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByText("Open a document from the list, or drop PDFs here to add them.")).toBeVisible();
 });
@@ -660,7 +661,7 @@ test("a file added twice keeps both copies under different names", async ({ page
   await openPdf(page, oneWordPdf);
   await addDocuments(page, oneWordPdf);
 
-  await expect(explorer(page).getByRole("button")).toHaveText([/^one-word\.pdf/, /^one-word \(2\)\.pdf/]);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^one-word \(2\)\.pdf/]);
   expect(await filesInFolder(page, firstProject)).toEqual(["one-word (2).pdf", "one-word.pdf"]);
 });
 
@@ -695,7 +696,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
   await addDocuments(page, twoPagePdf, crossPagePdf);
 
   await expectNotAdded(page, "This file could not be saved in the project.", ["cross-page.pdf", "two-pages.pdf"]);
-  await expect(explorer(page).getByRole("button")).toHaveCount(1);
+  await expect(documentButtons(page)).toHaveCount(1);
   expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf"]);
 });
 

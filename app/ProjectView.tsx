@@ -14,13 +14,14 @@ import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
 import { everyDocument, joined, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
-import type { Refusal } from "../engine/api/errors";
+import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
+import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
 import { useRestore, type RestoreResult } from "./useRestore";
@@ -335,12 +336,32 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
 }
 
 /**
+ * Removing a document, which asks first: its dialog while it asks, and what asks. Once removed, its
+ * tab closes; a refusal shows through `refuse` (docs/designs/ocr-and-images.md, T40).
+ */
+function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refuse: (error: EngineError) => void) {
+  const [asking, setAsking] = useState<ProjectDocument | undefined>(undefined);
+  const dialog = asking && (
+    <RemoveDocumentDialog
+      file={asking.file}
+      onRemove={() => {
+        setAsking(undefined);
+        void session.documents.remove(asking.id).then((removed) => (removed.ok ? closeTab({ kind: "document", document: asking }) : refuse(removed.error)));
+      }}
+      onCancel={() => setAsking(undefined)}
+    />
+  );
+  return { ask: setAsking, dialog };
+}
+
+/**
  * The notification area's messages for the open project, the way back from Razorpay's first, and
- * the top bar's rename, whose refusal is one of them.
+ * the top bar's rename and the removal of a document, whose refusals are among them; `closeTab`
+ * closes a removed document's tab.
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable">,
-  { missing, activeDocument, findings, saveProblem, unreadableRefusals, restore }: {
+  { missing, activeDocument, findings, saveProblem, unreadableRefusals, restore, closeTab }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
@@ -348,9 +369,10 @@ function useProjectMessages(
     readonly saveProblem: SaveProblem | undefined;
     readonly unreadableRefusals: number;
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
+    readonly closeTab: (tab: Tab) => void;
   },
 ) {
-  const [renameRefusal, setRenameRefusal] = useState<{ readonly text: string } | undefined>(undefined);
+  const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
   const messages = useMessages({
@@ -365,7 +387,7 @@ function useProjectMessages(
     problem,
     // Each refusal because the stand-ins file can't be read shows that notice again.
     problemAgain: problemUnreadable ? unreadableRefusals : 0,
-    renameRefusal,
+    refusal,
     newMarks: newMarksOf(activeDocument, opened.newFrom),
     restore,
     reading: {
@@ -375,12 +397,16 @@ function useProjectMessages(
       onRetry: () => void session.documents.retryReading(),
     },
   });
+  function refuse(error: EngineError | undefined) {
+    const text = errorText(error);
+    setRefusal(text === undefined ? undefined : { text });
+  }
   function rename(name: string) {
     const renamed = session.project.rename(name);
-    const text = renamed.ok ? undefined : errorText(renamed.error);
-    setRenameRefusal(text === undefined ? undefined : { text });
+    refuse(renamed.ok ? undefined : renamed.error);
   }
-  return { messages: [...paymentMessages, ...messages], rename };
+  const removal = useRemoveDocument(session, closeTab, refuse);
+  return { messages: [...paymentMessages, ...messages], rename, removal };
 }
 
 /** What the open document's checked file was written from, for the line after the check. */
@@ -477,13 +503,14 @@ export function ProjectView(props: ProjectViewProps) {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename } = useProjectMessages(props, {
+  const { messages, rename, removal } = useProjectMessages(props, {
     missing,
     activeDocument,
     findings,
     saveProblem: cleaned.saveProblem,
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, saveProblem: restoring.saveProblem },
+    closeTab: tabs.close,
   });
 
   return (
@@ -516,6 +543,7 @@ export function ProjectView(props: ProjectViewProps) {
       {restoreView.dialog}
       {labels}
       {undo}
+      {removal.dialog}
       <ApproveDialog session={session} approval={props.opened.approval} documents={documents} />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
@@ -529,6 +557,7 @@ export function ProjectView(props: ProjectViewProps) {
             active={tabs.inFront}
             canOpen={can.switchDocument}
             onOpen={tabs.open}
+            onRemove={removal.ask}
           >
             <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
           </Explorer>

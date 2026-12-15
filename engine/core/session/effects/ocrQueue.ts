@@ -80,6 +80,8 @@ export function ocrQueueOf(host: QueueHost) {
   let stamp: OcrStamp | undefined;
   /** The document the worker holds open now. */
   let opened: DocumentId | undefined;
+  /** The document whose turn it is, from the moment the loop picks it. */
+  let turn: DocumentId | undefined;
   let idleWaiters: (() => void)[] = [];
 
   const settings = () => view()?.settings;
@@ -372,12 +374,24 @@ export function ocrQueueOf(host: QueueHost) {
         if (!again) return;
         continue;
       }
-      const turn = await read(step.document);
+      turn = step.document;
+      const ended = await read(step.document).finally(() => {
+        turn = undefined;
+      });
       // The user's "Try again" is for the turn it started: a later stop stops the queue again.
       fresh = false;
-      if (turn === "stopped") endWorker();
-      if (turn === "halted" || turn === "stopped") return;
+      if (ended === "stopped") endWorker();
+      if (ended === "halted" || ended === "stopped") return;
     }
+  }
+
+  /** Ends a reading in order: an answer in flight is dropped, the mark on what was in hand taken off, and the loop ended. */
+  async function halt(): Promise<void> {
+    halted = true;
+    client.drop();
+    for (const check of idleWaiters.splice(0)) check();
+    await running;
+    opened = undefined;
   }
 
   function wake(): void {
@@ -400,7 +414,8 @@ export function ocrQueueOf(host: QueueHost) {
       const waiting = idleWaiters;
       idleWaiters = [];
       for (const check of waiting) check();
-      if (change.type === "ocrQueued") wake();
+      // A queue a removed document stopped reads on (T40).
+      if (change.type === "ocrQueued" || change.type === "documentRemoved") wake();
     },
     readNext(document: DocumentId): Result<void> {
       if (view()?.parts.ocr.order.includes(document) === true) {
@@ -416,17 +431,22 @@ export function ocrQueueOf(host: QueueHost) {
       }
       return { ok: true, value: undefined };
     },
-    /** Ends a reading in order: an answer in flight is dropped, the mark on what was in hand taken off, and the loop ended. */
-    async halt(): Promise<void> {
-      halted = true;
-      client.drop();
-      for (const check of idleWaiters.splice(0)) check();
-      await running;
-      opened = undefined;
-    },
+    halt,
     resume(): void {
       halted = false;
       wake();
+    },
+    /**
+     * `document` is about to be removed: the worker's copy of it is forgotten, and when it is being
+     * read, its reading is ended as `halt` ends one, any answer in flight dropped (T16, T40). Called
+     * in the same task as the removal when it returns undefined, so the queue cannot pick the
+     * document in between; otherwise the returned promise resolves once the reading is ended, and
+     * `resume` lets the queue read on.
+     */
+    forget(document: DocumentId): Promise<void> | undefined {
+      plain.delete(document);
+      if (opened === document) opened = undefined;
+      return turn === document ? halt() : undefined;
     },
     /**
      * A model stage is about to start: the page in hand finishes, its answer written, and the

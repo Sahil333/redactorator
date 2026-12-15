@@ -88,6 +88,9 @@ export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
+/** The documents list's rows, each a button named by its file, leaving out each row's Remove. */
+export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove )/ });
+
 /** A document's entry in the explorer, with its review state. */
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
 

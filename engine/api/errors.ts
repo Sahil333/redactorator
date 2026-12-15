@@ -69,6 +69,8 @@ export type ErrorCode =
   // A document still being read, and one joining the project's work (docs/designs/ocr-and-images.md, section 16).
   | "still-reading"
   | "busy-joining"
+  // A document is not removed while work runs on it (docs/designs/ocr-and-images.md, T40).
+  | "remove-while-busy"
   // Refusals the app never shows: it disables the control from the state, or never sends the command.
   | "busy-moving"
   | "busy-creating"

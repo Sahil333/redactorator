@@ -26,6 +26,7 @@ export interface SessionView {
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
  * at any time, a file being made included: it gives stand-ins from the table as it is then.
+ * `remove` is `documents.remove`, which has rules of its own (`removing`).
  */
 type SessionCommand =
   | "add"
@@ -46,7 +47,8 @@ type SessionCommand =
   | "dismissNotice"
   | "profile"
   | "restore"
-  | "standIns";
+  | "standIns"
+  | "remove";
 
 /** Refused while documents are prepared again for this build: each would act on marks, working copies or page texts about to change. */
 const waitsForUpdate = new Set<SessionCommand>([
@@ -180,6 +182,17 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
   return needs && standIns.table === "unreadable" ? "stand-ins-unreadable" : undefined;
 }
 
+/**
+ * Why `document` is not removed now: an operation runs, its prepared files are not read yet, or a
+ * run of Auto or a findings review is on it (docs/designs/ocr-and-images.md, T40). A reading is not
+ * an operation: a document being read is taken out of the queue.
+ */
+function removing({ operation, documents, detection, findings }: SessionView["parts"], document: DocumentId | undefined): ErrorCode | undefined {
+  if (document === undefined) return undefined;
+  const busy = operation.operation !== "idle" || !documents.has(document) || detection.get(document)?.run.state === "running" || findings.has(document);
+  return busy ? "remove-while-busy" : undefined;
+}
+
 /** Why `command` on `document` is refused for the document itself: it is not in the project, or is still being read. */
 function documentRefusal(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
@@ -194,6 +207,7 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
   if (parts.operation.closing) return "session-closed";
   const missing = documentRefusal(parts, command, document);
   if (missing !== undefined) return missing;
+  if (command === "remove") return removing(parts, document);
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
   const unprepared = preparing(parts, command, document);
   if (unprepared !== undefined) return unprepared;
