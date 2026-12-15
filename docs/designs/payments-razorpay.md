@@ -2131,7 +2131,9 @@ above.
 *   **Type / Scope**: React hook and component. R2.
 *   **Proposed Changes**: Hold the payment return's notice and offer it to the
     app through the gate's context; run the "confirming" check-ins; turn the
-    notice to S8 when a check-in answers paid.
+    notice to S8 when a check-in answers paid. As built in R2, `AccountGate`
+    calls `usePaymentReturn` with the gate and its `check`, so
+    `useAccount.ts` is not changed.
 
 #### 23. `app/account/GatePage.tsx` (Modify)
 
