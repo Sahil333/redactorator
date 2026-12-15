@@ -44,6 +44,8 @@ export interface Subscription {
   readonly shortUrl: string;
   /** When it first charges: later than now for one made to start when paid time already bought ends (Q6). */
   readonly startAt: number | undefined;
+  /** When Razorpay made it. */
+  readonly createdAt: number;
 }
 
 const invoiceStatuses = ["draft", "issued", "partially_paid", "paid", "cancelled", "expired", "deleted"] as const;
@@ -130,6 +132,7 @@ function subscriptionOf(value: unknown): Subscription {
     account: typeof account === "string" ? account : undefined,
     shortUrl: text(read, "short_url"),
     startAt: optionalCount(read, "start_at"),
+    createdAt: count(read, "created_at"),
   };
 }
 
@@ -279,6 +282,10 @@ export function razorpayClient({ keyId, keySecret, apiBase }: RazorpayAccess) {
           ...(startAt !== undefined && { start_at: startAt }),
         }),
       ),
+    /**
+     * Every subscription of the plan, whoever made it: the only way to list subscriptions, since Razorpay refuses a filter by customer or note (E15).
+     */
+    subscriptionsOfPlan: async (planId: string) => (await all(`/v1/subscriptions?plan_id=${encodeURIComponent(planId)}`)).map(subscriptionOf),
     subscription: async (subscriptionId: string) => subscriptionOf(await request("GET", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`)),
     /** Every invoice of the subscription. */
     invoicesOf: async (subscriptionId: string) => (await all(`/v1/invoices?subscription_id=${encodeURIComponent(subscriptionId)}`)).map(invoiceOf),

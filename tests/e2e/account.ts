@@ -165,7 +165,7 @@ export const razorpay = razorpayControls(`${razorpayApi}/`);
 
 /** The account's subscriptions, newest first, as `account show` prints them. */
 export function subscriptionsOf(email: string): readonly { readonly id: string; readonly status: string }[] {
-  return [...account("show", email).matchAll(/^Razorpay: +(sub_\S+) (\S+),/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
+  return [...account("show", email).matchAll(/^Razorpay: +(sub_\S+) (\S+)(?: as a duplicate)?,/gm)].map(([, id, status]) => ({ id: id ?? "", status: status ?? "" }));
 }
 
 /** A period Razorpay bills: seconds since 1970, from `start` to `end`. */
@@ -231,6 +231,9 @@ export const paymentSentences = {
 /** The time now in whole seconds since 1970, as the server and the record count time. */
 export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 export const day = 24 * 60 * 60;
+
+/** The end of a grant until `date`, a day written YYYY-MM-DD: midnight in India as the next day begins, as `account grant` gives it. */
+export const grantEnd = (date: string): number => Date.parse(`${date}T00:00:00+05:30`) / 1000 + day;
 
 /** A record signed with the test key, or with a key of another id or none the app knows, carrying exactly `claims`. */
 export async function signedRecord(claims: JWTPayload, signer: "test-key" | "unknown-key" = "test-key"): Promise<string> {

@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
 import { accountByEmail, accountById } from "./identity";
-import { cancelAtOnce, messageOf, openSubscriptionIds, storedSubscriptionIds, storedSubscriptions, syncAccount } from "./paidTime";
+import { cancelAtOnce, findLostSubscriptions, inAccountQueue, liveSubscriptionsOf, messageOf, openSubscriptionIds, startsLater, storedSubscriptionIds, storedSubscriptions, syncAccount, type StoredSubscription } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import { isFinal, isLive, type RazorpayClient } from "./razorpay";
 
@@ -25,19 +25,30 @@ const usage = [
   "  pnpm account end <email>",
   "  pnpm account delete <email> [--yes]",
   "  pnpm account sync <email>",
+  "  pnpm account sync --all",
 ].join("\n");
 
 const when = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
-/** The last second of `date`, a day written YYYY-MM-DD, in UTC; undefined for anything else. */
-function endOfDay(date: string): number | undefined {
+/** India Standard Time's offset from UTC, in seconds: the business's and its customers' time, in which Razorpay ends a period at midnight (E11). */
+const india = 5.5 * 60 * 60;
+
+/** The day, YYYY-MM-DD, that `seconds` falls on in India. */
+const dayInIndia = (seconds: number) => new Date((seconds + india) * 1000).toISOString().slice(0, 10);
+
+/**
+ * The end of `date`, a day written YYYY-MM-DD, in India: midnight there as the next day begins, the
+ * instant a Razorpay period ending that day ends, so the app names `date` as the last day paid and a
+ * plan paid for meanwhile starts the day after. Undefined for anything else.
+ */
+function endOfDayInIndia(date: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (match === null) return undefined;
   const [year, month, day] = match.slice(1).map(Number);
   if (year === undefined || month === undefined || day === undefined) return undefined;
   const start = new Date(Date.UTC(year, month - 1, day));
   if (start.getUTCFullYear() !== year || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return undefined;
-  return start.getTime() / 1000 + 24 * 60 * 60 - 1;
+  return start.getTime() / 1000 + 24 * 60 * 60 - india;
 }
 
 const stateLine = (db: Db, accountId: string, now: number) => `State:      ${stateOf(db, accountId, now)}`;
@@ -58,21 +69,31 @@ function show(db: Db, email: string, now: number, { say }: Terminal): number {
   for (const line of subscriptionLines(db, account.id)) say(`Razorpay:   ${line}`);
   for (const line of paymentLines(db, account.id)) say(`Payment:    ${line}`);
   say(`Renewal:    ${renewalOf(db, account.id)}`);
+  const sweep = sweepFailureOf(db, account.id);
+  if (sweep !== undefined) say(`Sweep:      ${sweep}`);
   // A record is issued at every check-in, which would leave no room for anything else.
   say("Recent events, newest first:");
   for (const event of recent(db, account.id, 20, { withoutRecords: true })) say(`  ${when(event.at)}  ${event.kind}  ${event.detail}`);
   return 0;
 }
 
-/** The account's subscriptions as the server last read them, newest first, a line each. */
+/** The account's subscriptions as the server last read them, newest first, a line each; one the server cancelled as a second live one says so. */
 function subscriptionLines(db: Db, accountId: string): readonly string[] {
   const rows = db
-    .prepare<[string], { readonly id: string; readonly status: string; readonly created_at: number; readonly read_at: number | null }>(
-      "select id, status, created_at, read_at from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc",
+    .prepare<[string], { readonly id: string; readonly status: string; readonly duplicate: number; readonly created_at: number; readonly read_at: number | null }>(
+      "select id, status, duplicate, created_at, read_at from razorpay_subscriptions where account_id = ? order by created_at desc, rowid desc",
     )
     .all(accountId);
   if (rows.length === 0) return ["no subscription"];
-  return rows.map(({ id, status, created_at, read_at }) => `${id} ${status}, made ${when(created_at)}, read ${read_at === null ? "never" : when(read_at)}`);
+  return rows.map(
+    ({ id, status, duplicate, created_at, read_at }) => `${id} ${status}${duplicate === 1 ? " as a duplicate" : ""}, made ${when(created_at)}, read ${read_at === null ? "never" : when(read_at)}`,
+  );
+}
+
+/** Since when the hourly sweep has not synced the account, and the last reason; undefined while it syncs. */
+function sweepFailureOf(db: Db, accountId: string): string | undefined {
+  const failing = db.prepare<[string], { readonly since: number | null; readonly why: string | null }>("select sweep_failing_since as since, sweep_failure as why from accounts where id = ?").get(accountId);
+  return failing?.since === null || failing === undefined ? undefined : `not synced since ${when(failing.since)}; last: ${failing.why ?? "?"}`;
 }
 
 /**
@@ -99,8 +120,24 @@ function renewalOf(db: Db, accountId: string): string {
   return `${failed === undefined ? "no failed charge" : `charge failed ${when(failed)}`}; ${payment?.ends === 1 ? "will not renew" : "renews"}`;
 }
 
+/**
+ * What the owner is told of a live subscription before a grant: Razorpay charges it on its own date
+ * whatever the grant gives, so the person may pay for days the grant covers (owner, 2026-12-15). One
+ * that starts later is charged first on its start, which the warning names.
+ */
+function chargesAnyway(email: string, subscription: StoredSubscription, now: number): string {
+  const charges = startsLater(subscription, now) && subscription.startAt !== undefined ? `, which starts on ${dayInIndia(subscription.startAt)} (India time). Razorpay will still charge it then` : ". Razorpay will still charge it on its own date";
+  return `${email} has a live subscription, ${subscription.id}${charges}, whatever this grant gives, so the person may pay for days the grant covers.`;
+}
+
+/**
+ * Gives paid time until the end of a day in India. The owner is warned first, and asked unless
+ * `--yes`, when the account has had no paid time, since it will then lock 7 days after the grant
+ * ends, and when it has a live subscription, which Razorpay still charges.
+ */
 async function grant(db: Db, email: string, options: { readonly until?: string; readonly note?: string; readonly yes?: boolean }, now: number, terminal: Terminal): Promise<number> {
-  const until = endOfDay(options.until ?? "");
+  const day = options.until ?? "";
+  const until = endOfDayInIndia(day);
   const note = options.note ?? "";
   if (until === undefined || note === "") {
     terminal.say(usage);
@@ -111,18 +148,27 @@ async function grant(db: Db, email: string, options: { readonly until?: string; 
     terminal.say(`No account has the address ${email}.`);
     return 1;
   }
-  if (paidUntil(db, account.id) === undefined) {
-    terminal.say(`${account.email} has had no paid time. Once it has, the account locks 7 days after its paid time ends: after this grant, on ${when(lockDate(until))}, unless it pays. That includes the documents it added while free.`);
-    if (options.yes !== true && !(await terminal.confirm("Give the grant?"))) {
-      terminal.say("No grant given.");
-      return 1;
-    }
+  const warnings = [
+    ...(paidUntil(db, account.id) === undefined
+      ? [`${account.email} has had no paid time. Once it has, the account locks 7 days after its paid time ends: after this grant, on ${dayInIndia(lockDate(until))} (India time), unless it pays. That includes the documents it added while free.`]
+      : []),
+    ...liveSubscriptionsOf(db, account.id).map((subscription) => chargesAnyway(account.email, subscription, now)),
+  ];
+  for (const warning of warnings) terminal.say(warning);
+  if (warnings.length > 0 && options.yes !== true && !(await terminal.confirm("Give the grant?"))) {
+    terminal.say("No grant given.");
+    return 1;
   }
   db.transaction(() => {
     db.prepare("insert into entitlements (account_id, source, reference, note, paid_until, created_at) values (?, 'grant', ?, ?, ?, ?)").run(account.id, `grant-${randomUUID()}`, note, until, now);
     record(db, account.id, now, "grant", { until });
   })();
-  terminal.say(`${account.email} is paid until ${when(until)}.`);
+  const after = paidUntil(db, account.id) ?? until;
+  terminal.say(
+    after > until
+      ? `${account.email} is paid until ${when(after)}, later than this grant, which ends at the end of ${day} in India (${when(until)}).`
+      : `${account.email} is paid until the end of ${day} in India (${when(until)}).`,
+  );
   return 0;
 }
 
@@ -287,9 +333,20 @@ function syncedLines(db: Db, accountId: string, now: number): readonly string[] 
 }
 
 /**
- * Reads the account's subscriptions from Razorpay and writes what it finds, the refund of every
- * paid invoice included, and says what changed: after a refund in the dashboard, or for "I paid but
- * the app says free". An account with no subscription makes no call.
+ * Reads the account's subscriptions from Razorpay and writes what it finds, the refund of every paid
+ * invoice included, in the account's queue, and says what changed. Throws when Razorpay does not answer.
+ */
+async function syncAndSay(db: Db, account: { readonly id: string; readonly email: string }, now: number, razorpay: RazorpayClient, say: Terminal["say"]): Promise<void> {
+  const before = syncedLines(db, account.id, now);
+  await inAccountQueue(account.id, () => syncAccount(db, razorpay, account.id, now, { log: say, thorough: true }));
+  const changed = syncedLines(db, account.id, now).filter((line) => !before.includes(line));
+  say(changed.length === 0 ? `${account.email}: synced; nothing changed.` : `${account.email}: synced. Changed:`);
+  for (const line of changed) say(`  ${line}`);
+}
+
+/**
+ * Syncs one account, and says what changed: after a refund in the dashboard, or for "I paid but the
+ * app says free". An account with no subscription makes no call.
  */
 async function sync(db: Db, email: string, now: number, razorpay: () => RazorpayClient, { say }: Terminal): Promise<number> {
   const account = accountByEmail(db, email);
@@ -301,30 +358,69 @@ async function sync(db: Db, email: string, now: number, razorpay: () => Razorpay
     say(`${account.email} has no Razorpay subscription; nothing to sync.`);
     return 0;
   }
-  const before = syncedLines(db, account.id, now);
   try {
-    await syncAccount(db, razorpay(), account.id, now, { log: say, thorough: true });
+    await syncAndSay(db, account, now, razorpay(), say);
   } catch (error) {
     say(`Razorpay did not answer, so nothing was synced. Run the command again shortly: ${messageOf(error)}`);
     return 1;
   }
-  const after = syncedLines(db, account.id, now);
-  const changed = after.filter((line) => !before.includes(line));
-  say(changed.length === 0 ? `${account.email}: synced; nothing changed.` : `${account.email}: synced. Changed:`);
-  for (const line of changed) say(`  ${line}`);
   return 0;
 }
 
-/** The command line's command, address and count, and its options; undefined when it is not one the usage allows. */
+/**
+ * After a database restore, or to bring every account up to date: finds again the subscriptions of
+ * the plan the server had lost, then syncs every account that has a subscription, one at a time,
+ * saying what each sync changed. One account's failure does not stop the rest; the exit code says
+ * whether any failed. When Razorpay does not answer the list, nothing is stored or synced.
+ */
+async function syncAll(db: Db, now: number, razorpay: () => RazorpayClient, planId: () => string, { say }: Terminal): Promise<number> {
+  let client, plan;
+  try {
+    client = razorpay();
+    plan = planId();
+  } catch (error) {
+    say(messageOf(error));
+    return 1;
+  }
+  let found;
+  try {
+    found = await findLostSubscriptions(db, client, plan);
+  } catch (error) {
+    say(`Razorpay did not answer the list of the plan's subscriptions, so nothing was stored or synced. Run the command again shortly: ${messageOf(error)}`);
+    return 1;
+  }
+  const again = [...found.storedAgain.values()].flat().length;
+  say(`Razorpay lists ${found.listed} subscriptions of the plan: ${found.listed - again - found.strangers} stored here already, ${again} stored again for the accounts their notes name, ${found.strangers} naming no account here, left alone.`);
+  const accounts = db
+    .prepare<[], { readonly id: string; readonly email: string }>("select id, email from accounts where id in (select account_id from razorpay_subscriptions) order by email_key, id")
+    .all();
+  let failed = 0;
+  for (const account of accounts) {
+    const stored = found.storedAgain.get(account.id);
+    if (stored !== undefined) say(`${account.email}: stored again: ${stored.join(", ")}.`);
+    try {
+      await syncAndSay(db, account, now, client, say);
+    } catch (error) {
+      failed += 1;
+      say(`${account.email}: not synced: ${messageOf(error)}`);
+    }
+  }
+  say(failed === 0 ? `Synced ${accounts.length} of ${accounts.length} accounts.` : `Synced ${accounts.length - failed} of ${accounts.length} accounts; ${failed} not synced. Run the command again shortly for those.`);
+  return failed === 0 ? 0 : 1;
+}
+
+/** The command line's command, address and count, and its options, or `sync --all`; undefined when it is not one the usage allows. */
 function commandLine(args: readonly string[]) {
   let parsed;
   try {
-    parsed = parseArgs({ args: [...args], allowPositionals: true, options: { until: { type: "string" }, note: { type: "string" }, yes: { type: "boolean" } } });
+    parsed = parseArgs({ args: [...args], allowPositionals: true, options: { until: { type: "string" }, note: { type: "string" }, yes: { type: "boolean" }, all: { type: "boolean" } } });
   } catch {
     return undefined;
   }
+  const { all, ...options } = parsed.values;
   const [command, email, count, ...rest] = parsed.positionals;
-  return email === undefined || rest.length > 0 ? undefined : { command, email, count, options: parsed.values };
+  if (all === true) return command === "sync" && email === undefined && Object.keys(options).length === 0 ? ("sync --all" as const) : undefined;
+  return email === undefined || rest.length > 0 ? undefined : { command, email, count, options };
 }
 
 const usageShown = ({ say }: Terminal) => {
@@ -332,10 +428,14 @@ const usageShown = ({ say }: Terminal) => {
   return 2;
 };
 
-/** Runs one command; the answer is the process's exit code. `razorpay` is asked for only by a command that needs Razorpay. */
-export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal, razorpay: () => RazorpayClient): Promise<number> {
+/**
+ * Runs one command; the answer is the process's exit code. `razorpay` is asked for only by a command
+ * that needs Razorpay, and `planId`, the plan the server sells, only by `sync --all`.
+ */
+export async function runAccount(args: readonly string[], db: Db, now: number, terminal: Terminal, razorpay: () => RazorpayClient, planId: () => string): Promise<number> {
   const line = commandLine(args);
   if (line === undefined) return usageShown(terminal);
+  if (line === "sync --all") return syncAll(db, now, razorpay, planId, terminal);
   const { command, email, count, options } = line;
   if (count !== undefined) return command === "uncount" ? uncount(db, email, count, now, terminal) : usageShown(terminal);
   const commands = new Map<string | undefined, () => number | Promise<number>>([
