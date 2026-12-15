@@ -318,7 +318,8 @@ test("the OCR worker loads from the app's origin and may reach no other origin",
   const engine = await fakeOcrEngine(page, { pictures: wordsOf("fixtures/ocr-scan.pdf").map((picture) => (picture.page === 1 ? { ...picture, does: "hold" } : picture)) });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, fixturePath("fixtures/ocr-scan.pdf"));
-  await expect(page.getByRole("navigation", { name: "Documents" })).toContainText("Reading page 1 of 3");
+  // The engine holds page 1, so the worker that loaded it is alive.
+  await expect.poll(() => engine.reads()).toEqual(["1 0"]);
 
   const reader = page.workers().find((worker) => new URL(worker.url()).pathname.startsWith("/assets/ocrWorker-"));
   expect(new URL(reader?.url() ?? "").origin).toBe(new URL(baseURL ?? "").origin);
