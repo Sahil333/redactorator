@@ -67,6 +67,18 @@ describe("samePictures", () => {
     expect(samePictures(document, page, before)).toBe(false);
   });
 
+  test("a picture whose soft mask changes fails", () => {
+    const document = new mupdf.PDFDocument();
+    const grey = { Type: "XObject", Subtype: "Image", Width: 2, Height: 2, BitsPerComponent: 8, ColorSpace: "DeviceGray" };
+    const mask = document.addRawStream("\x00\xff\x80\x40", grey);
+    const image = document.addRawStream("\x10\x20\x30\x40", { ...grey, SMask: mask });
+    document.insertPage(-1, document.addPage([0, 0, SIZE, SIZE], 0, { XObject: { Im0: image } }, `q ${SIZE} 0 0 ${SIZE} 0 0 cm /Im0 Do Q`));
+    const page = document.loadPage(0);
+    const before = picturesOn(document, page);
+    mask.writeRawStream(Uint8Array.from([1, 2, 3, 4]));
+    expect(samePictures(document, page, before)).toBe(false);
+  });
+
   test("a picture drawn elsewhere fails", () => {
     const { document, page } = scan();
     const before = picturesOn(document, page);
