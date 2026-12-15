@@ -181,3 +181,19 @@ test("G7: a lapsed account's check-in answers lapsed without waiting for Razorpa
     server.clock.now = now;
   }
 });
+
+test("while a lapsed account pays again, its check-in reads Razorpay once, before answering, and leaves the new subscription alone", async () => {
+  const { id } = await server.signedIn("paying-again@example.com");
+  grant(id, server.clock.now - 8 * day);
+  const { cookie, checkIn } = await server.signedIn("paying-again@example.com");
+  const { subscription } = await server.checkout(cookie);
+  // Razorpay reads it live before its first invoice reads paid.
+  await server.razorpay.setStatus(subscription, "authenticated");
+  const before = (await server.razorpay.calls()).length;
+
+  expect((await answerOf(checkIn)).answer).toMatchObject({ state: "lapsed" });
+  await inAccountQueue(id, async () => undefined);
+
+  expect((await server.razorpay.calls()).slice(before).filter((call) => call === `GET /v1/subscriptions/${subscription}`)).toHaveLength(1);
+  expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "authenticated" });
+});

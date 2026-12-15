@@ -60,7 +60,8 @@ export function accountRoutes({ db, razorpay, recordKey, session, now }: Account
     if (lastState(db, id) !== state) record(db, id, now(), "state", { to: state });
     if (state === "lapsed") {
       // A lapsed account never keeps a subscription that could charge: the sync that cancels it runs after the answer.
-      if (liveSubscriptionsOf(db, id).length > 0) void inAccountQueue(id, () => syncAccount(db, razorpay, id, now())).catch(() => undefined);
+      // One the person is paying now is left to the first row's sync.
+      if (liveSubscriptionsOf(db, id).some((live) => !inCheckout(db, live, now()))) void inAccountQueue(id, () => syncAccount(db, razorpay, id, now())).catch(() => undefined);
       return c.json({ id, state, email });
     }
     const signed = await issueRecord(db, recordKey, id, state, now());
