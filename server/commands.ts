@@ -305,7 +305,7 @@ async function sync(db: Db, email: string, now: number, razorpay: () => Razorpay
   }
   const before = syncedLines(db, account.id, now);
   try {
-    await syncAccount(db, razorpay(), account.id, now, { thorough: true });
+    await syncAccount(db, razorpay(), account.id, now, { log: say, thorough: true });
   } catch (error) {
     say(`Razorpay did not answer, so nothing was synced. Run the command again shortly: ${messageOf(error)}`);
     return 1;

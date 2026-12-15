@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { addDocuments, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
-import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, subscribedAs, subscriptionsOf } from "./account";
+import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, madeEarlier, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, startedCheckout, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
 // Payment, coming back from it, the paid plan's warnings and the lock (docs/designs/accounts-and-offline.md,
@@ -479,6 +479,21 @@ test("the renewal warning shows only from 2 days after paid-until, with the brow
   await subscribedAs(page, { start: failed - 30 * day, end: failed }, [{ start: failed, end: failed + 30 * day, paid: false }]);
   await page.reload();
   await expect(page.getByText(`Your payment failed. Change how you pay before ${dateOf(failed + 7 * day)}`, { exact: true })).toBeVisible();
+});
+
+test("a payment whose return never came and whose event was missed is found at the next check-in, however long ago the checkout was made", async ({ page }) => {
+  const person = await signedIn(page);
+  const subscription = await startedCheckout(page);
+  // Paid on Razorpay's page, and the tab closed before Razorpay sent it back; no event is sent.
+  await razorpay.pay(subscription);
+  // Two hours ago, past the 75 minutes after which the check-in used to stop looking.
+  madeEarlier(subscription, 2 * 60 * 60);
+  await expect(page.getByText("10 free documents left.")).toBeVisible();
+
+  await checkInNow(page);
+
+  await expect(page.getByText(/free documents/)).toHaveCount(0);
+  expect(account("show", person.email)).toContain("State:      paid");
 });
 
 test("journey 7: paying again from the lock cancels the old subscription at once, makes a new one, and opens the app as paid until a month from now", async ({ page }) => {

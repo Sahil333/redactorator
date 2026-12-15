@@ -24,6 +24,7 @@ beforeAll(async () => {
 afterAll(() => standIn.close());
 
 beforeEach(() => {
+  logged = [];
   db = openDatabase(":memory:");
   const account = accountFor(db, { subject: "email|1", email: "payer@example.com", proven: true, method: "email" }, now);
   if (account === "unproven") throw new Error("not made");
@@ -44,7 +45,10 @@ async function paidFor(start: number, end: number): Promise<string> {
   return id;
 }
 
-const sync = (at = now, options = {}) => syncAccount(db, razorpay, accountId, at, options);
+/** The server's log, as the syncs of a test wrote it. */
+let logged: string[] = [];
+const log = (line: string) => void logged.push(line);
+const sync = (at = now, options = {}) => syncAccount(db, razorpay, accountId, at, { log, ...options });
 const accountRow = () =>
   db.prepare<[string], { readonly charge_failed_at: number | null; readonly will_not_renew: number }>("select charge_failed_at, will_not_renew from accounts where id = ?").get(accountId);
 const rowsOf = () => db.prepare<[string], Record<string, unknown>>("select source, paid_until, subscription, period_start, paid_at, amount, currency, refunded_at from entitlements where account_id = ? order by paid_until").all(accountId);
@@ -204,8 +208,8 @@ test("a paid invoice with no billing_end writes no row, and is reported once for
     invoicesOf: async (id) => (await razorpay.invoicesOf(id)).map((invoice) => ({ ...invoice, billingEnd: undefined })),
   };
 
-  await syncAccount(db, withoutPeriod, accountId, now);
-  await syncAccount(db, withoutPeriod, accountId, now);
+  await syncAccount(db, withoutPeriod, accountId, now, { log });
+  await syncAccount(db, withoutPeriod, accountId, now, { log });
 
   expect(hasPaidInvoice(db, subscription)).toBe(false);
   expect(eventsOf("razorpay")).toEqual([{ at: now, kind: "razorpay", detail: '{"type":"invoice-without-period"}' }]);
@@ -337,6 +341,44 @@ test("journey 5: a renewal whose charge is still settling is not a failure; 7 mi
   });
 });
 
+test("the settling timer reads an account at most 3 times in a row while its charge stays `created`, and another trigger may start a new run of 3", async () => {
+  const subscription = await paidFor(now - 30 * day, now - day);
+  await withSettlingTimer(async () => {
+    await controls.renew(subscription, { start: now - day, end: now + 29 * day, paid: true, settlesIn: 24 * 60 * 60 });
+    const start = (await controls.calls()).length;
+    const reads = async () => (await controls.calls()).slice(start).filter((call) => call === `GET /v1/subscriptions/${subscription}`).length;
+    const sevenMinutesOn = async (times: number) => {
+      for (let each = 0; each < times; each += 1) {
+        await vi.advanceTimersByTimeAsync(sevenMinutes);
+        await queueDone();
+      }
+    };
+
+    await sync();
+    await sevenMinutesOn(5);
+    expect(await reads()).toBe(1 + 3);
+
+    await sync(now + 60 * 60);
+    await sevenMinutesOn(5);
+    expect(await reads()).toBe(1 + 3 + 1 + 3);
+    expect(paidUntil(db, accountId)).toBe(now - day);
+  });
+});
+
+test("a sync of the settling timer that fails writes one line to the server's log", async () => {
+  const subscription = await paidFor(now - 30 * day, now - day);
+  await withSettlingTimer(async () => {
+    await controls.renew(subscription, { start: now - day, end: now + 29 * day, paid: true, settlesIn: 24 * 60 * 60 });
+    await sync();
+    await controls.tooMany(3, "0");
+
+    await vi.advanceTimersByTimeAsync(sevenMinutes);
+    await queueDone();
+
+    expect(logged).toEqual([expect.stringMatching(new RegExp(`^\\d{4}-\\d\\d-\\d\\dT\\S+ settling: ${accountId} not synced: Razorpay answered 429 to GET /v1/subscriptions/${subscription}$`))]);
+  });
+});
+
 test("a renewal's charge that settles as failed is marked failed by the sync 7 minutes later", async () => {
   const subscription = await paidFor(now - 30 * day, now - day);
   await withSettlingTimer(async () => {
@@ -402,7 +444,7 @@ test("a payment that lands at the moment of the lapse cancel is written like any
     },
   };
 
-  await syncAccount(db, landing, accountId, now);
+  await syncAccount(db, landing, accountId, now, { log });
   expect(await controls.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["paid", "paid"] });
   expect(stateOf(db, accountId, now)).toBe("lapsed");
 
@@ -451,7 +493,7 @@ test("a duplicate whose cancel Razorpay refuses, as in the seconds after its fir
     },
   };
 
-  await syncAccount(db, busy, accountId, now);
+  await syncAccount(db, busy, accountId, now, { log });
   expect(await controls.subscription(second)).toMatchObject({ status: "active" });
   expect(paidUntil(db, accountId)).toBe(now + 30 * day);
   expect(eventsOf("cancelled")).toEqual([]);
@@ -475,11 +517,11 @@ test("an ended subscription's unpaid invoices are cancelled by the sync; one Raz
     },
   };
 
-  await expect(syncAccount(db, flaky, accountId, now)).rejects.toBeInstanceOf(RazorpayUnavailable);
+  await expect(syncAccount(db, flaky, accountId, now, { log })).rejects.toBeInstanceOf(RazorpayUnavailable);
   expect(await controls.subscription(subscription)).toMatchObject({ invoices: ["issued"] });
   expect(storedSubscriptions(db, accountId)[0]?.status).toBe("expired");
 
-  await syncAccount(db, flaky, accountId, now + 60);
+  await syncAccount(db, flaky, accountId, now + 60, { log });
   expect(await controls.subscription(subscription)).toMatchObject({ status: "expired", invoices: ["cancelled"] });
 });
 
@@ -533,7 +575,7 @@ const readSince = async (from: number) =>
     .flatMap((call) => /^GET \/v1\/subscriptions\/(sub_\w+)$/.exec(call)?.[1] ?? [])
     .toSorted();
 
-test("G7: the sweep syncs each account with a live subscription and no paid-until or one that has passed, and leaves the rest", async () => {
+test("G7: the sweep syncs each account with a live subscription and no paid-until or one that has passed, or with a subscription not yet paid, and leaves the rest", async () => {
   const renewing = another("renewing@example.com");
   const renewed = await liveFor(now - 30 * day, now - day);
   await controls.renew(renewed, { start: now - day, end: now + 29 * day, paid: true });
@@ -546,20 +588,60 @@ test("G7: the sweep syncs each account with a live subscription and no paid-unti
   another("current@example.com");
   await liveFor(now - day, now + 29 * day);
   another("unpaid@example.com");
-  await made();
+  const unpaid = await made();
   another("ended@example.com");
   const ended = await liveFor(now - 30 * day, now - day);
   await cancelAtOnce(db, razorpay, accountId, ended, now);
   const before = (await controls.calls()).length;
-  const logged: string[] = [];
 
-  await sweepAccounts(db, razorpay, now, (line) => logged.push(line));
+  await sweepAccounts(db, razorpay, now, log);
 
-  expect(await readSince(before)).toEqual([authorised, lapsed, renewed].toSorted());
+  expect(await readSince(before)).toEqual([authorised, lapsed, renewed, unpaid].toSorted());
   expect(logged).toEqual([]);
   expect(paidUntil(db, renewing)).toBe(now + 29 * day);
   expect(await controls.subscription(lapsed)).toMatchObject({ status: "cancelled" });
   expect(stateOf(db, lapsing, now)).toBe("lapsed");
+});
+
+test("the sweep reads each account with an unfinished subscription, whatever its age: one paid with no return and no event makes the account paid, one Razorpay has expired is read once and then left, and one whose read fails is logged at every pass", async () => {
+  const closedTab = another("closed-tab@example.com");
+  const paidUnseen = await made();
+  // Paid on Razorpay's page, and the tab closed before Razorpay sent it back.
+  await controls.pay(paidUnseen);
+  const abandoning = another("abandoned@example.com");
+  const abandoned = await made();
+  await controls.setStatus(abandoned, "expired");
+  const unknown = another("unknown-checkout@example.com");
+  db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Unknown0000000', ?, ?, 'created', ?)").run(unknown, planId, now);
+  // Hours after the checkouts, when the check-in would no longer find them.
+  const later = now + 3 * 60 * 60;
+  const before = (await controls.calls()).length;
+
+  await sweepAccounts(db, razorpay, later, log);
+
+  expect(await readSince(before)).toEqual([abandoned, paidUnseen, "sub_Unknown0000000"].toSorted());
+  expect(stateOf(db, closedTab, later)).toBe("paid");
+  expect(storedSubscriptions(db, abandoning)).toMatchObject([{ status: "expired" }]);
+  expect(logged).toEqual([expect.stringMatching(new RegExp(`^\\S+ sweep: ${unknown} not synced: Razorpay refused \\(400\\): The id provided does not exist$`))]);
+
+  const next = (await controls.calls()).length;
+  await sweepAccounts(db, razorpay, later + 60 * 60, log);
+  expect(await readSince(next)).toEqual(["sub_Unknown0000000"]);
+  expect(logged).toHaveLength(2);
+});
+
+test("an unfinished subscription the sweep finds paid, on an account that has meanwhile paid through another, has its period written like any other, and the later made is cancelled as a duplicate", async () => {
+  const abandoned = await made();
+  const paidAgain = await liveFor(now, now + 30 * day);
+  await controls.pay(abandoned, { start: now - 60, end: now + 30 * day - 60 });
+
+  await sweepAccounts(db, razorpay, now + 2 * 60 * 60, log);
+
+  expect(rowsOf().map(({ subscription }) => subscription)).toEqual([abandoned, paidAgain]);
+  expect(await controls.subscription(abandoned)).toMatchObject({ status: "active" });
+  expect(await controls.subscription(paidAgain)).toMatchObject({ status: "cancelled", invoices: ["paid"] });
+  expect(eventsOf("cancelled")).toEqual([{ at: now + 2 * 60 * 60, kind: "cancelled", detail: '{"why":"duplicate"}' }]);
+  expect(paidUntil(db, accountId)).toBe(now + 30 * day);
 });
 
 /** Two accounts whose renewal is paid in Razorpay and not yet read by the server; their ids. */
@@ -577,10 +659,9 @@ test("G7: an account whose stored subscription Razorpay does not recognise fails
   const unknown = another("unknown@example.com");
   db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Unknown0000000', ?, ?, 'active', ?)").run(unknown, planId, now);
   const others = await renewedUnread();
-  const logged: string[] = [];
 
-  await sweepAccounts(db, razorpay, now, (line) => logged.push(line));
-  await sweepAccounts(db, razorpay, now + 60, (line) => logged.push(line));
+  await sweepAccounts(db, razorpay, now, log);
+  await sweepAccounts(db, razorpay, now + 60, log);
 
   expect(others.map((id) => paidUntil(db, id))).toEqual([now + 29 * day, now + 29 * day]);
   expect(logged).toHaveLength(2);
@@ -592,15 +673,14 @@ test("G7: when Razorpay does not answer for one account the sweep logs it and sy
   const accounts = await renewedUnread();
   // The first account the pass syncs gets no answer, whichever it is.
   await controls.tooMany(3, "0");
-  const logged: string[] = [];
 
-  await sweepAccounts(db, razorpay, now, (line) => logged.push(line));
+  await sweepAccounts(db, razorpay, now, log);
 
   expect(logged).toHaveLength(1);
   expect(logged[0]).toMatch(/ sweep: acct-[a-z2-7]{20} not synced: Razorpay answered 429 to GET \/v1\/subscriptions\/sub_\w+$/);
   expect(accounts.map((id) => paidUntil(db, id)).filter((until) => until === now + 29 * day)).toHaveLength(1);
 
-  await sweepAccounts(db, razorpay, now + 60, (line) => logged.push(line));
+  await sweepAccounts(db, razorpay, now + 60, log);
 
   expect(accounts.map((id) => paidUntil(db, id))).toEqual([now + 29 * day, now + 29 * day]);
   expect(logged).toHaveLength(1);

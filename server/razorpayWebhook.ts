@@ -17,6 +17,8 @@ interface WebhookSettings {
   readonly razorpay: RazorpayClient;
   readonly webhookSecret: string;
   readonly now: () => number;
+  /** The server's log, where a sync's settling timer writes that it failed. */
+  readonly log: (line: string) => void;
 }
 
 /**
@@ -25,7 +27,7 @@ interface WebhookSettings {
  * that keeps failing (E31), and a sync slowed by its rate limit can take longer. A bad signature
  * is answered 400.
  */
-export function razorpayWebhookRoutes({ db, razorpay, webhookSecret, now }: WebhookSettings): Hono {
+export function razorpayWebhookRoutes({ db, razorpay, webhookSecret, now, log }: WebhookSettings): Hono {
   /** The subscription an event leads to, reading through its payment and invoice where it names those. */
   async function subscriptionOf(reference: EventReference): Promise<string | undefined> {
     if (reference.kind === "subscription") return reference.id;
@@ -41,7 +43,7 @@ export function razorpayWebhookRoutes({ db, razorpay, webhookSecret, now }: Webh
     if (accountId === undefined) return;
     await inAccountQueue(accountId, async () => {
       record(db, accountId, now(), "razorpay", { type: razorpayEventTypeOf(type) });
-      await syncAccount(db, razorpay, accountId, now());
+      await syncAccount(db, razorpay, accountId, now(), { log });
     });
   }
 

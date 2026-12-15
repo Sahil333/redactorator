@@ -299,6 +299,26 @@ now has twelve questions; each is named here by its topic.
     person on as "still confirming" (section 2). It is measured on the real
     host and changed there if needed.
 
+### Decided by the owner on 2026-12-15, after slice R3
+
+The questions slice R3 raised in its pull request (PR 155), answered "Yes,
+all of it":
+
+*   **A failing sweep in `account show`: yes, in slice R5**, with the owner's
+    other tools (entry 11). Until then a failing sync of the sweep is a line
+    in the server's log at every pass (section 4).
+*   **The settling timer stops after 3 reads.** For one unsettled renewal
+    charge the server reads the account again 7 minutes after the sync that
+    found it, at most 3 times in a row; if the payment is still `created`
+    after the third, the timer stops and the hourly sweep carries on. Any
+    other trigger may start a new run of 3 (section 3).
+*   **A lapsed account's checkout in progress is not cancelled** by the lapse
+    cancel, as R3 built it (section 3).
+*   **Background syncs log their failures.** The check-in's sync after its
+    answer and the settling timer's sync each write one line to the server's
+    log when they fail, in the sweep's form: the time, what ran, the
+    account's id and the error's message (sections 3 and 4).
+
 ### Still open
 
 *   **Q1. Is Hosted Checkout supported for a subscription?** Razorpay
@@ -864,9 +884,16 @@ matter.**
 
 **A tab closed during payment.** If the person pays and closes the tab before
 Razorpay sends it back, no return arrives. The payment is found by Razorpay's
-event, by the check-in (which syncs a checkout in progress), or by the hourly
-sweep (section 4) once paid-until is reached. As with Stripe, the app does not
-know until one of these runs.
+event, by the check-in (which syncs while the account has an unfinished
+subscription: one not ended, with no paid invoice, whatever its age), or by
+the hourly sweep (section 4), which reads every account with an unfinished
+subscription. As with Stripe, the app does not know until one of these runs;
+without the event, within the hour at most, and at once when the person opens
+the app. (Corrected in R3: this said the sweep found it once paid-until was
+reached, but such a subscription is stored `created`, not live, so its
+account was not swept; and the check-in looked for only 75 minutes. A missed
+event then left the person charged every month while the app showed them
+free, until they pressed "Upgrade" or the owner ran `account sync`.)
 
 ### 3. The one function that brings paid time up to date
 
@@ -937,10 +964,10 @@ by the subscription's status written again:
     with the event `cancelled` `{ why: "lapsed" }` (section 4). One made by a
     checkout still in progress (no paid invoice, made less than 75 minutes
     ago, as in the check-in's first row) is left: it is the person paying
-    again, and its first charge buys paid time. Added in R3: a lapsed
-    person's new subscription that Razorpay reads `authenticated` before its
-    invoice is paid would otherwise be cancelled by the pay page's
-    confirming check-ins.
+    again, and its first charge buys paid time. Added in R3 and kept by the
+    owner on 2026-12-15: a lapsed person's new subscription that Razorpay
+    reads `authenticated` before its invoice is paid would otherwise be
+    cancelled by the pay page's confirming check-ins.
 *   **A second live subscription is cancelled.** When more than one
     subscription of the account is live, every one but the earliest made is
     cancelled at once, with `{ why: "duplicate" }`. Razorpay allows several
@@ -970,8 +997,12 @@ read a moment older, which the next sync corrects.
 some minutes before it is captured or fails (E22). When a sync finds the
 newest invoice of a live subscription unpaid with a payment `created`, it
 starts a timer, one per account, that syncs that account again 7 minutes
-later. The timer is lost when the server restarts; the sweep, the check-in and
-the next event cover that.
+later, at most 3 times in a row (owner, 2026-12-15): if the payment is still
+`created` after the timer's third sync, the timer stops and the hourly sweep
+carries on; a sync of any other trigger may start a new run of 3. A timer's
+sync that fails writes one line to the server's log,
+`<time> settling: <account id> not synced: <why>`. The timer is lost when the
+server restarts; the sweep, the check-in and the next event cover that.
 
 **When it runs.**
 
@@ -980,12 +1011,12 @@ the next event cover that.
 | `billing/checkout` | the account paying | Yes; `payment-unavailable` if Razorpay does not answer |
 | The return | the subscription's account | Yes, up to 3 reads (section 2) |
 | `billing/cancel` | the account cancelling | Yes |
-| The check-in, when a checkout is in progress: a subscription with no paid invoice made less than 75 minutes ago (its hour, the 11 minutes Razorpay took to mark one expired, E29, and 4 minutes to spare) | that account | Up to 5 seconds, then answers from what it has |
+| The check-in, when the account has an unfinished subscription: one not ended, with no paid invoice, whatever its age (corrected in R3: it was one made less than 75 minutes ago). The first sync after its hour and the 11 minutes Razorpay takes to mark it expired (E29) finds it paid or ended, so an abandoned checkout costs one sync a check-in only until then | that account | Up to 5 seconds, then answers from what it has |
 | The check-in, when the account has a live subscription and now is between paid-until and the lock date | that account | Up to 5 seconds, as today |
-| The check-in, when the account is lapsed and the server still has a live subscription stored | that account | No: it answers `lapsed` and the sync runs after |
+| The check-in, when the account is lapsed and the server still has a live subscription stored with a paid invoice (one with none is synced before the answer, by the first row) | that account | No: it answers `lapsed` and the sync runs after; one that fails writes a line to the server's log, `<time> check-in: <account id> not synced: <why>` |
 | An event from Razorpay (section 6) | the event's subscription's account | No: the event is answered first |
-| The 7-minute timer above | that account | — |
-| The hourly sweep (section 4) | every account with a live subscription stored and no paid-until or a paid-until that has passed | — |
+| The 7-minute timer above, at most 3 times in a row | that account | — |
+| The hourly sweep (section 4) | every account with a live subscription stored and no paid-until or a paid-until that has passed, and every account with an unfinished subscription | — |
 | `account sync` (section 9) | one account, or all | The command waits |
 
 **Calls to Razorpay and its rate limit.** Every call goes through one function
@@ -1044,8 +1075,16 @@ followed by cancelling the subscription's unpaid invoices:
 Once an hour, and once at start, it syncs each account that has a subscription
 stored as live and either no paid-until or a paid-until that has passed. That
 is every account in its renewal window, in its 7 days, or lapsed with a
-subscription not yet cancelled. Accounts before their paid-until are not
-read. One account at a time, through the account's queue; never two passes
+subscription not yet cancelled. It also syncs each account with an unfinished
+subscription (not ended, no paid invoice, whatever its age), so a payment
+whose return and event never came is found within the hour (section 2). Such
+a subscription leaves the set by itself once a sync stores it as paid,
+expired or cancelled, so an abandoned checkout costs a read an hour only
+until Razorpay marks it expired, a little over an hour after it was made. A
+payment found this way on an account that has meanwhile paid through another
+subscription is written like any other, and the duplicate rule (section 3)
+cancels the later made. Accounts with only live subscriptions before their
+paid-until, or only ended ones, are not read. One account at a time, through the account's queue; never two passes
 at once, so an hour that comes while a pass is still running is skipped.
 The sync cancels the live subscriptions of a lapsed account. So within an
 hour of its lock date an account stops being chargeable, even if the person
@@ -1952,7 +1991,7 @@ sixth, for dollars and pounds, waits for Q2.
     after a cancel (Q6), `billing/portal` removed. *Proves*: CUJs 8 and 9 and
     G8; the real suite's steps 4 and 5; the network test's new rows.
 5.  **R5. The owner's tools and the documents.** `account sync --all`, the
-    full `show`, the checklists and READMEs, the proposed `AGENTS.md` line.
+    full `show` (with an account whose sync in the sweep keeps failing), the checklists and READMEs, the proposed `AGENTS.md` line.
     *Proves*: G13 in `commands.test.ts`.
 6.  **R6, later. Dollars and pounds** (section 12), after Q2.
 
@@ -2068,7 +2107,8 @@ above.
     `razorpay: () => RazorpayClient`. R3: the payments in `show`, a line
     each with its period, amount and currency, subscription and "refunded",
     so that a payment landing at the moment of a cancel (section 4) can be
-    found. R5: `sync --all`, a duplicate's mark in `show`, and the usage
+    found. R5: `sync --all`, a duplicate's mark in `show`, a sweep's
+    failing sync of an account in `show` (owner, 2026-12-15), and the usage
     text.
 
 #### 12. `server/config.ts` (Modify)

@@ -34,6 +34,8 @@ interface BillingSettings {
   readonly publicUrl: string;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
+  /** The server's log, where a sync's settling timer writes that it failed. */
+  readonly log: (line: string) => void;
 }
 
 /** Whether the account is paid now by an invoice of the subscription that has not been refunded. */
@@ -50,7 +52,7 @@ function paidBy(db: Db, accountId: string, subscriptionId: string, now: number):
  * none. When Razorpay cannot be reached the browser goes back to the app with
  * `?refused=payment-unavailable`.
  */
-export function billingRoutes({ db, razorpay, settings, publicUrl, session, now }: BillingSettings): Hono {
+export function billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }: BillingSettings): Hono {
   const routes = new Hono();
   const unavailable = (c: Context) => c.redirect("/?refused=payment-unavailable", 302);
 
@@ -69,7 +71,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
    */
   async function checkout(c: Context, accountId: string): Promise<Response> {
     const at = now();
-    await syncAccount(db, razorpay, accountId, at);
+    await syncAccount(db, razorpay, accountId, at, { log });
     const live = liveSubscriptionsOf(db, accountId);
     // Nothing to buy: a payment still being confirmed would be paid twice, and a failing renewal is fixed from its warning.
     if (live.length > 0) return c.redirect(live.every(({ id }) => hasPaidInvoice(db, id)) ? "/" : "/?payment=confirming", 302);
@@ -137,7 +139,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now 
   /** Syncs the account; a signed return reads again, up to `returnReads` reads, until an invoice of the subscription shows paid. Whether Razorpay answered. */
   async function readUntilPaid(accountId: string, subscriptionId: string, signed: boolean): Promise<boolean> {
     for (let read = 1; ; read += 1) {
-      const answered = await syncAccount(db, razorpay, accountId, now()).then(
+      const answered = await syncAccount(db, razorpay, accountId, now(), { log }).then(
         () => true,
         () => false,
       );

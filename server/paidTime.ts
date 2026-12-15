@@ -87,7 +87,14 @@ export const hasPaidInvoice = (db: Db, subscriptionId: string): boolean =>
  */
 const canCharge = (status: SubscriptionStatus, paid: boolean): boolean => isLive(status) || (status === "created" && paid);
 
-export const inCheckout = (db: Db, { id, createdAt }: StoredSubscription, now: number): boolean => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id);
+const inCheckout = (db: Db, { id, createdAt }: StoredSubscription, now: number): boolean => createdAt > now - checkoutWindow && !hasPaidInvoice(db, id);
+
+/**
+ * Whether the subscription, as stored, has not ended and has no paid invoice, whatever its age: a
+ * payment whose return never came may have been taken on it. A sync that finds it paid, expired or
+ * cancelled takes it out by itself.
+ */
+export const unfinished = (db: Db, { id, status }: StoredSubscription): boolean => !isFinal(status) && !hasPaidInvoice(db, id);
 
 /** The account's subscriptions that can still charge, as last read, newest first. */
 export const liveSubscriptionsOf = (db: Db, accountId: string): readonly StoredSubscription[] =>
@@ -206,24 +213,42 @@ async function chargesOf(razorpay: RazorpayClient, live: readonly Read[]): Promi
 
 /** How long after a sync that found a renewal's charge still settling the account is synced again: a card renewal took about six minutes (E22). */
 const settleDelay = 7 * 60;
+/** How many times in a row the settling timer reads one account; after that the hourly sweep carries on (owner, 2026-12-15). */
+const settlingReads = 3;
 /** The accounts with a sync waiting for a charge to settle: one each. Lost on a restart, when the sweep, the check-in and the next event cover it. */
 const settling = new Set<string>();
 
-/** Syncs the account again, in its queue, once its charge has had time to settle, at the time the sync that found it gave plus the wait. */
-function syncOnceSettled(db: Db, razorpay: RazorpayClient, accountId: string, now: number): void {
-  if (settling.has(accountId)) return;
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The server's log line for a sync of the account that `what` started and that failed: the time, the trigger, the account's id and why. */
+export const notSynced = (what: string, accountId: string, error: unknown): string => `${new Date().toISOString()} ${what}: ${accountId} not synced: ${messageOf(error)}`;
+
+/**
+ * Syncs the account again, in its queue, once its charge has had time to settle, at the time the sync
+ * that found it gave plus the wait. `reads` is how many of the timer's own syncs led here; a run
+ * stops after `settlingReads`, and any other trigger may start a new one.
+ */
+function syncOnceSettled(db: Db, razorpay: RazorpayClient, accountId: string, now: number, { log, reads }: { readonly log: Log; readonly reads: number }): void {
+  if (settling.has(accountId) || reads >= settlingReads) return;
   const timer = setTimeout(() => {
     settling.delete(accountId);
-    void inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now + settleDelay)).catch(() => undefined);
+    void inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now + settleDelay, { log, settlingRead: reads + 1 })).catch((error: unknown) => log(notSynced("settling", accountId, error)));
   }, settleDelay * 1000);
   // The owner's command syncs too, and its process does not wait for this.
   timer.unref();
   settling.add(accountId);
 }
 
+/** Where the server writes a line for the owner: its log, or the owner's terminal for a command. */
+type Log = (line: string) => void;
+
 interface SyncOptions {
+  /** Where the settling timer's sync writes that it failed. */
+  readonly log: Log;
   /** Reads the refund of every paid invoice, not only those not yet stored or ended within the grace: for `account sync`. */
   readonly thorough?: boolean;
+  /** Which of the settling timer's reads in a row this sync is; 0, for any other trigger, starts a new run. */
+  readonly settlingRead?: number;
 }
 
 /**
@@ -235,7 +260,7 @@ interface SyncOptions {
  * answer the reads it writes nothing and throws; when it does not answer a change after the write,
  * it throws too. Either way a later trigger reads again.
  */
-export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: string, now: number, { thorough = false }: SyncOptions = {}): Promise<void> {
+export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: string, now: number, { log, thorough = false, settlingRead = 0 }: SyncOptions): Promise<void> {
   const rows = storedRows(db, accountId);
   const stored = new Map(rows.filter(({ source }) => source === "razorpay").map((row) => [row.reference, row]));
   const reads: Read[] = [];
@@ -262,7 +287,7 @@ export async function syncAccount(db: Db, razorpay: RazorpayClient, accountId: s
     .immediate();
   if (!written) return;
   // Before `enforce`, whose call Razorpay may not answer: the charge is still to be read once settled.
-  if (charges.settling) syncOnceSettled(db, razorpay, accountId, now);
+  if (charges.settling) syncOnceSettled(db, razorpay, accountId, now, { log, reads: settlingRead });
   await enforce(db, razorpay, accountId, { reads, live }, now);
 }
 
@@ -356,8 +381,10 @@ export async function cancelAtOnce(db: Db, razorpay: RazorpayClient, accountId: 
 
 /**
  * The accounts the sweep syncs at `now`: each with a subscription stored as live and either no
- * paid-until or one that has passed. That is every account in its renewal window, in its 7 days, or
- * lapsed with a subscription not yet cancelled; one before its paid-until is not read.
+ * paid-until or one that has passed, which is every account in its renewal window, in its 7 days, or
+ * lapsed with a subscription not yet cancelled; and each with an unfinished subscription, so a payment
+ * whose return and event never came is found. An account with only live subscriptions before its
+ * paid-until, or only ended ones, is not read.
  */
 const sweptAccounts = (db: Db, now: number): readonly string[] =>
   db
@@ -366,10 +393,9 @@ const sweptAccounts = (db: Db, now: number): readonly string[] =>
     .map(({ id }) => id)
     .filter((id) => {
       const until = paidUntil(db, id);
-      return (until === undefined || now > until) && liveSubscriptionsOf(db, id).length > 0;
+      const renewing = (until === undefined || now > until) && liveSubscriptionsOf(db, id).length > 0;
+      return renewing || storedSubscriptions(db, id).some((stored) => unfinished(db, stored));
     });
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * One pass of the hourly sweep (section 4): syncs each account of `sweptAccounts`, one at a time,
@@ -378,13 +404,13 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  * not recognise a stored subscription, is logged and left for the next pass, and the rest are synced.
  * A pass ends early, after the account it is syncing, once `stop` is aborted.
  */
-export async function sweepAccounts(db: Db, razorpay: RazorpayClient, now: number, log: (line: string) => void, stop?: AbortSignal): Promise<void> {
+export async function sweepAccounts(db: Db, razorpay: RazorpayClient, now: number, log: Log, stop?: AbortSignal): Promise<void> {
   for (const accountId of sweptAccounts(db, now)) {
     if (stop?.aborted === true) return;
     try {
-      await inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now));
+      await inAccountQueue(accountId, () => syncAccount(db, razorpay, accountId, now, { log }));
     } catch (error) {
-      log(`${new Date().toISOString()} sweep: ${accountId} not synced: ${messageOf(error)}`);
+      log(notSynced("sweep", accountId, error));
     }
   }
 }
@@ -396,7 +422,7 @@ const sweepEveryMs = 60 * 60 * 1000;
  * comes while a pass is still running is skipped. The answer stops it: no pass starts after, and one
  * running ends after the account it is syncing.
  */
-export function startSweeping(db: Db, razorpay: RazorpayClient, now: () => number, log: (line: string) => void): () => void {
+export function startSweeping(db: Db, razorpay: RazorpayClient, now: () => number, log: Log): () => void {
   const stopping = new AbortController();
   let running = false;
   const pass = () => {
