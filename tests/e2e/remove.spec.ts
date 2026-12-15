@@ -78,10 +78,15 @@ async function record(page: Page): Promise<{ readonly documents: readonly { read
   return { documents: Reflect.get(stored, "documents"), hidden: Reflect.get(stored, "hidden"), held: Reflect.get(stored, "held") };
 }
 
-/** Every file of the first project, by its path inside the project's folder. */
+/**
+ * Every file of the first project, by its path inside the project's folder. A walk that meets a
+ * folder the app is deleting at that moment starts again.
+ */
 async function projectFiles(page: Page): Promise<Map<string, Uint8Array>> {
   const folder = `${await projectFolder(page, firstProject)}/`;
-  return new Map([...(await storedFiles(page))].flatMap(([path, bytes]) => (path.startsWith(folder) ? [[path.slice(folder.length), bytes] as const] : [])));
+  let stored: Map<string, Uint8Array> | undefined;
+  await expect.poll(async () => (stored = await storedFiles(page).catch(() => undefined)) !== undefined).toBe(true);
+  return new Map([...(stored ?? [])].flatMap(([path, bytes]) => (path.startsWith(folder) ? [[path.slice(folder.length), bytes] as const] : [])));
 }
 
 /** The paths of the first project's files that belong to document `id`, or are the original `file`. */
