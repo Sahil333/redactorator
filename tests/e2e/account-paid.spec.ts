@@ -15,7 +15,6 @@ const payPage = (page: Page) => page.getByRole("heading", { name: "Your plan has
 const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name });
 const markCount = ["documents", "0", "marks", "length"];
 
-
 /** Signs a new person in, as a free account that has used `used` documents, on its empty home; with its id. */
 async function signedIn(page: Page, used = 0) {
   const person = newIdentity("email");

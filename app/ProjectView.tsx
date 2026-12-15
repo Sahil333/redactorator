@@ -550,7 +550,10 @@ export function ProjectView(props: ProjectViewProps) {
           >
             <Notifications
               messages={[...(paymentNotice === undefined ? [] : [paymentNotice]), ...messages, ...notAddedMessages(adder.refused, adder.forget)]}
-              opening={active} right={notificationsRight(shownInFront, widths)} onEmpty={focusMarksPanel} />
+              opening={active}
+              right={notificationsRight(shownInFront, widths)}
+              onEmpty={focusMarksPanel}
+            />
           </DocumentPanel>
         </div>
       </div>

@@ -6,8 +6,7 @@ import type { Gate, RunningAccount } from "./state";
 // Coming back from Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section 2). The
 // server sends the browser back to the app with `?payment=` and one word; the app reads it once,
 // removes it from the address so a reload does not say it again, and says what happened: in the
-// notification area, or on the pay page for a lapsed account. While a payment is being confirmed,
-// the app checks in every 30 seconds, for at most 10 minutes, so it turns paid by itself.
+// notification area, or on the pay page for a lapsed account.
 
 const returns = ["paid", "confirming", "failed", "cancelled"] as const;
 type PaymentReturn = (typeof returns)[number];
