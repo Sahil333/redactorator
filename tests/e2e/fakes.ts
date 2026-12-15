@@ -940,6 +940,8 @@ export interface OcrFake {
   loads(): number;
   /** Each read, as "page picture", the page counted from 1, in order. */
   reads(): string[];
+  /** How many loads and reads the fake has held so far. */
+  holds(): number;
   /** Releases a load or a read the fake holds, once it holds one. */
   release(): Promise<void>;
 }
@@ -962,11 +964,12 @@ export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrF
   const logged = (prefix: string) => fakes.log.filter((key) => key.startsWith(prefix));
   // The holds released so far: a release lets go of every hold there is then.
   let released = 0;
+  const holds = () => logged("fakeOcrEngine held").length;
   return {
     loads: () => logged("fakeOcrEngine load").length,
     reads: () => logged("fakeOcrEngine read ").map((key) => key.slice("fakeOcrEngine read ".length)),
+    holds,
     release: async () => {
-      const holds = () => logged("fakeOcrEngine held").length;
       await expect.poll(holds, { message: "fakeOcrEngine was released holding nothing" }).toBeGreaterThan(released);
       released = holds();
       await page.evaluate(() => new BroadcastChannel("fakeOcrEngine").postMessage("release"));

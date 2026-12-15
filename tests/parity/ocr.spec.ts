@@ -599,6 +599,7 @@ test("Auto's recall on the same forms as typed PDFs, OCR off: the measure the sc
     else await addDocuments(page, formPath(form));
     await joins(page, file, 2);
     await show(page, file);
+    await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible({ timeout: 60_000 });
     if (index === 0) await chooseProfile(page, recallPacks.flatMap(choiceOf));
     await runAuto(page);
     const found = await foundIn(page, file);
@@ -619,6 +620,8 @@ for (const set of sets) {
     await openPdf(page, pdf);
     await joins(page, file, 30);
     await show(page, file);
+    // The chooser closes when the document's view opens under it: the page is drawn first.
+    await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible({ timeout: 60_000 });
     await chooseProfile(page, recallPacks.flatMap(choiceOf));
     await runAuto(page);
     await record(`Auto's recall, ${set}`, recallOf(await scoreScan(page, set, file)));

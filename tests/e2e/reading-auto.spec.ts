@@ -152,8 +152,8 @@ test("a model stage that starts while the engine loads ends the load, takes its 
   await model.release();
   // The engine loads again, on its first attempt, once the run has ended.
   await expect.poll(() => engine.loads()).toBe(2);
-  // The first release counts the hold of the worker that was ended; the second lets the new load go.
-  await engine.release();
+  // The first load's hold ended with its worker; the release lets the second go.
+  await expect.poll(() => engine.holds()).toBe(2);
   await engine.release();
   await joins(page, "ocr-scan.pdf");
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
