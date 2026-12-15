@@ -19,6 +19,7 @@ import {
   inAccount,
   inExplorer,
   letterA,
+  markText,
   marks,
   notifications,
   oneWordPdf,
@@ -32,6 +33,8 @@ import {
   show,
   storedFiles,
   storedPages,
+  openStandIns,
+  standInRows,
   storedText,
   twoPagePdf,
   type PointBox,
@@ -334,4 +337,34 @@ test("a document with a findings review open is not removed: the refusal says wh
   await expect(notifications(page)).toContainText("This document cannot be removed while work is running on it.");
   await expect(documentButtons(page)).toHaveText([/^auto-pages\.pdf/]);
   await expect(findingRows(page)).toHaveCount(3);
+});
+
+test("a file added again under a removed document's id reads nothing of what stand-ins found in the old one: the Stand-ins tab counts none of it, and the table keeps its record", async ({ page }) => {
+  const overlap = "pseudonym-overlap-c.pdf";
+  // Two marks of one type that partly overlap: their stretch's value is known only once stand-ins are given to it.
+  const marksOf = async () => {
+    await markText(page, 1, [118, 79.1, 208.7, 95.6], "Person");
+    await markText(page, 1, [168, 79.1, 249.4, 95.6], "Person");
+  };
+  await openApp(page);
+  await openPdf(page, oneWordPdf, fixturePath(`fixtures/${overlap}`));
+  await show(page, overlap);
+  await marksOf();
+  await downloadIn(page, "Pseudonymise");
+  await openStandIns(page);
+  await expect.poll(() => standInRows(page)).toEqual([["PERSON_1", "Rosalind Achebe-Nwosu", "Person", expect.any(String)]]);
+  await saved(page);
+  const id = await documentId(page, firstProject, overlap);
+  const table = await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+
+  await remove(page, overlap);
+  await addDocuments(page, fixturePath(`fixtures/${overlap}`));
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^pseudonym-overlap-c\.pdf/]);
+  expect(await documentId(page, firstProject, overlap)).toBe(id);
+  await show(page, overlap);
+  await marksOf();
+
+  await openStandIns(page);
+  await expect.poll(() => standInRows(page)).toEqual([]);
+  expect(await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`)).toBe(table);
 });

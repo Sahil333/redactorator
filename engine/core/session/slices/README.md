@@ -112,8 +112,8 @@ and the facade do that.
     the values found in each document it names; `standInsLinked` and
     `standInSplit` take the table with its new links and raise the revision
     by one. Neither is undoable: undo and redo change marks only.
-    `documentRemoved` leaves the part as it is: the table keeps every record
-    (docs/designs/ocr-and-images.md, T40).
+    `documentRemoved` drops the document from `found` only: the table keeps
+    every record (docs/designs/ocr-and-images.md, T40).
 - `maps.ts`: `without(part, document)`, a per-document map with no entry for
   the document, which the slices use on `documentRemoved`.
 
@@ -152,11 +152,13 @@ and the facade do that.
   from the record with `withoutDocument`: the file joins `held`, each hidden
   value from it loses `from`, and its edit count goes; it changes the record,
   so it is saved (`marks.ts`, `operation.ts:changesRecord`). Every other slice
-  but `standIns.ts` drops what it holds for the document: its undo and redo
+  drops what it holds for the document: its undo and redo
   history, its output and kept file, the open document when it is the one,
   its findings reviews, its run and notices, its prepared status, and its
   place in the reading queue with its progress and pages not read; a queue
-  stopped for a page of it interrupted twice is no longer stopped.
+  stopped for a page of it interrupted twice is no longer stopped; and the
+  values stand-ins found in it (`standIns.ts`), while the table of stand-ins
+  keeps every record.
   `approval.ts` holds nothing for it, as removal is refused while approval
   plans or waits. `documentsAdded` takes the ids it adds out of `held`
   (`withDocuments`).

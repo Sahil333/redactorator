@@ -131,9 +131,10 @@ parts into the published `SessionState`.
   `documentRemoved`, so the queue cannot pick it up between. The record is
   saved first, then the stored words and findings files are removed through
   the save queue, and only once those have landed its prepared files and
-  original. Every slice but the table of stand-ins drops what it holds for
-  the document. Adding waits for a removal under way before it clears and
-  writes a removed file's id again (`effects/add.ts`). Closing waits for a
+  original. Every slice drops what it holds for the document, the values
+  stand-ins found in it included; the table of stand-ins keeps every
+  record. Adding waits for a removal under way before it clears and writes
+  a removed file's id again (`effects/add.ts`). Closing waits for a
   removal under way.
 - The OCR worker and the model worker are never alive together (T17). Before
   a run's model stage starts its worker, the Session dispatches `ocrPaused`,
