@@ -21,7 +21,8 @@ The fallow boundary rules in `.fallowrc.json` limit this folder to importing
 `model`, `storage`, `pdf-protocol`, `api`, `core` and `browser-store`. The one
 exception is `workerChannel.ts`, which names the worker entries
 `../pdf/worker.ts`, `../detect/detectWorker.ts`,
-`../detect-model/modelWorker.ts` and `../fetch/fetchWorker.ts`, each under a
+`../detect-model/modelWorker.ts`, `../fetch/fetchWorker.ts` and
+`../ocr/ocrWorker.ts`, each under a
 `fallow-ignore-next-line boundary-violation` comment. The folder has no
 `tsconfig.json` of its own. The root `tsconfig.json` includes it and compiles it
 with the DOM libraries.
@@ -32,7 +33,7 @@ with the DOM libraries.
   calls `createEngine` from `engine/core` with one object: the fields of the
   first store the app worked out, plus `worker: startPdfWorker()`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
-  `startFetchWorker`,
+  `startFetchWorker`, `startOcrWorker`,
   `lock: webLocks` and the account's `allowance`, which the app implements
   (`app/account/allowance.ts`) (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
@@ -45,6 +46,9 @@ with the DOM libraries.
   detection worker. Every start function shares `channelOf(worker)`.
 - `startFetchWorker(): WorkerChannel` (`workerChannel.ts`) starts the download
   worker, which fetches and stores the model's pieces.
+- `startOcrWorker(): WorkerChannel` (`workerChannel.ts`) starts an OCR
+  worker, which runs MuPDF and, once asked for, the OCR engine
+  (docs/designs/ocr-and-images.md, T37).
 - `startModelWorker(): WorkerChannel` (`workerChannel.ts`) starts a model
   worker, which runs ONNX Runtime Web for the model stage of Auto mode.
 - `startRestoreWorker(): WorkerChannel` (`workerChannel.ts`) starts a restore
@@ -74,6 +78,10 @@ with the DOM libraries.
 - Starts a module Web Worker from `../fetch/fetchWorker.ts` once, as the engine
   starts (`workerChannel.ts:startFetchWorker`). It is the one worker that makes
   a request beyond the app's own files: the model's pieces.
+- Starts a module Web Worker from `../ocr/ocrWorker.ts` each time the core
+  asks, for a reading or a layer step, and terminates it on request
+  (`workerChannel.ts:startOcrWorker`). It asks for one file of the app's own,
+  the engine's, when the engine is first needed.
 - Holds Web Locks named `redactorator-project:<projectId>`
   (`locks.ts:webLocks`).
 - Reads, writes, lists and recursively removes files and folders through

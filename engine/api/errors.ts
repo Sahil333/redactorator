@@ -66,6 +66,9 @@ export type ErrorCode =
   | "busy-marking"
   // Documents are being prepared again for this build.
   | "busy-updating"
+  // A document still being read, and one joining the project's work (docs/designs/ocr-and-images.md, section 16).
+  | "still-reading"
+  | "busy-joining"
   // Refusals the app never shows: it disables the control from the state, or never sends the command.
   | "busy-moving"
   | "busy-creating"

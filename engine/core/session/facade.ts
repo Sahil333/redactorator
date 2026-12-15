@@ -6,7 +6,7 @@ import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
-import type { DocumentId, Project, Settings } from "../../model/project";
+import { everyDocument, pending, type DocumentId, type Project, type Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
@@ -14,6 +14,7 @@ import type { DetectionClient } from "../detect-client/client";
 import type { ModelClient } from "../detect-client/modelClient";
 import type { Intake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
+import type { OcrClient } from "../ocr-client/client";
 import type { LockHold } from "../ports";
 import type { RestoreClient } from "../restore-client/client";
 import type { SessionChange } from "./changes";
@@ -21,6 +22,7 @@ import { adderOf } from "./effects/add";
 import { applyOutput } from "./effects/apply";
 import { detectionOf } from "./effects/detect";
 import { findingsOf } from "./effects/findings";
+import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { profileOf, projectOf } from "./effects/profile";
@@ -44,6 +46,8 @@ export interface OpenSession {
   readonly parts: SessionParts;
   /** Called once the Session is the open one: reads each document's prepared files, and prepares again those that need it. */
   begin(): void;
+  /** Called when the setting `ocr` changes: the reading queue checks it (docs/designs/ocr-and-images.md, T6). */
+  ocrSettingChanged(): void;
 }
 
 /**
@@ -61,6 +65,8 @@ export interface SessionHost {
   /** Has the stored model's pieces checked against their hashes. */
   checkModel(): void;
   readonly restore: RestoreClient;
+  /** The OCR worker, which reads documents still being read and writes our layer. */
+  readonly ocr: OcrClient;
   /** Reads chosen files and has the PDF worker prepare them, within the allowance's budget. */
   intake(files: readonly IncomingFile[]): Promise<Intake>;
   readonly allowance: AllowancePort;
@@ -71,7 +77,7 @@ export interface SessionHost {
 const done: Result<void> = { ok: true, value: undefined };
 const closed: Result<never> = { ok: false, error: { code: "session-closed" } };
 
-const documentIn = (project: Project, id: DocumentId) => project.documents.find((document) => document.id === id);
+const documentIn = (project: Project, id: DocumentId) => everyDocument(project).find((document) => document.id === id);
 
 /** Whether a piece's offsets lie within its page's text; a page with no text yet is `textTarget`'s to refuse. */
 function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
@@ -112,8 +118,10 @@ export function openSession(
     const code = gate(now, command, document, stage);
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
-  // A record that changes a document's marks from outside its findings review resolves that review again.
-  const dispatch = (change: SessionChange, ...effects: (() => void)[]) => host.dispatch(session, change, ...effects, () => findings.landed(change));
+  // A record that changes a document's marks from outside its findings review resolves that review
+  // again, and the reading queue hears of every record.
+  const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
+    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change));
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
@@ -156,6 +164,10 @@ export function openSession(
     change,
     prepared,
     flush: saving.flush,
+    ocr: host.ocr,
+    file: saving.file,
+    pauseReading: () => queue.halt(),
+    resumeReading: () => queue.resume(),
     // The open document's working copy was made again, or could not be: the worker's copy is
     // stale, and is let go. The app opens it again, and shows why when it can't be.
     updated(remade) {
@@ -170,6 +182,7 @@ export function openSession(
     failed: (document: DocumentId) => view()?.parts.documents.get(document)?.failed !== undefined,
     unavailable: () => void updater.update(),
   };
+  const queue = ocrQueueOf({ store, folder, ocr: host.ocr, pdf: host.client, view, dispatch, change, file: saving.file, flush: saving.flush, unavailable: source.unavailable });
   const approval = approvalOf({ source, view, allowed, dispatch, change });
   const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change });
   const viewer = viewerOf({ source, view, allowed, dispatch });
@@ -186,18 +199,22 @@ export function openSession(
   async function begin(): Promise<void> {
     let needed = opening.migrated;
     const readerFolder = recordsIn(folder, READER_TAG);
-    for (const { id } of opening.project.documents) {
+    for (const { id } of everyDocument(opening.project)) {
       const both = Promise.all([readFindings(store, readerFolder, id), readModelFindings(store, readerFolder, id)]);
       stored.set(id, both.then(([patterns, model]) => ({ patterns, model })));
     }
-    for (const document of opening.project.documents) {
+    for (const document of everyDocument(opening.project)) {
       const [files] = await Promise.all([preparedFilesOf(store, folder, document).catch(() => undefined), stored.get(document.id)]);
-      const latest = view()?.parts.record.present.project.documents.find(({ id }) => id === document.id);
+      const now = view()?.parts.record.present.project;
+      const latest = now && documentIn(now, document.id);
       if (files === undefined) needed = true;
       else if (latest !== undefined) anchorDocument({ dispatch, change, prepared }, latest, files, false);
     }
     if (needed && view() !== undefined) await updater.update();
     stored.clear();
+    // Every document still being read goes back in the queue, which starts once the update has settled (T13, T16).
+    const now = view()?.parts.record.present.project;
+    if (now !== undefined) dispatch({ type: "ocrQueued", documents: pending(now).map(({ id }) => id) });
   }
 
   const step = (direction: "undo" | "redo") => (document: DocumentId) => {
@@ -241,6 +258,14 @@ export function openSession(
     approval: { plan: approval.plan, confirm: approval.confirm, cancel: approval.cancel },
     documents: {
       add: adder.add,
+      readNext(document) {
+        const at = allowed("query", document);
+        return Promise.resolve(at.ok ? queue.readNext(document) : at);
+      },
+      retryReading() {
+        const at = allowed("query");
+        return Promise.resolve(at.ok ? queue.retry() : at);
+      },
     },
     viewer,
     detection: { run: detection.run, stop: detection.stop },
@@ -297,6 +322,9 @@ export function openSession(
       await approval.settled();
       await findings.settled();
       await updater.settled();
+      // The reading ends in order: the mark on the page in hand is taken off before the worker ends (T13).
+      await queue.halt();
+      host.ocr.end();
       if (view()?.parts.operation.operation === "confirming") dispatch({ type: "approvalCancelled" });
       if (!(await saving.flush())) {
         dispatch({ type: "closeFailed" });
@@ -315,5 +343,6 @@ export function openSession(
     folder,
     parts: firstParts(opening.project, opening.standIns),
     begin: () => void begin(),
+    ocrSettingChanged: () => queue.wake(),
   };
 }

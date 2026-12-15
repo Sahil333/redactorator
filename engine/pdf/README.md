@@ -65,7 +65,11 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `read.ts`: `load(bytes)` (returns a document and its model, or an
   `encrypted` or `open-failed` refusal with its sentence), and
   `documentModel(document)`.
-- `images.ts`: `placedImages(page, index): PlacedImage[]`.
+- `images.ts`: `placedImages(page, index): PlacedImage[]`;
+  `drawnPictures(page, index): Picture[]`, the pictures OCR reads (T9:
+  `isPictureToRead`, drawn at least 18 points high and wide and at least 32
+  pixels on the shorter side), each with P3's key; and `eachDrawnImage(page,
+  visit)`, the page walk both share.
 - `geometry.ts`: `quadCorners`, `transform`, `around`, `bodyOf`.
 - `glyphs.ts`: `PageGlyph` (with `origin`, where its baseline starts),
   `glyphsOf(page, options)`, `centre`, `inside`, `overlap`, `missingGlyphs`

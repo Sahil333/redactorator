@@ -76,6 +76,17 @@ describe("parseProject", () => {
     expect(parseProject(projectJson(chosen).replace('"in"]', '"nz"]'))).toBe("damaged");
   });
 
+  test("reads back a document still being read, reads one without the field as joined, and calls another value damaged", () => {
+    const project = parseProject(versionOne);
+    if (typeof project === "string") throw new Error(project);
+    const [first, ...rest] = project.documents;
+    if (first === undefined) throw new Error("No document");
+    const reading: Project = { ...project, documents: [{ ...first, ocr: "pending" }, ...rest] };
+    expect(parseProject(projectJson(reading))).toEqual(reading);
+    expect(project.documents[1]).not.toHaveProperty("ocr");
+    expect(parseProject(projectJson(reading).replace('"ocr":"pending"', '"ocr":"done"'))).toBe("damaged");
+  });
+
   test("leaves a newer version alone, and calls a broken one damaged", () => {
     expect(parseProject(versionOne.replace('"version":1', '"version":4'))).toBe("newer");
     expect(parseProject(versionOne.replace('"review"', '"x"').replace('"version":1', '"version":2'))).toBe("damaged");
@@ -104,6 +115,26 @@ describe("parseTexts", () => {
 
   test("calls a file damaged when its pages don't match the document's", () => {
     expect(parseTexts(textsJson([{ chars: [] }], tag, []), 2)).toBe("damaged");
+  });
+
+  test("reads back each page's pictures and the ranges of our layer's words, to a hundredth of a point, and a file without them as having none", () => {
+    const quad = [
+      [72.004, 99.1],
+      [98.46, 99.1],
+      [98.46, 115.6],
+      [72.004, 115.6],
+    ] as const;
+    const withWords: PageText[] = [{ ...texts[0], chars: texts[0]?.chars ?? [], ocrWords: [{ start: 0, end: 1, quad }] }];
+    const pictures = [[{ key: "12", place: [612, 0, 0, 792, 0, 0] as const, width: 1020, height: 1320 }]];
+    const read = parseTexts(textsJson(withWords, tag, [], pictures), 1);
+    if (typeof read === "string") throw new Error(read);
+    expect(read.pictures).toEqual(pictures);
+    expect(read.pages[0]?.ocrWords).toEqual([{ start: 0, end: 1, quad: [[72, 99.1], [98.46, 99.1], [98.46, 115.6], [72, 115.6]] }]);
+    const plain = parseTexts(textsJson(texts, tag, []), 1);
+    expect(plain).not.toHaveProperty("pictures");
+    expect(typeof plain === "string" ? plain : plain.pages[0]).not.toHaveProperty("ocrWords");
+    expect(parseTexts(textsJson(withWords, tag, [], pictures).replace('"end":1', '"end":3'), 1)).toBe("damaged");
+    expect(parseTexts(textsJson(texts, tag, [], [[], []]), 1)).toBe("damaged");
   });
 });
 
@@ -157,13 +188,14 @@ describe("parseSettings", () => {
 
   test("reads a file from before phase 6, without what Auto runs or kinds, with their defaults", () => {
     const before = JSON.stringify({ format: "redactorator-settings", version: 1, appearance, customTypes: ["Client"] });
-    expect(parseSettings(before)).toEqual({ appearance, customTypes: ["Client"], auto: "patterns-and-model", kinds: {} });
-    expect(defaultSettings).toMatchObject({ auto: "patterns-and-model", kinds: {} });
+    expect(parseSettings(before)).toEqual({ appearance, customTypes: ["Client"], auto: "patterns-and-model", kinds: {}, ocr: "on" });
+    expect(defaultSettings).toMatchObject({ auto: "patterns-and-model", kinds: {}, ocr: "on" });
   });
 
   test("reads back what Auto runs and the kinds switched", () => {
-    const settings: Settings = { appearance, customTypes: [], auto: "patterns", kinds: { company: false, email: true } };
+    const settings: Settings = { appearance, customTypes: [], auto: "patterns", kinds: { company: false, email: true }, ocr: "off" };
     expect(parseSettings(settingsJson(settings))).toEqual(settings);
+    expect(parseSettings(settingsJson(settings).replace('"ocr":"off"', '"ocr":"maybe"'))).toBe("damaged");
   });
 
   test("drops a kind that names no kind of the model, and calls a file with another value damaged", () => {

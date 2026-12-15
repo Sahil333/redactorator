@@ -1,5 +1,5 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
-import type { DocumentId, Project, ProjectDocument } from "../../../model/project";
+import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
 import type { Edits, SessionChange } from "../changes";
 
 export interface MarksPart {
@@ -28,7 +28,7 @@ interface Edited {
 function withEdits(project: Project, id: DocumentId, { edits: { marks, shown }, kind, rejected = [] }: Edited): Project {
   // A value marked again is no longer one the user keeps visible here.
   const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key));
-  const documents = project.documents.map((document): ProjectDocument => {
+  const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
     const changed = { ...document, marks, shown: keep, rejected: [...document.rejected, ...rejected.filter((key) => !document.rejected.includes(key))] };
     if (kind === "note") return changed;
@@ -45,7 +45,7 @@ function counted(edits: ReadonlyMap<DocumentId, number>, documents: readonly Doc
 
 /** Restores a document's marks and kept-visible list; each mark keeps its latest link id, which is labelling data undo does not track. */
 function restored(project: Project, id: DocumentId, { marks, shown }: Edits): Project {
-  const now = project.documents.find((document) => document.id === id)?.marks ?? [];
+  const now = everyDocument(project).find((document) => document.id === id)?.marks ?? [];
   const linkIds = new Map(now.map((mark) => [mark.id, mark.linkId]));
   return withEdits(project, id, { edits: { marks: marks.map((mark) => ({ ...mark, linkId: linkIds.get(mark.id) ?? mark.linkId })), shown }, kind: "edit" });
 }
@@ -84,7 +84,7 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
 }
 
 function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly document: DocumentId }>): MarksPart {
-  const document = part.project.documents.find((each) => each.id === change.document);
+  const document = everyDocument(part.project).find((each) => each.id === change.document);
   const result = document && edited(document, change);
   if (result === undefined) return part;
   return {
@@ -98,10 +98,20 @@ function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly 
  * An approved document whose marks or working copy changed goes back to review.
  */
 function reanchored(project: Project, { document: id, marks, workingChanged }: Extract<SessionChange, { readonly type: "reanchored" }>): Project {
-  const documents = project.documents.map((document): ProjectDocument => {
+  const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
     const changed = workingChanged || marks !== document.marks;
     return { ...document, marks, review: changed && document.review === "approved" ? "in-review" : document.review };
+  });
+  return { ...project, documents };
+}
+
+/** The document still being read, joined: no longer `ocr`, with the marks spread into it and its review state. */
+function joined(project: Project, { document: id, marks, review }: Extract<SessionChange, { readonly type: "documentJoined" }>): Project {
+  const documents = everyDocument(project).map((document): ProjectDocument => {
+    if (document.id !== id) return document;
+    const { ocr: _pending, ...rest } = document;
+    return { ...rest, marks, review };
   });
   return { ...project, documents };
 }
@@ -122,7 +132,7 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       return { project: change.project, edits: counted(part.edits, change.changedDocuments) };
     case "documentsAdded":
       return {
-        project: { ...part.project, documents: [...part.project.documents, ...change.documents] },
+        project: { ...part.project, documents: [...everyDocument(part.project), ...change.documents] },
         edits: counted(
           part.edits,
           change.documents.map(({ id }) => id),
@@ -130,6 +140,8 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       };
     case "reanchored":
       return { ...part, project: reanchored(part.project, change) };
+    case "documentJoined":
+      return { project: joined(part.project, change), edits: counted(part.edits, [change.document]) };
     case "profileSet":
       return { ...part, project: { ...part.project, profile: change.profile } };
     case "projectRenamed":

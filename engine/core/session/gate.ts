@@ -3,7 +3,7 @@ import type { EngineState, SessionState } from "../../api/state";
 import type { Stage } from "../../model/detection";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
-import type { DocumentId, Settings } from "../../model/project";
+import { everyDocument, type DocumentId, type Settings } from "../../model/project";
 import type { SessionParts } from "./slices";
 
 /** What the Session's gate and selectors read: the PDF worker's status, the settings, the model's state and the open Session's state. */
@@ -68,11 +68,17 @@ const waitsForUpdate = new Set<SessionCommand>([
 /** Refused until the document's prepared files are read: approving lists what preparing it removed, and Auto mode reads its page texts. */
 const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "confirmFindings", "closeFindings", "dismissNotice"]);
 
+/**
+ * Refused on a document still being read: it takes no part in the project's work until it joins
+ * (docs/designs/ocr-and-images.md, T3 and T4).
+ */
+const needsJoined = new Set<SessionCommand>(["add", "mark", "history", "open", "apply", "approve", "run", "findings", "confirmFindings", "closeFindings", "dismissNotice"]);
+
 /** Refused while the PDF worker is starting or stopped. */
 const needsWorker = new Set<SessionCommand>(["history", "apply", "approve"]);
 /** Refused while another operation runs, with the code each gives; `documents.add` has its own codes. */
 const oneOperation = new Set<SessionCommand>(["history", "open", "apply", "approve", "confirmFindings", "profile"]);
-const busy: Partial<Record<SessionState["operation"], ErrorCode>> = { applying: "busy-applying", adding: "busy-adding", marking: "busy-marking" };
+const busy: Partial<Record<SessionState["operation"], ErrorCode>> = { applying: "busy-applying", adding: "busy-adding", marking: "busy-marking", joining: "busy-joining" };
 /** Why `documents.add` is refused while another operation runs; the app tells the user each of them. */
 const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
   planning: "add-while-approving",
@@ -80,6 +86,7 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
   applying: "add-while-applying",
   adding: "busy-adding",
   marking: "busy-marking",
+  joining: "busy-joining",
 };
 /**
  * Refused while approval plans or its heads-up is open: every command that changes the project
@@ -177,7 +184,9 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
 export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   const { worker, parts } = view;
   if (parts.operation.closing) return "session-closed";
-  if (document !== undefined && !parts.record.present.project.documents.some(({ id }) => id === document)) return "unknown-document";
+  const found = document === undefined ? undefined : everyDocument(parts.record.present.project).find(({ id }) => id === document);
+  if (document !== undefined && found === undefined) return "unknown-document";
+  if (found?.ocr === "pending" && needsJoined.has(command)) return "still-reading";
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
   const unprepared = preparing(parts, command, document);
   if (unprepared !== undefined) return unprepared;

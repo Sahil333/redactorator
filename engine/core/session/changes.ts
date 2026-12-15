@@ -1,13 +1,13 @@
 import type { ApprovalPlan, DocumentHandle, RunNotice } from "../../api/state";
 import type { ModelRunRecord, Profile, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
-import type { ReaderErrorCode } from "../../model/errors";
+import type { OcrPageErrorCode, OcrStopCode, ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
-import type { DocumentId, Project, ProjectDocument } from "../../model/project";
+import type { DocumentId, Project, ProjectDocument, ReviewState } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 
@@ -54,7 +54,7 @@ export type SessionChange =
   | { readonly type: "approvalCancelled" }
   /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
   | { readonly type: "addStarted"; readonly files: readonly string[] }
-  /** Documents joined the project, with its hidden values spread into them. */
+  /** Documents joined the project, with its hidden values spread into them, or were written still to be read (`ocr`). */
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
   | { readonly type: "addFailed" }
@@ -90,8 +90,12 @@ export type SessionChange =
   /** Documents are being prepared again for this build, one at a time. */
   | { readonly type: "updateStarted" }
   | { readonly type: "updateFinished" }
-  /** A document's prepared files are read, or made again: what preparing it removed, and the ids of its marks that could not be placed. */
-  | { readonly type: "documentPrepared"; readonly document: DocumentId; readonly removed: readonly RemovalKind[]; readonly lost: readonly number[] }
+  /**
+   * A document's prepared files are read, or made again: what preparing it removed, and the ids of
+   * its marks that could not be placed. `unread`: its pages with pictures, when its layer could not
+   * be written again from its stored words (docs/designs/ocr-and-images.md, T19).
+   */
+  | { readonly type: "documentPrepared"; readonly document: DocumentId; readonly removed: readonly RemovalKind[]; readonly lost: readonly number[]; readonly unread?: readonly PageIndex[] }
   /** A document could not be prepared again; its marks are kept, and it is neither opened nor exported. */
   | { readonly type: "preparationFailed"; readonly document: DocumentId; readonly code: ReaderErrorCode }
   /**
@@ -161,4 +165,29 @@ export type SessionChange =
   /** The project's profile. Not an edit: not undone, and no document goes back to review. */
   | { readonly type: "profileSet"; readonly profile: Profile }
   /** The project's name. Not an edit, as `profileSet`. */
-  | { readonly type: "projectRenamed"; readonly name: string };
+  | { readonly type: "projectRenamed"; readonly name: string }
+  // The reading of documents still being read (docs/designs/ocr-and-images.md, T12 to T16).
+  /** Documents still being read join the queue, in the order given, after those already in it: at open and at add. */
+  | { readonly type: "ocrQueued"; readonly documents: readonly DocumentId[] }
+  /** A document's reading began, or went on: `of`, its pages with pictures; `done`, those of them with a final outcome. */
+  | { readonly type: "ocrStarted"; readonly document: DocumentId; readonly of: number; readonly done: number }
+  /** A page of the document being read has its final outcome. */
+  | { readonly type: "ocrPageDone"; readonly document: DocumentId; readonly page: PageIndex; readonly outcome: "none" | "read" | { readonly failed: OcrPageErrorCode } }
+  /** The user moved a document to the front of the queue: it is read next, after the page in hand. */
+  | { readonly type: "ocrNext"; readonly document: DocumentId }
+  /** The queue stopped, and reads on only when the user asks; for `interrupted`, at the page interrupted twice. */
+  | { readonly type: "ocrStopped"; readonly code: OcrStopCode | "interrupted"; readonly interrupted?: { readonly document: DocumentId; readonly page: PageIndex } }
+  /** A document whose reading ended joins the project: the operation `joining` (T14). */
+  | { readonly type: "joinStarted"; readonly document: DocumentId }
+  /**
+   * The document joined: no longer still being read, with the project's hidden values spread into
+   * it as `marks`, and its review state as adding sets it. `unread`: its pages OCR gave no words,
+   * and whether that is every page with pictures.
+   */
+  | {
+      readonly type: "documentJoined";
+      readonly document: DocumentId;
+      readonly marks: readonly Mark[];
+      readonly review: ReviewState;
+      readonly unread: { readonly pages: readonly PageIndex[]; readonly all: boolean };
+    };

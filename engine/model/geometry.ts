@@ -27,6 +27,23 @@ export interface Box {
   readonly y1: Points;
 }
 
+/** A point in page space (see `Points`): x, then y. */
+export type PagePoint = readonly [number, number];
+
+/**
+ * A word's four corners in page space (see `Points`), from the start of the word, clockwise: its
+ * upper start, upper end, lower end and lower start. It may lean.
+ */
+export type Quad = readonly [PagePoint, PagePoint, PagePoint, PagePoint];
+
+const isPoint = (value: unknown): value is PagePoint => Array.isArray(value) && value.length === 2 && value.every(isPoints);
+
+export function parseQuad(value: unknown): Quad | undefined {
+  if (!Array.isArray(value) || value.length !== 4) return undefined;
+  const [a, b, c, d] = value;
+  return isPoint(a) && isPoint(b) && isPoint(c) && isPoint(d) ? [a, b, c, d] : undefined;
+}
+
 /** [a, b, c, d, e, f]: takes (x, y) to (a x + c y + e, b x + d y + f). */
 export type Matrix = readonly [number, number, number, number, number, number];
 

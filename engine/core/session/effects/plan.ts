@@ -2,7 +2,7 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { ApprovalPlan } from "../../../api/state";
 import type { RemovalKind } from "../../../model/document";
-import type { DocumentId, Project } from "../../../model/project";
+import { joined, type DocumentId, type Project } from "../../../model/project";
 import { approve, changed, keysToFind, type Approval } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
@@ -46,7 +46,7 @@ export function approvalOf({ source, view, allowed, dispatch, change }: Approval
   let underWay: Promise<unknown> = Promise.resolve();
 
   async function work(from: Project, document: DocumentId, removed: readonly RemovalKind[]): Promise<Approval | undefined> {
-    const readings = await documentReadings(source, from.documents);
+    const readings = await documentReadings(source, joined(from));
     const searched = [...readings].map(([id, { texts }]) => ({ id, texts }));
     const places = await findPlaces(source.client, keysToFind(from, document), searched);
     return approve(from, document, readings, places, removed);

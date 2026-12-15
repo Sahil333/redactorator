@@ -1,5 +1,6 @@
 // Fakes for failure and timing cases only: at the PDF worker's wire, the detection worker's, and
-// the browser's file writes. Each is named by what it does and checks itself: the `fakes` fixture (coverage.ts)
+// the browser's file writes; and the OCR engine, which every browser test that reads replaces
+// (docs/designs/ocr-and-images.md, T45). Each is named by what it does and checks itself: the `fakes` fixture (coverage.ts)
 // fails a test whose fake never acted, and a hold fails when it is released holding nothing.
 import { createHash } from "node:crypto";
 import { expect, type BrowserContext, type Page, type Route } from "@playwright/test";
@@ -53,6 +54,8 @@ interface PageFakes {
   detection: { readonly script: string; served: boolean } | undefined;
   /** The model worker's script, replaced by `fakeModel`: how many times it was served. */
   model: { readonly script: string; served: number } | undefined;
+  /** The OCR engine's file, replaced by `fakeOcrEngine`: how many times it was served, and whether it must be. */
+  ocr: { served: number; readonly asked: boolean } | undefined;
 }
 
 const installed = new Map<Page, PageFakes>();
@@ -68,7 +71,7 @@ function listenToWorker() {
 async function fakesOf(page: Page): Promise<PageFakes> {
   const known = installed.get(page);
   if (known !== undefined) return known;
-  const fakes: PageFakes = { acted: new Map(), log: [], expected: new Set(), worker: undefined, served: false, detection: undefined, model: undefined };
+  const fakes: PageFakes = { acted: new Map(), log: [], expected: new Set(), worker: undefined, served: false, detection: undefined, model: undefined, ocr: undefined };
   installed.set(page, fakes);
   await page.exposeFunction("fakeActed", (key: string) => {
     fakes.acted.set(key, (fakes.acted.get(key) ?? 0) + 1);
@@ -858,10 +861,115 @@ export async function checkFakes(context: BrowserContext): Promise<void> {
     if (fakes.worker !== undefined && !fakes.served) problems.push("a fake of the PDF worker served no worker script");
     if (fakes.detection?.served === false) problems.push("the fake detection worker was never served");
     if (fakes.model?.served === 0) problems.push("the fake model worker was never served");
+    if (fakes.ocr?.asked === true && fakes.ocr.served === 0) problems.push("the fake OCR engine was never served");
     const missing = () => [...fakes.expected].filter((key) => !fakes.acted.has(key));
     // A fake in the worker reports through the page, so its word can come a moment after the act.
     await expect.poll(() => missing(), { timeout: 2000 }).toEqual([]).catch(() => undefined);
     problems.push(...missing().map((key) => `${key} never acted`));
   }
   if (problems.length > 0) throw new Error(`The test's fakes did not do their job: ${problems.join("; ")}.`);
+}
+
+/** A word of a fixture's picture, as a leak entry's `words` gives it: in the picture's own pixels after T10's turn. */
+interface FixedWord {
+  readonly text: string;
+  readonly quad: readonly (readonly number[])[];
+  readonly line: number;
+}
+
+/**
+ * What the fake engine does with one picture, named as a leak entry's `words` names it: its page,
+ * counted from 1, and its place among the page's pictures. It gives `words`, or fails, holds its
+ * answer until released, or never answers, as a page that ends the tab does.
+ */
+export interface FakeOcrPicture {
+  readonly page: number;
+  readonly picture: number;
+  readonly words?: readonly FixedWord[];
+  readonly does?: "fail" | "hold" | "end";
+}
+
+/**
+ * The fake engine's table: its pictures, and how loading it goes: it loads, fails, holds until
+ * released, or never ends, as an engine that ends the tab as it loads does. `asked: false` is for a
+ * test in which the engine must not be asked for at all.
+ */
+export interface FakeOcrPlan {
+  readonly pictures: readonly FakeOcrPicture[];
+  readonly load?: "fail" | "hold" | "end";
+  readonly asked?: false;
+}
+
+/** The fake engine module, run in the OCR worker in place of engine/ocr/ocrEngine.ts: P3's `load`, which reports each load and each read. */
+function fakeEngineSource(plan: FakeOcrPlan): string {
+  return `
+const plan = ${JSON.stringify(plan)};
+const acted = ${String(acted)};
+let releases = [];
+new BroadcastChannel("fakeOcrEngine").onmessage = () => {
+  for (const go of releases.splice(0)) go();
+};
+const held = () => {
+  acted("fakeOcrEngine held");
+  return new Promise((resolve) => releases.push(resolve));
+};
+const never = () => new Promise(() => undefined);
+export async function load() {
+  acted("fakeOcrEngine load");
+  if (plan.load === "fail") throw "engine-load";
+  if (plan.load === "hold") await held();
+  if (plan.load === "end") await never();
+  return {
+    stamp: { engine: "fake", detector: "", recognizer: "", maxSide: 3300 },
+    async read(pixels, picture) {
+      acted(\`fakeOcrEngine read \${picture.page + 1} \${picture.index}\`);
+      const entry = plan.pictures.find((each) => each.page === picture.page + 1 && each.picture === picture.index);
+      if (entry?.does === "fail") throw new Error("The fake engine failed on this picture");
+      if (entry?.does === "hold") await held();
+      if (entry?.does === "end") await never();
+      return (entry?.words ?? []).map((word) => ({ ...word, score: 0.99 }));
+    },
+  };
+}
+`;
+}
+
+/** The fake engine, as a test sees it: how often it loaded, which pictures it read, and the release of what it holds. */
+export interface OcrFake {
+  /** How many times the engine was loaded. */
+  loads(): number;
+  /** Each read, as "page picture", the page counted from 1, in order. */
+  reads(): string[];
+  /** Releases a load or a read the fake holds, once it holds one. */
+  release(): Promise<void>;
+}
+
+/**
+ * Serves a fake OCR engine in place of the engine's own file as the OCR worker imports it
+ * (docs/designs/ocr-and-images.md, T45): the worker, its picture decoding and its layer step are
+ * the ones that ship.
+ */
+export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrFake> {
+  const fakes = await fakesOf(page);
+  if (fakes.ocr !== undefined) throw new Error("The OCR engine is already faked");
+  const ocr = { served: 0, asked: plan.asked !== false };
+  fakes.ocr = ocr;
+  const body = fakeEngineSource(plan);
+  await page.route("**/assets/ocrEngine-*.js", async (route) => {
+    ocr.served += 1;
+    await route.fulfill({ contentType: "text/javascript", headers: workerHeaders, body });
+  });
+  const logged = (prefix: string) => fakes.log.filter((key) => key.startsWith(prefix));
+  // The holds released so far: a release lets go of every hold there is then.
+  let released = 0;
+  return {
+    loads: () => logged("fakeOcrEngine load").length,
+    reads: () => logged("fakeOcrEngine read ").map((key) => key.slice("fakeOcrEngine read ".length)),
+    release: async () => {
+      const holds = () => logged("fakeOcrEngine held").length;
+      await expect.poll(holds, { message: "fakeOcrEngine was released holding nothing" }).toBeGreaterThan(released);
+      released = holds();
+      await page.evaluate(() => new BroadcastChannel("fakeOcrEngine").postMessage("release"));
+    },
+  };
 }

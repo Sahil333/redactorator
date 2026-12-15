@@ -2,7 +2,7 @@ import type { Result } from "../../../api/errors";
 import type { Edit } from "../../../model/document";
 import { firstPage, toEdits } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
-import type { ProjectDocument } from "../../../model/project";
+import { joined, type ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
 import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
@@ -65,7 +65,7 @@ async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispa
 export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (change: SessionChange, ...effects: (() => void)[]) => void): Promise<Result<void>> {
   const { handle } = view.parts.viewer;
   const { project, edits } = view.parts.record.present;
-  const open = project.documents.find(({ id }) => id === handle?.document);
+  const open = joined(project).find(({ id }) => id === handle?.document);
   if (open === undefined) return Promise.resolve(staleHandle);
   const document = open;
   // A lost mark's offsets point at other letters, so the worker is not asked; its guard would refuse too.

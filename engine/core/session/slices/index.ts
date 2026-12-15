@@ -9,6 +9,7 @@ import { findings, firstFindings, type FindingsPart } from "./findings";
 import { history, withNoHistory, type HistoryPart, type StepTag } from "./history";
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
+import { firstOcr, ocr, type OcrPart } from "./ocr";
 import { kept, mode, output, type KeptPart, type OutputPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
@@ -26,6 +27,7 @@ export interface SessionParts {
   readonly detection: DetectionPart;
   readonly findings: FindingsPart;
   readonly standIns: StandInsPart;
+  readonly ocr: OcrPart;
 }
 
 export const firstParts = (project: Project, table: StandInTable | "unreadable"): SessionParts => ({
@@ -40,6 +42,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   detection: firstDetection,
   findings: firstFindings,
   standIns: firstStandIns(table),
+  ocr: firstOcr,
 });
 
 /** The document an undoable record changes, and what its step undoes. A label change, and a confirm that only rejects, are not undone. */
@@ -74,6 +77,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     detection: detection(parts.detection, change),
     findings: findings(parts.findings, change),
     standIns: standIns(parts.standIns, change),
+    ocr: ocr(parts.ocr, change),
   };
   const same =
     next.record === parts.record &&
@@ -86,6 +90,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.documents === parts.documents &&
     next.detection === parts.detection &&
     next.findings === parts.findings &&
-    next.standIns === parts.standIns;
+    next.standIns === parts.standIns &&
+    next.ocr === parts.ocr;
   return same ? parts : next;
 }

@@ -621,6 +621,6 @@ against Razorpay's Test Mode where it passes against the stand-in shows the stan
 The browser tests' global setup (`tests/e2e/setup.ts`) signs the shared test account in through the
 stand-in and gives it a grant with the built `account` command, so every browser test runs as a
 paid account. `pnpm test` runs them with
-`--coverage`, which writes the counts for `server/` to `coverage/server/`; the browser tests'
-teardown (`tests/e2e/coverage.ts`) merges them into the file `fallow audit` reads, so server code
+`--coverage`, which writes the counts for `server/`, and for the OCR worker's `engine/ocr/`, to
+`coverage/unit/`; the browser tests' teardown (`tests/e2e/coverage.ts`) merges them into the file `fallow audit` reads, so server code
 is scored like the app's.

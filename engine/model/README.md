@@ -37,8 +37,16 @@ available are the ones declared in `engine/globals.ts`.
   name; intake and restore both tell a PDF by it.
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
+  `PageText.ocrWords`, absent on a page with none, holds one `OcrRange` (`start`,
+  `end`, `quad`) for each word of our layer: where its letters are in `chars`,
+  and its four corners (docs/designs/ocr-and-images.md, T23). The space the layer
+  writes after a word is in no word's range.
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).
-- `Reading` (each page's text plus the images, as stored for a project).
+- `Reading` (each page's text plus the images, as stored for a project, and
+  `pictures`, each page's pictures to read; absent reads as none).
+- `Picture` (`key`, `place`, `width`, `height`): a picture a page draws that
+  OCR reads (T9), and `MIN_PICTURE_POINTS` and `MIN_PICTURE_PIXELS`, T9's two
+  starting values.
 - `Edit`: a text range with the letters it was made on, or a box, each with a
   label; or a `standIn` edit, a stand-in and one `StretchPart` (`page`, `start`,
   `end`, `text`) for each page its stretch covers.
@@ -46,7 +54,7 @@ available are the ones declared in `engine/globals.ts`.
 - `Source` (`"original"`, the document's working copy, or `"output"`).
 - `Mode` (`"redact"` or `"pseudonymise"`): what a file made from the marks
   does with a marked value. The Session holds it.
-- `ReaderTag` (a format's name and a number, like `pdf-3`), `isReaderTag` and
+- `ReaderTag` (a format's name and a number, like `pdf-4`), `isReaderTag` and
   `readerTag`.
 - `RemovalKind` and `removalKinds`: what preparing a document removed, by
   kind, never what or how much.
@@ -74,6 +82,12 @@ available are the ones declared in `engine/globals.ts`.
   docs/designs/model-stage.md, Technical Plan, section 11). The download
   protocol declares the same list for itself; `engine/core/model-store`
   checks that the two agree.
+- `OcrPageErrorCode`: `picture-unreadable`, `picture-too-large`,
+  `engine-error`, `interrupted`, `layer-failed`, why OCR gave a page no words
+  (`ocrPageErrorCodes`). `OcrEngineErrorCode`: `engine-missing`,
+  `engine-load`, `self-test` (`ocrEngineErrorCodes`). `OcrStopCode`: those
+  three and `save-failed`, why the reading queue stopped (`ocrStopCodes`;
+  docs/designs/ocr-and-images.md, "Shapes decided here").
 
 ### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `findingMarks.ts`)
 
@@ -146,7 +160,9 @@ resolver.
 
 - `parseEdit`, `parseAppearance`, `parseDocumentModel`, `parsePageText`,
   `parsePlacedImage`, `parseReading`, `parseRemovalKind`, `isFingerprint`. Each returns the typed
-  value, or `undefined` when the input does not fit.
+  value, or `undefined` when the input does not fit. `optionalOcrWords` and
+  `optionalPictures` read a page's OCR ranges and a document's pictures, each
+  absent or whole, for the stored formats too.
 
 ### Page text helpers (`pageText.ts`)
 
@@ -339,6 +355,14 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   the user switched on or off, none by default.
   A project's optional `profile` is what Auto mode looks for; a document's
   `rejected` holds the keys of values Auto mode does not offer again there.
+  `Settings.ocr` (one of `ocrSettings`) is whether scanned pages and pictures
+  are read, `"on"` by default. A document's optional `ocr: "pending"` says it
+  is still being read; absent, it has joined (docs/designs/ocr-and-images.md,
+  T1 and T2).
+- `joined(project)`, `pending(project)` and `everyDocument(project)`: the
+  documents list as each kind of code needs it (T3), each the same array for
+  the same record. No other file reads `Project.documents`;
+  `project.test.ts` fails when one does.
 
 ### Spreading hidden values (`spread.ts`)
 

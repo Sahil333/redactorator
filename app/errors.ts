@@ -1,6 +1,6 @@
 // The sentence a user sees for each error code the app shows.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
-import type { DownloadErrorCode } from "../engine/model/errors";
+import type { DownloadErrorCode, OcrStopCode } from "../engine/model/errors";
 import { modelSpec } from "../engine/model/modelSpec";
 import { freeDocuments } from "./account/client";
 import { plural } from "./marks";
@@ -73,6 +73,8 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "busy-applying": () => "A preview is being made. Try again once it is shown.",
   "busy-marking": () => "Findings are being marked. Try again once they are marked.",
   "busy-updating": () => "Documents are being updated for this version of LocalGuard AI. Try again once they are updated.",
+  "still-reading": () => "This document is still being read.",
+  "busy-joining": () => "A document is being added to the project's work. Try again in a moment.",
   "detector-not-started": () => "Auto mode could not start. Try again.",
   "recognizer-failed": () => "Auto mode could not load its rules. Try again.",
   "detector-failed": () => "Auto mode stopped because of an error.",
@@ -98,6 +100,29 @@ export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" };
 
 /** What to tell the user about a refused restore. */
 export const restoreRefusalText = (refusal: RestoreRefusal): string | undefined => (refusal.code === "not-plain-text" ? notPlainText : errorText(refusal));
+
+/** "a", "a and b", or "a, b and c". */
+export function listed(items: readonly string[]): string {
+  const last = items.at(-1) ?? "";
+  return items.length < 2 ? last : `${items.slice(0, -1).join(", ")} and ${last}`;
+}
+
+/**
+ * What to say of a joined document with pages OCR gave no words (docs/designs/ocr-and-images.md,
+ * section 16): which pages, 0-based, or that it could not be read at all.
+ */
+export function unreadText(file: string, pages: readonly number[], all: boolean): string {
+  if (all) return `${file} could not be read. Draw boxes by hand, or remove it and add it again.`;
+  const numbers = listed(pages.map((page) => String(page + 1)));
+  return pages.length === 1 ? `Page ${numbers} of ${file} was not read. Draw boxes on it by hand.` : `Pages ${numbers} of ${file} were not read. Draw boxes on them by hand.`;
+}
+
+/** Why the reading queue stopped, said with "Try again" beside it; for a page interrupted twice, its document and 0-based page. */
+export function stoppedText(code: OcrStopCode | "interrupted", interrupted?: { readonly file: string; readonly page: number }): string {
+  if (code === "save-failed") return "What was read could not be saved. Try again.";
+  if (code === "interrupted" && interrupted !== undefined) return `Reading ${interrupted.file} stopped at page ${interrupted.page + 1}. Try again to read the pages after it.`;
+  return "Reading scanned pages could not start. Try again, or turn it off in Settings.";
+}
 
 /** What to tell the user about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
 export function errorText(error: EngineError | undefined): string | undefined {

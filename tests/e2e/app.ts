@@ -29,6 +29,13 @@ export const letterB = new URL("../../fixtures/letter-b.pdf", import.meta.url).p
 export const logoA = new URL("../../fixtures/logo-a.pdf", import.meta.url).pathname;
 export const logoB = new URL("../../fixtures/logo-b.pdf", import.meta.url).pathname;
 
+/**
+ * The reader tag this build stores a project's records under, `.redactorator/<tag>/`, and the one
+ * an older build used: a move of the tag changes the first line (docs/designs/ocr-and-images.md, T41).
+ */
+export const READER = "pdf-4";
+export const OLDER_READER = `pdf-${Number(READER.slice("pdf-".length)) - 1}`;
+
 /** A rectangle in the app's box convention: PDF points, origin top-left. See tests/oracle/README.md. */
 export type PointBox = readonly [x0: number, y0: number, x1: number, y1: number];
 
@@ -127,7 +134,7 @@ export async function watchForProjectsPage(page: Page) {
 export const projectsPageShown = (page: Page) => page.evaluate(() => sessionStorage.getItem("projects-page-shown") !== null);
 
 /** Opens the settings panel at `section`. */
-export async function openSettings(page: Page, section: "Appearance" | "Auto"): Promise<Locator> {
+export async function openSettings(page: Page, section: "Appearance" | "Auto" | "Reading"): Promise<Locator> {
   await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: section }).click();
@@ -170,11 +177,12 @@ export async function show(page: Page, file: string): Promise<void> {
 }
 
 /**
- * A complete settings file in which Auto runs `auto`, with every other setting at its default
- * (docs/designs/model-stage.md, Detailed Implementation Plan, P2).
+ * A complete settings file in which Auto runs `auto` and OCR is `ocr`, with every other setting at
+ * its default (docs/designs/model-stage.md, Detailed Implementation Plan, P2;
+ * docs/designs/ocr-and-images.md, T7).
  */
-const settingsWith = (auto: Settings["auto"]) =>
-  JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds: {} });
+const settingsWith = (auto: Settings["auto"], ocr: Settings["ocr"]) =>
+  JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds: {}, ocr });
 
 /**
  * The path of `path` inside the subfolder of the browser's storage that holds the projects and
@@ -188,7 +196,7 @@ export const inAccount = (path: string, account = sharedAccountId()): string => 
  * first; a settings file already there is left as it is, so a test that opens the app again keeps
  * what it stored.
  */
-async function storeAuto(page: Page, records: string, auto: Settings["auto"]): Promise<void> {
+async function storeAuto(page: Page, records: string, auto: Settings["auto"], ocr: Settings["ocr"]): Promise<void> {
   await page.goto("/favicon.svg");
   await page.evaluate(async ({ path, settings }) => {
     let records = await navigator.storage.getDirectory();
@@ -202,22 +210,26 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"]): P
     const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
     await writable.write(settings);
     await writable.close();
-  }, { path: records, settings: settingsWith(auto) });
+  }, { path: records, settings: settingsWith(auto, ocr) });
 }
 
 /**
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
- * "model" both stages, in the settings of `account`, the shared account unless a test names the one
- * it signed in as; unless `auto` is "untouched", for a test that checks what is in storage: then
- * nothing is written.
+ * "model" both stages, and that OCR is off, unless `ocr` is "on", in the settings of `account`,
+ * the shared account unless a test names the one it signed in as; unless `auto` is "untouched",
+ * for a test that checks what is in storage: then nothing is written, and OCR is on.
  */
 export async function openApp(
   page: Page,
   path = "/",
-  { auto = "patterns", account = sharedAccountId() }: { readonly auto?: "patterns" | "model" | "untouched"; readonly account?: string } = {},
+  {
+    auto = "patterns",
+    ocr = "off",
+    account = sharedAccountId(),
+  }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly account?: string } = {},
 ): Promise<void> {
-  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns");
+  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr);
   await page.goto(path);
   await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
 }
@@ -606,7 +618,7 @@ export const storedJson = (page: Page, path: string): Promise<unknown> => jsonAt
 
 /** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it. */
 async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
-  for (const place of ["pdf-3/", "pdf-2/", ""]) {
+  for (const place of [`${READER}/`, `${OLDER_READER}/`, ""]) {
     const text = await textAt(page, `${records}/${place}project.json`);
     if (text !== undefined) return text;
   }
@@ -642,7 +654,7 @@ export async function projectFolder(page: Page, name: string, within = inAccount
 
 /** The project file this build stored for the project named `project`, in the account's subfolder `within` (the shared account's by default). */
 export async function projectFile(page: Page, project: string, within = inAccount("")): Promise<unknown> {
-  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.redactorator/pdf-3/project.json`);
+  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.redactorator/${READER}/project.json`);
 }
 
 /** The id of document `file` in the project named `project`. */
@@ -662,7 +674,7 @@ export async function workingCopyName(page: Page, project: string, file: string)
 
 /** The removal kinds preparing document `file` recorded, as its stored reading lists them. */
 export async function removedKinds(page: Page, project: string, file: string): Promise<unknown[]> {
-  const reading = await storedJson(page, `${await projectFolder(page, project)}/.redactorator/pdf-3/text/${await documentId(page, project, file)}.json`);
+  const reading = await storedJson(page, `${await projectFolder(page, project)}/.redactorator/${READER}/text/${await documentId(page, project, file)}.json`);
   const removed: unknown = typeof reading === "object" && reading !== null ? Reflect.get(reading, "removed") : undefined;
   return Array.isArray(removed) ? removed : [];
 }
@@ -672,7 +684,7 @@ export async function removedKinds(page: Page, project: string, file: string): P
  * whose path is returned: what the app shows, marks and writes from.
  */
 export async function workingCopy(page: Page, project: string, file: string): Promise<string> {
-  const stored = inAccount(`${await projectFolder(page, project)}/.redactorator/pdf-3/working/${await workingCopyName(page, project, file)}`);
+  const stored = inAccount(`${await projectFolder(page, project)}/.redactorator/${READER}/working/${await workingCopyName(page, project, file)}`);
   const bytes = await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -702,11 +714,11 @@ export async function writeStored(page: Page, path: string, text: string): Promi
 }
 
 /**
- * Makes the project named `project` look as if an older build, with the reader tag `pdf-2`, had
- * stored it: every file under its `pdf-3/` folder moves to `pdf-2/`. Read document ids first.
+ * Makes the project named `project` look as if an older build, with the reader tag `OLDER_READER`,
+ * had stored it: every file under its `READER` folder moves to the older one. Read document ids first.
  */
 export async function storeUnderOlderReader(page: Page, project: string): Promise<void> {
-  await page.evaluate(async (path) => {
+  await page.evaluate(async ({ path, tags }) => {
     let records = await navigator.storage.getDirectory();
     for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
     async function copy(from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) {
@@ -719,9 +731,9 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
         }
       }
     }
-    await copy(await records.getDirectoryHandle("pdf-3"), await records.getDirectoryHandle("pdf-2", { create: true }));
-    await records.removeEntry("pdf-3", { recursive: true });
-  }, inAccount(`${await projectFolder(page, project)}/.redactorator`));
+    await copy(await records.getDirectoryHandle(tags.reader), await records.getDirectoryHandle(tags.older, { create: true }));
+    await records.removeEntry(tags.reader, { recursive: true });
+  }, { path: inAccount(`${await projectFolder(page, project)}/.redactorator`), tags: { reader: READER, older: OLDER_READER } });
 }
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */

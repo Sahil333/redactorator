@@ -10,6 +10,7 @@ import { createLibrary, type FirstStore } from "./library/facade";
 import { can } from "./library/gate";
 import { firstLibrary, library, type LibraryParts } from "./library/slices";
 import { modelStoreClient } from "./model-store/client";
+import { ocrClient } from "./ocr-client/client";
 import { firstModel, model, startsByItself, type ModelChange, type ModelPart } from "./model-store/slice";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
 import type { LockPort, WorkerChannel } from "./ports";
@@ -94,7 +95,8 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
  * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
  * the model client over the workers `startModelWorker` makes, the model-store client over the
- * download worker `startFetchWorker` makes, and the Library over the first store. Intake, adding
+ * download worker `startFetchWorker` makes, the OCR client over the workers `startOcrWorker`
+ * makes, and the Library over the first store. Intake, adding
  * and importing draw on the account's `allowance`. No Session is open.
  */
 export function createEngine(
@@ -104,6 +106,7 @@ export function createEngine(
     readonly startModelWorker: () => WorkerChannel;
     readonly startRestoreWorker: () => WorkerChannel;
     readonly startFetchWorker: () => WorkerChannel;
+    readonly startOcrWorker: () => WorkerChannel;
     readonly lock: LockPort;
     readonly allowance: AllowancePort;
   },
@@ -122,7 +125,15 @@ export function createEngine(
     if (startsByItself(part, library.settings.settings)) models.download(false);
   });
   const { allowance } = start;
-  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, allowance.budget(), onPdf);
+  const take = (files: readonly IncomingFile[], onPdf?: OnPdf) => intake(files, client, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, onPdf);
+  // The open Session's reading queue checks the setting `ocr` whenever it changes (docs/designs/ocr-and-images.md, T6).
+  let ocrSetting = dispatcher.getState().library.settings.settings.ocr;
+  dispatcher.subscribe(() => {
+    const { library, session: open } = dispatcher.getState();
+    if (library.settings.settings.ocr === ocrSetting) return;
+    ocrSetting = library.settings.settings.ocr;
+    open?.ocrSettingChanged();
+  });
   const session: SessionHost = {
     state() {
       const { worker, library, model: part, session: open } = dispatcher.getState();
@@ -138,6 +149,8 @@ export function createEngine(
     checkModel: () => models.check(),
     // The same for restore: a closing Session stops it, which ends its worker.
     restore: restoreClient(start.startRestoreWorker),
+    // The OCR client starts its worker for a reading or a layer step, and the Session ends it when its queue is empty or it closes.
+    ocr: ocrClient(start.startOcrWorker),
     intake: take,
     allowance,
     addCustomType: (name) => addCustomType(name),

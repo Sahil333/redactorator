@@ -18,8 +18,10 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - Branded numbers, and the guard for each: `FileNumber` / `isFileNumber`,
   `PreparationNumber` / `isPreparationNumber`, `MatchNumber` / `isMatchNumber`.
   Each guard accepts only a positive integer.
-- `READER_TAG` (`"pdf-3"`): how this build prepares and reads PDFs, its MuPDF
-  build included. It changes on any change to preparation, to reading, or to
+- `READER_TAG` (`"pdf-4"`): how this build prepares and reads PDFs, its MuPDF
+  build included. It became `pdf-4` in phase 7's slice S1, where a working copy
+  can first hold our OCR layer and a prepared reading lists its pictures to read
+  (docs/designs/ocr-and-images.md, T41). It changes on any change to preparation, to reading, or to
   `vendor/mupdf`'s patches or `SHA256SUMS`. The core reads it from here, so
   the core and the worker share one constant.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
@@ -32,7 +34,7 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   for), `restorePage` (`file`, `page`, `scale`) or `restoreClose` (`file`). There
   `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
-  `preparedBytes`, `reading`, `removed`), `matched`, `refused`, `opened`,
+  `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
   the file holds with its page and box), `shown` (`file`), `restored` (`file`, `bytes`, `pages`,
   `count`), or `error` (`file: FileNumber | undefined`). `restorePage` is

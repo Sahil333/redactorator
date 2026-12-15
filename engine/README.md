@@ -7,9 +7,11 @@ and approval, and writes cleaned files, all in the browser. The app talks to it
 through one `Engine` object (`./api`). `./core` implements that object. The PDF
 work runs in a Web Worker (`./pdf`), restore into an AI's PDF in a second one from
 the same script, Auto mode's detection in a third (`./detect`), and the model
-stage's runtime in a fourth (`./detect-model`), and the download of the model's
+stage's runtime in a fourth (`./detect-model`), the download of the model's
 pieces in a fifth (`./fetch`), the one place that makes a request beyond the
-app's own files. Auto mode searches a document's stored page text with the rules
+app's own files, and OCR in a sixth (`./ocr`), which reads the pictures of
+documents still being read and writes their invisible text layer
+(docs/designs/ocr-and-images.md). Auto mode searches a document's stored page text with the rules
 of the packs a run loads, and the Session turns the hits into found values
 that become marks only when the user confirms them. The packs and their
 identifiers are listed in [detect/README.md](./detect/README.md). `./host-browser` supplies the browser pieces the core asks for:
@@ -30,10 +32,11 @@ one may import (see Invariants).
   `tsconfig.base.json` `files`.
 - `tsconfig.base.json`: ES2024 with no DOM types. `model`, `storage`,
   `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol`,
-  `api`, `core`, `pdf`, `detect`, `detect-model` and `fetch` each extend it
-  with their own tsconfig. Three exceptions: the worker entries
-  `pdf/worker.ts`, `detect/detectWorker.ts`, `detect-model/modelWorker.ts` and
-  `fetch/fetchWorker.ts` are built by their folder's `tsconfig.worker.json`
+  `ocr-protocol`, `api`, `core`, `pdf`, `detect`, `detect-model`, `fetch` and
+  `ocr` each extend it with their own tsconfig. Three exceptions: the worker
+  entries `pdf/worker.ts`, `detect/detectWorker.ts`,
+  `detect-model/modelWorker.ts`, `fetch/fetchWorker.ts` and
+  `ocr/ocrWorker.ts` are built by their folder's `tsconfig.worker.json`
   (adds the `WebWorker` lib; the model worker's also adds `vite/client` for its
   `?url` imports); `browser-store`'s tsconfig adds the `DOM` lib, which types
   a folder's `entries()`, and leaves out `globals.ts`, which that lib declares
@@ -54,6 +57,8 @@ one may import (see Invariants).
   - [detect-model](./detect-model/README.md): the model worker. It starts ONNX Runtime Web with a probe graph; it loads no model yet.
   - [fetch-protocol](./fetch-protocol/README.md): the messages between the core and the download worker, the shape of `model-files.json`, and their parsers.
   - [fetch](./fetch/README.md): the download worker. It fetches, checks and stores the model's pieces.
+  - [ocr-protocol](./ocr-protocol/README.md): the messages between the core and the OCR worker, and their parsers.
+  - [ocr](./ocr/README.md): the OCR worker. It decodes a page's pictures, has the OCR engine read them, and writes our layer.
   - [host-browser](./host-browser/README.md): `createBrowserEngine`, which fills the core's ports with browser APIs.
 
 ## Invariants
@@ -65,9 +70,11 @@ one may import (see Invariants).
     import `model`, where a page's, a finding's and the settings' types live.
   - `pdf-protocol` imports `model`.
   - `api` imports `model` and `storage`.
-  - `detect-protocol` and `model-protocol` import `model`.
+  - `detect-protocol`, `model-protocol` and `ocr-protocol` import `model`.
   - `core` imports `model`, `storage`, `api`, `pdf-protocol`,
-    `detect-protocol`, `model-protocol` and `fetch-protocol`.
+    `detect-protocol`, `model-protocol`, `fetch-protocol` and `ocr-protocol`.
+  - `ocr` imports `model`, `ocr-protocol` and `pdf`: the OCR worker runs MuPDF
+    itself.
   - `detect` imports `model` and `detect-protocol`.
   - `detect-model` imports `model`, `model-protocol`, `storage` and
     `browser-store`.
@@ -76,16 +83,17 @@ one may import (see Invariants).
     `pdf-write`. It is the only zone that may import `pdf-write`
     (`pdf/write/**`), which imports only `model` and `pdf`.
   - `host-browser` imports `model`, `storage`, `pdf-protocol`, `api`, `core`
-    and `browser-store`. Four lines are exempt: `host-browser/workerChannel.ts`
+    and `browser-store`. Five lines are exempt: `host-browser/workerChannel.ts`
     names `../pdf/worker.ts`, `../detect/detectWorker.ts`,
-    `../detect-model/modelWorker.ts` and `../fetch/fetchWorker.ts` to start the
-    workers, each under a `fallow-ignore-next-line boundary-violation` comment.
+    `../detect-model/modelWorker.ts`, `../fetch/fetchWorker.ts` and
+    `../ocr/ocrWorker.ts` to start the workers, each under a
+    `fallow-ignore-next-line boundary-violation` comment.
   - `app` imports `model`, `storage`, `api` and `host-browser`, and
     `browser-store` through what `host-browser/stores.ts` exports again; `tests`
     may import every zone.
 - Only `host-browser`, `browser-store` and the worker entries `pdf/worker.ts`,
-  `detect/detectWorker.ts`, `detect-model/modelWorker.ts` and
-  `fetch/fetchWorker.ts` use DOM or worker APIs. The rest of the engine compiles against `tsconfig.base.json` (ES2024,
+  `detect/detectWorker.ts`, `detect-model/modelWorker.ts`,
+  `fetch/fetchWorker.ts` and `ocr/ocrWorker.ts` use DOM or worker APIs. The rest of the engine compiles against `tsconfig.base.json` (ES2024,
   no DOM) and uses only the three globals in `globals.ts`: `crypto.randomUUID`
   (`model/project.ts`, `core/stored/projects.ts`), `crypto.subtle.digest`
   (`storage/hash.ts`) and `TextDecoder` (`core/stored/projects.ts`).
@@ -95,7 +103,7 @@ one may import (see Invariants).
 - `globals.ts` declares types only and has no runtime effect.
 - The subfolders' effects are listed in their READMEs. In short: Web Worker
   messages (`pdf`, `core/pdf-client`, `detect`, `core/detect-client`,
-  `detect-model`, `fetch`, `core/model-store`), File System Access reads and
+  `detect-model`, `fetch`, `core/model-store`, `ocr`, `core/ocr-client`), File System Access reads and
   writes (`browser-store`, through `core/stored` and `fetch`), and Web Locks
   (`host-browser`). One network request beyond the app's own files: `fetch`
   downloads the model's pieces, each with a plain `GET`, and is never sent

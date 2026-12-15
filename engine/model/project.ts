@@ -43,6 +43,11 @@ export interface ProjectDocument {
   readonly removedSeen: readonly RemovalKind[];
   /** Keys of values the user unticked in a confirmed findings review: Auto mode does not offer them again here. */
   readonly rejected: readonly string[];
+  /**
+   * Set while the document is still being read: it takes no part in the project's work until its
+   * reading ends and it joins (docs/designs/ocr-and-images.md, T1 and T2). Absent once joined.
+   */
+  readonly ocr?: "pending";
 }
 
 /**
@@ -72,11 +77,35 @@ export interface Project {
   readonly name: string;
   readonly created: string;
   readonly archived: boolean;
+  /** Read only through `joined`, `pending` and `everyDocument`, which a unit test holds every other file to (T3). */
   readonly documents: readonly ProjectDocument[];
   readonly hidden: readonly HiddenValue[];
   /** What Auto mode looks for; absent until the user chooses. */
   readonly profile?: Profile;
 }
+
+// The documents list, as each kind of code needs it (docs/designs/ocr-and-images.md, T3). A project
+// record never changes once made, so each list is worked out once per record, and the same array
+// comes back for the same record.
+const joinedOf = new WeakMap<Project, readonly ProjectDocument[]>();
+const pendingOf = new WeakMap<Project, readonly ProjectDocument[]>();
+
+function cached(cache: WeakMap<Project, readonly ProjectDocument[]>, project: Project, keep: (document: ProjectDocument) => boolean): readonly ProjectDocument[] {
+  const known = cache.get(project);
+  if (known !== undefined) return known;
+  const documents = project.documents.filter(keep);
+  cache.set(project, documents);
+  return documents;
+}
+
+/** The documents that take part in the project's work: every one but those still being read. */
+export const joined = (project: Project): readonly ProjectDocument[] => cached(joinedOf, project, (document) => document.ocr === undefined);
+
+/** The documents still being read, in the order they were added. */
+export const pending = (project: Project): readonly ProjectDocument[] => cached(pendingOf, project, (document) => document.ocr === "pending");
+
+/** Every document, joined or still being read, in the order they were added: for code that keeps or lists them all. */
+export const everyDocument = (project: Project): readonly ProjectDocument[] => project.documents;
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;
 /** What a press of Auto runs: the pattern stage alone, or the model stage after it. */
@@ -89,6 +118,11 @@ export interface Settings {
   readonly auto: AutoRuns;
   /** The model's kinds the user switched, on or off; a kind not listed follows the spec. */
   readonly kinds: Readonly<Partial<Record<KindId, boolean>>>;
+  /** Whether scanned pages and pictures are read (docs/designs/ocr-and-images.md, T6). */
+  readonly ocr: OcrSetting;
 }
 
-export const defaultSettings: Settings = { appearance: { colour: "#000000", label: false }, customTypes: [], auto: "patterns-and-model", kinds: {} };
+export const ocrSettings = ["on", "off"] as const;
+export type OcrSetting = (typeof ocrSettings)[number];
+
+export const defaultSettings: Settings = { appearance: { colour: "#000000", label: false }, customTypes: [], auto: "patterns-and-model", kinds: {}, ocr: "on" };

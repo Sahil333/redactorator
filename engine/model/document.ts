@@ -1,5 +1,5 @@
 import type { Brand } from "./brand";
-import type { Box, Matrix, PageIndex, Points } from "./geometry";
+import type { Box, Matrix, PageIndex, Points, Quad } from "./geometry";
 import type { StandIn } from "./standIns";
 
 /** RED-6: the colour of each redaction box, as `#rrggbb`, and whether it carries a `[TYPE]` label. */
@@ -32,6 +32,20 @@ export type PageChar = { readonly c: string; readonly box: Box } | { readonly c:
 
 export interface PageText {
   readonly chars: readonly PageChar[];
+  /**
+   * Where our layer's words are in `chars` (docs/designs/ocr-and-images.md, T23): one range of
+   * offsets, [start, end), for each word OCR read and the layer placed, with the word's box. The
+   * space our layer writes after a word is the layer's own, and in no word's range. Absent on a
+   * page with no such word.
+   */
+  readonly ocrWords?: readonly OcrRange[];
+}
+
+/** One word of our layer in a page's text: its offsets, and its four corners as OCR gave them. */
+export interface OcrRange {
+  readonly start: number;
+  readonly end: number;
+  readonly quad: Quad;
 }
 
 /**
@@ -51,10 +65,34 @@ export interface PlacedImage {
   readonly fingerprint: string;
 }
 
+/**
+ * A picture a page draws that OCR reads (docs/designs/ocr-and-images.md, T9): drawn at least
+ * `MIN_PICTURE_POINTS` high and wide, and at least `MIN_PICTURE_PIXELS` on its shorter side.
+ */
+export interface Picture {
+  /**
+   * The same wherever one picture object is drawn: the number of its object in the working copy,
+   * or, for a picture written inside a page's content, the page and its place among the pictures
+   * the page draws. Used only while the document is read (T11).
+   */
+  readonly key: string;
+  /** Places the picture's unit square in page space (see `Points`), its first row of pixels at y = 0. */
+  readonly place: Matrix;
+  /** Its size in pixels, as stored. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/** T9's starting values: the least a picture is drawn, in points, and its least side, in pixels. */
+export const MIN_PICTURE_POINTS = 18;
+export const MIN_PICTURE_PIXELS = 32;
+
 /** What the engine reads from a document for the project to keep: each page's text and its images. */
 export interface Reading {
   readonly texts: readonly [PageText, ...PageText[]];
   readonly images: readonly PlacedImage[];
+  /** Each page's pictures to read, by page; absent reads as none. */
+  readonly pictures?: readonly (readonly Picture[])[];
 }
 
 /** One page's part of a stretch: [start, end) of the page's text, and the letters there. */
