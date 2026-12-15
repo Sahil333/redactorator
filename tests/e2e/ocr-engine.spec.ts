@@ -19,6 +19,8 @@ test("a made-up scan is read by the real engine, and joins with the words it rea
 
   // Three pages of 1,020 by 1,320 pixels, read by a coverage build on a shared machine.
   await expect(inExplorer(page, "ocr-scan.pdf")).toContainText(/Not started|In review/, { timeout: 120_000 });
+  // The queue is empty, so the OCR worker ends (T17); the test's counts are read once it has.
+  await expect.poll(() => page.workers().filter((worker) => /ocrWorker/.test(worker.url())).length).toBe(0);
   const pages = await storedPages(page, "ocr-scan.pdf");
   expect(pages[0]).toContain("Claimant: Marisol Quintero-Hale");
   expect(pages[1]).toContain("Desmond Achterberg");

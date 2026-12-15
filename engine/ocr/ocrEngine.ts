@@ -60,11 +60,15 @@ const modelOf =
     return { data: answer.data, dims: answer.dims };
   };
 
+/** The file at `url`, or undefined when it cannot be had whole. */
+const download = (url: string): Promise<ArrayBuffer | undefined> =>
+  fetch(url)
+    .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+    .catch(() => undefined);
+
 /** The model in the build's file `name` at `url`, checked against the manifest; rejects with `engine-missing` when the file cannot be had, and `engine-load` when it is not that file or the runtime cannot make its session. */
 async function model(url: string, name: string): Promise<Model> {
-  const response = await fetch(url).catch(() => undefined);
-  if (response?.ok !== true) throw "engine-missing" satisfies OcrEngineErrorCode;
-  const body = await response.arrayBuffer().catch(() => undefined);
+  const body = await download(url);
   if (body === undefined) throw "engine-missing" satisfies OcrEngineErrorCode;
   const bytes = new Uint8Array(body);
   if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256Of(name)) throw "engine-load" satisfies OcrEngineErrorCode;
