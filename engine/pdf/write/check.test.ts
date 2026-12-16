@@ -11,7 +11,11 @@ import { isStandIn } from "../../model/standIns";
 import { glyphsOf, overlap } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { readText, withPage, withPdfPage } from "../text";
+import { checkCodes, checkRules } from "../../model/check";
 import { writeAndCheck, WriteRefused } from "./index";
+
+type Rules = Parameters<typeof writeAndCheck>[6];
+type Written = ReturnType<typeof writeAndCheck>;
 
 const LINE = "BT /F1 12 Tf 72 700 Td (Received from Benedict Ashcombe today.) Tj ET";
 const helvetica = new mupdf.Font("Helvetica");
@@ -60,13 +64,13 @@ function pseudonymise(content: string) {
   const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
   const end = start + "Benedict Ashcombe".length;
   const edit: Edit = { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
-  return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false);
+  return (rules: Rules) => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false, rules);
 }
 
-/** The refusal `write` throws. */
-function refusal(write: () => unknown): WriteRefused {
+/** The refusal `write` throws under `rules`. */
+function thrown(write: (rules: Rules) => Written, rules: Rules): WriteRefused {
   try {
-    write();
+    write(rules).output.destroy();
   } catch (error) {
     if (error instanceof WriteRefused) return error;
     throw error;
@@ -74,14 +78,38 @@ function refusal(write: () => unknown): WriteRefused {
   throw new Error("The file was not refused");
 }
 
+/**
+ * A file `write` makes that fails a rule of the check, both ways (docs/designs/warn-never-refuse.md):
+ * under the rules as they are, it is given out with a finding of that code and place; with that
+ * rule's switch set to "refuse", it is refused as before, which is returned. A write that makes no
+ * file at all is refused under any rules.
+ */
+function refusal(write: (rules: Rules) => Written): WriteRefused {
+  let given: Written;
+  try {
+    given = write(checkRules);
+  } catch (error) {
+    if (!(error instanceof WriteRefused)) throw error;
+    expect(checkCodes, "a rule of the check refused under rules that only warn").not.toContain(error.code);
+    return error;
+  }
+  given.output.destroy();
+  const [first] = given.warnings.findings;
+  if (first === undefined) throw new Error("The file was given out, and the check found nothing");
+  const refused = thrown(write, { ...checkRules, [first.code]: "refuse" });
+  expect(given.warnings.findings).toContainEqual({ code: refused.code, ...refused.data });
+  return refused;
+}
+
 /** The text of the written page, white space aside. */
 const readOut = (output: mupdf.PDFDocument) => withPage(output, 0, (page) => readText(page).text.chars.map(({ c }) => c).join("").replace(/\s/g, ""));
 
 describe("the check's rule 4", () => {
-  test("passes a stand-in that is written and shows, and reports where it is drawn", () => {
-    const { written, output } = pseudonymise(LINE)();
+  test("passes a stand-in that is written and shows, with no finding, and reports where it is drawn", () => {
+    const { written, output, warnings } = pseudonymise(LINE)(checkRules);
     output.destroy();
     expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
+    expect(warnings).toEqual({ findings: [], more: 0 });
   });
 
   // T35: "shows" and "reads back" no longer refuse a file.
@@ -93,14 +121,15 @@ describe("the check's rule 4", () => {
     ["whose last letters a shape drawn after it covers", `${LINE} 1 g 190 690 20 20 re f`],
     ["most of whose height a shape drawn after it covers", `${LINE} 1 g 140 698 140 9 re f`],
   ])("leaves as written a stand-in %s, with no value left", (_, content) => {
-    const { written, output } = pseudonymise(content)();
+    const { written, output, warnings } = pseudonymise(content)(checkRules);
+    expect(warnings.findings).toEqual([]);
     expect(readOut(output)).toBe("ReceivedfromPERSON_1today.");
     expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
     output.destroy();
   });
 
   test("deletes a value in text the patch writes no stand-in for, a stencil, and writes nothing in its place", () => {
-    const { written, output } = pseudonymise("BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET")();
+    const { written, output } = pseudonymise("BT /F1 12 Tf 7 Tr 72 700 Td (Received from Benedict Ashcombe today.) Tj ET")(checkRules);
     expect(readOut(output)).toBe("Receivedfromtoday.");
     expect(written).toEqual([]);
     output.destroy();
@@ -176,7 +205,7 @@ describe("a page with our OCR layer", () => {
   test("a page with no mark leaves with no layer, and keeps its typed text and stamp", () => {
     const bytes = scan(`${PICTURE} ${STAMP} BT /F1 12 Tf 72 300 Td (Typed line) Tj ET ${layer(3)}`);
     const { original, ocr } = opened(bytes);
-    const { output } = writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false);
+    const { output } = writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false, checkRules);
     expect(readOut(output)).toBe("PAIDTypedline");
     output.destroy();
   });
@@ -193,7 +222,7 @@ describe("a page with our OCR layer", () => {
       { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" },
       { kind: "standIn", standIn, parts: [{ page, start, end: start + 17, text: rangeText(text, start, start + 17) }] },
     ];
-    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: false }, ocr, false);
+    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: false }, ocr, false, checkRules);
     expect(readOut(output)).toBe("ReceivedfromPERSON_1today.PAID");
     expect(written).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
     // The box over the word is drawn as a path round its padded region: a quarter of its height
@@ -213,7 +242,7 @@ describe("a page with our OCR layer", () => {
     // layer out also takes it, and no rule lets a letter that is not ours go.
     const bytes = scan(`${PICTURE} BT /F1 5 Tf 3 Tr 1 0 0 1 216 601 Tm (Q) Tj ET ${layer(3)}`);
     const { original, ocr } = opened(bytes);
-    const refused = refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false));
+    const refused = refusal((rules) => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false, rules));
     expect(refused.code).toBe("extra-text-removed");
   });
 
@@ -222,14 +251,14 @@ describe("a page with our OCR layer", () => {
     const { original, page, text } = opened(bytes);
     const past = text.chars.length + 5;
     const ranges: OcrRange[] = [{ start: past - 3, end: past, quad: [[72, 180], [100, 180], [100, 192], [72, 192]] }];
-    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, new Map([[page, ranges]]), false)).code).toBe("apply-failed");
+    expect(refusal((rules) => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, new Map([[page, ranges]]), false, rules)).code).toBe("apply-failed");
   });
 
   test("a letter of the layer left in the file refuses it", () => {
     // Drawn text where the ranges say our layer is: the layer's removal keeps it, as it shows.
     const bytes = scan(`${PICTURE} ${layer(0)}`);
     const { original, ocr } = opened(bytes);
-    expect(refusal(() => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false)).code).toBe("check-failed");
+    expect(refusal((rules) => writeAndCheck(original, bytes, [], { colour: "#000000", label: false }, ocr, false, rules)).code).toBe("check-failed");
   });
 });
 
@@ -282,7 +311,7 @@ describe("a leaning line of our OCR layer", () => {
       mode === "Redact"
         ? { kind: "text", page, start: desmond.start, end: desmond.end, text: "Desmond", label: "Person" }
         : { kind: "standIn", standIn, parts: [{ page, start: desmond.start, end: desmond.end, text: "Desmond" }] };
-    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]), false);
+    return (rules: Rules) => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map([[page, ranges]]), false, rules);
   }
 
   /** The turn, in degrees, from the first to the last letter left on the written page. */
@@ -294,7 +323,7 @@ describe("a leaning line of our OCR layer", () => {
   };
 
   test("prints a box's type along the line, and the check reads it back there", () => {
-    const { output } = written("")();
+    const { output } = written("")(checkRules);
     const read = withPage(output, 0, (page) => readText(page).text.chars.map(({ c }) => c).join("").replace(/\s/g, ""));
     expect(read).toBe("[PERSON]");
     // The type's letters run along the line: its last letter lower on the page than its first, by the turn.
@@ -303,7 +332,7 @@ describe("a leaning line of our OCR layer", () => {
   });
 
   test("writes a stand-in along the line in Pseudonymise, at the word's place, and the rest of the layer goes (T27, T36)", () => {
-    const { output, written: standIns } = written("", "Pseudonymise")();
+    const { output, written: standIns } = written("", "Pseudonymise")(checkRules);
     expect(readOut(output)).toBe("PERSON_1");
     expect(turnOf(output)).toBeCloseTo(DEGREES, 0);
     expect(standIns).toMatchObject([{ page: 0, standIn: "PERSON_1" }]);
@@ -348,12 +377,12 @@ describe("a value on a turned line of typed text", () => {
       mode === "Redact"
         ? { kind: "text", page, start, end, text: rangeText(text, start, end), label: "Person" }
         : { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
-    return () => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false);
+    return (rules: Rules) => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false, rules);
   }
 
   test("at 5 degrees, Redact deletes the name under a box that leans with the line, its type along it, and keeps the words beside it, also from a mark that starts at the space before it", () => {
     for (const space of [false, true]) {
-      const { output } = turned(5, "Redact", { space })();
+      const { output } = turned(5, "Redact", { space })(checkRules);
       expect(readOut(output)).toBe("Copytoandthebank.[PERSON]");
       const type = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ c }) => "[PERSON]".includes(c));
       const [first, last] = [type[0], type.at(-1)];
@@ -364,7 +393,7 @@ describe("a value on a turned line of typed text", () => {
   });
 
   test("at 5 degrees, Pseudonymise deletes the name and keeps the words beside it, with nothing in its place", () => {
-    const { output, written } = turned(5, "Pseudonymise")();
+    const { output, written } = turned(5, "Pseudonymise")(checkRules);
     expect(readOut(output)).toBe("Copytoandthebank.");
     expect(written).toEqual([]);
     output.destroy();
@@ -459,7 +488,7 @@ describe("rule 4 without other ink", () => {
       if (!isStandIn(standIn)) throw new Error("Not a stand-in");
       return { kind: "standIn", standIn, parts: [{ page: at, start, end, text: rangeText(text, start, end) }] };
     });
-    return () => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, kind === "scan" ? new Map([[at, ranges]]) : new Map(), false);
+    return (rules: Rules) => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, kind === "scan" ? new Map([[at, ranges]]) : new Map(), false, rules);
   }
 
   // "Benedict Ashcombe" is longer than PERSON_1, so its last letters lie past the stand-in's end.
@@ -485,7 +514,7 @@ describe("rule 4 without other ink", () => {
     (_, kind, lines, value, left, inBox) => {
       // Written without it, the same marks make a file: the refusal is the letter's. The letter's
       // centre, about a quarter of its size above its baseline, is where the case says.
-      const { output, written } = pseudonymised(kind, lines, [value])();
+      const { output, written } = pseudonymised(kind, lines, [value])(checkRules);
       output.destroy();
       const box = written[0]?.box;
       const [x, y] = [left.at[0] + (kind === "scan" ? 0.5 : 0) + widthOf(left.c) / 2, 792 - left.at[1] - 3];
@@ -514,7 +543,7 @@ describe("rule 4 without other ink", () => {
       { words: ["Copy", "to", "Rosamund", "Okafor"], at: [72, 600] },
       { words: ["Desmond", "Achterberg", "signed"], at: [72, 600 - pitch] },
     ];
-    const { output, written } = pseudonymised("scan", lines, [["Rosamund", "Okafor"], ["Desmond", "Achterberg"]])();
+    const { output, written } = pseudonymised("scan", lines, [["Rosamund", "Okafor"], ["Desmond", "Achterberg"]])(checkRules);
     expect(written).toMatchObject([{ standIn: "PERSON_1" }, { standIn: "PERSON_2" }]);
     expect(readOut(output)).toBe("PERSON_1PERSON_2");
     const [upper, lower] = standInLetters(output, ["PERSON_1", "PERSON_2"]);
@@ -539,7 +568,7 @@ describe("rule 4 without other ink", () => {
       { kind: "standIn", standIn, parts: [{ page, start, end: start + 17, text: rangeText(text, start, start + 17) }] },
       { kind: "box", page, box, label: "Person" },
     ];
-    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false, checkRules);
     expect(readOut(output)).toContain("[PERSON]");
     expect(written).toMatchObject([{ standIn: "PERSON_1" }]);
     output.destroy();
@@ -553,7 +582,7 @@ describe("rule 4 without other ink", () => {
       { words: ["Paid", "to", "Ann"], at: [72, 700] },
       { words: ["Kept", "words"], at: [140, 690] },
     ];
-    const { output, written } = pseudonymised("typed", lines, [["Ann", "Ann"]])();
+    const { output, written } = pseudonymised("typed", lines, [["Ann", "Ann"]])(checkRules);
     expect(written).toMatchObject([{ standIn: "PERSON_1" }]);
     expect(readOut(output)).toBe("PaidtoPERSON_1Keptwords");
     // The kept line's letters, on its baseline, 102 points down the page: the stand-in's box reaches them.
@@ -595,13 +624,13 @@ describe("a copy of a value's letter that the reader took for the letter itself"
       if (start === -1 || !isStandIn(standIn)) throw new Error(`No ${value}`);
       return { kind: "standIn", standIn, parts: [{ page: at, start, end: start + value.length, text: rangeText(text, start, start + value.length) }] };
     });
-    return () => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+    return (rules: Rules) => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false, rules);
   }
 
   test("a copy of a value's first letter, 0.6 points along it, centred in the value's own stand-in's box, refuses the file", () => {
     // Since slice S7 such a file was written with the copy in it: the copy is not where the page had a letter.
     const content = `BT /F1 12 Tf 72 700 Td (Paid to B) Tj ET PAINT BT /F1 12 Tf ${72 + widthOf("Paid to B")} 700 Td (enedict Ashcombe today.) Tj ET`;
-    const { output } = written(page(content), ["Benedict Ashcombe"])();
+    const { output } = written(page(content), ["Benedict Ashcombe"])(checkRules);
     output.destroy();
     const copy = { c: "B", at: [72 + widthOf("Paid to ") + 0.6, 700] } as const;
     expect(refusal(written(page(content, copy), ["Benedict Ashcombe"]))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
@@ -618,7 +647,7 @@ describe("a copy of a value's letter that the reader took for the letter itself"
     const b = 72 + widthOf("Paid to Al ");
     const content = `BT /F1 12 Tf 72 700 Td (Paid to Al B) Tj ET PAINT BT /F1 12 Tf ${b + widthOf("B")} 700 Td (enedict) Tj ET BT /F1 12 Tf 72 689 Td (Hollingsworthington today.) Tj ET`;
     const values = ["Al", "Benedict\nHollingsworthington"];
-    const { output, written: standIns } = written(page(content), values)();
+    const { output, written: standIns } = written(page(content), values)(checkRules);
     output.destroy();
     expect(standIns).toMatchObject([{ standIn: "PERSON_1" }, { standIn: "PERSON_2" }]);
     expect(refusal(written(page(content, { c: "B", at: [b + dx, 700 + dy] }), values))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });

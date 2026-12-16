@@ -10,6 +10,15 @@
     has not been checked by a fresh reviewer.
 *   **Date:** 3 December 2026
 
+> **The check warns, and never refuses** (owner, 16 December 2026;
+> [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check below
+> still runs. Where this design says a failed rule refuses the file, or that no
+> pseudonymised file is made (rules 1 to 7, `drawing-under-value`,
+> `stand-in-missing`, `check-failed`, `extra-text-removed`), the file is now
+> written and given out, and the user is warned of what was found and on which
+> page; a rule can be switched back to refusing. The appendix "What the owner's
+> decision of 16 December 2026 changed" lists it.
+
 This design was drafted from the Phase 5 brainstorm and then revised after
 two reviews, each by eleven reviewers. The brainstorm's brief, the
 reviewers' reports and the spikes' reports are working files and are not
@@ -1048,7 +1057,9 @@ read in order by both.
 
 **The check.** One check judges removals and stand-ins. It works on the
 same pages as the writer. It refuses the file, with a refusal code, a page
-and boxes and never text, when any of these fails. On a page with no
+and boxes and never text, when any of these fails. (From 16 December 2026 it
+finds each failure, with that code, page and boxes, and the file is given out
+with a warning: warn-never-refuse.md.) On a page with no
 `standIn` edit, rules 1, 2, 3, 5 and 6 judge exactly what they judge
 today, and rules 4 and 7 have nothing to judge.
 
@@ -2266,6 +2277,20 @@ appendix differ, this appendix holds.
 | CUJ 23 | Only a value with a letter the deletion leaves is refused: inside a pattern or a soft mask, and in this build the first letter of text written down the page. A value in text used as a stencil, a Type3 font or text at a width scaling of zero or less is deleted, and the file is made with nothing in its place |
 | The exit condition (slice S8): the leak suite in both modes | The leak entries follow: five that expected `stand-in-missing` because no stand-in could be written expect a clean file with the value absent; the line turned 30 degrees expects `extra-text-removed`, in Redact as well. CUJ 23's browser test keeps the pattern, the soft mask and the vertical text as refusals with `stand-in-missing` |
 | Risks: "A pseudonymised file is refused because a value cannot take a stand-in" | The author accepted instead that a stand-in that does not show or read back restores nothing, or the wrong value, with no notice (phase 7, Risks) |
+
+## Appendix: what the owner's decision of 16 December 2026 changed
+
+The owner chose "Warn, never refuse" for the check on a written file
+([warn-never-refuse.md](warn-never-refuse.md)). Where the text above and this
+appendix differ, this appendix holds.
+
+| What it amends | What holds now |
+| --- | --- |
+| "The check" in section 6, rules 1 to 7, and every place that says a failed rule refuses the file | Every rule runs on every page. Each failure is a finding: its code, its page and its boxes. The file is written and given out, Preview shows it and Download saves it, and the user is warned of each finding, with its place highlighted, until the document's next file or a dismissal. A rule's switch in `engine/model/check.ts` can be set back to `"refuse"` |
+| Risks: "No pseudonymised file" for a value on a drawing, and for a stand-in missing; "The check fails" | The file is made, with a warning of `drawing-under-value`, `stand-in-missing` or `check-failed` |
+| P26, and the sentences of `drawing-under-value` and `stand-in-missing` | Kept for a refusal. A warning has a sentence of its own, which says the file was made (`app/errors.ts:warningText`) |
+| The leak entries expected to be refused at Preview | They expect a written file and a warning of that code (`tests/oracle/README.md`) |
+| `mark-lost`, a stand-in table that cannot be read, and an apply that fails | Unchanged: no file is made, and the refusal shows as before |
 
 ## Detailed Implementation Plan
 

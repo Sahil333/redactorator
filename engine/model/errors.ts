@@ -1,3 +1,5 @@
+import { checkCodes } from "./check";
+
 /**
  * Why the PDF reader could not open, prepare or read a document, or draw one of its pages; and why an
  * image file was refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
@@ -6,8 +8,11 @@ export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "ren
 
 export type ReaderErrorCode = (typeof readerErrorCodes)[number];
 
-/** Why the PDF writer could not write a cleaned file, or the cleaned file failed its check. */
-export const writerErrorCodes = ["apply-failed", "check-failed", "mark-lost", "extra-text-removed", "text-moved", "partly-covered-drawing", "drawing-under-value", "stand-in-missing"] as const;
+/**
+ * Why the PDF writer wrote no cleaned file, or a rule of the check refused the one it wrote
+ * (docs/designs/warn-never-refuse.md).
+ */
+export const writerErrorCodes = ["apply-failed", "mark-lost", ...checkCodes] as const;
 
 export type WriterErrorCode = (typeof writerErrorCodes)[number];
 

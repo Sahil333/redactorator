@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
@@ -7,6 +7,7 @@ import { firstPage, markPages, type Mark } from "../engine/model/marks";
 import type { Tool } from "./marks";
 import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
+import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
 import type { HiddenValue } from "../engine/model/project";
 import type { Reach } from "../engine/model/spread";
@@ -65,6 +66,8 @@ interface WorkspaceProps {
   readonly canMark: boolean;
   /** What went wrong with the PDF worker; a refused cleaned file's boxes are highlighted on their page. The notification area says it. */
   readonly error: EngineError | undefined;
+  /** Where the warnings of the check on the document's last file point, as long as they are not dismissed; highlighted on the original pages and the cleaned ones. */
+  readonly warned: readonly CheckedPlace[];
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
   readonly marks: Marks;
@@ -87,10 +90,10 @@ interface WorkspaceProps {
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
-function refusedBoxes(error: EngineError | undefined): ComponentProps<typeof PageList>["refused"] {
+function refusedBoxes(error: EngineError | undefined): CheckedPlace[] {
   const page = error?.data?.page;
   const boxes = error?.data?.boxes;
-  return typeof page === "number" && typeof boxes === "object" ? { page, boxes } : undefined;
+  return typeof page === "number" && typeof boxes === "object" ? [{ kind: "refused", page, boxes }] : [];
 }
 
 /** The page across the middle of the view. */
@@ -110,7 +113,7 @@ export function Workspace(props: WorkspaceProps) {
   const editing = output === undefined && props.ready && props.canMark;
   const shownMarks = output === undefined ? marks.marks : [];
   const zoom = useZoom(pages);
-  const refused = output === undefined ? refusedBoxes(props.error) : undefined;
+  const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       {props.showPages && (
@@ -158,7 +161,7 @@ export function Workspace(props: WorkspaceProps) {
               onPick={marks.add}
               onCancel={marks.cancel}
               onHighlight={marks.highlight}
-              refused={refused}
+              checked={checked}
               standIns={props.standIns}
             />
           </PageScale>

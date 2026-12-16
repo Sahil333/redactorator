@@ -15,6 +15,7 @@ and the facade do that.
 - `index.ts`
   - `SessionParts`: `record: HistoryPart<MarksPart>`, `operation: OperationPart`,
     `viewer: ViewerPart`, `output: OutputPart | undefined`, `kept: KeptPart`,
+    `warnings: WarningsPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: FindingsPart`,
     `standIns: StandInsPart`, `ocr: OcrPart`.
@@ -56,6 +57,13 @@ and the facade do that.
   - `kept(part, change)`: `applied` and `keptShown` put the document's file
     last and push out the oldest past four; `reanchored` drops its
     document's; `updateStarted` drops them all.
+  - `WarningsPart`: for each document, the `FileWarnings` of the last file
+    written for it, while its check found anything
+    (docs/designs/warn-never-refuse.md).
+  - `warnings(part, change)`: `applied` sets its document's, or removes them
+    when the check found nothing; `documentRemoved` removes them. Nothing else
+    changes them: they stay when the marks or the mode change, until a file is
+    written again, and a kept file shown again brings none.
   - `mode(part, change)`: the Session's mode, set by `modeSet`; Redact in
     `firstParts`.
 - `approval.ts`

@@ -197,6 +197,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(handle === undefined ? {} : { open: handle }),
     mode: view.parts.mode,
     ...(valid === undefined ? {} : { output: valid.shown, writtenStandIns: valid.written }),
+    warnings: view.parts.warnings,
     standIns: standInRows(view),
     can: can(view),
     reach: reachOf(project),

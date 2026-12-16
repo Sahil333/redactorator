@@ -71,15 +71,38 @@ available are the ones declared in `engine/globals.ts`.
   without the marked words (docs/designs/ocr-and-images.md, T32, T33).
 - `Pixels` (RGBA bytes).
 
+### The check on a written file (`check.ts`)
+
+docs/designs/warn-never-refuse.md.
+
+- `checkCodes` and `CheckCode`: `check-failed`, `extra-text-removed`,
+  `text-moved`, `partly-covered-drawing`, `drawing-under-value`,
+  `stand-in-missing`.
+- `checkRules`: for each code, `"warn"` (the file is given out with a warning)
+  or `"refuse"` (no file). Every entry is `"warn"` (owner, 16 December 2026).
+  It is a constant, read by the PDF worker's apply and by the check on an image
+  file's final bytes; turning a rule back on is changing its entry.
+- `refusing(findings, rules)`: the first finding whose code `rules` says
+  refuses, or undefined.
+- `CheckPlace` (`{ page?, boxes? }`, where a finding or a writer's refusal
+  applies, never document text), `CheckFinding` (a code and a place),
+  `CheckReport` (`findings`, at most 20, in the order the rules ran, and
+  `more`, how many past those) and `FileWarnings` (a report with the `mode` the
+  file was written in).
+- `noFindings`, `withFindings(report, added)`: a report with more findings,
+  within the cap, counting what it leaves out.
+- `parsePlace(value, ...others)`, `parseCheckReport(value)`: a place, or a
+  report, from a worker message, holding nothing but codes, pages and boxes.
+
 ### Error codes (`errors.ts`)
 
 - `ReaderErrorCode`: `open-failed`, `encrypted`, `text-failed`, `render-failed`,
   `unsupported-form`, `prepare-failed`; and `image-too-large` and
   `image-frames`, an image file of more than 40 million pixels or more than
   one frame, refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
-- `WriterErrorCode`: `apply-failed`, `check-failed`, `mark-lost`,
-  `extra-text-removed`, `text-moved`, `partly-covered-drawing`,
-  `drawing-under-value`, `stand-in-missing`.
+- `WriterErrorCode`: `apply-failed`, `mark-lost`, and the check's codes
+  (`checkCodes` below), why no cleaned file was written or a rule switched to
+  refuse refused it.
 - `RestoreErrorCode`: `restore-failed`, why an AI's PDF could not be restored
   (`restoreErrorCodes`).
 - `ModelStageErrorCode`: `model-missing`, `model-damaged`, `runtime-failed`,

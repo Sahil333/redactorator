@@ -1,4 +1,5 @@
 import * as mupdf from "mupdf";
+import type { CheckCode, CheckFinding, CheckPlace } from "../../model/check";
 import type { Appearance, OcrRange } from "../../model/document";
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { around, transform, type Point } from "../geometry";
@@ -8,7 +9,7 @@ import { READING_OPTIONS } from "../readingOptions";
 import { writtenLetters } from "../replace";
 import { checkStructure } from "../structure";
 import { readText, withPage, type CharPlace } from "../text";
-import { inQuad, layerLetters, quadOverlaps, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
+import { inQuad, layerLetters, quadOverlaps, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 /**
  * Text left on a page under its redaction boxes, and under the boxes drawn over marked words of our
@@ -143,15 +144,16 @@ const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
 
 /**
- * The first of the `judged` boxes under which a drawing may not lie, or "failed". `ours` are our own
- * boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
+ * Each of the `judged` boxes under which a drawing lies that may not, and whether judging a drawing
+ * failed. `ours` are our own boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
  * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
  * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
  * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
  * touch it, and clipping paths are judged as drawings too.
  */
-function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean, quads: readonly Quad[]): Box | "failed" | undefined {
-  let found: Box | "failed" | undefined;
+function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean, quads: readonly Quad[]): { readonly boxes: readonly Box[]; readonly failed: boolean } {
+  const found = new Set<Box>();
+  let failed = false;
   const judge = (part: PathPart, grow: number) => {
     const reach = around(part.points);
     const bounds = around([
@@ -162,7 +164,7 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
     if (isRectangle(part) && ours.some((box) => sameBox(box, bounds))) return;
     if (part.steps === "MLLLZ" && quads.some((quad) => quad.every(([x, y], index) => near(x, part.points[index]?.[0] ?? NaN) && near(y, part.points[index]?.[1] ?? NaN)))) return;
     const simple = isRectangle(part) || part.steps === "ML";
-    found ??= judged.find((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
+    for (const box of judged) if (overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds)))) found.add(box);
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
   drawnParts(
@@ -171,12 +173,12 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
       try {
         judge(part, grow);
       } catch {
-        found = "failed";
+        failed = true;
       }
     },
     { clips: allowWhole },
   );
-  return found;
+  return { boxes: [...found], failed };
 }
 
 /** Whether `point` is inside the box a stand-in is read in: leaning on our OCR layer (T36), upright elsewhere. */
@@ -190,9 +192,9 @@ const inStandIn = ({ box, quad }: StandInPlace, point: Point) => (quad === undef
  * has ink, outside the removals' boxes. Another letter's ink reaching a stand-in's box, a stand-in
  * that does not read back in its box and one that does not show are not judged: such a stand-in
  * stays as written, and one the patch could not write leaves the value deleted with nothing in its
- * place. The first stretch that fails, by one of its line boxes.
+ * place. Each stretch that fails, by one of its line boxes.
  */
-function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean, typeOfABox: (glyph: PageGlyph) => boolean): Box | undefined {
+function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean, typeOfABox: (glyph: PageGlyph) => boolean): Box[] {
   const places = stretches.flatMap(({ place }) => (place === undefined ? [] : [place]));
   const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
   const own = new Set(stretches.flatMap(({ standIn, place }) => (place === undefined ? [] : (writtenLetters(glyphs, place.at, standIn) ?? []))));
@@ -207,17 +209,16 @@ function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }:
     const stray = outsideBoxes.filter((glyph) => !places.some((each) => inStandIn(each, centre(glyph.box))));
     return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || (!layer(glyph) && overlap(box, glyph.body))));
   };
-  for (const stretch of stretches) {
-    const box = fails(stretch);
-    if (box !== undefined) return box;
-  }
-  return undefined;
+  return stretches.flatMap((stretch) => fails(stretch) ?? []);
 }
 
-/** Throws `code` with the page and the box a drawing rule found, or `check-failed` when judging it failed. */
-function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
-  if (found === "failed") throw new WriteRefused("check-failed", { page });
-  if (found !== undefined) throw new WriteRefused(code, { page, boxes: [found] });
+/** Notes a finding of `code` at `place`. */
+type Found = (code: CheckCode, place?: CheckPlace) => void;
+
+/** Notes what a drawing rule found: `code` with the page and its boxes, and `check-failed` when judging a drawing failed. */
+function drawingFound(found: Found, { boxes, failed }: ReturnType<typeof partlyCoveredDrawing>, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
+  if (failed) found("check-failed", { page });
+  if (boxes.length > 0) found(code, { page, boxes });
 }
 
 /** Whether a letter of the output is one of `ours`, the letters of our layer the working copy had: the same character where it was. */
@@ -250,10 +251,10 @@ function layerLeft(cleaned: readonly PageGlyph[], letters: readonly LayerLetter[
 }
 
 /**
- * Every rule but the structure's, on one page. `ranges` are our layer's words on it in the working
- * copy; with `hadLayer`, the unmarked ones stay in the file (T33).
+ * Every rule but the structure's, on one page, each noting what it finds. `ranges` are our layer's
+ * words on it in the working copy; with `hadLayer`, the unmarked ones stay in the file (T33).
  */
-function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[], hadLayer: boolean): void {
+function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page: PageIndex, edits: PageEdits, appearance: Appearance, ranges: readonly OcrRange[], hadLayer: boolean, found: Found): void {
   const { redactions, stretches, ocr } = edits;
   const cleaned = withPage(output, page, (each) => glyphsOf(each, READING_OPTIONS));
   const all = withPage(original, page, (each) => glyphsOf(each, READING_OPTIONS));
@@ -269,35 +270,50 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
   const kept = before.filter((glyph) => !letterAreas.some((area) => inside(area, centre(glyph.box))));
   const deleted = redactions.map(({ textArea }) => textArea);
   const missing = missingGlyphs(kept, cleaned, deleted).filter((glyph) => !isOurs(glyph));
-  if (missing.length > 0) throw new WriteRefused("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
-  if (movedGlyphs(kept, cleaned, deleted).some((glyph) => !isOurs(glyph))) throw new WriteRefused("text-moved", { page });
+  if (missing.length > 0) found("extra-text-removed", { page, boxes: missing.map(({ box }) => box) });
+  if (movedGlyphs(kept, cleaned, deleted).some((glyph) => !isOurs(glyph))) found("text-moved", { page });
   // T34: none of the letters of our layer that must go is left. Types and stand-ins are told by where we wrote them.
   const layer = oneOf(all.filter((glyph) => isOurs(glyph) && glyph.c.trim() !== ""));
   const typeOfABox = (glyph: PageGlyph) => redactions.some(({ box }) => inside(box, centre(glyph.box))) || ocr.some(({ quad }) => inQuad(quad, centre(glyph.box)));
   const written = [typeOfABox, (glyph: PageGlyph) => stretches.some(({ place }) => place !== undefined && inStandIn(place, centre(glyph.box)))];
   const left = layerLeft(cleaned, letters.filter(({ box }) => marked(box)), oneOf(all.filter((glyph) => !going(glyph))), written);
-  if (left.length > 0) throw new WriteRefused("check-failed", { page, boxes: left });
+  if (left.length > 0) found("check-failed", { page, boxes: left });
   if (redactions.length === 0 && stretches.length === 0 && ocr.length === 0) return;
   const boxes = redactions.map(({ box }) => box);
   const lineBoxes = stretches.flatMap((stretch) => stretch.lineBoxes);
   const slices = [...ocr.flatMap((word) => word.slices), ...stretches.flatMap((stretch) => stretch.slices ?? [])];
-  if (textUnderBoxes(cleaned, redactions, ocr, appearance, layer) || withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes, ...slices]))) {
-    throw new WriteRefused("check-failed", { page });
-  }
+  if (textUnderBoxes(cleaned, redactions, ocr, appearance, layer)) found("check-failed", { page });
+  if (withPage(output, page, (each) => imagesUnderBoxes(each, [...boxes, ...lineBoxes, ...slices]))) found("check-failed", { page });
   const missingAt = missingStandIn(cleaned, edits, layer, typeOfABox);
-  if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
+  if (missingAt.length > 0) found("stand-in-missing", { page, boxes: missingAt });
   const quads = ocr.map(({ quad }) => quad);
   const judged = [...boxes, ...slices];
-  refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, judged, false, quads)), page, "partly-covered-drawing");
-  if (lineBoxes.length > 0) refuseDrawing(withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true, quads)), page, "drawing-under-value");
+  drawingFound(found, withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, judged, false, quads)), page, "partly-covered-drawing");
+  if (lineBoxes.length > 0) drawingFound(found, withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true, quads)), page, "drawing-under-value");
+}
+
+/** `findings` with a finding of `code` at `place`: one for each code on each page, its boxes every box found there. */
+function noted(findings: readonly CheckFinding[], code: CheckCode, place: CheckPlace): CheckFinding[] {
+  const at = findings.findIndex((each) => each.code === code && each.page === place.page);
+  const same = findings[at];
+  if (same === undefined) return [...findings, { code, ...place }];
+  const boxes = [...(same.boxes ?? []), ...(place.boxes ?? [])];
+  return findings.with(at, { ...same, ...(boxes.length > 0 && { boxes }) });
 }
 
 /**
- * RED-3, and its rules for stand-ins and our OCR layer: re-read the written file and refuse it on
- * anything left behind or missing. `ocr` gives our layer's words in the working copy, by page;
- * `hadLayer`, that the original had another program's layer, so ours stays without the marked words.
+ * RED-3, and its rules for stand-ins and our OCR layer: re-read the written file and find anything
+ * left behind or missing. Every rule runs on every page; what they find is returned in the order
+ * they ran, and whether it refuses the file is the caller's (docs/designs/warn-never-refuse.md).
+ * `ocr` gives our layer's words in the working copy, by page; `hadLayer`, that the original had
+ * another program's layer, so ours stays without the marked words.
  */
-export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): void {
-  if (checkStructure(output) !== undefined) throw new WriteRefused("check-failed");
-  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance, ocr.get(page) ?? [], hadLayer);
+export function check(original: mupdf.PDFDocument, output: mupdf.PDFDocument, byPage: ReadonlyMap<PageIndex, PageEdits>, appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): CheckFinding[] {
+  let findings: CheckFinding[] = [];
+  const found: Found = (code, place = {}) => {
+    findings = noted(findings, code, place);
+  };
+  if (checkStructure(output) !== undefined) found("check-failed");
+  for (const [page, edits] of byPage) checkPage(original, output, page, edits, appearance, ocr.get(page) ?? [], hadLayer, found);
+  return findings;
 }

@@ -84,7 +84,7 @@ where each is defined.
 | Auto | The search for personal data, in a pattern stage and a model stage. The model stage's worker holds about 2.5 GB | `auto-mode.md`, `model-stage.md` |
 | Redact, Pseudonymise | The two modes of a cleaned file: a box over each value, or a stand-in in its place | `pseudonyms-and-restore.md` |
 | Stand-in, restore, table of stand-ins | A made-up token such as `PERSON_1` written where a value was. Restore puts the real values back into an AI's reply from the project's table of stand-ins, which never loses a record | `pseudonyms-and-restore.md`, Technical Plan, section 3 |
-| Writer, in-app check | The code that writes a cleaned file, and the check it runs on the result before giving it out. A failed check refuses the file. Section 9 lists the check's rules | `engine/pdf/write/README.md` |
+| Writer, in-app check | The code that writes a cleaned file, and the check it runs on the result before giving it out. A failed check refused the file until 16 December 2026; since then the file is given out and the user is warned of what was found and where, and a rule can be switched back to refusing (warn-never-refuse.md). Where this design says the check refuses a file, read that it finds a failure of that code. Section 9 lists the check's rules | `engine/pdf/write/README.md`, `docs/designs/warn-never-refuse.md` |
 | Half-degree rule | In Pseudonymise, today's writer refuses the file when a marked value's line is turned more than half a degree from a quarter turn, because no stand-in can be written there. Redact has no such rule | phase 5 D21; `engine/pdf/write/redact.ts` |
 | Outside checker | A separate program, `tests/oracle/`, that shares no code with the app and judges cleaned files in tests | `tests/oracle/README.md` |
 | Leak fixture | A test file with one way data could stay in a cleaned file, and the checks the outside checker runs on its output | `tests/oracle/README.md` |
@@ -235,7 +235,9 @@ Two more things have to change for OCR to fit:
     with a value, or lies partly under a drawn box, is no reason to refuse
     (T27). A letter of the marked value itself, and every visible letter, is
     judged as strictly as today. The app knows its own letters from the
-    stored words, never from where a letter lies.
+    stored words, never from where a letter lies. (From 16 December 2026 a
+    failure of the check gives the file out with a warning rather than
+    refusing it: warn-never-refuse.md. What is judged is unchanged.)
 *   **G19. Every change to how output is written has a leak fixture the
     outside checker judges.** For a picture the checker gets two kinds of
     region, what must be blank (the value's true ink) and what may be blank
@@ -275,6 +277,8 @@ Two more things have to change for OCR to fit:
     on pictures, with no notice (T35). A file is still refused when a letter
     is left in a stand-in's box or on its line, or a visible letter is lost,
     as a Redact is. T35 lists two refusals that Pseudonymise alone keeps.
+    (From 16 December 2026 each of those is a warning, and the file is given
+    out: warn-never-refuse.md.)
 
 ### Removing a document
 
@@ -1023,7 +1027,11 @@ Changed:
 
 **Today's in-app check**, which the decisions below change. After a file is
 written, each page is read again and refused by the first rule that fails
-(`engine/pdf/write/check.ts`). A letter is "centred in" a box when the centre
+(`engine/pdf/write/check.ts`). From 16 December 2026 every rule runs on every
+page, and each failure is a finding of the code below, with its page and boxes:
+the file is given out, the user is warned of each finding, and no code
+refuses unless its switch is set back to `"refuse"` (warn-never-refuse.md). The
+half-degree rule's row is history: T35 took it out before this decision. A letter is "centred in" a box when the centre
 of its own box lies inside it. A "removal area" is an area the writer gave
 MuPDF to delete text in.
 
@@ -1230,6 +1238,9 @@ content is drawn: what is drawn after covers what was drawn before.
     second review).** The stand-in's own check, `missingStandIn`, has the
     four clauses of section 9. "Reads back" does two jobs today, and this
     decision splits them.
+    *   From 16 December 2026, "kept as a refusal" below means kept as a rule
+        of the check, whose failure is a warning and gives the file out
+        (warn-never-refuse.md).
     *   **Kept as a refusal, as a rule of its own: no letter left.** No
         letter but the stand-ins' own lies inside a stand-in's box or inside
         the value's removal areas. This is the half of "reads back" that
@@ -1393,7 +1404,10 @@ content is drawn: what is drawn after covers what was drawn before.
         changed, and the JPEG passes when each of them, decoded, moved from
         the working copy by at least half of what the cleaned page moved it,
         in its largest channel. Pixels the page did not change are not judged.
-        A failure refuses the file with `check-failed`.
+        A failure refused the file with `check-failed`; from 16 December 2026
+        it is a `check-failed` finding of the whole file, under the same
+        switch as the PDF's rules: the file is given out with a warning
+        (warn-never-refuse.md).
     *   **The noise floor (S8, from evidence).** As in the outside checker's
         rule, a pixel the page changed by no more than the JPEG writer's noise
         (21 levels, measured in S8) is not judged: on a 40-megapixel photo
@@ -1481,6 +1495,8 @@ content is drawn: what is drawn after covers what was drawn before.
 | A refused command | `remove-while-busy` | "This document cannot be removed while work is running on it." |
 | A refused file | `unsupported-file` | "Not added: this is not a PDF, PNG, JPEG or WebP file." |
 | A refused file | `image-too-large`, `image-frames` | "Not added: this picture is too large." / "Not added: this picture has more than one frame." |
+| Message area | the check on a written file found something (16 December 2026) | One warning for each finding, which says the file was made, what was found and where, and what to do: for an image file's own check, "The cleaned file was made, but it failed a check, so something you marked may still be in it. Check the whole file before you share it." Every sentence is in warn-never-refuse.md's pull request and `app/errors.ts:warningText` |
+| A refused cleaned file | `text-moved`, `check-failed` | "… This file can't be cleaned here yet." in place of "This PDF", which an image file is not (S8's leftover, 16 December 2026) |
 | Remove's question | always | "Remove scan.pdf from this project? Its marks go with it. This cannot be undone." |
 | Approval's list | `foreign-text-layer` | "text another program read from the picture" |
 | Approval's list | `text-over-foreign-layer` | "visible text printed over that text" |
@@ -2142,6 +2158,7 @@ this repository, and the slice named in each of their rows makes the change.
 | PRD | DOC-4 | A page OCR cannot read is named to the user and takes hand-drawn boxes; single regions are not flagged |
 | PRD | DOC-7, DOC-9 | MVP image formats are PNG, JPEG and WebP; TIFF moves with HEIC to a later phase |
 | PRD | RED-7 | An image is written from the cleaned page, in its own format, with none of the input's metadata |
+| PRD | RED-3 | "A failed check blocks the export" becomes "A failed check is reported to the user; refusing can be switched on for a rule" (owner, 16 December 2026; warn-never-refuse.md) |
 | HLD | D6 | The OCR engine is PaddleOCR PP-OCRv5, mobile detector and Latin recognition model, on WebAssembly |
 | HLD | format table, image row; "How OCR output maps back" | OCR reads each picture's own pixels; no 300 dpi page drawing, no deskew; words are stored and written as an invisible layer; the padded region is 25% at each end and 10% above and below |
 | HLD | "findings merged", "invisible OCR text kept" | A foreign layer is deleted and replaced by our reading |

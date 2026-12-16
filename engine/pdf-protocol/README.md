@@ -46,8 +46,9 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `matched`, `refused`, `opened`,
-  `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
-  the file holds with its page and box), `shown` (`file`), `encoded` (`file`,
+  `rendered`, `text`, `applied` (`bytes`, `output`, `written`, each stand-in
+  the file holds with its page and box, and `warnings`, the `CheckReport` of what
+  the check on the file found, `engine/model/check.ts`), `shown` (`file`), `encoded` (`file`,
   `image`, the page as drawn; `bytes`, the PNG or JPEG file, absent for a
   WebP; `before`, for a JPEG only, the working copy drawn the same way, so the
   app's check knows what the cleaned page changed), `cut` (`file`, `bytes`),
@@ -59,8 +60,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `prepare-failed`, `image-too-large`, `image-frames`, `mark-lost`, `extra-text-removed`, `text-moved`,
   `drawing-under-value`, `stand-in-missing`,
   `partly-covered-drawing`, `restore-failed`, `bad-message`.
-- `PdfError { code, message?, data? }`, where `PdfErrorData` is
-  `{ page?, boxes? }`. `DocumentFound` extends `Found` with `document` and
+- `PdfError { code, message?, data? }`, where `data` is a `CheckPlace`,
+  `{ page?, boxes? }`, from `engine/model/check.ts`. `DocumentFound` extends `Found` with `document` and
   `page`.
 
 `parse.ts`:
@@ -93,7 +94,11 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   - Each `matched.found` entry needs `start < end` (`parseFound`).
   - An error's `code` must be one of `engineErrorCodes`, its `message` absent
     or a string, and its `data` absent or holding only a `page` and `boxes`,
-    so no document text can ride along (`parseEngineError`).
+    so no document text can ride along (`parseEngineError`, with
+    `engine/model/check.ts:parsePlace`).
+  - `applied.warnings` must be a report of at most 20 findings, each holding
+    only a check code, a `page` and `boxes`, and a whole `more`
+    (`engine/model/check.ts:parseCheckReport`).
   - `ready` must carry a reader tag; the client stops a worker whose tag is
     not `READER_TAG`.
   - Each `prepared.removed` entry must be a `RemovalKind`.
@@ -101,9 +106,11 @@ restore worker runs the PDF worker's script and speaks the same protocol.
     or a valid `FileNumber`.
 - The worker echoes `file` in every file reply, so the UI can drop a reply
   about a file the user has since replaced (comment in `messages.ts`).
-- The worker sends `applied` only when the output passed every check. Otherwise
-  it sends `error` with a writer refusal's code and data, or `apply-failed`
-  (comment in `messages.ts:PdfReply`; enforced in `engine/pdf/apply.ts`).
+- The worker sends `applied` for a file it wrote, with what the check found in
+  `warnings`, unless a rule whose switch is `"refuse"` refused it
+  (docs/designs/warn-never-refuse.md). Otherwise it sends `error` with a writer
+  refusal's code and data, or `apply-failed` (comment in `messages.ts:PdfReply`;
+  enforced in `engine/pdf/apply.ts`).
 - `engineErrorCodes` is every `ReaderErrorCode`, `WriterErrorCode` and
   `RestoreErrorCode`, from the model's `readerErrorCodes`, `writerErrorCodes` and
   `restoreErrorCodes`, and `bad-message`.

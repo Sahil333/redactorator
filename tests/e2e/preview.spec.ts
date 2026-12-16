@@ -1,10 +1,36 @@
-// The cleaned pages: the writer's gate refusing a cleaned file with a reason the user can act on, and a
-// document with no marks downloading as its working copy (docs/designs/pdf-leak-suite.md, part 6).
+// The cleaned pages: the check on a written file warning of what it found, with a reason the user can
+// act on, and giving the file out (docs/designs/warn-never-refuse.md); the writer refusing a file it
+// could not write; and a document with no marks downloading as its working copy
+// (docs/designs/pdf-leak-suite.md, part 6).
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
-import { applyAndDownload, downloadButton, drawBox, eyeButton, firstProject, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, saved, saveFile, show, showCleaned, showOriginal, workingCopy, type PointBox } from "./app";
+import { warningText } from "../../app/errors";
+import { isPageIndex } from "../../engine/model/geometry";
+import {
+  applyAndDownload,
+  downloadButton,
+  drawBox,
+  expectFound,
+  eyeButton,
+  firstProject,
+  fixturePath,
+  janeRoe,
+  markText,
+  notifications,
+  oneWordPdf,
+  openApp,
+  openPdf,
+  saved,
+  saveFile,
+  show,
+  showCleaned,
+  showOriginal,
+  warnedPlaces,
+  workingCopy,
+  type PointBox,
+} from "./app";
 import { test } from "./coverage";
-import { refuseApply } from "./fakes";
+import { refuseApply, warnApply } from "./fakes";
 import { judge } from "./oracle";
 
 const hiddenContent = fixturePath("fixtures/hidden-content.pdf");
@@ -29,19 +55,24 @@ test("a document with no marks downloads as its working copy, with what preparat
 // boxes reach the line above (tests/oracle/README.md).
 const tallJane: PointBox = [101.3, 106, 127.4, 110];
 
-test("a mark that would also remove unmarked letters next to it is refused, and they are highlighted until dismissed (CUJ 8)", async ({ page }) => {
+test("a mark that also removes unmarked letters next to it gives out the file with a warning, and they are highlighted, on both pages, until it is dismissed (CUJ 8)", async ({ page }) => {
   await openApp(page);
   await openPdf(page, tallLetterBoxes);
   await markText(page, 1, tallJane, "Person");
 
   await eyeButton(page).click();
 
-  await expect(page.getByRole("alert")).toHaveText("Cleaning would also remove unmarked text next to a mark on page 1. The extra letters are highlighted.");
-  await expect(refused(page, 1)).not.toHaveCount(0);
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  if (!(await expectFound(page, "extra-text-removed", 1, "Redact"))) return;
+  await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
+  // The line that every check passed is not said of this file, and the download needs no other click.
+  await expect(notifications(page)).not.toContainText("Checked:");
+  const output = await saveFile(page, () => downloadButton(page).click());
+  expect((await readFile(output)).subarray(0, 5).toString()).toBe("%PDF-");
 
+  await showOriginal(page);
+  await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
   await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(refused(page, 1)).toHaveCount(0);
+  await expect(warnedPlaces(page, 1)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -50,7 +81,7 @@ test("a mark that would also remove unmarked letters next to it is refused, and 
 const mostOfSignature: PointBox = [95, 125, 260, 240];
 const allOfSignature: PointBox = [80, 80, 330, 260];
 
-test("a box over part of a drawing is refused until it covers the whole drawing; other documents export meanwhile (CUJ 3)", async ({ page }) => {
+test("a box over part of a drawing gives out the file with a warning that stays with its document until it covers the whole drawing (CUJ 3)", async ({ page }) => {
   await openApp(page);
   await openPdf(page, signatureStroke, oneWordPdf);
   await show(page, "signature-stroke.pdf");
@@ -58,19 +89,32 @@ test("a box over part of a drawing is refused until it covers the whole drawing;
 
   await eyeButton(page).click();
 
-  await expect(page.getByRole("alert")).toHaveText("A box on page 2 covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.");
-  await expect(refused(page, 2)).toHaveCount(1);
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  if (!(await expectFound(page, "partly-covered-drawing", 2, "Redact"))) return;
+  await expect(warnedPlaces(page, 2)).toHaveCount(1);
+  await showOriginal(page);
 
+  // The warning is the document's own: another document shows none, and its file is checked as ever.
   await show(page, "one-word.pdf");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await markText(page, 1, janeRoe, "Person");
   await judge(oneWordPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }]);
   await showOriginal(page);
 
+  // Back on its document, it shows again, and stays while the marks change.
+  const second = 1;
+  if (!isPageIndex(second)) throw new Error("Not a page");
+  const warning = warningText({ code: "partly-covered-drawing", page: second }, "redact");
   await show(page, "signature-stroke.pdf");
+  await expect(page.getByRole("alert")).toHaveText([warning]);
   await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
   await drawBox(page, 2, allOfSignature, "Signature");
+  await expect(page.getByRole("alert")).toHaveText([warning]);
+  await expect(warnedPlaces(page, 2)).toHaveCount(1);
+
+  // A new file, which the check finds nothing in, takes it away.
   const output = await applyAndDownload(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(warnedPlaces(page, 2)).toHaveCount(0);
   await judge(signatureStroke, output, [
     { check: "absent", values: ["Signed"] },
     { check: "structure" },
@@ -79,11 +123,11 @@ test("a box over part of a drawing is refused until it covers the whole drawing;
   ]);
 });
 
-test("each refusal of the cleaned file says why in the app's own words, naming the page counted from 1", async ({ page }) => {
+test("each refusal of the cleaned file, by a rule switched to refuse or with no file written, says why in the app's own words, naming the page counted from 1", async ({ page }) => {
   const refusals = [
-    { error: { code: "text-moved", data: { page: 0 } }, says: "Other text on page 1 would move in the cleaned file. This PDF can't be cleaned here yet." },
-    { error: { code: "check-failed", data: { page: 0 } }, says: "The cleaned file failed a check on page 1. This PDF can't be cleaned here yet." },
-    { error: { code: "check-failed" }, says: "The cleaned file failed a check. This PDF can't be cleaned here yet." },
+    { error: { code: "text-moved", data: { page: 0 } }, says: "Other text on page 1 would move in the cleaned file. This file can't be cleaned here yet." },
+    { error: { code: "check-failed", data: { page: 0 } }, says: "The cleaned file failed a check on page 1. This file can't be cleaned here yet." },
+    { error: { code: "check-failed" }, says: "The cleaned file failed a check. This file can't be cleaned here yet." },
     { error: { code: "apply-failed" }, says: "The marks could not be applied. Try again." },
     {
       error: { code: "drawing-under-value", data: { page: 0 } },
@@ -113,4 +157,35 @@ test("a refusal by the stand-in rules shows the page and the value's box, as oth
   await eyeButton(page).click();
   await expect(page.getByRole("alert")).toContainText("cannot take a stand-in");
   await expect(refused(page, 1)).toHaveCount(1);
+});
+
+test("each warning of the check says that the file was made, what was found on which page counted from 1, and what to do; past twenty, how many more were found", async ({ page }) => {
+  const findings: Parameters<typeof warnApply>[1][number]["findings"] = [
+    { code: "extra-text-removed", page: 0, boxes: [{ x0: 101.3, y0: 99.1, x1: 110, y1: 115.6 }] },
+    { code: "text-moved", page: 1 },
+    { code: "check-failed", page: 0 },
+    { code: "check-failed" },
+    { code: "partly-covered-drawing", page: 0 },
+    { code: "drawing-under-value", page: 2 },
+    { code: "stand-in-missing", page: 0 },
+  ];
+  await warnApply(page, [{ findings, more: 3 }]);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await markText(page, 1, janeRoe, "Person");
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await notifications(page).locator("..").getByRole("button", { name: /more$/ }).click();
+  await expect(page.getByRole("alert")).toHaveText([
+    "The cleaned file was made, but unmarked text next to a mark on page 1 was removed too. The removed letters are highlighted. Check the page before you share the file.",
+    "The cleaned file was made, but other text on page 2 moved in it. Check the page before you share the file.",
+    "The cleaned file was made, but it failed a check on page 1, so something you marked may still be there. Check the page before you share the file.",
+    "The cleaned file was made, but it failed a check, so something you marked may still be in it. Check the whole file before you share it.",
+    "The cleaned file was made, but a box on page 1 covers only part of a drawing, so the drawing stays in the file, under the box too. Cover the whole drawing with a margin around it, or remove the box.",
+    "The cleaned file was made, but a marked value on page 3 lies on a drawing that stays in the file, so the value could still show. Draw a box over the whole drawing.",
+    "The cleaned file was made, but a letter other than the stand-in's is still where a marked value was on page 1. Check the page before you share the file. To remove it, switch to Redact, or change the mark's type to Redacted.",
+    "The check found 3 more problems in this file. Check the whole file before you share it.",
+  ]);
+  await expect(warnedPlaces(page, 1)).toHaveCount(1);
+  await expect(notifications(page)).not.toContainText("Checked:");
 });

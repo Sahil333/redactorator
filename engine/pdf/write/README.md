@@ -7,14 +7,22 @@ copy of the document's working copy, which preparation made from the user's
 file ([../prepare/README.md](../prepare/README.md)), deletes the text, image pixels and wholly
 covered vector paths under each removal, draws the boxes (and optional labels),
 strips metadata, saves the file as a single revision without encryption, then
-re-opens the result and checks it (the gate). In a pseudonymised file each
+re-opens the result and checks it. In a pseudonymised file each
 stretch's text is deleted too, and MuPDF writes its stand-in, such as
 `PERSON_1`, inside the content stream where the value was (patch 0006,
 [../../../vendor/mupdf/README.md](../../../vendor/mupdf/README.md)); no box is drawn for it
 (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 6). The writer never
-learns the mode: the edits say what replaces each mark. When it refuses the file it
-throws `WriteRefused`, with a code and where it applies, never document text.
-Other errors propagate as plain errors. Either way no output is returned.
+learns the mode: the edits say what replaces each mark.
+
+**The check warns, and never refuses** (owner, 16 December 2026;
+[docs/designs/warn-never-refuse.md](../../../docs/designs/warn-never-refuse.md)). Every rule runs
+on every page, and each failure is a finding: its code, its page and its boxes, never document
+text. The file is returned with its findings. A finding refuses the file only when its code's
+switch in `checkRules` (`engine/model/check.ts`) is `"refuse"`; every switch is `"warn"`. Where the
+rules below say a file is refused, read: the check notes a finding of that code, which refuses the
+file only under that switch. When no file can be written, or a rule's switch refuses it, the writer
+throws `WriteRefused`, with a code and where it applies, never document text. Other errors
+propagate as plain errors. Either way no output is returned.
 
 On a scan, the working copy holds our OCR layer: invisible text the OCR worker wrote over the
 picture (docs/designs/ocr-and-images.md, T21). A text edit on its words deletes them by their own
@@ -26,22 +34,27 @@ their font.
 
 The only caller is `engine/pdf/apply.ts` (see [../README.md](../README.md)). A document with
 no edits, and no OCR layer or one that stays, never reaches this folder: `apply.ts` checks the
-working copy's structure and posts it unchanged.
+working copy's structure and posts it unchanged, with a finding when the structure fails.
 
 ## Interface
 
 Public entry (`index.ts`):
 
-- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[] }`
+- `writeAndCheck(original: mupdf.PDFDocument, bytes: Uint8Array, edits: readonly Edit[], appearance: Appearance, ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>, hadLayer: boolean, rules: Readonly<Record<CheckCode, "warn" | "refuse">>): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[]; warnings: CheckReport }`
   writes the cleaned file and checks it. `ocr` gives, by page, the ranges of
   our OCR layer's words in the working copy's text. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its
   bytes. `written` lists each stand-in the file holds: its page, the box it is
   drawn in, and its text. A stand-in the patch could not write, whose value is
   deleted with nothing in its place, is not listed (docs/designs/ocr-and-images.md, T35).
+  `warnings` holds what the check found, at most 20 findings and a count of the
+  rest (`engine/model/check.ts:withFindings`). `rules` says which codes refuse:
+  the app passes `checkRules`; the first finding of a code it says refuses is
+  thrown as `WriteRefused`, and the output is destroyed.
 - `WriteRefused` (class, extends `Error`, from `common.ts`): `code`, a
-  `WriterErrorCode` (`engine/model/errors.ts`), and `data?: { page?: PageIndex; boxes?: readonly Box[] }`
-  (`RefusalData`). The app words each code (`app/errors.ts`).
+  `WriterErrorCode` (`engine/model/errors.ts`), and `data?: CheckPlace`
+  (`{ page?: PageIndex; boxes?: readonly Box[] }`, `engine/model/check.ts`).
+  The app words each code (`app/errors.ts`).
 - `openPdf(bytes)`, re-exported from `common.ts`: opens `bytes.slice(0)` as a
   `PDFDocument`, or throws `WriteRefused("apply-failed")` when they don't open
   as one. It opens the written output, the input bytes (`redact.ts:redact`)
@@ -64,8 +77,10 @@ Used inside the folder:
 - `redact.ts`: `editsByPage(original, edits, ocr, hadLayer): Map<PageIndex, PageEdits>`, which
   lists a page when it has a removal, a part of a `standIn` edit, or our OCR layer;
   `redact(bytes, byPage, appearance): { bytes, written }`.
-- `check.ts`: `check(original, output, byPage, appearance, ocr, hadLayer): void` (RED-3, and
-  rules 4 and 7 of section 6). It reads glyphs with `../glyphs.ts:glyphsOf` and
+- `check.ts`: `check(original, output, byPage, appearance, ocr, hadLayer): CheckFinding[]` (RED-3, and
+  rules 4 and 7 of section 6): every rule on every page, and what they found, in the order they
+  ran, one finding for each code on each page, and one for the whole file's structure, its boxes
+  every box the rules of that code found there. It reads glyphs with `../glyphs.ts:glyphsOf` and
   `READING_OPTIONS`. The stand-in boxes it judges are `place.box`, the same
   boxes `written` lists, or on our OCR layer `place.quad`, which leans.
 
@@ -80,11 +95,11 @@ Used inside the folder:
   `REDACT_LINE_ART_REMOVE_IF_COVERED`, deletes the empty `/Annots` array the
   applied annotations leave, and only then `drawBoxes` paints the filled boxes.
 - **Line art is removed only when wholly covered, and a partial cover is
-  refused.** MuPDF removes each part of a path (each move step) whose bounds
+  found.** MuPDF removes each part of a path (each move step) whose bounds
   a box contains. Its bounds for a stroke include the miter allowance, up to
   the miter limit times half the line width, so a box must reach that far past
-  a stroked line to cover it. The gate refuses with `partly-covered-drawing` a
-  part a box overlaps unless it is a single axis-aligned rectangle (move, three
+  a stroked line to cover it. The check finds `partly-covered-drawing`, with each
+  such box, for a part a box overlaps unless it is a single axis-aligned rectangle (move, three
   lines, close) or a single straight line (move, line), and any part still
   wholly under a box other than our own boxes (`check.ts:partlyCoveredDrawing`).
 - **On a turned line, one area a letter under a leaning box (T28; author, 15 December 2026).** A
@@ -150,8 +165,9 @@ Used inside the folder:
     stand-in unscaled unless it squeezes it. On our OCR layer that is the word box's
     height, at which the layer step writes each word (T36). A stretch with no run gets
     no stand-in.
-  - A stretch whose widest run has no line box to write in refuses the file
-    with `stand-in-missing`.
+  - A stretch whose widest run has no line box to write in stops the write
+    with `stand-in-missing`, before anything is written: no file, whatever the
+    switches say.
   - **The text pass:** one Redact annotation over each removal's text area and
     over each ink band of each stretch, in one `REDACT_TEXT_REMOVE` pass. The
     annotation over the widest run's line carries the patch's four keys
@@ -242,8 +258,8 @@ Used inside the folder:
   nothing refers to are dropped, and there is no encryption. Patch 0005 keeps
   a stream's data through that save even when its dictionary is held
   elsewhere (`vendor/mupdf/README.md`).
-- **Checks before return (fail closed).** `check.ts:check` throws
-  `WriteRefused` in any of these cases, in this order:
+- **The check before return.** `check.ts:check` notes a finding in each of
+  these cases, in this order, and goes on to the next rule and page:
   - `check-failed`: the output fails the shared structural check
     (`../structure.ts:checkStructure`: one unencrypted revision, no
     annotations, no form, no key outside the allowlist);
@@ -273,11 +289,11 @@ Used inside the folder:
     centred in one being one whose centre lies inside it. A letter of our layer
     still where it was, whose ink reaches a box it is not centred in, is let be
     here (T27); without `hadLayer` none is
-    left by then (the rule above refuses first). Or an image or image mask under a box
+    left by then (the rule above finds it first). Or an image or image mask under a box
     or a pixel-only region is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);
-  - `stand-in-missing`, with the page and the stretch's line box (rule 4, as
+  - `stand-in-missing`, with the page and a line box of each stretch that fails (rule 4, as
     T35 left it and the author changed it on 16 December 2026), by two clauses:
     - **No letter left:** a letter other than the stand-ins' own is centred in a
       stand-in's box or in one of the stretch's ink bands, whether or not the
@@ -308,10 +324,10 @@ Used inside the folder:
     whose stand-in the patch could not write is left deleted. A letter of the
     value the deletion did not reach (inside a pattern or a soft mask) is still
     left in its place, and refuses;
-  - `partly-covered-drawing`, with the page and the box: the drawing rule
+  - `partly-covered-drawing`, with the page and each such box: the drawing rule
     above (rule 6), the pixel-only regions judged as boxes, and our leaning
     boxes, by their four corners, left out as our own;
-  - `drawing-under-value`, with the page and the line box (rule 7): a drawing
+  - `drawing-under-value`, with the page and each such line box (rule 7): a drawing
     other than a single rectangle or straight line touches a stretch's line
     box, by its bounds as rule 6 judges them; our own boxes are left out.
     Clipping paths count as drawings here, as a shading or fill drawn through
@@ -325,7 +341,9 @@ Used inside the folder:
 
   An error raised while judging an image or a path inside MuPDF's device
   counts as a failure (`check-failed`).
-- **Which errors are `WriteRefused`.** Any other throw propagates as a plain
+- **Which errors are `WriteRefused`.** The guard's (`mark-lost`), the writer's
+  own (`apply-failed`, and `stand-in-missing` from `redact.ts:placesOf` above),
+  and a finding whose code `rules` says refuses. Any other throw propagates as a plain
   `Error`: from `withPage`, `glyphsOf` or `page.run`, or "A box is not a
   finite size" from `geometry.ts:around`, and from MuPDF during `redact`.
   `apply.ts` reports these as `apply-failed`. Both stop the write.
@@ -333,7 +351,7 @@ Used inside the folder:
   stand-ins only on pages present in `byPage`, which holds every page with our
   OCR layer; the structural check covers the whole file.
 - **The output is destroyed on failure.** `writeAndCheck` destroys `output` if
-  `check` throws, then re-throws.
+  `check` throws or a rule refuses the file, then throws.
 - **Boundary.** `.fallowrc.json` zone `pdf-write` may import only `model` and
   `pdf`. Within `engine/pdf`, only `apply.ts` (zone `pdf-apply`) may import this
   folder.
@@ -358,7 +376,9 @@ Used inside the folder:
 
 - Run: `pnpm test` (this includes `tsc -p engine/pdf`, the
   `fallow architecture --boundaries` check, and the Python oracle in
-  `tests/oracle/`). The refusals are judged in `tests/e2e/preview.spec.ts`.
+  `tests/oracle/`). The warnings, and the refusals, are judged in `tests/e2e/preview.spec.ts`;
+  each rule both ways, given out with its finding and refused with its switch set to `"refuse"`,
+  in `check.test.ts` and `warn.test.ts`.
   Pseudonymised files: the leak suite in both modes
   (`tests/e2e/leak-suite.spec.ts`), `tests/e2e/pseudonymise.spec.ts` and
   `tests/e2e/overlap-stand-ins.spec.ts`, each file judged by the outside checker

@@ -5,12 +5,10 @@ import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { Mode } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { saveCleaned } from "./download";
+import { outputFile } from "./errors";
 import type { useEngineError } from "./useEngineError";
 
 const notApproved = "This document isn't approved yet, so this is a preview.";
-
-/** What the file made in each mode is called in the sentences about making, checking and saving it. */
-const outputFile: Record<Mode, string> = { redact: "cleaned file", pseudonymise: "pseudonymised file" };
 
 export const makingText = (mode: Mode) => `Making and checking the ${outputFile[mode]}…`;
 

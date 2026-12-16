@@ -1,21 +1,16 @@
 import * as mupdf from "mupdf";
 import type { OcrRange, PageText } from "../../model/document";
+import type { CheckPlace } from "../../model/check";
 import type { WriterErrorCode } from "../../model/errors";
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import type { StandIn } from "../../model/standIns";
 import { around, type Point } from "../geometry";
 
-/** Where a refusal applies, never what the document says. */
-interface RefusalData {
-  readonly page?: PageIndex;
-  readonly boxes?: readonly Box[];
-}
-
-/** Thrown inside apply to block the export; the app says why from its code. */
+/** Thrown inside apply when no file was written, or a rule of the check refuses the one written; the app says why from its code. */
 export class WriteRefused extends Error {
   constructor(
     readonly code: WriterErrorCode,
-    readonly data?: RefusalData,
+    readonly data?: CheckPlace,
   ) {
     super(code);
   }

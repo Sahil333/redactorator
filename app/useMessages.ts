@@ -28,13 +28,15 @@ function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
   readonly findings: Findings;
+  /** The warnings of the check on the open document's last file, oldest first (`useWarnings`). */
+  readonly warnings: readonly Message[];
   /** The PDF worker's error, such as a refused cleaned file, or the engine stopping; dismissing it puts away the refusal's highlight too. */
   readonly error: { readonly error: EngineError; readonly onDismiss: () => void } | undefined;
   /** Whether the open document's cleaned file is being made and checked. */
   readonly making: boolean;
   /** The mode the file is made in, which the progress line names. */
   readonly mode: Mode;
-  /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from. */
+  /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from; none while the check found anything in it. */
   readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
   /** Why the document in front can't be shown: its original is missing. */
   readonly missing: string | undefined;
@@ -142,7 +144,7 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -154,6 +156,7 @@ export function useMessages({ findings, error, making, mode, checked, missing, s
   const messages: (Message | undefined)[] = [
     ...runMessages(findings),
     ...droppedMessages(findings),
+    ...warnings,
     errorMessage(error),
     missing === undefined ? undefined : { id: `missing-${missings}`, tone: "failure", text: missing, staysOnOpening: true },
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,

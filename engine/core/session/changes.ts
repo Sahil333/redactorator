@@ -1,4 +1,5 @@
 import type { ApprovalPlan, DocumentHandle, RunNotice } from "../../api/state";
+import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, Profile, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
 import type { OcrPageErrorCode, OcrStopCode, ReaderErrorCode } from "../../model/errors";
@@ -70,8 +71,16 @@ export type SessionChange =
   | { readonly type: "opened"; readonly handle: DocumentHandle }
   | { readonly type: "pageTextLoaded"; readonly handle: DocumentHandle; readonly page: PageIndex; readonly text: PageText }
   | { readonly type: "applyStarted" }
-  /** A cleaned file passed the worker's check: `written`, the stand-ins it holds. */
-  | { readonly type: "applied"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
+  /** A cleaned file was written and given out: `written`, the stand-ins it holds; `warnings`, what its check found. */
+  | {
+      readonly type: "applied";
+      readonly tag: OutputTag;
+      readonly bytes: Uint8Array<ArrayBuffer>;
+      readonly shown: DocumentHandle;
+      readonly written: readonly WrittenStandIn[];
+      readonly warnings: CheckReport;
+      readonly image?: Uint8Array<ArrayBuffer>;
+    }
   /** A file made earlier for the open document, which still matches its tag, is shown again; nothing was written. */
   | { readonly type: "keptShown"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
   /** The output's mode: not stored, not undone, and nothing else in the project changes. */

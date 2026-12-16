@@ -32,9 +32,19 @@ interface PageViewProps {
   /** A box drawn on this page. */
   readonly onMark: (target: MarkTarget) => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** Where a refused cleaned file points on this page, such as the unmarked letters it would remove. */
-  readonly refused: readonly Box[];
+  /** Where a refused cleaned file, or a warning of the check, points on this page, such as the unmarked letters it removed. */
+  readonly checked: readonly CheckedPlace[];
   readonly children?: ReactNode;
+}
+
+/**
+ * Boxes on a page the check points to: a refused file's ("refused"), or a warning of a file it gave
+ * out ("warned"). Both are highlighted alike (docs/designs/warn-never-refuse.md).
+ */
+export interface CheckedPlace {
+  readonly kind: "refused" | "warned";
+  readonly page: number;
+  readonly boxes: readonly Box[];
 }
 
 const tools: Record<Tool, { readonly label: string; readonly cursor: string; readonly hint: string }> = {
@@ -94,14 +104,14 @@ interface MarkLayerProps {
   readonly highlighted: Mark["id"] | undefined;
   readonly selection: readonly Box[];
   readonly focusBox: Box | undefined;
-  readonly refused: readonly Box[];
+  readonly checked: readonly CheckedPlace[];
 }
 
 /**
  * The marks, a new mark waiting for its type, and the selection being made. Only the highlighted
  * mark shows its type, on a tag above it, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBox, refused }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -132,9 +142,16 @@ function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBo
       {selection.map((box, index) => (
         <div key={index} className="absolute border border-accent bg-accent/20" style={boxStyle(page, box)} />
       ))}
-      {refused.map((box, index) => (
-        <div key={`refused-${index}`} data-refused="" className="absolute bg-fail-wash/60 outline-2 outline-mark outline-dotted" style={boxStyle(page, box)} />
-      ))}
+      {checked.flatMap(({ kind, boxes }, place) =>
+        boxes.map((box, index) => (
+          <div
+            key={`${kind}-${place}-${index}`}
+            {...{ [`data-${kind}`]: "" }}
+            className="absolute bg-fail-wash/60 outline-2 outline-mark outline-dotted"
+            style={boxStyle(page, box)}
+          />
+        )),
+      )}
       {focusBox && <InView page={page} box={focusBox} />}
     </div>
   );
@@ -233,7 +250,7 @@ export function PageView({
   onVisible,
   onMark,
   onHighlight,
-  refused,
+  checked,
   children,
 }: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -262,7 +279,7 @@ export function PageView({
         highlighted={highlighted}
         selection={[...pointer.drawn, ...keys.draft, ...text.boxes]}
         focusBox={keys.focusBox}
-        refused={refused}
+        checked={checked}
       />
       {tool !== undefined && (
         <MarkingSurface pageNumber={pageNumber} tool={tool} handlers={{ ...keys.handlers, ...surfaceHandlers(tool, text, pointer.handlers) }} announcement={keys.announcement} />

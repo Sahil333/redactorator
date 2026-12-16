@@ -6,7 +6,7 @@ import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
 import { EdgeHandles } from "./EdgeHandles";
-import { PageView } from "./PageView";
+import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
 import { PICKER_WIDTH, TypePicker } from "./TypePicker";
@@ -32,8 +32,8 @@ interface PageListProps {
   readonly onPick: (type: MarkTypeOption) => void;
   readonly onCancel: () => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** Where a refused cleaned file points: boxes on one page. */
-  readonly refused: { readonly page: number; readonly boxes: readonly Box[] } | undefined;
+  /** Where a refused cleaned file, and each warning of the check not dismissed, point. */
+  readonly checked: readonly CheckedPlace[];
   /** On the pseudonymised pages: the stand-ins written, each underlined with its row's details. */
   readonly standIns: StandInsShown | undefined;
 }
@@ -100,7 +100,7 @@ export function PageList(props: PageListProps) {
           onVisible={(detail) => props.onVisible(page.index, detail)}
           onMark={(target) => props.onMark({ target, selection: undefined })}
           onHighlight={props.onHighlight}
-          refused={props.refused?.page === page.index ? props.refused.boxes : []}
+          checked={props.checked.filter((place) => place.page === page.index)}
         >
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
           {props.standIns && <StandInMarks page={page} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}

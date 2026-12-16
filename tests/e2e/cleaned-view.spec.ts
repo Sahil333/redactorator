@@ -4,6 +4,9 @@
 // slice S4). Every saved file is judged by the outside checker.
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
+import { warningText } from "../../app/errors";
+import { checkRules } from "../../engine/model/check";
+import { isPageIndex } from "../../engine/model/geometry";
 import {
   aJaneRoe,
   approveButton,
@@ -31,6 +34,7 @@ import {
   showCleaned,
   showOriginal,
   standInForSaveDialog,
+  warnedPlaces,
   type PointBox,
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
@@ -48,7 +52,8 @@ const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
 const banner = (page: Page) => page.getByRole("banner");
 const making = (page: Page, file = "cleaned") => notifications(page).getByRole("listitem").filter({ hasText: `Making and checking the ${file} file…` });
-const dialogsAsked = (page: Page) => page.evaluate(() => Number(Reflect.get(window, "dialogs") ?? 0));
+const firstPage = 0;
+if (!isPageIndex(firstPage)) throw new Error("Not a page");
 
 test("Download from the original pages saves exactly the checked file the cleaned pages then show", async ({ page }) => {
   await openApp(page);
@@ -71,19 +76,20 @@ test("Download from the original pages saves exactly the checked file the cleane
   expect(await readFile(fromCleaned)).toEqual(await readFile(fromOriginal));
 });
 
-test("a refused file saves nothing from the original pages, and the refusal shows with its letters highlighted", async ({ page }) => {
+test("a file the check warns of saves from the original pages with no other click, and the warning shows there with its letters highlighted", async ({ page }) => {
+  // With the rule switched back to refusing, the leak suite judges this file's refusal (refused-letters-declared-taller).
+  test.skip(checkRules["extra-text-removed"] === "refuse", "the rule refuses");
   await openApp(page);
   await openPdf(page, tallLetterBoxes);
   await markText(page, 1, tallJane, "Person");
-  await standInForSaveDialog(page, "save");
 
-  await downloadButton(page).click();
+  const output = await saveFile(page, () => downloadButton(page).click());
 
-  await expect(page.getByRole("alert")).toHaveText("Cleaning would also remove unmarked text next to a mark on page 1. The extra letters are highlighted.");
-  await expect(page.locator("#page-1 [data-refused]")).not.toHaveCount(0);
+  expect((await readFile(output)).subarray(0, 5).toString()).toBe("%PDF-");
+  const warning = warningText({ code: "extra-text-removed", page: firstPage }, "redact");
+  await expect(page.getByRole("alert")).toHaveText([warning]);
+  await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
-  expect(await dialogsAsked(page)).toBe(0);
-  expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
 
 test("a download right after a mark changes is made from the marks as they are then, never from the file made before", async ({ page }) => {

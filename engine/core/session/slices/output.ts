@@ -1,9 +1,10 @@
 import type { DocumentHandle } from "../../../api/state";
+import type { FileWarnings } from "../../../model/check";
 import type { Mode, WrittenStandIn } from "../../../model/document";
 import type { DocumentId } from "../../../model/project";
 import type { OutputTag, SessionChange } from "../changes";
 
-/** A cleaned file that passed the check, and what it was written from. */
+/** A cleaned file that was written and given out, and what it was written from. */
 export interface OutputPart {
   readonly tag: OutputTag;
   readonly bytes: Uint8Array<ArrayBuffer>;
@@ -85,4 +86,23 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
     default:
       return part;
   }
+}
+
+/** For each document, what the check found in the last file written for it, while it found anything. */
+export type WarningsPart = ReadonlyMap<DocumentId, FileWarnings>;
+
+/**
+ * The warnings each document's last file brought: a new file replaces them, and they go with the
+ * document. A change to the marks leaves them, so they stay until the file is written again
+ * (docs/designs/warn-never-refuse.md). A kept file shown again is the same file, and changes nothing.
+ */
+export function warnings(part: WarningsPart, change: SessionChange): WarningsPart {
+  const document = change.type === "applied" ? change.tag.document : change.type === "documentRemoved" ? change.document : undefined;
+  if (document === undefined) return part;
+  const next = new Map(part);
+  next.delete(document);
+  if (change.type === "applied" && (change.warnings.findings.length > 0 || change.warnings.more > 0)) {
+    next.set(document, { mode: change.tag.mode, ...change.warnings });
+  }
+  return next.size === 0 && part.size === 0 ? part : next;
 }

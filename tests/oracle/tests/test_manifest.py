@@ -30,15 +30,18 @@ FIELDS = {"id", "spec", "howItLeaks", "rule", "kind", "fixture", "value", "mark"
 # `words` is the fixed reading a test gives the fake OCR engine, and `since` the slice from which each
 # mode runs the entry (docs/designs/ocr-and-images.md, "A leak entry's new fields").
 OPTIONAL = {"pseudonymise", "words", "since"}
-RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "keep"}
-# The refusals a synthetic file reaches, and when (owner, 25 Nov 2026). text-moved, check-failed and
-# apply-failed are reached through the fake worker, and mark-lost through edited stored text.
+RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "warn", "keep"}
+# The refusals a synthetic file reaches, and when (owner, 25 Nov 2026): since every rule of the check
+# on a written file warns (owner, 16 Dec 2026), only those when it is added. apply-failed is reached
+# through the fake worker, and mark-lost through edited stored text.
 REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "encrypted": "add", "open-failed": "add",
-            "extra-text-removed": "preview", "partly-covered-drawing": "preview",
-            "drawing-under-value": "preview", "stand-in-missing": "preview",
             # A chosen file that is not a PDF or an image file, an image over the size limit, and one of
             # more than one frame (docs/designs/ocr-and-images.md, T38).
             "unsupported-file": "add", "image-too-large": "add", "image-frames": "add"}
+# The findings of the check on a written file that a synthetic file reaches on Preview: the file is
+# written and the app warns of it while the rule's switch is "warn" (docs/designs/warn-never-refuse.md).
+# text-moved and check-failed are reached through the fake worker.
+WARNINGS = {"extra-text-removed", "partly-covered-drawing", "drawing-under-value", "stand-in-missing"}
 SLICE = re.compile(r"S[0-9]")
 # The types a mark can take, by the label the app shows: the dataset's general types and identifiers.
 SCHEMA_TYPES = json.loads((ROOT / "dataset/ground-truth.schema.json").read_text())["$defs"]
@@ -77,16 +80,20 @@ def malformed(entry: dict) -> list[str]:
         problems.append("mark must be null or { page, select } or { page, box }, with a 1-based page and four numbers")
     if (mark is None) != (entry["markType"] is None) or (entry["markType"] is not None and entry["markType"] not in MARK_TYPES):
         problems.append("markType must be a mark type exactly when there is a mark")
-    if isinstance(expect, dict):
+    if isinstance(expect, dict) and "warning" in expect:
+        problems += warning_problems(expect, entry["checks"])
+        if entry["rule"] != "warn":
+            problems.append("a warning entry has rule 'warn'")
+        if mark is None:
+            problems.append("a warning needs a mark")
+    elif isinstance(expect, dict):
         problems += refusal_problems(expect, entry["checks"])
         if entry["rule"] != "refuse":
             problems.append("a refusal entry has rule 'refuse'")
-        if expect.get("at") == "preview" and mark is None:
-            problems.append("a refusal at Preview needs a mark")
     elif expect not in ("clean", "kept"):
-        problems.append("expect must be 'clean', 'kept' or a refusal")
-    elif entry["rule"] == "refuse":
-        problems.append("rule 'refuse' needs a refusal")
+        problems.append("expect must be 'clean', 'kept', a refusal or a warning")
+    elif entry["rule"] in ("refuse", "warn"):
+        problems.append(f"rule {entry['rule']!r} needs a refusal or a warning")
     elif (expect == "kept") != (entry["rule"] == "keep"):
         problems.append("rule 'keep' goes with expect 'kept'")
     problems += checks_problems(entry["checks"])
@@ -107,6 +114,15 @@ def refusal_problems(expect: dict, checks: object) -> list[str]:
         problems.append(f"expect {expect!r} is not a refusal a file reaches, at its stage")
     if checks != []:
         problems.append("a refusal has no checks")
+    return problems
+
+
+def warning_problems(expect: dict, checks: object) -> list[str]:
+    problems = []
+    if set(expect) != {"warning"} or expect["warning"] not in WARNINGS:
+        problems.append(f"expect {expect!r} is not a warning a file reaches on Preview")
+    if checks != []:
+        problems.append("a warning has no checks")
     return problems
 
 
@@ -172,13 +188,15 @@ def pseudonymise_problems(entry: dict) -> list[str]:
         return ["pseudonymise must be { expect, checks }"]
     expect = field["expect"]
     problems = checks_problems(field["checks"])
-    if isinstance(expect, dict):
+    if isinstance(expect, dict) and "warning" in expect:
+        problems += warning_problems(expect, field["checks"])
+    elif isinstance(expect, dict):
         problems += refusal_problems(expect, field["checks"])
     elif expect != "clean":
-        problems.append("pseudonymise's expect must be 'clean' or a refusal")
+        problems.append("pseudonymise's expect must be 'clean', a refusal or a warning")
     # The text pass that deletes too much is the same in both modes (slice S1's leak list row).
-    if entry["expect"] == {"refusal": "extra-text-removed", "at": "preview"} and expect != entry["expect"]:
-        problems.append("a file Redact refuses for removing more text than was marked is refused the same way in Pseudonymise")
+    if entry["expect"] == {"warning": "extra-text-removed"} and expect != entry["expect"]:
+        problems.append("a file Redact writes with a warning for removing more text than was marked is warned of the same way in Pseudonymise")
     return problems
 
 
@@ -269,12 +287,24 @@ TYPED = next(entry for entry in VECTORS if entry["id"] == "text-in-marked-conten
 BOXED = next(entry for entry in VECTORS if entry["mark"] is not None and "box" in entry["mark"])
 
 
+def test_a_warning_has_a_shape_of_its_own():
+    taller = next(entry for entry in VECTORS if entry["id"] == "refused-letters-declared-taller")
+    assert malformed(taller) == []
+    assert "a warning entry has rule 'warn'" in malformed(taller | {"rule": "refuse"})
+    assert "a warning needs a mark" in malformed(taller | {"mark": None, "markType": None})
+    assert any("is not a warning a file reaches on Preview" in each for each in malformed(taller | {"expect": {"warning": "text-moved", "at": "preview"}}))
+    assert "a warning has no checks" in malformed(taller | {"checks": [{"check": "absent", "values": ["Jane"]}]})
+    assert "rule 'warn' needs a refusal or a warning" in malformed(TYPED | {"rule": "warn"})
+
+
 @pytest.mark.parametrize(("change", "problem"), [
     ({"pseudonymise": None}, "pseudonymise must be { expect, checks }"),
     ({"pseudonymise": {"expect": "clean"}}, "pseudonymise must be { expect, checks }"),
-    ({"pseudonymise": {"expect": "kept", "checks": []}}, "pseudonymise's expect must be 'clean' or a refusal"),
+    ({"pseudonymise": {"expect": "kept", "checks": []}}, "pseudonymise's expect must be 'clean', a refusal or a warning"),
     ({"pseudonymise": {"expect": {"refusal": "encrypted", "at": "preview"}, "checks": []}}, "is not a refusal a file reaches, at its stage"),
-    ({"pseudonymise": {"expect": {"refusal": "extra-text-removed", "at": "preview"}, "checks": [{"check": "absent"}]}}, "a refusal has no checks"),
+    ({"pseudonymise": {"expect": {"refusal": "extra-text-removed", "at": "preview"}, "checks": []}}, "is not a refusal a file reaches, at its stage"),
+    ({"pseudonymise": {"expect": {"warning": "extra-text-removed"}, "checks": [{"check": "absent"}]}}, "a warning has no checks"),
+    ({"pseudonymise": {"expect": {"warning": "apply-failed"}, "checks": []}}, "is not a warning a file reaches on Preview"),
     ({"pseudonymise": {"expect": "clean", "checks": ["absent"]}}, "checks must be a list of { check, ... }"),
     ({"markType": "Redacted"}, "only an entry with a typed text mark has 'pseudonymise'"),
     ({"value": "--"}, "only an entry with a typed text mark has 'pseudonymise'"),
@@ -290,7 +320,7 @@ def test_pseudonymise_is_needed_on_a_typed_text_mark_and_optional_on_others():
     assert malformed(BOXED | {"pseudonymise": TYPED["pseudonymise"]}) == ["only an entry with a typed text mark has 'pseudonymise'"]
     taller = next(entry for entry in VECTORS if entry["id"] == "refused-letters-declared-taller")
     assert malformed(taller | {"pseudonymise": {"expect": "clean", "checks": []}}) == [
-        "a file Redact refuses for removing more text than was marked is refused the same way in Pseudonymise"]
+        "a file Redact writes with a warning for removing more text than was marked is warned of the same way in Pseudonymise"]
 
 
 def test_pseudonymise_checks_have_the_negative_control_of_checks():

@@ -122,7 +122,7 @@ is asked `restore`, `restorePage` and `restoreClose`.
   and bytes after the RIFF's end go. Undefined when its chunks can't be walked
   (T39).
 - `structure.ts`: `checkStructure(document)`, the structural check that
-  preparation and the writer's gate share: one unencrypted revision, no
+  preparation and the writer's check share: one unencrypted revision, no
   annotations or form, and no key outside the allowlist.
 - `objects.ts`: `nameAt` and `objectAt`, lookups by path that stop at the
   first missing object, which MuPDF.js would otherwise throw on.
@@ -151,22 +151,26 @@ is asked `restore`, `restorePage` and `restoreClose`.
   (DOC-4). A file with no pages, or one that fails to open, is refused with
   `open-failed`. `documentModel` requires every page to have a positive, finite
   size.
-- **Apply fails closed.** `apply.ts:apply` destroys the previous output first.
-  With edits, it posts `applied` (with the bytes transferred, and the stand-ins
-  written) only after `writeAndCheck` passed and the output has pages. A
-  document with our OCR layer on a page goes through `writeAndCheck` with no
-  edits too, which takes the layer out (T34), unless `hadLayer` says the original
-  had another program's layer, when ours stays (T33). With no edits and no layer
-  to take out, the working copy
-  is the cleaned file: it posts a copy of the working bytes once
-  `checkStructure` passes on the working copy, and keeps a fresh open of that
+- **Apply gives out a written file with its warnings, and fails closed on
+  anything else** (docs/designs/warn-never-refuse.md). `apply.ts:apply` destroys
+  the previous output first. With edits, it posts `applied` (with the bytes
+  transferred, the stand-ins written, and `warnings`, what the check found)
+  once `writeAndCheck` has written the file, no rule of the check refused it
+  under `checkRules`, and the output has pages; a file with no pages is refused
+  with `check-failed`, as it can be neither shown nor described. A document
+  with our OCR layer on a page goes through `writeAndCheck` with no edits too,
+  which takes the layer out (T34), unless `hadLayer` says the original had
+  another program's layer, when ours stays (T33). With no edits and no layer
+  to take out, the working copy is the cleaned file: it posts a copy of the
+  working bytes, with a `check-failed` finding of the whole file when
+  `checkStructure` fails on the working copy, and keeps a fresh open of that
   copy as the output (review answer 6). Any throw destroys the output and
   posts the `WriteRefused`'s code and data, with no message, or
   `apply-failed` for anything else; the app words each code.
 - **Error text is fixed.** Every message posted through `fail` or `refused` is
   a fixed string, at most with a page number added. Refusals from
-  preparation and from the writer carry a code and, from the writer, where
-  it applies (a page, and boxes), never document text. Messages from other caught exceptions are dropped
+  preparation and from the writer, and the check's findings, carry a code and,
+  from the writer, where it applies (a page, and boxes), never document text. Messages from other caught exceptions are dropped
   (`apply.ts`, `render.ts`, `text.ts`, `prepare/index.ts`, `read.ts`).
 - **Preparation keeps nothing.** `prepareDocument` destroys every document it
   opened. `prepareFile` posts either `prepared` (the working copy, each page's

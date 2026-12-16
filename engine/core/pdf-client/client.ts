@@ -1,3 +1,4 @@
+import type { CheckReport } from "../../model/check";
 import type { Appearance, DocumentModel, Edit, ImageFormat, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import {
@@ -24,11 +25,12 @@ export interface WorkerStatus {
   readonly error?: ClientError;
 }
 
-/** A cleaned file that passed the worker's check, and the stand-ins it holds. */
+/** A cleaned file the worker wrote and gave out, the stand-ins it holds, and what its check found. */
 interface Applied {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly model: DocumentModel;
   readonly written: readonly WrittenStandIn[];
+  readonly warnings: CheckReport;
 }
 
 /** The PDF worker's requests. `render`, `text` and `apply` act on the document opened last. */
@@ -156,7 +158,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
         break;
       case "applied":
         if (!stale) doneApplying();
-        take("apply", reply.file)?.settle(stale ? staleHandle : { bytes: new Uint8Array(reply.bytes), model: reply.output, written: reply.written });
+        take("apply", reply.file)?.settle(stale ? staleHandle : { bytes: new Uint8Array(reply.bytes), model: reply.output, written: reply.written, warnings: reply.warnings });
         break;
       case "shown":
         take("show", reply.file)?.settle(stale ? staleHandle : undefined);
