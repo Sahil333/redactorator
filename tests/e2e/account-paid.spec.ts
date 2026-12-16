@@ -372,7 +372,7 @@ test("paid while Razorpay still reads the subscription `created`, as it does for
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["created"]);
   await fromMenu(page, "Manage plan");
 
-  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), yourPlan(page).getByRole("link", { name: "Change how you pay" }).click()]);
+  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), yourPlan(page).getByRole("link", { name: "Change payment method" }).click()]);
   await expect(razorpayTab.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
   await expect(yourPlan(page).getByRole("link", { name: /Subscribe/i })).toHaveCount(0);
   expect(subscriptionsOf(person.email)).toHaveLength(1);
@@ -413,9 +413,9 @@ test("journey 6: a failed renewal warns with the lock date and a link to Razorpa
   const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
   await page.reload();
 
-  const warning = page.getByText(`Your payment failed. Change how you pay before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
+  const warning = page.getByText(`Your payment failed. Change payment method before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
   await expect(warning).toBeVisible();
-  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), warning.getByRole("link", { name: "Change how you pay" }).click()]);
+  const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), warning.getByRole("link", { name: "Change payment method" }).click()]);
   await expect(razorpayTab.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
   await razorpayTab.close();
   await expect(warning).toBeVisible();
@@ -441,7 +441,7 @@ test("journey 6 at the lock date: the next check-in shows the pay page, and afte
   const until = secondsNow() - 7 * day + 20;
   const subscription = await subscribedAs(page, { start: until - 30 * day, end: until }, [{ start: until, end: until + 30 * day, paid: false }]);
   await page.reload();
-  await expect(page.getByText(`Your payment failed. Change how you pay before ${dateOf(until + 7 * day)}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Your payment failed. Change payment method before ${dateOf(until + 7 * day)}`, { exact: true })).toBeVisible();
   expect(await razorpay.subscription(subscription)).toMatchObject({ status: "active", invoices: ["issued", "paid"] });
 
   await expect.poll(() => account("show", person.email), { timeout: 30_000 }).toContain("State:      lapsed");
@@ -495,7 +495,7 @@ test("the renewal warning shows only from 2 days after paid-until, with the brow
   const failed = secondsNow() - 60 * 60;
   await subscribedAs(page, { start: failed - 30 * day, end: failed }, [{ start: failed, end: failed + 30 * day, paid: false }]);
   await page.reload();
-  await expect(page.getByText(`Your payment failed. Change how you pay before ${dateOf(failed + 7 * day)}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Your payment failed. Change payment method before ${dateOf(failed + 7 * day)}`, { exact: true })).toBeVisible();
 });
 
 test("a payment whose return never came and whose event was missed is found at the next check-in, however long ago the checkout was made", async ({ page }) => {
@@ -535,8 +535,8 @@ test("a failed charge's link opens Razorpay's page for the live subscription in 
   const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
   await razorpay.methodPays(subscription);
   await page.reload();
-  const warning = page.getByText(`Your payment failed. Change how you pay before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
-  const change = warning.getByRole("link", { name: "Change how you pay" });
+  const warning = page.getByText(`Your payment failed. Change payment method before ${dateOf(secondsNow() - day + 7 * day)}`, { exact: true });
+  const change = warning.getByRole("link", { name: "Change payment method" });
   await expect(change).toHaveAttribute("target", "_blank");
   await expect(change).toHaveAttribute("rel", "noopener noreferrer");
   await expect(change).toHaveAccessibleDescription("Opens in a new tab");
@@ -560,7 +560,7 @@ test("the three warnings: a failed charge, a plan that will not renew, and a ren
   await signedIn(page);
   await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
   await page.reload();
-  await expect(page.getByText(/^Your payment failed\. Change how you pay before /)).toBeVisible();
+  await expect(page.getByText(/^Your payment failed\. Change payment method before /)).toBeVisible();
 
   await signedIn(page);
   await subscribedAs(page, { start: secondsNow() - 32 * day, end: secondsNow() - 2 * day });

@@ -356,7 +356,7 @@ an answer ends the sync without writing; the next trigger reads again.
   `cancelled` `{ why: "by-person" }`, and sets `will_not_renew` and clears `charge_failed_at`. Paid
   time is kept. `204`, also when nothing was live; `403 bad-origin`; `502 payment-unavailable` when
   Razorpay does not answer, or refuses, and a subscription is left live.
-- `GET /api/v1/billing/payment-method`, "Change how you pay", opened in a new tab: the live
+- `GET /api/v1/billing/payment-method`, "Change payment method", opened in a new tab: the live
   subscription's own page on Razorpay, which offers "Update Payment Method" and does not send the
   person back; with none live, `/`.
 - `GET /api/v1/billing/invoice/<invoice>`, "Invoice", opened in a new tab: for one of the account's
@@ -658,7 +658,7 @@ needed only for dollars and pounds, which are not built; item 24's Stripe items 
       server is changed to send `customer_notify: true` (it sends `false`), and the brand name and
       logo are set in the dashboard (item 22).
 - [ ] One payment with a real card and one by UPI on the real host: the return as paid, the event in
-      `pnpm account show`, "Change how you pay", "Cancel plan", then a refund in Razorpay's
+      `pnpm account show`, "Change payment method", "Cancel plan", then a refund in Razorpay's
       dashboard, `pnpm account sync`, `pnpm account end` and `pnpm account delete`; then the first
       live renewal watched, and how soon a payment reads paid after the return noted (item 23).
 - [ ] A restore practised with `pnpm account sync --all` ("Backups: Litestream"): it lists the live

@@ -217,7 +217,7 @@ The owner decides each and edits the live documents (`docs/PRD.md`,
 
 | Item | What it says | What this design does |
 | --- | --- | --- |
-| AO goal G5; HLD "Upgrade and billing" | $15 a month through Stripe's hosted Checkout; card change and cancel on Stripe's portal | A rupee plan (price open, Q4) through Razorpay's Hosted Checkout; "Change how you pay" on Razorpay's subscription page; cancel in the app, at once |
+| AO goal G5; HLD "Upgrade and billing" | $15 a month through Stripe's hosted Checkout; card change and cancel on Stripe's portal | A rupee plan (price open, Q4) through Razorpay's Hosted Checkout; "Change payment method" on Razorpay's subscription page; cancel in the app, at once |
 | AO goal G9; AO section 12 | The only requests to other origins are navigations to the sign-in and payment pages | Kept. Added: one page of ours, the hand-off page, that posts a form to Razorpay; two new account calls (`billing/plan`, `billing/cancel`); navigations in a new tab to Razorpay's pages |
 | AO section 2, "Security headers in one place", and `securityHeaders` in `server/headers.ts` | The policy's text does not change; it holds `form-action 'none'` on every response | The hand-off page alone has `form-action` set to Razorpay's checkout origin |
 | AO section 2, stack table; AO A26 | `stripe` library; the owner chose libraries over hand-written code | No library: plain HTTPS calls (section 10). The owner decided this on 2026-12-14 (Q15), departing from the choice of libraries in AO A26 |
@@ -334,7 +334,7 @@ all of it":
     open with cancel button showing a loading circular icon and disabled."
     After the cancel question is answered, "Your plan" stays open; "Cancel
     plan" is disabled and shows the app's turning icon (still with reduced
-    motion) and `aria-busy`, and "Change how you pay" and "Close" are
+    motion) and `aria-busy`, and "Change payment method" and "Close" are
     disabled, until our server answers. Escape and a click outside do
     nothing meanwhile, so a cancel never fails unseen. Then the panel shows
     the plan with nothing live and the notice S34, or S31 (section 5). No
@@ -461,7 +461,7 @@ all of it":
     subscription's own page offers it, with a ₹5 authorisation (E21).
     Whether it also retries the unpaid invoice, and what the page shows for a
     `pending` or `halted` subscription, is not known. *Depends on it:*
-    whether "Change how you pay" alone can rescue a failed renewal. *How it
+    whether "Change payment method" alone can rescue a failed renewal. *How it
     is settled:* it is now in the message to support. Meanwhile the warning
     says to change how one pays, and the sync picks up any payment that
     follows, whatever brought it.
@@ -553,7 +553,7 @@ folders) are unchanged.
 *   **Given**: a paid account whose renewal payment fails.
 *   **When**: they do nothing for 8 days.
 *   **Then**: from the server's next sync, the app shows "Your payment failed.
-    Change how you pay before [lock date]", whose link opens Razorpay's page
+    Change payment method before [lock date]", whose link opens Razorpay's page
     for the subscription in a new tab. Razorpay may retry on its own. If no
     payment arrives, the account is `lapsed` from the lock date (the server's
     clock). Within the hour after it, the server cancels the subscription in
@@ -636,8 +636,8 @@ folders) are unchanged.
  │   "Upgrade" / "Pay for the plan" ─ navigate ─▶ GET /api/v1/billing/checkout│
  │   "Your plan" panel ─ calls ─▶ GET  /api/v1/billing/plan                    │
  │                               POST /api/v1/billing/cancel                  │
- │   "Change how you pay" ─ new tab ─▶ GET /api/v1/billing/payment-method      │
- │   "Invoice"            ─ new tab ─▶ GET /api/v1/billing/invoice/<id>        │
+ │   "Change payment method" ─ new tab ─▶ GET /api/v1/billing/payment-method   │
+ │   "Invoice"               ─ new tab ─▶ GET /api/v1/billing/invoice/<id>     │
  │                                                                            │
  │ The hand-off page (ours, not the app): one form, one script of our origin  │
  │   form POST ─────────────────────────────▶ Razorpay Hosted Checkout        │
@@ -1144,7 +1144,7 @@ are those of AO sections 5 and 6, with the changes marked.
 | --- | --- | --- |
 | Before paid-until | — | Nothing; S3, "Your plan is paid until the end of…", in the last 7 days if the plan will not renew |
 | Paid-until reached | Razorpay charges the renewal at the period's end; a card payment settles within minutes (E22), UPI by 9 PM IST that day or the next, an eMandate in one to two days (E48) | Nothing until 2 days after paid-until (changed, Q12); until now S2 showed from paid-until |
-| A payment of the renewal failed | `charge_failed_at` set by the next sync | "Your payment failed. Change how you pay before [lock date]" (changed: S1), with the link of section 5 |
+| A payment of the renewal failed | `charge_failed_at` set by the next sync | "Your payment failed. Change payment method before [lock date]" (changed: S1), with the link of section 5 |
 | 2 days after paid-until, nothing known | No newer paid invoice | "We can't confirm your renewal. Connect before [lock date] to keep working." (kept) |
 | A renewal paid in the meantime | A new paid invoice | The warning goes at the next check-in |
 | The lock date passes | `lapsed` | The pay page (kept) |
@@ -1193,7 +1193,7 @@ and stops it.
 
 **What if the person pays in the meantime.** Any payment Razorpay takes on a
 live subscription in the 7 days, whether a retry of Razorpay's own, one
-after "Change how you pay" (Q8), or anything else, is a paid invoice that the
+after "Change payment method" (Q8), or anything else, is a paid invoice that the
 next sync finds: paid-until moves and the warning goes. After the server has
 cancelled the subscription, Razorpay's page for it refuses payment (E18) and
 its unpaid invoices are cancelled. If a payment still lands at the moment of
@@ -1218,7 +1218,7 @@ opened, built like the app's other dialogs, and it never leaves the app.
     the end of [last day paid] and then renews (S20); paid until then and
     ending, with the lock sentence (S21);
     or the failed payment and the lock date (S22).
-*   "Change how you pay" (S23), when the account has a live subscription.
+*   "Change payment method" (S23), when the account has a live subscription.
 *   "Cancel plan" (S24), when it has a live subscription.
 *   "Resubscribe" (S25), when it has none and the account has paid before,
     as after a cancel; "Subscribe" when it never has, as on a grant alone
@@ -1309,7 +1309,7 @@ answer (`/?refused=payment-unavailable`). Before the person leaves, the "i"
 beside the button says when the new plan starts and that Razorpay takes ₹5
 and returns it (S35).
 
-**Changing how one pays.** "Change how you pay" is a link that opens
+**Changing how one pays.** "Change payment method" is a link that opens
 `GET /api/v1/billing/payment-method` in a new tab (`target="_blank"`,
 `rel="noopener noreferrer"`). The server, for the signed-in account's live
 subscription, reads it from Razorpay and answers `302` to its `short_url`.
@@ -1885,7 +1885,7 @@ Q14, except S32, which still depends on Q6. In the words:
 
 | # | Where | Words | Status |
 | --- | --- | --- | --- |
-| S1 | Paid warning, a failed charge (`PlanNotice.tsx`) | "Your payment failed. [Change how you pay] before [lock date]" | Changed, approved. It was "Your payment failed. [Update your card] before [lock date]", the link to Stripe's portal; the link now opens Razorpay's page in a new tab |
+| S1 | Paid warning, a failed charge (`PlanNotice.tsx`) | "Your payment failed. [Change payment method] before [lock date]" | Changed, approved. It was "Your payment failed. [Update your card] before [lock date]", the link to Stripe's portal; the link now opens Razorpay's page in a new tab. Its words "Change how you pay" became "Change payment method" (owner, 2026-12-16) |
 | S1a | The link of S1, for a screen reader only (its description) | "Opens in a new tab" | New, approved by the owner on 2026-12-15 |
 | S2 | Paid warning, renewal not confirmed | "We can't confirm your renewal. Connect before [lock date] to keep working." | Kept words; shown from 2 days after paid-until, not from paid-until (Q12), approved |
 | S3 | Paid warning, plan will not renew | "Your plan is paid until the end of [last day paid]. You lose access to your projects 7 days after the plan ends." | Changed (Q13), approved. It was "Your plan ends on [paid-until]. You lose access to your projects 7 days after the plan ends." |
@@ -1903,8 +1903,8 @@ Q14, except S32, which still depends on Q6. In the words:
 | S15 | Razorpay's page, from our form | Seller "LocalGuard AI"; description "Monthly plan" | New, approved (Razorpay shows them) |
 | S20 | "Your plan", renewing | Heading "Your plan"; "Your plan is paid until the end of [last day paid], and then renews." | New, approved |
 | S21 | "Your plan", ending (cancelled or grant) | "Your plan is paid until the end of [last day paid]. You lose access to your projects 7 days after the plan ends." | New place for S3's words, approved |
-| S22 | "Your plan", a failed charge | "Your last payment failed. Change how you pay before [lock date]." | New, approved |
-| S23 | "Your plan" | "Change how you pay" (opens Razorpay's page in a new tab) | New, approved |
+| S22 | "Your plan", a failed charge | "Your last payment failed. Change payment method before [lock date]." | New, approved. Its words "Change how you pay" became "Change payment method" (owner, 2026-12-16) |
+| S23 | "Your plan" | "Change payment method" (opens Razorpay's page in a new tab) | New, approved. Its words "Change how you pay" became "Change payment method" (owner, 2026-12-16) |
 | S24 | "Your plan" | "Cancel plan" | New, approved |
 | S25 | "Your plan", nothing live | "Resubscribe" once the account has paid; "Subscribe" when it never has, as on a grant alone | Changed by the owner on 2026-12-16 ("Resubscribe"); it was "Pay for the plan", S4's words. "Subscribe" is the planning session's, for the owner to confirm |
 | S26 | "Your plan" | "Payments"; a table with the columns "Date", "Total", "Status" and "Actions"; each row the day paid, the amount written as "₹1,299.00", "Paid" or "Refunded", and "Invoice"; "Close" | Changed by the owner on 2026-12-16: it was "[day paid]: [amount], for [from] to [until]" with "Refunded" where it applied. "Date", "Total", "Status", "Actions" and "Paid" are new, for the owner to approve |
@@ -1921,7 +1921,7 @@ Q14, except S32, which still depends on Q6. In the words:
 Razorpay's own pages are in Razorpay's words, which the app does not set.
 The restore question before leaving the app ("Leave without your restored
 results?") is kept, and asked before "Upgrade" and "Pay for the plan" as
-today; "Change how you pay" and "Invoice" open a new tab and do not ask.
+today; "Change payment method" and "Invoice" open a new tab and do not ask.
 
 ## Alternatives Considered
 
@@ -2108,7 +2108,7 @@ design.
 | Item 20 | **Razorpay's support answers** to the owner's message of twelve questions: Hosted Checkout for subscriptions (with `token_recurring_status`); dollars and pounds; failed renewals; cancel at the end of the cycle; customer ids; erasure; UPI and eMandate in live mode; the subscription's page; `expire_by`; webhooks on a tunnel; whether cancelling revokes a UPI AutoPay mandate and whether pause must be offered; what "Update Payment Method" does after a failed renewal. Each answer goes into the question it settles | Q1, Q2, Q3, Q7, Q8 |
 | Item 21 | **The accountant's answers**: GST on the rupee price and whether it includes it; whether Razorpay's invoice can serve as a GST invoice; registration; whether NPCI's "support pause" binds the merchant; and, before section 12, exports, UK VAT and US sales tax | Q4, Q7, Q9 |
 | Item 22 | **Razorpay's own messages to the customer**, switched on once the owner has read each in test mode; the brand name and logo on Razorpay's pages set in its dashboard | Q5 (decided) |
-| Item 23 | **One real payment on the real host**, the payment part of issue 145's item 2: pay by card and by UPI, the return as paid, the event in `account show`, "Change how you pay", cancel, a refund in the dashboard, `account sync`, `account end`, `account delete`; then the first live renewal watched and recorded | Q3, Q10, Q18 |
+| Item 23 | **One real payment on the real host**, the payment part of issue 145's item 2: pay by card and by UPI, the return as paid, the event in `account show`, "Change payment method", cancel, a refund in the dashboard, `account sync`, `account end`, `account delete`; then the first live renewal watched and recorded | Q3, Q10, Q18 |
 | Item 24 | **Stripe removed**: the Stripe items leave `server/README.md`'s checklist when the Razorpay build lands, and the Stripe sandbox may then be closed | — |
 
 Issue 145 also now has its item 2 without Stripe's settings (the payment

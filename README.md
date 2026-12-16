@@ -148,7 +148,7 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   | Razorpay's navigation to `/api/v1/billing/cancelled/<subscription>` | Nothing added | The same test |
   | `GET /api/v1/billing/plan`, "Your plan" | The session cookie; no body, query, referrer or `Origin` | "Your plan's call carries the session cookie and nothing else" |
   | `POST /api/v1/billing/cancel`, "Cancel plan" | The session cookie and the `Origin` header the browser adds; no body, query or referrer | The same test |
-  | New-tab navigations to `/api/v1/billing/payment-method` ("Change how you pay") and `/api/v1/billing/invoice/<invoice>` ("Invoice"), and on to Razorpay's pages for the subscription and the invoice | The session cookie to our server; no referrer, query or body; nothing to Razorpay's page | "Change how you pay is a new tab's navigation to the payment method"; "Your plan's call carries the session cookie and nothing else" |
+  | New-tab navigations to `/api/v1/billing/payment-method` ("Change payment method") and `/api/v1/billing/invoice/<invoice>` ("Invoice"), and on to Razorpay's pages for the subscription and the invoice | The session cookie to our server; no referrer, query or body; nothing to Razorpay's page | "Change payment method is a new tab's navigation to the payment method"; "Your plan's call carries the session cookie and nothing else" |
   | Page navigations to Auth0, on the way to Google, and to Razorpay | What those pages ask the person for: a Google account; a phone number, an email address, a card or a UPI id | The same two tests: these are the only requests to another origin, and each is a navigation or the hand-off page's form |
 
   For an emailed code the server sends Auth0 the address and the code, with

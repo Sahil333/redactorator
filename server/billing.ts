@@ -223,7 +223,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
   // Razorpay's "Cancel Payment" comes here by GET with nothing added (E7); the subscription stays unfinished, to reuse.
   routes.get("/cancelled/:subscription", (c) => c.redirect("/?payment=cancelled", 303));
 
-  // "Change how you pay", opened in a new tab: the live subscription's page on Razorpay, which offers
+  // "Change payment method", opened in a new tab: the live subscription's page on Razorpay, which offers
   // "Update Payment Method" (E21) and never sends the person back (E9); with none live, the app.
   routes.get("/payment-method", async (c) => {
     const account = await session.accountOf(c);

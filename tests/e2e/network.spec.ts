@@ -233,7 +233,7 @@ test.describe("coming back from Razorpay", () => {
     for (const checkIn of checkIns) expect({ ...(await carried(checkIn)), origin: (await checkIn.allHeaders()).origin }).toEqual({ method: "GET", body: null, query: "", cookie: session, referrer: undefined, origin: undefined });
   });
 
-  test("Change how you pay is a new tab's navigation to the payment method with the session cookie and no referrer, which the server sends on to Razorpay's page for the live subscription; nothing else leaves", async ({ page, context, baseURL }) => {
+  test("Change payment method is a new tab's navigation to the payment method with the session cookie and no referrer, which the server sends on to Razorpay's page for the live subscription; nothing else leaves", async ({ page, context, baseURL }) => {
     await signInAs(page, newIdentity("email"));
     const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
     await openApp(page, "/", { account: await accountIdOf(page) });
@@ -241,7 +241,7 @@ test.describe("coming back from Razorpay", () => {
     context.on("request", (request) => requested.push(request));
     const appOrigin = new URL(baseURL ?? "").origin;
 
-    const [razorpayTab] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Change how you pay" }).click()]);
+    const [razorpayTab] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Change payment method" }).click()]);
     await expect(razorpayTab.getByText("Your subscription is active")).toBeVisible();
 
     const session = `rd_session=${(await context.cookies()).find(({ name }) => name === "rd_session")?.value}`;

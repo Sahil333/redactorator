@@ -26,7 +26,7 @@ const refusalTexts = {
 
 /** The plan's state from the record alone: a failed charge (S22), a plan that ends (S21), or one that renews (S20). */
 function stateOf({ paidUntil, chargeFailed, willNotRenew }: Paid, now: number): string {
-  if (now > paidUntil && chargeFailed) return `Your last payment failed. Change how you pay before ${dateOf(paidUntil + grace)}.`;
+  if (now > paidUntil && chargeFailed) return `Your last payment failed. Change payment method before ${dateOf(paidUntil + grace)}.`;
   if (willNotRenew) return planEnds(paidUntil);
   return `Your plan is paid until the end of ${lastDayPaid(paidUntil)}, and then renews.`;
 }
@@ -86,10 +86,10 @@ function LiveActions({ newTab, cancelRef, cancelling, onCancel }: {
   return (
     <div className="flex flex-wrap gap-2">
       {cancelling ? (
-        disabledLink("Change how you pay")
+        disabledLink("Change payment method")
       ) : (
         <a href={paymentMethodAddress} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className={button}>
-          Change how you pay
+          Change payment method
         </a>
       )}
       {/* Disabled by aria-disabled, not disabled, so focus stays on it while it waits. */}

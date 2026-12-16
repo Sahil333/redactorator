@@ -43,7 +43,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
         <p className={className}>
           Your payment failed.{" "}
           <a href={paymentMethodAddress} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className={link}>
-            Change how you pay
+            Change payment method
           </a>{" "}
           before {lock}
         </p>

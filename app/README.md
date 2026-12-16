@@ -200,7 +200,7 @@ an open review still decides the button first.
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
-  "Manage plan" opens: the plan's state from the record, "Change how you pay"
+  "Manage plan" opens: the plan's state from the record, "Change payment method"
   and "Cancel plan" (which asks first) while a subscription is live,
   "Resubscribe" ("Subscribe" for an account that has never paid) when none is,
   with an "i" (`InfoHint`, app/InfoHint.tsx) that says when a new plan would
@@ -569,7 +569,7 @@ an open review still decides the button first.
   fetches the app's built files; none carries document data. Sign-in and
   payment are page navigations to `/api/v1/auth/...` and
   `/api/v1/billing/...`, which the server sends on to Auth0 or Razorpay;
-  "Change how you pay" opens `/api/v1/billing/payment-method`, and "Invoice"
+  "Change payment method" opens `/api/v1/billing/payment-method`, and "Invoice"
   `/api/v1/billing/invoice/<invoice>`, in a new tab with no referrer, and the
   server sends that tab on to Razorpay's page.
   Coming back, `?payment=` is read once and removed from the address, and

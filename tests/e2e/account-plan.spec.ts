@@ -22,7 +22,7 @@ function dayAfter(until: number): string {
 const sentences = {
   renews: (until: number) => `Your plan is paid until the end of ${lastDay(until)}, and then renews.`,
   ends: (until: number) => `Your plan is paid until the end of ${lastDay(until)}. You lose access to your projects 7 days after the plan ends.`,
-  failed: (until: number) => `Your last payment failed. Change how you pay before ${lockDay(until)}.`,
+  failed: (until: number) => `Your last payment failed. Change payment method before ${lockDay(until)}.`,
   question: (until: number) => `Nothing more will be charged. You can use the app until the end of ${lastDay(until)}. Your projects lock 7 days after that, on ${lockDay(until)}, unless you pay again.`,
   cancelled: (until: number) => `Your plan is cancelled. It is paid until the end of ${lastDay(until)}.`,
   noServer: "We can't reach our server. Try again shortly.",
@@ -80,7 +80,7 @@ function paidUntilOf(email: string): number {
   return Date.parse(`${at.replace(" ", "T")}Z`) / 1000;
 }
 
-test("journey 8: Your plan says the plan renews, and Change how you pay opens Razorpay's page for the subscription in a new tab, with no referrer, leaving the app as it was", async ({ page }) => {
+test("journey 8: Your plan says the plan renews, and Change payment method opens Razorpay's page for the subscription in a new tab, with no referrer, leaving the app as it was", async ({ page }) => {
   await signedIn(page);
   const until = secondsNow() + 20 * day;
   const subscription = await paidFor(page, until - 30 * day, until);
@@ -91,7 +91,7 @@ test("journey 8: Your plan says the plan renews, and Change how you pay opens Ra
   await expect(yourPlan(page)).toHaveAccessibleDescription(sentences.renews(until));
   await expect(payAgain(page, "Resubscribe")).toHaveCount(0);
   await expect(payAgain(page, "Subscribe")).toHaveCount(0);
-  const change = yourPlan(page).getByRole("link", { name: "Change how you pay" });
+  const change = yourPlan(page).getByRole("link", { name: "Change payment method" });
   await expect(change).toHaveAttribute("target", "_blank");
   await expect(change).toHaveAttribute("rel", "noopener noreferrer");
   await expect(change).toHaveAccessibleDescription("Opens in a new tab");
@@ -136,7 +136,7 @@ test("journey 9: cancelling asks first, cancels at once in Razorpay with the unp
   await expect(hintBox(page)).toBeHidden();
   await expect(yourPlan(page).getByText(/Razorpay takes ₹5/)).toBeHidden();
   await expect(yourPlan(page).getByText(sentences.rupeesOnly)).toHaveCount(0);
-  await expect(yourPlan(page).getByRole("link", { name: "Change how you pay" })).toHaveCount(0);
+  await expect(yourPlan(page).getByRole("link", { name: "Change payment method" })).toHaveCount(0);
   await expect(yourPlan(page).getByRole("button", { name: "Cancel plan" })).toHaveCount(0);
   await expect(yourPlan(page).getByRole("button", { name: "Close" })).toBeFocused();
   expect(await razorpay.subscription(subscription)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
@@ -152,7 +152,7 @@ test("journey 9: cancelling asks first, cancels at once in Razorpay with the unp
   await expect(ends).toBeVisible();
 });
 
-test("while a cancel waits for our server, Cancel plan is disabled and busy with its turning icon, Change how you pay is disabled, and the panel cannot be closed; it then shows the cancelled plan, or, refused, says so with the plan unchanged", async ({ page }) => {
+test("while a cancel waits for our server, Cancel plan is disabled and busy with its turning icon, Change payment method is disabled, and the panel cannot be closed; it then shows the cancelled plan, or, refused, says so with the plan unchanged", async ({ page }) => {
   const person = await signedIn(page);
   const until = secondsNow() + 20 * day;
   const subscription = await paidFor(page, until - 30 * day, until);
@@ -168,7 +168,7 @@ test("while a cancel waits for our server, Cancel plan is disabled and busy with
     await expect(cancel).toHaveAttribute("aria-busy", "true");
     await expect(cancel.locator("svg")).toBeVisible();
     await expect(cancel).toBeFocused();
-    await expect(yourPlan(page).getByRole("link", { name: "Change how you pay" })).toBeDisabled();
+    await expect(yourPlan(page).getByRole("link", { name: "Change payment method" })).toBeDisabled();
     await expect(yourPlan(page).getByRole("button", { name: "Close" })).toBeDisabled();
     await yourPlan(page).getByRole("button", { name: "Close" }).click({ force: true });
     await page.keyboard.press("Escape");
@@ -183,7 +183,7 @@ test("while a cancel waits for our server, Cancel plan is disabled and busy with
       await expect(yourPlan(page).getByRole("alert")).toHaveText(sentences.noProvider);
       await expect(cancel).toBeEnabled();
       await expect(cancel.locator("svg")).toHaveCount(0);
-      await expect(yourPlan(page).getByRole("link", { name: "Change how you pay" })).toBeEnabled();
+      await expect(yourPlan(page).getByRole("link", { name: "Change payment method" })).toBeEnabled();
       expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active"]);
       await expect(messageWith(page, "Your plan is cancelled.")).toHaveCount(0);
     }
@@ -399,7 +399,7 @@ test("the start day and the ₹5 are not said where the plan would be charged at
   await expect(page.getByText(/Razorpay takes ₹5/)).toHaveCount(0);
 });
 
-test("a failed charge: Your plan says the last payment failed, with the lock date, and offers Change how you pay and Cancel plan", async ({ page }) => {
+test("a failed charge: Your plan says the last payment failed, with the lock date, and offers Change payment method and Cancel plan", async ({ page }) => {
   await signedIn(page);
   const until = secondsNow() - day;
   await paidFor(page, until - 30 * day, until, [{ start: until, end: until + 30 * day, paid: false }]);
@@ -407,7 +407,7 @@ test("a failed charge: Your plan says the last payment failed, with the lock dat
   await openYourPlan(page);
 
   await expect(stateIn(page)).toHaveText(sentences.failed(until));
-  await expect(yourPlan(page).getByRole("link", { name: "Change how you pay" })).toBeVisible();
+  await expect(yourPlan(page).getByRole("link", { name: "Change payment method" })).toBeVisible();
   await expect(yourPlan(page).getByRole("button", { name: "Cancel plan" })).toBeVisible();
   await expect(rowsIn(page)).toHaveCount(1);
 });
@@ -522,7 +522,7 @@ test("by keyboard alone: Your plan opens from the menu, keeps focus inside, clos
     await page.keyboard.press("Tab");
     visited.push(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ""));
   }
-  expect(visited).toEqual(["Change how you pay", "Cancel plan", "Invoice", "Close"]);
+  expect(visited).toEqual(["Change payment method", "Cancel plan", "Invoice", "Close"]);
   await page.keyboard.press("Shift+Tab");
   await expect(yourPlan(page).getByRole("link", { name: "Invoice" })).toBeFocused();
   await expect(yourPlan(page)).not.toContainText(/Esc|press|key/i);
