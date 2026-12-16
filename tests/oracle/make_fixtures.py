@@ -2972,6 +2972,81 @@ def typed_over_picture() -> bytes:
     return image_page(text_lines(FOREIGN_FORM))
 
 
+# ocr-card-in-letter.pdf (slice S9, CUJ 12): a typed letter with a photo of a card pasted in, with no
+# leak entry. The card is picture-meta's visitor pass, its pixels unchanged, drawn at half a point a
+# pixel, so the words picture-meta's entries give are its reading. The typed lines are real text,
+# which no picture holds.
+CARD_LETTER = ["Quay Street Lettings", "Dear tenant,", "The visitor pass below is for your guest on Friday."]
+CARD_LETTER_AFTER = "Questions go to visits@example.com before the visit."
+# The card's lower-left corner in user space; it is 320 x 120 points.
+CARD_AT = (72, 520)
+
+
+def card_in_letter() -> bytes:
+    w, h = PICTURE_META.size
+    x, y = CARD_AT
+    content = text_lines(CARD_LETTER) + f"q {w / 2:g} 0 0 {h / 2:g} {x} {y} cm /Im1 Do Q\n" + line(72, y - 30, 12, CARD_LETTER_AFTER)
+    card = stream(f"/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8",
+                  photo(PICTURE_META).tobytes(), compress=True)
+    return one_page(content, "/Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >>", [card])
+
+
+# ocr-strips.pdf (slice S9, Q4): one scanned page stored as four pictures stacked top to bottom, as some
+# scanners store a page, with no leak entry. The second edge runs through a line of writing, the
+# other two between lines. `pnpm parity` reads it with the real engine against the same page as one
+# picture (tests/parity/ocr.spec.ts); ocr-strips.json gives each word's text, line and ink box in the
+# whole page's pixels, and the rows where one strip ends and the next starts.
+STRIPS_TEXT = ["Statement of household accounts", "Prepared for Halvard Quennell, flat 12", "Period 1 April 2026 to 30 June 2026",
+               "Opening balance carried forward 4,812.40", "Rent paid to Marchbank Estates 2,250.00", "Council tax band C, ten instalments",
+               "Water and sewerage, quarterly 186.75", "Electricity supplier Brightwell Energy", "Meter reading 044817 taken on 2 May",
+               "Gas supplier and meter as above", "Broadband from Kestrel Fibre, 59.99 monthly", "Insurance policy HQ-77310-B renewed",
+               "Payee Ingeborg Tallis received 640.00", "Savings transfer to account 31-88-05", "Groceries and household, 412.18 in all",
+               "Travel card for Halvard, 151.20", "Gift to Rosalind Quennell, 75.00", "Repairs to the boiler, invoice 2291",
+               "Closing balance at 30 June 4,105.62", "Checked by the accountant on 4 July", "Next review due in October 2026",
+               "Signed for the household"]
+STRIPS = Sheet([Line(120, 100 + 50 * at, text) for at, text in enumerate(STRIPS_TEXT)], [])
+# The line the second edge runs through, and where: 10 pixels above its baseline, through its small letters.
+STRIPS_CUT_LINE, STRIPS_CUT_ABOVE = 11, 10
+
+
+def strip_edges() -> list[int]:
+    """The rows where a strip ends: in the gaps after lines 5 and 17, rounded to 5 pixels so that each
+    strip's height in points is whole, and through line 11 at its small letters."""
+    def ink(line: int) -> tuple[float, float]:
+        letters = [letter for word in STRIPS.words if word.line == line for letter in word.letters]
+        return min(letter.box[1] for letter in letters), max(letter.box[3] for letter in letters)
+
+    def gap_after(line: int) -> int:
+        edge = round((ink(line)[1] + ink(line + 1)[0]) / 2 / 5) * 5
+        assert ink(line)[1] < edge < ink(line + 1)[0], f"the edge after line {line} touches a line's ink"
+        return edge
+
+    cut = STRIPS.lines[STRIPS_CUT_LINE].baseline - STRIPS_CUT_ABOVE
+    top, bottom = ink(STRIPS_CUT_LINE)
+    assert top < cut < bottom and cut % 5 == 0, "the cut does not run through its line"
+    return [gap_after(5), int(cut), gap_after(17)]
+
+
+def ocr_strips() -> bytes:
+    picture = STRIPS.picture()
+    rows = [0, *strip_edges(), picture.height]
+    content = "".join(f"q 612 0 0 {(end - start) * POINTS_A_PIXEL:g} 0 {792 - end * POINTS_A_PIXEL:g} cm /Im{at} Do Q\n"
+                      for at, (start, end) in enumerate(zip(rows, rows[1:])))
+    names = " ".join(f"/Im{at} {6 + at} 0 R" for at in range(len(rows) - 1))
+    return one_page(content, f"/Font << /F1 4 0 R >> /XObject << {names} >>",
+                    [flate_picture(picture.crop((0, start, picture.width, end))) for start, end in zip(rows, rows[1:])])
+
+
+def ocr_strips_words() -> bytes:
+    words = []
+    for word in STRIPS.words:
+        boxes = [letter.box for letter in word.letters]
+        box = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
+        words.append({"text": word.text, "line": word.line, "box": [round(v, 2) for v in box]})
+    truth = {"size": list(STRIPS.size), "pointsAPixel": POINTS_A_PIXEL, "edges": strip_edges(), "cutLine": STRIPS_CUT_LINE, "words": words}
+    return (json.dumps(truth, indent=1) + "\n").encode()
+
+
 # The fixtures phase 7 adds, by file name.
 # A copy of a value's letter inside a pattern, which MuPDF's deletion does not reach, drawn straight
 # after the letter and a fraction of a point off it: MuPDF's reader takes it for the letter itself,
@@ -3014,6 +3089,9 @@ PHASE_7 = {
     "ocr-foreign-clear.pdf": foreign_clear,
     "ocr-foreign-edge.pdf": foreign_edge,
     "ocr-typed-over-picture.pdf": typed_over_picture,
+    "ocr-card-in-letter.pdf": card_in_letter,
+    "ocr-strips.pdf": ocr_strips,
+    "ocr-strips.json": ocr_strips_words,
     "copy-in-own-stand-in.pdf": copy_in_own_stand_in,
     "copy-in-other-stand-in.pdf": copy_in_other_stand_in,
     **{f"picture-meta.{extension}": lambda kind=kind: picture_meta(kind) for kind, extension in (("png", "png"), ("jpeg", "jpg"), ("webp", "webp"))},

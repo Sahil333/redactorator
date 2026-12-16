@@ -969,6 +969,7 @@ export async function load() {
     stamp: { engine: "fake", detector: "", recognizer: "", maxSide: 3300 },
     async read(pixels, picture) {
       acted(\`fakeOcrEngine read \${picture.page + 1} \${picture.index}\`);
+      acted(\`fakeOcrEngine pixels \${pixels.width}x\${pixels.height}\`);
       const entry = plan.pictures.find((each) => each.page === picture.page + 1 && each.picture === picture.index);
       if (entry?.does === "fail") throw new Error("The fake engine failed on this picture");
       if (entry?.does === "hold") await held();
@@ -986,6 +987,8 @@ export interface OcrFake {
   loads(): number;
   /** Each read, as "page picture", the page counted from 1, in order. */
   reads(): string[];
+  /** The size of each read's pixels as the engine was handed them, as "width x height" without spaces, in order. */
+  pixels(): string[];
   /** How many loads and reads the fake has held so far. */
   holds(): number;
   /** Releases a load or a read the fake holds, once it holds one. */
@@ -1016,6 +1019,7 @@ export async function fakeOcrEngine(page: Page, plan: FakeOcrPlan): Promise<OcrF
   return {
     loads: () => logged("fakeOcrEngine load").length,
     reads: () => logged("fakeOcrEngine read ").map((key) => key.slice("fakeOcrEngine read ".length)),
+    pixels: () => logged("fakeOcrEngine pixels ").map((key) => key.slice("fakeOcrEngine pixels ".length)),
     holds,
     release: async () => {
       await expect.poll(holds, { message: "fakeOcrEngine was released holding nothing" }).toBeGreaterThan(released);
