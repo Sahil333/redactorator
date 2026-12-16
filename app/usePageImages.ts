@@ -105,8 +105,9 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
         else if (DETAILS.some((each) => requested.current.has(renderKey(source, page, each)))) setImages((current) => withImage(current, source, page, pixels.value));
       }),
     );
-    if (source !== "original") return;
+    // The original's text, which a cleaned page's stand-ins lean with too.
     fetchText(page);
+    if (source !== "original") return;
     // The next page's text too, so a selection made with the keys can carry onto it at once.
     const next = page + 1;
     if (isPageIndex(next) && next < handle.pages.length) fetchText(next);

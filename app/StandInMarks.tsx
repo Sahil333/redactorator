@@ -8,9 +8,9 @@ import { boxStyle, quadStyle } from "./pageGeometry";
 import { reachText } from "./StandInsTab";
 
 /**
- * Where a stand-in written at a word of our OCR layer lies: along that word's line, from its start,
- * as long as the stand-in, as the writer puts it (docs/designs/ocr-and-images.md, T36). Undefined
- * where no such word is under it, where it is written level.
+ * The band a stand-in written on our OCR layer takes, leaning with its line as the writer puts it
+ * (docs/designs/ocr-and-images.md, T36): its line's direction is that of the word it starts at, and
+ * its box is the band's bounds. Undefined where no such word is under it, where it is written level.
  */
 function leaningPlace({ box }: WrittenStandIn, text: PageText | undefined): Quad | undefined {
   // The writer starts a stand-in on our layer at its word's start: a word under it that starts
@@ -24,14 +24,24 @@ function leaningPlace({ box }: WrittenStandIn, text: PageText | undefined): Quad
     })
     .toSorted((a, b) => fromStart(a) - fromStart(b))[0];
   if (word === undefined) return undefined;
-  const [start, end, , lowerStart] = word.quad;
+  const [start, end] = word.quad;
   const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
-  if (run === 0) return undefined;
   const [dx, dy] = [(end[0] - start[0]) / run, (end[1] - start[1]) / run];
-  // The stand-in's box spans its length along whichever page axis its line runs nearer.
-  const length = Math.abs(dx) >= Math.abs(dy) ? (box.x1 - box.x0) / Math.abs(dx) : (box.y1 - box.y0) / Math.abs(dy);
-  const along = ([x, y]: PagePoint): PagePoint => [x + dx * length, y + dy * length];
-  return [start, along(start), along(lowerStart), lowerStart];
+  // A band `length` along the line and `across` it has bounds this wide and high; near a turn of 45
+  // degrees the two can't be told apart, and its upright box is underlined instead.
+  const [width, high, cos, sin] = [box.x1 - box.x0, box.y1 - box.y0, Math.abs(dx), Math.abs(dy)];
+  const determinant = cos * cos - sin * sin;
+  if (!(Math.abs(determinant) > 0.1)) return undefined;
+  const length = (width * cos - high * sin) / determinant;
+  const across = (high * cos - width * sin) / determinant;
+  // Up the page from the baseline, in page space, whose y runs down.
+  const up: PagePoint = [dy, -dx];
+  const centre: PagePoint = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
+  const corner = (alongLine: number, upward: number): PagePoint => [
+    centre[0] + (dx * alongLine * length + up[0] * upward * across) / 2,
+    centre[1] + (dy * alongLine * length + up[1] * upward * across) / 2,
+  ];
+  return [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)];
 }
 
 interface StandInMarkProps {

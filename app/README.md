@@ -507,7 +507,11 @@ an open review still decides the button first.
   step and what a link or a split did.
 - `StandInMarks` (StandInMarks.tsx): on the pseudonymised pages, a dotted
   underline at the box the engine reports for each stand-in written
-  (`writtenStandIns`), drawn by the app over the page. Each is a button named
+  (`writtenStandIns`), drawn by the app over the page. A stand-in written on
+  our OCR layer is underlined along its line: its box is the bounds of the
+  band it leans in, and the word of the original page's text it starts at
+  gives the line's direction, so a cleaned page asks for that text too
+  (`usePageImages`). Each is a button named
   by its stand-in; hover, keyboard focus or a click shows its spellings, its
   type and its places, which are also its description; Escape, leaving or
   blurring hides them.
@@ -576,7 +580,8 @@ an open review still decides the button first.
 - `useTextSelection`, `TextSelecting` (useTextSelection.ts) and `missingPages`,
   `selectionTarget`, `wordAround`, `nextWord`, `wordOnNextLine`, `firstWordIn`,
   `extend` (selection.ts): one text selection for the whole document, which can
-  span pages.
+  span pages. It is drawn as its mark would be (`markShapes`), so on a scan
+  it leans with its words while it is dragged.
 
 ## Invariants
 

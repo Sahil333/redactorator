@@ -3,9 +3,10 @@
 // the words its leak entries give; the OCR worker, its layer step, the writer and its check are the
 // ones that ship.
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { expect, type Locator } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { downloadIn, fixturePath, markText, restorePasted, restoreResult, setMode, showCleaned, type PointBox } from "./app";
+import { addDocuments, downloadButton, downloadIn, eyeButton, fixturePath, markText, oneWordPdf, restorePasted, restoreResult, saveFile, setMode, show, showCleaned, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, vectors } from "./leakVectors";
 import { judgeListed, regionOf } from "./oracle";
@@ -65,16 +66,42 @@ const drawnTurn = (element: Locator) =>
     return (Math.atan2(b, a) * 180) / Math.PI;
   });
 
-test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's underline leans with its line, and still shows its details on hover and focus", async ({ page }) => {
+/** How long, in points, the stand-in written on page `index` of the PDF at `path` is: from its first letter's start to its last letter's end. */
+function writtenLength(path: string, index: number): number {
+  const corners: [number, number][] = [];
+  new mupdf.PDFDocument(readFileSync(path)).loadPage(index).toStructuredText("preserve-whitespace").walk({
+    onChar(c, _origin, _font, _size, quad) {
+      if (c.trim() !== "") corners.push([quad[0], quad[1]], [quad[2], quad[3]]);
+    },
+  });
+  const [first, last] = [corners[0], corners.at(-1)];
+  if (first === undefined || last === undefined) throw new Error("No stand-in written");
+  return Math.hypot(last[0] - first[0], last[1] - first[1]);
+}
+
+/** The length, in points, of `element` along its own turn, on the page it is drawn on. */
+const drawnLength = (element: Locator) =>
+  element.evaluate((node) => {
+    const frame = node.closest<HTMLElement>("[data-points-wide]");
+    if (frame === null) throw new Error("Not on a page");
+    return Number.parseFloat(getComputedStyle(node).width) / (frame.getBoundingClientRect().width / Number(frame.dataset.pointsWide));
+  });
+
+test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's underline leans with its line, as long as the stand-in, also after another tab, and still shows its details on hover and focus", async ({ page }) => {
   const vector = entry("ocr-tilt-5-degrees");
+  const pageNumber = vector.mark?.page ?? 1;
   await openFixture(page, vector.fixture);
+  await addDocuments(page, oneWordPdf);
+  await show(page, basename(vector.fixture));
   await makeMark(page, vector);
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
+  const output = await saveFile(page, () => downloadButton(page).click());
 
-  const underline = page.locator(`#page-${vector.mark?.page ?? 1}`).getByRole("button", { name: "PERSON_1", exact: true });
+  const underline = page.locator(`#page-${pageNumber}`).getByRole("button", { name: "PERSON_1", exact: true });
   await expect(underline).toHaveCSS("border-bottom-style", "dotted");
   expect(Math.abs(Math.abs(await drawnTurn(underline)) - 5)).toBeLessThan(0.5);
+  expect(Math.abs((await drawnLength(underline)) - writtenLength(output, pageNumber - 1))).toBeLessThan(0.3);
   const details = page.getByRole("tooltip");
   await underline.hover();
   await expect(details).toContainText(vector.value ?? "");
@@ -84,6 +111,12 @@ test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's unde
   await expect(details).toContainText(vector.value ?? "");
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
+
+  // Back from another tab, the page is shown from the kept file without its original first.
+  await show(page, "one-word.pdf");
+  await show(page, basename(vector.fixture));
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => Math.abs(Math.abs(await drawnTurn(underline)) - 5)).toBeLessThan(0.5);
 });
 
 /** The turn, in degrees from level, of each four-cornered path the PDF at `path` fills on its first page: the boxes that lean. */
