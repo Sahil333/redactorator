@@ -104,7 +104,6 @@ interface MarkLayerProps {
   readonly marks: readonly Mark[];
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
-  /** A box being drawn. */
   readonly drawing: readonly Box[];
   /** The text selection being made, drawn as its mark would be. */
   readonly selected: MarkTarget | undefined;
