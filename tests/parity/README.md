@@ -163,7 +163,9 @@ The test of a scan stored as strips needs none of these: it reads only
 `fixtures/ocr-strips.pdf` and `fixtures/ocr-strips.json`. It runs first, so
 that a missing data folder does not skip it; every other test of the spec
 needs the folder, and the first of them fails, naming each path, when one of
-these is missing.
+these is missing. The spec runs in order and stops at its first failure, so a
+failure of the strips test skips the measures after it: run them alone with
+`--grep-invert Q4`.
 
 ### What it does
 
@@ -172,8 +174,9 @@ these is missing.
   through a line of writing, the other two between lines; and the same page as
   one picture, made from the strips' own pixels. The real engine reads both, in
   one project with OCR on. Each word of the page, as `fixtures/ocr-strips.json`
-  gives it, is then read, read as something else, or lost: each word the app
-  read counts on the word its upright box overlaps most.
+  gives it, is then read, read with something more on it, read as something
+  else, or lost: each word the app read counts on the word its upright box
+  overlaps most.
 
 - For each set, one PDF of its 40 pictures, each drawn over a page of its own at
   300 dots an inch, added to a new project with OCR on; the time from add to

@@ -610,8 +610,9 @@ const overlap = ([ax0, ay0, ax1, ay1]: readonly number[], [bx0, by0, bx1, by1]: 
 
 /**
  * Each word of the page, with the words the app read that lie on it, each counted on the word its
- * upright box overlaps most: "read" when one of them has its text; "read as …" with what was read
- * there, left to right, when none has; "lost" when nothing was read there. With each word, what
+ * upright box overlaps most: "read" when that is its text alone; "read, with …" when more was read
+ * on it besides, such as a piece of a cut line; "read as …" with what was read there, left to right,
+ * when none has its text; "lost" when nothing was read there. With each word, what
  * was read on it and where, as upright boxes in the page's pixels; and the words read on no word.
  */
 function scoreWords(truth: StripsTruth, read: readonly Word[]) {
@@ -629,10 +630,12 @@ function scoreWords(truth: StripsTruth, read: readonly Word[]) {
   const placed = found.map((there) => there.toSorted((a, b) => (a.box[0] ?? 0) - (b.box[0] ?? 0)));
   const outcomes = truth.words.map(({ text }, at) => {
     const there = (placed[at] ?? []).map((each) => each.text);
-    return there.includes(text) ? "read" : there.length === 0 ? "lost" : `read as ${there.join(" ")}`;
+    if (there.length === 0) return "lost";
+    if (!there.includes(text)) return `read as ${there.join(" ")}`;
+    return there.length === 1 ? "read" : `read, with ${there.filter((each, index) => each !== text || index !== there.indexOf(text)).join(" ")}`;
   });
   const counted = (outcome: (each: string) => boolean) => outcomes.filter(outcome).length;
-  return { outcomes, counts: { words: truth.words.length, read: counted((each) => each === "read"), readWrongly: counted((each) => each.startsWith("read as")), lost: counted((each) => each === "lost"), readOnNoWord: elsewhere.length }, placed, elsewhere };
+  return { outcomes, counts: { words: truth.words.length, read: counted((each) => each === "read"), readWithMore: counted((each) => each.startsWith("read, with")), readWrongly: counted((each) => each.startsWith("read as")), lost: counted((each) => each === "lost"), readOnNoWord: elsewhere.length }, placed, elsewhere };
 }
 
 type StripsReading = ReturnType<typeof scoreWords>;

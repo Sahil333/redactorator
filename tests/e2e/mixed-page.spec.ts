@@ -20,9 +20,12 @@ const stampEntry = vectors.find((vector) => vector.id === "ocr-stamp-in-word");
 if (cardEntry === undefined || stampEntry === undefined) throw new Error("No leak entry for the card or the stamp");
 const card = wordsOf(cardEntry.fixture);
 const cardWords = card.flatMap(({ words = [] }) => words);
-const typedLines = ["Quay Street Lettings", "Dear tenant,", "The visitor pass below is for your guest on Friday.", "Questions go to visits@example.com before the visit."];
-const email = "visits@example.com";
+/** The letter's typed lines, as MuPDF reads the fixture: the card is a picture and holds no text. */
+const typedLines = new mupdf.PDFDocument(readFileSync(fixturePath(letter))).loadPage(0).toStructuredText("preserve-whitespace").asText().split("\n").filter((line) => line !== "");
+const email = typedLines.join(" ").match(/\S+@\S+\w/)?.[0] ?? "";
 const name = cardEntry.value ?? "";
+const cardPicture = new mupdf.Image(readFileSync(fixturePath(cardEntry.fixture)));
+const cardSize = `${cardPicture.getWidth()}x${cardPicture.getHeight()}`;
 
 type Matrix = readonly [number, number, number, number, number, number];
 
@@ -107,9 +110,9 @@ test("a typed letter with a photo of a card pasted in: only the card is read, Au
 
   // The engine is handed the card's own pixels, and nothing of the page around it (T8, T9).
   const stored = await storedPage(page, letterFile);
-  expect(stored.pictures.map(({ width, height }) => `${width}x${height}`)).toEqual(["640x240"]);
+  expect(stored.pictures.map(({ width, height }) => `${width}x${height}`)).toEqual([cardSize]);
   expect(engine.reads()).toEqual(["1 0"]);
-  expect(engine.pixels()).toEqual(["640x240"]);
+  expect(engine.pixels()).toEqual([cardSize]);
   // The typed sentences are in the page's text once, as typed, and the card's words once, as our layer.
   for (const line of typedLines) expect(occurrences(stored.text, line)).toBe(1);
   expect(stored.ocrWords.map(({ start, end }) => stored.text.slice(start, end))).toEqual(cardWords.map(({ text }) => text));
@@ -131,7 +134,7 @@ test("a typed letter with a photo of a card pasted in: only the card is read, Au
   await judgeListed(fixturePath(letter), output, [
     inkOnCard(),
     { check: "absent", values: [email, ...name.split(" ")] },
-    { check: "kept", values: typedLines.slice(0, 3) },
+    { check: "kept", values: typedLines.filter((line) => !line.includes(email)) },
   ]);
 });
 
@@ -151,7 +154,8 @@ test("a typed letter with a photo of a card pasted in: a drag across part of the
   await expect(marks(page).first()).toContainText("Valid until");
 });
 
-const stamp = "PAID";
+const keptByEntry: unknown = Reflect.get(Object(stampEntry.checks.find((check) => check.check === "kept")), "values");
+const stamp = Array.isArray(keptByEntry) ? String(keptByEntry[0]) : "";
 const stampFile = "ocr-stamp-in-word.pdf";
 const scanWords = wordsOf(stampEntry.fixture).flatMap(({ words = [] }) => words);
 
