@@ -217,6 +217,54 @@ function missingStandIn(glyphs: readonly PageGlyph[], before: readonly PageGlyph
   return undefined;
 }
 
+// MEASUREMENT ONLY (branch claude/affectionate-sammet-11cba6, not for merging): what each of rule 4's
+// three clauses sees, every letter each would fire on, by the same tests as `missingStandIn`.
+export type StandInClause = "no letter left" | "other ink" | "stray letter";
+export interface StandInFinding {
+  readonly stretch: number;
+  readonly clause: StandInClause;
+  readonly glyph: PageGlyph;
+  /** For "stray letter": the line box it fired in. */
+  readonly lineBox?: Box;
+  readonly ofLayer: boolean;
+  readonly wasThere: boolean;
+  readonly ownLetter: boolean;
+}
+export interface StandInSeen {
+  readonly page: PageIndex;
+  readonly output: mupdf.PDFDocument;
+  readonly cleaned: readonly PageGlyph[];
+  readonly edits: PageEdits;
+  /** Each stretch's stand-in letters, as `writtenLetters` found them; undefined where it found none. */
+  readonly own: readonly (readonly PageGlyph[] | undefined)[];
+  readonly findings: readonly StandInFinding[];
+  /** What `missingStandIn` itself returned. */
+  readonly refusedAt: Box | undefined;
+}
+let standInProbe: ((seen: StandInSeen) => void) | undefined;
+export const setStandInProbe = (probe: ((seen: StandInSeen) => void) | undefined) => {
+  standInProbe = probe;
+};
+function standInFindings(glyphs: readonly PageGlyph[], before: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean) {
+  const places = stretches.flatMap(({ place }) => (place === undefined ? [] : [place]));
+  const visible = glyphs.filter((glyph) => glyph.c.trim() !== "");
+  const ownBy = stretches.map(({ standIn, place }) => (place === undefined ? undefined : writtenLetters(glyphs, place.at, standIn)));
+  const own = new Set(ownBy.flatMap((each) => each ?? []));
+  const had = oneOf(before);
+  const left = visible.filter((glyph) => !own.has(glyph) && had(glyph));
+  const outsideBoxes = visible.filter((glyph) => !redactions.some(({ box }) => inside(box, centre(glyph.box))));
+  const found: StandInFinding[] = [];
+  const note = (stretch: number, clause: StandInClause, glyph: PageGlyph, lineBox?: Box) =>
+    found.push({ stretch, clause, glyph, ...(lineBox === undefined ? {} : { lineBox }), ofLayer: layer(glyph), wasThere: had(glyph), ownLetter: own.has(glyph) });
+  stretches.forEach(({ lineBoxes, inkBands, place }, stretch) => {
+    for (const glyph of left) if ((place !== undefined && inStandIn(place, centre(glyph.box))) || inkBands.some((band) => inside(band, centre(glyph.box)))) note(stretch, "no letter left", glyph);
+    if (place !== undefined) for (const glyph of visible) if (!inStandIn(place, centre(glyph.box)) && !layer(glyph) && reachesStandIn(place, glyph.body)) note(stretch, "other ink", glyph);
+    const stray = outsideBoxes.filter((glyph) => !places.some((each) => inStandIn(each, centre(glyph.box))));
+    for (const glyph of stray) for (const box of lineBoxes) if (inside(box, centre(glyph.box)) || (!layer(glyph) && overlap(box, glyph.body))) note(stretch, "stray letter", glyph, box);
+  });
+  return { found, ownBy };
+}
+
 /** Throws `code` with the page and the box a drawing rule found, or `check-failed` when judging it failed. */
 function refuseDrawing(found: Box | "failed" | undefined, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
   if (found === "failed") throw new WriteRefused("check-failed", { page });
@@ -290,6 +338,10 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
     throw new WriteRefused("check-failed", { page });
   }
   const missingAt = missingStandIn(cleaned, all, edits, layer);
+  if (standInProbe !== undefined) {
+    const { found, ownBy } = standInFindings(cleaned, all, edits, layer);
+    standInProbe({ page, output, cleaned, edits, own: ownBy, findings: found, refusedAt: missingAt });
+  }
   if (missingAt !== undefined) throw new WriteRefused("stand-in-missing", { page, boxes: [missingAt] });
   const quads = ocr.map(({ quad }) => quad);
   const judged = [...boxes, ...slices];
