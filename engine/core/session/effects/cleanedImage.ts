@@ -3,7 +3,7 @@
 // and checked, so a file whose pixels are not what the checked page shows is never given out
 // without a word (docs/designs/warn-never-refuse.md).
 import type { Result } from "../../../api/errors";
-import { refusing, type CheckCode, type CheckFinding } from "../../../model/check";
+import { refusing, type checkRules, type CheckFinding } from "../../../model/check";
 import type { ImageFormat, Pixels } from "../../../model/document";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ImageCodec } from "../../ports";
@@ -57,7 +57,7 @@ export async function cleanedImage(
   format: ImageFormat,
   client: Pick<PdfClient, "encode" | "cutProfile">,
   codec: ImageCodec,
-  rules: Readonly<Record<CheckCode, "warn" | "refuse">>,
+  rules: typeof checkRules,
 ): Promise<Result<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly findings: readonly CheckFinding[] }>> {
   const encoded = await client.encode(format);
   if ("code" in encoded) return { ok: false, error: encoded };

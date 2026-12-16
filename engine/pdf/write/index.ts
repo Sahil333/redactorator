@@ -1,5 +1,5 @@
 import type * as mupdf from "mupdf";
-import { noFindings, refusing, withFindings, type CheckCode, type CheckReport } from "../../model/check";
+import { noFindings, refusing, withFindings, type checkRules, type CheckReport } from "../../model/check";
 import type { Appearance, Edit, OcrRange, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import { check } from "./check";
@@ -23,7 +23,7 @@ export function writeAndCheck(
   appearance: Appearance,
   ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>,
   hadLayer: boolean,
-  rules: Readonly<Record<CheckCode, "warn" | "refuse">>,
+  rules: typeof checkRules,
 ): { bytes: Uint8Array<ArrayBuffer>; output: mupdf.PDFDocument; written: WrittenStandIn[]; warnings: CheckReport } {
   const byPage = editsByPage(original, edits, ocr, hadLayer);
   const { bytes: file, written } = redact(bytes, byPage, appearance);

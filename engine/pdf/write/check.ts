@@ -212,7 +212,6 @@ function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }:
   return stretches.flatMap((stretch) => fails(stretch) ?? []);
 }
 
-/** Notes a finding of `code` at `place`. */
 type Found = (code: CheckCode, place?: CheckPlace) => void;
 
 /** Notes what a drawing rule found: `code` with the page and its boxes, and `check-failed` when judging a drawing failed. */

@@ -55,7 +55,7 @@ export function withFindings(report: CheckReport, added: readonly CheckFinding[]
 }
 
 /** The first finding whose rule refuses the file under `rules`, or undefined when the file is given out. */
-export const refusing = (findings: readonly CheckFinding[], rules: Readonly<Record<CheckCode, "warn" | "refuse">>): CheckFinding | undefined =>
+export const refusing = (findings: readonly CheckFinding[], rules: typeof checkRules): CheckFinding | undefined =>
   findings.find(({ code }) => rules[code] === "refuse");
 
 const isCheckCode = (value: unknown): value is CheckCode => checkCodes.some((code) => code === value);
