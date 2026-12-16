@@ -31,7 +31,9 @@ print, and removes every other part of the file. From what it keeps, it
 removes what the user marked. Two kinds of unmarked hidden text are known to
 stay, and the design says so:
 - invisible OCR text over a scanned picture (left to the OCR phase, #6;
-  closed by phase 7's slice S6, which deletes it when the file is added);
+  closed by phase 7's slice S6: another program's layer is deleted when the
+  file is added, and with OCR on the cleaned file carries the app's own
+  reading in its place, without the marked words, `ocr-and-images.md` G21);
 - text that is drawn but not seen, such as white on white, covered or clipped
   text (#34).
 

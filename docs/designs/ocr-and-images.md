@@ -1,7 +1,8 @@
 # OCR and images
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Built. Every slice of the plan has merged; Appendix C says
+*   **Status:** Built. M0 and slices S0 to S8 have merged, and S9 closes the
+    phase with Appendix C, which says
     what each built, what it changed from this plan, and every measure the
     phase recorded. Revised on 14 December 2026 after each of two design
     reviews, and again after a re-check of the second. What changed is in
@@ -87,7 +88,7 @@ where each is defined.
 | Redact, Pseudonymise | The two modes of a cleaned file: a box over each value, or a stand-in in its place | `pseudonyms-and-restore.md` |
 | Stand-in, restore, table of stand-ins | A made-up token such as `PERSON_1` written where a value was. Restore puts the real values back into an AI's reply from the project's table of stand-ins, which never loses a record | `pseudonyms-and-restore.md`, Technical Plan, section 3 |
 | Writer, in-app check | The code that writes a cleaned file, and the check it runs on the result before giving it out. A failed check refused the file until 16 December 2026; since then the file is given out and the user is warned of what was found and where, and a rule can be switched back to refusing (warn-never-refuse.md). Where this design says the check refuses a file, read that it finds a failure of that code. Section 9 lists the check's rules | `engine/pdf/write/README.md`, `docs/designs/warn-never-refuse.md` |
-| Half-degree rule | In Pseudonymise, the writer refused the file when a marked value's line is turned more than half a degree from a quarter turn, because no stand-in can be written there. Redact has no such rule. Slice S7 took it out: such a value is deleted with nothing in its place, and a stand-in is written along a tilted line of a scan (T27, T35) | phase 5 D21; `engine/pdf/write/redact.ts` |
+| Half-degree rule | In Pseudonymise, the writer refused the file when a marked value's line is turned more than half a degree from a quarter turn, because no stand-in can be written there. Redact has no such rule. Slice S7 took it out: a run that cannot take a stand-in is skipped and the stand-in goes in the widest run that can; with none, the value is deleted with nothing in its place. On a tilted line of a scan a stand-in is written along the line (T27, T35) | phase 5 D21; `engine/pdf/write/redact.ts` |
 | Outside checker | A separate program, `tests/oracle/`, that shares no code with the app and judges cleaned files in tests | `tests/oracle/README.md` |
 | Leak fixture | A test file with one way data could stay in a cleaned file, and the checks the outside checker runs on its output | `tests/oracle/README.md` |
 | Allowance, claim | A free account may add 10 documents, ever. When documents are written, the app sends their ids, and nothing else, to the server: that is the claim. The server counts each new id once, and grants an id it has counted before at no cost. The allowance is the number left, as the server last said | `accounts-and-offline.md`, section 8 |
@@ -178,8 +179,9 @@ Two more things have to change for OCR to fit:
 *   **G5. A reading never locks the project** (brief 7). Adding files locks
     it only while they are prepared. The target is seconds, as today. The two
     steps this design adds to preparation were measured in slices S6 and S8
-    (Q5, Q6; Appendix C): seconds, but for a long scan whose foreign layer is
-    drawn under its picture, about 46 to 50 seconds for 100 pages, and an
+    and again after pull request 164 (Q5, Q6; Appendix C): seconds, but for a
+    long scan whose foreign layer is drawn under its picture, 40.3 s for
+    100 pages in S6 and about 46 to 50 s in pull request 164's runs, and an
     image file of 40 megapixels, 8.4 to 8.9 seconds.
 *   **G6. A document is either still reading or joined** (brief 6, 7). A
     document that needs no reading is joined at once. A still-reading document
@@ -231,8 +233,8 @@ Two more things have to change for OCR to fit:
     values in the spike.
 *   **G17. The areas follow a leaning word** (brief 15): one small area per
     letter for the text, and the padded region cut into short slices along the
-    line for the pixels. In Redact one leaning black box is drawn over the
-    value.
+    line for the pixels. In Redact one leaning black box is drawn over each
+    word of the value (slice S2).
 *   **G18. A cleaned file of a scan is not refused because the page is tilted
     or its lines are set close** (brief 15). For OCR characters the
     half-degree rule is lifted, and a neighbour's OCR character that is lost
@@ -265,7 +267,8 @@ Two more things have to change for OCR to fit:
 *   **G22. PNG, JPEG and WebP files are documents like any other** (brief 19):
     marks, Auto, approval, spread, stand-ins.
 *   **G23. An image file leaves as an image**: the same format, the same pixel
-    size, its orientation applied, and with none of the input's metadata. It
+    size, upright as Chrome shows it (Chrome applies a JPEG's or PNG's
+    orientation tag and not a WebP's, which leaves as stored; slice S8), and with none of the input's metadata. It
     holds no EXIF, XMP, colour profile, comment or thumbnail, and nothing
     after its end marker. What the encoder itself writes stays (T39).
 *   **G24. Each way an image file can carry data besides its pixels has a leak
@@ -342,8 +345,9 @@ Two more things have to change for OCR to fit:
     "mark every repeat" match exact text. The spike measured that 48.1% of
     repeated values are read the same way twice.
 *   **Looking for writing drawn as shapes on a typed page** (brief 5). A box
-    over part of a drawing refuses the file today, so such text could not be
-    removed if it were found.
+    over part of a drawing leaves the drawing in the file (a warning since
+    16 December 2026, a refusal before), so such text could not be removed if
+    it were found.
 *   **Reading a document, or a failed page, again in place** (brief 10). The
     user removes the document and adds the file again (T20, A52).
 *   **A notice for stand-ins that did not pass their check** (brief 20).
@@ -370,7 +374,8 @@ Two more things have to change for OCR to fit:
 
 *   **Q1. The memory of MuPDF and the engine in one worker** (T37).
     **Answered by M0:** the tab peaks at 2.73 GB reading pictures 3,300
-    pixels square, against 2.36 GB without MuPDF. The author accepted it on
+    pixels square, against 2.36 GB without MuPDF in the spike, on its own
+    pages (2.47 GB without MuPDF at 3,300 square, M0). The author accepted it on
     15 December 2026, so T42's limits stand. In the whole app, with the PDF
     worker holding the file, slice S5 measured 2.96 GB and 3.65 GB at the
     tab's peak (Appendix C), which the author found acceptable for now on
@@ -438,7 +443,8 @@ Two more things have to change for OCR to fit:
     No limit was designed.
 *   **Q8. How long the layer step takes on a 100-page scan** (T13). Measured
     in slice S1. **Answered by S1** (Node, M3 Pro, a 127 MB scan of
-    30,000 words at 2 degrees): 4.2 to 4.6 s a step, and 9.4 to 10.5 s when one
+    30,000 words at 2 degrees): 4.2 to 4.6 s a step (5 runs; one 6.5 s), and
+    9.4 to 10.5 s when one
     word a page fails its read-back and the layer is written twice.
 *   **Q9. Whether a browser test can replace the engine's file as the OCR
     worker loads it** (T45). Proved first in slice S1. If it cannot, T45's
@@ -496,7 +502,7 @@ Two more things have to change for OCR to fit:
 *   **When**: the user drags across a name, approves, and downloads the
     cleaned file in Redact.
 *   **Then**: the selection takes whole words. The file is written, not
-    refused. One black box leans with the name. Under and around it, the
+    refused. One black box leans with each word of the name. Under and around it, the
     picture's pixels are blank over the padded region, and the name's text is
     gone from the file. Ink of the name that OCR placed outside the region,
     if any, stays. The words on the lines above and below are printed as
@@ -830,8 +836,9 @@ Changed:
     *   **A scan stored as strips is read strip by strip.** A line cut by a
         strip's edge may be read wrongly or not at all, with no sign. Slice S9
         measured it (Q4): on a page whose edge runs through a line, that line's
-        words were placed below the edge and three of its four read wrongly,
-        and every other word was read as on the page stored whole.
+        words were read from the strip below the edge and placed there, three
+        of the four wrongly, and every other word was read as on the page
+        stored whole.
     *   **OCR reads a picture's own pixels, including a part another drawing
         covers,** such as a black rectangle drawn over a scan. A value found
         there can be marked, and is then blanked in the picture. Pixels
@@ -1165,8 +1172,9 @@ content is drawn: what is drawn after covers what was drawn before.
         *   Tilted layers were not tried.
     *   **Its cost** (Q5) was measured in slice S6 and again after pull
         request 164: G5's "seconds" holds but for a long scan whose layer is
-        drawn under its picture, where the four drawings take about 46 to 50
-        seconds per 100 pages.
+        drawn under its picture. There preparation takes about 46 to 50 s per
+        100 pages, almost all of it the four drawings (pull request 164); S6
+        measured 40.3 s, about 32 s of the step's 36.6 s the drawings.
 *   **T31 (author).** The layer is deleted, on the pages where T30 found
     one and nowhere else.
     *   **Letters in render mode 3, or filled with no opacity,** go by
@@ -1410,7 +1418,8 @@ content is drawn: what is drawn after covers what was drawn before.
 ### 14. Image files
 
 *   **T38 (drafted).** An image file is decoded by the browser, which applies
-    its orientation and reads WebP, and wrapped as a one-page PDF, one point
+    its orientation (Chrome 159 applies a JPEG's or PNG's tag and not a
+    WebP's; slice S8) and reads WebP, and wrapped as a one-page PDF, one point
     per pixel. A file with a colour profile other than sRGB has its colours
     converted to sRGB as it is decoded, so the cleaned picture looks the
     same; the profile itself is not written out **(author, 15 December
@@ -2091,11 +2100,11 @@ and A51 is no longer used.
 
 | Risk | What is done |
 | :--- | :--- |
-| Ink left outside a padded region: some on 1% to 3% of values with the chosen padding, and the leak tests accept up to 5% of a value's ink | Accepted by the author. The app's real-engine runs did not record the rate, so the spike's 1% to 3% is the only figure (Appendix C, "Open when this slice closed"). The leak entries, whose words are exact, accept none |
+| Ink left outside a padded region: some on 1% to 3% of values with the chosen padding, and the leak tests accept up to 5% of a value's ink | Accepted by the author. The app's real-engine runs did not record the rate, so the spike's 1% to 3% is the only figure (Appendix C, "Open when this slice closed"). The leak entries, whose words are exact, accept none, or 1% where a stand-in is drawn into an image file's pixels |
 | Single digits and letters in comb boxes unread or under-boxed (Q2) | Not solved. The user boxes them by hand, and nothing tells them which were missed |
 | Fewer than half of repeated values are read the same way twice | Not solved (non-goal). Auto's stages lost 3 to 6 points of recall to OCR in the spike |
 | A place that walks the documents list is missed (T3) | One unit test fails when a file other than the model's reads the list directly; a browser test approves a document while a scan is read |
-| A line cut by a strip's edge is read wrongly, with no sign (T8) | Measured in slice S9 (Q4): the cut line's words were placed below the edge, three of four read wrongly, so a mark on one would leave the tops of its letters. Reading strips from the page as drawn stays a future improvement |
+| A line cut by a strip's edge is read wrongly, with no sign (T8) | Measured in slice S9 (Q4): the cut line's words were read from the strip below the edge and placed there, three of four wrongly, so a mark on one would leave the tops of its letters. Reading strips from the page as drawn stays a future improvement |
 | A typed PDF with a logo waits, behind every file added before it (T9, T12) | Accepted by the author. "Read next" moves it forward; the setting turns reading off |
 | A page crashes the tab | T15: twice at most, then the user is asked |
 | The engine and MuPDF in one worker need more memory than the tab has | M0 measured 2.73 GB at T42's limit, which the author accepted; in the whole app S5 measured up to 3.65 GB, acceptable for now (author, 15 December 2026); T15's engine rule tells the user |
@@ -2106,8 +2115,8 @@ and A51 is no longer used.
 | With OCR off, a scan that came with a text layer loses all its text (T6, CUJ 17) | Accepted: marks on that text were issue 6. The user turns OCR on, or boxes by hand |
 | The cost of recognising a foreign layer during an add (Q5) | Four drawings a page with a picture, made only where a letter not in render mode 3 lies over a picture. Measured in slice S6 and after pull request 164; the add's progress shows it |
 | A large image file holds the add's lock, and the PDF worker's memory, for tens of seconds (Q6) | Measured in slice S8, and the limit is set from it. A 48-megapixel phone photo is refused at the limit of 40 |
-| A cleaned scan is many times larger than the scan, and writing it needs that much memory in the PDF worker (Q7) | Measured in slice S2: 12% larger with a mark a page, MuPDF's heap peaking at 1.26 GB of 2 GB. No limit was designed |
-| The layer step runs while documents are prepared again, when the project is locked (T19) | It happens when the reader tag moves, twice in this phase. Slice S1 measured the step at 4.2 to 4.6 s on a 100-page scan (Q8) |
+| A cleaned scan is many times larger than the scan, and writing it needs that much memory in the PDF worker (Q7) | Measured in slice S2: the cleaned file 12% larger than its working copy with a mark a page, MuPDF's heap peaking at 1.26 GB of 2 GB. No limit was designed |
+| The layer step runs while documents are prepared again, when the project is locked (T19) | It happens when the reader tag moves, twice in this phase. Slice S1 measured the step at 4.2 to 4.6 s on a 100-page scan (5 runs; one 6.5 s) (Q8) |
 | A stand-in that does not show or read back restores nothing, or the wrong value (T35) | Accepted by the author, with no notice |
 | WebP comes out larger than it went in | Accepted. Each format's size change is recorded in slice S8 |
 | The engine's port differs from the Python pipeline | Parity tiers, as in phase 6 |
@@ -2139,11 +2148,13 @@ and A51 is no longer used.
     threads. Nothing here makes a reading faster; the design keeps the wait
     from blocking other work. Recognising a foreign layer and wrapping an
     image file add to the time of an add by the amounts slices S6 and S8
-    measured (Q5, Q6; Appendix C). The app reads a page in 3.29 s with four
-    threads and 4.55 s with two (slice S5).
+    measured (Q5, Q6; Appendix C). With four threads the app reads a page in
+    3.29 s on the tilted set and 3.20 s on the phone set, and with two in
+    4.55 s on the tilted set (slice S5).
 *   **File size.** A cleaned scan whose picture was blanked is stored again
-    without loss and can be several times larger than it came (Q7); a WebP
-    file can be larger too.
+    without loss and can be several times larger than it came (Q7; probe 5).
+    Slice S2 measured the cleaned file against its working copy, 12% larger
+    with a mark a page; a WebP file can be larger too.
 *   **Download.** The OCR model files, 12.9 MB, are saved by the service
     worker with the rest of the build, for every account, with OCR on or off.
 *   **Offline.** With those files saved, reading works with no connection
@@ -2326,13 +2337,13 @@ pull request asked the author to check it.
 | S0. The outside checker and the fixtures | 150 (`b3992dc`) | S0's table gained the switch that skips an entry until its slice merges (`since`), in `leakVectors.ts`, `leak-suite.spec.ts` and `redact-unchanged.spec.ts`. P3's measure of ink (author): the paper read around each value, ink removed when moved by half its contrast, the stored samples read too, no stream may still hold the picture, and the fixtures' colour rule. The manifest's control for an entry with `words` runs on the fixture with those words as an invisible layer (author). T38 converts a colour profile to sRGB (author) | The pieces `image-data` allows, from what MuPDF and Chrome write; tolerance 0 on every new entry; JPEG pictures in a PDF held to 8 levels; an entry run in no mode waits for both slices; the fixtures' JPEGs at quality 98 with no chroma subsampling; pure blue ink on cream; `page` counted from 1 and `picture` as the index among the pictures a page draws |
 | S1. Reading end to end, with the fake engine | 154 (`4c4e2c0`) | Q9 answered: the fake replaces the engine's file, which the worker imports with a dynamic `import()`; no fallback. Shapes beyond P3: the worker's `ready`; `ocrStarted.done`; `ocrStopped`'s page; `documentPrepared.unread`; `documents.add` returns the documents still to be read. The author kept OCR on by default although no engine shipped until S5 (15 December 2026) | Picture keys without MuPDF.js's `loadImage`, which keeps every image until the worker ends; T24's "no picture pixel changed" as stream digests; the working copy open once at a time in the layer step; the queue halts while any document is prepared again; the join refuses every command that starts an operation; lines of a page's second picture numbered on from its first's; the Settings section "Reading"; a failed page keeps no words, a page failed at the layer step keeps them |
 | S2. Selecting and deleting on OCR text | 156 (`2cb7b5d`) | Q10 answered by the third way, one Redact annotation a page with a quad point a layer character; the half-degree part of T27 moved to S7, and a leaning box's type runs along its line (author, 15 December 2026); `dot`, `corners`, `along` and `level` moved verbatim into `engine/pdf/geometry.ts`; `E2E_SIGN_IN_PORT` and `E2E_RAZORPAY_PORT` | A name of two words gets a box and a type a word; opening a document reads its stored page texts for the OCR ranges and makes them again when missing; a new rule finds a letter of our layer left (`check-failed`); until S6 a scan with a foreign layer read with OCR on failed closed with `extra-text-removed` |
-| S3. Auto, spread and the heavy-worker rule | 160 (`295e19f`) | The published state "paused"; `runEnded.unread`, not in P3; the pause kept apart from the update's halt; a layer step of a document prepared again waits while the model runs | Only the document being read shows "Paused while Auto runs"; pages not read after a reload are taken from the stored words; a page paused between its two tries keeps its first try's mark; recall measured with the app's default kinds and the spike's four packs |
+| S3. Auto, spread and the heavy-worker rule | 160 (`295e19f`) | The published state "paused", which P3 has and S1 left out; `runEnded.unread`, not in P3; the pause kept apart from the update's halt; a layer step of a document prepared again waits while the model runs | Only the document being read shows "Paused while Auto runs"; pages not read after a reload are taken from the stored words; a page paused between its two tries keeps its first try's mark; recall measured with the app's default kinds and the spike's four packs |
 | S4. Removing a document | 161 (`5c1852d`) | T40: a failed delete is tried again at the next opening, and the working copy and original are deleted once the record has landed; T43: a second held id with the same fingerprint goes to a second copy; the Session's `found` map of stand-ins drops the removed document while the table keeps every record (author) | A stop for a page interrupted twice goes with its document, and the queue reads on; at the free limit a held file shows no "Preparing…" row; the project record's version stays 3, as P3 says |
-| S5. The engine | 157 (`c170a8c`) | `engine/ocr/limits.ts` holds T42's `MAX_SIDE`; the OCR zone is checked with the WebWorker library; no audit entry was needed, as the first parity tier reaches every file of `engine/ocr/paddle/`; `pnpm parity` reads the phase 7 data as `<REDACTORATOR_DATA>/ocr`, a link | Departures from the spike, made in the Python reference too: colour pictures read in colour, sizes rounded half to even, a turned crop's words placed down its box, a word placed by the straightened box's width, no cap of 1,000 boxes; a bilinear warp; tolerances of 1 level for resize and warp and 0.001 px for boxes, as OpenCV 5.1 changed both |
+| S5. The engine | 157 (`c170a8c`) | `engine/ocr/limits.ts` holds T42's `MAX_SIDE`; the OCR zone is checked with the WebWorker library; no audit entry was needed, as the first parity tier reaches every file of `engine/ocr/paddle/`; `pnpm parity` reads the phase 7 data as `<REDACTORATOR_DATA>/ocr`, a link | Departures from the spike, made in the Python reference too: colour pictures read in colour, sizes rounded half to even, a turned crop's words placed down its box, a word placed by the straightened box's width, no cap of 1,000 boxes; a bilinear warp; tolerances of 1 level for resize and warp, as OpenCV 5.1 changed both, and 0.001 px for boxes, which OpenCV computes in 32-bit floats |
 | S6. Foreign layers | 159 (`8383c46`) | `hadLayer` is not stored: `hadForeignLayer(removed)` reads the removal kinds (author); `writeAndCheck` takes `hadLayer`; the stamp of `ocr-foreign-stamp.pdf` set to render mode 0; four fixtures with no entry; the manifest's control judges a phase 5 scan with `words` as it is; `pseudonym-refused-picture-over-benedict` became an entry with no mark (author, 15 December 2026); reader tag `pdf-5` | Only the area the letters reach is drawn, clipped to the page; no drawing where no letter outside render mode 3 lies over a picture; a found letter and a visible one at the same place told apart by count; a probe showed T30's mistake of an invisible letter under a visible one, and a test of each overlapped letter was recommended and not built (author left it) |
 | S7. Stand-ins | 163 (`1a5fc45`) | T28's leaning box with its type for Redact on a turned typed line, and CUJ 16's Redact case (author, 15 December 2026); `refuseUnwritable` removed; `StandInPlace.quad` and `StretchLines.slices` in `write/common.ts` and `visible.ts:shows` removed (author allowed); `replace.ts:writtenLetters`; `tests/parity/refusals.test.ts` in `pnpm parity` | The stand-in goes in the widest run that can take one; `written` lists only stand-ins found in the file; the leaning box a stand-in is read in runs 0.25 of its size below the baseline and 0.75 above; T36 needed no new code; the Redact box on a turned typed line is the letters' own box, with no padding; a letter counts as deleted by a stretch's ink band only when centred in it |
 | S8. Image files | 165 (`304685c`) | T38: any page drawn at 50 million pixels at most (author); T39: the check on the final bytes (author), with a noise floor of 21 levels; Q6 measured and the limit kept (author, 16 December 2026); the outside checker follows Chrome on orientation tags and converts Display P3; `outside` 21 for JPEG; a tolerance of 0.01 where a stand-in is drawn into an image file's pixels; image entries recorded in `redact-unchanged.spec.ts` by a digest of their pixels | Chrome applies an orientation tag in a PNG's `eXIf` chunk and not in a WebP's `EXIF` chunk; the JPEG check's noise floor; `unsupported-file` for an image Chrome cannot decode; asked and left open: a Pseudonymise on a picture can blank pixels outside T26's slices, under a stretch's line boxes; a picture wider than Chrome's canvas limit and under 40 million pixels was not tried |
-| S9. Mixed pages, strips and the documents | This one | A fixture for CUJ 12, `ocr-card-in-letter.pdf`, as none of S0's held a picture inside a typed page: picture-meta's visitor pass pasted into a typed letter, so its entries' words read it; `fixtures/ocr-strips.json` beside the strips fixture, with each word's ink box; the fake engine records the size of the pixels it is handed; the strips' test runs first in `ocr.spec.ts` and needs no data folder | A word read on a strip counts on the word its upright box overlaps most; on the line an edge runs through, every word read was placed below the edge (Q4) |
+| S9. Mixed pages, strips and the documents | This one | A fixture for CUJ 12, `ocr-card-in-letter.pdf`, as none of S0's held a picture inside a typed page: picture-meta's visitor pass pasted into a typed letter, so its entries' words read it; `fixtures/ocr-strips.json` beside the strips fixture, with each word's ink box; the fake engine records the size of the pixels it is handed; the strips' test runs first in `ocr.spec.ts` and needs no data folder | A word read on a strip counts on the word its upright box overlaps most; on the line an edge runs through, every word was read from the lower strip and placed below the edge, and the upper strip gave only a ")" (Q4) |
 | Preparation's picture check, by digest | 164 (`96e0fbf`) | "No picture pixel changed" is judged before and after T31's passes, in the same document, by digests of the image objects; the last check compares places only (author's option (a), 15 December 2026). Given up: noticing preparation's steps 7 or 8 change a picture's pixels on a page with a layer. `engine/pdf/digest.ts` is shared with the layer step | T31's passes change no picture stream; steps 7 and 8 rewrite every picture's stored bytes, so the saved copy cannot be compared by bytes; a drawn picture is tied to its object by MuPDF's own identity |
 | "No letter left" widened, "other ink" out | 167 (`e454a48`) | T35 (author, 16 December 2026): "no letter left" counts every letter in a stand-in's box or the value's removal areas, whether the page had it there or not, and "other ink" no longer refuses; a leak entry, `ocr-value-in-two-pieces` | MuPDF's reader takes a copy of a letter drawn just after it for the letter itself; the cases found and left (below); one false finding the widened rule adds |
 | Warn, never refuse | 168 (`a9b916a`) | The owner's decision of 16 December 2026 (`warn-never-refuse.md`): every rule of the check on a written file runs and its failure gives the file out with a warning; `checkRules` holds one switch a code; refusals at add stay; `REVIEW.md` step 3 and the typescript-rules skill rewritten | At most 20 findings a file, the rest counted; a written file with no pages stays an error; an image file's check gives a finding of the whole file; the outside checker does not confirm three of the `extra-text-removed` warnings in the leak suite |
@@ -2345,7 +2356,7 @@ rows of their own.
 
 | Measure | As its source gives it | Where, and on what | Source |
 | :--- | :--- | :--- | :--- |
-| Tab's memory, engine and MuPDF in one worker (Q1) | 2.73 GB at the peak, median of three runs (2.69 to 2.85); 2.47 GB without MuPDF; the spike's 2.36 GB reproduced as 2.34 GB; a 100-page PDF of 121 MB open: 2.68 GB | Chrome 158, headless, Apple M3 Pro 18 GB, four threads; a bare page reading pictures 3,300 pixels square | M0's report |
+| Tab's memory, engine and MuPDF in one worker (Q1) | 2.73 GB at the peak, median of three runs (2.69 to 2.85); 2.47 GB without MuPDF; the spike's 2.36 GB reproduced as 2.34 GB; a 100-page PDF of 121 MB open: 2.68 GB | Chrome 158, headless, Apple M3 Pro 18 GB, four threads; a bare page reading pictures 3,300 pixels square, the reproduction on the spike's pages of 2,634 by 3,629 | M0's report |
 | Tab's memory, the built app | 2.96 GB on the tilted set, 3.65 GB on the phone set (pictures of 2,891 by 3,647 scaled to 2,616 by 3,300), 2.98 GB with two threads; 0.97 GB with OCR off and the same file added | Chrome 159, the built app, 40-page PDFs of the spike's pictures; renderers and the graphics process above rest, macOS `footprint` | 157 (S5) |
 | Seconds a page, four threads | 3.29 (tilted set), 3.20 (phone set), median of pages 2 to 39; the spike: 3.2 | As above | 157 (S5) |
 | Seconds a page, two threads | 4.55 (tilted set) | As above | 157 (S5) |
@@ -2367,7 +2378,7 @@ rows of their own.
 | Why a Pseudonymise was refused | S7's 33 reproduce exactly, all by "other ink" on another of our stand-ins; a value written as one stand-in never refused (2,609 values), one written as two or more refused 33 times in 112. All of a page's values at once: documents refused 7.9 / 18.4 / 34.2 / 34.2% (pages 3 of 67, 8 of 67, 14 of 67, 13 of 66); Redact none | The same pages; the check with a recording listener | The report `phase-7-research/pseudonymise-refusals.md` (`a04e071`) |
 | Documents refused, before and after pull request 167 | Level / 2° / 5° / phone. Each value alone: before 5.3% / 15.8% / 23.7% / 21.1% (2, 8, 11, 12 values), after 0 / 0 / 0 / 0. A page's values at once: before 7.9% / 18.4% / 34.2% / 34.2% (3, 8, 14, 13 pages), after 0 / 0 / 0 / 0. Redact 0 before and after | The same pages, 38 documents a set; "before" is `main` at `96e0fbf` | 167 |
 | OCR's word box against the printed text | The printed size over the box's height: median 0.84, 0.81, 0.81 and 0.77 on the four sets | The same pages | 167 |
-| A scan stored as strips (Q4) | Strips: 122 words, 119 read, 3 read wrongly, none lost, none with more read on it, none read off a word. One picture: 122 read. The three are on the line the edge cuts: "Insurance" read "insurance", "HQ-77310-B" read "HQ-773" and "10-B", "renewed" read "rerewed" with a ")" from the upper strip; that line's words were placed at rows 640 to 668, their ink running from 630 to 655. Near the two edges between lines no word differs. Five runs read the page the same | Chrome, the built app, the real engine; `fixtures/ocr-strips.pdf` against the same page as one picture made from its strips' pixels | This pull request (S9) |
+| A scan stored as strips (Q4) | Strips: 122 words, 119 read, 3 read wrongly, none lost, none with more read on it, none read off a word. One picture: 122 read. The three are on the line the edge cuts: "Insurance" read "insurance", "HQ-77310-B" read "HQ-773" and "10-B", "renewed" read "rerewed" with a ")" from the upper strip; that line's words were placed at rows 640 to 668, their ink running from 630 to 655. Near the two edges between lines no word differs. Seven runs in this slice read the page the same | Chrome, the built app, the real engine; `fixtures/ocr-strips.pdf` against the same page as one picture made from its strips' pixels | This pull request (S9) |
 
 Since pull request 168, `refusals.test.ts` counts a written file's first
 finding as the refusal it would have been, so its shares stay comparable; it
@@ -2405,11 +2416,14 @@ has not been run since.
     (168); `text-over-foreign-layer` may name text over a shape as visible text
     (159).
 *   **Tests known to fail now and then**, with no cause in the slice at hand,
-    each passing when run alone: `spreading.spec.ts:522`, about 2 runs in 5 on
-    `main` alone; `reading.spec.ts:113`, about 1 in 12, and its CUJ 19 case,
-    about 2 in 16; `resolver.test.ts`, `service-worker.spec.ts`,
-    `account-sign-in.spec.ts` and the leak suite's preparing tests, only while
-    other worktrees are testing.
+    as the session that planned this slice counted them:
+    `spreading.spec.ts:522`, about 2 runs in 5 on `main` alone;
+    `reading.spec.ts:113`, about 1 in 12, and its CUJ 19 case, about 2 in 16
+    (pull request 161 saw the latter run alone: its helper reads a project
+    file while it is being written); `resolver.test.ts`,
+    `service-worker.spec.ts`, `account-sign-in.spec.ts` and the leak suite's
+    preparing tests only while other worktrees are testing, each passing when
+    run alone.
 *   **The check left to the author by hand** (P5): one flatbed scan, one phone
     photo and one scan with another program's layer, each taken through add,
     Auto, Redact, and Pseudonymise with restore. The tests use program-made
