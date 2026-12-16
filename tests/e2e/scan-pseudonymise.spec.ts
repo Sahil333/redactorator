@@ -5,10 +5,10 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { downloadIn, fixturePath, restorePasted, restoreResult } from "./app";
+import { downloadIn, fixturePath, markText, restorePasted, restoreResult, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, vectors } from "./leakVectors";
-import { judgeListed } from "./oracle";
+import { judgeListed, regionOf } from "./oracle";
 
 const entry = (id: string) => {
   const found = vectors.find((vector) => vector.id === id);
@@ -88,4 +88,57 @@ test("CUJ 16: a name on a typed line turned 5 degrees is deleted in Pseudonymise
   await judgeListed(fixturePath(vector.fixture), output, [...vector.pseudonymise.checks, { check: "absent", values: ["PERSON_1"] }]);
   const text = lettersOf(output).flat().map(({ c }) => c).join("");
   expect(text).toBe("NoticeoftransferCopytoandthebank");
+});
+
+// A name OCR reads in two pieces on neighbouring lines, with a reference read between them
+// (docs/designs/ocr-and-images.md, T35, as the author narrowed it on 16 December 2026). The leak suite
+// judges the entry's one mark over both pieces and the reference, which writes one stand-in; a leak
+// entry holds one mark, so the file in which each piece is marked alone, and takes a stand-in of
+// its own, is judged here.
+const twoPieces = entry("ocr-value-in-two-pieces");
+// The fixture's pictures are 120 pixels an inch on a page of 612 points.
+const POINTS_A_PIXEL = 612 / 1020;
+
+/** The upright box, in points, of the entry's words that spell `piece`, on one line: what a user drags along to mark it. */
+function pieceBox(piece: string): PointBox {
+  if (!("words" in twoPieces)) throw new Error("The entry gives no words");
+  const texts = piece.split(" ");
+  const words = twoPieces.words[0]?.words ?? [];
+  const at = words.findIndex((_, index) => texts.every((text, offset) => words[index + offset]?.text === text));
+  const corners = words.slice(at, at + texts.length).flatMap(({ quad }) => quad.map(([x, y]) => [(x ?? 0) * POINTS_A_PIXEL, (y ?? 0) * POINTS_A_PIXEL] as const));
+  if (at === -1 || corners.length === 0) throw new Error(`${piece} is not read on the page`);
+  return [Math.min(...corners.map(([x]) => x)), Math.min(...corners.map(([, y]) => y)), Math.max(...corners.map(([x]) => x)), Math.max(...corners.map(([, y]) => y))];
+}
+
+const pieces = ["Rosamund Winterbourne", "Okonkwo-Lindqvist"] as const;
+const pieceWords = pieces.flatMap((piece) => piece.split(" "));
+
+test("a name read in two pieces, each marked, is written in Redact with each piece's ink gone", async ({ page }) => {
+  await openFixture(page, twoPieces.fixture);
+  for (const piece of pieces) await markText(page, 1, pieceBox(piece), "Person");
+  const output = await downloadIn(page, "Redact");
+  await judgeListed(fixturePath(twoPieces.fixture), output, [...twoPieces.checks, { check: "absent", values: pieceWords }]);
+});
+
+test("a name read in two pieces, each marked, is written in Pseudonymise with a stand-in for each on neighbouring lines, not refused for their reaching each other", async ({ page }) => {
+  if (!("pseudonymise" in twoPieces)) throw new Error("The entry says nothing of Pseudonymise");
+  await openFixture(page, twoPieces.fixture);
+  for (const piece of pieces) await markText(page, 1, pieceBox(piece), "Person");
+  const output = await downloadIn(page, "Pseudonymise");
+  // The only text the file carries is the two stand-ins, one on each piece's line, the second below the first.
+  const letters = lettersOf(output)[0] ?? [];
+  const lines = [...Map.groupBy(letters, ({ origin }) => Math.round(origin[1]))].toSorted(([a], [b]) => a - b);
+  const standIns = lines.map(([, row]) => row.map(({ c }) => c).join(""));
+  expect(standIns.toSorted()).toEqual(["PERSON_1", "PERSON_2"]);
+  const [upper, lower] = lines.map(([baseline]) => baseline);
+  if (upper === undefined || lower === undefined) throw new Error("No stand-ins");
+  // One line apart: the pieces' baselines are 26 pixels apart on the scan, about 16 points.
+  expect(lower - upper).toBeGreaterThan(5);
+  expect(lower - upper).toBeLessThan(25);
+  const standInChecks = pieces.map((piece, at) => {
+    const [x0, y0, , y1] = pieceBox(piece);
+    // From the piece's start, as high as its word box, and far enough along for its stand-in.
+    return { check: "stand-in", region: regionOf([x0 - 1, y0, x0 + 6 * (y1 - y0), y1]), standIn: standIns[at] };
+  });
+  await judgeListed(fixturePath(twoPieces.fixture), output, [...twoPieces.pseudonymise.checks, { check: "absent", values: pieceWords }, ...standInChecks]);
 });

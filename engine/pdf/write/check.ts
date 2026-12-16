@@ -181,18 +181,16 @@ function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: re
 
 /** Whether `point` is inside the box a stand-in is read in: leaning on our OCR layer (T36), upright elsewhere. */
 const inStandIn = ({ box, quad }: StandInPlace, point: Point) => (quad === undefined ? inside(box, point) : inQuad(quad, point));
-/** Whether `box` reaches into the box a stand-in is read in. */
-const reachesStandIn = ({ box, quad }: StandInPlace, other: Box) => (quad === undefined ? overlap(box, other) : quadOverlaps(quad, other));
 
 /**
- * Rule 4, as T35 left it and the author widened it on 16 December 2026, for a page's stretches. No
+ * Rule 4, as T35 left it and the author changed it on 16 December 2026, for a page's stretches. No
  * letter left: no letter but the stand-ins' own is centred in a stand-in's box or in the stretch's
  * removal areas, whether or not the page had it there; a box's type is judged under its box
- * (`textUnderBoxes`). Other ink: no other letter's ink reaches a stand-in's box. Stray letter: in every line box of the stretch, no other
- * letter is centred or has ink, outside the removals' boxes. That a stand-in reads back in its box,
- * and that it shows, are not judged: a stand-in that fails either stays as written, and one the
- * patch could not write leaves the value deleted with nothing in its place. The first stretch that
- * fails, by one of its line boxes.
+ * (`textUnderBoxes`). Stray letter: in every line box of the stretch, no other letter is centred or
+ * has ink, outside the removals' boxes. Another letter's ink reaching a stand-in's box, a stand-in
+ * that does not read back in its box and one that does not show are not judged: such a stand-in
+ * stays as written, and one the patch could not write leaves the value deleted with nothing in its
+ * place. The first stretch that fails, by one of its line boxes.
  */
 function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }: PageEdits, layer: (glyph: PageGlyph) => boolean, typeOfABox: (glyph: PageGlyph) => boolean): Box | undefined {
   const places = stretches.flatMap(({ place }) => (place === undefined ? [] : [place]));
@@ -205,9 +203,7 @@ function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }:
   const fails = ({ lineBoxes, inkBands, place }: StretchLines): Box | undefined => {
     const lineOf = (place === undefined ? undefined : lineBoxes[place.line]) ?? place?.box ?? lineBoxes[0];
     const leftHere = left.some((glyph) => (place !== undefined && inStandIn(place, centre(glyph.box))) || inkBands.some((band) => inside(band, centre(glyph.box))));
-    // T27: a letter of our OCR layer whose ink only reaches the stand-in's box is let be.
-    const otherInk = place !== undefined && visible.some((glyph) => !inStandIn(place, centre(glyph.box)) && !layer(glyph) && reachesStandIn(place, glyph.body));
-    if (leftHere || otherInk) return lineOf;
+    if (leftHere) return lineOf;
     const stray = outsideBoxes.filter((glyph) => !places.some((each) => inStandIn(each, centre(glyph.box))));
     return lineBoxes.find((box) => stray.some((glyph) => inside(box, centre(glyph.box)) || (!layer(glyph) && overlap(box, glyph.body))));
   };

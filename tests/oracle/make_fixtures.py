@@ -2140,6 +2140,9 @@ class Sheet:
     values: list[str]  # the values whose letters get `must` boxes and whose words get `may` slices
     angle: float = 0
     size: tuple[int, int] = PAGE_PICTURE
+    # How far OCR's word boxes reach above and below the ink, as a share of its height: PaddleOCR's
+    # are about as tall as the distance between lines.
+    reach: float = 0
     words: list[Word] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -2185,11 +2188,12 @@ class Sheet:
         return on_paper(self.layer(self.all_letters()))
 
     def quad(self, word: Word) -> list[list[float]]:
-        """A word's four corners from its start, clockwise: the box of its ink along its line, turned."""
+        """A word's four corners from its start, clockwise: the box of its ink along its line, grown by `reach`, turned."""
         x0 = min(letter.box[0] for letter in word.letters)
         y0 = min(letter.box[1] for letter in word.letters)
         x1 = max(letter.box[2] for letter in word.letters)
         y1 = max(letter.box[3] for letter in word.letters)
+        y0, y1 = y0 - self.reach * (y1 - y0), y1 + self.reach * (y1 - y0)
         return [[float(round(v, 2)) for v in self.turned(corner)] for corner in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
 
     def reading(self) -> list[dict]:
@@ -2471,6 +2475,13 @@ OCR_FOREIGN_DISPLACED = Sheet(form_lines(["Visit record", "Patient: Annika Stran
 OCR_FOREIGN_STAMP = Sheet(form_lines(["Leave request", "Employee: Teodor Malinowski", "Five days from 2 June."]),
                           ["Teodor Malinowski"])
 OCR_FOREIGN_STAMP_TEXT = "APPROVED 4400 7301"
+# A name read in two pieces on neighbouring lines, a reference beside its first piece read between
+# them, so that each piece is a mark and a stand-in of its own. OCR's boxes reach a fifth of their
+# height past the ink, so each stand-in, as tall as its word box (T36), reaches the other's box,
+# which "other ink" refused until the author took it out (T35; 16 December 2026).
+OCR_TWO_PIECES_BETWEEN = "Ref 66647951"
+OCR_TWO_PIECES = Sheet([Line(120, 150, "Deposit receipt"), Line(120, 200, "Paid to Rosamund Winterbourne"), Line(700, 200, OCR_TWO_PIECES_BETWEEN),
+                        Line(120, 226, "Okonkwo-Lindqvist for the deposit.")], ["Rosamund Winterbourne", "Okonkwo-Lindqvist"], reach=0.2)
 
 
 def stamp_inside(sheet: Sheet, word: str, text: str, size: float) -> str:
@@ -2492,6 +2503,7 @@ SCANS: dict[str, list[ScanPage]] = {
     "ocr-tilt-5.pdf": [ScanPage(OCR_TILT_5)],
     "ocr-stamp-in-word.pdf": [ScanPage(OCR_STAMP, after=stamp_inside(OCR_STAMP, "today", OCR_STAMP_TEXT, 8))],
     "ocr-foreign-displaced.pdf": [ScanPage(OCR_FOREIGN_DISPLACED, after=foreign_layer(OCR_FOREIGN_DISPLACED, 6, 9))],
+    "ocr-two-pieces.pdf": [ScanPage(OCR_TWO_PIECES)],
     # The other program's layer is drawn first, so the picture covers it; the stamp is drawn last, its
     # render mode set back from the layer's, which the text state keeps after the layer's ET.
     "ocr-foreign-stamp.pdf": [ScanPage(OCR_FOREIGN_STAMP, before=foreign_layer(OCR_FOREIGN_STAMP, 0, 0),
@@ -2833,6 +2845,16 @@ P3_OUTSIDE = {"png": 1, "jpeg": 25, "webp": 1}
 DRAWN_TEXT_TOLERANCE = 0.01
 
 
+def two_pieces_select() -> list[float]:
+    """A box taller than wide, so the test drags down it: from the first piece's "Rosamund" to the
+    second piece, selecting both and the reference read between them, in reading order."""
+    first, second = (next(word for word in OCR_TWO_PIECES.words if word.text == text) for text in ("Rosamund", "Okonkwo-Lindqvist"))
+    (x0, y0), _, (x1, _), _ = OCR_TWO_PIECES.quad(first)
+    _, _, (_, y1), _ = OCR_TWO_PIECES.quad(second)
+    middle = (x0 + x1) / 2
+    return in_points([middle - 10, y0 + 4, middle + 10, y1 - 4])
+
+
 def leak_entries() -> list[dict]:
     """Phase 7's entries in leak-vectors.json, with the geometry computed from the fixtures' sheets."""
     scan = dict(enumerate(OCR_SCAN, start=1))
@@ -2865,6 +2887,20 @@ def leak_entries() -> list[dict]:
                    "fixtures/ocr-foreign-stamp.pdf", {1: OCR_FOREIGN_STAMP}, "Teodor Malinowski", 1,
                    [ink_check({1: OCR_FOREIGN_STAMP}, {"Teodor Malinowski": 1}), {"check": "absent", "values": ["Teodor Malinowski"]}], FOREIGN_SINCE),
     ]
+    two = {1: OCR_TWO_PIECES}
+    two_ink = ink_check(two, {piece: 1 for piece in OCR_TWO_PIECES.values})
+    # The entry's one mark runs from the first piece to the second in reading order, so it takes the
+    # reference read between them too, whose padded region may then be blank.
+    two_ink["may"] += [{"picture": {"page": 1, "index": 0}, "box": box} for box in OCR_TWO_PIECES.may(OCR_TWO_PIECES_BETWEEN)]
+    two_checks = [two_ink,
+                  {"check": "absent", "values": [word for piece in OCR_TWO_PIECES.values for word in piece.split(" ")]}]
+    entries.append({"id": "ocr-value-in-two-pieces", "spec": "8.9 Images",
+                    "howItLeaks": "A name read by OCR in two pieces on neighbouring lines, a reference read between them: the ink of both pieces must go. "
+                                  "Marked a piece at a time, each piece takes a stand-in of its own, as tall as its word box, and the two reach into each other's boxes",
+                    "rule": "keep-redact", "kind": None, "fixture": "fixtures/ocr-two-pieces.pdf", "value": " ".join(OCR_TWO_PIECES.values),
+                    "mark": {"page": 1, "select": two_pieces_select()}, "markType": "Person", "expect": "clean", "checks": two_checks,
+                    "pseudonymise": {"expect": "clean", "checks": two_checks}, "words": words_field(two),
+                    "since": {"redact": "S7", "pseudonymise": "S7"}})
     meta_how = "An image file with location data and a thumbnail in EXIF, a text block, a colour profile and bytes after its end: each leaves with the pixels unless the file is written anew"
     for kind, extension, spec in (("png", "png", "PNG 11.3 Ancillary chunks"), ("jpeg", "jpg", "JPEG (ITU T.81) B.2.4 Marker segments"),
                                   ("webp", "webp", "WebP Extended File Format")):
