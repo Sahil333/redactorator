@@ -33,7 +33,7 @@ engine root reduces which Session is open and the problems
 - `host.ts`
   - `LibraryHost`: `state`, `dispatch`, `lock`, `allowance` (the account's
     `AllowancePort`, which a new project from files and an import claim from),
-    `intake` and `session`.
+    `intake(files, onDocument)` and `session`.
   - `LibraryView`: `library`, `worker` and `session`.
 - `changes.ts`: `LibraryChange`, the union of every change to the Library's
   part of the state and to which Session is open: `storeChanged`, `moveStarted`, `storeLoaded`, `storeLoadFailed`,
@@ -73,7 +73,8 @@ engine root reduces which Session is open and the problems
 - Dispatches `LibraryChange`s, with follow-up effects, through
   `LibraryHost.dispatch`.
 - Through its effects, reads and writes projects and settings in a `Store`,
-  holds project locks and calls intake over the PDF worker.
+  holds project locks and calls intake over the PDF worker and the host's
+  image codec.
 - `remove` deletes the project's whole folder from the store
   (`facade.ts`, `store.remove(current.folder)`).
 - When `createLibrary` receives a first `store`, it dispatches `storeChanged`
@@ -81,7 +82,8 @@ engine root reduces which Session is open and the problems
 - `switchTo` dispatches `storeChanged`, then starts `loadStore`. The phase is
   `moving` when `adoptFrom` is given and the current place is `browser`, and
   `opening` otherwise (`facade.ts:switchTo`).
-- `create` dispatches `createStarted` before it runs `createFrom`
+- `create` dispatches `createStarted`, with the number of chosen documents
+  `../intake.ts:chosenDocuments` gives, before it runs `createFrom`
   (`facade.ts:create`).
 
 ## Verification

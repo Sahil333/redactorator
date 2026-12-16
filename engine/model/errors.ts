@@ -1,5 +1,8 @@
-/** Why the PDF reader could not open, prepare or read a document, or draw one of its pages. */
-export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "render-failed", "unsupported-form", "prepare-failed"] as const;
+/**
+ * Why the PDF reader could not open, prepare or read a document, or draw one of its pages; and why an
+ * image file was refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
+ */
+export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "render-failed", "unsupported-form", "prepare-failed", "image-too-large", "image-frames"] as const;
 
 export type ReaderErrorCode = (typeof readerErrorCodes)[number];
 

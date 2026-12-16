@@ -19,7 +19,8 @@ parts into the published `SessionState`.
   - `OpenSession`: `session`, `store`, `folder`, `parts`, `begin()` and
     `ocrSettingChanged()`, which has the reading queue check the setting.
   - `SessionHost`: what the engine root gives a Session: `state()`,
-    `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `detection`
+    `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `codec`
+    (`ImageCodec`, the host's image decoder and WebP writer, for image files), `detection`
     (`DetectionClient`), `ocr` (`OcrClient`), `intake`, which gives a file the
     project holds as removed its old id, `allowance` (the
     account's `AllowancePort`, which adding documents claims from) and
@@ -189,7 +190,9 @@ parts into the published `SessionState`.
   appearance (by identity), the mode and, in Pseudonymise, the table's revision
   match its tag, and the PDF worker has not stopped
   (`selectors.ts:validOutput`). `output.bytes` returns `stale-handle` otherwise
-  (`facade.ts`, `output.bytes`).
+  (`facade.ts`, `output.bytes`). For a document made from an image file it
+  returns the output's `image`, the cleaned file in the document's format;
+  otherwise the PDF.
 - A kept file is shown again only by `output.apply`, and only while the same
   test passes for its tag (`selectors.ts:keptFile`, `matches`); a kept file
   whose tag no longer matches is never shown or downloaded, and the file is
@@ -219,7 +222,9 @@ parts into the published `SessionState`.
   effects (see [effects](./effects/README.md)). The saver writes the findings
   files and the table of stand-ins with `file()`.
 - PDF worker calls through `SessionHost.client` (`PdfClient`), made by the
-  effects. `SessionHost.detection` makes none yet: until the detection worker
+  effects. Image decoding and WebP writing through `SessionHost.codec`
+  (`ImageCodec`), made by `effects/apply.ts`, `effects/ocrQueue.ts` and
+  `effects/reprepare.ts`. `SessionHost.detection` makes none yet: until the detection worker
   exists, `createEngine` gives the Session the stand-in `notStarted`.
 - Restore worker calls through `SessionHost.restore` (`RestoreClient`), made by
   `effects/restore.ts`. Nothing of a restore is dispatched.

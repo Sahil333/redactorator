@@ -1025,6 +1025,50 @@
    "images": []
   }
  ],
+ "picture-alpha-png": {
+  "format": "png",
+  "pixels": "9feb80c544190fffc839af2c59f80aba29562d82d8bd222eff983861ede09d35"
+ },
+ "picture-alpha-webp": {
+  "format": "webp",
+  "pixels": "9feb80c544190fffc839af2c59f80aba29562d82d8bd222eff983861ede09d35"
+ },
+ "picture-meta-jpeg": {
+  "format": "jpeg",
+  "pixels": "e44021b5b874705a8f69ab3a39b5a1fad5e957d0c455daf1d28c5e1a78524e50"
+ },
+ "picture-meta-png": {
+  "format": "png",
+  "pixels": "aef04780b5b6d2f010529aaca30b10ad8959f5a42cbf5f5e96cdb6b680868a90"
+ },
+ "picture-meta-webp": {
+  "format": "webp",
+  "pixels": "aef04780b5b6d2f010529aaca30b10ad8959f5a42cbf5f5e96cdb6b680868a90"
+ },
+ "picture-orientation-png": {
+  "format": "png",
+  "pixels": "42e90ef19186d657daeb2926c060e5d3f3a58f73c43d11b0a0516d77915f60f5"
+ },
+ "picture-orientation-webp": {
+  "format": "webp",
+  "pixels": "32d339a7385be383a961673ec735d00da5df32854620f69fd797227c747d9358"
+ },
+ "picture-p3-jpeg": {
+  "format": "jpeg",
+  "pixels": "04e18d3600ca7112a6071f6311d216a7fbfba5676e2b03960b9ede14e1c688ce"
+ },
+ "picture-p3-png": {
+  "format": "png",
+  "pixels": "63e0c13c0706f41ca7be62d04f433da194acd5d32011bb112a3e750f3b7d09f5"
+ },
+ "picture-p3-webp": {
+  "format": "webp",
+  "pixels": "63e0c13c0706f41ca7be62d04f433da194acd5d32011bb112a3e750f3b7d09f5"
+ },
+ "picture-sideways-jpeg": {
+  "format": "jpeg",
+  "pixels": "bbc4a56e22590d8f2eb4676505e4e480b7f1df7d79c71952fc17d0655fd78872"
+ },
  "piece-info": [
   {
    "contents": "ea3bca02458dfe137a6db9ebc9ac860ac54efa92bc22289eefb0f3b8c53dc17a",

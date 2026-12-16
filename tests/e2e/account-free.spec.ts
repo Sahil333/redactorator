@@ -11,6 +11,7 @@ import {
   expectNotAdded,
   explorer,
   firstProject,
+  fixturePath,
   imagePdf,
   inAccount,
   janeRoe,
@@ -118,6 +119,16 @@ test("journey 2: of two PDFs and a password-protected one, the two are added and
   expect(countedFor(person.email)).toBe(2);
 });
 
+test("an image file is a document: it is added and counted as a PDF is (docs/designs/ocr-and-images.md, section 17)", async ({ page }) => {
+  const person = await signedIn(page);
+
+  await openPdf(page, oneWordPdf, fixturePath("fixtures/picture-meta.png"));
+
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^picture-meta\.png/]);
+  await expect(explorer(page).getByText(freeNote(8))).toBeVisible();
+  expect(countedFor(person.email)).toBe(2);
+});
+
 test("journey 3: with 3 left, a folder of 8 PDFs adds the first 3 in path order, counting 3 as it adds them, and lists the other 5 with the reason", async ({ page }) => {
   const person = await signedIn(page, 7);
   await expect(page.getByText(freeNote(3))).toBeVisible();
@@ -208,7 +219,7 @@ test("on the projects page, files the allowance leaves out show in the notificat
   await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByText(/free documents/)).toHaveCount(0);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   expect(account("show", person.email)).toContain("State:      paid");
 });
 

@@ -3,32 +3,41 @@
 ## Overview
 
 The engine root. `createEngine` builds one engine over a PDF-worker channel, a
-function that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock and the first store. It holds all engine state in one dispatcher
+function that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock, the host's image codecs and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and five parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), the model's state, and at
 most one open Session (a project held open for editing). The core never names a platform API. It asks its host for a lock,
-a worker channel through `ports.ts`, and for the account's allowance of documents
+a worker channel and image codecs through `ports.ts`, and for the account's allowance of documents
 through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort; codec: ImageCodec }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`), which the model client starts for each model stage
   of a run (docs/designs/model-stage.md).
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
-- `intake.ts:intake(files, client, budget, ocr, held, onPdf?): Promise<Intake>` returns
-  `{ added: NewDocument[]; refused: Refusal[] }`; `budget` is the number of
-  documents the account may still add, or `"unlimited"`; `onPdf` is told the
-  number of each chosen PDF, from 1, as intake starts on it, up to the total
-  `chosenPdfs` gives. `chosenPdfs(files, budget)`: the names of the chosen PDFs
-  intake prepares, in its order, at most `budget` of them; it cannot know a
+- `intake.ts:intake(files, preparers, budget, ocr, held, onDocument?): Promise<Intake>` returns
+  `{ added: NewDocument[]; refused: Refusal[] }`; `preparers` (`Preparers`) is
+  the PDF worker's client and the host's image codec; `budget` is the number of
+  documents the account may still add, or `"unlimited"`; `onDocument` is told the
+  number of each chosen document, from 1, as intake starts on it, up to the total
+  `chosenDocuments` gives. `chosenDocuments(files, budget)`: the names of the chosen
+  PDFs and image files intake prepares, in its order, at most `budget` of them; it cannot know a
   file of `held` before reading it, so the count stops at the files the budget
   takes. `createEngine` reads the budget from the allowance at each intake;
   the open project's Session gives its `held`, and making a project gives none.
+- `intake.ts:prepareOriginal(bytes, format, preparers)`: a document's original
+  prepared by the PDF worker. A PDF (`format` undefined) goes to `prepare`. An
+  image file of `format` is decoded by the host's `codec.decode` and its pixels
+  are wrapped as a one-page PDF by the worker's `wrap` (docs/designs/ocr-and-images.md,
+  T38). An image the host can't decode is refused with `unsupported-file`, one
+  of more than one frame with `image-frames`, and one of more than 40 million
+  pixels (`MOST_IMAGE_PIXELS`) with `image-too-large`. Intake, the reading queue
+  and preparing again for a new build all prepare an original through it.
 - `claim.ts`: the two ways a new document is claimed from the allowance.
   `keepClaimed(allowance)` is the write step's `keep`, for adding files and for
   a new project from files: it claims the written ids and keeps those granted,
@@ -38,9 +47,14 @@ through `AllowancePort` in `engine/api/facade.ts`.
   otherwise it answers the documents needed (the ids not granted, since a
   refused claim grants only those counted before) and the documents left, or
   `count-unreachable`.
-- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`) and
+- `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`),
   `WorkerChannel` (`post`, `onMessage`, `onMessageError`, `onError`,
-  `terminate`). The account's allowance, `AllowancePort`, is a port too, but
+  `terminate`) and `ImageCodec`: `decode(bytes, format, mostPixels)` gives a
+  `DecodedImage` (`width`, `height`, `frames`, and `pixels`, the first frame
+  upright by the file's orientation, in sRGB, opaque on white, eight bits a
+  channel, while the file has one frame and at most `mostPixels` pixels), or
+  undefined when the host can't decode it; `encodeWebp(image)` writes opaque
+  pixels as a WebP file without loss, and rejects when the host can't. The account's allowance, `AllowancePort`, is a port too, but
   the app implements it, so it is in the public contract,
   [engine/api](../api/README.md) (`facade.ts`).
 - `problems.ts:problems(current, change, revision)` and
@@ -81,20 +95,25 @@ through `AllowancePort` in `engine/api/facade.ts`.
     and `closed` removes it (`problems.ts:untilClosed`).
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
   reads the rest sorted by path. Once as many files are accepted as the budget
-  allows, every later PDF is refused with `free-limit`; a file refused for any
+  allows, every later document is refused with `free-limit`; a file refused for any
   other reason uses none of the budget. A file whose SHA-256 is in `held`, the
   project's removed files, takes its old id and uses none of the budget, so it
   is taken with none left; each held id goes to the first such file, and a
   second copy is a new document (docs/designs/ocr-and-images.md, T43). While
-  `held` has an id no file has taken, each PDF is read and fingerprinted
-  before the budget is applied; with `held` empty, a PDF past the budget is
-  neither read nor prepared. A file counts as a PDF by its type
-  `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`). A file that is not a
-  PDF is refused with `not-pdf`, one that cannot be read with
-  `unreadable-file`, and one the worker's preparation refuses with the
-  worker's own error. Every other added file gets a new `newDocumentId()`, its
-  SHA-256 (`storage/hash.ts:sha256`) and what preparation made of it; intake stores
-  nothing. A file is to be read (`toRead`) when the setting `ocr` is on and
+  `held` has an id no file has taken, each chosen document is read and fingerprinted
+  before the budget is applied; with `held` empty, a document past the budget is
+  neither read nor prepared. A file may be a document by its type or name: a
+  PDF by `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`), an
+  image file by `image/png`, `image/jpeg` or `image/webp` or a `.png`, `.jpg`,
+  `.jpeg` or `.webp` name (`model/document.ts:isImageFile`). Once read, its
+  first bytes decide (`model/document.ts:imageFormatOf`): a PNG, JPEG or WebP
+  file is prepared as an image file of that format, whatever its name; any
+  other is prepared as a PDF when its type or name says PDF. A file that is
+  neither is refused with `unsupported-file`, one that cannot be read with
+  `unreadable-file`, and one the decoder or the worker's preparation refuses
+  with its code (`prepareOriginal`). Every other added file gets a new
+  `newDocumentId()`, its SHA-256 (`storage/hash.ts:sha256`), what preparation
+  made of it, and for an image file its `format`; intake stores nothing. A file is to be read (`toRead`) when the setting `ocr` is on and
   preparation listed pictures to read (docs/designs/ocr-and-images.md, T5).
 - `.fallowrc.json`: the `core` zone may import only `model`, `storage`, `api`,
   `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol` and
@@ -110,6 +129,8 @@ through `AllowancePort` in `engine/api/facade.ts`.
 - Starts the PDF-worker client over the host's `WorkerChannel`
   (`createEngine.ts`, `pdfClient(start.worker)`). Worker status changes are
   dispatched as `workerChanged`.
+- Gives the host's `start.codec` to intake and to every Session, which decode
+  image files with it and write a WebP output with it (`createEngine.ts`).
 - Builds the detection client over `start.startDetectionWorker` and gives it
   to every Session (`createEngine.ts`). It starts no worker until a run.
 - Builds the model client over `start.startModelWorker` and gives it to every

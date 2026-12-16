@@ -6,7 +6,7 @@ import type { Mark, MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import { rangeBoxes } from "../engine/model/pageText";
-import { boxStyle, CSS_PIXELS_PER_POINT, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
+import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
@@ -216,7 +216,7 @@ function useSharpImage(
   onVisible: (detail: RenderDetail) => void,
 ) {
   const detail: RenderDetail = scale > CSS_PIXELS_PER_POINT ? 2 : 1;
-  const needed = page.width * CSS_PIXELS_PER_POINT * devicePixelRatio * detail;
+  const needed = page.width * drawingScale(page, detail);
   const coarse = image === undefined || image.width < needed * 0.98;
   useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}` : undefined, () => onVisible(detail));
 }

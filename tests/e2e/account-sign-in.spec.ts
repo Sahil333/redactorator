@@ -60,13 +60,13 @@ test("a new visitor sees the sign-in page, signs in with Google, and reaches an 
   await expect(page.getByText(/^Code:/)).toHaveCount(0);
   await expect(page.getByText(/never leave/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
-  await expect(page.getByLabel("Choose PDFs")).toHaveCount(0);
+  await expect(page.getByLabel("Choose files")).toHaveCount(0);
 
   const visitor = newIdentity("google");
   await signingInNextAs(page, visitor);
   await page.getByRole("link", { name: "Continue with Google" }).click();
 
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${visitor.email}`);
   await expect(accountButton(page)).toHaveText(visitor.email.charAt(0).toUpperCase());
@@ -265,7 +265,7 @@ test("a lapsed account sees only the pay page, with its reason and code, and can
   await expect(page.getByText("Your paid time and the 7 days after it have ended, so your projects are locked until the plan is paid.")).toBeVisible();
   await expect(page.getByText(`Signed in as ${person.email}`)).toBeVisible();
   await expect(page.getByText("Code: lapsed")).toBeVisible();
-  await expect(page.getByLabel("Choose PDFs")).toHaveCount(0);
+  await expect(page.getByLabel("Choose files")).toHaveCount(0);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(signInHeading(page)).toBeVisible();
   await page.reload();
@@ -280,7 +280,7 @@ test("the sign-in page and the pay page show the projects page's background", as
   const signInPage = await background();
   const person = newIdentity("email");
   await signInAs(page, person);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   const projectsPage = await background();
   account("grant", person.email, "--until", "2020-01-01", "--note", "ended", "--yes");
   await page.reload();

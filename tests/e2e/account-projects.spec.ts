@@ -43,7 +43,7 @@ async function chooseFolder(page: Page, place: string): Promise<void> {
   await choose.click();
   await expect(choose).toHaveCount(0);
   await expect(page.getByText(/^Moving your projects/)).toHaveCount(0);
-  await expect(heading(page, place).or(page.getByLabel("Choose PDFs"))).toBeVisible();
+  await expect(heading(page, place).or(page.getByLabel("Choose files"))).toBeVisible();
 }
 
 test("a second account that chooses the same folder sees none of the first account's projects, and a note that the folder holds them", async ({ page }) => {
@@ -60,7 +60,7 @@ test("a second account that chooses the same folder sees none of the first accou
 
   // No bare empty list: the note says whose projects are missing from it.
   await expect(otherAccountsNote(page)).toBeVisible();
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(projectButton(page, firstProject)).toHaveCount(0);
   expect(await storedNamesIn(page, "Shared")).toEqual([first.id, second.id].sort());
   // The second account's subfolder holds only the settings it moved in.
@@ -154,7 +154,7 @@ test("a folder where another account keeps only its settings brings no note", as
   await signedIn(page);
   await chooseFolder(page, "Shared");
 
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(otherAccountsNote(page)).toHaveCount(0);
 });
 
@@ -190,7 +190,7 @@ test("when another tab signs in as someone else, this tab lists that account's p
   await page.evaluate(() => dispatchEvent(new Event("online")));
 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${other.email}`);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(projectButton(page, firstProject)).toHaveCount(0);
 });
 

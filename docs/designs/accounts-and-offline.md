@@ -1101,7 +1101,7 @@ alternatives: A12 and A13).**
  1. intake, with the budget: files are taken in path order, each is checked
     and prepared; once as many are accepted as the budget allows, the rest
     are not prepared and are refused with the code "free-limit". The
-    progress total is the number of PDFs within the budget; intake cannot know
+    progress total is the number of documents within the budget; intake cannot know
     ahead of time that one of them will be refused and bring in one more, so
     the count stops at that total
  2. search the accepted files for values the project already hides (as today)
@@ -1114,8 +1114,9 @@ alternatives: A12 and A13).**
  5. join the kept documents to the project and save its record
 ```
 
-*   A file refused in step 1 for any other reason (not a PDF, unreadable,
-    password-protected) uses none of the budget and reaches no claim.
+*   A file refused in step 1 for any other reason (not a PDF or an image
+    file, unreadable, password-protected) uses none of the budget and reaches
+    no claim.
 *   A failure in step 2, or in step 3 before the claim, ends the add with
     nothing counted.
 *   **The messages.** `free-limit`: "Not added: you have used your 10 free
@@ -1173,11 +1174,11 @@ every way a document can enter a project and checks the server's count after
 each. A new way of bringing documents in must go through the write step or be
 added to that test.
 
-**What is counted.** Only PDFs become documents today. Pasted text feeds
-restore and is never a document. Phase 7 of the Implementation Plan (OCR and
-images, built at the same time in another checkout of the repo) will let image
-files become documents; if they pass through the same write step they are
-counted with no further change.
+**What is counted.** PDFs and image files (PNG, JPEG and WebP) become
+documents. Pasted text feeds restore and is never a document. An image file is
+wrapped as a one-page PDF when it is added and passes through the same write
+step, so it is counted as a PDF is, with no further change
+(docs/designs/ocr-and-images.md, section 17; phase 7, slice S8).
 
 ### 9. The service worker
 
@@ -2663,7 +2664,7 @@ suite, were added last and sit with the other test entries, after entry 33.
 *   **Type / Scope**: TypeScript module. S4.
 *   **Proposed Changes**: Takes a budget. Once that many files are accepted,
     the remaining chosen files are not read or prepared and are refused with
-    `free-limit`. The progress total is the number of PDFs within the budget,
+    `free-limit`. The progress total is the number of documents within the budget,
     not the number chosen; when one within it is refused and one more is
     prepared, the count stops at that total.
 

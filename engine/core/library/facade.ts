@@ -4,7 +4,7 @@ import type { LibraryState } from "../../api/state";
 import { projectName, type Settings } from "../../model/project";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
-import { chosenPdfs } from "../intake";
+import { chosenDocuments } from "../intake";
 import { duplicateProject, inTag, readProject, saveProject, type ReadProject } from "../stored/projects";
 import { createFrom, newName } from "./effects/create";
 import { importInto } from "./effects/import";
@@ -64,7 +64,7 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
         const { store } = place;
         // The name shown at once; the project takes the name free in the store once its files are read.
         const name = newName(list.projects ?? []);
-        return new Promise((resolve) => host.dispatch({ type: "createStarted", name, of: chosenPdfs(files, host.allowance.budget()).length }, () => resolve(createFrom(host, files, store))));
+        return new Promise((resolve) => host.dispatch({ type: "createStarted", name, of: chosenDocuments(files, host.allowance.budget()).length }, () => resolve(createFrom(host, files, store))));
       },
       async open(projectId) {
         const refusal = refused("open");

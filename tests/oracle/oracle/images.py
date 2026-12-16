@@ -8,7 +8,7 @@ one frame is refused by the app when it is added, so the checker reads no frame 
 import io
 from typing import Literal, NamedTuple
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 Format = Literal["png", "jpeg", "webp"]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -109,12 +109,28 @@ def pieces(data: bytes) -> Pieces:
     return walk(data)
 
 
+# The formats Chrome turns upright by an EXIF orientation tag as the app decodes them, found in slice
+# S8 (docs/designs/ocr-and-images.md, "Also in S8"): a JPEG's APP1 and a PNG's eXIf chunk, not a
+# WebP's EXIF chunk. The checker follows Chrome, so its regions are where the app reads the value.
+TURNED_BY_TAG = {"jpeg", "png"}
+
+
+def in_srgb(picture: Image.Image, profile: bytes | None) -> Image.Image:
+    """RGB pixels converted from the colour space their profile names into sRGB, as Chrome decodes
+    them for the app (T38); without a profile, or with one that is not RGB's, they are sRGB already."""
+    if profile is None or profile[16:20] != b"RGB ":
+        return picture
+    return ImageCms.profileToProfile(picture, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB"), outputMode="RGB")
+
+
 def pixels(data: bytes) -> Image.Image:
-    """The first frame's pixels as RGB, turned upright by its orientation tag. Where the file has
-    transparency, each pixel's colour is taken without it."""
+    """The first frame's pixels as RGB in sRGB, by the file's colour profile, and turned upright by its
+    orientation tag where Chrome turns it (`TURNED_BY_TAG`). Where the file has transparency, each
+    pixel's colour is taken without it."""
     with Image.open(io.BytesIO(data)) as picture:
-        upright = ImageOps.exif_transpose(picture)
+        profile = picture.info.get("icc_profile")
+        upright = ImageOps.exif_transpose(picture) if kind(data) in TURNED_BY_TAG else picture.copy()
         if upright.mode in ("I", "I;16", "I;16B", "I;16L"):
             # Sixteen bits a sample become eight, as the app reads them.
             upright = upright.point(lambda level: level / 257).convert("L")
-        return upright.convert("RGB")
+        return in_srgb(upright.convert("RGB"), profile)

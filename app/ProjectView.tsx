@@ -281,7 +281,7 @@ function TabContent({ front, result, active, standInRows, shown, pageInView, onP
   }
   return (
     <DropZone onFiles={workspace.onFiles}>
-      {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs here to add them.</p>}
+      {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs or images here to add them.</p>}
     </DropZone>
   );
 }

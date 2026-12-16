@@ -1,6 +1,6 @@
 import type { AllowancePort, IncomingFile } from "../../api/facade";
 import type { EngineState } from "../../api/state";
-import type { Intake, OnPdf } from "../intake";
+import type { Intake, OnDocument } from "../intake";
 import type { LockPort } from "../ports";
 import type { OpenSession, SessionHost } from "../session/facade";
 import type { LibraryChange } from "./changes";
@@ -23,6 +23,6 @@ export interface LibraryHost {
   dispatch(change: LibraryChange, ...effects: (() => void)[]): void;
   readonly lock: LockPort;
   readonly allowance: AllowancePort;
-  intake(files: readonly IncomingFile[], onPdf: OnPdf): Promise<Intake>;
+  intake(files: readonly IncomingFile[], onDocument: OnDocument): Promise<Intake>;
   readonly session: SessionHost;
 }

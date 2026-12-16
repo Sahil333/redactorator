@@ -46,8 +46,11 @@ and the facade do that.
   - `firstViewer`, `viewer(part, change)`.
 - `output.ts`
   - `OutputPart`: `tag` (`OutputTag`), the cleaned file's `bytes`, `shown`
-    (`DocumentHandle`), and `written`, the stand-ins it holds.
-  - `output(part, change)`: set by `applied` and `keptShown`.
+    (`DocumentHandle`), and `written`, the stand-ins it holds; for a document
+    made from an image file, `image`, the cleaned file in its format, which is
+    downloaded, while `bytes` is the PDF it was drawn from, which is shown.
+  - `output(part, change)`: set by `applied` and `keptShown`, each of which
+    carries `image` when there is one.
   - `KeptPart`: the last file made for each document, oldest first, at most
     four (docs/designs/pseudonyms-and-restore.md, decision 51).
   - `kept(part, change)`: `applied` and `keptShown` put the document's file

@@ -13,7 +13,7 @@ import type { Store } from "../../../storage/store";
 import { sha256 } from "../../hash";
 import type { PageWord } from "../../../ocr-protocol/messages";
 import type { OcrClient } from "../../ocr-client/client";
-import type { PdfClient } from "../../pdf-client/client";
+import { prepareOriginal, type Preparers } from "../../intake";
 import { layerWords, pagesWithPictures, readOcrPages, unplacedWrites } from "../../stored/ocr";
 import { findOriginal, readImages, readTexts, readWorking, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
@@ -22,7 +22,8 @@ import type { SessionView } from "../gate";
 interface UpdateHost {
   readonly store: Store;
   readonly folder: string;
-  readonly client: Pick<PdfClient, "prepare">;
+  /** The PDF worker, and the host's image decoder, which prepare a document's original. */
+  readonly preparers: Preparers;
   view(): SessionView | undefined;
   dispatch(change: SessionChange, ...effects: (() => void)[]): void;
   /** Dispatches a change to the project record, which saves it. */
@@ -104,7 +105,7 @@ const readerCode = (code: string): ReaderErrorCode => readerErrorCodes.find((eac
  * rest carry on. A second call while one runs waits for it; `settled` resolves once none runs.
  */
 export function updaterOf(host: UpdateHost) {
-  const { store, folder, client, view, dispatch } = host;
+  const { store, folder, preparers, view, dispatch } = host;
   let underWay: Promise<void> | undefined;
 
   /**
@@ -156,7 +157,8 @@ export function updaterOf(host: UpdateHost) {
       readWorking(store, folder, READER_TAG, document).catch(() => undefined),
     ]);
     const removedBefore = texts === undefined || typeof texts === "string" ? undefined : texts.removed;
-    const prepared = await client.prepare(original);
+    // An image file's original is decoded and wrapped again first (docs/designs/ocr-and-images.md, T38).
+    const prepared = await prepareOriginal(original, document.format, preparers);
     if ("code" in prepared) return failed(readerCode(prepared.code));
     const { files, unread } = await withLayer(document, prepared);
     try {

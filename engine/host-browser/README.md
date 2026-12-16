@@ -3,7 +3,7 @@
 ## Overview
 
 The browser host. It puts the engine together for a web page by filling the
-ports of `engine/core` (`WorkerChannel`, `LockPort`) and the storage port
+ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`) and the storage port
 `Store` with browser APIs:
 
 - a module Web Worker that runs MuPDF;
@@ -11,6 +11,8 @@ ports of `engine/core` (`WorkerChannel`, `LockPort`) and the storage port
 - module Web Workers that run Auto mode's detection, started on demand;
 - the module Web Worker that downloads the model's pieces, started once;
 - Web Locks;
+- the browser's image codecs: `ImageDecoder`, `createImageBitmap` and
+  `OffscreenCanvas`, which decode PNG, JPEG and WebP files and write WebP;
 - the File System Access API, which covers both the site's private storage and a
   folder the user picked, through `engine/browser-store`.
 
@@ -34,10 +36,20 @@ with the DOM libraries.
   first store the app worked out, plus `worker: startPdfWorker()`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
   `startFetchWorker`, `startOcrWorker`,
-  `lock: webLocks` and the account's `allowance`, which the app implements
+  `lock: webLocks`, `codec: browserImageCodec` and the account's `allowance`, which the app implements
   (`app/account/allowance.ts`) (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
+- `browserImageCodec: ImageCodec` (`imageCodec.ts`, docs/designs/ocr-and-images.md,
+  T38, T39). `decode` counts the file's frames with `ImageDecoder`, then
+  decodes it with `createImageBitmap`, which applies the file's orientation
+  (`imageOrientation: "from-image"`) and converts its colours to sRGB by its
+  profile; it draws the first frame on white in an sRGB `OffscreenCanvas`, so
+  transparency is flattened and the pixels are eight bits a channel. It gives
+  no pixels for a file of more than one frame or more pixels than asked, and
+  undefined for a file it can't decode. `encodeWebp` puts the pixels on a
+  canvas and writes a WebP at quality 1, which Chrome writes without loss; it
+  rejects when the browser writes another type.
 - `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from
   [engine/browser-store](../browser-store/README.md), where they moved so the

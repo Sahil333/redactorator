@@ -1,4 +1,4 @@
-import { isReaderTag, type Pixels, type Source } from "../model/document";
+import { imageFormats, isReaderTag, type Pixels, type Source } from "../model/document";
 import { isPageIndex, parseBox } from "../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
 import type { RestoreRecord } from "../model/restore";
@@ -23,6 +23,11 @@ function parsePrepareRequest({ preparation, bytes }: Record<string, unknown>): P
   return isPreparationNumber(preparation) && bytes instanceof ArrayBuffer ? { type: "prepare", preparation, bytes } : undefined;
 }
 
+function parseWrapRequest({ preparation, image }: Record<string, unknown>): PdfRequest | undefined {
+  const pixels = parsePixels(image);
+  return isPreparationNumber(preparation) && pixels ? { type: "wrap", preparation, image: pixels } : undefined;
+}
+
 function parseMatchRequest({ match, keys, documents }: Record<string, unknown>): PdfRequest | undefined {
   const parsedKeys = parseAll(keys, (key) => (isText(key) ? key : undefined));
   const parsedDocuments = parseAll(documents, (pages) => parseAll(pages, (chars) => parseAll(chars, (c) => (isText(c) ? c : undefined))));
@@ -33,6 +38,7 @@ function parseMatchRequest({ match, keys, documents }: Record<string, unknown>):
 
 export function parsePdfRequest(data: unknown): PdfRequest | undefined {
   if (isRecord(data) && data.type === "prepare") return parsePrepareRequest(data);
+  if (isRecord(data) && data.type === "wrap") return parseWrapRequest(data);
   if (isRecord(data) && data.type === "match") return parseMatchRequest(data);
   if (!isRecord(data) || !isFileNumber(data.file)) return undefined;
   const { file } = data;
@@ -64,6 +70,12 @@ function parseOutputRequest(data: Record<string, unknown>, file: FileNumber): Pd
     }
     case "show":
       return data.bytes instanceof ArrayBuffer ? { type: "show", file, bytes: data.bytes } : undefined;
+    case "encode": {
+      const format = imageFormats.find((each) => each === data.format);
+      return format && { type: "encode", file, format };
+    }
+    case "cutProfile":
+      return data.bytes instanceof ArrayBuffer ? { type: "cutProfile", file, bytes: data.bytes } : undefined;
     default:
       return parseRestoreRequest(data, file);
   }
@@ -154,6 +166,15 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
     }
     case "shown":
       return { type: "shown", file };
+    case "encoded": {
+      const image = parsePixels(data.image);
+      const before = data.before === undefined ? undefined : parsePixels(data.before);
+      const { bytes } = data;
+      if (image === undefined || (bytes !== undefined && !(bytes instanceof ArrayBuffer)) || (data.before !== undefined && before === undefined)) return undefined;
+      return { type: "encoded", file, image, ...(bytes !== undefined && { bytes }), ...(before !== undefined && { before }) };
+    }
+    case "cut":
+      return data.bytes instanceof ArrayBuffer ? { type: "cut", file, bytes: data.bytes } : undefined;
     default:
       return parseRestoredMessage(data, file);
   }

@@ -26,6 +26,17 @@ status (`starting`, `ready`, `applying` or `stopped`).
     - `show(bytes)`: keeps a file `apply` made earlier for the document opened
       last open as its output again, so `render` can draw it; it resolves to
       undefined, or an error. It sends a copy, so the caller's bytes stay.
+    - `wrap(image)`: an image file's pixels wrapped as a one-page PDF by the
+      worker and prepared as `prepare` prepares a file, with the same answer
+      (docs/designs/ocr-and-images.md, T38). It transfers the pixels' buffer,
+      so the caller's `image.rgba` is detached.
+    - `encode(format)` and `cutProfile(bytes)` act on the document opened last
+      (T39). `encode` resolves to `Encoded`: `image`, the output `apply` made
+      drawn at one pixel a point; `bytes`, its file as a PNG or a JPEG, absent
+      for a WebP; and `before`, for a JPEG only, the working copy drawn the
+      same way. `cutProfile` resolves to a WebP file without the colour
+      profile Chrome's encoder adds; it sends a copy, so the caller's bytes
+      stay.
   - `WorkerStatus`: `{ state, error? }`.
 - `waiting.ts`
   - `Waiting<N, T>`: numbered requests that each wait for an answer, with
@@ -50,10 +61,11 @@ status (`starting`, `ready`, `applying` or `stopped`).
   that, every request
   resolves to `worker-not-running` (`client.ts:stop`, `Waiting.stop`,
   `Waiting.ask`, `client.ts:aboutOpenFile`).
-- An answer about a document other than the one opened last settles its request
+- An answer about a document other than the one opened last, among them
+  `encoded` and `cut`, settles its request
   with `stale-handle` (`client.ts:isStale`, `answerAboutFile`,
   `failAboutFile`).
-- `render`, `text`, `apply` and `show` resolve at once to `stale-handle` when no
+- `render`, `text`, `apply`, `show`, `encode` and `cutProfile` resolve at once to `stale-handle` when no
   document has been opened (`client.ts:aboutOpenFile`).
 - `apply` sets the status to `applying` as it posts (`client.ts:apply`).
 - An error about a file settles the oldest request that is waiting on that
@@ -73,8 +85,8 @@ status (`starting`, `ready`, `applying` or `stopped`).
 ## Side Effects
 
 - Posts messages to the in-browser PDF worker through `WorkerChannel.post`.
-  These messages carry document bytes (transferred copies), page text, match
-  keys and edits.
+  These messages carry document bytes (transferred copies), an image file's
+  decoded pixels (transferred), page text, match keys and edits.
 - Calls `WorkerChannel.terminate()` when the client stops.
 - Calls status listeners synchronously on every status change.
 

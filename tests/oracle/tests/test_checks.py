@@ -1075,7 +1075,7 @@ def judge_image(source: bytes, output: bytes, check: dict) -> list[str]:
 
 
 # Pillow's JPEG writer at quality 95 moves pixels by up to 24 levels outside the regions of the blue
-# ink's picture; the entries' 15 is what MuPDF's writer did in probe 5, until slice S8 measures its own.
+# ink's picture, more than MuPDF's writer, whose 21 slice S8 measured for the entries.
 PILLOW_JPEG_OUTSIDE = 25
 
 
@@ -1211,3 +1211,27 @@ def test_image_pixels_reads_sixteen_bits_as_eight():
     out = fx.io.BytesIO()
     fx.Image.new("I;16", (4, 2), 40000).save(out, "PNG")
     assert checks.images.pixels(out.getvalue()).getpixel((0, 0)) == (155, 155, 155)
+
+
+def test_image_pixels_follow_chrome_on_an_orientation_tag_turning_a_png_and_not_a_webp():
+    for kind, size in (("png", (560, 220)), ("webp", (220, 560))):
+        assert checks.images.pixels(fx.picture_orientation(kind)).size == size, kind
+    check = image_ink_of("picture-orientation-png")
+    source = fx.picture_orientation("png")
+    upright = fx.plain(fx.blanked(checks.images.pixels(source), [region["box"] for region in check["may"]], (255, 255, 255)), "png")
+    assert judge_image(source, upright, check) == []
+
+
+def test_image_pixels_convert_a_display_p3_input_to_srgb_by_its_profile():
+    for kind in ("png", "webp"):
+        source = fx.picture_p3(kind)
+        with fx.Image.open(fx.io.BytesIO(source)) as picture:
+            stored = picture.convert("RGB").getpixel((5, 5))
+        # The paper as drawn, in sRGB, is stored as other numbers in Display P3.
+        assert stored != fx.PHOTO_PAPER, kind
+        assert checks.images.pixels(source).getpixel((5, 5)) == fx.PHOTO_PAPER, kind
+        check = image_ink_of(f"picture-p3-{kind}")
+        cleaned = fx.plain(fx.blanked(checks.images.pixels(source), [region["box"] for region in check["may"]], (255, 255, 255)), kind)
+        assert judge_image(source, cleaned, check) == [], kind
+        # Read without its profile, the input's paper is a picture changed all over.
+        assert judge_image(source, fx.plain(fx.decoded(source), kind), check | {"outside": 0})[-1].endswith("changed outside its regions"), kind

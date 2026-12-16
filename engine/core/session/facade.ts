@@ -15,7 +15,7 @@ import type { ModelClient } from "../detect-client/modelClient";
 import type { Intake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
 import type { OcrClient } from "../ocr-client/client";
-import type { LockHold } from "../ports";
+import type { ImageCodec, LockHold } from "../ports";
 import type { RestoreClient } from "../restore-client/client";
 import type { SessionChange } from "./changes";
 import { adderOf } from "./effects/add";
@@ -61,6 +61,8 @@ export interface SessionHost {
   state(): { readonly worker: EngineState["worker"]; readonly settings: Settings; readonly model: EngineState["model"]; readonly session: OpenSession | undefined };
   dispatch(from: Session, change: SessionChange, ...effects: (() => void)[]): void;
   readonly client: PdfClient;
+  /** The host's image decoder and WebP writer, for image files (docs/designs/ocr-and-images.md, T38, T39). */
+  readonly codec: ImageCodec;
   readonly detection: DetectionClient;
   readonly model: ModelClient;
   /** Has the stored model's pieces checked against their hashes. */
@@ -163,7 +165,7 @@ export function openSession(
   const updater = updaterOf({
     store,
     folder,
-    client: host.client,
+    preparers: { client: host.client, codec: host.codec },
     view,
     dispatch,
     change,
@@ -188,7 +190,19 @@ export function openSession(
     failed: (document: DocumentId) => view()?.parts.documents.get(document)?.failed !== undefined,
     unavailable: () => void updater.update(),
   };
-  const queue = ocrQueueOf({ store, folder, ocr: host.ocr, pdf: host.client, view, dispatch, change, file: saving.file, flush: saving.flush, unavailable: source.unavailable });
+  const queue = ocrQueueOf({
+    store,
+    folder,
+    ocr: host.ocr,
+    pdf: host.client,
+    codec: host.codec,
+    view,
+    dispatch,
+    change,
+    file: saving.file,
+    flush: saving.flush,
+    unavailable: source.unavailable,
+  });
   /** The model stage going now, which resolves as it ends: until then no OCR worker is alive (docs/designs/ocr-and-images.md, T17). */
   let modelStage: PromiseWithResolvers<void> | undefined;
   const heavy = {
@@ -318,13 +332,14 @@ export function openSession(
       apply() {
         const at = allowed("apply");
         const latest = () => view()?.parts.standIns;
-        return at.ok ? applyOutput(at.value, { source, latest, client: host.client, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
+        return at.ok ? applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
       },
       bytes() {
         const at = allowed("query");
         if (!at.ok) return at;
         const output = validOutput(at.value);
-        return output === undefined ? staleHandle : { ok: true, value: output.bytes };
+        // A document made from an image file downloads as its image.
+        return output === undefined ? staleHandle : { ok: true, value: output.image ?? output.bytes };
       },
     },
     restore: restoreOf(allowed, host.restore),

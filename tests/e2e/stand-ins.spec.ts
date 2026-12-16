@@ -155,7 +155,7 @@ test("the Stand-ins tab is pinned first with no close button, goes with the swit
   await openStandIns(page);
   await setMode(page, "Redact");
   await expect(tabs(page)).toHaveCount(0);
-  await expect(page.getByText("Open a document from the list, or drop PDFs here to add them.")).toBeVisible();
+  await expect(page.getByText("Open a document from the list, or drop PDFs or images here to add them.")).toBeVisible();
 
   // A reload opens the project in Redact, with its document tabs only.
   await setMode(page, "Pseudonymise");

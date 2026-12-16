@@ -11,7 +11,17 @@ export interface OutputPart {
   readonly shown: DocumentHandle;
   /** The stand-ins it holds. */
   readonly written: readonly WrittenStandIn[];
+  /** For a document made from an image file, the cleaned file in its format, which is downloaded; `bytes` is the PDF it was drawn from, which is shown. */
+  readonly image?: Uint8Array<ArrayBuffer>;
 }
+
+const partOf = ({ tag, bytes, shown, written, image }: Extract<SessionChange, { readonly type: "applied" | "keptShown" }>): OutputPart => ({
+  tag,
+  bytes,
+  shown,
+  written,
+  ...(image !== undefined && { image }),
+});
 
 /** The last file made for each document, oldest first, so that coming back to a document need not make it again. */
 export type KeptPart = ReadonlyMap<DocumentId, OutputPart>;
@@ -32,7 +42,7 @@ export function output(part: OutputPart | undefined, change: SessionChange): Out
   switch (change.type) {
     case "applied":
     case "keptShown":
-      return { tag: change.tag, bytes: change.bytes, shown: change.shown, written: change.written };
+      return partOf(change);
     case "opening":
     case "applyStarted":
     case "updateStarted":
@@ -66,7 +76,7 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
   switch (change.type) {
     case "applied":
     case "keptShown":
-      return keptWith(part, change.tag.document, { tag: change.tag, bytes: change.bytes, shown: change.shown, written: change.written });
+      return keptWith(part, change.tag.document, partOf(change));
     case "reanchored":
     case "documentRemoved":
       return part.has(change.document) ? keptWith(part, change.document, undefined) : part;

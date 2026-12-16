@@ -53,7 +53,9 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "import-failed": () => "That project could not be copied in. Check that the disk has space, then import it again.",
   "import-over-limit": (data) =>
     `This project has ${plural(Number(data("needed")), "document")} you have not added before, and you have ${plural(Number(data("left")), "free document")} left.`,
-  "not-pdf": () => "This is not a PDF.",
+  "unsupported-file": () => "Not added: this is not a PDF, PNG, JPEG or WebP file.",
+  "image-too-large": () => "Not added: this picture is too large.",
+  "image-frames": () => "Not added: this picture has more than one frame.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
   "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
   "unreadable-file": () => "This file could not be read. Choose it again.",

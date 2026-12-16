@@ -2102,8 +2102,9 @@ POINTS_A_PIXEL = 612 / 1020
 PAPER, INK = 245, 90
 BLUE_INK = (0, 0, 255)
 REMOVED_SHARE = 0.5
-# The largest noise level a check of these fixtures uses: `outside` for a JPEG file.
-LARGEST_NOISE = 15
+# The largest noise level a check of these fixtures uses: `outside` for the Display P3 JPEG file
+# (`P3_OUTSIDE`).
+LARGEST_NOISE = 25
 # T26: a word's box grows by 25% of its height at each end along its line and 10% across it, and is
 # cut into slices no longer than half its height.
 PAD_ALONG, PAD_ACROSS, SLICE = 0.25, 0.10, 0.5
@@ -2684,6 +2685,91 @@ def picture_sideways() -> bytes:
     return out.getvalue()
 
 
+# Whether Chrome applies an EXIF orientation tag, as the app decodes a file (createImageBitmap with
+# `imageOrientation: "from-image"`), found in slice S8 on Chrome 159: in a JPEG's APP1 and a PNG's
+# eXIf chunk it does, in a WebP's EXIF chunk it does not. The checker follows it (oracle/images.py).
+CHROME_TURNS = {"jpeg": True, "png": True, "webp": False}
+PICTURE_ORIENTATION = Sheet([Line(40, 80, "Locker key"), Line(40, 150, "Holder: Clement Abiodun-Hart")], ["Clement Abiodun-Hart"], size=(560, 220))
+# The same sheet as the file stores it, a quarter turn anticlockwise, where Chrome does not turn it.
+PICTURE_ORIENTATION_STORED = Sheet([Line(30, 60, "Locker key"), Line(30, 120, "Holder:"), Line(30, 180, "Clement"), Line(30, 240, "Abiodun-Hart")],
+                                   ["Clement"], size=(220, 560))
+
+
+def picture_orientation(kind: str) -> bytes:
+    """A picture stored a quarter turn anticlockwise with orientation 6, which turns it upright, in an
+    eXIf (PNG) or EXIF (WebP) chunk. Where Chrome shows it as stored, its value is the stored sheet's."""
+    data = exif(orientation=6, location=False)
+    out = io.BytesIO()
+    if CHROME_TURNS[kind]:
+        check_regions(PICTURE_ORIENTATION, lambda letters: photo(PICTURE_ORIENTATION, letters), 0)
+        stored = photo(PICTURE_ORIENTATION).transpose(Image.Transpose.ROTATE_90)
+    else:
+        check_regions(PICTURE_ORIENTATION_STORED, lambda letters: photo(PICTURE_ORIENTATION_STORED, letters), 0)
+        stored = photo(PICTURE_ORIENTATION_STORED)
+    stored.save(out, "PNG" if kind == "png" else "WEBP", exif=data, **({"lossless": True} if kind == "webp" else {}))
+    return out.getvalue()
+
+
+# Display P3, D65 white, sRGB's tone curve: its primaries adapted to D50 for an ICC profile, as
+# Apple's own profile gives them.
+P3_COLORANTS = {"rXYZ": (0.515102, 0.241196, -0.001053), "gXYZ": (0.291965, 0.692245, 0.041885), "bXYZ": (0.157153, 0.066574, 0.784073)}
+D50 = (0.9642, 1.0, 0.8249)
+
+
+def p3_profile() -> bytes:
+    """A version 2 ICC display profile for Display P3: a matrix and three tone curves, written byte by
+    byte, its tone curve sRGB's in 1,024 steps."""
+    def s15(value: float) -> bytes:
+        return round(value * 65536).to_bytes(4, "big", signed=True)
+
+    def xyz(values: tuple[float, float, float]) -> bytes:
+        return b"XYZ " + bytes(4) + b"".join(s15(v) for v in values)
+
+    def srgb(level: float) -> float:
+        return level / 12.92 if level <= 0.04045 else ((level + 0.055) / 1.055) ** 2.4
+
+    curve = b"curv" + bytes(4) + (1024).to_bytes(4, "big") + b"".join(round(srgb(i / 1023) * 65535).to_bytes(2, "big") for i in range(1024))
+    name = b"Display P3 (made-up fixture)\0"
+    tags = [(b"desc", b"desc" + bytes(4) + len(name).to_bytes(4, "big") + name + bytes(4 + 2 + 1 + 67)),
+            (b"cprt", b"text" + bytes(4) + b"No copyright\0"), (b"wtpt", xyz(D50)),
+            *[(tag.encode(), xyz(value)) for tag, value in P3_COLORANTS.items()],
+            (b"rTRC", curve), (b"gTRC", curve), (b"bTRC", curve)]
+    at, table, body = 128 + 4 + 12 * len(tags), b"", b""
+    for signature, data in tags:
+        data += bytes(-len(data) % 4)
+        table += signature + (at + len(body)).to_bytes(4, "big") + len(data).to_bytes(4, "big")
+        body += data
+    size = 128 + 4 + len(table) + len(body)
+    header = (size.to_bytes(4, "big") + bytes(4) + bytes([2, 0x10, 0, 0]) + b"mntrRGB XYZ " + bytes(12) + b"acsp" + bytes(4 + 4 + 4 + 4 + 8 + 4)
+              + b"".join(s15(v) for v in D50) + bytes(4 + 16 + 28))
+    assert len(header) == 128, "an ICC header is 128 bytes"
+    return header + len(tags).to_bytes(4, "big") + table + body
+
+
+PICTURE_P3 = Sheet([Line(40, 70, "Membership card"), Line(40, 130, "Holder: Philippa Okonkwo-Reyes"), Line(40, 190, "Expires 1 March 2027")],
+                   ["Philippa Okonkwo-Reyes"], size=(640, 240))
+
+
+def picture_p3(kind: str) -> bytes:
+    """PICTURE_P3, its colours converted into Display P3 and stored with that profile: read in sRGB it
+    looks as drawn, while its stored levels, the paper's and the ink's, are other numbers."""
+    from PIL import ImageCms
+
+    srgb_to_p3 = ImageCms.buildTransform(ImageCms.createProfile("sRGB"), ImageCms.ImageCmsProfile(io.BytesIO(p3_profile())), "RGB", "RGB")
+
+    def drawn(letters: list[Letter]) -> Image.Image:
+        return ImageCms.applyTransform(photo(PICTURE_P3, letters), srgb_to_p3)
+
+    p3_to_srgb = ImageCms.buildTransform(ImageCms.ImageCmsProfile(io.BytesIO(p3_profile())), ImageCms.createProfile("sRGB"), "RGB", "RGB")
+    stored = (lambda letters: decoded(jpeg_bytes(drawn(letters)))) if kind == "jpeg" else drawn
+    # As the checker reads it: in sRGB, by its profile.
+    check_regions(PICTURE_P3, lambda letters: ImageCms.applyTransform(stored(letters), p3_to_srgb), P3_OUTSIDE[kind])
+    out = io.BytesIO()
+    options = {"png": {}, "jpeg": {"quality": JPEG_QUALITY, "subsampling": 0}, "webp": {"lossless": True}}[kind]
+    drawn(PICTURE_P3.all_letters()).save(out, {"png": "PNG", "jpeg": "JPEG", "webp": "WEBP"}[kind], icc_profile=p3_profile(), **options)
+    return out.getvalue()
+
+
 def picture_frames(kind: str) -> bytes:
     """Two frames, each a line of its own."""
     sheets = [Sheet([Line(30, 60, f"Frame {name}")], [], size=(240, 100)) for name in ("one", "two")]
@@ -2694,9 +2780,20 @@ def picture_frames(kind: str) -> bytes:
     return out.getvalue()
 
 
-def image_checks(sheet: Sheet, outside: int) -> list[dict]:
+def image_checks(sheet: Sheet, outside: int, tolerance: float = 0) -> list[dict]:
     return [{"check": "image-ink", "must": [{"value": value, "regions": [{"box": box} for box in sheet.must(value)]} for value in sheet.values],
-             "may": [{"box": box} for value in sheet.values for box in sheet.may(value)], "tolerance": 0, "outside": outside}]
+             "may": [{"box": box} for value in sheet.values for box in sheet.may(value)], "tolerance": tolerance, "outside": outside},
+            {"check": "image-data"}]
+
+
+def image_entry(entry_id: str, spec: str, how: str, fixture: str, sheet: Sheet, outside: int) -> dict:
+    """An image file whose value is marked: in Redact a plain box blanks it, in Pseudonymise a stand-in
+    is drawn into its pixels, which DRAWN_TEXT_TOLERANCE allows for."""
+    value = sheet.values[0]
+    return {"id": entry_id, "spec": spec, "howItLeaks": how, "rule": "keep-redact", "kind": None, "fixture": fixture, "value": value,
+            "mark": {"page": 1, "select": select_box(sheet, value, 1)}, "markType": "Person", "expect": "clean",
+            "checks": image_checks(sheet, outside), "pseudonymise": {"expect": "clean", "checks": image_checks(sheet, outside, DRAWN_TEXT_TOLERANCE)},
+            "words": [{"page": 1, "picture": 0, "words": sheet.reading()}], "since": IMAGE_SINCE}
 
 
 def ink_check(sheets: dict[int, Sheet], values: dict[str, int]) -> dict:
@@ -2724,9 +2821,16 @@ def scan_entry(entry_id: str, how: str, fixture: str, sheets: dict[int, Sheet], 
 OCR_SINCE = {"redact": "S2", "pseudonymise": "S7"}
 FOREIGN_SINCE = {"redact": "S6", "pseudonymise": "S7"}
 IMAGE_SINCE = {"redact": "S8", "pseudonymise": "S8"}
-# The largest change a JPEG written at quality 95 made outside a box in probe 5 (T39); slice S8
-# measures its own and sets it.
-JPEG_OUTSIDE = 15
+# The largest change the app's JPEG writer (MuPDF at quality 95), read back by the checker, made
+# outside every region of picture-meta.jpg and picture-sideways.jpg in slice S8: 20 and 21 levels.
+JPEG_OUTSIDE = 21
+# What a Display P3 file's pixels move outside its regions, Chrome's conversion into sRGB against
+# Little CMS's, as slice S8 measured it on picture-p3: 1 level written without loss; 25 for the JPEG,
+# whose writer's own moves the conversion's add to.
+P3_OUTSIDE = {"png": 1, "jpeg": 25, "webp": 1}
+# A drawn stand-in, or a label on a Redact box, drawn into an image file's pixels can match a faint
+# edge pixel of the value's ink by chance (slice S0): the owner accepted this share for such outputs.
+DRAWN_TEXT_TOLERANCE = 0.01
 
 
 def leak_entries() -> list[dict]:
@@ -2761,16 +2865,10 @@ def leak_entries() -> list[dict]:
                    "fixtures/ocr-foreign-stamp.pdf", {1: OCR_FOREIGN_STAMP}, "Teodor Malinowski", 1,
                    [ink_check({1: OCR_FOREIGN_STAMP}, {"Teodor Malinowski": 1}), {"check": "absent", "values": ["Teodor Malinowski"]}], FOREIGN_SINCE),
     ]
-    meta = PICTURE_META.values[0]
+    meta_how = "An image file with location data and a thumbnail in EXIF, a text block, a colour profile and bytes after its end: each leaves with the pixels unless the file is written anew"
     for kind, extension, spec in (("png", "png", "PNG 11.3 Ancillary chunks"), ("jpeg", "jpg", "JPEG (ITU T.81) B.2.4 Marker segments"),
                                   ("webp", "webp", "WebP Extended File Format")):
-        entries.append({"id": f"picture-meta-{kind}", "spec": spec,
-                        "howItLeaks": "An image file with location data and a thumbnail in EXIF, a text block, a colour profile and bytes after its end: each leaves with the pixels unless the file is written anew",
-                        "rule": "keep-redact", "kind": None, "fixture": f"fixtures/picture-meta.{extension}", "value": meta,
-                        "mark": {"page": 1, "select": select_box(PICTURE_META, meta, 1)}, "markType": "Person", "expect": "clean",
-                        "checks": image_checks(PICTURE_META, JPEG_OUTSIDE if kind == "jpeg" else 0) + [{"check": "image-data"}],
-                        "pseudonymise": {"expect": "clean", "checks": image_checks(PICTURE_META, JPEG_OUTSIDE if kind == "jpeg" else 0) + [{"check": "image-data"}]},
-                        "words": [{"page": 1, "picture": 0, "words": PICTURE_META.reading()}], "since": IMAGE_SINCE})
+        entries.append(image_entry(f"picture-meta-{kind}", spec, meta_how, f"fixtures/picture-meta.{extension}", PICTURE_META, JPEG_OUTSIDE if kind == "jpeg" else 0))
     for kind, extension in (("png", "png"), ("webp", "webp")):
         entries.append({"id": f"picture-alpha-{kind}", "spec": "PNG 6.2 Alpha representation" if kind == "png" else "WebP Lossless Bitstream",
                         "howItLeaks": "A value drawn in fully transparent pixels: no viewer shows it, but their colour holds it until transparency is flattened",
@@ -2778,14 +2876,17 @@ def leak_entries() -> list[dict]:
                         "mark": None, "markType": None, "expect": "clean",
                         "checks": [{"check": "image-ink", "must": [{"value": PICTURE_ALPHA.values[0], "regions": [{"box": box} for box in PICTURE_ALPHA.must(PICTURE_ALPHA.values[0])]}],
                                     "may": [], "tolerance": 0, "outside": 0}], "since": IMAGE_SINCE})
-    sideways = PICTURE_SIDEWAYS.values[0]
-    entries.append({"id": "picture-sideways-jpeg", "spec": "EXIF 2.32 4.6.4 Orientation",
-                    "howItLeaks": "A photo stored sideways with an orientation tag: its value is where the upright picture shows it, and the tag is metadata to drop once the pixels are turned",
-                    "rule": "keep-redact", "kind": None, "fixture": "fixtures/picture-sideways.jpg", "value": sideways,
-                    "mark": {"page": 1, "select": select_box(PICTURE_SIDEWAYS, sideways, 1)}, "markType": "Person", "expect": "clean",
-                    "checks": image_checks(PICTURE_SIDEWAYS, JPEG_OUTSIDE) + [{"check": "image-data"}],
-                    "pseudonymise": {"expect": "clean", "checks": image_checks(PICTURE_SIDEWAYS, JPEG_OUTSIDE) + [{"check": "image-data"}]},
-                    "words": [{"page": 1, "picture": 0, "words": PICTURE_SIDEWAYS.reading()}], "since": IMAGE_SINCE})
+    entries.append(image_entry("picture-sideways-jpeg", "EXIF 2.32 4.6.4 Orientation",
+                               "A photo stored sideways with an orientation tag: its value is where the upright picture shows it, and the tag is metadata to drop once the pixels are turned",
+                               "fixtures/picture-sideways.jpg", PICTURE_SIDEWAYS, JPEG_OUTSIDE))
+    for kind, extension, spec in (("png", "png", "PNG 11.3.3.5 eXIf"), ("webp", "webp", "WebP Extended File Format, EXIF")):
+        turned = "Chrome turns it upright, so its value is where the turned picture shows it" if CHROME_TURNS[kind] else "Chrome shows it as stored, so its value is where the stored pixels hold it"
+        entries.append(image_entry(f"picture-orientation-{kind}", spec, f"An image file stored a quarter turn anticlockwise with an orientation tag: {turned}, and the tag is metadata to drop",
+                                   f"fixtures/picture-orientation.{extension}", PICTURE_ORIENTATION if CHROME_TURNS[kind] else PICTURE_ORIENTATION_STORED, 0))
+    for kind, extension, spec in (("png", "png", "PNG 11.3.3.3 iCCP"), ("jpeg", "jpg", "ICC.1 Annex B.4 JPEG"), ("webp", "webp", "WebP Extended File Format, ICCP")):
+        entries.append(image_entry(f"picture-p3-{kind}", spec,
+                                   "A photo in Display P3: its colours are converted to sRGB as it is read, and the profile that says how is metadata to drop",
+                                   f"fixtures/picture-p3.{extension}", PICTURE_P3, P3_OUTSIDE[kind]))
     for kind, extension in (("png", "png"), ("webp", "webp")):
         entries.append({"id": f"picture-frames-{kind}", "spec": "APNG acTL" if kind == "png" else "WebP ANIM and ANMF",
                         "howItLeaks": "An image file with two frames: a viewer may show only the first, so the second's pixels would leave unread",
@@ -2847,6 +2948,8 @@ PHASE_7 = {
     **{f"picture-alpha.{extension}": lambda kind=extension: picture_alpha(kind) for extension in ("png", "webp")},
     "picture-sideways.jpg": picture_sideways,
     **{f"picture-frames.{extension}": lambda kind=extension: picture_frames(kind) for extension in ("png", "webp")},
+    **{f"picture-orientation.{extension}": lambda kind=extension: picture_orientation(kind) for extension in ("png", "webp")},
+    **{f"picture-p3.{extension}": lambda kind=kind: picture_p3(kind) for kind, extension in (("png", "png"), ("jpeg", "jpg"), ("webp", "webp"))},
 }
 
 

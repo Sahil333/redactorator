@@ -13,7 +13,7 @@ export type Mode = "Redact" | "Pseudonymise";
 
 // The slices of phase 7 merged so far (docs/designs/ocr-and-images.md, "A leak entry's new fields"):
 // each slice adds its own name.
-const mergedSlices: readonly string[] = ["S2", "S6", "S7"];
+const mergedSlices: readonly string[] = ["S2", "S6", "S7", "S8"];
 
 /**
  * Whether the leak suite runs `vector` in `mode`: an entry with `since` waits until that mode's

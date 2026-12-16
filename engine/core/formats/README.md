@@ -30,6 +30,9 @@ write project folders.
     joined. The project's `held`, its removed files `{ sha256, id }`, is read
     when present and not empty, and a hidden value's `from` may be absent: a
     file without `held` has none (docs/designs/ocr-and-images.md, T40, T43).
+    A document made from an image file carries its `format`, `png`, `jpeg` or
+    `webp`; a document without it is a PDF, and one with any other value makes
+    the file `"damaged"` (T38).
   - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed,
     pictures?)`: format `redactorator-text`, version 2, `{ readerTag, removed,
     pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of

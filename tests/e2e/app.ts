@@ -238,12 +238,12 @@ export async function openApp(
 ): Promise<void> {
   if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr);
   await page.goto(path);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 }
 
 /** Chooses PDFs on the empty home screen, which makes them a new project. */
 export async function openPdf(page: Page, ...paths: readonly string[]): Promise<void> {
-  await page.getByLabel("Choose PDFs").setInputFiles([...paths]);
+  await page.getByLabel("Choose files").setInputFiles([...paths]);
 }
 
 /** Shows the page thumbnails, which the workbench hides at first. */
@@ -578,11 +578,12 @@ export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): P
 
 /** Drops files on `target` as a person dragging them from their desktop would. */
 export async function dropFiles(page: Page, target: Locator, paths: readonly string[]): Promise<void> {
-  const files = await Promise.all(paths.map(async (path) => ({ name: basename(path), data: (await readFile(path)).toString("base64") })));
+  const typeOf = (path: string) => ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" })[path.split(".").pop()?.toLowerCase() ?? ""] ?? "application/pdf";
+  const files = await Promise.all(paths.map(async (path) => ({ name: basename(path), type: typeOf(path), data: (await readFile(path)).toString("base64") })));
   const transfer = await page.evaluateHandle((dropped) => {
     const data = new DataTransfer();
-    for (const { name, data: base64 } of dropped) {
-      data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type: "application/pdf" }));
+    for (const { name, type, data: base64 } of dropped) {
+      data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type }));
     }
     return data;
   }, files);

@@ -1,12 +1,16 @@
+import type { Pixels } from "../model/document";
+import type { FileNumber, PreparationNumber } from "../pdf-protocol/messages";
 import { parsePdfRequest } from "../pdf-protocol/parse";
 import { apply, show } from "./apply";
+import { cutWebpProfile } from "./imageData";
 import { match } from "./match";
-import { post } from "./messages";
+import { fail, post } from "./messages";
 import { prepareFile } from "./prepareFile";
-import { render, renderRestored } from "./render";
+import { encodeOutput, render, renderRestored } from "./render";
 import { restoreFile } from "./restoreFile";
 import { closeRestored, open } from "./state";
 import { text } from "./text";
+import { wrap } from "./wrap";
 
 /** Answers one request from the engine. Synchronous, so replies leave in the order requests came. */
 export function handle(data: unknown): void {
@@ -22,6 +26,9 @@ export function handle(data: unknown): void {
   switch (request.type) {
     case "prepare":
       prepareFile(request.preparation, request.bytes);
+      break;
+    case "wrap":
+      wrapImage(request.preparation, request.image);
       break;
     case "match":
       match(request.match, request.keys, request.documents);
@@ -41,6 +48,12 @@ export function handle(data: unknown): void {
     case "show":
       show(request.file, request.bytes);
       break;
+    case "encode":
+      encodeOutput(request.file, request.format);
+      break;
+    case "cutProfile":
+      cutProfile(request.file, request.bytes);
+      break;
     case "restore":
       restoreFile(request.file, request.bytes, request.records);
       break;
@@ -51,4 +64,23 @@ export function handle(data: unknown): void {
       closeRestored(request.file);
       break;
   }
+}
+
+/** Wraps an image file's pixels as a one-page PDF and prepares it; a picture MuPDF can't take is refused as one it can't prepare. */
+function wrapImage(preparation: PreparationNumber, image: Pixels): void {
+  let wrapped: Uint8Array<ArrayBuffer>;
+  try {
+    wrapped = wrap(image);
+  } catch {
+    post({ type: "refused", preparation, error: { code: "prepare-failed" } });
+    return;
+  }
+  prepareFile(preparation, wrapped.buffer);
+}
+
+/** A WebP file the app wrote, without the colour profile Chrome's encoder adds; one that can't be walked fails the apply. */
+function cutProfile(file: FileNumber, bytes: ArrayBuffer): void {
+  const cut = cutWebpProfile(new Uint8Array(bytes));
+  if (cut === undefined) fail(file, "apply-failed");
+  else post({ type: "cut", file, bytes: cut.buffer }, [cut.buffer]);
 }

@@ -65,8 +65,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       tag folder, or `"root"`, it was read from (`ProjectSource`).
     - `PreparedFiles`: a working copy's bytes, its reading and its removed
       kinds. `NewDocument` adds a prepared file's `id`, `file`, `bytes` (as
-      the user picked it), `sha256`, and `toRead`: whether it is written
-      still to be read (docs/designs/ocr-and-images.md, T5).
+      the user picked it), `sha256`, `toRead`: whether it is written
+      still to be read (docs/designs/ocr-and-images.md, T5), and `format`,
+      an image file's format, absent for a PDF (T38).
     - `ProjectEntries`.
   - Reading projects (each takes this build's `tag`):
     - `readProject(store, folder, tag)`: returns a `ReadProject`, an
@@ -94,8 +95,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     - `duplicateProject(store, read, tag)`: in a new folder named by the
       copy's id.
     - `writeOriginals(store, stored, added, tag, keep)`: returns the new
-      `ProjectDocument`s, each with no marks and nothing `rejected`, and
-      `ocr: "pending"` when its `toRead` is set. Once
+      `ProjectDocument`s, each with no marks and nothing `rejected`,
+      `ocr: "pending"` when its `toRead` is set, and the `format` of an image
+      file. Each original keeps its chosen name, and so its type; one whose
+      name leaves nothing once made safe is named `Document.pdf`, or for an
+      image file `Document` with its format's ending (`imageFiles`). Once
       every file is written it asks `keep` which ids to keep,
       removes the files of the others with the paths it holds for undoing a
       failed write, and returns those others' chosen files as refusals with

@@ -11,6 +11,33 @@ export interface Appearance {
 /** Whether a chosen file is a PDF: by its type `application/pdf`, or by a `.pdf` name. */
 export const isPdfFile = (file: { readonly type: string; readonly name: string }): boolean => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 
+/** The image files that can be documents (docs/designs/ocr-and-images.md, G22). */
+export const imageFormats = ["png", "jpeg", "webp"] as const;
+
+export type ImageFormat = (typeof imageFormats)[number];
+
+/** Each image format's media type and the ending its files are saved with. */
+export const imageFiles: Readonly<Record<ImageFormat, { readonly type: string; readonly ending: string }>> = {
+  png: { type: "image/png", ending: ".png" },
+  jpeg: { type: "image/jpeg", ending: ".jpg" },
+  webp: { type: "image/webp", ending: ".webp" },
+};
+
+/** Whether a chosen file may be an image document, by its type or its name; its first bytes decide (`imageFormatOf`). */
+export const isImageFile = (file: { readonly type: string; readonly name: string }): boolean =>
+  imageFormats.some((format) => file.type === imageFiles[format].type) || /\.(png|jpe?g|webp)$/i.test(file.name);
+
+const startsWith = (bytes: Uint8Array, prefix: readonly number[], at = 0) => prefix.every((byte, index) => bytes[at + index] === byte);
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+
+/** The image format a file's first bytes say it is, or undefined for none of the three (T38). */
+export function imageFormatOf(bytes: Uint8Array): ImageFormat | undefined {
+  if (startsWith(bytes, PNG_SIGNATURE)) return "png";
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
+  return startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8) ? "webp" : undefined;
+}
+
 export interface PageModel {
   readonly index: PageIndex;
   readonly width: Points;

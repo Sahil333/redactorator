@@ -21,12 +21,12 @@ test("a PDF with no pages is not added, and says why", async ({ page }) => {
   await openPdf(page, noPagesPdf);
 
   await expectNotAdded(page, "This PDF has no pages. Choose another file.", ["no-pages.pdf"]);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 });
 
 test("a file named .pdf that is not a PDF is not added, and says why", async ({ page }) => {
   await openApp(page);
-  await page.getByLabel("Choose PDFs").setInputFiles({
+  await page.getByLabel("Choose files").setInputFiles({
     name: "notes.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("not a pdf"),

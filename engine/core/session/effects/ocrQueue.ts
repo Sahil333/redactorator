@@ -14,7 +14,9 @@ import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { isFinal, type Attempt, type OcrPage } from "../../formats/ocr";
 import type { Layered, OcrClient } from "../../ocr-client/client";
+import { prepareOriginal } from "../../intake";
 import type { PdfClient } from "../../pdf-client/client";
+import type { ImageCodec } from "../../ports";
 import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites, unreadOf, type PagesNotRead } from "../../stored/ocr";
 import { findOriginal, saveProject, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
@@ -28,7 +30,9 @@ interface QueueHost {
   readonly store: Store;
   readonly folder: string;
   readonly ocr: OcrClient;
-  readonly pdf: Pick<PdfClient, "match" | "prepare">;
+  readonly pdf: Pick<PdfClient, "match" | "prepare" | "wrap">;
+  /** The host's image decoder: an image file's original is decoded and wrapped before it is prepared again (T38). */
+  readonly codec: Pick<ImageCodec, "decode">;
   view(): SessionView | undefined;
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
@@ -220,7 +224,7 @@ export function ocrQueueOf(host: QueueHost) {
   async function baseFor(document: ProjectDocument, stored: Base, isPlain: boolean): Promise<Base | undefined> {
     if (isPlain) return stored;
     const original = await findOriginal(store, folder, document);
-    const prepared = original === undefined ? undefined : await host.pdf.prepare(original);
+    const prepared = original === undefined ? undefined : await prepareOriginal(original, document.format, { client: host.pdf, codec: host.codec });
     if (prepared === undefined || "code" in prepared) return undefined;
     const { preparedBytes, reading, removed } = prepared;
     return { working: preparedBytes, texts: reading.texts, images: reading.images, pictures: reading.pictures ?? [], removed };

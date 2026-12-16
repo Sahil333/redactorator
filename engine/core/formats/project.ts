@@ -2,7 +2,7 @@
 // app's `settings.json`. All are read from storage the user's browser keeps across app
 // versions, so each carries a version and is checked whole when read.
 import { countries, industries, type Profile } from "../../model/detection";
-import { isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
+import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
@@ -35,7 +35,8 @@ const SETTINGS_FORMAT = "redactorator-settings";
 // From Phase 4 a project may carry a profile and a document its rejected values; a file of any
 // version without them has no profile and nothing rejected. From Phase 7 a document may be still
 // being read (`ocr`); one without the field has joined. From Phase 7 a project may carry the files
-// removed from it (`held`), and a hidden value may lack `from`; a file without `held` has none.
+// removed from it (`held`), and a hidden value may lack `from`; a file without `held` has none. From
+// Phase 7 a document made from an image file carries its `format`; one without the field is a PDF.
 const PROJECT_VERSION = 3;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -120,8 +121,10 @@ function parseDocument(value: unknown, version: number): ProjectDocument | undef
   const rejected = value.rejected === undefined ? [] : parseStrings(value.rejected);
   if (value.ocr !== undefined && value.ocr !== "pending") return undefined;
   const ocr = value.ocr === "pending" ? ({ ocr: "pending" } as const) : {};
+  const format = value.format === undefined ? undefined : oneOf(imageFormats, value.format);
+  if (value.format !== undefined && format === undefined) return undefined;
   return marks && review && rejected && isOffset(pages) && pages > 0
-    ? { id: value.id, file: value.file, sha256: value.sha256, pages, marks, ...review, rejected, ...ocr }
+    ? { id: value.id, file: value.file, sha256: value.sha256, pages, marks, ...review, rejected, ...ocr, ...(format !== undefined && { format }) }
     : undefined;
 }
 

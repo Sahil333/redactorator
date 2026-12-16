@@ -8,6 +8,7 @@ import type { Store } from "../../../storage/store";
 import { notStarted } from "../../detect-client/client";
 import { modelClient } from "../../detect-client/modelClient";
 import type { PdfClient } from "../../pdf-client/client";
+import type { ImageCodec } from "../../ports";
 import type { ClientError } from "../../pdf-client/errors";
 import { restoreClient } from "../../restore-client/client";
 import { problems } from "../../problems";
@@ -56,7 +57,8 @@ async function storeWith(files: Readonly<Record<string, string>>, failing: reado
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // A paid account's allowance, which these tests never draw on.
 const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
-const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
+const codec: ImageCodec = { decode: () => Promise.resolve(undefined), encodeWebp: () => Promise.reject(new Error("No image codec here")) };
 
 /**
  * Opens the project in `store` as the engine root does: changes land on the Library's problems
@@ -88,6 +90,7 @@ async function opened(store: Store) {
     }),
     intake: () => Promise.resolve({ added: [], refused: [] }),
     allowance: unlimited,
+    codec,
     addCustomType: () => undefined,
   };
   const dispatch = (change: LibraryChange, ...effects: (() => void)[]) => {

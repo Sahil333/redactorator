@@ -193,9 +193,9 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
       </h2>
       <Steps />
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
-        <p className="font-display font-semibold text-xl">Drop PDFs here to start a project</p>
+        <p className="font-display font-semibold text-xl">Drop PDFs or images here to start a project</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <PickFiles label="Choose PDFs" disabled={!canAdd} className={`${darkButton} px-4 py-2`} onFiles={onFiles} />
+          <PickFiles label="Choose files" disabled={!canAdd} className={`${darkButton} px-4 py-2`} onFiles={onFiles} />
           <PickFiles label="Choose a folder" folder disabled={!canAdd} className={`${button} cursor-pointer has-disabled:opacity-50 ${pickFocus}`} onFiles={onFiles} />
         </div>
         <p className="text-ink-muted">Kept on this computer only. Nothing is uploaded.</p>
@@ -316,7 +316,7 @@ function NewProjectTile({ disabled, onFiles }: { readonly disabled: boolean; rea
         <span className="flex flex-col">
           <span className="font-display font-semibold text-base">New project</span>
           <span id={hintId} className="text-ink-muted">
-            Drop PDFs or choose files
+            Drop PDFs or images, or choose files
           </span>
         </span>
       </PickFiles>
