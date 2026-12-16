@@ -2937,6 +2937,40 @@ def typed_over_picture() -> bytes:
 
 
 # The fixtures phase 7 adds, by file name.
+# A copy of a value's letter inside a pattern, which MuPDF's deletion does not reach, drawn straight
+# after the letter and a fraction of a point off it: MuPDF's reader takes it for the letter itself,
+# so the working copy reads one letter, and the written file reads the copy where the letter was
+# (docs/designs/ocr-and-images.md, T35, as the author widened "no letter left" on 16 December 2026).
+COPY_OWN = ("Paid to B", "enedict Ashcombe today.")
+# Two values: "Al", whose stand-in runs on over the next value's letters on its line, and "Benedict"
+# with the word below it, whose stand-in is written there; the copy of its "B" is centred in the
+# stand-in of "Al". "Ellsworthy" ends just before the "B", so one drag down from the "B" marks both.
+# Both files are refused in both modes, Redact with `check-failed`, which no leak entry may expect,
+# so tests/e2e/pseudonymise.spec.ts judges them.
+COPY_OTHER = ("Paid to Al B", "enedict", "Ellsworthy")
+
+
+def copied_letter(letter: str, x: float, y: float) -> tuple[str, bytes]:
+    """The content that paints `letter` drawn inside a pattern with its baseline starting at (x, y), and the pattern, as object 6."""
+    pattern = stream("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 612 792] /XStep 612 /YStep 792 "
+                     "/Resources << /Font << /F1 4 0 R >> >>", f"BT /F1 12 Tf 0 g 1 0 0 1 {x:.3f} {y:.3f} Tm {literal(letter)} Tj ET".encode())
+    return f"q /Pattern cs /P1 scn {x - 2:.3f} {y - 4:.3f} 14 16 re f Q\n", pattern
+
+
+def copy_in_own_stand_in() -> bytes:
+    first, rest = COPY_OWN
+    paint, pattern = copied_letter("B", 72 + width("Paid to ", 12) + 0.6, 700)
+    return one_page(line(72, 700, 12, first) + paint + line(72 + width(first, 12), 700, 12, rest),
+                    "/Font << /F1 4 0 R >> /Pattern << /P1 6 0 R >>", [pattern])
+
+
+def copy_in_other_stand_in() -> bytes:
+    first, rest, below = COPY_OTHER
+    paint, pattern = copied_letter("B", 72 + width("Paid to Al ", 12), 699.4)
+    return one_page(line(72, 700, 12, first) + paint + line(72 + width(first, 12), 700, 12, rest) + line(72, 689, 12, below),
+                    "/Font << /F1 4 0 R >> /Pattern << /P1 6 0 R >>", [pattern])
+
+
 PHASE_7 = {
     **{name: lambda pages=pages: scan_pdf(pages) for name, pages in SCANS.items()},
     "ocr-typed-turned.pdf": ocr_typed_turned,
@@ -2944,6 +2978,8 @@ PHASE_7 = {
     "ocr-foreign-clear.pdf": foreign_clear,
     "ocr-foreign-edge.pdf": foreign_edge,
     "ocr-typed-over-picture.pdf": typed_over_picture,
+    "copy-in-own-stand-in.pdf": copy_in_own_stand_in,
+    "copy-in-other-stand-in.pdf": copy_in_other_stand_in,
     **{f"picture-meta.{extension}": lambda kind=kind: picture_meta(kind) for kind, extension in (("png", "png"), ("jpeg", "jpg"), ("webp", "webp"))},
     **{f"picture-alpha.{extension}": lambda kind=extension: picture_alpha(kind) for extension in ("png", "webp")},
     "picture-sideways.jpg": picture_sideways,

@@ -372,6 +372,32 @@ for (const { fixture, box, code } of refusedHere) {
   });
 }
 
+// A copy of a value's letter inside a pattern, which the deletion does not reach, a fraction of a point
+// off it: the reader takes it for the letter itself, so it is left where the page had no letter
+// (docs/designs/ocr-and-images.md, T35, "no letter left" as the author widened it on 16 December
+// 2026). In copy-in-own-stand-in.pdf it lies in the value's own stand-in's box, which was written
+// with the copy in it since slice S7. In copy-in-other-stand-in.pdf "Al" and "Benedict" with the word
+// below it are marked, and the copy of the "B" lies in the stand-in of "Al", where only "other ink"
+// refused it before. One drag down from the "B" marks "Benedict" and "Ellsworthy", which ends just
+// before it. Redact refuses both too: the copy stays under the box.
+const copies: readonly { readonly fixture: string; readonly marks: readonly PointBox[] }[] = [
+  { fixture: "copy-in-own-stand-in", marks: [[112.7, 79.1, 207.4, 95.6]] },
+  { fixture: "copy-in-other-stand-in", marks: [[112, 81, 124, 89], [126.9, 80, 128.1, 105]] },
+];
+for (const { fixture, marks } of copies) {
+  for (const [mode, code] of [["Pseudonymise", "stand-in-missing"], ["Redact", "check-failed"]] as const) {
+    test(`${fixture}: a copy of a value's letter that the reader took for the letter refuses ${mode} with ${code}`, async ({ page }) => {
+      await openApp(page);
+      await openPdf(page, fixturePath(`fixtures/${fixture}.pdf`));
+      await setMode(page, mode);
+      for (const box of marks) await markText(page, 1, box, "Person");
+      await eyeButton(page).click();
+      await expect(page.getByRole("alert")).toHaveText(refusal(code, 1));
+      await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+    });
+  }
+}
+
 test("CUJ 23: a stencil value made Redacted is boxed in Pseudonymise", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-refused-clip-modes.pdf");
   await openApp(page);

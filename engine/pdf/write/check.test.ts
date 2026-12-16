@@ -383,3 +383,63 @@ describe("a value on a turned line of typed text", () => {
     expect(refused.data?.boxes?.length).toBeGreaterThan(0);
   });
 });
+
+// "No letter left" as the author widened it on 16 December 2026 (docs/designs/ocr-and-images.md, T35):
+// no letter but the stand-ins' own may stay in a stand-in's box or in the value's removal areas,
+// whether or not the page had it there. MuPDF's reader takes a copy of a letter drawn within about a
+// point of it, straight after it, for the letter itself; a copy inside a pattern, which the deletion
+// does not reach, is then read anew in the written file, a fraction of a point from where the letter
+// was, and the narrower rule, which knew only a letter at its very place, let it stay.
+describe("a copy of a value's letter that the reader took for the letter itself", () => {
+  /** `content` in Helvetica at 12 points, with `copy`'s letter drawn again inside a pattern where `PAINT` stands. */
+  function page(content: string, copy?: { readonly c: string; readonly at: readonly [number, number] }) {
+    const document = new mupdf.PDFDocument();
+    const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+    const drawn = copy === undefined ? undefined : patternLetter(document, font, copy.c, copy.at);
+    const resources = { Font: { F1: font }, ...(drawn === undefined ? {} : { Pattern: { P1: drawn.pattern } }) };
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject(resources), content.replace("PAINT", drawn?.paint ?? "")));
+    document.getTrailer().get("Root").delete("Info");
+    return document.saveToBuffer("").asUint8Array().slice();
+  }
+
+  /** Writes `bytes` in Pseudonymise with each of `values` a stretch of its own, PERSON_1 and on. */
+  function written(bytes: Uint8Array, values: readonly string[]) {
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const at = 0;
+    if (original === null || !isPageIndex(at)) throw new Error("Not a PDF");
+    const { text } = withPage(original, at, readText);
+    const read = text.chars.map(({ c }) => c).join("");
+    const edits = values.map((value, unit): Edit => {
+      const [start, standIn] = [read.indexOf(value), `PERSON_${unit + 1}`];
+      if (start === -1 || !isStandIn(standIn)) throw new Error(`No ${value}`);
+      return { kind: "standIn", standIn, parts: [{ page: at, start, end: start + value.length, text: rangeText(text, start, start + value.length) }] };
+    });
+    return () => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+  }
+
+  test("a copy of a value's first letter, 0.6 points along it, centred in the value's own stand-in's box, refuses the file", () => {
+    // Since slice S7 such a file was written with the copy in it: the copy is not where the page had a letter.
+    const content = `BT /F1 12 Tf 72 700 Td (Paid to B) Tj ET PAINT BT /F1 12 Tf ${72 + widthOf("Paid to B")} 700 Td (enedict Ashcombe today.) Tj ET`;
+    const { output } = written(page(content), ["Benedict Ashcombe"])();
+    output.destroy();
+    const copy = { c: "B", at: [72 + widthOf("Paid to ") + 0.6, 700] } as const;
+    expect(refusal(written(page(content, copy), ["Benedict Ashcombe"]))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
+  });
+
+  // Two values: "Al", whose stand-in runs on over the next value's letters on its line, and "Benedict"
+  // with the line below, set 11 points lower, whose stand-in is written there. "Other ink" alone
+  // refused these before the rule was widened: the copy's ink reached the second stand-in's box.
+  test.each([
+    [0, -0.6],
+    [0.4, -0.8],
+    [0, -0.3],
+  ])("a copy of the second value's first letter, %s and %s points off it, centred in the first value's stand-in's box, refuses the file", (dx, dy) => {
+    const b = 72 + widthOf("Paid to Al ");
+    const content = `BT /F1 12 Tf 72 700 Td (Paid to Al B) Tj ET PAINT BT /F1 12 Tf ${b + widthOf("B")} 700 Td (enedict) Tj ET BT /F1 12 Tf 72 689 Td (Hollingsworthington today.) Tj ET`;
+    const values = ["Al", "Benedict\nHollingsworthington"];
+    const { output, written: standIns } = written(page(content), values)();
+    output.destroy();
+    expect(standIns).toMatchObject([{ standIn: "PERSON_1" }, { standIn: "PERSON_2" }]);
+    expect(refusal(written(page(content, { c: "B", at: [b + dx, 700 + dy] }), values))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
+  });
+});
