@@ -272,24 +272,35 @@ Used inside the folder:
     boxes over words of our layer judged by their four corners, a letter
     centred in one being one whose centre lies inside it. A letter of our layer
     still where it was, whose ink reaches a box it is not centred in, is let be
-    here and in rule 4's "other ink" clause (T27); without `hadLayer` none is
+    here (T27); without `hadLayer` none is
     left by then (the rule above refuses first). Or an image or image mask under a box
     or a pixel-only region is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);
   - `stand-in-missing`, with the page and the stretch's line box (rule 4, as
-    T35 left it), by three clauses:
-    - **No letter left:** a letter the working copy had, the same character still
-      at its place, is centred in a stand-in's box or in one of the stretch's ink
-      bands. The stand-in's own letters, which may match a letter of the value by
-      chance (a "P" written where a "P" was), are told by `writtenLetters` and left
-      out. This catches a letter of the value the deletion left where the other
-      clauses do not look: inside the stand-in's box;
-    - **Other ink:** a letter not centred in a stand-in's box has ink reaching
-      it; a letter of our layer is let be (T27);
+    T35 left it and the author changed it on 16 December 2026), by two clauses:
+    - **No letter left:** a letter other than the stand-ins' own is centred in a
+      stand-in's box or in one of the stretch's ink bands, whether or not the
+      working copy had it there: MuPDF's reader takes a copy of a letter drawn
+      within about a point of it for the letter itself, so a copy the deletion
+      did not reach is read anew after writing. The stand-ins' own letters are
+      told by `writtenLetters`; a letter centred in a Redact box or a box over a
+      word of our layer is judged by `textUnderBoxes`. This catches a letter of
+      the value the deletion left where "stray letter" does not look: inside a
+      stand-in's box;
     - **Stray letter:** a letter other than a stand-in's is centred in, or has ink
       in, a stretch's line box outside the removals' boxes; a letter of our layer
-      with ink only is let be (T27).
+      with ink only is let be (T27). A line box always holds the ink of the
+      value's letters on its line (it is never trimmed into their ink band), so a
+      letter of the value left at its place, outside the stand-ins' boxes, has its
+      ink there (one centred in a Redact box is that box's rule's). A letter of no
+      width has no ink to see; such a letter at a value's end is not refused, with
+      or without "other ink", in either mode.
+
+    Another letter's ink reaching a stand-in's box is not judged: a stand-in
+    written touching, or over, a kept neighbour or another stand-in is left as
+    written. Until 16 December 2026 a third clause, "other ink", refused it; on
+    the probes' scans it refused only stand-ins that reached each other.
 
     That the letters in a stand-in's box spell it, and that it shows, are not
     judged (T35): a stand-in under a picture or a shape drawn after it, in the
@@ -353,4 +364,6 @@ Used inside the folder:
   `tests/e2e/overlap-stand-ins.spec.ts`, each file judged by the outside checker
   with `order`; on scans and turned typed lines, `tests/e2e/scan-pseudonymise.spec.ts`;
   rule 4 by `check.test.ts`, which also shows that a letter of the value left inside a
-  stand-in's box refuses the file, on a typed page and on a scan.
+  stand-in's box, past its end, at the value's end or on the value's second line
+  refuses the file, on a typed page and on a scan, and that stand-ins which reach
+  each other, or a kept neighbour, are written.

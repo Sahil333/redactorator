@@ -293,6 +293,19 @@ Two more things have to change for OCR to fit:
     two; peak memory; the wait for a document with one small picture; and the
     share of values refused in each mode on the probes' four sets (level,
     tilted 2 degrees, tilted 5 degrees, and imitated phone photos).
+    *   **The shares refused (author, 16 December 2026),** by `pnpm parity`
+        on the pages probes 8 and 9 ran (681, 681, 681 and 678 values on 67,
+        67, 67 and 66 pages of 38 documents a set), in documents refused,
+        level / 2° / 5° / phone. Redact refused none, each value alone or a
+        page's values at once, before and after.
+
+        | Pseudonymise | Each value alone | A page's values at once |
+        | --- | --- | --- |
+        | After slice S7 | 5.3% / 15.8% / 23.7% / 21.1% (2, 8, 11, 12 values) | 7.9% / 18.4% / 34.2% / 34.2% |
+        | With "no letter left" widened and "other ink" out (T35) | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+        A page's values at once joins runs of different values with only
+        white space between them, which the app keeps as two marks.
 
 ### Other documents
 
@@ -1019,7 +1032,7 @@ MuPDF to delete text in.
 | `extra-text-removed` | A letter the page had is gone, and it was centred in no removal area (`missingGlyphs`) |
 | `text-moved` | A letter that was kept has moved |
 | `check-failed` | Under a Redact box, any letter but the box's own label is left, or a letter not centred in the box has ink that reaches it (`textUnderBoxes`); or picture pixels under a box or a stand-in's line are not blank |
-| `stand-in-missing`, the stand-in's own check (`missingStandIn`, phase 5's rule 4) | Four clauses. **Reads back:** the letters centred in the stand-in's box spell the stand-in, and nothing else. **Other ink:** no letter that is not centred in that box has ink reaching it. **Shows:** at least half of each letter's ink changes the page as drawn. **Stray letter:** in every line box of the value, no letter is centred or has ink, outside the removal areas and outside the stand-ins' own boxes. A letter left behind inside a stand-in's box is therefore seen by "reads back" alone |
+| `stand-in-missing`, the stand-in's own check (`missingStandIn`, phase 5's rule 4) | Four clauses. **Reads back:** the letters centred in the stand-in's box spell the stand-in, and nothing else; its "no letter left" half widened by T35 to every letter but the stand-ins' own (author, 16 December 2026). **Other ink:** no letter that is not centred in that box has ink reaching it; taken out by T35 (author, 16 December 2026). **Shows:** at least half of each letter's ink changes the page as drawn. **Stray letter:** in every line box of the value, no letter is centred or has ink, outside the removal areas and outside the stand-ins' own boxes. A letter left behind inside a stand-in's box is therefore seen by "reads back" alone |
 | `stand-in-missing`, the half-degree rule (`refuseUnwritable`, phase 5 D21) | In Pseudonymise, a value on a line turned more than half a degree from a quarter turn, or whose first letter has no origin, refuses the file before anything is written |
 | `partly-covered-drawing`, `drawing-under-value` | The rules for drawings; unchanged here |
 
@@ -1051,7 +1064,8 @@ MuPDF to delete text in.
         layer that an upright area took.
     *   **`textUnderBoxes` and the "other ink" clause do not fire** for an
         OCR character whose ink reaches a box without the character being
-        centred in it.
+        centred in it. T35 has since taken "other ink" out for every letter
+        (author, 16 December 2026).
 
     A character centred in a mark's own box is judged as today, whatever it
     is. Every character that is not OCR's is judged as today.
@@ -1217,19 +1231,51 @@ content is drawn: what is drawn after covers what was drawn before.
     four clauses of section 9. "Reads back" does two jobs today, and this
     decision splits them.
     *   **Kept as a refusal, as a rule of its own: no letter left.** No
-        letter the page had before, still at its old place, lies inside a
-        stand-in's box or inside the value's removal areas. This is the half
-        of "reads back" that catches a letter of the value left behind where
-        the other clauses do not look. It is matched against the page as it
-        was, the way moved letters are matched today.
+        letter but the stand-ins' own lies inside a stand-in's box or inside
+        the value's removal areas. This is the half of "reads back" that
+        catches a letter of the value left behind where the other clauses do
+        not look. A letter centred in a Redact box, or in a box over a word of
+        our layer, is judged there, by the rule on text under a box.
+        *   **Widened (author, 16 December 2026).** It was matched against
+            the page as it was: only a letter the page had before, still at
+            its old place, refused. MuPDF's reader takes a copy of a letter,
+            drawn straight after it and within about a point of it, for the
+            letter itself. A copy inside a pattern, which the deletion does not
+            reach, was then read in the written file a fraction of a point
+            from where the page had its letter, and stayed: in the value's own
+            stand-in's box with every rule (since slice S7), and in another
+            value's stand-in's box with only "other ink" refusing it. The rule
+            now counts every letter there, whether or not the page had it.
     *   **Relaxed, on typed PDFs and pictures alike, with no notice:** the
         other half of "reads back", that the letters in the box spell the
         stand-in; and "shows". A stand-in that fails either stays as
         written. A stand-in squeezed into a short space is such a case;
         there is no separate rule for fit.
-    *   **Kept as refusals, unchanged:** "other ink" and "stray letter". They
-        count any letter, not only the value's own. For neighbours' OCR
-        characters, T27 applies.
+    *   **Kept as a refusal, unchanged:** "stray letter". It counts any
+        letter, not only the value's own. For neighbours' OCR characters, T27
+        applies.
+    *   **Taken out (author, 16 December 2026): "other ink".** A letter not
+        centred in a stand-in's box whose ink reaches that box no longer
+        refuses the file, on typed PDFs and pictures alike, with no notice. A
+        measurement on the probes' scans after slice S7 found that every value
+        Pseudonymise refused there was refused by "other ink" alone, on the
+        letters of another stand-in the app had written: OCR reads a value in
+        pieces, each piece takes a stand-in as tall as its word box (T36), and
+        stand-ins on neighbouring lines reach into each other's boxes; the
+        outside checker found none of those values in the files.
+        *   **What still refuses a letter of the value left behind:** inside
+            a stand-in's box or the value's removal areas, "no letter left",
+            widened first; anywhere else, "stray letter", as a line box always
+            holds the ink of the value's letters on its line; under a Redact
+            box, the rule on text under it; a letter of our layer, its own rule
+            (T34). The unit test shows each place, on a typed page and on a
+            scan, refused with "other ink" gone and written with these two
+            clauses off too, and each copy the widened rule was made for
+            refused, and written with the rule as it was. A letter of no width
+            has no ink and no inside: at a value's end it is refused by no
+            rule, nor was it by "other ink"; a piece of its own follows.
+        *   **What is given up:** a stand-in written touching, or over, a kept
+            neighbour or another stand-in is left as written.
     *   **Kept, and not part of that check:** `extra-text-removed`. A visible
         letter that is lost refuses a Pseudonymise as it refuses a Redact.
     *   **Where no stand-in can be written,** the value is deleted and
@@ -2102,7 +2148,7 @@ this repository, and the slice named in each of their rows makes the change.
 | HLD | "low-confidence OCR regions are flagged", "image pages default to review" | Removed |
 | Implementation Plan | phase 7 paragraph and exit | As this design's goals; "no ink left under any padded box" becomes "every pixel of the padded region blank, and at most 5% of a value's ink left outside it in the leak tests" |
 | Implementation Plan | the OCR spike | Done; candidates, data and result as the spike's report |
-| `docs/designs/pseudonyms-and-restore.md` | D21, P23, rule 4 of its check, the list "Text the patch writes no stand-in for", the exit condition | A stand-in that does not show or read back is left as written; where none can be written the value is deleted and nothing is put in its place; a turned run of typed text is removed one area per letter; a letter of the value left in a stand-in's box, the "other ink" and "stray letter" clauses, and a visible letter lost, still refuse (T28, T35). Slice S7 adds an appendix there that says so |
+| `docs/designs/pseudonyms-and-restore.md` | D21, P23, rule 4 of its check, the list "Text the patch writes no stand-in for", the exit condition | A stand-in that does not show or read back is left as written; where none can be written the value is deleted and nothing is put in its place; a turned run of typed text is removed one area per letter; a letter of the value left in a stand-in's box, the "stray letter" clause, and a visible letter lost, still refuse, and the "other ink" clause no longer does (T28, T35). Slice S7 adds an appendix there that says so |
 | `docs/designs/accounts-and-offline.md` | section 8, "What is counted" | Image files are documents and are counted; a still-reading document is counted when written; intake fingerprints a file before it applies the allowance, and a file removed from the project and added again keeps its id and uses none (T43). Slice S4 for the last, slice S8 for image files |
 | `docs/designs/pdf-leak-suite.md` | the risk rows on issue 6 | Closed by this design; slice S9 edits them |
 | `docs/designs/model-stage.md` | P2, "To stay" | Not changed by this phase. GitHub issue 148 asks for that exemption to end |

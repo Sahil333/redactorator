@@ -5,10 +5,10 @@
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
 import type { Edit, OcrRange } from "../../model/document";
-import { isPageIndex, type PagePoint, type Quad } from "../../model/geometry";
+import { isPageIndex, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { rangeText } from "../../model/pageText";
 import { isStandIn } from "../../model/standIns";
-import { glyphsOf } from "../glyphs";
+import { glyphsOf, overlap } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { readText, withPage, withPdfPage } from "../text";
 import { writeAndCheck, WriteRefused } from "./index";
@@ -107,7 +107,7 @@ describe("the check's rule 4", () => {
   });
 
   test("refuses a letter of the value left inside the stand-in's box, on a typed page, with the page and the value's line box", () => {
-    // Without the rule, the pattern under the value would refuse the file by rule 7 instead.
+    // Only "no letter left" sees it: "stray letter" leaves out a letter centred in a stand-in's box.
     const refused = refusal(pseudonymise(`${LINE} LEFT`));
     expect(refused.code).toBe("stand-in-missing");
     expect(refused.data).toMatchObject({ page: 0, boxes: [{ y0: expect.any(Number) }] });
@@ -381,5 +381,246 @@ describe("a value on a turned line of typed text", () => {
     const refused = refusal(turned(30, mode));
     expect(refused.code).toBe("extra-text-removed");
     expect(refused.data?.boxes?.length).toBeGreaterThan(0);
+  });
+});
+
+// Rule 4 without "other ink" (docs/designs/ocr-and-images.md, T35, as the author narrowed it on 16
+// December 2026): another letter's ink reaching a stand-in's box no longer refuses the file. A letter
+// of the value left behind still does, wherever it lies, on a typed page and on a scan.
+describe("rule 4 without other ink", () => {
+  /** A line of words in Helvetica at 12 points, its baseline starting at `at` in PDF user space. */
+  type Line = { readonly words: readonly string[]; readonly at: readonly [number, number] };
+  /** A letter drawn again inside a pattern, which the deletion does not reach. */
+  type Left = { readonly c: string; readonly at: readonly [number, number] };
+  type Kind = "typed" | "scan";
+
+  /** Where the `letter`th letter of `word` on `line` starts. */
+  function letterAt({ words, at: [x, y] }: Line, word: string, letter = 0): [number, number] {
+    const before = words.slice(0, words.indexOf(word)).map((each) => `${each} `).join("");
+    return [x + widthOf(before + word.slice(0, letter)), y];
+  }
+
+  /**
+   * One page of `lines`: drawn, or as our OCR layer over a striped picture, one text object a word
+   * in render mode 3, a space after each word but the last of its line. `left` is drawn on a typed
+   * page at the letter's very place; on a scan half a point along it, so that it is no letter of
+   * our layer by the stored ranges.
+   */
+  function page(kind: Kind, lines: readonly Line[], left?: Left): Uint8Array {
+    const document = new mupdf.PDFDocument();
+    const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+    const stripes = Uint8Array.from({ length: 64 * 64 }, (_, at) => (at % 2 === 0 ? 120 : 220));
+    const picture = document.addRawStream(stripes, { Type: "XObject", Subtype: "Image", Width: 64, Height: 64, ColorSpace: "DeviceGray", BitsPerComponent: 8 });
+    const pattern = left === undefined ? undefined : patternLetter(document, font, left.c, [left.at[0] + (kind === "scan" ? 0.5 : 0), left.at[1]]);
+    const text =
+      kind === "typed"
+        ? lines.map(({ words, at: [x, y] }) => `BT /F1 12 Tf 1 0 0 1 ${x} ${y} Tm (${words.join(" ")}) Tj ET`)
+        : lines.flatMap((line) =>
+            line.words.map((word, at) => {
+              const [x, y] = letterAt(line, word);
+              return `BT /F1 12 Tf 3 Tr 1 0 0 1 ${x} ${y} Tm ${at < line.words.length - 1 ? `[(${word}) ( ) 0] TJ` : `(${word}) Tj`} ET`;
+            }),
+          );
+    const picturePaint = kind === "scan" ? "q 612 0 0 792 0 0 cm /Im Do Q" : "";
+    const resources = { Font: { F1: font }, XObject: { Im: picture }, ...(pattern === undefined ? {} : { Pattern: { P1: pattern.pattern } }) };
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject(resources), `${picturePaint} ${pattern?.paint ?? ""} ${text.join("\n")}`));
+    document.getTrailer().get("Root").delete("Info");
+    return document.saveToBuffer("").asUint8Array().slice();
+  }
+
+  /**
+   * Writes `lines` in Pseudonymise with each of `values`, a run of words from its first to its last,
+   * marked as a stretch of its own whose stand-in is PERSON_1, PERSON_2 and on; on a scan, every word
+   * is a word of our layer, its quad its letters' box.
+   */
+  function pseudonymised(kind: Kind, lines: readonly Line[], values: readonly (readonly [string, string])[], left?: Left) {
+    const bytes = page(kind, lines, left);
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const at = 0;
+    if (original === null || !isPageIndex(at)) throw new Error("Not a PDF");
+    const { text } = withPage(original, at, readText);
+    const read = text.chars.map(({ c }) => c).join("");
+    const startOf = (word: string) => {
+      const found = read.indexOf(word);
+      if (found === -1) throw new Error(`No word ${word}`);
+      return found;
+    };
+    const ranges: OcrRange[] = lines.flatMap(({ words }) =>
+      words.map((word) => {
+        const start = startOf(word);
+        const boxes = text.chars.slice(start, start + word.length).flatMap(({ box }) => (box === undefined ? [] : [box]));
+        const [x0, y0, x1, y1] = [Math.min(...boxes.map((b) => b.x0)), Math.min(...boxes.map((b) => b.y0)), Math.max(...boxes.map((b) => b.x1)), Math.max(...boxes.map((b) => b.y1))];
+        return { start, end: start + word.length, quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] };
+      }),
+    );
+    const edits = values.map(([first, last], unit): Edit => {
+      const [start, end] = [startOf(first), startOf(last) + last.length];
+      const standIn = `PERSON_${unit + 1}`;
+      if (!isStandIn(standIn)) throw new Error("Not a stand-in");
+      return { kind: "standIn", standIn, parts: [{ page: at, start, end, text: rangeText(text, start, end) }] };
+    });
+    return () => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, kind === "scan" ? new Map([[at, ranges]]) : new Map(), false);
+  }
+
+  // "Benedict Ashcombe" is longer than PERSON_1, so its last letters lie past the stand-in's end.
+  const ONE_LINE: readonly Line[] = [{ words: ["Paid", "to", "Benedict", "Ashcombe"], at: [72, 600] }];
+  const TWO_LINES: readonly Line[] = [
+    { words: ["Paid", "to", "Benedict", "Ashcombe"], at: [72, 600] },
+    { words: ["Hollingsworth", "today."], at: [72, 586] },
+  ];
+  const [first, second] = [ONE_LINE[0], TWO_LINES[1]];
+  if (first === undefined || second === undefined) throw new Error("No line");
+  const NAME = ["Benedict", "Ashcombe"] as const;
+  const LONG_NAME = ["Benedict", "Hollingsworth"] as const;
+
+  const positions = [
+    ["centred in the stand-in's box", ONE_LINE, NAME, { c: "B", at: letterAt(first, "Benedict") }, true],
+    ["past the stand-in's end, in the value's removal areas", ONE_LINE, NAME, { c: "c", at: letterAt(first, "Ashcombe", 3) }, false],
+    ["at the end of a value longer than its stand-in", ONE_LINE, NAME, { c: "e", at: letterAt(first, "Ashcombe", 7) }, false],
+    ["on the second line of a value that runs over two lines", TWO_LINES, LONG_NAME, { c: "H", at: letterAt(second, "Hollingsworth") }, false],
+  ] as const;
+
+  test.each(positions.flatMap(([where, lines, value, left, inBox]) => (["typed", "scan"] as const).map((kind) => [where, kind, lines, value, left, inBox] as const)))(
+    "a letter of the value left %s, on a %s page, refuses the file",
+    (_, kind, lines, value, left, inBox) => {
+      // Written without it, the same marks make a file: the refusal is the letter's. The letter's
+      // centre, about a quarter of its size above its baseline, is where the case says.
+      const { output, written } = pseudonymised(kind, lines, [value])();
+      output.destroy();
+      const box = written[0]?.box;
+      const [x, y] = [left.at[0] + (kind === "scan" ? 0.5 : 0) + widthOf(left.c) / 2, 792 - left.at[1] - 3];
+      expect(box !== undefined && x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1).toBe(inBox);
+      expect(refusal(pseudonymised(kind, lines, [value], left))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
+    },
+  );
+
+  /** The letters of each stand-in written on the page, by stand-in. */
+  function standInLetters(output: mupdf.PDFDocument, standIns: readonly string[]) {
+    const glyphs = withPage(output, 0, (each) => glyphsOf(each, READING_OPTIONS)).filter(({ c }) => c.trim() !== "");
+    return standIns.map((standIn) => {
+      const start = glyphs.findIndex((_, at) => [...standIn].every((c, offset) => glyphs[at + offset]?.c === c));
+      return glyphs.slice(start, start + standIn.length);
+    });
+  }
+
+  // Two values on neighbouring lines of a scan, each its own stand-in, written at the word box's
+  // height (T36): the measurement of 16 December 2026 found every refusal of a Pseudonymise on the
+  // probes' scans to be such a pair, refused by "other ink" alone.
+  test.each([
+    ["whose boxes overlap, their letters clear of each other", 11, false],
+    ["whose letters truly touch", 8, true],
+  ] as const)("two stand-ins on neighbouring lines of a scan %s are both written", (_, pitch, touch) => {
+    const lines: Line[] = [
+      { words: ["Copy", "to", "Rosamund", "Okafor"], at: [72, 600] },
+      { words: ["Desmond", "Achterberg", "signed"], at: [72, 600 - pitch] },
+    ];
+    const { output, written } = pseudonymised("scan", lines, [["Rosamund", "Okafor"], ["Desmond", "Achterberg"]])();
+    expect(written).toMatchObject([{ standIn: "PERSON_1" }, { standIn: "PERSON_2" }]);
+    expect(readOut(output)).toBe("PERSON_1PERSON_2");
+    const [upper, lower] = standInLetters(output, ["PERSON_1", "PERSON_2"]);
+    // A letter's body runs from its baseline to cap height: Helvetica's capitals fill it.
+    const touching = (upper ?? []).some((a) => (lower ?? []).some((b) => overlap(a.body, b.body)));
+    expect(touching).toBe(touch);
+    output.destroy();
+  });
+
+  test("a box drawn over the end of a value prints its type over the value's removal areas, and the file is written", () => {
+    // The type is judged under its box, by the rule on text under a box, not as a letter left.
+    const bytes = build(LINE);
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const [page, standIn] = [0, "PERSON_1"];
+    if (original === null || !isPageIndex(page) || !isStandIn(standIn)) throw new Error("Not a PDF");
+    const { text } = withPage(original, page, readText);
+    const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
+    const ashcombe = 72 + widthOf("Received from Benedict ");
+    const box = pointBox(ashcombe, 78, ashcombe + widthOf("Ashcombe"), 96);
+    if (box === undefined) throw new Error("Not a box");
+    const edits: Edit[] = [
+      { kind: "standIn", standIn, parts: [{ page, start, end: start + 17, text: rangeText(text, start, start + 17) }] },
+      { kind: "box", page, box, label: "Person" },
+    ];
+    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+    expect(readOut(output)).toContain("[PERSON]");
+    expect(written).toMatchObject([{ standIn: "PERSON_1" }]);
+    output.destroy();
+  });
+
+  test("a kept word on the line below, whose ink a stand-in longer than its value reaches, is written and kept", () => {
+    // What the author gave up on 16 December 2026: a stand-in written touching, or over, a kept
+    // neighbour is no longer refused. Here PERSON_1 runs on past "Ann", over the start of the line
+    // below, set 10 points lower, whose letters reach up into the stand-in's box.
+    const lines: Line[] = [
+      { words: ["Paid", "to", "Ann"], at: [72, 700] },
+      { words: ["Kept", "words"], at: [140, 690] },
+    ];
+    const { output, written } = pseudonymised("typed", lines, [["Ann", "Ann"]])();
+    expect(written).toMatchObject([{ standIn: "PERSON_1" }]);
+    expect(readOut(output)).toBe("PaidtoPERSON_1Keptwords");
+    // The kept line's letters, on its baseline, 102 points down the page: the stand-in's box reaches them.
+    const kept = withPage(output, 0, (each) => glyphsOf(each, READING_OPTIONS)).filter(({ c, origin }) => c.trim() !== "" && Math.abs(origin[1] - 102) < 0.5);
+    expect(kept.map(({ c }) => c).join("")).toBe("Keptwords");
+    const box = written[0]?.box;
+    expect(box !== undefined && kept.some(({ body }) => overlap(box, body))).toBe(true);
+    output.destroy();
+  });
+});
+
+// "No letter left" as the author widened it on 16 December 2026 (docs/designs/ocr-and-images.md, T35):
+// no letter but the stand-ins' own may stay in a stand-in's box or in the value's removal areas,
+// whether or not the page had it there. MuPDF's reader takes a copy of a letter drawn within about a
+// point of it, straight after it, for the letter itself; a copy inside a pattern, which the deletion
+// does not reach, is then read anew in the written file, a fraction of a point from where the letter
+// was, and the narrower rule, which knew only a letter at its very place, let it stay.
+describe("a copy of a value's letter that the reader took for the letter itself", () => {
+  /** `content` in Helvetica at 12 points, with `copy`'s letter drawn again inside a pattern where `PAINT` stands. */
+  function page(content: string, copy?: { readonly c: string; readonly at: readonly [number, number] }) {
+    const document = new mupdf.PDFDocument();
+    const font = document.addObject({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" });
+    const drawn = copy === undefined ? undefined : patternLetter(document, font, copy.c, copy.at);
+    const resources = { Font: { F1: font }, ...(drawn === undefined ? {} : { Pattern: { P1: drawn.pattern } }) };
+    document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject(resources), content.replace("PAINT", drawn?.paint ?? "")));
+    document.getTrailer().get("Root").delete("Info");
+    return document.saveToBuffer("").asUint8Array().slice();
+  }
+
+  /** Writes `bytes` in Pseudonymise with each of `values` a stretch of its own, PERSON_1 and on. */
+  function written(bytes: Uint8Array, values: readonly string[]) {
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const at = 0;
+    if (original === null || !isPageIndex(at)) throw new Error("Not a PDF");
+    const { text } = withPage(original, at, readText);
+    const read = text.chars.map(({ c }) => c).join("");
+    const edits = values.map((value, unit): Edit => {
+      const [start, standIn] = [read.indexOf(value), `PERSON_${unit + 1}`];
+      if (start === -1 || !isStandIn(standIn)) throw new Error(`No ${value}`);
+      return { kind: "standIn", standIn, parts: [{ page: at, start, end: start + value.length, text: rangeText(text, start, start + value.length) }] };
+    });
+    return () => writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+  }
+
+  test("a copy of a value's first letter, 0.6 points along it, centred in the value's own stand-in's box, refuses the file", () => {
+    // Since slice S7 such a file was written with the copy in it: the copy is not where the page had a letter.
+    const content = `BT /F1 12 Tf 72 700 Td (Paid to B) Tj ET PAINT BT /F1 12 Tf ${72 + widthOf("Paid to B")} 700 Td (enedict Ashcombe today.) Tj ET`;
+    const { output } = written(page(content), ["Benedict Ashcombe"])();
+    output.destroy();
+    const copy = { c: "B", at: [72 + widthOf("Paid to ") + 0.6, 700] } as const;
+    expect(refusal(written(page(content, copy), ["Benedict Ashcombe"]))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
+  });
+
+  // Two values: "Al", whose stand-in runs on over the next value's letters on its line, and "Benedict"
+  // with the line below, set 11 points lower, whose stand-in is written there. "Other ink" alone
+  // refused these before the rule was widened: the copy's ink reached the second stand-in's box.
+  test.each([
+    [0, -0.6],
+    [0.4, -0.8],
+    [0, -0.3],
+  ])("a copy of the second value's first letter, %s and %s points off it, centred in the first value's stand-in's box, refuses the file", (dx, dy) => {
+    const b = 72 + widthOf("Paid to Al ");
+    const content = `BT /F1 12 Tf 72 700 Td (Paid to Al B) Tj ET PAINT BT /F1 12 Tf ${b + widthOf("B")} 700 Td (enedict) Tj ET BT /F1 12 Tf 72 689 Td (Hollingsworthington today.) Tj ET`;
+    const values = ["Al", "Benedict\nHollingsworthington"];
+    const { output, written: standIns } = written(page(content), values)();
+    output.destroy();
+    expect(standIns).toMatchObject([{ standIn: "PERSON_1" }, { standIn: "PERSON_2" }]);
+    expect(refusal(written(page(content, { c: "B", at: [b + dx, 700 + dy] }), values))).toMatchObject({ code: "stand-in-missing", data: { page: 0 } });
   });
 });
