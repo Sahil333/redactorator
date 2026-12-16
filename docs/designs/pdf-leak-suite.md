@@ -6,6 +6,16 @@
 
 --------------------------------------------------------------------------------
 
+> **The gate warns, and never refuses** (owner, 16 December 2026;
+> [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check on a
+> written file this document describes still runs. Where it says a failed check
+> refuses the file at Preview (part 6's `extra-text-removed`, `text-moved`,
+> `partly-covered-drawing` and `check-failed`, the drawing rule, and the leak
+> entries refused at Preview), the file is now written and given out, and the
+> user is warned of what was found and on which page; a rule can be switched
+> back to refusing. Refusals when a file is added, and `mark-lost` and
+> `apply-failed`, are unchanged.
+
 ## Overview
 
 Redactorator removes personal data from documents in the browser, and nothing
@@ -188,7 +198,8 @@ There are three smaller problems behind this:
 *   **Cutting a vector drawing at the box edge.** MuPDF already removes each
     part of a drawing that lies wholly under a box. A partly covered part that
     is a single rectangle or straight line stays. Any other partly covered
-    part is refused.
+    part is found by the check: refused until 16 December 2026, now warned of
+    (warn-never-refuse.md).
 *   **A second PDF reader in the app** (PDF.js or other).
 *   **The per-export certificate** (PRD RED-4), moved to v1.
 *   **Finding text that is drawn but not seen:** white on white, covered by a
@@ -1315,7 +1326,12 @@ The gate stays MuPDF-only and checks the writer's own promises:
 
 **Refusals.** Refusals carry a code and data (a page, and boxes), never
 document text. The worker throws `WriteRefused` (in `write/common.ts`), which
-replaces `CheckFailed`. The app turns each code into its sentence.
+replaces `CheckFailed`. The app turns each code into its sentence. From 16
+December 2026 the rows raised at Preview by the check (`extra-text-removed`,
+`text-moved`, `partly-covered-drawing` and the `check-failed` of the structure
+and of text or images under a box) give the file out with a warning instead,
+in sentences of their own; `mark-lost`, `apply-failed` and the `check-failed`
+of a file with no pages still refuse (warn-never-refuse.md).
 
 | Code | Raised | Trigger (today's site → new) | Data | Sentence | What the user can do |
 | --- | --- | --- | --- | --- | --- |
@@ -2480,8 +2496,8 @@ checker judges the writer's output structurally.
       value,                  // the synthetic value, or null
       mark,                   // { page /* 1-based */, select: PointBox } | { page, box: PointBox } | null
       markType,               // a MarkType, or null
-      expect,                 // "clean" | "kept" | { refusal: code, at: "add" | "preview" }
-      checks }                // OracleCheck objects; [] for refusal entries
+      expect,                 // "clean" | "kept" | { refusal: code, at: "add" } | { warning: code }
+      checks }                // OracleCheck objects; [] for refusal and warning entries
     ```
 
     `PointBox` is the browser tests' existing on-screen selection box. The
@@ -2493,7 +2509,10 @@ checker judges the writer's output structurally.
       pixels blanked;
     - `keep`: kept as it is, by decision, with `expect: "kept"` (slice 5
       answer 2);
-    - `refuse`: the document is refused, with `expect` naming the refusal.
+    - `refuse`: the document is refused, with `expect` naming the refusal;
+    - `warn`: the check on the written file finds it, with `expect` naming the
+      warning's code; a refusal at Preview until 16 December 2026
+      (warn-never-refuse.md).
 
     A **rule path** is one rule applied to one carrier. An entry with
     `expect: "clean"` has at least one leak check.

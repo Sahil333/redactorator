@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DocumentHandle } from "../../api/state";
+import { noFindings } from "../../model/check";
 import { isPageIndex, isPoints } from "../../model/geometry";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
 import { emptyTable, isStandIn } from "../../model/standIns";
@@ -26,12 +27,12 @@ describe("the output", () => {
     { type: "opening", document: shown.id },
     { type: "opened", handle },
     { type: "applyStarted" },
-    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [] },
+    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings: noFindings },
   ];
   const pseudonymised: readonly SessionChange[] = [
     { type: "modeSet", mode: "pseudonymise" },
     ...showing.slice(0, 3),
-    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [] },
+    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings: noFindings },
   ];
   const standIn = "PERSON_1";
   if (!isStandIn(standIn)) throw new Error("Not a stand-in");
@@ -59,5 +60,20 @@ describe("the output", () => {
   test("is out of date after a new record only in Pseudonymise", () => {
     expect(after(project, [...showing, newRecord]).output).toBe(handle);
     expect(after(project, [...pseudonymised, newRecord]).output).toBeUndefined();
+  });
+
+  test("brings what the check found, which stays with the document when its file goes out of date, until the next file replaces it or the document goes", () => {
+    const at = 0;
+    if (!isPageIndex(at)) throw new Error("A bad page");
+    const warnings = { findings: [{ code: "partly-covered-drawing" as const, page: at }], more: 2 };
+    const warned: SessionChange = { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings };
+    const written = [...showing.slice(0, 3), warned];
+    expect(after(project, written).warnings).toEqual(new Map([[shown.id, { mode: "redact", ...warnings }]]));
+    const outOfDate = after(project, [...written, { type: "modeSet", mode: "pseudonymise" }]);
+    expect(outOfDate.output).toBeUndefined();
+    expect(outOfDate.warnings.get(shown.id)).toEqual({ mode: "redact", ...warnings });
+    expect(after(project, [...written, { type: "applyStarted" }, showing[3] ?? warned]).warnings).toEqual(new Map());
+    const removed: SessionChange = { type: "documentRemoved", document: shown.id, held: { sha256: shown.sha256, id: shown.id } };
+    expect(after(project, [...written, removed]).warnings).toEqual(new Map());
   });
 });

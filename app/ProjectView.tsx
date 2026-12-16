@@ -36,6 +36,7 @@ import { errorText, type Lock } from "./errors";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { useMessages } from "./useMessages";
+import { useWarnings } from "./useWarnings";
 import { useTabs, type Tab } from "./useTabs";
 import { StandInsTab } from "./StandInsTab";
 import { isRemoval } from "../engine/model/stretches";
@@ -375,12 +376,15 @@ function useProjectMessages(
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
+  const warnings = useWarnings(opened.warnings, activeDocument?.id);
   const messages = useMessages({
     findings,
+    warnings: warnings.messages,
     error: failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
     mode: opened.mode,
-    checked: output && { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" },
+    // The line that every check passed is not said of a file the check found anything in: the output's own document's.
+    checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" } : undefined,
     missing,
     saveProblem,
     saveFailed: opened.save === "failed",
@@ -406,7 +410,7 @@ function useProjectMessages(
     refuse(renamed.ok ? undefined : renamed.error);
   }
   const removal = useRemoveDocument(session, closeTab, refuse);
-  return { messages: [...paymentMessages, ...messages], rename, removal };
+  return { messages: [...paymentMessages, ...messages], warned: warnings.places, rename, removal };
 }
 
 /** What the open document's checked file was written from, for the line after the check. */
@@ -503,7 +507,7 @@ export function ProjectView(props: ProjectViewProps) {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
-  const { messages, rename, removal } = useProjectMessages(props, {
+  const { messages, warned, rename, removal } = useProjectMessages(props, {
     missing,
     activeDocument,
     findings,
@@ -584,6 +588,7 @@ export function ProjectView(props: ProjectViewProps) {
             ready={worker.status === "ready"}
             canMark={can.mark}
             error={failure.error}
+            warned={warned}
             onFailure={failure.failed}
             marks={marking}
             panel={findings.panel}

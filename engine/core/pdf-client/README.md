@@ -22,7 +22,8 @@ status (`starting`, `ready`, `applying` or `stopped`).
       words, as the stored page text has them.
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
       appearance, hadLayer)`: these act on the document opened last. `apply` resolves to
-      the file's bytes, its model and the stand-ins it holds (`written`).
+      the file's bytes, its model, the stand-ins it holds (`written`) and what the
+      check found in it (`warnings`, docs/designs/warn-never-refuse.md).
     - `show(bytes)`: keeps a file `apply` made earlier for the document opened
       last open as its output again, so `render` can draw it; it resolves to
       undefined, or an error. It sends a copy, so the caller's bytes stay.

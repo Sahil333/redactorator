@@ -193,6 +193,13 @@ parts into the published `SessionState`.
   (`facade.ts`, `output.bytes`). For a document made from an image file it
   returns the output's `image`, the cleaned file in the document's format;
   otherwise the PDF.
+- A written file is given out with what its check found: the PDF worker's
+  findings, and for an image file the check on its final bytes
+  (`effects/cleanedImage.ts`), joined in one report (`effects/apply.ts`). The
+  report reaches the published state as `warnings`, by document, and stays
+  there until that document's next file (docs/designs/warn-never-refuse.md). A
+  finding refuses the file only when its code's switch in `checkRules` is
+  `"refuse"`.
 - A kept file is shown again only by `output.apply`, and only while the same
   test passes for its tag (`selectors.ts:keptFile`, `matches`); a kept file
   whose tag no longer matches is never shown or downloaded, and the file is

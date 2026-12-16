@@ -1178,7 +1178,11 @@ added to that test.
 documents. Pasted text feeds restore and is never a document. An image file is
 wrapped as a one-page PDF when it is added and passes through the same write
 step, so it is counted as a PDF is, with no further change
-(docs/designs/ocr-and-images.md, section 17; phase 7, slice S8).
+(docs/designs/ocr-and-images.md, section 17; phase 7, slice S8). A file
+removed from the project and added again keeps its id and uses none of the
+allowance: intake fingerprints a chosen file before it applies the allowance,
+and a file the project removed before takes its old id
+(docs/designs/ocr-and-images.md, T43; phase 7, slice S4).
 
 ### 9. The service worker
 

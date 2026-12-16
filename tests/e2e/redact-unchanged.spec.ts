@@ -1,5 +1,6 @@
 // Goal G3 of docs/designs/pseudonyms-and-restore.md (its D19): the file Redact writes does not change.
-// For every leak entry that is not refused, the redacted file is made as the leak suite makes it: the
+// For every leak entry that is not refused and is not written with a warning, the redacted file is
+// made as the leak suite makes it: the
 // entry's mark written and downloaded, or for an entry with no mark the working copy, which is what a
 // document with no marks downloads as. The repo's MuPDF build then reads each page: a SHA-256 of the
 // decoded bytes of its content streams, its form XObjects' included, and one of the decoded pixels of
@@ -9,7 +10,8 @@
 // merges, from the writer of that slice; one with no mark is the file it downloads as, since the
 // writer takes our OCR layer out of it (docs/designs/ocr-and-images.md, T34). An image file, which
 // MuPDF reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes
-// them (slice S8).
+// them (slice S8). An entry written with a warning (docs/designs/warn-never-refuse.md) is left out:
+// its file is one the check found a fault in, and a writer that comes to clean it must not fail here.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";

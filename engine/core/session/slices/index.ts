@@ -10,7 +10,7 @@ import { history, withNoHistory, type HistoryPart, type StepTag } from "./histor
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
-import { kept, mode, output, type KeptPart, type OutputPart } from "./output";
+import { kept, mode, output, warnings, type KeptPart, type OutputPart, type WarningsPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
 
@@ -21,6 +21,7 @@ export interface SessionParts {
   readonly viewer: ViewerPart;
   readonly output: OutputPart | undefined;
   readonly kept: KeptPart;
+  readonly warnings: WarningsPart;
   readonly mode: Mode;
   readonly approval: ApprovalPart | undefined;
   readonly documents: DocumentsPart;
@@ -36,6 +37,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   viewer: firstViewer,
   output: undefined,
   kept: new Map(),
+  warnings: new Map(),
   mode: "redact",
   approval: undefined,
   documents: firstDocuments,
@@ -71,6 +73,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     viewer: viewer(parts.viewer, change),
     output: output(parts.output, change),
     kept: kept(parts.kept, change),
+    warnings: warnings(parts.warnings, change),
     mode: mode(parts.mode, change),
     approval: approval(parts.approval, change),
     documents: documents(parts.documents, change),
@@ -85,6 +88,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.viewer === parts.viewer &&
     next.output === parts.output &&
     next.kept === parts.kept &&
+    next.warnings === parts.warnings &&
     next.mode === parts.mode &&
     next.approval === parts.approval &&
     next.documents === parts.documents &&

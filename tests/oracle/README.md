@@ -421,12 +421,12 @@ the design names for Pseudonymise; every other file is expected to be written.
 | `pseudonym-missing-font.pdf` | "Early line." in a font `/F9` the resources lack, then "Pay Octavia Wainwright-Hale now." | "Octavia Wainwright-Hale" |
 | `pseudonym-clipped-copy.pdf` | "Paid to Evander Quillfeather today." twice at one place, the first copy clipped away | The name, in the copy shown |
 | `pseudonym-refused-clip-modes.pdf` | Four lines in text modes 4 to 7, "Mode 4: Cassius Ambrose" … "Mode 7: Seren Aldwych" | Each name. Clipping text takes no stand-in: Pseudonymise deletes it and writes nothing in its place (T35) |
-| `pseudonym-refused-vertical.pdf` | "Ysolde Marchbank" in a two-byte font written down the page (Identity-V) | The name. Refused with `stand-in-missing`: no stand-in can be written, and the deletion leaves its first letter where it was (T35) |
+| `pseudonym-refused-vertical.pdf` | "Ysolde Marchbank" in a two-byte font written down the page (Identity-V) | The name. Found with `stand-in-missing`, and written with its warning: no stand-in can be written, and the deletion leaves its first letter where it was (T35; warn-never-refuse.md) |
 | `pseudonym-refused-type3.pdf` | "Type three: Ezra Quill" in a Type3 font whose letters are filled boxes | "Ezra Quill". Takes no stand-in: deleted with nothing in its place (T35) |
 | `pseudonym-refused-scaling.pdf` | "Squeezed away: Perpetua Lindgren" at horizontal scaling 0, and "Mirrored: Caspian Thorne" at -100 | Each name. Takes no stand-in: deleted with nothing in its place (T35) |
 | `pseudonym-refused-clipped-away.pdf` | "Clipped: Aurelio Fontanesi-Vale" in a clip that ends inside the name; MuPDF reads it only up to "Fontanesi-Va" | The name as MuPDF reads it. Its stand-in is written where the name started and the clip cuts it, as the name was; from slice S7 of phase 7 the file is written, as "shows" no longer refuses (T35). No test marks it |
-| `pseudonym-refused-pattern.pdf`, `-refused-soft-mask.pdf` | "Pattern: Isadora Penhallow" inside a tiling pattern, and "Mask: Florian Esterhazy" inside a soft mask. MuPDF reads them; pdfminer, PDFium and pypdf do not | Each name. Refused with `stand-in-missing`: MuPDF's redaction does not reach them, so their letters are left where the value was (T35) |
-| `pseudonym-refused-turned-30.pdf` | "Copy to Dorothea Vanstone please." turned 30 degrees | The name. Refused with `extra-text-removed` in both modes: its letters are deleted one area a letter (T28), and the areas still take letters beside it |
+| `pseudonym-refused-pattern.pdf`, `-refused-soft-mask.pdf` | "Pattern: Isadora Penhallow" inside a tiling pattern, and "Mask: Florian Esterhazy" inside a soft mask. MuPDF reads them; pdfminer, PDFium and pypdf do not | Each name. Found with `stand-in-missing`, and written with its warning: MuPDF's redaction does not reach them, so their letters are left where the value was (T35; warn-never-refuse.md) |
+| `pseudonym-refused-turned-30.pdf` | "Copy to Dorothea Vanstone please." turned 30 degrees | The name. Found with `extra-text-removed` in both modes, and written with its warning: its letters are deleted one area a letter (T28), and the areas still take letters beside it |
 | `pseudonym-refused-picture-over.pdf` | "Received from Benedict Ashcombe today.", and a picture drawn after it over `[140 694 240 718]` | "Benedict Ashcombe". From slice S6, preparation deletes the letters the picture hides, as it would another program's layer (T30), so its entry has no mark: the hidden name is not in the working copy |
 
 There is no fixture for a text mode PDF does not define (`8 Tr`): MuPDF reads no text from it,
@@ -458,7 +458,7 @@ order: `PERSON_1` (Priya Raman-Ellis), `PERSON_2` (Theodore Blackwood), `ADDRESS
 
 `leak-vectors.json` lists ways a PDF can leak, each with a fixture, the mark a test makes
 and the checks that judge the output (fields as in `docs/designs/pdf-leak-suite.md`, Detailed
-item 28). Each entry expects one of three outcomes:
+item 28). Each entry expects one of four outcomes:
 
 - `"clean"`: the value is gone. `tests/e2e/leak-suite.spec.ts` runs one browser test per entry
   that makes a mark: the fixture is added, marked, written and judged. Entries that make none
@@ -469,22 +469,30 @@ item 28). Each entry expects one of three outcomes:
   own OCR layer out (`docs/designs/ocr-and-images.md`, T34).
 - `"kept"`: the value stays, by decision ("What preparation promises"), and its `kept` check
   shows it is still in the working copy, so a change in what preparation keeps is seen.
-- `{ "refusal": code, "at": "add" | "preview" }`: the file is refused with that code's sentence
-  when it is added, or on Preview after its mark, and nothing is downloaded. Only refusals a
-  synthetic file reaches are listed; `text-moved`, `check-failed` and `apply-failed` are
-  reached through the fake worker (`tests/e2e/preview.spec.ts`), and `mark-lost` through edited
-  stored text (`tests/e2e/anchoring.spec.ts`). A scan's file adds two refusals of the writer's
-  own, as it takes the app's OCR layer out: a letter of that layer left in the file
-  (`check-failed`), and a letter that is not the layer's lost with it (`extra-text-removed`).
-  `engine/pdf/write/check.test.ts` reaches both on pages it builds. Through the app, neither is
-  reached: from slice S6, preparation deletes another program's text layer over a picture, so no
-  letter but the app's own lies in its layer's areas; and a file that came with such a layer keeps
-  the app's layer, without the marked words, instead of losing it (T33).
+- `{ "refusal": code, "at": "add" }`: the file is refused with that code's sentence when it is
+  added, and nothing is downloaded. Only refusals a synthetic file reaches are listed;
+  `apply-failed` is reached through the fake worker (`tests/e2e/preview.spec.ts`), and
+  `mark-lost` through edited stored text (`tests/e2e/anchoring.spec.ts`).
+- `{ "warning": code }`, with rule `warn` and no checks: on Preview after its mark, the app's check
+  of the written file finds `code` (`docs/designs/warn-never-refuse.md`). While that code's switch
+  in `engine/model/check.ts` is `"warn"`, as every one is from 16 December 2026, the file is
+  written, the warning shows with its sentence, and the file downloads; set to `"refuse"`, the leak
+  suite expects the refusal's sentence and no file instead, so switching a rule back needs no change
+  here. Only findings a synthetic file reaches are listed; `text-moved` and `check-failed` are
+  reached through the fake worker. A scan's file adds two findings of the writer's own, as it takes
+  the app's OCR layer out: a letter of that layer left in the file (`check-failed`), and a letter
+  that is not the layer's lost with it (`extra-text-removed`). `engine/pdf/write/check.test.ts`
+  reaches both on pages it builds. Through the app, neither is reached: from slice S6, preparation
+  deletes another program's text layer over a picture, so no letter but the app's own lies in its
+  layer's areas; and a file that came with such a layer keeps the app's layer, without the marked
+  words, instead of losing it (T33). The outside checker judges each such file's `structure`
+  and `metadata`, which the writer promises whatever the check found; its leak checks are not
+  run there, as the warning says the file may hold what was marked.
 
 An entry whose mark is text of a type other than Redacted, on a value with a letter or a digit,
 also has `pseudonymise: { expect, checks }`: what the file written in Pseudonymise must be. It
-expects `"clean"` or a refusal: `refused-letters-declared-taller` is refused with
-`extra-text-removed` in both modes, since the same pass deletes its text. A clean entry's checks
+expects `"clean"`, a refusal or a warning: `refused-letters-declared-taller` is written with a
+warning of `extra-text-removed` in both modes, since the same pass deletes its text. A clean entry's checks
 are `absent` for the value, `order` for its stand-in and `positions` for the rest; slice S3 adds
 `stand-in` with the region the writer draws it in. Entries with a box, or of the type Redacted,
 have no such field and are judged by `checks` in both modes. The leak suite runs only `checks`

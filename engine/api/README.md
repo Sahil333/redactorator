@@ -104,7 +104,8 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
-  `writtenStandIns`, `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
+  `writtenStandIns`, `warnings` (for each document, what the check found in the last file
+  written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
   `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per joined document, its `DocumentDetection`. The operation

@@ -1,3 +1,4 @@
+import type { FileWarnings } from "../model/check";
 import type { Change, Reach } from "../model/spread";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
@@ -99,6 +100,12 @@ export interface SessionState {
   readonly output?: DocumentHandle;
   /** The stand-ins `output` holds, with their pages and the boxes they are drawn in; present exactly when `output` is. */
   readonly writtenStandIns?: readonly WrittenStandIn[];
+  /**
+   * For each document, what the check found in the last file written for it, and the mode it was
+   * written in; a document whose last file it found nothing in is not listed. It stays when the
+   * marks change, until a file is written again (docs/designs/warn-never-refuse.md).
+   */
+  readonly warnings: ReadonlyMap<DocumentId, FileWarnings>;
   /**
    * The Stand-ins tab's rows, in Pseudonymise; none in Redact. "unreadable" in both modes while the
    * project's table of stand-ins can't be read.

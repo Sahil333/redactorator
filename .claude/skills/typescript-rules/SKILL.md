@@ -49,9 +49,11 @@ rule there, AGENTS.md wins.
 
 ## Where this project departs from common advice
 
-- **Fail closed on the export path.** An error, unknown content or failed check
-  while writing an output blocks the export and says why. Never catch and
-  continue there.
+- **Fail closed on the export path.** An error or unknown content while writing
+  an output blocks the export and says why. Never catch and continue there. A
+  rule of the check on a written file that fails gives the file out with a
+  warning the user sees, unless its switch says it refuses
+  (`docs/designs/warn-never-refuse.md`).
 - **Stored formats are versioned.** Working sets, vaults and set exports live in
   users' browsers and must still open after an update (PRD ACC-8). Every stored
   format carries a version and a migration.

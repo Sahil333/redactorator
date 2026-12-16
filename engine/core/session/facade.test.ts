@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { AllowancePort } from "../../api/facade";
 import type { DocumentHandle } from "../../api/state";
+import { noFindings } from "../../model/check";
 import type { PackId, Profile } from "../../model/detection";
 import type { PageChar, PageModel, PageText } from "../../model/document";
 import type { Evidence, Hit } from "../../model/findings";
@@ -490,7 +491,7 @@ describe("Auto mode", () => {
       ...client,
       apply(edits) {
         written.push(edits);
-        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [] });
+        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [], warnings: noFindings });
       },
     };
     const { session, id, parts, land, ended } = await autoSession({ marks: [textMark(1, "123-45-6789", 4)], answer: () => [hit("123-45-6789", 4)], pdf });
@@ -587,7 +588,7 @@ describe("a pseudonymised file", () => {
       ...client,
       apply(edits) {
         sent.push(edits);
-        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [] });
+        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [], warnings: noFindings });
       },
     };
     const opened = sessionOver(project, { stored, pdf, ...(standIns === undefined ? {} : { standIns }) });

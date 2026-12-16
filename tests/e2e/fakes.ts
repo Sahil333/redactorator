@@ -4,6 +4,7 @@
 // fails a test whose fake never acted, and a hold fails when it is released holding nothing.
 import { createHash } from "node:crypto";
 import { expect, type BrowserContext, type Page, type Route } from "@playwright/test";
+import type { CheckReport } from "../../engine/model/check";
 import type { ReaderTag } from "../../engine/model/document";
 import type { DetectReply, DetectRequest } from "../../engine/detect-protocol/messages";
 import type { ModelFiles } from "../../engine/fetch-protocol/messages";
@@ -271,6 +272,28 @@ export async function refuseApply(page: Page, errors: readonly Wire<PdfError>[])
   await workerFake(page, "refuseApply", { prelude });
 }
 
+/**
+ * The PDF worker gives out each cleaned file with what its check found replaced by the next of
+ * `reports`, in order; once they are used up, files go out as the worker made them.
+ */
+export async function warnApply(page: Page, reports: readonly Wire<CheckReport>[]): Promise<void> {
+  const prelude = sourceOf(
+    (scope: WorkerScope, acted, reports: Wire<CheckReport>[]) => {
+      let next = 0;
+      const send = scope.postMessage.bind(scope);
+      scope.postMessage = (message, transfer) => {
+        const warnings = reports[next];
+        if (message.type !== "applied" || warnings === undefined) return send(message, transfer);
+        next++;
+        acted("warnApply");
+        return send({ ...message, warnings }, transfer);
+      };
+    },
+    [...reports],
+  );
+  await workerFake(page, "warnApply", { prelude });
+}
+
 /** The PDF worker sends each cleaned output `ms` late. */
 export async function delayApplied(page: Page, ms: number): Promise<void> {
   const prelude = sourceOf(
@@ -535,6 +558,29 @@ export async function connectionsMade(page: Page): Promise<() => string[]> {
   await page.addInitScript(watch);
   if (page.url().startsWith("http")) await page.evaluate(watch);
   return () => [...fakes.acted.keys()].filter((key) => key.startsWith("connection "));
+}
+
+/**
+ * From when the returned function is called, the page reads the first pixel of each picture it draws
+ * on an offscreen canvas inverted, as a decoder that does not give back what a file holds would: the
+ * check on an image file's final bytes then finds them changed (docs/designs/ocr-and-images.md, T39).
+ */
+export async function alterDecodedPixels(page: Page): Promise<() => Promise<void>> {
+  (await fakesOf(page)).expected.add("alterDecodedPixels");
+  const alter = sourceOf((scope: typeof globalThis, acted) => {
+    const read = OffscreenCanvasRenderingContext2D.prototype.getImageData;
+    OffscreenCanvasRenderingContext2D.prototype.getImageData = function (this: OffscreenCanvasRenderingContext2D, ...args: Parameters<typeof read>) {
+      const image = read.apply(this, args);
+      if (Reflect.get(scope, "alterDecoded") !== true) return image;
+      image.data[0] = 255 - (image.data[0] ?? 0);
+      acted("alterDecodedPixels");
+      return image;
+    };
+  });
+  await page.addInitScript(alter);
+  return async () => {
+    await page.evaluate(() => Reflect.set(globalThis, "alterDecoded", true));
+  };
 }
 
 /** The detection worker's global scope, as a fake running in it sees it. */

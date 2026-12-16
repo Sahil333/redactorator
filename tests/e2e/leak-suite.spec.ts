@@ -4,8 +4,13 @@
 // or keep as it is by decision, so each fixture's are one test that judges the working copy
 // preparation stored: what the app shows, marks and writes from, and what a document with no marks
 // downloads as. Each also checks that preparing it recorded the entry's kind, which the app reports
-// as removed. A refusal entry is one test: the file is refused with its sentence at its stage, and
-// nothing is downloaded. An entry with `since` is skipped until its slice has merged (leakVectors.ts).
+// as removed. A refusal entry is one test: the file is refused with its sentence when it is added,
+// and nothing is downloaded. A warning entry is one test in each mode: on Preview the check finds its
+// code, and while that code's rule warns the file is written, the warning shows with its place
+// highlighted, and the file downloads, with the structure and metadata the outside checker judges;
+// while it refuses, the refusal's sentence shows and the cleaned
+// pages do not (docs/designs/warn-never-refuse.md). An entry with `since` is skipped until its slice
+// has merged (leakVectors.ts).
 // A scan's entry is read with OCR on, the fake engine giving its words, and an entry of phase 7 with
 // no mark is judged on the file downloaded in each mode, as the app writes our layer out of it
 // (docs/designs/ocr-and-images.md, T34).
@@ -13,8 +18,26 @@ import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
+import { checkCodes, type CheckCode } from "../../engine/model/check";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
-import { downloadIn, expectNotAdded, eyeButton, firstProject, fixturePath, openApp, openPdf, removedKinds, saved, setMode, workingCopy, type PointBox } from "./app";
+import {
+  downloadButton,
+  downloadIn,
+  expectNotAdded,
+  expectFound,
+  eyeButton,
+  firstProject,
+  fixturePath,
+  openApp,
+  openPdf,
+  removedKinds,
+  saved,
+  saveFile,
+  setMode,
+  workingCopy,
+  warnedPlaces,
+  type PointBox,
+} from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, runs, vectors, type Mode } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -36,6 +59,13 @@ function refusalSentence(refusal: string, page: number | undefined): string {
 }
 
 type Expected = (typeof vectors)[number]["expect"];
+
+/** The check code a warning entry names. */
+function checkCode(warning: string): CheckCode {
+  const code = checkCodes.find((each) => each === warning);
+  if (code === undefined) throw new Error(`${warning} is not a code of the check`);
+  return code;
+}
 
 /**
  * How an entry is judged in `mode`: in Redact by its `expect` and `checks`; in Pseudonymise by its
@@ -65,14 +95,17 @@ for (const vector of vectors) {
     const judged = judgedIn(vector, mode);
     const { expect: outcome } = judged;
     const declare = runs(vector, mode) ? test : test.skip;
-    if (typeof outcome !== "string") {
-      declare(`${vector.id} is refused in ${mode} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
+    if (typeof outcome !== "string" && "warning" in outcome) {
+      const code = checkCode(outcome.warning);
+      declare(`${vector.id} in ${mode}: the check finds ${code} when previewed: ${vector.howItLeaks}`, async ({ page }) => {
         await openFixture(page, vector.fixture);
         await setMode(page, mode);
         await makeMark(page, vector);
         await eyeButton(page).click();
-        await expect(page.getByRole("alert")).toHaveText(refusalSentence(outcome.refusal, vector.mark?.page));
-        await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+        if (!(await expectFound(page, code, vector.mark.page, mode))) return;
+        await expect(warnedPlaces(page, vector.mark.page)).not.toHaveCount(0);
+        // What the writer promises whatever the check found: the outside checker judges it on every such file.
+        await judgeListed(fixturePath(vector.fixture), await saveFile(page, () => downloadButton(page).click()), [{ check: "structure" }, { check: "metadata" }]);
       });
       continue;
     }

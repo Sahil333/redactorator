@@ -17,12 +17,14 @@ import {
   drawBox,
   dropFiles,
   explorer,
+  expectFound,
   expectNotAdded,
   eyeButton,
   firstProject,
   fixturePath,
   inExplorer,
   marks,
+  notifications,
   oneWordPdf,
   openApp,
   openPdf,
@@ -34,7 +36,7 @@ import {
 } from "./app";
 import { accept, chooseProfile, findingRows, openWithModel, runButton } from "./auto";
 import { test } from "./coverage";
-import { fakeOcrEngine, holdOcrLayer } from "./fakes";
+import { alterDecodedPixels, fakeOcrEngine, holdOcrLayer } from "./fakes";
 import { vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
@@ -101,6 +103,24 @@ test("an image file's cleaned file, kept while another document is open and show
   expect(basename(output)).toBe("picture-meta-preview.png");
   expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe("png");
   await judgeListed(fixturePath(fixture), output, [{ check: "image-data" }]);
+});
+
+test("an image file whose final bytes the check finds changed is given out with a warning, and downloads as the image", async ({ page }) => {
+  const fixture = "fixtures/picture-meta.png";
+  const alter = await alterDecodedPixels(page);
+  await openApp(page);
+  await openPdf(page, fixturePath(fixture));
+  await show(page, basename(fixture));
+  await drawBox(page, 1, [40, 40, 200, 100], "Signature");
+  await alter();
+
+  await eyeButton(page).click();
+
+  if (!(await expectFound(page, "check-failed", undefined, "Redact"))) return;
+  await expect(notifications(page)).not.toContainText("Checked:");
+  const output = await saveFile(page, () => downloadButton(page).click());
+  expect(basename(output)).toBe("picture-meta-preview.png");
+  expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe("png");
 });
 
 test("an image file of two frames is refused when added, and so is one of more than 40 million pixels", async ({ page }) => {

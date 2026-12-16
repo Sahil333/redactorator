@@ -1,3 +1,4 @@
+import { parseCheckReport, parsePlace } from "../model/check";
 import { imageFormats, isReaderTag, type Pixels, type Source } from "../model/document";
 import { isPageIndex, parseBox } from "../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
@@ -12,7 +13,6 @@ import {
   type DocumentFound,
   type FileNumber,
   type PdfError,
-  type PdfErrorData,
   type PdfReply,
   type PdfRequest,
 } from "./messages";
@@ -115,21 +115,10 @@ function parseFound(value: unknown): DocumentFound | undefined {
     : undefined;
 }
 
-const DATA_KEYS = new Set(["page", "boxes"]);
-
-/** A refusal's data: only a page and boxes, so no document text can ride along. */
-function parseErrorData(value: unknown): PdfErrorData | undefined {
-  if (!isRecord(value) || Object.keys(value).some((key) => !DATA_KEYS.has(key))) return undefined;
-  const page = value.page === undefined || isPageIndex(value.page) ? value.page : null;
-  const boxes = value.boxes === undefined ? undefined : (parseAll(value.boxes, parseBox) ?? null);
-  if (page === null || boxes === null) return undefined;
-  return { ...(page === undefined ? {} : { page }), ...(boxes === undefined ? {} : { boxes }) };
-}
-
 function parseEngineError(value: unknown): PdfError | undefined {
   if (!isRecord(value) || (value.message !== undefined && typeof value.message !== "string")) return undefined;
   const code = engineErrorCodes.find((known) => known === value.code);
-  const data = value.data === undefined ? undefined : parseErrorData(value.data);
+  const data = value.data === undefined ? undefined : parsePlace(value.data);
   if (code === undefined || (value.data !== undefined && data === undefined)) return undefined;
   return { code, ...(value.message === undefined ? {} : { message: value.message }), ...(data === undefined ? {} : { data }) };
 }
@@ -167,8 +156,9 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
     case "applied": {
       const output = parseDocumentModel(data.output);
       const written = parseAll(data.written, parseWrittenStandIn);
-      return output && written && data.bytes instanceof ArrayBuffer
-        ? { type: "applied", file, bytes: data.bytes, output, written }
+      const warnings = parseCheckReport(data.warnings);
+      return output && written && warnings && data.bytes instanceof ArrayBuffer
+        ? { type: "applied", file, bytes: data.bytes, output, written, warnings }
         : undefined;
     }
     case "shown":

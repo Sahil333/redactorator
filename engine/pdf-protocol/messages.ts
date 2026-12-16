@@ -1,8 +1,9 @@
 // The messages between the UI and the PDF worker.
 import type { Brand } from "../model/brand";
+import type { CheckPlace, CheckReport } from "../model/check";
 import { readerTag, type Appearance, type DocumentModel, type Edit, type ImageFormat, type OcrRange, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
 import { readerErrorCodes, restoreErrorCodes, writerErrorCodes } from "../model/errors";
-import type { Box, PageIndex } from "../model/geometry";
+import type { PageIndex } from "../model/geometry";
 import type { Found } from "../model/match";
 import type { RestoreRecord } from "../model/restore";
 
@@ -85,17 +86,11 @@ export type PdfRequest =
 
 export const engineErrorCodes = [...readerErrorCodes, ...writerErrorCodes, ...restoreErrorCodes, "bad-message"] as const;
 
-/** Where a refusal applies, never what the document says. */
-export type PdfErrorData = {
-  readonly page?: PageIndex;
-  readonly boxes?: readonly Box[];
-};
-
 export interface PdfError {
   readonly code: (typeof engineErrorCodes)[number];
   /** A sentence the worker composed; a code with none has the app's own. */
   readonly message?: string;
-  readonly data?: PdfErrorData;
+  readonly data?: CheckPlace;
 }
 
 /** A key found in one of the documents a match searched, which it names by index. */
@@ -126,9 +121,17 @@ export type PdfReply =
       readonly image: Pixels;
     }
   | { readonly type: "text"; readonly file: FileNumber; readonly page: PageIndex; readonly text: PageText }
-  // Sent only when the output passed every check; otherwise an error with the refusal's code.
-  // `written`: each stand-in the file holds, with its page and the box it is drawn in.
-  | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel; readonly written: readonly WrittenStandIn[] }
+  // A written file, with what its check found (docs/designs/warn-never-refuse.md); a file the check
+  // refuses, or none written, is an error with its code instead. `written`: each stand-in the file
+  // holds, with its page and the box it is drawn in.
+  | {
+      readonly type: "applied";
+      readonly file: FileNumber;
+      readonly bytes: ArrayBuffer;
+      readonly output: DocumentModel;
+      readonly written: readonly WrittenStandIn[];
+      readonly warnings: CheckReport;
+    }
   | { readonly type: "shown"; readonly file: FileNumber }
   // `before`, for a JPEG only: the working copy drawn the same way, so the app's check knows what the cleaned page changed.
   | { readonly type: "encoded"; readonly file: FileNumber; readonly image: Pixels; readonly bytes?: ArrayBuffer; readonly before?: Pixels }

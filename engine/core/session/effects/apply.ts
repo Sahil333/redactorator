@@ -1,4 +1,5 @@
 import type { Result } from "../../../api/errors";
+import { checkRules, withFindings } from "../../../model/check";
 import { hadForeignLayer, type Edit } from "../../../model/document";
 import { firstPage, toEdits } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
@@ -108,13 +109,15 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       dispatch({ type: "applyFailed" });
       return { ok: false, error: applied };
     }
-    const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec);
+    const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec, checkRules);
     if (image?.ok === false) {
       dispatch({ type: "applyFailed" });
       return image;
     }
     const shown = { document: tag.document, pages: applied.model.pages };
-    dispatch({ type: "applied", tag, bytes: applied.bytes, shown, written: applied.written, ...(image !== undefined && { image: image.value }) });
+    // The image file's own finding joins the PDF's, so both reach the user (docs/designs/warn-never-refuse.md).
+    const warnings = withFindings(applied.warnings, image?.value.findings ?? []);
+    dispatch({ type: "applied", tag, bytes: applied.bytes, shown, written: applied.written, warnings, ...(image !== undefined && { image: image.value.bytes }) });
     return { ok: true, value: undefined };
   }
   return new Promise((resolve) => dispatch({ type: "applyStarted" }, () => resolve(run())));

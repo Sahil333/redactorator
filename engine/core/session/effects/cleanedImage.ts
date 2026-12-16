@@ -1,12 +1,12 @@
 // An image file's cleaned file (docs/designs/ocr-and-images.md, T39): the cleaned PDF's one page
 // drawn at one pixel a point and written in the file's own format, then decoded again by the host
-// and checked, so a file whose pixels are not what the checked page shows never leaves.
+// and checked, so a file whose pixels are not what the checked page shows is never given out
+// without a word (docs/designs/warn-never-refuse.md).
 import type { Result } from "../../../api/errors";
+import { refusing, type checkRules, type CheckFinding } from "../../../model/check";
 import type { ImageFormat, Pixels } from "../../../model/document";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ImageCodec } from "../../ports";
-
-const checkFailed: Result<never> = { ok: false, error: { code: "check-failed" } };
 
 const sameSize = (a: Pixels, b: Pixels) => a.width === b.width && a.height === b.height;
 
@@ -50,9 +50,15 @@ function keepsChanges(before: Pixels, drawn: Pixels, final: Pixels): boolean {
  * `format`: PNG and JPEG written by the PDF worker, WebP by the host without loss and with the
  * colour profile its encoder adds cut by the PDF worker. The file is decoded again and must show
  * the page as checked: a PNG or a WebP every pixel of it, a JPEG every change the cleaning made
- * (`keepsChanges`). A failure there refuses it.
+ * (`keepsChanges`). A failure there is a `check-failed` finding of the whole file, which `rules`
+ * says gives the file out with it or refuses it.
  */
-export async function cleanedImage(format: ImageFormat, client: Pick<PdfClient, "encode" | "cutProfile">, codec: ImageCodec): Promise<Result<Uint8Array<ArrayBuffer>>> {
+export async function cleanedImage(
+  format: ImageFormat,
+  client: Pick<PdfClient, "encode" | "cutProfile">,
+  codec: ImageCodec,
+  rules: typeof checkRules,
+): Promise<Result<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly findings: readonly CheckFinding[] }>> {
   const encoded = await client.encode(format);
   if ("code" in encoded) return { ok: false, error: encoded };
   let bytes = encoded.bytes;
@@ -68,7 +74,9 @@ export async function cleanedImage(format: ImageFormat, client: Pick<PdfClient, 
     bytes = cut;
   }
   const final = await codec.decode(bytes, format, Number.POSITIVE_INFINITY);
-  if (final?.pixels === undefined || final.frames !== 1) return checkFailed;
-  const kept = encoded.before === undefined ? sameImage(encoded.image, final.pixels) : keepsChanges(encoded.before, encoded.image, final.pixels);
-  return kept ? { ok: true, value: bytes } : checkFailed;
+  const pixels = final?.frames === 1 ? final.pixels : undefined;
+  const kept = pixels !== undefined && (encoded.before === undefined ? sameImage(encoded.image, pixels) : keepsChanges(encoded.before, encoded.image, pixels));
+  const findings: CheckFinding[] = kept ? [] : [{ code: "check-failed" }];
+  const refused = refusing(findings, rules);
+  return refused === undefined ? { ok: true, value: { bytes, findings } } : { ok: false, error: { code: refused.code } };
 }

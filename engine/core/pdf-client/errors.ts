@@ -1,5 +1,6 @@
 import type { PdfClientErrorCode } from "../../api/errors";
-import type { PdfError, PdfErrorData } from "../../pdf-protocol/messages";
+import type { CheckPlace } from "../../model/check";
+import type { PdfError } from "../../pdf-protocol/messages";
 
 export type ClientErrorCode = PdfClientErrorCode;
 
@@ -7,5 +8,5 @@ export type ClientErrorCode = PdfClientErrorCode;
 export interface ClientError {
   readonly code: PdfError["code"] | ClientErrorCode;
   readonly message?: string;
-  readonly data?: PdfErrorData;
+  readonly data?: CheckPlace;
 }

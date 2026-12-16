@@ -3,14 +3,17 @@
 // half of CUJ 17, and the tests' half of CUJ 22. Every file made here is judged with `absent`, `order`,
 // `stand-in` and `positions`.
 import { copyFileSync, mkdirSync } from "node:fs";
+import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
-import type { ErrorCode } from "../../engine/api/errors";
+import type { CheckCode } from "../../engine/model/check";
 import readingPage from "../../fixtures/reading-page.json" with { type: "json" };
 import {
   approve,
+  downloadButton,
   downloadIn,
   drawBox,
+  expectFound,
   eyeButton,
   firstProject,
   fixturePath,
@@ -20,11 +23,13 @@ import {
   openPdf,
   projectFolder,
   saved,
+  saveFile,
   setMode,
   show,
   showOriginal,
   storedJson,
   storedText,
+  warnedPlaces,
   type PointBox,
   READER,
 } from "./app";
@@ -35,8 +40,6 @@ import { judge, regionOf } from "./oracle";
 
 const standInAt = (pageNumber: number, box: PointBox, standIn: string) => ({ check: "stand-in" as const, region: regionOf(box, pageNumber), standIn });
 const orderOf = (standIn: string, before: string, after: string, page = 1) => ({ check: "order" as const, page, standIn, places: [{ before, after }] });
-const refusal = (code: ErrorCode, page: number) => errorText({ code, data: { page: page - 1 } }) ?? code;
-const refusedBoxes = (page: Page, pageNumber: number) => page.locator(`#page-${pageNumber} [data-refused]`);
 
 // pseudonym-two-values.pdf: "Please call Jane Roe 0161 496 0123 before noon today."
 const twoValues = fixturePath("fixtures/pseudonym-two-values.pdf");
@@ -277,20 +280,24 @@ test("CUJ 18: when the table cannot be saved, no pseudonymised file is shown, al
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("CUJ 20: a name drawn as shapes under its hidden text refuses Pseudonymise with its own reason and shows where", async ({ page }) => {
+test("CUJ 20: a name drawn as shapes under its hidden text gives out the pseudonymised file with a warning of its own reason, and shows where", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-drawn-name.pdf");
   await openApp(page);
   await openPdf(page, fixture);
   await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
   await setMode(page, "Pseudonymise");
   await eyeButton(page).click();
-  await expect(page.getByRole("alert")).toHaveText(refusal("drawing-under-value", 1));
-  await expect(refusedBoxes(page, 1)).toHaveCount(1);
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
-  // Redact judges the same drawing by its own rule: the name's box covers part of it.
+  if (await expectFound(page, "drawing-under-value", 1, "Pseudonymise")) {
+    await expect(warnedPlaces(page, 1)).toHaveCount(1);
+    const output = await saveFile(page, () => downloadButton(page).click());
+    expect(basename(output)).toBe("pseudonym-drawn-name-pseudonymised-preview.pdf");
+    await showOriginal(page);
+  }
+  // Redact judges the same drawing by its own rule: the name's box covers part of it. Its file's warning takes the place of the last.
   await setMode(page, "Redact");
   await eyeButton(page).click();
-  await expect(page.getByRole("alert")).toHaveText(refusal("partly-covered-drawing", 1));
+  await expectFound(page, "partly-covered-drawing", 1, "Redact");
+  await expect(page.getByRole("alert")).toHaveCount(1);
 });
 
 test("a drawn box that holds the whole drawn name, its curve's reach included, makes the file in Pseudonymise with the name still marked", async ({ page }) => {
@@ -349,9 +356,9 @@ for (const { fixture, box, value } of deletedHere) {
 
 // Letters of the value that MuPDF's deletion does not reach stay in its place: inside a pattern or a
 // soft mask, and the first letter of text written down the page. A line turned 30 degrees loses
-// letters beside the value with no box over them. Each is refused in Pseudonymise with the value's
-// page and box (T35, T28).
-const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: ErrorCode }[] = [
+// letters beside the value with no box over them. Each pseudonymised file is given out with a warning
+// that names the value's page, and its box is highlighted (T35, T28; docs/designs/warn-never-refuse.md).
+const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: CheckCode }[] = [
   { fixture: "pseudonym-refused-vertical", box: [296, 102.6, 309, 294.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-pattern", box: [98.7, 139.1, 154.1, 155.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-soft-mask", box: [117.3, 139.1, 210.7, 155.6], code: "stand-in-missing" },
@@ -359,15 +366,13 @@ const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; 
 ];
 
 for (const { fixture, box, code } of refusedHere) {
-  test(`CUJ 23: ${fixture} refuses Pseudonymise with ${code} and shows the value's page and box`, async ({ page }) => {
+  test(`CUJ 23: ${fixture} gives out the pseudonymised file with a warning of ${code} and shows the value's page and box`, async ({ page }) => {
     await openApp(page);
     await openPdf(page, fixturePath(`fixtures/${fixture}.pdf`));
     await setMode(page, "Pseudonymise");
     await markText(page, 1, box, "Person");
     await eyeButton(page).click();
-    await expect(page.getByRole("alert")).toHaveText(refusal(code, 1));
-    await expect(refusedBoxes(page, 1)).not.toHaveCount(0);
-    await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+    if (await expectFound(page, code, 1, "Pseudonymise")) await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
     await expect(modeButton(page, "Pseudonymise")).toBeChecked();
   });
 }
@@ -379,21 +384,20 @@ for (const { fixture, box, code } of refusedHere) {
 // with the copy in it since slice S7. In copy-in-other-stand-in.pdf "Al" and "Benedict" with the word
 // below it are marked, and the copy of the "B" lies in the stand-in of "Al", where only "other ink"
 // refused it before. One drag down from the "B" marks "Benedict" and "Ellsworthy", which ends just
-// before it. Redact refuses both too: the copy stays under the box.
+// before it. Redact finds both too: the copy stays under the box. Each file is given out with a warning.
 const copies: readonly { readonly fixture: string; readonly marks: readonly PointBox[] }[] = [
   { fixture: "copy-in-own-stand-in", marks: [[112.7, 79.1, 207.4, 95.6]] },
   { fixture: "copy-in-other-stand-in", marks: [[112, 81, 124, 89], [126.9, 80, 128.1, 105]] },
 ];
 for (const { fixture, marks } of copies) {
   for (const [mode, code] of [["Pseudonymise", "stand-in-missing"], ["Redact", "check-failed"]] as const) {
-    test(`${fixture}: a copy of a value's letter that the reader took for the letter refuses ${mode} with ${code}`, async ({ page }) => {
+    test(`${fixture}: a copy of a value's letter that the reader took for the letter is found in ${mode}, with ${code}`, async ({ page }) => {
       await openApp(page);
       await openPdf(page, fixturePath(`fixtures/${fixture}.pdf`));
       await setMode(page, mode);
       for (const box of marks) await markText(page, 1, box, "Person");
       await eyeButton(page).click();
-      await expect(page.getByRole("alert")).toHaveText(refusal(code, 1));
-      await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+      await expectFound(page, code, 1, mode);
     });
   }
 }

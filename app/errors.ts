@@ -1,5 +1,7 @@
-// The sentence a user sees for each error code the app shows.
+// The sentence a user sees for each error code the app shows, and for each warning of the check.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
+import type { CheckCode, CheckFinding } from "../engine/model/check";
+import type { Mode } from "../engine/model/document";
 import type { DownloadErrorCode, OcrStopCode } from "../engine/model/errors";
 import { modelSpec } from "../engine/model/modelSpec";
 import { freeDocuments } from "./account/client";
@@ -11,7 +13,7 @@ const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
 const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => string>> = {
   "mark-lost": (data) => `A mark on page ${shownPage(data)} no longer matches the page. Mark it again.`,
   "extra-text-removed": (data) => `Cleaning would also remove unmarked text next to a mark on page ${shownPage(data)}. The extra letters are highlighted.`,
-  "text-moved": (data) => `Other text on page ${shownPage(data)} would move in the cleaned file. This PDF can't be cleaned here yet.`,
+  "text-moved": (data) => `Other text on page ${shownPage(data)} would move in the cleaned file. This file can't be cleaned here yet.`,
   "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.`,
   "drawing-under-value": (data) =>
     `A marked value on page ${shownPage(data)} lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing.`,
@@ -22,7 +24,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "stand-in-not-linkable": () => "These stand-ins can no longer be linked, so nothing was linked. Choose again from the stand-ins the list shows now.",
   "spelling-not-linked": () => "This spelling is no longer linked, so there is nothing to split off. The list shows how it is written now.",
   "check-failed": (data) =>
-    data("page") === "" ? "The cleaned file failed a check. This PDF can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This PDF can't be cleaned here yet.`,
+    data("page") === "" ? "The cleaned file failed a check. This file can't be cleaned here yet." : `The cleaned file failed a check on page ${shownPage(data)}. This file can't be cleaned here yet.`,
   "apply-failed": () => "The marks could not be applied. Try again.",
   "restore-failed": () => "This PDF could not be restored. Nothing was changed.",
   "worker-not-running": () => "The PDF engine is not running. Reload the page to try again.",
@@ -82,6 +84,35 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "recognizer-failed": () => "Auto mode could not load its rules. Try again.",
   "detector-failed": () => "Auto mode stopped because of an error.",
 };
+
+/** What the file made in each mode is called in the sentences about making, checking and saving it. */
+export const outputFile: Record<Mode, string> = { redact: "cleaned file", pseudonymise: "pseudonymised file" };
+
+const checkPage = "Check the page before you share the file.";
+
+/**
+ * What the check found in a file it gave out (docs/designs/warn-never-refuse.md): that the file was
+ * made, what was found and where (`on`: "on page 3", or "" for the whole file), and what to do.
+ */
+const warningSentences: Readonly<Record<CheckCode, (file: string, on: string) => string>> = {
+  "extra-text-removed": (file, on) => `The ${file} was made, but unmarked text next to a mark ${on} was removed too. The removed letters are highlighted. ${checkPage}`,
+  "text-moved": (file, on) => `The ${file} was made, but other text ${on} moved in it. ${checkPage}`,
+  "check-failed": (file, on) =>
+    on === ""
+      ? `The ${file} was made, but it failed a check, so something you marked may still be in it. Check the whole file before you share it.`
+      : `The ${file} was made, but it failed a check ${on}, so something you marked may still be there. ${checkPage}`,
+  "partly-covered-drawing": (file, on) =>
+    `The ${file} was made, but a box ${on} covers only part of a drawing, so the drawing stays in the file, under the box too. Cover the whole drawing with a margin around it, or remove the box.`,
+  "drawing-under-value": (file, on) => `The ${file} was made, but a marked value ${on} lies on a drawing that stays in the file, so the value could still show. Draw a box over the whole drawing.`,
+  "stand-in-missing": (file, on) =>
+    `The ${file} was made, but a letter other than the stand-in's is still where a marked value was ${on}. ${checkPage} To remove it, switch to Redact, or change the mark's type to Redacted.`,
+};
+
+/** What to tell the user about a finding of the check in the file made in `mode`. */
+export const warningText = ({ code, page }: CheckFinding, mode: Mode): string => warningSentences[code](outputFile[mode], page === undefined ? "" : `on page ${page + 1}`);
+
+/** What to tell the user about the findings past those listed. */
+export const moreWarningsText = (more: number): string => `The check found ${plural(more, "more problem")} in this file. Check the whole file before you share it.`;
 
 /**
  * What went wrong with the projects folder: the engine's problem, or a picked folder that is

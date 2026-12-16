@@ -142,10 +142,14 @@ function editsOf(text: PageText, runs: readonly [number, number][], mode: (typeo
   });
 }
 
-/** The refusal code of writing `edits` on the open file, or undefined when it is written. */
+/**
+ * The refusal code of writing `edits` on the open file: the code of the check's first finding, which
+ * refused the file until every rule warned (docs/designs/warn-never-refuse.md), or the error's when
+ * no file was written; undefined when the file is written and the check found nothing.
+ */
 function refusalOf(edits: readonly Edit[]): string | undefined {
   const reply = ask({ type: "apply", file: FILE, edits, appearance: { colour: "#000000", label: false }, hadLayer: false });
-  if (reply.type === "applied") return undefined;
+  if (reply.type === "applied") return reply.warnings.findings[0]?.code;
   return reply.type === "error" ? reply.error.code : reply.type;
 }
 

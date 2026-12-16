@@ -2,7 +2,10 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { errorText, warningText } from "../../app/errors";
+import { checkRules, type CheckCode } from "../../engine/model/check";
 import { imageFiles, imageFormatOf } from "../../engine/model/document";
+import { isPageIndex } from "../../engine/model/geometry";
 import type { Settings } from "../../engine/model/project";
 import { sharedAccountId } from "./account";
 
@@ -504,6 +507,29 @@ export async function showCleaned(page: Page): Promise<void> {
   await eyeButton(page).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
 }
+
+/**
+ * Expects the check to have found `code` in the file just made in `mode`, on the 1-based
+ * `pageNumber`, or in the whole file without one (docs/designs/warn-never-refuse.md). While its rule
+ * warns, the cleaned pages show and the warning's sentence is read out as an alert, and the file is
+ * given out: true. While it refuses, the refusal's sentence shows over the original pages: false.
+ */
+export async function expectFound(page: Page, code: CheckCode, pageNumber: number | undefined, mode: "Redact" | "Pseudonymise"): Promise<boolean> {
+  const index = pageNumber === undefined ? undefined : pageNumber - 1;
+  if (index !== undefined && !isPageIndex(index)) throw new Error(`${pageNumber} is not a page`);
+  if (checkRules[code] === "refuse") {
+    await expect(page.getByRole("alert")).toHaveText(errorText({ code, ...(index !== undefined && { data: { page: index } }) }) ?? code);
+    await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+    return false;
+  }
+  const sentence = warningText({ code, ...(index !== undefined && { page: index }) }, mode === "Redact" ? "redact" : "pseudonymise");
+  await expect(page.getByRole("alert").filter({ hasText: sentence })).toHaveText([sentence]);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  return true;
+}
+
+/** The boxes the warnings of the check highlight on the 1-based page `pageNumber`. */
+export const warnedPlaces = (page: Page, pageNumber: number): Locator => page.locator(`#page-${pageNumber} [data-warned]`);
 
 /** Turns the eye off: the original pages, with their marks, show again. */
 export async function showOriginal(page: Page): Promise<void> {

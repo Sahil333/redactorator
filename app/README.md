@@ -285,7 +285,7 @@ an open review still decides the button first.
   Pseudonymise the values replaced by stand-ins (the stand-ins the file
   holds) and the boxes (the document's marks that are removals). It shows
   once for each file made; a kept file shown again brings no new one
-  (decision 61).
+  (decision 61). It is not said of a file the check found anything in.
 - `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
   run reads Stop at the same size, with a line along its bottom edge that grows
   with the pages searched, and the chip that names the patterns ("US, UK +3",
@@ -331,7 +331,9 @@ an open review still decides the button first.
   opening (`staysOnOpening`: the open document's own, the files not added and
   the notice about another account's projects), until another document is
   opened. At most three show, newest at the bottom, with older ones folded
-  into "{n} more". The list is a live region; a failure's text is an alert.
+  into "{n} more". The list is a live region; a failure's or a warning's text
+  is an alert. Folded messages are not in the list, so a visually hidden
+  live line says how many are folded and that the button shows them. A warning is drawn in the warning colours.
   On the projects page it holds the PDF worker's error, the problem outside a
   project (a refused import or projects folder, projects that could not be
   read, a change that failed, a project open in another tab, and the like;
@@ -347,7 +349,8 @@ an open review still decides the button first.
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
   line, a download that saved nothing, a failed save, a problem outside the
-  project, the open document's new marks, and the reading's: each joined
+  project, the open document's new marks, the warnings of the check on its
+  last file (`useWarnings`), and the reading's: each joined
   document's pages not read, as it joined and again as each run of Auto on
   it ends, beside Auto's result ("Pages 4, 5 and 9 of scan.pdf were
   not read. Draw boxes on them by hand.", or "scan.pdf could not be read. Draw
@@ -525,6 +528,16 @@ an open review still decides the button first.
   file a PNG, JPEG or WebP image (docs/designs/ocr-and-images.md, G23), name a
   restored reply (`<name>-restored.<ending>`, or `Restored reply.md` for a
   pasted one) and save it as UTF-8 the same way.
+- `useWarnings` (useWarnings.ts): the warnings of the check on the last file
+  written for the document in front (docs/designs/warn-never-refuse.md), from
+  the state's `warnings`: one message for each finding, in the warning tone and
+  staying with its document, one more for those past the cap, and the boxes of
+  those not dismissed, which `Workspace` highlights (`data-warned`) on the
+  original pages and the cleaned ones alike. Dismissing a warning puts away its
+  highlight; the next file of the document brings its own warnings, or none.
+- `warningText`, `moreWarningsText`, `outputFile` (errors.ts): what each
+  finding of the check says: that the file was made, what was found and on
+  which page, and what to do.
 - `errorText`, `notPlainText`, `RestoreRefusal`, `restoreRefusalText`
   (errors.ts): the sentence the user sees for an `EngineError`; and why a
   restore opened no tab, the engine's refusal or a chosen file that is not
@@ -655,12 +668,17 @@ an open review still decides the button first.
 - `TopBar.tsx:Approve`, `ExportLabels`: Approve and Export labels are disabled while
   busy. The eye, while off, and Download are too, and both work with no
   marks: the document then downloads as its working copy.
-- A refused cleaned file says why in the sentence `errors.ts` gives its code, with
-  pages counted from 1 (`useEngineError.failed` keeps a writer refusal, which
-  has no message). Its boxes, such as the unmarked letters a mark would also
-  remove, are highlighted on its page (`Workspace.tsx:refusedBoxes`, through
-  `PageList` to `PageView`) until the refusal's Dismiss in the notification
-  area, or the next apply. A lost mark's row in `MarksPanel` says
+- A file the check found something in is given out: Preview shows it and
+  Download saves it with no other click, and each finding's warning says what
+  and where, with pages counted from 1, its boxes highlighted on its page
+  (`useWarnings`, through `Workspace`, `PageList` and `PageView`, as
+  `data-warned`) until its Dismiss or the document's next file. A refused
+  cleaned file, with no file written or a rule switched to refuse, says why in
+  the sentence `errors.ts` gives its code, with pages counted from 1
+  (`useEngineError.failed` keeps a writer refusal, which has no message). Its
+  boxes are highlighted on its page (`Workspace.tsx:refusedBoxes`, as
+  `data-refused`) until the refusal's Dismiss in the notification area, or the
+  next apply. A lost mark's row in `MarksPanel` says
   "Mark again"; marking its letters again replaces it.
   While a project's documents are prepared again for this build, the status
   line says "Updating documents…" (`ProjectView.tsx:statusText`).

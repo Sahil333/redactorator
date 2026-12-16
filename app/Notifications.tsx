@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * How a message behaves. A success goes by itself; progress lasts as long as its work; the others
- * stay. Any of them can be dismissed.
+ * stay. A failure and a warning are read out at once. Any of them can be dismissed.
  */
-type Tone = "success" | "failure" | "info" | "progress";
+type Tone = "success" | "failure" | "warning" | "info" | "progress";
 
 export interface Message {
   /** Unique to this occurrence: a newer message of the same kind comes with a new id. */
@@ -92,6 +92,7 @@ function useNotifications(messages: readonly Message[], opening: string | undefi
 const toneClass: Record<Tone, string> = {
   success: "border-pass/40 bg-pass-wash text-pass",
   failure: "border-mark/40 bg-fail-wash text-mark",
+  warning: "border-warn/40 bg-warn-wash text-warn",
   info: "border-rule bg-paper-raised text-ink",
   progress: "border-rule bg-paper-raised text-ink",
 };
@@ -109,7 +110,7 @@ interface NotificationsProps {
 /**
  * The one place messages show, at the bottom-right of the pages: at most three, newest at the
  * bottom, with older ones folded into a count. The list is a live region, so each new message is
- * read out; a failure is read out at once.
+ * read out; a failure or a warning is read out at once.
  */
 export function Notifications({ messages, opening, right, onEmpty }: NotificationsProps) {
   const [paused, setPaused] = useState(false);
@@ -145,13 +146,17 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
           {folded > 0 ? `${folded} more` : "Show fewer"}
         </button>
       )}
+      {/* Folded messages are not in the list, so their text is not read out: say that they are there. */}
+      <p aria-live="polite" className="sr-only">
+        {folded > 0 && `${folded === 1 ? "1 older notification is" : `${folded} older notifications are`} folded. The “${folded} more” button shows them.`}
+      </p>
       <ol ref={listRef} aria-label="Notifications" aria-live="polite" className="flex flex-col gap-2">
         {shown.slice(folded).map((message) => (
           <li
             key={message.id}
             className={`pointer-events-auto flex items-start gap-2 rounded-md border px-3 py-2.5 shadow-[0_2px_8px_rgb(31_27_22/0.12)] ${toneClass[message.tone]}`}
           >
-            <div role={message.tone === "failure" ? "alert" : undefined} className="min-w-0 flex-1">
+            <div role={message.tone === "failure" || message.tone === "warning" ? "alert" : undefined} className="min-w-0 flex-1">
               {message.text}
             </div>
             {message.actions?.map((action) => (

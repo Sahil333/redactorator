@@ -16,8 +16,10 @@ says how to review a change against them and what to report.
    data and are exempt.
 3. **Follow the failures.** Take each way the changed code can go wrong: a
    thrown error, an input it does not recognise, a check that does not run.
-   Report a path on which the failure lets an output out instead of stopping
-   it, or lets stored data become unreadable.
+   Report a path on which a failure of the check on a written file lets the
+   output out without a warning reaching the user, any other failure lets an
+   output out instead of stopping it, or a failure lets stored data become
+   unreadable (`docs/designs/warn-never-refuse.md`).
 4. **Check the rules.** Compare the diff with AGENTS.md and the repo's skills.
    Report a line that breaks a rule. A react-best-practices or
    composition-patterns rule applies only when the diff contains the incorrect
