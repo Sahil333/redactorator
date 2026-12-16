@@ -98,7 +98,8 @@ bank page:
    `billing_end`.
 4. "Manage plan", then "Cancel plan" in "Your plan", which asks first: the app says "Your plan is
    cancelled. It is paid until the end of …", the subscription reads `cancelled` with the test key,
-   and paid-until is unchanged. In a second tab whose clock is 3 days before paid-until, the app
+   and paid-until is unchanged. The panel then offers "Resubscribe", whose "i" says when a new plan
+   would start and that Razorpay takes ₹5. In a second tab whose clock is 3 days before paid-until, the app
    says "Your plan is paid until the end of …. You lose access to your projects 7 days after the
    plan ends."
 5. The paid invoice's payment is refunded with the test key's refund call, then `pnpm account sync`:

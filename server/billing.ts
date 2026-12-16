@@ -57,45 +57,33 @@ function paidBy(db: Db, accountId: string, subscriptionId: string, now: number):
   return (row?.n ?? 0) > 0 && stateOf(db, accountId, now) === "paid";
 }
 
-/** One payment of "Your plan": what an invoice bought, times in seconds since 1970, the amount in the currency's smallest unit. */
+/** One payment of "Your plan": when an invoice was paid, in seconds since 1970, and the amount, in the currency's smallest unit. */
 interface PlanPayment {
   readonly paidAt: number;
-  readonly from: number;
-  readonly until: number;
   readonly amount: number;
   readonly currency: string;
   readonly refunded: boolean;
   readonly invoice: string;
 }
 
-/**
- * The account's paid invoices, newest first, from the server's own rows. `until` is the period's
- * end as Razorpay billed it, which a refund or the owner's `end` does not change; a row stored before
- * it was kept falls back to its paid-until.
- */
+/** The account's paid invoices, newest first, from the server's own rows. */
 const paymentsOf = (db: Db, accountId: string): readonly PlanPayment[] =>
   db
     .prepare<
       [string],
       {
         readonly reference: string;
-        readonly paid_until: number;
         readonly created_at: number;
-        readonly period_start: number | null;
-        readonly period_end: number | null;
         readonly paid_at: number | null;
         readonly amount: number | null;
         readonly currency: string | null;
         readonly refunded_at: number | null;
       }
     >(
-      "select reference, paid_until, created_at, period_start, period_end, paid_at, amount, currency, refunded_at from entitlements where account_id = ? and source = 'razorpay' order by coalesce(paid_at, created_at) desc, coalesce(period_start, 0) desc, id desc",
+      "select reference, created_at, paid_at, amount, currency, refunded_at from entitlements where account_id = ? and source = 'razorpay' order by coalesce(paid_at, created_at) desc, coalesce(period_start, 0) desc, id desc",
     )
     .all(accountId)
-    .map((row) => {
-      const paidAt = row.paid_at ?? row.created_at;
-      return { paidAt, from: row.period_start ?? paidAt, until: row.period_end ?? row.paid_until, amount: row.amount ?? 0, currency: row.currency ?? "INR", refunded: row.refunded_at !== null, invoice: row.reference };
-    });
+    .map((row) => ({ paidAt: row.paid_at ?? row.created_at, amount: row.amount ?? 0, currency: row.currency ?? "INR", refunded: row.refunded_at !== null, invoice: row.reference }));
 
 /** Whether the invoice is one of the account's paid invoices: the only ones whose page the server opens for it. */
 const ownsInvoice = (db: Db, accountId: string, invoiceId: string): boolean =>
@@ -235,7 +223,7 @@ export function billingRoutes({ db, razorpay, settings, publicUrl, session, now,
   // Razorpay's "Cancel Payment" comes here by GET with nothing added (E7); the subscription stays unfinished, to reuse.
   routes.get("/cancelled/:subscription", (c) => c.redirect("/?payment=cancelled", 303));
 
-  // "Change how you pay", opened in a new tab: the live subscription's page on Razorpay, which offers
+  // "Change payment method", opened in a new tab: the live subscription's page on Razorpay, which offers
   // "Update Payment Method" (E21) and never sends the person back (E9); with none live, the app.
   routes.get("/payment-method", async (c) => {
     const account = await session.accountOf(c);

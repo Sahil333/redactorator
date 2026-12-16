@@ -48,9 +48,6 @@ export const invoiceAddress = (invoice: Invoice): string => `/api/v1/billing/inv
 /** What the app says when our server gives no answer it can use, on the sign-in card and in "Your plan". */
 export const noServer = "We can't reach our server. Try again shortly.";
 
-/** In what one pays, said before the app is left to pay (docs/designs/payments-razorpay.md, Q14): rupees only until dollars and pounds are built. */
-export const rupeesOnly = "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.";
-
 const limit = 10_000;
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -204,11 +201,9 @@ type Invoice = Brand<string, "Invoice">;
 
 const isInvoice = (value: unknown): value is Invoice => typeof value === "string" && /^inv_[A-Za-z0-9]+$/.test(value);
 
-/** One payment of "Your plan": what an invoice bought, times in seconds since 1970, the amount in the currency's smallest unit. */
+/** One payment of "Your plan": when an invoice was paid, in seconds since 1970, and the amount, in the currency's smallest unit. */
 export interface PlanPayment {
   readonly paidAt: number;
-  readonly from: number;
-  readonly until: number;
   readonly amount: number;
   readonly currency: string;
   readonly refunded: boolean;
@@ -223,9 +218,9 @@ export interface Plan {
 
 function paymentIn(value: unknown): PlanPayment | undefined {
   if (!isRecord(value)) return undefined;
-  const { paidAt, from, until, amount, currency, refunded, invoice } = value;
-  if (!isCount(paidAt) || !isCount(from) || !isCount(until) || !isCount(amount) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof refunded !== "boolean" || !isInvoice(invoice)) return undefined;
-  return { paidAt, from, until, amount, currency, refunded, invoice };
+  const { paidAt, amount, currency, refunded, invoice } = value;
+  if (!isCount(paidAt) || !isCount(amount) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof refunded !== "boolean" || !isInvoice(invoice)) return undefined;
+  return { paidAt, amount, currency, refunded, invoice };
 }
 
 function planIn(body: unknown): Plan | undefined {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, freeDocuments, grace, paymentMethodAddress, rupeesOnly, secondsNow } from "./client";
+import { checkoutAddress, freeDocuments, grace, paymentMethodAddress, secondsNow } from "./client";
 import { dateOf, planEnds } from "./dates";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
@@ -43,7 +43,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
         <p className={className}>
           Your payment failed.{" "}
           <a href={paymentMethodAddress} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className={link}>
-            Change how you pay
+            Change payment method
           </a>{" "}
           before {lock}
         </p>
@@ -71,8 +71,7 @@ export function PlanNotice({ className }: { readonly className: string }) {
       You have used your {freeDocuments} free documents.{" "}
       <TripLink address={checkoutAddress} className={link}>
         Upgrade
-      </TripLink>{" "}
-      <span className="block">{rupeesOnly}</span>
+      </TripLink>
     </p>
   );
 }
