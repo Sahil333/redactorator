@@ -485,8 +485,9 @@ item 28). Each entry expects one of four outcomes:
   reaches both on pages it builds. Through the app, neither is reached: from slice S6, preparation
   deletes another program's text layer over a picture, so no letter but the app's own lies in its
   layer's areas; and a file that came with such a layer keeps the app's layer, without the marked
-  words, instead of losing it (T33). The outside checker is not run on these files: the warning
-  says they may hold what was marked.
+  words, instead of losing it (T33). The outside checker judges each such file's `structure`
+  and `metadata`, which the writer promises whatever the check found; its leak checks are not
+  run there, as the warning says the file may hold what was marked.
 
 An entry whose mark is text of a type other than Redacted, on a value with a letter or a digit,
 also has `pseudonymise: { expect, checks }`: what the file written in Pseudonymise must be. It

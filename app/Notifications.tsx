@@ -146,6 +146,10 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
           {folded > 0 ? `${folded} more` : "Show fewer"}
         </button>
       )}
+      {/* Folded messages are not in the list, so their text is not read out: say that they are there. */}
+      <p aria-live="polite" className="sr-only">
+        {folded > 0 && `${folded === 1 ? "1 older notification is" : `${folded} older notifications are`} folded. The “${folded} more” button shows them.`}
+      </p>
       <ol ref={listRef} aria-label="Notifications" aria-live="polite" className="flex flex-col gap-2">
         {shown.slice(folded).map((message) => (
           <li

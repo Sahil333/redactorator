@@ -7,7 +7,8 @@
 // as removed. A refusal entry is one test: the file is refused with its sentence when it is added,
 // and nothing is downloaded. A warning entry is one test in each mode: on Preview the check finds its
 // code, and while that code's rule warns the file is written, the warning shows with its place
-// highlighted, and the file downloads; while it refuses, the refusal's sentence shows and the cleaned
+// highlighted, and the file downloads, with the structure and metadata the outside checker judges;
+// while it refuses, the refusal's sentence shows and the cleaned
 // pages do not (docs/designs/warn-never-refuse.md). An entry with `since` is skipped until its slice
 // has merged (leakVectors.ts).
 // A scan's entry is read with OCR on, the fake engine giving its words, and an entry of phase 7 with
@@ -15,7 +16,6 @@
 // (docs/designs/ocr-and-images.md, T34).
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 import { errorText } from "../../app/errors";
 import type { ErrorCode } from "../../engine/api/errors";
 import { checkCodes, type CheckCode } from "../../engine/model/check";
@@ -104,8 +104,8 @@ for (const vector of vectors) {
         await eyeButton(page).click();
         if (!(await expectFound(page, code, vector.mark.page, mode))) return;
         await expect(warnedPlaces(page, vector.mark.page)).not.toHaveCount(0);
-        const output = await saveFile(page, () => downloadButton(page).click());
-        expect((await readFile(output)).subarray(0, 5).toString()).toBe("%PDF-");
+        // What the writer promises whatever the check found: the outside checker judges it on every such file.
+        await judgeListed(fixturePath(vector.fixture), await saveFile(page, () => downloadButton(page).click()), [{ check: "structure" }, { check: "metadata" }]);
       });
       continue;
     }

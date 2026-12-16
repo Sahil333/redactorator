@@ -9,18 +9,17 @@ import type { CheckedPlace } from "./PageView";
  * The warnings of the check on the last file written for `document` (docs/designs/warn-never-refuse.md):
  * a message for each finding, and one for those past the cap, and the places of those not dismissed,
  * to highlight. Each stays with its document until a file is written again, which brings new ones,
- * or until it is dismissed, which puts away its highlight too. `found` says whether that file had
- * any, dismissed or not.
+ * or until it is dismissed, which puts away its highlight too.
  */
 export function useWarnings(warnings: SessionState["warnings"], document: DocumentId | undefined) {
   const [dismissed, setDismissed] = useState<ReadonlySet<object>>(() => new Set());
   const file = document === undefined ? undefined : warnings.get(document);
   const dismiss = (item: object) => setDismissed((now) => new Set(now).add(item));
-  if (file === undefined) return { found: false, messages: [], places: [] };
+  if (file === undefined) return { messages: [], places: [] };
   const findings = file.findings.filter((finding) => !dismissed.has(finding));
   const warning = (item: object, text: string): Message => ({ id: occurrenceOf(item), tone: "warning", text, staysOnOpening: true, onDismiss: () => dismiss(item) });
   const messages = findings.map((finding) => warning(finding, warningText(finding, file.mode)));
   if (file.more > 0 && !dismissed.has(file)) messages.push(warning(file, moreWarningsText(file.more)));
   const places = findings.flatMap(({ page, boxes }): CheckedPlace[] => (page === undefined || boxes === undefined ? [] : [{ kind: "warned", page, boxes }]));
-  return { found: true, messages, places };
+  return { messages, places };
 }

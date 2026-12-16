@@ -129,7 +129,8 @@ was made, what the check found, and what the user can do.
     given out with a finding of that code and place, a clean file has none, and
     with the rule set to `"refuse"` it is refused as before.
 *   The leak suite: an entry refused at preview now expects
-    `{ "warning": code }`: a written file and a warning of that code. Refusals at
+    `{ "warning": code }`: a written file, whose structure and metadata the outside checker
+    judges, and a warning of that code. Refusals at
     add keep their entries.
 *   Browser tests that expected a refusal at preview now expect the file and the
     warning; `tests/e2e/redact-unchanged.spec.ts` leaves out the entries with a

@@ -346,7 +346,9 @@ Used inside the folder:
   and a finding whose code `rules` says refuses. Any other throw propagates as a plain
   `Error`: from `withPage`, `glyphsOf` or `page.run`, or "A box is not a
   finite size" from `geometry.ts:around`, and from MuPDF during `redact`.
-  `apply.ts` reports these as `apply-failed`. Both stop the write.
+  `apply.ts` reports these as `apply-failed`. Both stop the write. As every rule
+  runs after another has found something, such an error in a later rule stops the
+  write even when an earlier rule only found a warning: no file, and `apply-failed`.
 - **Scope of the check.** `check` judges letters, images, drawings and
   stand-ins only on pages present in `byPage`, which holds every page with our
   OCR layer; the structural check covers the whole file.

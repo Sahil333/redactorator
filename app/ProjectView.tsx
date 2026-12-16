@@ -383,8 +383,8 @@ function useProjectMessages(
     error: failure.error === undefined ? undefined : { error: failure.error, onDismiss: failure.clear },
     making: opened.operation === "applying",
     mode: opened.mode,
-    // The line that every check passed is not said of a file the check found anything in.
-    checked: output && !warnings.found ? { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" } : undefined,
+    // The line that every check passed is not said of a file the check found anything in: the output's own document's.
+    checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" } : undefined,
     missing,
     saveProblem,
     saveFailed: opened.save === "failed",

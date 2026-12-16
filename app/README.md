@@ -332,7 +332,8 @@ an open review still decides the button first.
   the notice about another account's projects), until another document is
   opened. At most three show, newest at the bottom, with older ones folded
   into "{n} more". The list is a live region; a failure's or a warning's text
-  is an alert. A warning is drawn in the warning colours.
+  is an alert. Folded messages are not in the list, so a visually hidden
+  live line says how many are folded and that the button shows them. A warning is drawn in the warning colours.
   On the projects page it holds the PDF worker's error, the problem outside a
   project (a refused import or projects folder, projects that could not be
   read, a change that failed, a project open in another tab, and the like;
