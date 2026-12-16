@@ -165,9 +165,9 @@ async function payByUpi(page: Page) {
 
 /**
  * Step 4: cancelling in "Your plan": it asks first, the app says the plan is cancelled and paid until
- * the end of the last day paid, the panel says when a new plan would start and that Razorpay takes
- * ₹5, the subscription reads cancelled with the test key, paid-until is unchanged, and with the
- * browser's clock moved to the plan's last 7 days the app says when it ends.
+ * the end of the last day paid, the panel offers Resubscribe, whose "i" says when a new plan would
+ * start and that Razorpay takes ₹5, the subscription reads cancelled with the test key, paid-until is
+ * unchanged, and with the browser's clock moved to the plan's last 7 days the app says when it ends.
  */
 async function cancelled(page: Page, made: string) {
   const until = paidUntil() ?? 0;
@@ -182,10 +182,11 @@ async function cancelled(page: Page, made: string) {
   await question.getByRole("button", { name: "Cancel plan" }).click();
   const notice = `Your plan is cancelled. It is paid until the end of ${dateOf(until - 1)}.`;
   await expect(messageText(page, "Your plan is cancelled.")).toHaveText(notice);
-  // The panel stays open, offering to pay for a plan that starts when this one's paid time ends.
+  // The panel stays open, offering Resubscribe, whose "i" says when the new plan would start and that Razorpay takes ₹5.
   const lastDay = new Date((until - 1) * 1000);
   lastDay.setDate(lastDay.getDate() + 1);
-  await expect(panel.getByText(`Your new plan starts on ${dateOf(lastDay.getTime() / 1000)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Resubscribe", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: `Your new plan starts on ${dateOf(lastDay.getTime() / 1000)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, exact: true })).toBeVisible();
   expect((await api.subscription(made)).status).toBe("cancelled");
   expect(paidUntil()).toBe(until);
   expect(subscriptions().map(({ status }) => status)).toEqual(["cancelled"]);

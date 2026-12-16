@@ -216,7 +216,7 @@ export const dateOf = (seconds: number): string => new Date(seconds * 1000).toLo
 
 /**
  * What the app says on the way back from Razorpay, word for word (docs/designs/payments-razorpay.md,
- * sentences S8 to S12, and S33): `wentThrough` for a plan paid until `until`, which names the last
+ * sentences S8 to S12): `wentThrough` for a plan paid until `until`, which names the last
  * day paid, the day of a second before.
  */
 export const paymentSentences = {
@@ -225,7 +225,6 @@ export const paymentSentences = {
   couldNotConfirm: "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again.",
   didNotGoThrough: "Your payment did not go through. Try again, or pay another way.",
   leftBeforePaying: "You left Razorpay's page before paying. Nothing was charged.",
-  rupeesOnly: "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.",
 } as const;
 
 /** The time now in whole seconds since 1970, as the server and the record count time. */

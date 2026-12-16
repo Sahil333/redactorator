@@ -1,6 +1,6 @@
 import { ScreenFrame } from "../ScreenFrame";
 import { fromSavedCopy } from "../serviceWorker";
-import { checkoutAddress, rupeesOnly } from "./client";
+import { checkoutAddress } from "./client";
 import type { PaymentNotice } from "./paymentReturn";
 import { SignIn } from "./SignIn";
 import type { AccountPage } from "./state";
@@ -95,7 +95,6 @@ export function GatePage({ gate, payment, onRetry, onBack, onSignOut }: GatePage
           )}
           {gate.page === "lapsed" && <p className="text-ink-muted">Signed in as {gate.email}</p>}
           <p className="text-ink-muted">Code: {gate.page}</p>
-          {gate.page === "lapsed" && <p className="text-ink-muted">{rupeesOnly}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <FixAction gate={gate} onRetry={onRetry} onBack={onBack} />
             <button type="button" onClick={onSignOut} className={quiet}>

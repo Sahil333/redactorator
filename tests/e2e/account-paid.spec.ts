@@ -28,7 +28,7 @@ async function signedIn(page: Page, used = 0) {
 /** The warning of a plan that will not renew, paid until `until` (S3): it names the last day paid, the day of a second before. */
 const planEnds = (until: number) => `Your plan is paid until the end of ${dateOf(until - 1)}. You lose access to your projects 7 days after the plan ends.`;
 
-const { wentThrough, notYetConfirmed, couldNotConfirm, didNotGoThrough, leftBeforePaying, rupeesOnly } = paymentSentences;
+const { wentThrough, notYetConfirmed, couldNotConfirm, didNotGoThrough, leftBeforePaying } = paymentSentences;
 
 /** The account's paid-until, as `account show` prints it: seconds since 1970. */
 function paidUntilOf(email: string): number {
@@ -55,10 +55,10 @@ async function fromMenu(page: Page, item: string) {
 /** "Your plan", which the account menu's "Manage plan" opens. */
 const yourPlan = (page: Page) => page.getByRole("dialog", { name: "Your plan" });
 
-/** Opens "Your plan" and presses its "Pay for the plan". */
-async function payForThePlan(page: Page) {
+/** Opens "Your plan" on a grant alone and presses its "Subscribe". */
+async function subscribeInYourPlan(page: Page) {
   await fromMenu(page, "Manage plan");
-  await yourPlan(page).getByRole("link", { name: "Pay for the plan" }).click();
+  await yourPlan(page).getByRole("link", { name: "Subscribe", exact: true }).click();
 }
 
 /** A grant to the end of the day 20 days from now: paid, ending in reach of the subscription that starts after it. */
@@ -122,7 +122,6 @@ test("journey 1: at 10, an add is refused with a way to pay; paying on Razorpay'
 test("journey 2: coming back before Razorpay confirms the payment, the app opens as free saying so, checks in every 30 seconds, and turns paid by itself once the payment shows", async ({ page }) => {
   await page.clock.install();
   const person = await signedIn(page, 10);
-  await expect(page.getByText(rupeesOnly, { exact: true })).toBeVisible();
   const checkIns: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/account") checkIns.push(request.url());
@@ -303,7 +302,6 @@ test("a lapsed account reads what happened in the pay page's card: left, failed,
   const person = await signedIn(page);
   await subscribedAs(page, { start: secondsNow() - 38 * day, end: secondsNow() - 8 * day }, [{ start: secondsNow() - 8 * day, end: secondsNow() + 22 * day, paid: false }]);
   await page.reload();
-  await expect(payCard(page).getByText(rupeesOnly, { exact: true })).toBeVisible();
   const payForThePlan = () => payCard(page).getByRole("link", { name: "Pay for the plan" }).click();
 
   await payForThePlan();
@@ -376,7 +374,7 @@ test("paid while Razorpay still reads the subscription `created`, as it does for
 
   const [razorpayTab] = await Promise.all([page.context().waitForEvent("page"), yourPlan(page).getByRole("link", { name: "Change how you pay" }).click()]);
   await expect(razorpayTab.getByRole("heading", { name: "Stand-in subscription" })).toBeVisible();
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toHaveCount(0);
+  await expect(yourPlan(page).getByRole("link", { name: /Subscribe/i })).toHaveCount(0);
   expect(subscriptionsOf(person.email)).toHaveLength(1);
 });
 
@@ -618,7 +616,7 @@ test("a lapsed answer during a session saves and closes the open project, then s
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
 });
 
-test("when the open project cannot be saved, Pay for the plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
+test("when the open project cannot be saved, Subscribe in Your plan does not leave: the project stays open and usable, and says it is not saved", async ({ page }) => {
   const person = await signedIn(page);
   grantFor20Days(person.email);
   await page.reload();
@@ -628,7 +626,7 @@ test("when the open project cannot be saved, Pay for the plan does not leave: th
   await markText(page, 1, janeRoe, "Person");
   await expect(page.getByRole("banner").getByText("Not saved")).toBeVisible();
 
-  await payForThePlan(page);
+  await subscribeInYourPlan(page);
   await yourPlan(page).getByRole("button", { name: "Close" }).click();
 
   // The project is neither held inert nor left: Undo works on it.
@@ -638,7 +636,7 @@ test("when the open project cannot be saved, Pay for the plan does not leave: th
   expect(new URL(page.url()).origin).not.toBe(razorpayPagesOrigin);
 });
 
-test("with a restore tab open, Pay for the plan and Sign out ask first, since a restore's results are not saved", async ({ page }) => {
+test("with a restore tab open, Subscribe in Your plan and Sign out ask first, since a restore's results are not saved", async ({ page }) => {
   const person = await signedIn(page);
   grantFor20Days(person.email);
   await page.reload();
@@ -650,7 +648,7 @@ test("with a restore tab open, Pay for the plan and Sign out ask first, since a 
   await expect(restoreResult(page)).toBeVisible();
   const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
 
-  await payForThePlan(page);
+  await subscribeInYourPlan(page);
   await expect(question).toContainText("Restored results are kept only while this page is open. Download any you need first.");
   await question.getByRole("button", { name: "Cancel" }).click();
   await yourPlan(page).getByRole("button", { name: "Close" }).click();
@@ -660,7 +658,7 @@ test("with a restore tab open, Pay for the plan and Sign out ask first, since a 
   await expect(accountButton(page)).toBeVisible();
 
   // An account paid by a grant alone pays for a plan that starts when the grant ends.
-  await payForThePlan(page);
+  await subscribeInYourPlan(page);
   await question.getByRole("button", { name: "Leave" }).click();
   await onCheckout(page, "Pay", "₹5");
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
@@ -676,7 +674,7 @@ test("a restore question left open goes with the app when another account takes 
   await markText(page, 1, janeRoe, "Person");
   await setMode(page, "Pseudonymise");
   await restorePasted(page, "PERSON_1");
-  await payForThePlan(page);
+  await subscribeInYourPlan(page);
   const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
   await expect(question).toBeVisible();
   const other = newIdentity("email");

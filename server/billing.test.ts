@@ -418,7 +418,7 @@ async function planOf(cookie: string): Promise<{ readonly status: number; readon
 const flagsOf = (accountId: string) =>
   server.db.prepare<[string], { readonly will_not_renew: number; readonly charge_failed_at: number | null }>("select will_not_renew, charge_failed_at from accounts where id = ?").get(accountId);
 
-test("Your plan's call answers from the server's own rows, with no call to Razorpay: a live subscription and the payments, newest first, each with its period, amount, currency and invoice", async () => {
+test("Your plan's call answers from the server's own rows, with no call to Razorpay: a live subscription and the payments, newest first, each with when it was paid, its amount, currency and invoice", async () => {
   const { cookie } = await server.signedIn("plan@example.com");
   expect(await planOf(cookie)).toEqual({ status: 200, body: { subscription: "none", payments: [] } });
   const now = server.clock.now;
@@ -436,13 +436,13 @@ test("Your plan's call answers from the server's own rows, with no call to Razor
   expect(body).toEqual({
     subscription: "live",
     payments: [
-      { paidAt: expect.any(Number), from: now - day, until: now + 29 * day, amount: 129900, currency: "INR", refunded: false, invoice: renewal },
-      { paidAt: expect.any(Number), from: now - 31 * day, until: now - day, amount: 129900, currency: "INR", refunded: false, invoice: first },
+      { paidAt: expect.any(Number), amount: 129900, currency: "INR", refunded: false, invoice: renewal },
+      { paidAt: expect.any(Number), amount: 129900, currency: "INR", refunded: false, invoice: first },
     ],
   });
 });
 
-test("a refunded payment is listed as refunded, with the period it billed, though its paid time ended at the period's start", async () => {
+test("a refunded payment is listed as refunded, and its paid time ends at the period's start", async () => {
   const { id, cookie } = await server.signedIn("plan-refunded@example.com");
   const now = server.clock.now;
   const { subscription } = await server.pay(cookie, { start: now - day, end: now + 29 * day });
@@ -451,7 +451,7 @@ test("a refunded payment is listed as refunded, with the period it billed, thoug
   await server.navigate("/api/v1/billing/checkout", cookie);
 
   expect(paidUntil(server.db, id)).toBe(now - day);
-  expect((await planOf(cookie)).body).toMatchObject({ payments: [{ from: now - day, until: now + 29 * day, refunded: true }] });
+  expect((await planOf(cookie)).body).toMatchObject({ payments: [{ amount: 129900, refunded: true }] });
 });
 
 test("a lapsed account's plan call is refused: it cannot open the app to ask", async () => {

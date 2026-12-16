@@ -201,9 +201,11 @@ an open review still decides the button first.
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
   "Manage plan" opens: the plan's state from the record, "Change how you pay"
-  and "Cancel plan" (which asks first) while a subscription is live, "Pay for
-  the plan" when none is, and the payments with their invoices. After a cancel
-  the gate checks in and says so in the notification area.
+  and "Cancel plan" (which asks first) while a subscription is live,
+  "Resubscribe" ("Subscribe" for an account that has never paid) when none is,
+  with an "i" (`InfoHint`, app/InfoHint.tsx) that says when a new plan would
+  start, and the payments as a table with their invoices. After a cancel the
+  gate checks in and says so in the notification area.
 - `GatePage`, `AccountMenu`, `PlanNotice`, `TripLink`: the gate's pages; the
   account's round button, which shows the first character of its address and
   is named "Account: <address>", in the projects page's header and at the

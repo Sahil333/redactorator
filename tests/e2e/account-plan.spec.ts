@@ -5,7 +5,7 @@ import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, grantE
 
 // "Your plan" (docs/designs/payments-razorpay.md, CUJs 8 and 9, goal G8, Technical Plan, section 5),
 // against the Razorpay stand-in: the plan's state, changing how one pays, cancelling, paying again,
-// and the payments. Every sentence is checked word for word (S20 to S31, S33 and S34). Every test
+// and the payments. Every sentence is checked word for word (S20 to S31, S34 and S35). Every test
 // signs in its own account.
 test.use(signedOut);
 
@@ -29,7 +29,8 @@ const sentences = {
   noProvider: "We can't reach our payment provider. Your plan is unchanged. Try again shortly.",
   noPayments: "No payments yet.",
   startsLater: (until: number) => `Your new plan starts on ${dayAfter(until)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`,
-  row: (paidAt: number, from: number, until: number) => `${dateOf(paidAt)}: ₹1,299.00, for ${dateOf(from)} to ${lastDay(until)}`,
+  /** S33, which the owner removed from everywhere on 2026-12-16. */
+  rupeesOnly: "Payment is in Indian rupees, by an Indian card, UPI or bank mandate.",
 } as const;
 
 /** Signs a new person in, on its empty home: its address and id. */
@@ -62,8 +63,15 @@ async function openYourPlan(page: Page) {
 /** The panel's sentence for the plan's state, which also describes the dialog. */
 const stateIn = (page: Page) => yourPlan(page).locator("p").first();
 
-/** The payments listed, as their words. */
-const rowsIn = (page: Page) => yourPlan(page).getByRole("listitem");
+/** The payments table's rows, under its header row. */
+const rowsIn = (page: Page) => yourPlan(page).getByRole("table", { name: "Payments" }).locator("tbody tr");
+
+/** The way to pay again, with nothing live: "Resubscribe" once the account has paid, "Subscribe" on a grant alone. */
+const payAgain = (page: Page, label: "Resubscribe" | "Subscribe") => yourPlan(page).getByRole("link", { name: label, exact: true });
+
+/** The "i" beside it, named by S35 itself, and the box it opens. */
+const startsLaterHint = (page: Page, until: number) => yourPlan(page).getByRole("button", { name: sentences.startsLater(until), exact: true });
+const hintBox = (page: Page) => yourPlan(page).locator('[role="tooltip"]');
 
 /** The account's paid-until, as `account show` prints it: seconds since 1970. */
 function paidUntilOf(email: string): number {
@@ -81,7 +89,8 @@ test("journey 8: Your plan says the plan renews, and Change how you pay opens Ra
 
   await expect(stateIn(page)).toHaveText(sentences.renews(until));
   await expect(yourPlan(page)).toHaveAccessibleDescription(sentences.renews(until));
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toHaveCount(0);
+  await expect(payAgain(page, "Resubscribe")).toHaveCount(0);
+  await expect(payAgain(page, "Subscribe")).toHaveCount(0);
   const change = yourPlan(page).getByRole("link", { name: "Change how you pay" });
   await expect(change).toHaveAttribute("target", "_blank");
   await expect(change).toHaveAttribute("rel", "noopener noreferrer");
@@ -97,7 +106,7 @@ test("journey 8: Your plan says the plan renews, and Change how you pay opens Ra
   await expect(yourPlan(page)).toBeVisible();
 });
 
-test("journey 9: cancelling asks first, cancels at once in Razorpay with the unpaid invoices, keeps paid time, says so, and Your plan then offers Pay for the plan; the plan's end shows with the browser's clock moved", async ({ page }) => {
+test("journey 9: cancelling asks first, cancels at once in Razorpay with the unpaid invoices, keeps paid time, says so, and Your plan then offers Resubscribe; the plan's end shows with the browser's clock moved", async ({ page }) => {
   await page.clock.install();
   const person = await signedIn(page);
   const until = secondsNow() + 20 * day;
@@ -122,9 +131,11 @@ test("journey 9: cancelling asks first, cancels at once in Razorpay with the unp
   // The panel stays open and shows the plan as it now is; focus goes to Close.
   await expect(messageText(page, "Your plan is cancelled.")).toHaveText(sentences.cancelled(until));
   await expect(stateIn(page)).toHaveText(sentences.ends(until));
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toBeEnabled();
-  await expect(yourPlan(page).getByText(sentences.startsLater(until), { exact: true })).toBeVisible();
-  await expect(yourPlan(page).getByText(paymentSentences.rupeesOnly)).toBeVisible();
+  await expect(payAgain(page, "Resubscribe")).toBeEnabled();
+  await expect(startsLaterHint(page, until)).toBeVisible();
+  await expect(hintBox(page)).toBeHidden();
+  await expect(yourPlan(page).getByText(/Razorpay takes ₹5/)).toBeHidden();
+  await expect(yourPlan(page).getByText(sentences.rupeesOnly)).toHaveCount(0);
   await expect(yourPlan(page).getByRole("link", { name: "Change how you pay" })).toHaveCount(0);
   await expect(yourPlan(page).getByRole("button", { name: "Cancel plan" })).toHaveCount(0);
   await expect(yourPlan(page).getByRole("button", { name: "Close" })).toBeFocused();
@@ -181,7 +192,7 @@ test("while a cancel waits for our server, Cancel plan is disabled and busy with
   await expect(messageText(page, "Your plan is cancelled.")).toHaveText(sentences.cancelled(until));
   await expect(stateIn(page)).toHaveText(sentences.ends(until));
   await expect(yourPlan(page).getByRole("alert")).toHaveCount(0);
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toBeEnabled();
+  await expect(payAgain(page, "Resubscribe")).toBeEnabled();
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["cancelled"]);
 });
 
@@ -190,12 +201,13 @@ test("a cancel Razorpay does not answer says so in Your plan, and the plan is un
   const until = secondsNow() + 20 * day;
   const subscription = await paidFor(page, until - 30 * day, until);
   await openYourPlan(page);
-  await razorpay.tooMany(3, "0");
+  // This subscription's cancel is never answered; the server gives up after its 10-second limit.
+  await razorpay.holdCancel(subscription);
 
   await yourPlan(page).getByRole("button", { name: "Cancel plan" }).click();
   await cancelQuestion(page).getByRole("button", { name: "Cancel plan" }).click();
 
-  await expect(yourPlan(page).getByRole("alert")).toHaveText(sentences.noProvider);
+  await expect(yourPlan(page).getByRole("alert")).toHaveText(sentences.noProvider, { timeout: 20_000 });
   await expect(stateIn(page)).toHaveText(sentences.renews(until));
   await expect(messageWith(page, "Your plan is cancelled.")).toHaveCount(0);
   expect(await razorpay.subscription(subscription)).toMatchObject({ status: "active" });
@@ -211,7 +223,7 @@ test("paying again after a cancel, before paid-until: the new subscription start
   await cancelQuestion(page).getByRole("button", { name: "Cancel plan" }).click();
   await expect(messageWith(page, "Your plan is cancelled.")).toBeVisible();
 
-  await yourPlan(page).getByRole("link", { name: "Pay for the plan" }).click();
+  await payAgain(page, "Resubscribe").click();
   await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
   await expect(page.getByText("Amount payable is ₹5")).toBeVisible();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
@@ -250,7 +262,7 @@ test("paying again after a cancel once the account has locked: the pay page take
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active", "cancelled"]);
 });
 
-test("the payments, newest first, each with the day paid, the amount, the period and its invoice; a refunded one says so; Invoice opens Razorpay's page for it in a new tab, only for its own account", async ({ page, context }) => {
+test("the payments, newest first, as a table with the day paid, the total, whether it is paid or was refunded, and its invoice; Invoice opens Razorpay's page for it in a new tab, only for its own account", async ({ page, context }) => {
   const person = await signedIn(page);
   const start = secondsNow() - 31 * day;
   const subscription = await subscribedAs(page, { start, end: start + 30 * day }, [{ start: start + 30 * day, end: start + 60 * day, paid: true }]);
@@ -261,8 +273,14 @@ test("the payments, newest first, each with the day paid, the amount, the period
 
   await openYourPlan(page);
 
-  // Both were paid today, in the stand-in's time.
-  await expect(rowsIn(page)).toHaveText([`${sentences.row(secondsNow(), start + 30 * day, start + 60 * day)} Refunded Invoice`, `${sentences.row(secondsNow(), start, start + 30 * day)} Invoice`]);
+  const table = yourPlan(page).getByRole("table", { name: "Payments" });
+  await expect(table.getByRole("columnheader")).toHaveText(["Date", "Total", "Status", "Actions"]);
+  await expect(rowsIn(page)).toHaveCount(2);
+  // Both were paid today, in the stand-in's time; the newer was refunded. No period is shown.
+  await expect(rowsIn(page).nth(0).getByRole("cell")).toHaveText([dateOf(secondsNow()), "₹1,299.00", "Refunded", "Invoice"]);
+  await expect(rowsIn(page).nth(1).getByRole("cell")).toHaveText([dateOf(secondsNow()), "₹1,299.00", "Paid", "Invoice"]);
+  await expect(rowsIn(page).nth(1).getByRole("cell").nth(1)).toHaveCSS("text-align", "right");
+  await expect(table).not.toContainText(" to ");
   const invoice = rowsIn(page).nth(1).getByRole("link", { name: "Invoice" });
   await expect(invoice).toHaveAttribute("target", "_blank");
   await expect(invoice).toHaveAttribute("rel", "noopener noreferrer");
@@ -280,7 +298,7 @@ test("the payments, newest first, each with the day paid, the amount, the period
   expect([elsewhere.status(), elsewhere.headers().location]).toEqual([302, "/"]);
 });
 
-test("a grant with no subscription: Your plan shows until when it runs, Pay for the plan with when a new plan would start and what one pays in, and no payments yet; paying makes a plan that starts after the grant, which Your plan then shows", async ({ page }) => {
+test("a grant with no subscription: Your plan shows until when it runs, Subscribe with an i that says when a new plan would start, and no payments yet; paying makes a plan that starts after the grant, which Your plan then shows", async ({ page }) => {
   const person = await signedIn(page);
   const end = new Date(Date.now() + 40 * day * 1000).toISOString().slice(0, 10);
   const until = grantEnd(end);
@@ -290,14 +308,14 @@ test("a grant with no subscription: Your plan shows until when it runs, Pay for 
   await openYourPlan(page);
 
   await expect(stateIn(page)).toHaveText(sentences.ends(until));
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toBeEnabled();
-  await expect(yourPlan(page).getByText(sentences.startsLater(until), { exact: true })).toBeVisible();
-  await expect(yourPlan(page).getByText(paymentSentences.rupeesOnly)).toBeVisible();
+  await expect(payAgain(page, "Subscribe")).toBeEnabled();
+  await expect(payAgain(page, "Resubscribe")).toHaveCount(0);
+  await expect(startsLaterHint(page, until)).toBeVisible();
   await expect(yourPlan(page).getByText(sentences.noPayments, { exact: true })).toBeVisible();
-  await expect(rowsIn(page)).toHaveCount(0);
+  await expect(yourPlan(page).getByRole("table")).toHaveCount(0);
 
   // With a live subscription that starts when the grant ends, the panel still says until when the grant runs.
-  await yourPlan(page).getByRole("link", { name: "Pay for the plan" }).click();
+  await payAgain(page, "Subscribe").click();
   await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
   await expect(page.getByText("Amount payable is ₹5")).toBeVisible();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
@@ -340,7 +358,7 @@ test("in a grant's last 7 days, the plan's end is said only while no subscriptio
   await expect(stateIn(page)).toHaveText(sentences.renews(grantEnd(endIn(5))));
 });
 
-test("a grant that ends more than 9 years from now: Pay for the plan is shown disabled, since Razorpay would refuse a plan starting after it, and no start day is given", async ({ page }) => {
+test("a grant that ends more than 9 years from now: Subscribe is shown disabled, since Razorpay would refuse a plan starting after it, and no start day is given", async ({ page }) => {
   const person = await signedIn(page);
   const end = new Date(Date.now() + 9.5 * 365 * day * 1000).toISOString().slice(0, 10);
   const until = grantEnd(end);
@@ -350,7 +368,7 @@ test("a grant that ends more than 9 years from now: Pay for the plan is shown di
   await openYourPlan(page);
 
   await expect(stateIn(page)).toHaveText(sentences.ends(until));
-  const pay = yourPlan(page).getByRole("link", { name: "Pay for the plan" });
+  const pay = payAgain(page, "Subscribe");
   await expect(pay).toBeDisabled();
   await pay.click({ force: true });
   await expect(yourPlan(page)).toBeVisible();
@@ -366,7 +384,7 @@ test("the start day and the ₹5 are not said where the plan would be charged at
   await openYourPlan(page);
   await yourPlan(page).getByRole("button", { name: "Cancel plan" }).click();
   await cancelQuestion(page).getByRole("button", { name: "Cancel plan" }).click();
-  await expect(yourPlan(page).getByRole("link", { name: "Pay for the plan" })).toBeEnabled();
+  await expect(payAgain(page, "Resubscribe")).toBeEnabled();
   await expect(page.getByText(/Razorpay takes ₹5/)).toHaveCount(0);
 
   account("end", person.email);
@@ -433,6 +451,60 @@ test("a cancel our server does not answer says so in Your plan; a session that e
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active"]);
 });
 
+test("the i beside Resubscribe shows S35 in a small box: on hover, staying while pointed at, and going when the pointer leaves; by keyboard on focus and on a press, going with Escape, which leaves the panel open, and when focus moves on", async ({ page }) => {
+  await signedIn(page);
+  const until = secondsNow() + 20 * day;
+  await paidFor(page, until - 30 * day, until);
+  await openYourPlan(page);
+  await yourPlan(page).getByRole("button", { name: "Cancel plan" }).click();
+  await cancelQuestion(page).getByRole("button", { name: "Cancel plan" }).click();
+  await expect(payAgain(page, "Resubscribe")).toBeEnabled();
+  const hint = startsLaterHint(page, until);
+
+  await hint.hover();
+  await expect(hintBox(page)).toBeVisible();
+  await expect(hintBox(page)).toHaveText(sentences.startsLater(until));
+  await hintBox(page).hover();
+  await expect(hintBox(page)).toBeVisible();
+  await yourPlan(page).getByRole("heading", { name: "Your plan" }).hover();
+  await expect(hintBox(page)).toBeHidden();
+
+  // By keyboard: from Resubscribe, Tab reaches the i.
+  await payAgain(page, "Resubscribe").focus();
+  await page.keyboard.press("Tab");
+  await expect(hint).toBeFocused();
+  await expect(hintBox(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hintBox(page)).toBeHidden();
+  await expect(yourPlan(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(hintBox(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(hintBox(page)).toBeHidden();
+  await expect(yourPlan(page)).not.toContainText(/Esc|press|key/i);
+});
+
+test("the sentence on paying in rupees shows nowhere: not beside a free account's Upgrade, not on a lapsed account's pay page, not in Your plan", async ({ page }) => {
+  const person = await signedIn(page);
+  await documentsUsed(page, 10);
+  await page.reload();
+  await expect(page.getByText(/You have used your 10 free documents\./)).toBeVisible();
+  await expect(page.getByText(sentences.rupeesOnly)).toHaveCount(0);
+
+  const until = secondsNow() + 20 * day;
+  await paidFor(page, until - 30 * day, until);
+  await openYourPlan(page);
+  await yourPlan(page).getByRole("button", { name: "Cancel plan" }).click();
+  await cancelQuestion(page).getByRole("button", { name: "Cancel plan" }).click();
+  await expect(payAgain(page, "Resubscribe")).toBeEnabled();
+  await expect(page.getByText(sentences.rupeesOnly)).toHaveCount(0);
+
+  account("end", person.email);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your plan has lapsed" })).toBeVisible();
+  await expect(page.getByText(sentences.rupeesOnly)).toHaveCount(0);
+});
+
 test("by keyboard alone: Your plan opens from the menu, keeps focus inside, closes with Escape, and gives focus back to the account button; it shows no key hints", async ({ page }) => {
   await signedIn(page);
   const until = secondsNow() + 20 * day;
@@ -481,6 +553,6 @@ test.describe("a grant's day in a browser in India", () => {
     await expect(page.getByText(ends, { exact: true })).toBeVisible();
     await openYourPlan(page);
     await expect(stateIn(page)).toHaveText(ends);
-    await expect(yourPlan(page).getByText(`Your new plan starts on ${written(next)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, { exact: true })).toBeVisible();
+    await expect(yourPlan(page).getByRole("button", { name: `Your new plan starts on ${written(next)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`, exact: true })).toBeVisible();
   });
 });

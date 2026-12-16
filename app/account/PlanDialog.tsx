@@ -2,16 +2,17 @@ import { useEffect, useEffectEvent, useId, useRef, useState, useTransition, type
 import { flushSync } from "react-dom";
 import { AskDialog } from "../AskDialog";
 import { keepFocus } from "../dialogFocus";
+import { InfoHint } from "../InfoHint";
 import { Spinner } from "../Spinner";
 import { useSignedIn } from "./AccountGate";
-import { cancelPlan, checkoutAddress, grace, invoiceAddress, noServer, paymentMethodAddress, plan as readPlan, rupeesOnly, secondsNow, type Plan, type PlanPayment } from "./client";
+import { cancelPlan, checkoutAddress, grace, invoiceAddress, noServer, paymentMethodAddress, plan as readPlan, secondsNow, type Plan, type PlanPayment } from "./client";
 import { dateOf, firstDayAfter, graceDays, lastDayPaid, planEnds } from "./dates";
 import type { RunningAccount } from "./state";
 import { TripLink } from "./TripLink";
 
 // "Your plan" (docs/designs/payments-razorpay.md, Technical Plan, section 5): Razorpay has no portal,
 // so the app shows the plan's state, the way to change how one pays or to cancel, or to pay again,
-// and the payments made. Its sentences are the design's S20 to S31, S33 and S35, word for word.
+// and the payments made. Its sentences are the design's S20 to S31 and S35, word for word.
 
 type Paid = Extract<RunningAccount, { readonly state: "paid" }>;
 
@@ -49,27 +50,25 @@ const disabledLink = (label: string) => (
 );
 
 /**
- * With nothing live, as after a cancel or on a grant: the way to pay, and in what one pays (S25,
- * S33). While paid time remains the new plan starts when it ends, and Razorpay takes ₹5 now (S35);
- * for a grant too long for Razorpay to start a plan after it, the way to pay is disabled.
+ * With nothing live, as after a cancel or on a grant: the way to pay again, "Resubscribe" for an
+ * account that has paid before and "Subscribe" for one that never has, as on a grant alone (S25;
+ * owner, 2026-12-16). While paid time remains the new plan starts when it ends and Razorpay takes ₹5
+ * now, which the "i" beside it says (S35); for a grant too long for Razorpay to start a plan after
+ * it, the way to pay is disabled.
  */
-function PayForThePlan({ paidUntil, now }: { readonly paidUntil: number; readonly now: number }) {
+function PayAgain({ paidUntil, now, paidBefore }: { readonly paidUntil: number; readonly now: number; readonly paidBefore: boolean }) {
+  const label = paidBefore ? "Resubscribe" : "Subscribe";
   const tooFar = paidUntil > now + latestStart;
   return (
-    <div className="flex flex-col gap-1">
-      <div>
-        {tooFar ? (
-          disabledLink("Pay for the plan")
-        ) : (
-          <TripLink address={checkoutAddress} className={button}>
-            Pay for the plan
-          </TripLink>
-        )}
-      </div>
-      {paidUntil > now && !tooFar ? (
-        <p className="text-ink-muted">Your new plan starts on {firstDayAfter(paidUntil)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.</p>
-      ) : null}
-      <p className="text-ink-muted">{rupeesOnly}</p>
+    <div className="flex items-center gap-1.5">
+      {tooFar ? (
+        disabledLink(label)
+      ) : (
+        <TripLink address={checkoutAddress} className={button}>
+          {label}
+        </TripLink>
+      )}
+      {paidUntil > now && !tooFar ? <InfoHint text={`Your new plan starts on ${firstDayAfter(paidUntil)}. Razorpay takes ₹5 now to confirm how you pay, and returns it.`} /> : null}
     </div>
   );
 }
@@ -109,32 +108,57 @@ function LiveActions({ newTab, cancelRef, cancelling, onCancel }: {
   );
 }
 
-/** The payments, newest first, each with its invoice (S26 to S28). */
+const cell = "px-3 py-2 text-left font-normal";
+
+/**
+ * The payments, newest first, as a table in a card (S26 to S28; owner, 2026-12-16): the day paid,
+ * the amount, whether it is paid or was refunded, and its invoice. The table scrolls within the
+ * panel when the rows are many or the window narrow; its header row stays in view.
+ */
 function Payments({ payments, newTab }: { readonly payments: readonly PlanPayment[]; readonly newTab: string }) {
+  const headingId = useId();
   return (
     <>
-      <h3 className="font-semibold">Payments</h3>
+      <h3 id={headingId} className="font-semibold">
+        Payments
+      </h3>
       {payments.length === 0 ? (
         <p className="text-ink-muted">No payments yet.</p>
       ) : (
-        <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto">
-          {payments.map((payment) => (
-            <li key={payment.invoice} className="flex flex-wrap items-baseline gap-x-2">
-              <span>
-                {dateOf(payment.paidAt)}: {amountOf(payment)}, for {dateOf(payment.from)} to {lastDayPaid(payment.until)}
-              </span>
-              {payment.refunded ? (
-                <>
-                  {" "}
-                  <span className="text-ink-muted">Refunded</span>
-                </>
-              ) : null}{" "}
-              <a href={invoiceAddress(payment.invoice)} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className="underline hover:text-ink">
-                Invoice
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="max-h-60 overflow-auto rounded-md border border-rule">
+          <table aria-labelledby={headingId} className="w-full border-collapse whitespace-nowrap">
+            <thead className="sticky top-0 bg-paper-sunk text-ink-muted">
+              <tr>
+                <th scope="col" className={cell}>
+                  Date
+                </th>
+                <th scope="col" className={`${cell} text-right`}>
+                  Total
+                </th>
+                <th scope="col" className={cell}>
+                  Status
+                </th>
+                <th scope="col" className={cell}>
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-rule">
+              {payments.map((payment) => (
+                <tr key={payment.invoice}>
+                  <td className="px-3 py-2">{dateOf(payment.paidAt)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{amountOf(payment)}</td>
+                  <td className="px-3 py-2">{payment.refunded ? "Refunded" : "Paid"}</td>
+                  <td className="px-3 py-2">
+                    <a href={invoiceAddress(payment.invoice)} target="_blank" rel="noopener noreferrer" aria-describedby={newTab} className="underline hover:text-ink">
+                      Invoice
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
@@ -212,7 +236,7 @@ function PlanBody({ plan, paidUntil, refusal, newTab, cancelRef, cancelling, onC
   if (plan === "no-answer") return <p role="alert">{noServer}</p>;
   return (
     <>
-      {plan.live ? <LiveActions newTab={newTab} cancelRef={cancelRef} cancelling={cancelling} onCancel={onCancel} /> : <PayForThePlan paidUntil={paidUntil} now={secondsNow()} />}
+      {plan.live ? <LiveActions newTab={newTab} cancelRef={cancelRef} cancelling={cancelling} onCancel={onCancel} /> : <PayAgain paidUntil={paidUntil} now={secondsNow()} paidBefore={plan.payments.length > 0} />}
       {refusal === undefined ? null : (
         <p role="alert" className="rounded-md border border-mark/40 bg-fail-wash px-3 py-2">
           {refusalTexts[refusal]}

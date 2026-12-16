@@ -280,12 +280,15 @@ now has twelve questions; each is named here by its topic.
     date ("before [lock date]", "on [lock date]") is not changed: the lock
     falls at the start of that day. The sentences this changes are S3, S8,
     S20, S21, S30, S32 and S34 (see "Every user-facing sentence").
-*   **Q14. Customers abroad are told before they leave the app.** Their card
-    is refused on Razorpay's page with Razorpay's own message (E26). The
-    sentence S33, "Payment is in Indian rupees, by an Indian card, UPI or bank
-    mandate.", shows on the pay page, in "Your plan", and in the free
-    documents' note beside "Upgrade". The account menu's "Upgrade" does not
-    show it. It is removed when section 12 is built.
+*   **Q14. Customers abroad are no longer told before they leave the app
+    (reversed by the owner on 2026-12-16).** At first S33, "Payment is in
+    Indian rupees, by an Indian card, UPI or bank mandate.", showed on the pay
+    page, in "Your plan", and in the free documents' note beside "Upgrade".
+    After testing the app the owner removed it from everywhere: "At random
+    places isn't right. Let's just remove this from everywhere." A customer
+    abroad now meets only Razorpay's own refusal of their card on its page,
+    "International cards are not supported" (E26), and comes back as after
+    any failed payment (CUJ 3) or "Cancel Payment" (CUJ 4).
 *   **Q15. Plain HTTPS calls, not Razorpay's library.** Section 10 gives the
     reasons. This departs from the owner's earlier choice of libraries over
     hand-written code (AO A26), and is recorded under Departures.
@@ -352,7 +355,7 @@ all of it":
 *   **A grant given after someone paid again:** `account grant` warns the
     owner when the account has a live subscription, since Razorpay still
     charges on its own date. Built in slice R5 (entry 11; section 9).
-*   **S33 in "Your plan" beside "Pay for the plan" only:** accepted as built.
+*   **S33 in "Your plan" beside "Pay for the plan" only:** accepted as built (and removed from everywhere on 2026-12-16, below).
 *   **A grant followed by a live subscription renews.** Raised while
     building the answers above: the record said a grant that ends last never
     renews, so a person who paid on a grant was shown S21 and S3 ("You lose
@@ -360,6 +363,23 @@ all of it":
     last counts as not renewing only while no subscription is live (section 3;
     AO section 6, corrected), whether the subscription starts after the grant
     or was already charging when it was given.
+
+### Decided by the owner on 2026-12-16, after testing "Your plan" by hand
+
+*   **The payments become a table** ("Improve the payment sections of the
+    Manage plan panel. Something like in the screenshot."): a bordered card,
+    a header row and one row per payment, with the columns "Date", "Total",
+    "Status" and "Actions" (S26, section 5). The period paid for leaves the
+    row; it can come back as a column if the owner asks.
+*   **"Pay for the plan" in "Your plan" becomes "Resubscribe", and S35 moves
+    into an "i" beside it** ("Maybe we shall change the button text to
+    'Resubscribe' the plan and in an info icon show this warning."). An
+    account that has never paid, a grant alone, reads "Subscribe" instead (the
+    planning session's addition, for the owner to confirm). The pay page keeps
+    "Pay for the plan" (S4), and the free plan "Upgrade" (S25, S35).
+*   **S33 goes from everywhere** ("At random places isn't right. Let's just
+    remove this from everywhere."), which reverses Q14. A customer abroad now
+    meets only Razorpay's refusal on its page (CUJ 12).
 
 ### Still open
 
@@ -569,15 +589,15 @@ folders) are unchanged.
     app says "Your plan is cancelled. It is paid until the end of [last day
     paid]." and works until the
     lock date like any plan that ends, with the warning of AO section 5 from
-    7 days before paid-until. "Your plan" now offers "Pay for the plan".
+    7 days before paid-until. "Your plan" now offers "Resubscribe" (S25).
 
 ### CUJ 10: The owner's grant
 
 *   **Given**: any account.
 *   **When**: the owner runs `account grant`.
 *   **Then**: as AO CUJ 9. A grant and a subscription can overlap; paid-until
-    is the later of the two. "Your plan" shows the end date and "Pay for the
-    plan".
+    is the later of the two. "Your plan" shows the end date and "Subscribe"
+    (S25; "Resubscribe" for an account that has paid before).
 
 ### CUJ 11: The owner's refund and delete
 
@@ -596,10 +616,10 @@ folders) are unchanged.
 ### CUJ 12: A customer abroad (designed, not built)
 
 *   **Today**: a person with a foreign card reaches Razorpay's page, which
-    refuses the card with "International cards are not supported" (E26). If
-    they came by the free documents' note or the pay page, they were told
-    before leaving the app (S33, Q14). They come
-    back with "Cancel Payment" or after the failure, as CUJ 3 or 4.
+    refuses the card with "International cards are not supported" (E26).
+    Nothing in the app tells them before they leave it (Q14, reversed by the
+    owner on 2026-12-16). They come back with "Cancel Payment" or after the
+    failure, as CUJ 3 or 4.
 *   **Once section 12 is built**: the app asks which currency to pay in,
     with rupees, US dollars or pounds offered and one suggested from the
     browser's time zone. The person pays the dollar or pound plan by card on
@@ -1200,13 +1220,21 @@ opened, built like the app's other dialogs, and it never leaves the app.
     or the failed payment and the lock date (S22).
 *   "Change how you pay" (S23), when the account has a live subscription.
 *   "Cancel plan" (S24), when it has a live subscription.
-*   "Pay for the plan" (S25), when it has none: after a cancel, or on a grant.
-*   Under "Payments" (S26), the account's paid invoices, newest first: the day
-    paid, the amount with its currency, the period, "Refunded" for a refunded
-    one, and "Invoice" (S27), since Q9 found that Razorpay's page shows a
-    readable invoice (E65). "No payments yet." (S28)
-    when there are none.
-*   S33, beside "Pay for the plan", since it leads to Razorpay's page.
+*   "Resubscribe" (S25), when it has none and the account has paid before,
+    as after a cancel; "Subscribe" when it never has, as on a grant alone
+    (owner, 2026-12-16; it was "Pay for the plan"). While paid time remains,
+    a round "i" beside it shows S35 in a small box, on hover, focus or a press,
+    until the pointer leaves, focus moves on or Escape; a screen reader hears
+    S35 as the button's name.
+*   Under "Payments" (S26), the account's paid invoices, newest first, as a
+    table in a bordered card (owner, 2026-12-16): columns "Date" (the day
+    paid), "Total" (the amount, right-aligned), "Status" ("Paid", or
+    "Refunded" for a fully refunded one) and "Actions" ("Invoice", S27, since
+    Q9 found that Razorpay's page shows a readable invoice, E65). The period
+    paid for is not shown; the server still keeps each period's end. The
+    table is labelled by its heading for a screen reader, and scrolls within
+    the panel, its header row in view. "No payments yet." (S28) when there are
+    none.
 *   "Close".
 
 **The call behind it.** `GET /api/v1/billing/plan`, with the session cookie
@@ -1217,20 +1245,18 @@ and does not spend the rate limit:
 200 {
   "subscription": "live" | "none",
   "payments": [
-    { "paidAt": 1765700000, "from": 1765700000, "until": 1768329000,
-      "amount": 129900, "currency": "INR", "refunded": false,
-      "invoice": "inv_…" }
+    { "paidAt": 1765700000, "amount": 129900, "currency": "INR",
+      "refunded": false, "invoice": "inv_…" }
   ]
 }
 401 { "error": "signed-out" }
 ```
 
-`paidAt` comes from the invoice's `paid_at`, kept with the row. `from` is
-the period's start and `until` its end as Razorpay billed it, kept with the
-row in `period_end` (corrected in R4: a full refund or `account end` lowers
-the row's `paid_until`, which would otherwise show a refunded period as
-ending before it began; a row written before R4 falls back to its
-`paid_until`). A lapsed
+`paidAt` comes from the invoice's `paid_at`, kept with the row. (Until the
+owner's feedback of 2026-12-16 each payment also carried `from` and
+`until`, its period, `until` from the row's `period_end`; the table shows no
+period, so they went. `period_end` is still written, so the period can come
+back as a column.) A lapsed
 account is answered `403 { "error": "lapsed" }`; it cannot open the app to ask.
 The panel shows "We can't reach our server. Try again shortly." (S29) when the
 call gets no answer.
@@ -1259,7 +1285,7 @@ pay" is disabled (owner, 2026-12-15). After a `204` the app checks in at
 once, which brings a record with `will_not_renew`, says "Your plan is
 cancelled. It is paid until the end of [last day paid]." (S34) in the
 notification area, and the panel, still open, shows the plan with nothing
-live: S21, "Pay for the plan" with S35 and S33. (Corrected in R4 on the
+live: S21, and "Resubscribe" with its "i" for S35. (Corrected in R4 on the
 owner's answer: the panel closed after a cancel.) On a refusal the panel says
 S31, or S29 for no answer, with the plan unchanged. Paid time is kept: it comes from the
 paid invoices, which a cancel does not touch, and Razorpay keeps the
@@ -1270,17 +1296,18 @@ the API, cannot be undone, and did not stop a renewal in the test account
 (E17; alternative A8). Cancelling at once gives the same result for the
 person, because paid time does not depend on the subscription being live.
 
-**Paying again after a cancel**, before paid-until: "Pay for the plan" goes to
+**Paying again after a cancel**, before paid-until: "Resubscribe" goes to
 `billing/checkout`. Q6's try found that `start_at` works (E63), so the
 server creates the subscription with `start_at` set to paid-until, the person
 pays the ₹5 authorisation on Razorpay's page, the return says S8, and the new
 plan charges from paid-until; S32 is not used. The same holds on a grant. After paid-until and during the 7 days, the new
 subscription charges at once and nothing is paid twice. Razorpay refuses a
 `start_at` 10 years or more ahead (E64): for a grant more than 9 years
-ahead "Pay for the plan" is shown disabled (owner, 2026-12-15), and should
-checkout still be reached, it answers as when Razorpay does not answer
-(`/?refused=payment-unavailable`). Before the person leaves, S35 says when
-the new plan starts and that Razorpay takes ₹5 and returns it.
+ahead "Subscribe" (or "Resubscribe") is shown disabled (owner, 2026-12-15),
+and should checkout still be reached, it answers as when Razorpay does not
+answer (`/?refused=payment-unavailable`). Before the person leaves, the "i"
+beside the button says when the new plan starts and that Razorpay takes ₹5
+and returns it (S35).
 
 **Changing how one pays.** "Change how you pay" is a link that opens
 `GET /api/v1/billing/payment-method` in a new tab (`target="_blank"`,
@@ -1879,19 +1906,17 @@ Q14, except S32, which still depends on Q6. In the words:
 | S22 | "Your plan", a failed charge | "Your last payment failed. Change how you pay before [lock date]." | New, approved |
 | S23 | "Your plan" | "Change how you pay" (opens Razorpay's page in a new tab) | New, approved |
 | S24 | "Your plan" | "Cancel plan" | New, approved |
-| S25 | "Your plan", nothing live | "Pay for the plan" | New place for S4's words, approved |
-| S26 | "Your plan" | "Payments"; each row "[day paid]: [amount], for [from] to [until]", the amount written as "₹1,299.00", with "Refunded" where it applies; "Close" | New, approved |
+| S25 | "Your plan", nothing live | "Resubscribe" once the account has paid; "Subscribe" when it never has, as on a grant alone | Changed by the owner on 2026-12-16 ("Resubscribe"); it was "Pay for the plan", S4's words. "Subscribe" is the planning session's, for the owner to confirm |
+| S26 | "Your plan" | "Payments"; a table with the columns "Date", "Total", "Status" and "Actions"; each row the day paid, the amount written as "₹1,299.00", "Paid" or "Refunded", and "Invoice"; "Close" | Changed by the owner on 2026-12-16: it was "[day paid]: [amount], for [from] to [until]" with "Refunded" where it applied. "Date", "Total", "Status", "Actions" and "Paid" are new, for the owner to approve |
 | S27 | "Your plan", per payment (Q9 found a readable invoice, E65) | "Invoice" | New, approved |
 | S28 | "Your plan" | "No payments yet." | New, approved |
 | S29 | "Your plan", no answer | "We can't reach our server. Try again shortly." | Kept words (the sign-in page's), new place |
 | S30 | Cancel question | Heading "Cancel your plan?"; "Nothing more will be charged. You can use the app until the end of [last day paid]. Your projects lock 7 days after that, on [lock date], unless you pay again."; "Cancel plan"; "Keep plan" | New, approved |
 | S31 | Cancel, Razorpay not answering | "We can't reach our payment provider. Your plan is unchanged. Try again shortly." | New, approved |
 | S32 | "Pay for the plan" before paid-until, only if Q6 finds that `start_at` does not work | "Your plan is paid until the end of [last day paid]. A new plan is charged today and runs for a month from today." with "Pay now" and "Not now" | Not used: Q6's try found that `start_at` works (E63) |
-| S33 | Pay page, "Your plan" (beside "Pay for the plan"), and the free documents' note beside "Upgrade" (Q14) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | New, approved; removed when section 12 is built |
+| S33 | Nowhere (it was on the pay page, in "Your plan" and in the free documents' note) | "Payment is in Indian rupees, by an Indian card, UPI or bank mandate." | Removed from everywhere by the owner on 2026-12-16 (Q14) |
 | S34 | After cancelling (notice) | "Your plan is cancelled. It is paid until the end of [last day paid]." | New, approved |
-| S35 | "Your plan", beside "Pay for the plan" and above S33, only while paid time remains | "Your new plan starts on [first day of the new plan]. Razorpay takes ₹5 now to confirm how you pay, and returns it." | New, approved by the owner on 2026-12-15. [first day of the new plan] is the day after [last day paid] |
-
-In the "Payments" rows of S26, [until] is written as the last day paid too.
+| S35 | "Your plan", in the box of a round "i" beside "Resubscribe" or "Subscribe", only while paid time remains; also the "i" button's name for a screen reader | "Your new plan starts on [first day of the new plan]. Razorpay takes ₹5 now to confirm how you pay, and returns it." | New, approved by the owner on 2026-12-15; moved into the "i" by the owner on 2026-12-16 (it was a line under the button). [first day of the new plan] is the day after [last day paid] |
 
 Razorpay's own pages are in Razorpay's words, which the app does not set.
 The restore question before leaving the app ("Leave without your restored
@@ -2064,7 +2089,7 @@ outside the repository; the facts used here are in the appendix.
 | UPI rules for revoke and pause (Q7, E44) | The business breaks an NPCI rule | Both are now in the message to support, and the accountant is asked (issue 145, items 20 and 21) |
 | Razorpay's checkout loads third parties' frames (E36) | A person's browser talks to Stripe and hCaptcha on Razorpay's page | It is on Razorpay's page, not ours; the privacy wording names Razorpay as the processor |
 | The rupee plan's GST treatment | The price shown is wrong by 18% | The accountant answers before the plan is made (Q4) |
-| A customer abroad cannot pay | Lost sales abroad | Q14's sentence; section 12 once Q2 passes |
+| A customer abroad cannot pay | Lost sales abroad | Razorpay's own refusal on its page (Q14, reversed 2026-12-16); section 12 once Q2 passes |
 
 ## Before launch
 
@@ -2399,8 +2424,8 @@ above.
 #### 26. `app/account/PlanDialog.tsx` (Create)
 
 *   **Type / Scope**: React component. R4.
-*   **Proposed Changes**: "Your plan" as section 5, with S20 to S31, S33,
-    S34 and S35 (S32 is not used, Q6). It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
+*   **Proposed Changes**: "Your plan" as section 5, with S20 to S31, S34 and
+    S35 (S33 removed by the owner on 2026-12-16) (S32 is not used, Q6). It is a dialog like `app/AskDialog.tsx`; meets WCAG 2.2 AA (a labelled
     dialog, focus moved into it and back, every action reachable by keyboard);
     and its links to Razorpay say they open a new tab to a screen reader. As
     built in R4: S34 is said by the gate (`AccountGate.tsx`), which also
