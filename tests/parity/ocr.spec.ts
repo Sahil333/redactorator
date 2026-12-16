@@ -1,9 +1,10 @@
-// The OCR engine in the built app (docs/designs/ocr-and-images.md, slices S5 and S3, G30), run by
-// `pnpm parity` only: the real engine reads the phase 7 spike's synthetic pages, through the whole
-// app, from add to join, and its words are compared with those the spike's own browser worker read
-// of the same pictures; and Auto's recall on those scanned forms is measured against the same forms
-// as typed PDFs. A difference is not a failure: the list is for the owner to read, as G30's
-// measures are, which the run records beside it. README.md here says what the data folder holds.
+// The OCR engine in the built app (docs/designs/ocr-and-images.md, slices S5, S3 and S9, G30, Q4),
+// run by `pnpm parity` only: the real engine reads the phase 7 spike's synthetic pages, through the
+// whole app, from add to join, and its words are compared with those the spike's own browser worker
+// read of the same pictures; Auto's recall on those scanned forms is measured against the same forms
+// as typed PDFs; and a page stored as strips is read against the same page as one picture. A
+// difference is not a failure: the list is for the owner to read, as G30's measures are, which the
+// run records beside it. README.md here says what the data folder holds.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -20,7 +21,7 @@ import type { FindingChange, FindingPlace, Hit } from "../../engine/model/findin
 import type { PageIndex } from "../../engine/model/geometry";
 import { isRecord } from "../../engine/model/guards";
 import { resolve } from "../../engine/model/resolver";
-import { addDocuments, documentId, explorer, firstProject, inExplorer, openApp, openPdf, projectFolder, READER, saved as allSaved, show, storedJson, storedText } from "../e2e/app";
+import { addDocuments, documentId, explorer, firstProject, fixturePath, inExplorer, openApp, openPdf, projectFolder, READER, saved as allSaved, show, storedJson, storedText } from "../e2e/app";
 import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
@@ -227,10 +228,10 @@ const isQuad = (value: unknown): value is readonly (readonly [number, number])[]
 const parseWords = (value: unknown): Word[] =>
   isRecord(value) && Array.isArray(value.words) ? value.words.flatMap((word: unknown) => (isRecord(word) && typeof word.text === "string" && isQuad(word.quad) ? [{ text: word.text, quad: word.quad }] : [])) : [];
 
-/** The words the app stored for page `index` of `file`, their corners in the picture's pixels. */
-async function appWords(page: Page, file: string, index: number): Promise<Word[]> {
+/** The words the app stored for page `index` of `file`, their corners in the pixels of a page scanned at `pointsPerPixel`. */
+async function appWords(page: Page, file: string, index: number, pointsPerPixel = POINTS_PER_PIXEL): Promise<Word[]> {
   const folder = `${await projectFolder(page, firstProject)}/.redactorator/ocr/${await documentId(page, firstProject, file)}`;
-  const inPixels = ([x, y]: readonly [number, number]): readonly [number, number] => [x / POINTS_PER_PIXEL, y / POINTS_PER_PIXEL];
+  const inPixels = ([x, y]: readonly [number, number]): readonly [number, number] => [x / pointsPerPixel, y / pointsPerPixel];
   return parseWords(await storedJson(page, `${folder}/${index}.json`)).map(({ text, quad }) => ({ text, quad: quad.map(inPixels) }));
 }
 
@@ -537,6 +538,143 @@ async function readSet(page: Page, testInfo: TestInfo, set: (typeof sets)[number
 }
 
 test.describe.configure({ mode: "serial" });
+
+// ---------------------------------------------------------------------------------------------
+// Q4, a scan stored as strips (slice S9; T8): fixtures/ocr-strips.pdf is one page stored as four
+// pictures, one edge running through a line of writing; the same page as one picture is made here
+// from the strips' own pixels. The real engine reads both, and each word of the page, as
+// fixtures/ocr-strips.json gives it, is read, read with more on it, read as something else, or
+// lost. Nothing of the data folder is read; the run writes into it as the other measures do.
+
+interface StripWord {
+  readonly text: string;
+  readonly line: number;
+  readonly box: readonly [number, number, number, number];
+}
+
+interface StripsTruth {
+  readonly pointsAPixel: number;
+  readonly edges: readonly number[];
+  readonly words: readonly StripWord[];
+}
+
+const stripsFixture = fixturePath("fixtures/ocr-strips.pdf");
+
+function stripsTruth(): StripsTruth {
+  const truth: unknown = JSON.parse(readFileSync(fixturePath("fixtures/ocr-strips.json"), "utf8"));
+  if (!isRecord(truth) || typeof truth.pointsAPixel !== "number" || !Array.isArray(truth.edges) || !Array.isArray(truth.words)) throw new Error("fixtures/ocr-strips.json is not as make_fixtures.py writes it");
+  const words = truth.words.flatMap((word: unknown) => {
+    if (!isRecord(word) || typeof word.text !== "string" || typeof word.line !== "number" || !Array.isArray(word.box)) return [];
+    const [x0, y0, x1, y1] = word.box.map(Number);
+    if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return [];
+    const box: StripWord["box"] = [x0, y0, x1, y1];
+    return [{ text: word.text, line: word.line, box }];
+  });
+  return { pointsAPixel: truth.pointsAPixel, edges: truth.edges.map(Number), words };
+}
+
+/** The strips' pixels stacked into one picture drawn over the whole page, as the same page scanned whole: a PDF at `path`. */
+function onePicture(truth: StripsTruth, path: string): string {
+  const strips = new mupdf.PDFDocument(readFileSync(stripsFixture));
+  const pictures = strips.loadPage(0).getObject().get("Resources").get("XObject");
+  const pixmaps = Array.from({ length: truth.edges.length + 1 }, (_, at) => strips.loadImage(pictures.get(`Im${at}`)).toPixmap());
+  const width = pixmaps[0]?.getWidth() ?? 0;
+  const whole = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, width, pixmaps.reduce((sum, strip) => sum + strip.getHeight(), 0)], false);
+  const samples = whole.getPixels();
+  let row = 0;
+  for (const strip of pixmaps) {
+    const [stride, pixels] = [strip.getStride(), strip.getPixels()];
+    for (let y = 0; y < strip.getHeight(); y++, row++) samples.set(pixels.subarray(y * stride, y * stride + width), row * whole.getStride());
+  }
+  strips.destroy();
+  const document = new mupdf.PDFDocument();
+  const resources = document.newDictionary();
+  const xobjects = document.newDictionary();
+  resources.put("XObject", xobjects);
+  xobjects.put("Im0", document.addImage(new mupdf.Image(whole)));
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, resources, "q 612 0 0 792 0 0 cm /Im0 Do Q"));
+  writeFileSync(path, saved(document));
+  return path;
+}
+
+/** How many pictures preparation listed to read on the first page of `file`. */
+async function picturesRead(page: Page, file: string): Promise<number> {
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const pictures: unknown = isRecord(stored) && Array.isArray(stored.pictures) ? stored.pictures[0] : undefined;
+  return Array.isArray(pictures) ? pictures.length : 0;
+}
+
+/** How much two upright boxes overlap, in square pixels. */
+const overlap = ([ax0, ay0, ax1, ay1]: readonly number[], [bx0, by0, bx1, by1]: readonly number[]) =>
+  Math.max(0, Math.min(ax1 ?? 0, bx1 ?? 0) - Math.max(ax0 ?? 0, bx0 ?? 0)) * Math.max(0, Math.min(ay1 ?? 0, by1 ?? 0) - Math.max(ay0 ?? 0, by0 ?? 0));
+
+/**
+ * Each word of the page, with the words the app read that lie on it, each counted on the word its
+ * upright box overlaps most: "read" when that is its text alone; "read, with …" when more was read
+ * on it besides, such as a piece of a cut line; "read as …" with what was read there, left to right,
+ * when none has its text; "lost" when nothing was read there. With each word, what
+ * was read on it and where, as upright boxes in the page's pixels; and the words read on no word.
+ */
+function scoreWords(truth: StripsTruth, read: readonly Word[]) {
+  const found = truth.words.map((): { readonly text: string; readonly box: readonly number[] }[] => []);
+  const elsewhere: { readonly text: string; readonly box: readonly number[] }[] = [];
+  for (const { text, quad } of read) {
+    const xs = quad.map(([x]) => Math.round(x));
+    const ys = quad.map(([, y]) => Math.round(y));
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const areas = truth.words.map((word) => overlap(box, word.box));
+    const at = areas.indexOf(Math.max(...areas));
+    if ((areas[at] ?? 0) === 0) elsewhere.push({ text, box });
+    else found[at]?.push({ text, box });
+  }
+  const placed = found.map((there) => there.toSorted((a, b) => (a.box[0] ?? 0) - (b.box[0] ?? 0)));
+  const outcomes = truth.words.map(({ text }, at) => {
+    const there = (placed[at] ?? []).map((each) => each.text);
+    if (there.length === 0) return "lost";
+    if (!there.includes(text)) return `read as ${there.join(" ")}`;
+    return there.length === 1 ? "read" : `read, with ${there.filter((each, index) => each !== text || index !== there.indexOf(text)).join(" ")}`;
+  });
+  const counted = (outcome: (each: string) => boolean) => outcomes.filter(outcome).length;
+  return { outcomes, counts: { words: truth.words.length, read: counted((each) => each === "read"), readWithMore: counted((each) => each.startsWith("read, with")), readWrongly: counted((each) => each.startsWith("read as")), lost: counted((each) => each === "lost"), readOnNoWord: elsewhere.length }, placed, elsewhere };
+}
+
+type StripsReading = ReturnType<typeof scoreWords>;
+
+/** For each edge between two strips, the lines it runs through and the nearest above and below it: each word, its ink box, and what each reading read on it and where. */
+function atEdges(truth: StripsTruth, strips: StripsReading, whole: StripsReading) {
+  const reading = (scored: StripsReading, at: number) => ({ outcome: scored.outcomes[at], read: scored.placed[at] });
+  const lines = Map.groupBy(truth.words.map((word, at) => ({ ...word, strips: reading(strips, at), whole: reading(whole, at) })), ({ line }) => line);
+  const ink = [...lines].map(([line, words]) => ({ line, top: Math.min(...words.map(({ box }) => box[1])), bottom: Math.max(...words.map(({ box }) => box[3])), words }));
+  return truth.edges.map((row) => {
+    const through = ink.filter(({ top, bottom }) => top < row && row < bottom);
+    const above = ink.filter(({ bottom }) => bottom <= row).at(-1);
+    const below = ink.find(({ top }) => top >= row);
+    return {
+      row,
+      runsThroughALine: through.length > 0,
+      lines: [above, ...through, below].flatMap((each) => (each === undefined ? [] : [{ line: each.line, words: each.words.map(({ text, box, strips: inStrips, whole: inWhole }) => ({ text, box, strips: inStrips, whole: inWhole })) }])),
+    };
+  });
+}
+
+test("Q4: a page stored as four strips, one edge through a line, read by the real engine against the same page as one picture", async ({ page }, testInfo) => {
+  test.setTimeout(15 * 60_000);
+  const truth = stripsTruth();
+  const whole = onePicture(truth, testInfo.outputPath("ocr-strips-whole.pdf"));
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, stripsFixture);
+  await joins(page, "ocr-strips.pdf", 10);
+  await addDocuments(page, whole);
+  await joins(page, "ocr-strips-whole.pdf", 10);
+  // Read strip by strip: four pictures, against one.
+  expect([await picturesRead(page, "ocr-strips.pdf"), await picturesRead(page, "ocr-strips-whole.pdf")]).toEqual([truth.edges.length + 1, 1]);
+  const strips = scoreWords(truth, await appWords(page, "ocr-strips.pdf", 0, truth.pointsAPixel));
+  const one = scoreWords(truth, await appWords(page, "ocr-strips-whole.pdf", 0, truth.pointsAPixel));
+  const differ = truth.words.flatMap(({ text, line }, at) => (strips.outcomes[at] === one.outcomes[at] ? [] : [{ text, line, strips: strips.outcomes[at], whole: one.outcomes[at] }]));
+  await mkdir(out, { recursive: true });
+  await writeFile(join(out, "strips-words.json"), `${JSON.stringify({ edges: atEdges(truth, strips, one), differ }, null, 1)}\n`);
+  await record("Q4, a page stored as strips", { strips: strips.counts, onePicture: one.counts, wordsThatDiffer: differ, readOnNoWord: { strips: strips.elsewhere, onePicture: one.elsewhere } });
+});
 
 test("the data folder holds the spike's sets and its browser readings", () => {
   expect(missingFromData(), `Missing from the data folder (${data}); tests/parity/README.md says how to make them`).toEqual([]);

@@ -159,9 +159,24 @@ Auto's recall also reads, from the data folder itself, the typed forms
 `filled/<document>.pdf` and the model's `models/published/`, as
 `pipeline.spec.ts` does.
 
-The first test fails, naming each path, when one of these is missing.
+The test of a scan stored as strips needs none of these: it reads only
+`fixtures/ocr-strips.pdf` and `fixtures/ocr-strips.json`. It runs first, so
+that a missing data folder does not skip it; every other test of the spec
+needs the folder, and the first of them fails, naming each path, when one of
+these is missing. The spec runs in order and stops at its first failure, so a
+failure of the strips test skips the measures after it: run them alone with
+`--grep-invert Q4`.
 
 ### What it does
+
+- A scan stored as strips (slice S9, Q4): `fixtures/ocr-strips.pdf`, one page
+  stored as four pictures stacked top to bottom, the second edge running
+  through a line of writing, the other two between lines; and the same page as
+  one picture, made from the strips' own pixels. The real engine reads both, in
+  one project with OCR on. Each word of the page, as `fixtures/ocr-strips.json`
+  gives it, is then read, read with something more on it, read as something
+  else, or lost: each word the app read counts on the word its upright box
+  overlaps most.
 
 - For each set, one PDF of its 40 pictures, each drawn over a page of its own at
   300 dots an inch, added to a new project with OCR on; the time from add to
@@ -196,7 +211,12 @@ The first test fails, naming each path, when one of these is missing.
 ### Output
 
 Into `runs/parity-ocr/` in the data folder: `measures.json`, G30's measures
-(Auto's recall under "Auto's recall, typed forms" and "Auto's recall, <set>"), and
+(Auto's recall under "Auto's recall, typed forms" and "Auto's recall, <set>",
+and the strips' counts under "Q4, a page stored as strips"); `strips-words.json`:
+for each edge between two strips, the line it runs through and the nearest above
+and below it, each word with its ink box and what each reading read on it and
+where, and every word the two readings read differently (the fixture's text is
+made up); and
 for each run `<set>-<threads>-words.json`: for each page, its words read by the
 app and by the spike, those the same in text and within 2 pixels, those of the
 same text elsewhere (with how far), and those only one side read. No text of a
