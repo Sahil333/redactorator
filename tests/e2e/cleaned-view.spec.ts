@@ -400,6 +400,7 @@ test("while a switch's file is made, the eye stays on and the pages last shown s
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(outdatedPage(page).locator("canvas")).toBeVisible();
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
+  await expect(toolButtons(page)).toHaveCount(2);
   for (const tool of await toolButtons(page).all()) await expect(tool).toBeDisabled();
   await expect(making(page, "pseudonymised")).toHaveCount(0, { timeout: 10_000 });
   await expect(outdatedPage(page)).toHaveCount(0);

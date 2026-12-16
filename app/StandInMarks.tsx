@@ -13,15 +13,18 @@ import { reachText } from "./StandInsTab";
  * where no such word is under it, where it is written level.
  */
 function leaningPlace({ box }: WrittenStandIn, text: PageText | undefined): Quad | undefined {
-  const under = (text?.ocrWords ?? []).filter(({ quad }) => {
-    const [xs, ys] = [quad.map(([x]) => x), quad.map(([, y]) => y)];
-    return Math.max(...xs) > box.x0 && Math.min(...xs) < box.x1 && Math.max(...ys) > box.y0 && Math.min(...ys) < box.y1;
+  // The writer starts a stand-in on our layer at its word's start: a word under it that starts
+  // elsewhere, as one read from a picture under typed text can, is not its line.
+  const startsHere = ({ quad: [start, , , lowerStart] }: { readonly quad: Quad }) =>
+    Math.min(Math.abs(start[0] - box.x0), Math.abs(lowerStart[0] - box.x0)) <= Math.hypot(lowerStart[0] - start[0], lowerStart[1] - start[1]);
+  const word = (text?.ocrWords ?? []).find((each) => {
+    const ys = each.quad.map(([, y]) => y);
+    return startsHere(each) && Math.max(...ys) > box.y0 && Math.min(...ys) < box.y1;
   });
-  const fromStart = (quad: Quad) => Math.abs(quad[0][0] - box.x0);
-  const word = under.toSorted((a, b) => fromStart(a.quad) - fromStart(b.quad))[0];
   if (word === undefined) return undefined;
   const [start, end, , lowerStart] = word.quad;
   const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  if (run === 0) return undefined;
   const [dx, dy] = [(end[0] - start[0]) / run, (end[1] - start[1]) / run];
   // The stand-in's box spans its length along whichever page axis its line runs nearer.
   const length = Math.abs(dx) >= Math.abs(dy) ? (box.x1 - box.x0) / Math.abs(dx) : (box.y1 - box.y0) / Math.abs(dy);
