@@ -46,8 +46,6 @@ async function saveAs(blob: Blob, name: string, { description, ending }: FileKin
 /** Saves a PDF where the user picks. */
 export const savePdf = (pdf: Blob, name: string) => saveAs(pdf, name, { description: "PDF", ending: ".pdf" });
 
-const imageNames: Readonly<Record<ImageFormat, string>> = { png: "PNG image", jpeg: "JPEG image", webp: "WebP image" };
-
 /**
  * Saves a cleaned file where the user picks, named `<picked file>-<ending>`: a PDF, or for a
  * document made from an image file an image in its format (docs/designs/ocr-and-images.md, G23).
@@ -55,8 +53,8 @@ const imageNames: Readonly<Record<ImageFormat, string>> = { png: "PNG image", jp
 export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string, format: ImageFormat | undefined): Promise<void> {
   const name = `${baseName(picked)}-${ending}`;
   if (format === undefined) return savePdf(new Blob([bytes], { type: "application/pdf" }), `${name}.pdf`);
-  const { type, ending: extension } = imageFiles[format];
-  return saveAs(new Blob([bytes], { type }), `${name}${extension}`, { description: imageNames[format], ending: extension });
+  const { name: description, type, endings: [extension] } = imageFiles[format];
+  return saveAs(new Blob([bytes], { type }), `${name}${extension}`, { description, ending: extension });
 }
 
 /** A restored reply's file: the chosen file's name with "-restored" before its ending, or "Restored reply.md" for a pasted one. */

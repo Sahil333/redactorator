@@ -23,6 +23,7 @@ import {
   fixturePath,
   inExplorer,
   marks,
+  oneWordPdf,
   openApp,
   openPdf,
   saved,
@@ -83,6 +84,24 @@ for (const journey of journeys) {
     await judgeListed(fixturePath(journey.fixture), output, entry.checks);
   });
 }
+
+test("an image file's cleaned file, kept while another document is open and shown again, still downloads as the image", async ({ page }) => {
+  const fixture = "fixtures/picture-meta.png";
+  const file = basename(fixture);
+  await openApp(page);
+  await openPdf(page, fixturePath(fixture), oneWordPdf);
+  await show(page, file);
+  await showCleaned(page);
+  await show(page, "one-word.pdf");
+  await show(page, file);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+
+  const output = await saveFile(page, () => downloadButton(page).click());
+
+  expect(basename(output)).toBe("picture-meta-preview.png");
+  expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe("png");
+  await judgeListed(fixturePath(fixture), output, [{ check: "image-data" }]);
+});
 
 test("an image file of two frames is refused when added, and so is one of more than 40 million pixels", async ({ page }) => {
   // A plain white picture of 6,400 by 6,260 pixels, 40,064,000 in all, which compresses to little.

@@ -16,15 +16,15 @@ export const imageFormats = ["png", "jpeg", "webp"] as const;
 
 export type ImageFormat = (typeof imageFormats)[number];
 
-/** Each image format's media type and the ending its files are saved with. */
-export const imageFiles: Readonly<Record<ImageFormat, { readonly type: string; readonly ending: string }>> = {
-  png: { type: "image/png", ending: ".png" },
-  jpeg: { type: "image/jpeg", ending: ".jpg" },
-  webp: { type: "image/webp", ending: ".webp" },
+/** Each image format's name, its media type, and the endings its files' names may have, the one it is saved with first. */
+export const imageFiles: Readonly<Record<ImageFormat, { readonly name: string; readonly type: string; readonly endings: readonly [string, ...string[]] }>> = {
+  png: { name: "PNG image", type: "image/png", endings: [".png"] },
+  jpeg: { name: "JPEG image", type: "image/jpeg", endings: [".jpg", ".jpeg"] },
+  webp: { name: "WebP image", type: "image/webp", endings: [".webp"] },
 };
 
 /** The endings an image file's name may have. */
-export const imageEnding = /\.(png|jpe?g|webp)$/i;
+export const imageEnding = new RegExp(`(${imageFormats.flatMap((format) => imageFiles[format].endings.map((ending) => `\\${ending}`)).join("|")})$`, "i");
 
 /** Whether a chosen file may be an image document, by its type or its name; its first bytes decide (`imageFormatOf`). */
 export const isImageFile = (file: { readonly type: string; readonly name: string }): boolean =>

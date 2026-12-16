@@ -239,7 +239,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
     for (const each of added) {
       const { id, file, bytes, sha256, reading, toRead, format } = each;
       // The original keeps its own name, and so its type; one with no name left is named by its format.
-      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].ending}`), [...taken, RECORDS]);
+      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS]);
       taken.push(name);
       const document: ProjectDocument = {
         id,

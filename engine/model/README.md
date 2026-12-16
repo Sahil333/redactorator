@@ -37,10 +37,10 @@ available are the ones declared in `engine/globals.ts`.
   name; intake and restore both tell a PDF by it.
 - `imageFormats` (`png`, `jpeg`, `webp`) and `ImageFormat`: the image files
   that can be documents (docs/designs/ocr-and-images.md, G22). `imageFiles`
-  gives each format's media type and the ending its files are saved with
-  (`.png`, `.jpg`, `.webp`). `isImageFile(file)`: whether a chosen file may be
-  an image document, by its type or a `.png`, `.jpg`, `.jpeg` or `.webp`
-  name. `imageFormatOf(bytes)`: the format a file's first bytes say it is (the
+  gives each format's name, its media type, and the endings its files' names
+  may have, the one it is saved with first (`.png`, `.jpg` then `.jpeg`,
+  `.webp`); `imageEnding` matches any of them. `isImageFile(file)`: whether a
+  chosen file may be an image document, by its type or its name's ending. `imageFormatOf(bytes)`: the format a file's first bytes say it is (the
   PNG signature, a JPEG's `FF D8 FF`, or `RIFF` and `WEBP`), or undefined for
   none of the three; intake decides by it (T38).
 - `PageModel` and `DocumentModel` (at least one page).
