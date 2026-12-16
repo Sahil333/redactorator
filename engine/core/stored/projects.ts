@@ -3,7 +3,7 @@
 // that build's project file and what it derived from the originals; files are only ever added, so
 // an older build still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3),
 // but for a removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
-import { isReaderTag, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
+import { imageFiles, isReaderTag, type ImageFormat, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import { isPageIndex } from "../../model/geometry";
 import type { Mark } from "../../model/marks";
@@ -88,6 +88,8 @@ export interface NewDocument extends PreparedFiles {
   readonly sha256: string;
   /** Whether it is written still to be read: OCR is on and preparation listed pictures to read (T5). */
   readonly toRead: boolean;
+  /** The format of an image file, which was wrapped as a one-page PDF; absent for a PDF (T38). */
+  readonly format?: ImageFormat;
 }
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
@@ -235,8 +237,9 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
   let decided: Awaited<ReturnType<Keep>>;
   try {
     for (const each of added) {
-      const { id, file, bytes, sha256, reading, toRead } = each;
-      const name = unique(safeName(file, "Document.pdf"), [...taken, RECORDS]);
+      const { id, file, bytes, sha256, reading, toRead, format } = each;
+      // The original keeps its own name, and so its type; one with no name left is named by its format.
+      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS]);
       taken.push(name);
       const document: ProjectDocument = {
         id,
@@ -250,6 +253,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         removedSeen: [],
         rejected: [],
         ...(toRead && { ocr: "pending" }),
+        ...(format !== undefined && { format }),
       };
       started.push({ document, chosen: file, paths: [`${folder}/${name}`, ...preparedPaths(folder, tag, id)] });
       await store.write(`${folder}/${name}`, bytes);

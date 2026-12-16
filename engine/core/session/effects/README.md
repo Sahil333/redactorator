@@ -7,9 +7,10 @@ PDF worker, applying (writing the cleaned file), planning and confirming an
 approval, adding documents, reading stored readings, preparing documents again
 for this build, saving the project record, and Auto mode's runs, findings
 reviews and profile. Each effect receives its
-dependencies (store, folder, PDF client, the gate's `allowed`, `view`,
+dependencies (store, folder, PDF client, the host's image codec, the gate's `allowed`, `view`,
 `dispatch` and `change`, and for adding, `intake`, which reads the chosen files
-and has the PDF worker prepare them within the allowance's budget, and the
+and has the PDF worker prepare them within the allowance's budget, an image
+file decoded by the host and wrapped as a one-page PDF first, and the
 `allowance`, which the written documents are claimed from) from
 [`../facade.ts`](../facade.ts), and reports what happened as `SessionChange`
 records that the [slices](../slices/README.md) reduce.
@@ -25,16 +26,36 @@ records that the [slices](../slices/README.md) reduce.
   - `applyOutput(view, host, dispatch)`: writes and checks the open
     document's cleaned file in the Session's mode through `PdfClient.apply`,
     passing a refusal's code and data through. `host` is the PDF client, the
-    project's store and folder, and the saver's `file` and `flush`. A document
+    host's image codec (`ImageCodec`), the
+    project's store and folder, and the saver's `file` and `flush`. For a
+    document made from an image file (`ProjectDocument.format`), the PDF once
+    checked is made into an image in that format by `cleanedImage`; a refusal
+    there dispatches `applyFailed` and is returned, and otherwise `applied`
+    carries the image as `image` (docs/designs/ocr-and-images.md, T39). A document
     with a lost mark (`documentStatus`) is refused as `mark-lost`, naming its
     first page, before the worker is asked. Whether our OCR layer stays in the
     file (`hadLayer`, T33) is read from the removal kinds the document's stored
     text holds (`model/document.ts:hadForeignLayer`). When the Session keeps a file for
     the document whose tag still matches (`selectors.ts:keptFile`), it writes
     nothing: `PdfClient.show` opens the kept bytes as the output, and
-    `keptShown` is dispatched with the kept pages object itself, so the app
+    `keptShown` is dispatched with the kept pages object itself, and the kept
+    `image` when there is one, so the app
     sees the same file and raises no new "Checked" notice (decision 61); no
     `applyStarted`, so the operation stays idle, and no stand-ins are given.
+- `cleanedImage.ts` (docs/designs/ocr-and-images.md, T39)
+  - `cleanedImage(format, client, codec)`: the open document's cleaned file,
+    which `apply` wrote and checked as a PDF, as a file of `format`. A PNG or a
+    JPEG is written by the PDF worker (`PdfClient.encode`); a WebP is written
+    by the host without loss (`ImageCodec.encodeWebp`), and the colour profile
+    its encoder adds is cut by the PDF worker (`PdfClient.cutProfile`). The
+    file is decoded again by the host and checked against the page as drawn:
+    a PNG or a WebP must show every pixel of it, and a JPEG must keep every
+    change the cleaning made (`keepsChanges`): each pixel the page changed
+    from the working copy (`before`) moves from it by at least half as far,
+    in its largest channel; pixels the page did not change are not judged. A
+    file that fails, decodes at another size or holds more than one frame is
+    refused with `check-failed`, and a WebP the host can't write with
+    `apply-failed`.
 - `standIns.ts`
   - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
     waits for the save (below); the table and its revision, or `save-failed`.
@@ -58,7 +79,8 @@ records that the [slices](../slices/README.md) reduce.
     hold one no earlier approval of it listed, or when the document's findings
     review is open; otherwise it lands at once.
 - `add.ts`
-  - `adderOf(host)`: builds `documents.add` plus `settled()`. A file intake
+  - `adderOf(host)`: builds `documents.add` plus `settled()`. `addStarted`
+    names the chosen documents `../../intake.ts:chosenDocuments` gives. A file intake
     marks to be read is written still being read (`ocr: "pending"`), with no
     spread, and queued (`ocrQueued`); `add` names it in `reading` as well as
     in `added` (docs/designs/ocr-and-images.md, T5). Intake gets the
@@ -102,7 +124,9 @@ records that the [slices](../slices/README.md) reduce.
     mark found on its first attempt loads the engine again; on its second the
     queue stops with `engine-load`. `retry()` reads on from there (T15).
   - A reading stopped after its last page starts again at the layer step, on
-    the document prepared again from its original (T16).
+    the document prepared again from its original (T16) through
+    `../../intake.ts:prepareOriginal`: an image file's original is decoded by
+    the host's codec and wrapped by the PDF worker first (T38).
   - The worker is ended when the queue is empty or stops (T17).
   - `pause()` and `unpause()` keep the OCR worker apart from the model
     worker (T17): `pause` lets a page already asked for finish, its answer
@@ -135,7 +159,10 @@ records that the [slices](../slices/README.md) reduce.
 - `reprepare.ts`
   - `updaterOf(host)`: `update()` prepares again, one document at a time,
     every document whose tag-folder files are missing or damaged, then saves;
-    `settled()`. It is the only code that prepares a document again. It halts
+    `settled()`. It prepares each original through
+    `../../intake.ts:prepareOriginal` with the host's `preparers`, the PDF
+    worker and the image codec, so an image file's original is decoded and
+    wrapped again first (T38). It is the only code that prepares a document again. It halts
     the reading queue first, which drops an answer in flight, and lets it read
     again when it has finished (T13, T16). A joined document with stored words
     gets our layer again on its prepared copy from the OCR worker, with no
@@ -387,8 +414,11 @@ records that the [slices](../slices/README.md) reduce.
   (`save.ts`, asked for by `findings.ts`), `writeOriginals` (`add.ts`), and
   `savePrepared` (`reprepare.ts`), all into the tag folder.
 - PDF worker calls through `PdfClient`: `open`, `text`, `render` (`open.ts`),
-  `apply` (`apply.ts`), `prepare` (`reprepare.ts`) and `match`
+  `apply` (`apply.ts`), `encode` and `cutProfile` (`cleanedImage.ts`),
+  `prepare` and `wrap` (`reprepare.ts`, `ocrQueue.ts`) and `match`
   (`readings.ts:findPlaces`, used by `add.ts` and `plan.ts`).
+- Host image codec calls through `ImageCodec`: `decode` (`reprepare.ts`,
+  `ocrQueue.ts`, `cleanedImage.ts`) and `encodeWebp` (`cleanedImage.ts`).
 - Restore worker calls through `RestoreClient`: `restore`, `page` and `close`
   (`restore.ts`).
 - Dispatches `SessionChange` records to the engine state, including
@@ -405,3 +435,7 @@ records that the [slices](../slices/README.md) reduce.
 ## Verification
 
 - Run: `pnpm test`
+- `cleanedImage.test.ts` checks the JPEG check: a JPEG that moved every pixel
+  a little but kept every change is kept; one with part of a blanked region
+  still holding the original pixels, or one that decodes at another size, is
+  refused.

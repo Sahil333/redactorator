@@ -385,7 +385,13 @@ Two more things have to change for OCR to fit:
 *   **Q6. How long a large image file holds the add's lock, and what it needs
     in memory** (T38). Probe 5 measured 10 to 35 seconds and 1.5 to 1.7 GB
     for a 48-megapixel picture, in Node. Measured in a Chrome worker in slice
-    S8, and the limit of 40 million pixels is set from it.
+    S8, and the limit of 40 million pixels is set from it. **Measured in S8**
+    (Chrome 159, headless, Apple M-series, made-up photo-like JPEGs of 4.4,
+    8.8 and 14.6 MB): the add takes 2.8, 5.3 and 8.9 seconds for 12, 24 and
+    40 megapixels, the lock held throughout; the renderer processes, page and
+    workers together, peak at about 1.0, 1.6 and 2.0 GB against 0.37 GB idle.
+    A 48-megapixel file is refused in 0.3 seconds. The author kept the limit
+    on 16 December 2026.
 *   **Q7. How large a cleaned scan is, and what writing it needs in memory,
     now that blanking a picture is routine** (T26). In probe 5 a 16 MB JPEG
     became a 120 MB PDF. Measured in slice S2 on a 100-page scan with one
@@ -1319,12 +1325,34 @@ content is drawn: what is drawn after covers what was drawn before.
     *   Wrapping and preparing run inside the add's lock (Q6).
     *   When documents are prepared again, an image file's original is
         wrapped again first.
+    *   **Drawing a large page (author, 16 December 2026).** One point a
+        pixel makes a 40-megapixel photo a page as many points, which a
+        screen of pixel ratio 2 would draw at 284 million pixels, and the
+        drawing failed. The viewer lowers the scale of any page, a large PDF
+        page too, so that one drawing holds at most 50 million pixels: a
+        40-megapixel photo is drawn at 1.12 pixels a point. Marks and
+        selections are placed as shares of the page, so they land on the same
+        pixels at any scale.
 *   **T39 (drafted; changed in review).** The cleaned page is drawn at one
     pixel per point and encoded in the file's own format. MuPDF writes PNG,
     exactly, and JPEG at quality 95, which moved pixels outside a box by up
-    to 15 levels in probe 5. The browser writes WebP without loss, and the
+    to 15 levels in probe 5, and by up to 21 levels on S8's fixtures, read
+    back by Pillow or by Chrome. The browser writes WebP without loss, and the
     colour-profile chunk it adds is cut from the bytes. The app decodes the
     final bytes again and checks the regions on them.
+    *   **The check on the final bytes (author, 16 December 2026).** The
+        browser decodes the file again. A PNG or a WebP must show the checked
+        page pixel for pixel. For a JPEG the PDF worker also draws the working
+        copy at one pixel a point; the regions are the pixels the cleaned page
+        changed, and the JPEG passes when each of them, decoded, moved from
+        the working copy by at least half of what the cleaned page moved it,
+        in its largest channel. Pixels the page did not change are not judged.
+        A failure refuses the file with `check-failed`.
+    *   **The noise floor (S8, from evidence).** As in the outside checker's
+        rule, a pixel the page changed by no more than the JPEG writer's noise
+        (21 levels, measured in S8) is not judged: on a 40-megapixel photo
+        with one box, the box's anti-aliased corner pixel was changed by 1
+        level and the JPEG put it back, which refused the file.
     *   **What the encoders write themselves stays:** PNG's `pHYs` chunk,
         JPEG's JFIF header, WebP's `VP8X` chunk (probe 5). None comes from
         the input.
@@ -1417,7 +1445,10 @@ content is drawn: what is drawn after covers what was drawn before.
     them, as today's notices do. Auto's own "Pages … were not searched" is
     not changed.
 *   **The add control's name** stays "Choose PDFs" until slice S8, which
-    renames it "Choose files" and changes the tests that use the name.
+    renames it "Choose files" and changes the tests that use the name. S8
+    also says "Drop PDFs or images here to start a project" and "Drop PDFs
+    or images, or choose files" on the projects page (author, 16 December
+    2026), and "or drop PDFs or images here to add them" in a project.
 *   The words in the documents list are part of each row's name, so a screen
     reader reads them.
 
@@ -2480,7 +2511,9 @@ image-data  { }                                                                 
 *   **Outside every region,** a PDF's picture is unchanged within 8 levels a
     channel, as today's `pixels` check allows. An image file is unchanged
     within `outside`, the largest change of any channel: 0 for PNG and WebP,
-    and for JPEG the number S8 measures.
+    and for JPEG the number S8 measures: 21 (S8). A Display P3 input is
+    converted to sRGB by its profile first, within 1 more level for PNG and
+    WebP and 25 in all for JPEG (S8).
 *   **Nothing is required of a `may` region.**
 *   **`image-data` passes** when the file holds only the pieces its format
     needs and the encoder's own (PNG: `IHDR`, `PLTE`, `IDAT`, `IEND`, `pHYs`;
@@ -2524,6 +2557,8 @@ once the scan is read **(author, S0)**.
 | `fixtures/picture-alpha.png`, `.webp` | A value in the colour of fully transparent pixels | `image-ink` | S8 / S8 |
 | `fixtures/picture-sideways.jpg` | A photo with an orientation tag; its regions are in upright pixels | `image-ink`, `image-data` | S8 / S8 |
 | `fixtures/picture-frames.png`, `.webp` | Two frames | a refusal entry | S8 |
+| `fixtures/picture-orientation.png`, `.webp` (S8 makes them) | A picture stored a quarter turn anticlockwise with orientation 6 in `eXIf` or `EXIF`; its regions where Chrome shows it: turned in PNG, as stored in WebP | `image-ink`, `image-data` | S8 / S8 |
+| `fixtures/picture-p3.png`, `.jpg`, `.webp` (S8 makes them) | A picture converted into Display P3 and stored with that profile | `image-ink`, `image-data` | S8 / S8 |
 | `fixtures/ocr-strips.pdf` (S9 makes it) | A scan in four strips, one edge through a line | none; read by `pnpm parity` | S9 |
 
 ### P4. Target files, by slice
@@ -2792,11 +2827,20 @@ image at the limit, in Chrome, from which the limit is kept or lowered (Q6).
     WebP file upright by an orientation tag in its `eXIf` or `EXIF` chunk.
     An image file comes out upright as the browser shows it (T38), so S8
     finds out with a fixture in each format whether Chrome applies the tag,
-    and the checker follows Chrome.
+    and the checker follows Chrome. **Found in S8 (Chrome 159):** Chrome
+    applies the tag in a PNG's `eXIf` chunk, as in a JPEG's APP1, and does
+    not apply it in a WebP's `EXIF` chunk. The checker turns a JPEG and a PNG
+    upright by the tag and reads a WebP as stored
+    (`fixtures/picture-orientation.png`, `.webp`).
 *   **Colour profiles.** S8 adds a fixture with a wide-colour profile
     (Display P3) in each format that can carry one, and the outside checker
     converts the input by its profile before it compares pixels outside the
-    regions, within a tolerance S8 measures.
+    regions, within a tolerance S8 measures. **Measured in S8**
+    (`fixtures/picture-p3.png`, `.jpg`, `.webp`, a Display P3 profile the
+    fixture maker writes): Chrome's conversion and Little CMS's differ by at
+    most 1 level a channel outside the regions in PNG and WebP, and by 25 in
+    the JPEG, where the writer's own moves add to it. Those are the entries'
+    `outside`. The profile is not in any cleaned file.
 
 #### S9. Mixed pages, strips and the documents
 

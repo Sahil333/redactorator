@@ -4,7 +4,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
 import type { PageText, Pixels, Source } from "../engine/model/document";
 import { isPageIndex, type PageIndex } from "../engine/model/geometry";
-import { CSS_PIXELS_PER_POINT } from "./pageGeometry";
+import { drawingScale } from "./pageGeometry";
 
 /** How finely a page is drawn: at its printed size, or twice that for a page zoomed in. */
 const DETAILS = [1, 2] as const;
@@ -90,7 +90,9 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
   function show(source: Source, page: PageIndex, detail: RenderDetail = 1) {
     const evicted = detail === 2 && !requested.current.has(renderKey(source, page, 2)) ? makeRoom(fine.current, { source, page }) : undefined;
     if (evicted !== undefined) forget(evicted.source, evicted.page);
-    const scale = CSS_PIXELS_PER_POINT * window.devicePixelRatio * detail;
+    const model = handle.pages.find(({ index }) => index === page);
+    if (model === undefined) return;
+    const scale = drawingScale(model, detail);
     once(renderKey(source, page, detail), () =>
       void session.viewer.render(handle, source, page, scale).then((pixels) => {
         if (!pixels.ok) onFailure(pixels.error);

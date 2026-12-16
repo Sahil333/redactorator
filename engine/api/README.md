@@ -98,12 +98,12 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `LibraryState` holds `place` (`none`, `browser`, or `folder` with a name),
   `phase` (`none | loading | ready | moving | opening`), `projects` (undefined
   until the first list lands), `settings`, `creating` (while files are made
-  into a project: its name, and the chosen PDF being added, `at` of `of`), and
+  into a project: its name, and the chosen document being added, `at` of `of`), and
   the `can` gate for the Library's commands.
 - `Problem` and `ProjectSummary` (readable or `unreadable: "damaged" | "newer"`).
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
-  build), `adding` (the names of the PDFs being added), `approval`, the `open` and `output` handles, `mode`,
+  build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
   `writtenStandIns`, `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
   `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
@@ -142,7 +142,9 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `ReaderErrorCode` and `WriterErrorCode` from [engine/model](../model/README.md);
   - `bad-message`;
   - `PdfClientErrorCode`;
-  - the Library, add-file, save and approval codes;
+  - the Library, add-file, save and approval codes, among them
+    `unsupported-file`, a chosen file that is not a PDF, PNG, JPEG or WebP
+    file;
   - a free account's: `free-limit` (the allowance is used up) and
     `count-unreachable` (the server that counts documents did not answer),
     which refuse a chosen file or an import, and `import-over-limit`, whose
@@ -195,7 +197,9 @@ These are contracts stated in the type docs. The implementation in
 - Viewer results (pixels, page text, images) never enter the state
   (`facade.ts:Session.viewer`).
 - The cleaned output's bytes stay inside the engine. `output.bytes()` releases
-  them for Download (`state.ts:SessionState.output`, `facade.ts:Session.output`).
+  them for Download (`state.ts:SessionState.output`, `facade.ts:Session.output`):
+  the PDF, or for a document made from an image file the image in its own
+  format.
 - The mode, Redact or Pseudonymise, is the Session's and never stored; a project
   opens in Redact. `output.setMode(mode)` sets it and changes nothing else.
   `apply()` and `bytes()` make and return the file in the Session's mode; the
@@ -219,7 +223,8 @@ These are contracts stated in the type docs. The implementation in
   type (`facade.ts:Session.marks.retype`).
 - No chosen file is left out silently. Each file that is not added comes back
   as a `Refusal` (`errors.ts:Refusal`, DOC-4).
-- `IncomingFile.read()` is called only for PDFs, one file at a time, in order
+- `IncomingFile.read()` is called only for PDFs and PNG, JPEG and WebP files,
+  by type or name, one file at a time, in order
   (`facade.ts:IncomingFile`).
 - `close()` saves every change before it releases the project. If the save
   fails, the Session stays open and the result is `save-failed`

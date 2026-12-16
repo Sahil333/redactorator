@@ -121,9 +121,9 @@ test("the projects page names where projects are kept, and its first tile choose
   await goHome(page);
 
   await expect(page.getByRole("heading", { name: "Projects / Browser" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs or choose files");
+  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs or images, or choose files");
   const tile = page.getByLabel("New project");
-  await expect(tile).toHaveAccessibleDescription("Drop PDFs or choose files");
+  await expect(tile).toHaveAccessibleDescription("Drop PDFs or images, or choose files");
   await tabTo(page, tile);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Space")]);
   await chooser.setFiles([twoPagePdf]);
@@ -198,7 +198,7 @@ test("a chosen folder becomes a project, and files that cannot be added are list
 
   await expect(documentButtons(page)).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
   const locked = await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["c-locked.pdf"]);
-  const notPdf = await expectNotAdded(page, "This is not a PDF.", ["d-notes.txt"]);
+  const notPdf = await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["d-notes.txt"]);
   // A fault is read out at once, and its message stays while another document opens, until Dismiss.
   await expect(locked.getByRole("alert")).toBeVisible();
   await show(page, "b-report.pdf");
@@ -213,7 +213,7 @@ test("when no chosen file can be added, no project is made", async ({ page }) =>
   await openPdf(page, encryptedPdf);
 
   const refused = await expectNotAdded(page, "This PDF is encrypted.", ["encrypted.pdf"]);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await refused.getByRole("button", { name: "Dismiss" }).click();
   await expect(refused).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
@@ -225,13 +225,13 @@ test("files that cannot be saved as a new project say so, still list those that 
   await openApp(page, "/", { auto: "untouched" });
   await failWrites(page);
 
-  await page.getByLabel("Choose PDFs").setInputFiles([oneWordPdf, notes]);
+  await page.getByLabel("Choose files").setInputFiles([oneWordPdf, notes]);
 
   await expect(notifications(page).getByRole("alert").filter({ hasText: "That change" })).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
-  await expectNotAdded(page, "This is not a PDF.", ["notes.txt"]);
+  await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["notes.txt"]);
   // Nothing shows as a block at the top of the page.
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   expect(await storedNames(page)).toEqual([]);
 });
 
@@ -590,7 +590,7 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
   await expect(projectName(page)).toContainText(firstProject);
   await expect(documentButtons(page)).toHaveCount(2);
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(page.getByText("Open a document from the list, or drop PDFs here to add them.")).toBeVisible();
+  await expect(page.getByText("Open a document from the list, or drop PDFs or images here to add them.")).toBeVisible();
 });
 
 /** The names of the files in a project's folder, leaving out its records. */
@@ -731,7 +731,7 @@ test("undo in labelling mode keeps the link ids typed since", async ({ page }) =
 test("an address that names a project badly goes back to the projects", async ({ page }) => {
   await page.goto("/#project=%E0%A4%A");
 
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect.poll(() => new URL(page.url()).hash).toBe("");
 });
 

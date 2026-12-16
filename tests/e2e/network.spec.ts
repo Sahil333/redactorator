@@ -148,7 +148,7 @@ test.describe("as a free account that pays", () => {
     await page.getByRole("link", { name: "Upgrade" }).click();
     await page.waitForURL((url) => url.origin === razorpayPagesOrigin);
     await page.getByRole("button", { name: "Pay", exact: true }).click();
-    await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
     await expect(page.getByText(/free documents/)).toHaveCount(0);
 
     const session = `rd_session=${(await context.cookies()).find(({ name }) => name === "rd_session")?.value}`;

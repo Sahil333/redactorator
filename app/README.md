@@ -136,9 +136,9 @@ an open review still decides the button first.
   are kept ("Projects / <folder>" or "Projects / Browser"). It shows the
   folder card (choose, reopen or missing), the projects as tiles with rename,
   duplicate, archive and delete, after a dashed "New project" tile that
-  chooses PDFs, and the tile of a project being made, with its count; the
-  first screen's drop and pick area, import, and the delete confirmation
-  dialog.
+  chooses PDFs and images, and the tile of a project being made, with its
+  count; the first screen's drop and pick area ("Choose files" and "Choose a
+  folder"), import, and the delete confirmation dialog.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
   `ApproveDialog`, `Explorer`, `DocumentTabs` and `Workspace`, and wires adding
   files, applying, approving, undo and redo, label export, setting the
@@ -162,8 +162,9 @@ an open review still decides the button first.
   dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
   A file in a picked or a dropped folder keeps its path inside the folder, so
   both sort alike. The bytes are read lazily, in `read()`.
-- `PickFiles`, `DropZone`: pick PDFs or folders, and take dropped files and
-  folders. Nothing shows as a block at the top of a page: every message goes
+- `PickFiles`, `DropZone`: pick PDFs and PNG, JPEG and WebP files, or
+  folders, and take dropped files and folders. `PickFiles` accepts the types
+  `engine/model/document.ts:imageFiles` names besides `application/pdf`. Nothing shows as a block at the top of a page: every message goes
   to the notification area.
 - `notAddedMessages` (NotAdded.tsx): the notification area's messages for the
   files that were refused, on the projects page and in a project: one for
@@ -277,7 +278,9 @@ an open review still decides the button first.
   file first while there is none, and again while a change made during the
   apply left it out of date; it saves `<base>-preview.pdf` or
   `<base>-redacted.pdf`, in Pseudonymise `<base>-pseudonymised-preview.pdf` or
-  `<base>-pseudonymised.pdf` (`checkedFile`). `checkedText` is the "Checked…"
+  `<base>-pseudonymised.pdf` (`checkedFile`); a document made from an image
+  file saves an image in its own format, with its ending in place of `.pdf`
+  (`download.ts:saveCleaned`). `checkedText` is the "Checked…"
   line for the notification area: in Redact it counts the marks; in
   Pseudonymise the values replaced by stand-ins (the stand-ins the file
   holds) and the boxes (the document's marks that are removals). It shows
@@ -514,9 +517,12 @@ an open review still decides the button first.
   (docs/designs/ocr-and-images.md, T25).
 - `useMarks`, `Marks` (useMarks.ts): the pending mark, the highlight, the type
   options, and add, retype, remove and link through the `Session`.
-- `baseName`, `download`, `savePdf`, `restoredFile`, `saveRestored`
-  (download.ts): strip `.pdf` from a name, download a Blob through a local
-  object URL, save a PDF through `showSaveFilePicker` and `writeWhole`, name a
+- `baseName`, `download`, `savePdf`, `saveCleaned`, `restoredFile`, `saveRestored`
+  (download.ts): strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
+  download a Blob through a local object URL, save a PDF through
+  `showSaveFilePicker` and `writeWhole`, save a cleaned file as
+  `<base>-<ending>` in its format, a PDF or for a document made from an image
+  file a PNG, JPEG or WebP image (docs/designs/ocr-and-images.md, G23), name a
   restored reply (`<name>-restored.<ending>`, or `Restored reply.md` for a
   pasted one) and save it as UTF-8 the same way.
 - `errorText`, `notPlainText`, `RestoreRefusal`, `restoreRefusalText`
@@ -544,8 +550,9 @@ an open review still decides the button first.
 - `usePageImages`, `RenderDetail`, `useImages`, `useWhenVisible`: request page
   renders and text when pages come into view, and the document's placed images.
 - `CSS_PIXELS_PER_POINT`, `PageScale`, `fittingScale`, `pointOnPage`,
-  `pageFrameId`, `markElementId`, `showMark`, `boxStyle`, `quadStyle` (pageGeometry.ts): page coordinates
-  and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line.
+  `pageFrameId`, `markElementId`, `showMark`, `boxStyle`, `quadStyle`, `drawingScale` (pageGeometry.ts): page coordinates
+  and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line;
+  `drawingScale` is the pixels a point a page is drawn at for a detail.
 - `newBox`, `boxStep` (keyboardMarking.ts), `useKeyboardMarking`,
   `usePointerMarking`: box marking by keyboard and pointer.
 - `useTextSelection`, `TextSelecting` (useTextSelection.ts) and `missingPages`,
@@ -575,7 +582,7 @@ an open review still decides the button first.
   Coming back, `?payment=` is read once and removed from the address, and
   the check-ins that follow carry nothing of it. Outputs leave only as local
   saves: `download.ts:download` uses an object URL, and `download.ts:savePdf`
-  uses `showSaveFilePicker` with `writeWhole`. Both have a comment saying
+  and `saveCleaned` use `showSaveFilePicker` with `writeWhole`. Both have a comment saying
   "nothing is uploaded".
 - `useTabs.ts:storageKey`: sessionStorage holds "document ids, never anything
   from a document"; no other kind of tab is stored.
@@ -742,6 +749,13 @@ an open review still decides the button first.
   coarser one that arrives after it (`usePageImages.ts:withImage`). When a page
   is evicted from detail 2, its image and its requests are dropped
   (`usePageImages.ts:forget`), so it can be drawn again at detail 1.
+- `pageGeometry.ts:drawingScale`: a page is drawn at `detail` times its
+  printed size at the screen's pixel ratio, lowered so that the drawing holds
+  at most 50 million pixels (`MOST_DRAWN_PIXELS`). An image file of 40 million
+  pixels is a page of as many points. `usePageImages.ts:show` asks for renders
+  at that scale, and `PageView.tsx:useSharpImage` judges an image sharp enough
+  by it. Marks and selections are placed as shares of the page, so they land
+  on the same pixels at any scale.
 
 ## Side Effects
 

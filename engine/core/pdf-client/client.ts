@@ -1,4 +1,4 @@
-import type { Appearance, DocumentModel, Edit, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
+import type { Appearance, DocumentModel, Edit, ImageFormat, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import {
   isFileNumber,
@@ -46,6 +46,19 @@ export interface PdfClient {
   apply(edits: readonly Edit[], appearance: Appearance, hadLayer: boolean): Promise<Applied | ClientError>;
   /** Keeps open as the output, so `render` can draw it, a file `apply` made earlier for the open document. */
   show(bytes: Uint8Array): Promise<ClientError | undefined>;
+  /** Wraps an image file's pixels as a one-page PDF and prepares it, as `prepare` does a file (docs/designs/ocr-and-images.md, T38). */
+  wrap(image: Pixels): Promise<PreparedFiles | ClientError>;
+  /** The output `apply` made, drawn at one pixel a point, and written as a PNG or a JPEG; for a WebP, the pixels alone (T39). */
+  encode(format: ImageFormat): Promise<Encoded | ClientError>;
+  /** A WebP file without the colour profile Chrome's encoder adds (T39). */
+  cutProfile(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | ClientError>;
+}
+
+/** An image file's cleaned page as drawn, and its file in PNG or JPEG; for a JPEG, the working copy drawn the same way. */
+export interface Encoded {
+  readonly image: Pixels;
+  readonly bytes?: Uint8Array<ArrayBuffer>;
+  readonly before?: Pixels;
 }
 
 /** A request about an open file, waiting for its answer. `about` is what the answer names besides the file. */
@@ -55,6 +68,8 @@ type FileRequest = { readonly file: FileNumber; readonly about: string } & (
   | { readonly kind: "text"; readonly settle: (answer: PageText | ClientError) => void }
   | { readonly kind: "apply"; readonly settle: (answer: Applied | ClientError) => void }
   | { readonly kind: "show"; readonly settle: (answer: ClientError | undefined) => void }
+  | { readonly kind: "encode"; readonly settle: (answer: Encoded | ClientError) => void }
+  | { readonly kind: "cut"; readonly settle: (answer: Uint8Array<ArrayBuffer> | ClientError) => void }
 );
 
 const staleHandle: ClientError = { code: "stale-handle" };
@@ -127,7 +142,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
   // An answer about a document opened before the last one is of no use to whoever asked.
   const isStale = (file: FileNumber) => file !== latestFile;
 
-  function answerAboutFile(reply: Extract<PdfReply, { readonly type: "opened" | "rendered" | "text" | "applied" | "shown" }>) {
+  function answerAboutFile(reply: Extract<PdfReply, { readonly type: "opened" | "rendered" | "text" | "applied" | "shown" | "encoded" | "cut" }>) {
     const stale = isStale(reply.file);
     switch (reply.type) {
       case "opened":
@@ -146,7 +161,19 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       case "shown":
         take("show", reply.file)?.settle(stale ? staleHandle : undefined);
         break;
+      default:
+        answerImage(reply, stale);
     }
+  }
+
+  /** The answers that make an image file's cleaned file. */
+  function answerImage(reply: Extract<PdfReply, { readonly type: "encoded" | "cut" }>, stale: boolean) {
+    if (reply.type === "cut") {
+      take("cut", reply.file)?.settle(stale ? staleHandle : new Uint8Array(reply.bytes));
+      return;
+    }
+    const { image, bytes, before } = reply;
+    take("encode", reply.file)?.settle(stale ? staleHandle : { image, ...(bytes !== undefined && { bytes: new Uint8Array(bytes) }), ...(before !== undefined && { before }) });
   }
 
   function failAboutFile(file: FileNumber, error: PdfError) {
@@ -256,6 +283,22 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
         const copy = bytes.slice().buffer;
         asked.push({ kind: "show", file, about: "", settle });
         post({ type: "show", file, bytes: copy }, [copy]);
+      });
+    },
+    wrap(image) {
+      return preparations.ask((preparation) => post({ type: "wrap", preparation, image }, [image.rgba.buffer]));
+    },
+    encode(format) {
+      return aboutOpenFile<Encoded>((file, settle) => {
+        asked.push({ kind: "encode", file, about: "", settle });
+        post({ type: "encode", file, format });
+      });
+    },
+    cutProfile(bytes) {
+      return aboutOpenFile<Uint8Array<ArrayBuffer>>((file, settle) => {
+        const copy = bytes.slice().buffer;
+        asked.push({ kind: "cut", file, about: "", settle });
+        post({ type: "cutProfile", file, bytes: copy }, [copy]);
       });
     },
   };

@@ -1,6 +1,6 @@
 import type { Brand } from "./brand";
 import type { Profile } from "./detection";
-import type { Appearance, RemovalKind } from "./document";
+import type { Appearance, ImageFormat, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
@@ -48,6 +48,11 @@ export interface ProjectDocument {
    * reading ends and it joins (docs/designs/ocr-and-images.md, T1 and T2). Absent once joined.
    */
   readonly ocr?: "pending";
+  /**
+   * The format of an image file the document was made from; absent for a PDF. The image is wrapped
+   * as a one-page PDF, and its cleaned file is written in this format (docs/designs/ocr-and-images.md, T38, T39).
+   */
+  readonly format?: ImageFormat;
 }
 
 /**

@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { imageFiles, imageFormatOf } from "../../engine/model/document";
 import type { Settings } from "../../engine/model/project";
 import { sharedAccountId } from "./account";
 
@@ -238,12 +239,12 @@ export async function openApp(
 ): Promise<void> {
   if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr);
   await page.goto(path);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 }
 
 /** Chooses PDFs on the empty home screen, which makes them a new project. */
 export async function openPdf(page: Page, ...paths: readonly string[]): Promise<void> {
-  await page.getByLabel("Choose PDFs").setInputFiles([...paths]);
+  await page.getByLabel("Choose files").setInputFiles([...paths]);
 }
 
 /** Shows the page thumbnails, which the workbench hides at first. */
@@ -578,11 +579,17 @@ export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): P
 
 /** Drops files on `target` as a person dragging them from their desktop would. */
 export async function dropFiles(page: Page, target: Locator, paths: readonly string[]): Promise<void> {
-  const files = await Promise.all(paths.map(async (path) => ({ name: basename(path), data: (await readFile(path)).toString("base64") })));
+  const files = await Promise.all(
+    paths.map(async (path) => {
+      const bytes = await readFile(path);
+      const format = imageFormatOf(bytes);
+      return { name: basename(path), type: format === undefined ? "application/pdf" : imageFiles[format].type, data: bytes.toString("base64") };
+    }),
+  );
   const transfer = await page.evaluateHandle((dropped) => {
     const data = new DataTransfer();
-    for (const { name, data: base64 } of dropped) {
-      data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type: "application/pdf" }));
+    for (const { name, type, data: base64 } of dropped) {
+      data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type }));
     }
     return data;
   }, files);
@@ -672,6 +679,18 @@ export async function documentId(page: Page, project: string, file: string): Pro
   const id: unknown = typeof document === "object" && document !== null ? Reflect.get(document, "id") : undefined;
   if (typeof id !== "string") throw new Error(`${file} is not in ${project}`);
   return id;
+}
+
+/** Deletes `file`'s stored text in this build's tag folder, so opening it prepares it again. */
+export async function deleteStoredText(page: Page, file: string): Promise<void> {
+  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`;
+  await page.evaluate(async (path) => {
+    const names = path.split("/");
+    const name = names.pop() ?? "";
+    let at = await navigator.storage.getDirectory();
+    for (const each of names) at = await at.getDirectoryHandle(each);
+    await at.removeEntry(name);
+  }, inAccount(text));
 }
 
 /** The stored text this build keeps of document `file`'s pages in the first project, as each page's characters. */

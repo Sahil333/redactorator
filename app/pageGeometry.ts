@@ -6,6 +6,19 @@ import type { Box, PageIndex, Quad } from "../engine/model/geometry";
 // PDF points are 1/72 inch and CSS pixels 1/96 inch, so this shows a page at its printed size.
 export const CSS_PIXELS_PER_POINT = 96 / 72;
 
+// A page is never drawn at more pixels than this: an image file of 40 million pixels is a page of as
+// many points, which a screen of pixel ratio 2 would otherwise draw at 284 million (owner, 16 December 2026).
+const MOST_DRAWN_PIXELS = 50_000_000;
+
+/**
+ * Pixels a point a page is drawn at, `detail` times its printed size at the screen's pixel ratio,
+ * lowered so that the drawing holds at most 50 million pixels. Marks and selections are placed as
+ * shares of the page, so they land on the same pixels at any scale.
+ */
+export function drawingScale(page: Pick<PageModel, "width" | "height">, detail: number): number {
+  return Math.min(CSS_PIXELS_PER_POINT * devicePixelRatio * detail, Math.sqrt(MOST_DRAWN_PIXELS / (page.width * page.height)));
+}
+
 /** The id of a page's frame, which the page list and marks panel link to. */
 export const pageFrameId = (page: PageIndex) => `page-${page + 1}`;
 

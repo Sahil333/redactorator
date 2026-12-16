@@ -7,12 +7,14 @@ The PDF engine runs inside a Web Worker. It answers requests from the UI (see
 `mupdf` package (`vendor/mupdf`, third-party), and does the following:
 
 - prepares a file before it is added, making its working copy (see
-  [./prepare/README.md](./prepare/README.md));
+  [./prepare/README.md](./prepare/README.md)), and first wraps an image file's
+  decoded pixels as a one-page PDF;
 - searches documents' text for keys;
 - opens one working copy at a time;
 - renders pages of the working copy or the cleaned output;
 - reads a page's text;
-- applies the user's edits through the write path in [./write/README.md](./write/README.md);
+- applies the user's edits through the write path in [./write/README.md](./write/README.md),
+  and writes an image file's cleaned page as a PNG or a JPEG;
 - restores an AI's PDF, in the restore worker only (see [./restore/README.md](./restore/README.md)),
   keeping each restored PDF open so its pages can be drawn.
 
@@ -46,6 +48,14 @@ is asked `restore`, `restorePage` and `restoreClose`.
   again and posts `shown`, writing and checking nothing.
 - `prepareFile.ts`: `prepareFile(preparation, bytes)`, which posts `prepared`
   (the working copy's bytes transferred) or `refused`.
+- `wrap.ts`: `wrap(image)`, an image file's pixels as a one-page PDF of its
+  width and height in points, one point a pixel, which draws the image over
+  the whole page; only the colour of the opaque pixels is kept
+  (docs/designs/ocr-and-images.md, T38). `handler.ts:wrapImage` answers the
+  request `wrap` with it: preparation then takes the wrapped PDF as it takes
+  any file, and a picture MuPDF can't take is refused with `prepare-failed`.
+  `handler.ts:cutProfile` answers `cutProfile` with `imageData.ts:cutWebpProfile`,
+  posting `cut`, or `apply-failed` when the file's chunks can't be walked.
 - `visible.ts`: whether letters show on a page as it is drawn, by four drawings
   (whole; without its text; its text alone on white and on black) at four
   pixels a point, or fewer so one drawing holds at most 16 million pixels:
@@ -58,6 +68,12 @@ is asked `restore`, `restorePage` and `restoreClose`.
   `engine/model/match.ts:findAll`.
 - `render.ts`: `render(file, source, index, scale)`, and `renderRestored(file, index, scale)`
   for a page of a restored PDF, answered as `rendered` with the source `"output"`.
+  `encodeOutput(file, format)` draws the open document's output, an image
+  file's one page, at one pixel a point, and posts `encoded`: the pixels, the
+  file as a PNG, or as a JPEG at quality 95 (`JPEG_QUALITY`), and for a JPEG
+  `before`, the working copy drawn the same way; a WebP gets the pixels alone,
+  which the app writes (T39). An output or working copy of other than one page,
+  or any throw, posts `apply-failed`.
 - `text.ts`: `readText(page)` (returns `{ text, ink, places }`, read with
   `READING_OPTIONS`; `places` gives each character's origin, its size along its
   line without horizontal scaling, and its line's direction, at the same
@@ -100,7 +116,11 @@ is asked `restore`, `restorePage` and `restoreClose`.
   or value, and a stream's stored bytes. Preparation's picture check and the
   OCR worker's layer step compare streams with it.
 - `imageData.ts`: `cutJpeg` and `cutJpx`, which cut metadata from an image's
-  encoded bytes without decoding it (Appendix A.2).
+  encoded bytes without decoding it (Appendix A.2). `cutWebpProfile(bytes)`:
+  a WebP file as Chrome's encoder writes it, with its colour-profile (`ICCP`)
+  chunk cut and the `VP8X` flag that names it cleared; the other chunks stay,
+  and bytes after the RIFF's end go. Undefined when its chunks can't be walked
+  (T39).
 - `structure.ts`: `checkStructure(document)`, the structural check that
   preparation and the writer's gate share: one unencrypted revision, no
   annotations or form, and no key outside the allowlist.
@@ -188,9 +208,10 @@ is asked `restore`, `restorePage` and `restoreClose`.
 
 ## Side Effects
 
-- Sends replies to the UI thread with `postMessage`. The `applied` and
-  `prepared` bytes and the `rendered` pixel buffers are transferred, not copied
-  (`apply.ts`, `prepareFile.ts`, `render.ts`).
+- Sends replies to the UI thread with `postMessage`. The `applied`,
+  `prepared` and `cut` bytes, the `rendered` pixel buffers, and the `encoded`
+  pixels and bytes are transferred, not copied
+  (`apply.ts`, `prepareFile.ts`, `render.ts`, `handler.ts`).
 - Module-level state: the `send` function (`messages.ts`), the single
   `opened` document and, in the restore worker, the restored PDFs (`state.ts`), and
   restore's fonts of the build, loaded once (`restore/font.ts`).

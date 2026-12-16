@@ -9,7 +9,7 @@ test("an engine that fails to start says so and disables the picker", async ({ p
 
   await expect(notifications(page).getByRole("alert")).toHaveText("The PDF engine stopped. Reload the page to try again.");
   await expect(page.getByRole("status")).toHaveText("The PDF engine is not running.");
-  await expect(page.getByLabel("Choose PDFs")).toBeDisabled();
+  await expect(page.getByLabel("Choose files")).toBeDisabled();
 });
 
 test("an engine reply the app cannot read stops the engine", async ({ page }) => {
@@ -20,7 +20,7 @@ test("an engine reply the app cannot read stops the engine", async ({ page }) =>
     "The PDF engine sent something unexpected. Reload the page to try again.",
   );
   await expect(page.getByRole("status")).toHaveText("The PDF engine is not running.");
-  await expect(page.getByLabel("Choose PDFs")).toBeDisabled();
+  await expect(page.getByLabel("Choose files")).toBeDisabled();
 });
 
 test("a request the engine could not read is reported with the engine's own sentence, and the engine keeps running", async ({ page }) => {
@@ -29,7 +29,7 @@ test("a request the engine could not read is reported with the engine's own sent
   await page.goto("/");
 
   await expect(notifications(page).getByRole("alert")).toHaveText(sentence);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 });
 
 test("an error whose data holds more than a page and boxes stops the engine, so no document text can reach the app", async ({ page }) => {
@@ -37,7 +37,7 @@ test("an error whose data holds more than a page and boxes stops the engine, so 
   await page.goto("/");
 
   await expect(notifications(page).getByRole("alert")).toHaveText("The PDF engine sent something unexpected. Reload the page to try again.");
-  await expect(page.getByLabel("Choose PDFs")).toBeDisabled();
+  await expect(page.getByLabel("Choose files")).toBeDisabled();
 });
 
 test("an error that says where it applies, with a page and boxes, is taken", async ({ page }) => {
@@ -47,7 +47,7 @@ test("an error that says where it applies, with a page and boxes, is taken", asy
   await page.goto("/");
 
   await expect(notifications(page).getByRole("alert")).toHaveText(sentence);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 });
 
 test("an error the engine reports about no document goes once a document opens, and stays gone on the projects page", async ({ page }) => {

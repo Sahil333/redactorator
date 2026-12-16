@@ -71,9 +71,9 @@ export type SessionChange =
   | { readonly type: "pageTextLoaded"; readonly handle: DocumentHandle; readonly page: PageIndex; readonly text: PageText }
   | { readonly type: "applyStarted" }
   /** A cleaned file passed the worker's check: `written`, the stand-ins it holds. */
-  | { readonly type: "applied"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[] }
+  | { readonly type: "applied"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
   /** A file made earlier for the open document, which still matches its tag, is shown again; nothing was written. */
-  | { readonly type: "keptShown"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[] }
+  | { readonly type: "keptShown"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
   /** The output's mode: not stored, not undone, and nothing else in the project changes. */
   | { readonly type: "modeSet"; readonly mode: Mode }
   | { readonly type: "applyFailed" }

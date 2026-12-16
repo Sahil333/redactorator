@@ -7,12 +7,15 @@
 // them by entry id. REDACT_RECORD=1 records them; it was recorded from the writer as it was before Phase
 // 5's writer, and is not recorded again. An entry of phase 7 is recorded once, when its Redact slice
 // merges, from the writer of that slice; one with no mark is the file it downloads as, since the
-// writer takes our OCR layer out of it (docs/designs/ocr-and-images.md, T34).
+// writer takes our OCR layer out of it (docs/designs/ocr-and-images.md, T34). An image file, which
+// MuPDF reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes
+// them (slice S8).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
+import { imageFormatOf } from "../../engine/model/document";
 import { applyAndDownload, firstProject, fixturePath, openApp, openPdf, saved, workingCopy } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, runs, vectors } from "./leakVectors";
@@ -59,6 +62,23 @@ function pageContent(path: string): PageContent[] {
   });
 }
 
+/** What is recorded of an output: its pages' content and pixels, or an image file's format and pixels as the page decodes them. */
+async function contentOf(page: Page, path: string): Promise<unknown> {
+  const bytes = readFileSync(path);
+  const format = imageFormatOf(bytes);
+  if (format === undefined) return pageContent(path);
+  const pixels = await page.evaluate(async (base64) => {
+    const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([data]));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+    if (context === null) throw new Error("No canvas");
+    context.drawImage(bitmap, 0, 0);
+    const { data: rgba } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", rgba))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }, bytes.toString("base64"));
+  return { format, pixels };
+}
+
 function stored(): Record<string, unknown> {
   if (!existsSync(recordPath)) return {};
   const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
@@ -67,8 +87,8 @@ function stored(): Record<string, unknown> {
 }
 
 /** Records the file's content under each id, or compares it with the record. */
-function judge(ids: readonly string[], path: string): void {
-  const content = pageContent(path);
+async function judge(page: Page, ids: readonly string[], path: string): Promise<void> {
+  const content = await contentOf(page, path);
   const record = stored();
   if (!recording) {
     for (const id of ids) expect(content, id).toEqual(record[id]);
@@ -93,14 +113,14 @@ for (const vector of written.filter(({ mark }) => mark !== null)) {
   test(`${vector.id}: Redact writes the same page content and pixels`, async ({ page }) => {
     await openFixture(page, vector.fixture);
     await makeMark(page, vector);
-    judge([vector.id], await applyAndDownload(page));
+    await judge(page, [vector.id], await applyAndDownload(page));
   });
 }
 
 for (const vector of written.filter((each) => each.mark === null && "since" in each)) {
   test(`${vector.id}: the file a document with no marks downloads as has the same page content and pixels`, async ({ page }) => {
     await openFixture(page, vector.fixture);
-    judge([vector.id], await applyAndDownload(page));
+    await judge(page, [vector.id], await applyAndDownload(page));
   });
 }
 
@@ -111,6 +131,6 @@ for (const [fixture, entries] of unmarked) {
     await openApp(page);
     await openPdf(page, fixturePath(fixture));
     await saved(page);
-    judge(entries.map(({ id }) => id), await workingCopy(page, firstProject, basename(fixture)));
+    await judge(page, entries.map(({ id }) => id), await workingCopy(page, firstProject, basename(fixture)));
   });
 }

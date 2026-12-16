@@ -4,7 +4,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { Mode } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { baseName, savePdf } from "./download";
+import { saveCleaned } from "./download";
 import type { useEngineError } from "./useEngineError";
 
 const notApproved = "This document isn't approved yet, so this is a preview.";
@@ -146,10 +146,10 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes:
     running.current = true;
     setSaving(true);
     setSaveProblem(undefined);
-    const name = `${baseName(document.file)}-${checkedFile(mode, document.review === "approved").ending}.pdf`;
+    const { ending } = checkedFile(mode, document.review === "approved");
     try {
       const bytes = await madeBytes();
-      if (bytes.ok) await savePdf(new Blob([bytes.value], { type: "application/pdf" }), name);
+      if (bytes.ok) await saveCleaned(bytes.value, document.file, ending, document.format);
     } catch (error) {
       setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? dialogNotAllowed(mode) : { ...notSaved });
     } finally {

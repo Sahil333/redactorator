@@ -208,3 +208,36 @@ export function cutJpx(bytes: Uint8Array): Uint8Array | undefined {
   const cut = kept.length < boxes.length || bodies.some((body, index) => body !== kept[index]?.body);
   return cut ? join(kept.map(({ type }, index) => box(type, bodies[index] ?? new Uint8Array()))) : bytes;
 }
+
+const le32 = (bytes: Uint8Array, at: number) => ((bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16) | ((bytes[at + 3] ?? 0) << 24)) >>> 0;
+const fourCC = (bytes: Uint8Array, at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+// VP8X's flags byte: bit 5 says the file holds an ICCP chunk.
+const ICC_FLAG = 0x20;
+
+/**
+ * A WebP file as Chrome's encoder writes it, with the colour-profile (ICCP) chunk it adds cut, and
+ * the VP8X flag that names it cleared (docs/designs/ocr-and-images.md, T39). The other chunks
+ * stay, and bytes after the RIFF's end go. Undefined when its chunks can't be walked.
+ */
+export function cutWebpProfile(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
+  if (fourCC(bytes, 0) !== "RIFF" || fourCC(bytes, 8) !== "WEBP") return undefined;
+  const end = 8 + le32(bytes, 4);
+  if (end > bytes.length) return undefined;
+  const kept: Uint8Array[] = [];
+  let at = 12;
+  while (at < end) {
+    // A chunk of odd size is padded with one byte.
+    const size = le32(bytes, at + 4);
+    const next = at + 8 + size + (size & 1);
+    if (at + 8 > end || next > end) return undefined;
+    const chunk = bytes.slice(at, next);
+    if (fourCC(chunk, 0) === "VP8X") chunk[8] = (chunk[8] ?? 0) & ~ICC_FLAG;
+    if (fourCC(chunk, 0) !== "ICCP") kept.push(chunk);
+    at = next;
+  }
+  const body = join(kept);
+  const head = new Uint8Array(12);
+  head.set(bytes.subarray(0, 12));
+  new DataView(head.buffer).setUint32(4, 4 + body.length, true);
+  return join([head, body]);
+}

@@ -273,7 +273,7 @@ test("a projects folder that has gone says so, and can be chosen again", async (
   await missing.getByRole("button", { name: "Choose a folder for projects" }).click();
   // The folder chosen again is empty, so home is the empty first screen.
   await expect(missing).toHaveCount(0);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 });
 
 test("a project open in another tab stays in the browser, and moves into the folder on a later visit", async ({ page, context }) => {

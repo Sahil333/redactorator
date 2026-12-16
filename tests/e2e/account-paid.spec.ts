@@ -323,7 +323,7 @@ test("a lapsed account reads what happened in the pay page's card: left, failed,
   await page.clock.fastForward(30_000);
 
   await expectWentThrough(page, person.email);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
 });
 
 test("a lapsed account still not confirmed after 10 minutes reads so on the pay page", async ({ page }) => {
@@ -482,7 +482,7 @@ test("the renewal warning shows only from 2 days after paid-until, with the brow
   await page.reload();
   await expect(accountButton(page)).toBeVisible();
   const notConfirmed = page.getByText(`We can't confirm your renewal. Connect before ${dateOf(until + 7 * day)} to keep working.`, { exact: true });
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(notConfirmed).toHaveCount(0);
 
   // Two minutes short of 2 days after paid-until, then past it.
@@ -523,7 +523,7 @@ test("journey 7: paying again from the lock cancels the old subscription at once
   await onCheckout(page, "Pay");
 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
-  await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+  await expect(page.getByLabel("Choose files")).toBeEnabled();
   expect(await razorpay.subscription(old)).toMatchObject({ status: "cancelled", invoices: ["cancelled", "paid"] });
   expect(subscriptionsOf(person.email).map(({ status }) => status)).toEqual(["active", "cancelled"]);
   expect(account("show", person.email)).toContain("State:      paid");

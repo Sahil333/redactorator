@@ -36,8 +36,8 @@ export type ErrorCode =
   | "import-failed"
   // An import a free account's allowance can't cover; its data holds `needed`, the documents the account has not added before, and `left`.
   | "import-over-limit"
-  // Why a chosen file was not added.
-  | "not-pdf"
+  // Why a chosen file was not added: it is not a PDF, PNG, JPEG or WebP file.
+  | "unsupported-file"
   | "unreadable-file"
   | "add-save-failed"
   | "add-search-failed"

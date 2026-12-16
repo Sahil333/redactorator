@@ -6,16 +6,18 @@ import { joined, type ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
 import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
+import type { ImageCodec } from "../../ports";
 import type { OutputTag, SessionChange } from "../changes";
 import { keptFile } from "../selectors";
 import type { OutputPart } from "../slices/output";
 import type { SessionView } from "../gate";
+import { cleanedImage } from "./cleanedImage";
 import { staleHandle } from "./open";
 import { storedRemoved } from "./readings";
 import { giveStandIns, textsOf, type Giving } from "./standIns";
 
-/** What making a file needs: the PDF worker, and for Pseudonymise the project's store and its saver. */
-type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply" | "show"> };
+/** What making a file needs: the PDF worker, the host's image codecs for an image file, and for Pseudonymise the project's store and its saver. */
+type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply" | "show" | "encode" | "cutProfile">; readonly codec: ImageCodec };
 
 const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } };
 
@@ -50,7 +52,7 @@ async function pseudonymised(host: ApplyHost, document: ProjectDocument, table: 
 async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispatch: (change: SessionChange) => void): Promise<Result<void>> {
   const refused = await client.show(kept.bytes);
   if (refused !== undefined) return { ok: false, error: refused };
-  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, written: kept.written });
+  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, written: kept.written, ...(kept.image !== undefined && { image: kept.image }) });
   return { ok: true, value: undefined };
 }
 
@@ -106,7 +108,13 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       dispatch({ type: "applyFailed" });
       return { ok: false, error: applied };
     }
-    dispatch({ type: "applied", tag, bytes: applied.bytes, shown: { document: tag.document, pages: applied.model.pages }, written: applied.written });
+    const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec);
+    if (image?.ok === false) {
+      dispatch({ type: "applyFailed" });
+      return image;
+    }
+    const shown = { document: tag.document, pages: applied.model.pages };
+    dispatch({ type: "applied", tag, bytes: applied.bytes, shown, written: applied.written, ...(image !== undefined && { image: image.value }) });
     return { ok: true, value: undefined };
   }
   return new Promise((resolve) => dispatch({ type: "applyStarted" }, () => resolve(run())));

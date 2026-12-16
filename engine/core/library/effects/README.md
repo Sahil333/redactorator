@@ -32,7 +32,7 @@ calls these effects after its gate allows a command.
     a failed `Result`.
 - `create.ts`: `createFrom(host, files, store)`: runs intake on the chosen
   files within the allowance's budget, dispatching `createProgress` as it
-  starts on each PDF, creates a project of those that were added and that the
+  starts on each chosen document, creates a project of those that were added and that the
   allowance grants once they are written (`keepClaimed`), named by `newName`
   from the store as it is then, refreshes the list, and opens it. It returns
   the optional `session` and the `refused` files. When the allowance grants
@@ -106,8 +106,8 @@ calls these effects after its gate allows a command.
   `moveProjects`, `loadSettings`, `saveSettings`), and reads a project's
   table of stand-ins through `stored/standIns` (`readStandIns`).
 - Acquires and releases project locks through `host.lock` (`LockPort`).
-- Sends chosen files to intake over the PDF worker through `host.intake`
-  (`create.ts:createFrom`).
+- Sends chosen files to intake over the PDF worker and the host's image codec
+  through `host.intake` (`create.ts:createFrom`).
 - Opens a Session through `openSession` from `engine/core/session/facade.ts`
   (`open.ts:openProject`).
 - Dispatches `LibraryChange`s to the engine root through `host.dispatch`.
@@ -117,4 +117,5 @@ calls these effects after its gate allows a command.
 - Run: `pnpm test`
 - `open.test.ts` opens a project with no table, a readable table, a damaged
   one, a later build's, one that can't be read and one that is not UTF-8, and
-  checks the Session's table and the notice.
+  checks the Session's table and the notice. Its PDF client and image codec
+  answer nothing.

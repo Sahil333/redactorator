@@ -48,13 +48,17 @@ something stayed, so it passes there.
 | `unchanged` | keep | `at` | Every pixel of the image drawn over `at` is as it was (within 8 levels) |
 | `rendered` | keep | `exceptions`? | Every page, drawn by PDFium as for printing with annotations and form fields at 72 dpi, looks as it did (within 8 levels a channel), outside the exceptions |
 | `ink` | leak | `must`, `may`, `tolerance`? | A PDF's pictures, judged by their own pixels and stored samples: for each value, at most `tolerance` (0.05 unless the entry says less) of its ink in its `must` regions is left, in the pictures and in any stream of the file; every picture is unchanged within 8 levels a channel outside every region; nothing is asked of a `may` region (below) |
-| `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file's pixels, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and for JPEG what the JPEG writer moves |
+| `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file's pixels, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and 21 for JPEG, the most the app's JPEG writer (MuPDF at quality 95), read back by the checker, moved a pixel outside every region of `picture-meta.jpg` and `picture-sideways.jpg` in slice S8 (`JPEG_OUTSIDE`); for a Display P3 file, what Chrome's conversion into sRGB differs from Little CMS's adds: 1 for PNG and WebP, 25 for JPEG (`P3_OUTSIDE`) |
 | `image-data` | leak | — | The image file holds only the pieces its format needs and its encoder's own, and nothing after its end marker (below) |
 
 A check judges either PDFs or image files (`judges` in `CHECKS`); given the other kind as input or
 output, it fails with a reason. `oracle/images.py` reads an image file: its pixels through Pillow,
-turned upright by its orientation tag and taken without transparency, and with code of its own its
-pieces (PNG chunks, JPEG segments, WebP chunks) and the bytes after its end marker.
+turned upright by its orientation tag where Chrome turns it, in a JPEG and a PNG but not a WebP
+(`TURNED_BY_TAG`, found in slice S8), so its regions are where the app reads the value; converted
+into sRGB by the file's ICC profile, as Chrome decodes it for the app, with Little CMS (`in_srgb`;
+a file with no profile, or one that is not RGB's, is sRGB already); and taken without
+transparency. With code of its own it reads its pieces (PNG chunks, JPEG segments, WebP chunks)
+and the bytes after its end marker.
 
 `boxes`, `regions` and `exceptions` are lists of `{ "page": n, "box": [x0, y0, x1, y1] }`:
 a 1-based page and points from the drawn page's bottom-left corner; the `region` of
@@ -175,11 +179,14 @@ paired by the order the page draws its pictures in, and must read each at the sa
 
 **The fixtures' ink** is mid grey (90) on grey 245, and pure blue (0, 0, 255) on a cream paper.
 For the ink and each of its blends with the paper that counts as ink, a black box and a white blank
-each move it by more than 15 levels, the largest noise level, and by at least half its contrast:
+each move it by more than 25 levels, the largest noise level (`LARGEST_NOISE`, a Display P3
+JPEG's `outside`), and by at least half its contrast:
 `make_fixtures.py` asserts this for every ink it draws (`assert_ink_colour`). On pure blue an
 anti-aliased black stand-in, or a white label on a black box, drawn into an image file's pixels
 also removes the ink; a faint edge pixel,
-close to the paper, can still be matched by a drawn pixel by chance, which a tolerance of 0 refuses. A one-bit scan is the
+close to the paper, can still be matched by a drawn pixel by chance, which a tolerance of 0 refuses.
+So an image file's Pseudonymise checks have a tolerance of `DRAWN_TEXT_TOLERANCE`, 0.01, the share
+the owner accepted for such outputs (slice S0); its Redact checks keep 0. A one-bit scan is the
 one exception: its ink can only be black, and in a PDF nothing is drawn into a picture's own pixels,
 so a black box never meets it there; a white blank still removes it. Before it writes a picture,
 `make_fixtures.py` checks on the picture as stored that every pixel of a value's ink lies in its
@@ -348,6 +355,9 @@ before it writes it, as "The fixtures' ink" above says.
 | `picture-meta.png`, `.jpg`, `.webp` | A 640 × 240 visitor pass, with EXIF holding a GPS position and a 64 × 24 JPEG thumbnail in IFD1, a text block (PNG `tEXt`, JPEG comment, WebP `XMP `) holding `4400 7302`, an sRGB profile, and `Tail 4400 7303` after the end | "Gideon Ferreira-Lowe" |
 | `picture-alpha.png`, `.webp` | An opaque 480 × 180 picture, and the value's letters as fully transparent pixels in the ink's colour; no mark | "Leontyne Abara" |
 | `picture-sideways.jpg` | A 560 × 280 parcel label stored a quarter turn anticlockwise, with EXIF orientation 6 | "Ottoline Varga-Mbeki" |
+| `picture-orientation.png` | A 560 × 220 locker key, "Locker key" and "Holder: Clement Abiodun-Hart", stored a quarter turn anticlockwise, with EXIF orientation 6 in an `eXIf` chunk, which Chrome applies | "Clement Abiodun-Hart" |
+| `picture-orientation.webp` | The same sheet as stored, 220 × 560, its lines "Locker key", "Holder:", "Clement" and "Abiodun-Hart", lossless, with EXIF orientation 6 in an `EXIF` chunk, which Chrome does not apply: its regions are in the stored pixels | "Clement" |
+| `picture-p3.png`, `.jpg`, `.webp` | A 640 × 240 membership card, "Membership card", "Holder: Philippa Okonkwo-Reyes" and "Expires 1 March 2027", its colours converted into Display P3 and stored with a made-up Display P3 profile (`p3_profile`: version 2, a matrix and sRGB's tone curve); read in sRGB it looks as drawn, while its stored levels are other numbers. The JPEG at quality 98, the WebP lossless | "Philippa Okonkwo-Reyes" |
 | `picture-frames.png`, `.webp` | Two frames, "Frame one" and "Frame two"; refused when added | — |
 
 ### Phase 5's fixtures
@@ -498,7 +508,10 @@ fields"):
 - `since`: `{ redact, pseudonymise }`, the slice from which the leak suite runs the entry in each
   mode. `tests/e2e/leakVectors.ts` holds the slices merged so far; until a mode's slice is there
   the entry is skipped in that mode. A test that runs in no mode, an entry with no mark or one
-  refused when added, waits for both. Entries without `since` run as before.
+  refused when added, waits for both. Entries without `since` run as before. Once its Redact
+  slice is there, `tests/e2e/redact-unchanged.spec.ts` records the entry's Redact output once in
+  `fixtures/golden/redact-content.json` and compares it after; an image file's output, which MuPDF
+  reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes them.
 
 For an entry with `words` on a phase 7 scan, the meta-test's negative control judges the fixture
 with those words added as an invisible text layer, which the app's working copy holds once the
@@ -538,7 +551,8 @@ The list covers:
   word, under another program's text layer set off from the print or drawn under the picture, and a
   scan with no mark, whose layer must not leave with it; a value on a typed line turned 5 degrees;
   and in each image format, metadata, bytes after the end, a value in transparent pixels, an
-  orientation tag and a second frame.
+  orientation tag (in a JPEG's `APP1`, a PNG's `eXIf` and a WebP's `EXIF`), a Display P3 colour
+  profile and a second frame.
 
 Two refusal rules have no entry: no array the walk reaches can hold a PostScript XObject, so
 "a role we delete met as an array element" can't be reached, and a JP2 file with no `jp2c` box

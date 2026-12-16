@@ -221,7 +221,7 @@ test.describe("with no service worker", () => {
     await expect(page.getByText("Code: update")).toBeVisible();
     await page.unroute("**/api/v1/account");
     await page.getByRole("button", { name: "Reload" }).click();
-    await expect(page.getByLabel("Choose PDFs")).toBeEnabled();
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
   });
 });
 

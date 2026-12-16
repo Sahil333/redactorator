@@ -25,7 +25,10 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   over a picture (docs/designs/ocr-and-images.md, T41). It changes on any change to preparation, to reading, or to
   `vendor/mupdf`'s patches or `SHA256SUMS`. The core reads it from here, so
   the core and the worker share one constant.
-- `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `match` (`match`,
+- `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `wrap`
+  (`preparation`, `image`: an image file's pixels as the browser decoded them,
+  wrapped as a one-page PDF, one point a pixel, and prepared as `prepare`
+  prepares a file, with the same answer; docs/designs/ocr-and-images.md, T38), `match` (`match`,
   `keys`, `documents` as each page's characters), `open` (`file`, `bytes`,
   `ocr`: each page's `OcrRange`s, as the stored page text has them, empty for
   a page with none),
@@ -33,6 +36,10 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `apply` (`file`, `edits`, `appearance`, `hadLayer`: the original had another
   program's text layer, so our layer stays without the marked words, T33), `show` (`file`, `bytes`: a file
   `apply` made earlier for the open document, opened again as its output),
+  `encode` (`file`, `format`: the output `apply` made, an image file's one
+  page, drawn at one pixel a point and written as a PNG or a JPEG; for a WebP
+  the pixels alone, T39), `cutProfile` (`file`, `bytes`: a WebP the app wrote,
+  whose colour profile Chrome's encoder added is cut),
   or, for the restore worker only,
   `restore` (`file`, `bytes`, and `records`, each a stand-in and the text it stood
   for), `restorePage` (`file`, `page`, `scale`) or `restoreClose` (`file`). There
@@ -40,12 +47,16 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, and `written`, each stand-in
-  the file holds with its page and box), `shown` (`file`), `restored` (`file`, `bytes`, `pages`,
+  the file holds with its page and box), `shown` (`file`), `encoded` (`file`,
+  `image`, the page as drawn; `bytes`, the PNG or JPEG file, absent for a
+  WebP; `before`, for a JPEG only, the working copy drawn the same way, so the
+  app's check knows what the cleaned page changed), `cut` (`file`, `bytes`),
+  `restored` (`file`, `bytes`, `pages`,
   `count`), or `error` (`file: FileNumber | undefined`). `restorePage` is
   answered with `rendered`, its `source` `"output"`.
 - `engineErrorCodes`: `open-failed`, `encrypted`, `render-failed`,
   `text-failed`, `apply-failed`, `check-failed`, `unsupported-form`,
-  `prepare-failed`, `mark-lost`, `extra-text-removed`, `text-moved`,
+  `prepare-failed`, `image-too-large`, `image-frames`, `mark-lost`, `extra-text-removed`, `text-moved`,
   `drawing-under-value`, `stand-in-missing`,
   `partly-covered-drawing`, `restore-failed`, `bad-message`.
 - `PdfError { code, message?, data? }`, where `PdfErrorData` is
@@ -64,16 +75,19 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `parseAll`, which drops the whole message when one element fails
   (`parse.ts`).
 - **What each message must carry.**
-  - `prepare` and `match` carry no `file`. Every other request needs a valid
+  - `prepare`, `wrap` and `match` carry no `file`. Every other request needs a valid
     `FileNumber` (`parsePdfRequest`).
-  - The `bytes` of `prepare`, `open`, `show`, `applied`, `restore` and `restored`, and
-    `prepared`'s `preparedBytes`, must be an `ArrayBuffer`.
+  - The `bytes` of `prepare`, `open`, `show`, `cutProfile`, `applied`, `cut`,
+    `restore` and `restored`, and `prepared`'s `preparedBytes`, must be an
+    `ArrayBuffer`; `encoded.bytes` is absent or an `ArrayBuffer`.
+  - `encode.format` must be one of `imageFormats` (`png`, `jpeg`, `webp`).
   - Each of `restore`'s `records` needs a stand-in of the right form (`isStandIn`)
     and a string; `restored.count` is a whole number.
   - `render.scale` and `restorePage.scale` must be positive numbers. `source` must be `"original"`
     or `"output"` (`isSource`).
 - **Reply shape.**
-  - `rendered.image` needs positive integer `width`/`height` and a
+  - `rendered.image`, `wrap.image`, and `encoded.image` and `before` need
+    positive integer `width`/`height` and a
     `Uint8ClampedArray` backed by an `ArrayBuffer` whose length is
     `width * height * 4` (`parsePixels`).
   - Each `matched.found` entry needs `start < end` (`parseFound`).

@@ -35,6 +35,14 @@ available are the ones declared in `engine/globals.ts`.
 - `Appearance` (redaction colour as `#rrggbb`, and whether the box carries a `[TYPE]` label).
 - `isPdfFile(file)`: whether a chosen file is a PDF, by its type `application/pdf` or a `.pdf`
   name; intake and restore both tell a PDF by it.
+- `imageFormats` (`png`, `jpeg`, `webp`) and `ImageFormat`: the image files
+  that can be documents (docs/designs/ocr-and-images.md, G22). `imageFiles`
+  gives each format's name, its media type, and the endings its files' names
+  may have, the one it is saved with first (`.png`, `.jpg` then `.jpeg`,
+  `.webp`); `imageEnding` matches any of them. `isImageFile(file)`: whether a
+  chosen file may be an image document, by its type or its name's ending. `imageFormatOf(bytes)`: the format a file's first bytes say it is (the
+  PNG signature, a JPEG's `FF D8 FF`, or `RIFF` and `WEBP`), or undefined for
+  none of the three; intake decides by it (T38).
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
   `PageText.ocrWords`, absent on a page with none, holds one `OcrRange` (`start`,
@@ -66,7 +74,9 @@ available are the ones declared in `engine/globals.ts`.
 ### Error codes (`errors.ts`)
 
 - `ReaderErrorCode`: `open-failed`, `encrypted`, `text-failed`, `render-failed`,
-  `unsupported-form`, `prepare-failed`.
+  `unsupported-form`, `prepare-failed`; and `image-too-large` and
+  `image-frames`, an image file of more than 40 million pixels or more than
+  one frame, refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
 - `WriterErrorCode`: `apply-failed`, `check-failed`, `mark-lost`,
   `extra-text-removed`, `text-moved`, `partly-covered-drawing`,
   `drawing-under-value`, `stand-in-missing`.
@@ -364,7 +374,10 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   are read, `"on"` by default. A document's optional `ocr: "pending"` says it
   is still being read; absent, it has joined (docs/designs/ocr-and-images.md,
   T1 and T2). A hidden value's `from` names the document whose approval set
-  it; it is absent once that document was removed (T40).
+  it; it is absent once that document was removed (T40). A document's
+  optional `format` is that of the image file it was made from; absent, it is
+  a PDF. The image is wrapped as a one-page PDF, and its cleaned file is
+  written in this format (T38, T39).
 - `HeldFile` and `Project.held`: each file removed from the project, by the
   SHA-256 of its bytes and the id its document had; absent when there are
   none (T43). `withoutDocument(project, held)` removes a document: its file

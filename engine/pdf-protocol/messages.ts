@@ -1,6 +1,6 @@
 // The messages between the UI and the PDF worker.
 import type { Brand } from "../model/brand";
-import { readerTag, type Appearance, type DocumentModel, type Edit, type OcrRange, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
+import { readerTag, type Appearance, type DocumentModel, type Edit, type ImageFormat, type OcrRange, type PageText, type Pixels, type Reading, type ReaderTag, type RemovalKind, type Source, type WrittenStandIn } from "../model/document";
 import { readerErrorCodes, restoreErrorCodes, writerErrorCodes } from "../model/errors";
 import type { Box, PageIndex } from "../model/geometry";
 import type { Found } from "../model/match";
@@ -38,6 +38,9 @@ export const isMatchNumber = (value: unknown): value is MatchNumber =>
 // given as each page's characters.
 export type PdfRequest =
   | { readonly type: "prepare"; readonly preparation: PreparationNumber; readonly bytes: ArrayBuffer }
+  // An image file's pixels, decoded by the browser, wrapped as a one-page PDF, one point a pixel, and
+  // prepared as `prepare` prepares a file; its answer is the same (docs/designs/ocr-and-images.md, T38).
+  | { readonly type: "wrap"; readonly preparation: PreparationNumber; readonly image: Pixels }
   | {
       readonly type: "match";
       readonly match: MatchNumber;
@@ -68,6 +71,11 @@ export type PdfRequest =
   // A file `apply` made and checked earlier for the open document, kept by the engine: the worker
   // opens it as the document's output, so `render` can draw it, and writes and checks nothing.
   | { readonly type: "show"; readonly file: FileNumber; readonly bytes: ArrayBuffer }
+  // An image file's cleaned file, the output `apply` made, drawn at one pixel a point and written in
+  // its format (T39): `encoded` carries the pixels, and the file for PNG and JPEG. A WebP the app
+  // writes, and `cutProfile` cuts the colour profile Chrome's encoder adds to it, answered by `cut`.
+  | { readonly type: "encode"; readonly file: FileNumber; readonly format: ImageFormat }
+  | { readonly type: "cutProfile"; readonly file: FileNumber; readonly bytes: ArrayBuffer }
   // Restore into an AI's PDF, which only the restore worker is asked (docs/designs/pseudonyms-and-restore.md,
   // Technical Plan, section 7). `file` numbers each PDF it restores; the worker keeps each restored PDF
   // open under it, so its pages can be drawn, until `restoreClose`.
@@ -122,6 +130,9 @@ export type PdfReply =
   // `written`: each stand-in the file holds, with its page and the box it is drawn in.
   | { readonly type: "applied"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly output: DocumentModel; readonly written: readonly WrittenStandIn[] }
   | { readonly type: "shown"; readonly file: FileNumber }
+  // `before`, for a JPEG only: the working copy drawn the same way, so the app's check knows what the cleaned page changed.
+  | { readonly type: "encoded"; readonly file: FileNumber; readonly image: Pixels; readonly bytes?: ArrayBuffer; readonly before?: Pixels }
+  | { readonly type: "cut"; readonly file: FileNumber; readonly bytes: ArrayBuffer }
   // A restored PDF that passed restore's check, its pages, and how many stand-ins it restored. Its pages
   // are drawn with `restorePage`, whose answer is `rendered` with the source "output".
   | { readonly type: "restored"; readonly file: FileNumber; readonly bytes: ArrayBuffer; readonly pages: DocumentModel; readonly count: number }

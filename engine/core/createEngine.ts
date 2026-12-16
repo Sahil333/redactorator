@@ -5,7 +5,7 @@ import type { HeldFile } from "../model/project";
 import { detectionClient } from "./detect-client/client";
 import { modelClient } from "./detect-client/modelClient";
 import { createDispatcher } from "./dispatcher";
-import { intake, type OnPdf } from "./intake";
+import { intake, type OnDocument } from "./intake";
 import type { LibraryChange } from "./library/changes";
 import { createLibrary, type FirstStore } from "./library/facade";
 import { can } from "./library/gate";
@@ -14,7 +14,7 @@ import { modelStoreClient } from "./model-store/client";
 import { ocrClient } from "./ocr-client/client";
 import { firstModel, model, startsByItself, type ModelChange, type ModelPart } from "./model-store/slice";
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
-import type { LockPort, WorkerChannel } from "./ports";
+import type { ImageCodec, LockPort, WorkerChannel } from "./ports";
 import { restoreClient } from "./restore-client/client";
 import { approvalProblems, problems } from "./problems";
 import type { SessionChange } from "./session/changes";
@@ -93,7 +93,7 @@ function publish(root: Root): EngineState {
 const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (error === undefined ? { status: state } : { status: state, error });
 
 /**
- * Builds the engine root: the PDF-worker client over `worker`, the detection client over the
+ * Builds the engine root: the PDF-worker client over `worker`, with the host's image `codec` for image files, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
  * the model client over the workers `startModelWorker` makes, the model-store client over the
  * download worker `startFetchWorker` makes, the OCR client over the workers `startOcrWorker`
@@ -110,6 +110,7 @@ export function createEngine(
     readonly startOcrWorker: () => WorkerChannel;
     readonly lock: LockPort;
     readonly allowance: AllowancePort;
+    readonly codec: ImageCodec;
   },
 ): Engine {
   const client = pdfClient(start.worker);
@@ -127,8 +128,8 @@ export function createEngine(
   });
   const { allowance } = start;
   /** Intake over the PDF worker within the allowance's budget; `held`, an open project's removed files, take their old ids. */
-  const take = (files: readonly IncomingFile[], held: readonly HeldFile[], onPdf?: OnPdf) =>
-    intake(files, client, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, held, onPdf);
+  const take = (files: readonly IncomingFile[], held: readonly HeldFile[], onDocument?: OnDocument) =>
+    intake(files, { client, codec: start.codec }, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, held, onDocument);
   // The open Session's reading queue checks the setting `ocr` whenever it changes (docs/designs/ocr-and-images.md, T6).
   let ocrSetting = dispatcher.getState().library.settings.settings.ocr;
   dispatcher.subscribe(() => {
@@ -144,6 +145,7 @@ export function createEngine(
     },
     dispatch: (from, change, ...effects) => dispatcher.dispatch({ type: "session", from, change }, ...effects),
     client,
+    codec: start.codec,
     // One client for every Session: one Session is open at a time, and a closing Session stops
     // the client, which ends its worker, so no worker is handed to the next project.
     detection: detectionClient(start.startDetectionWorker),
@@ -159,7 +161,7 @@ export function createEngine(
     addCustomType: (name) => addCustomType(name),
   };
   const { library: facade, addCustomType } = createLibrary(
-    { state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, allowance, intake: (files, onPdf) => take(files, [], onPdf), session },
+    { state: dispatcher.getState, dispatch: dispatcher.dispatch, lock: start.lock, allowance, intake: (files, onDocument) => take(files, [], onDocument), session },
     start,
   );
   client.onStatus((status) => dispatcher.dispatch({ type: "workerChanged", worker: workerOf(status) }));
