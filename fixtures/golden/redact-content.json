@@ -971,6 +971,14 @@
    "images": []
   }
  ],
+ "ocr-value-in-two-pieces": [
+  {
+   "contents": "95fc05954d15849b8c3db030c42ab39858696a1768a47ec7383d4f4d9da4829c",
+   "images": [
+    "ec65967dbce5257821601a29e7945a5a2b92f971dfedc05a6e9a4949f06c9d42"
+   ]
+  }
+ ],
  "old-revision": [
   {
    "contents": "ea3bca02458dfe137a6db9ebc9ac860ac54efa92bc22289eefb0f3b8c53dc17a",
