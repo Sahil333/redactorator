@@ -293,6 +293,19 @@ Two more things have to change for OCR to fit:
     two; peak memory; the wait for a document with one small picture; and the
     share of values refused in each mode on the probes' four sets (level,
     tilted 2 degrees, tilted 5 degrees, and imitated phone photos).
+    *   **The shares refused (author, 16 December 2026),** by `pnpm parity`
+        on the pages probes 8 and 9 ran (681, 681, 681 and 678 values on 67,
+        67, 67 and 66 pages of 38 documents a set), in documents refused,
+        level / 2° / 5° / phone. Redact refused none, each value alone or a
+        page's values at once, before and after.
+
+        | Pseudonymise | Each value alone | A page's values at once |
+        | --- | --- | --- |
+        | After slice S7 | 5.3% / 15.8% / 23.7% / 21.1% (2, 8, 11, 12 values) | 7.9% / 18.4% / 34.2% / 34.2% |
+        | With "no letter left" widened and "other ink" out (T35) | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+        A page's values at once joins runs of different values with only
+        white space between them, which the app keeps as two marks.
 
 ### Other documents
 
