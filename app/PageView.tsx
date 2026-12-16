@@ -104,7 +104,10 @@ interface MarkLayerProps {
   readonly marks: readonly Mark[];
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
-  readonly selection: readonly Box[];
+  /** A box being drawn. */
+  readonly drawing: readonly Box[];
+  /** The text selection being made, drawn as its mark would be. */
+  readonly selected: MarkTarget | undefined;
   readonly focusBox: Box | undefined;
   readonly checked: readonly CheckedPlace[];
 }
@@ -113,7 +116,7 @@ interface MarkLayerProps {
  * The marks, a new mark waiting for its type, and the selection being made. Only the highlighted
  * mark shows its type, on a tag above it, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBox, checked }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, pending, highlighted, drawing, selected, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -141,8 +144,8 @@ function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBo
         shapesOf(pending.target).map((style, index) => (
           <div key={`pending-${index}`} className={markStyle(pending.target, false)} style={style} />
         ))}
-      {selection.map((box, index) => (
-        <div key={index} className="absolute border border-accent bg-accent/20" style={boxStyle(page, box)} />
+      {[...drawing.map((box) => boxStyle(page, box)), ...(selected === undefined ? [] : shapesOf(selected))].map((style, index) => (
+        <div key={index} className="absolute border border-accent bg-accent/20" style={style} />
       ))}
       {checked.flatMap(({ kind, boxes }, place) =>
         boxes.map((box, index) => (
@@ -279,7 +282,8 @@ export function PageView({
         marks={marks}
         pending={pending}
         highlighted={highlighted}
-        selection={[...pointer.drawn, ...keys.draft, ...text.boxes]}
+        drawing={[...pointer.drawn, ...keys.draft]}
+        selected={text.selected}
         focusBox={keys.focusBox}
         checked={checked}
       />

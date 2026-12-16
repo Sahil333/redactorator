@@ -1,22 +1,55 @@
 import { useId, useState } from "react";
 import type { StandInRow } from "../engine/api/state";
-import type { PageModel, WrittenStandIn } from "../engine/model/document";
+import type { PageModel, PageText, WrittenStandIn } from "../engine/model/document";
+import type { PagePoint, Quad } from "../engine/model/geometry";
 import { markTypeLabel } from "../engine/model/markTypes";
 import type { StandIn } from "../engine/model/standIns";
-import { boxStyle } from "./pageGeometry";
+import { boxStyle, quadStyle } from "./pageGeometry";
 import { reachText } from "./StandInsTab";
 
 /**
- * One stand-in on the pseudonymised page: a dotted underline at the box it is written in, which
- * the app draws and the file does not hold. Hover, keyboard focus or a click (a tap) shows its
- * spellings, its type and its places, until the pointer leaves, focus moves on, or Escape. A stand-in with no
- * row, as one of marks that partly overlap can be (P15), shows nothing more.
+ * Where a stand-in written at a word of our OCR layer lies: along that word's line, from its start,
+ * as long as the stand-in, as the writer puts it (docs/designs/ocr-and-images.md, T36). Undefined
+ * where no such word is under it, where it is written level.
  */
-function StandInMark({ page, written, row }: { readonly page: PageModel; readonly written: WrittenStandIn; readonly row: StandInRow | undefined }) {
+function leaningPlace({ box }: WrittenStandIn, text: PageText | undefined): Quad | undefined {
+  const under = (text?.ocrWords ?? []).filter(({ quad }) => {
+    const [xs, ys] = [quad.map(([x]) => x), quad.map(([, y]) => y)];
+    return Math.max(...xs) > box.x0 && Math.min(...xs) < box.x1 && Math.max(...ys) > box.y0 && Math.min(...ys) < box.y1;
+  });
+  const fromStart = (quad: Quad) => Math.abs(quad[0][0] - box.x0);
+  const word = under.toSorted((a, b) => fromStart(a.quad) - fromStart(b.quad))[0];
+  if (word === undefined) return undefined;
+  const [start, end, , lowerStart] = word.quad;
+  const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const [dx, dy] = [(end[0] - start[0]) / run, (end[1] - start[1]) / run];
+  // The stand-in's box spans its length along whichever page axis its line runs nearer.
+  const length = Math.abs(dx) >= Math.abs(dy) ? (box.x1 - box.x0) / Math.abs(dx) : (box.y1 - box.y0) / Math.abs(dy);
+  const along = ([x, y]: PagePoint): PagePoint => [x + dx * length, y + dy * length];
+  return [start, along(start), along(lowerStart), lowerStart];
+}
+
+interface StandInMarkProps {
+  readonly page: PageModel;
+  /** The original page's text, whose words of our OCR layer the stand-ins lean with. */
+  readonly text: PageText | undefined;
+  readonly written: WrittenStandIn;
+  readonly row: StandInRow | undefined;
+}
+
+/**
+ * One stand-in on the pseudonymised page: a dotted underline along the line it is written on,
+ * which the app draws and the file does not hold. Hover, keyboard focus or a click (a tap) shows its
+ * spellings, its type and its places, under the box it is written in, until the pointer leaves,
+ * focus moves on, or Escape. A stand-in with no row, as one of marks that partly overlap can be
+ * (P15), shows nothing more.
+ */
+function StandInMark({ page, text, written, row }: StandInMarkProps) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
+  const leaning = leaningPlace(written, text);
   return (
-    <div className="absolute" style={boxStyle(page, written.box)} onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>
+    <div className="contents" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>
       <button
         type="button"
         aria-label={written.standIn}
@@ -27,10 +60,17 @@ function StandInMark({ page, written, row }: { readonly page: PageModel; readonl
         onKeyDown={(event) => {
           if (event.key === "Escape") setOpen(false);
         }}
-        className="absolute inset-0 cursor-help border-b-2 border-dotted border-accent"
+        style={leaning === undefined ? boxStyle(page, written.box) : quadStyle(page, leaning)}
+        className="absolute cursor-help border-b-2 border-dotted border-accent"
       />
       {row && (
-        <div id={detailsId} role="tooltip" hidden={!open} className="absolute top-full left-0 z-10 mt-1 w-max max-w-64 rounded-md border border-rule bg-paper-raised px-2.5 py-2 text-xs shadow-md">
+        <div
+          id={detailsId}
+          role="tooltip"
+          hidden={!open}
+          style={{ left: `${(written.box.x0 / page.width) * 100}%`, top: `${(written.box.y1 / page.height) * 100}%` }}
+          className="absolute z-10 mt-1 w-max max-w-64 rounded-md border border-rule bg-paper-raised px-2.5 py-2 text-xs shadow-md"
+        >
           <ul>
             {row.spellings.map(({ key, text }) => (
               <li key={key} className="text-ink">
@@ -48,11 +88,16 @@ function StandInMark({ page, written, row }: { readonly page: PageModel; readonl
 }
 
 /** The stand-ins written on `page` of the pseudonymised file, each with its underline and its details. */
-export function StandInMarks({ page, written, rows }: { readonly page: PageModel; readonly written: readonly WrittenStandIn[]; readonly rows: ReadonlyMap<StandIn, StandInRow> }) {
+export function StandInMarks({
+  page,
+  text,
+  written,
+  rows,
+}: Omit<StandInMarkProps, "written" | "row"> & { readonly written: readonly WrittenStandIn[]; readonly rows: ReadonlyMap<StandIn, StandInRow> }) {
   return (
     <>
       {written.map((each, index) => (
-        <StandInMark key={index} page={page} written={each} row={rows.get(each.standIn)} />
+        <StandInMark key={index} page={page} text={text} written={each} row={rows.get(each.standIn)} />
       ))}
     </>
   );

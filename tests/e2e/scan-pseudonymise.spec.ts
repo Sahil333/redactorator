@@ -3,9 +3,9 @@
 // the words its leak entries give; the OCR worker, its layer step, the writer and its check are the
 // ones that ship.
 import { readFileSync } from "node:fs";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { downloadIn, fixturePath, markText, restorePasted, restoreResult, type PointBox } from "./app";
+import { downloadIn, fixturePath, markText, restorePasted, restoreResult, setMode, showCleaned, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, vectors } from "./leakVectors";
 import { judgeListed, regionOf } from "./oracle";
@@ -57,6 +57,34 @@ for (const [degrees, id] of [[0, "ocr-scan-name-on-page-2"], [2, "ocr-tilt-2-deg
     await expect(restoreResult(page)).toHaveText(`The claim was filed by ${value} last week.`);
   });
 }
+
+/** The turn, in degrees from level, at which `element` is drawn on screen. */
+const drawnTurn = (element: Locator) =>
+  element.evaluate((node) => {
+    const { a, b } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+    return (Math.atan2(b, a) * 180) / Math.PI;
+  });
+
+test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's underline leans with its line, and still shows its details on hover and focus", async ({ page }) => {
+  const vector = entry("ocr-tilt-5-degrees");
+  await openFixture(page, vector.fixture);
+  await makeMark(page, vector);
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+
+  const underline = page.locator(`#page-${vector.mark?.page ?? 1}`).getByRole("button", { name: "PERSON_1", exact: true });
+  await expect(underline).toHaveCSS("border-bottom-style", "dotted");
+  expect(Math.abs(Math.abs(await drawnTurn(underline)) - 5)).toBeLessThan(0.5);
+  const details = page.getByRole("tooltip");
+  await underline.hover();
+  await expect(details).toContainText(vector.value ?? "");
+  await page.mouse.move(0, 0);
+  await expect(details).toHaveCount(0);
+  await underline.focus();
+  await expect(details).toContainText(vector.value ?? "");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+});
 
 /** The turn, in degrees from level, of each four-cornered path the PDF at `path` fills on its first page: the boxes that lean. */
 function leaningBoxes(path: string): number[] {

@@ -106,7 +106,7 @@ export function PageList(props: PageListProps) {
           checked={props.checked.filter((place) => place.page === page.index)}
         >
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
-          {props.standIns && <StandInMarks page={page} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
+          {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (
             <PickerAt
               page={page}
