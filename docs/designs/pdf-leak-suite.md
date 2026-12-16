@@ -30,7 +30,8 @@ an export keeps. It keeps the page content a reader sees on screen or in
 print, and removes every other part of the file. From what it keeps, it
 removes what the user marked. Two kinds of unmarked hidden text are known to
 stay, and the design says so:
-- invisible OCR text over a scanned picture (left to the OCR phase, #6);
+- invisible OCR text over a scanned picture (left to the OCR phase, #6;
+  closed by phase 7's slice S6, which deletes it when the file is added);
 - text that is drawn but not seen, such as white on white, covered or clipped
   text (#34).
 
@@ -143,7 +144,8 @@ There are three smaller problems behind this:
       print-only ones) and signature stamps are made part of the page first.
       Every value stays visible, and only marked values are removed.
     - Invisible OCR text over a page picture is kept, with marked values
-      removed.
+      removed. (From phase 7's slice S6 another program's layer over a
+      picture is deleted when the file is added: `ocr-and-images.md`, T30.)
 *   **Blank image parts that are not shown:** pixels outside the page, or
     hidden by a clip, the same way pixels under a box are blanked.
 *   **Show what was removed.** Before the user approves a document, the
@@ -207,7 +209,8 @@ There are three smaller problems behind this:
     removed. Tracked in
     [Sahil333/redactorator#34](https://github.com/Sahil333/redactorator/issues/34).
 *   **OCR text layers whose boxes don't match the page picture.** The owner
-    left this to the OCR phase on 25 Nov 2026. It is listed under Risks.
+    left this to the OCR phase on 25 Nov 2026. It is listed under Risks, and
+    closed by phase 7's slice S6.
     Tracked in
     [Sahil333/redactorator#6](https://github.com/Sahil333/redactorator/issues/6).
 *   **Keeping print-only behaviour.** Print-only annotations are made part of
@@ -1754,8 +1757,8 @@ tests.
 | Blanked images make the working copy larger, since they are stored with Flate | Accepted as for image redaction; measured in the NFRs |
 | Preparing a file with many partly hidden scans runs out of WebAssembly memory | Measured in the NFRs: the WebAssembly heap reached 344 MB for 5 half-hidden scans through steps 1 to 9, against MuPDF.js's 2 GB limit; 40 scans are measured only for steps 1 to 6 and 8 (865 MB resident). If the heap runs out, the save fails and preparation refuses the document, so nothing leaks. Today's image redaction grows the same way and peaks higher, so the owner accepts it (25 Nov 2026) |
 | The drawing rule refuses many ordinary files | Grids, shading and barcodes pass, because MuPDF judges each part. The grid, shading, barcode and signature-stroke fixtures measure it (Detailed item 29). A form generator's section boxes drawn as four lines back to their start were refused, on about 10% and 29% of the letters of two of the owner's own forms, until the rule accepted that rectangle too (owner, 29 Nov 2026; `section-boxes.pdf`) |
-| Scanned pages with misplaced OCR boxes can leave parts of letters visible (#6), against PRD DOC-4 ("refused or flagged, never passed through silently") | Left to the OCR phase by the owner (25 Nov 2026). Recorded here as a known gap |
-| On a scanned page with an invisible OCR text layer, a text mark's box is the OCR layer's box, which can be shorter than the scanned letters: the descenders of the marked letters (g, j, p, q, y) survive in the image just below the box. The pixels inside the box are blanked and the OCR text is removed. Nothing catches it: the gate checks only the text layer, and `rendered` compares pixels outside the boxes, where the leftover ink is unchanged from the original, so it passes. Found by the owner on a real scanned file | None in Phase 3. Kept as is by the owner (26 Nov 2026), and deferred to the OCR phase, which will size boxes from the scan itself (#6) |
+| Scanned pages with misplaced OCR boxes can leave parts of letters visible (#6), against PRD DOC-4 ("refused or flagged, never passed through silently") | **Closed** by phase 7 (`ocr-and-images.md`, slice S6, pull request 159; issue #6 closed). Preparation deletes another program's layer over a picture (T30, T31), and with OCR on the marks rest on the app's own reading, whose padded region is blanked in the picture (T26). Left to the OCR phase by the owner (25 Nov 2026) until then |
+| On a scanned page with an invisible OCR text layer, a text mark's box is the OCR layer's box, which can be shorter than the scanned letters: the descenders of the marked letters (g, j, p, q, y) survive in the image just below the box. The pixels inside the box are blanked and the OCR text is removed. Nothing catches it: the gate checks only the text layer, and `rendered` compares pixels outside the boxes, where the leftover ink is unchanged from the original, so it passes. Found by the owner on a real scanned file | **Closed** by phase 7 (`ocr-and-images.md`, slice S6, pull request 159; issue #6 closed): the other program's layer is deleted when the file is added, and a mark on our reading blanks its word box grown by 25% of its height at each end and 10% above and below (T26, slice S2). The outside checker's `ink` judges the picture's pixels, and passes at most 5% of a value's ink left (T44). Kept as is by the owner (26 Nov 2026) in Phase 3 |
 | White, covered or clipped text keeps unmarked data (#34) | Out of Phase 3, named in the Overview, tracked in #34 |
 | Text whose only Unicode mapping was its ActualText reads as other letters, so spreading misses it | A leak-vector fixture records the behaviour. Flagging such pages is deferred |
 | The raw scan and pdfminer share stream decoders (slice 5), so one decoder bug could hide a value from both | Owner's choice (review answer 5). The raw scan keeps its own stream and string discovery |
@@ -1900,7 +1903,8 @@ tests.
 ### Future Improvements
 
 *   **Pruning older reader-tag folders** once no supported build reads them.
-*   **Flagging scanned pages in review** (#6), if the OCR phase slips.
+*   **Flagging scanned pages in review** (#6), if the OCR phase slips. Not
+    needed: phase 7 closed #6.
 *   **Flagging text whose only mapping was ActualText.**
 *   **Taking image fingerprints from the original image**, so box spreading
     matches cropped copies of the same image.
