@@ -1,5 +1,5 @@
 import { writeWhole } from "../engine/host-browser/stores";
-import { imageFiles, type ImageFormat } from "../engine/model/document";
+import { imageEnding, imageFiles, type ImageFormat } from "../engine/model/document";
 
 // Chrome's save dialog, which TypeScript's DOM types leave out.
 declare global {
@@ -12,7 +12,7 @@ declare global {
 }
 
 /** The picked file's name without its ending as a PDF or an image file, to name what the app saves. */
-export const baseName = (name: string) => name.replace(/\.(pdf|png|jpe?g|webp)$/i, "");
+export const baseName = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "");
 
 /** Saves `blob` as a download made in this browser: nothing is uploaded. */
 export function download(blob: Blob, name: string) {

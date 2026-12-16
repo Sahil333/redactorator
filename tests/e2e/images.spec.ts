@@ -6,9 +6,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
+import { imageFormatOf } from "../../engine/model/document";
 import {
   addDocuments,
   approve,
+  deleteStoredText,
   documentButtons,
   documentId,
   downloadButton,
@@ -27,23 +29,17 @@ import {
   saveFile,
   show,
   showCleaned,
+  storedPages,
 } from "./app";
 import { accept, chooseProfile, findingRows, openWithModel, runButton } from "./auto";
 import { test } from "./coverage";
-import { fakeOcrEngine } from "./fakes";
+import { fakeOcrEngine, holdOcrLayer } from "./fakes";
 import { vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
 /** Waits until `file` has joined: its row shows its review state. */
 async function joins(page: Page, file: string): Promise<void> {
   await expect(inExplorer(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
-}
-
-/** The format an image file's first bytes say it is. */
-function formatOf(bytes: Uint8Array): string | undefined {
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) return "png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "jpeg";
-  return String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP" ? "webp" : undefined;
 }
 
 // CUJ 11: a photo of a form, in each format; in JPEG one taken sideways, and one with location data and a thumbnail.
@@ -81,7 +77,7 @@ for (const journey of journeys) {
     const output = await saveFile(page, () => downloadButton(page).click());
 
     expect(basename(output)).toBe(journey.saved);
-    expect(formatOf(new Uint8Array(await readFile(output)))).toBe(journey.format);
+    expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe(journey.format);
     // The value's ink is gone and nothing else moved, in pixels of the input's size; the file holds
     // no location data, thumbnail, text, profile or bytes after its end.
     await judgeListed(fixturePath(journey.fixture), output, entry.checks);
@@ -146,6 +142,43 @@ test("an image file removed from the project and added again takes its old id, a
   expect(await documentId(page, firstProject, file)).toBe(id);
   // Each of the two files was read once when added, and the JPEG once more when added again.
   expect(engine.reads()).toEqual(["1 0", "1 0", "1 0"]);
+});
+
+test("an image file whose prepared files are gone is decoded and wrapped again from its original, and gets its layer again from its stored words (T38)", async ({ page }) => {
+  const fixture = "fixtures/picture-meta.webp";
+  const file = basename(fixture);
+  const engine = await fakeOcrEngine(page, { pictures: wordsOf(fixture) });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, fixturePath("fixtures/picture-meta.png"), fixturePath(fixture));
+  await joins(page, file);
+  await saved(page);
+  await deleteStoredText(page, file);
+
+  // Opening it finds its text gone, and prepares it again.
+  await show(page, file);
+
+  await expect.poll(async () => (await storedPages(page, file).catch((): string[] => []))[0] ?? "").toContain("Gideon Ferreira-Lowe");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await expect(inExplorer(page, file)).toContainText("Not started");
+  // The words came from the store: nothing was read again.
+  expect(engine.reads()).toEqual(["1 0", "1 0"]);
+});
+
+test("an image file read before a reload, its layer not yet written, is wrapped again from its original for its layer step (T16, T38)", async ({ page }) => {
+  const fixture = "fixtures/picture-meta.png";
+  const file = basename(fixture);
+  const engine = await fakeOcrEngine(page, { pictures: wordsOf(fixture) });
+  const layerHeld = await holdOcrLayer(page);
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, fixturePath(fixture));
+  await layerHeld();
+
+  // The stored copy may already hold our layer, so after the reload it is prepared again first.
+  await page.reload();
+
+  await joins(page, file);
+  await expect.poll(async () => (await storedPages(page, file).catch((): string[] => []))[0] ?? "").toContain("Gideon Ferreira-Lowe");
+  expect(engine.reads()).toEqual(["1 0"]);
 });
 
 test.describe("on a screen of pixel ratio 2", () => {

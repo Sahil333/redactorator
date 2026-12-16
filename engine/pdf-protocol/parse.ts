@@ -36,11 +36,18 @@ function parseMatchRequest({ match, keys, documents }: Record<string, unknown>):
     : undefined;
 }
 
+/** A request that names no file: a preparation, a wrap or a match. */
+const fileless: ReadonlyMap<unknown, (data: Record<string, unknown>) => PdfRequest | undefined> = new Map([
+  ["prepare", parsePrepareRequest],
+  ["wrap", parseWrapRequest],
+  ["match", parseMatchRequest],
+]);
+
 export function parsePdfRequest(data: unknown): PdfRequest | undefined {
-  if (isRecord(data) && data.type === "prepare") return parsePrepareRequest(data);
-  if (isRecord(data) && data.type === "wrap") return parseWrapRequest(data);
-  if (isRecord(data) && data.type === "match") return parseMatchRequest(data);
-  if (!isRecord(data) || !isFileNumber(data.file)) return undefined;
+  if (!isRecord(data)) return undefined;
+  const parse = fileless.get(data.type);
+  if (parse !== undefined) return parse(data);
+  if (!isFileNumber(data.file)) return undefined;
   const { file } = data;
   switch (data.type) {
     case "open": {
@@ -166,18 +173,20 @@ function parseFileMessage(data: Record<string, unknown>, file: FileNumber): PdfR
     }
     case "shown":
       return { type: "shown", file };
-    case "encoded": {
-      const image = parsePixels(data.image);
-      const before = data.before === undefined ? undefined : parsePixels(data.before);
-      const { bytes } = data;
-      if (image === undefined || (bytes !== undefined && !(bytes instanceof ArrayBuffer)) || (data.before !== undefined && before === undefined)) return undefined;
-      return { type: "encoded", file, image, ...(bytes !== undefined && { bytes }), ...(before !== undefined && { before }) };
-    }
-    case "cut":
-      return data.bytes instanceof ArrayBuffer ? { type: "cut", file, bytes: data.bytes } : undefined;
     default:
-      return parseRestoredMessage(data, file);
+      return parseImageMessage(data, file);
   }
+}
+
+/** The answers that make an image file's cleaned file: `encoded` and `cut`. */
+function parseImageMessage(data: Record<string, unknown>, file: FileNumber): PdfReply | undefined {
+  if (data.type === "cut") return data.bytes instanceof ArrayBuffer ? { type: "cut", file, bytes: data.bytes } : undefined;
+  if (data.type !== "encoded") return parseRestoredMessage(data, file);
+  const image = parsePixels(data.image);
+  const before = data.before === undefined ? undefined : parsePixels(data.before);
+  const { bytes } = data;
+  if (image === undefined || (bytes !== undefined && !(bytes instanceof ArrayBuffer)) || (data.before !== undefined && before === undefined)) return undefined;
+  return { type: "encoded", file, image, ...(bytes !== undefined && { bytes }), ...(before !== undefined && { before }) };
 }
 
 /** The restore worker's answer to a restore. */

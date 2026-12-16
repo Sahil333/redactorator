@@ -161,15 +161,19 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       case "shown":
         take("show", reply.file)?.settle(stale ? staleHandle : undefined);
         break;
-      case "encoded":
-        take("encode", reply.file)?.settle(
-          stale ? staleHandle : { image: reply.image, ...(reply.bytes !== undefined && { bytes: new Uint8Array(reply.bytes) }), ...(reply.before !== undefined && { before: reply.before }) },
-        );
-        break;
-      case "cut":
-        take("cut", reply.file)?.settle(stale ? staleHandle : new Uint8Array(reply.bytes));
-        break;
+      default:
+        answerImage(reply, stale);
     }
+  }
+
+  /** The answers that make an image file's cleaned file. */
+  function answerImage(reply: Extract<PdfReply, { readonly type: "encoded" | "cut" }>, stale: boolean) {
+    if (reply.type === "cut") {
+      take("cut", reply.file)?.settle(stale ? staleHandle : new Uint8Array(reply.bytes));
+      return;
+    }
+    const { image, bytes, before } = reply;
+    take("encode", reply.file)?.settle(stale ? staleHandle : { image, ...(bytes !== undefined && { bytes: new Uint8Array(bytes) }), ...(before !== undefined && { before }) });
   }
 
   function failAboutFile(file: FileNumber, error: PdfError) {

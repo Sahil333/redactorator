@@ -3,7 +3,7 @@
 // the model worker are fakes (fakes.ts); the OCR worker, its layer step and Auto's runs ship.
 import { copyFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { addDocuments, approve, documentId, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, READER, show, storedNamesIn, storedPages } from "./app";
+import { addDocuments, approve, deleteStoredText, documentId, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, READER, show, storedNamesIn, storedPages } from "./app";
 import { accept, chooseProfile, findingRows, openWithModel, openWithStoredModel, runButton, sectionHeader, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeOcrEngine, holdOcrLayer, holdPreparation, readAs, type FakeModelHit, type FakeOcrPicture } from "./fakes";
@@ -67,18 +67,6 @@ async function watchHeavyWorkers(page: Page): Promise<() => Promise<number>> {
     };
   });
   return async () => Number(await page.evaluate(() => Reflect.get(globalThis, "heavyOverlaps")()));
-}
-
-/** Deletes `file`'s stored text in this build's tag folder, so opening it prepares it again. */
-async function deleteStoredText(page: Page, file: string): Promise<void> {
-  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`;
-  await page.evaluate(async (path) => {
-    const names = path.split("/");
-    const name = names.pop() ?? "";
-    let at = await navigator.storage.getDirectory();
-    for (const each of names) at = await at.getDirectoryHandle(each);
-    await at.removeEntry(name);
-  }, inAccount(text));
 }
 
 test("Auto with the model while another scan is read: the reading stops at the end of its page, the model runs, and the reading picks up where it stopped (CUJ 5)", async ({ page }) => {

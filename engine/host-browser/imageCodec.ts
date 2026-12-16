@@ -1,7 +1,7 @@
 import type { ImageCodec } from "../core/ports";
 import { imageFiles, type ImageFormat, type Pixels } from "../model/document";
 
-/** How many frames the file holds, as the browser's image decoder counts them; undefined when it can't read it. */
+/** How many frames the file holds, as the browser's image decoder counts them. */
 async function framesOf(bytes: Uint8Array<ArrayBuffer>, format: ImageFormat): Promise<number | undefined> {
   const decoder = new ImageDecoder({ data: bytes, type: imageFiles[format].type });
   try {
@@ -9,8 +9,6 @@ async function framesOf(bytes: Uint8Array<ArrayBuffer>, format: ImageFormat): Pr
     await decoder.tracks.ready;
     await decoder.completed;
     return decoder.tracks.selectedTrack?.frameCount;
-  } catch {
-    return undefined;
   } finally {
     decoder.close();
   }
@@ -36,19 +34,18 @@ function opaquePixels(bitmap: ImageBitmap): Pixels {
 export const browserImageCodec: ImageCodec = {
   async decode(bytes, format, mostPixels) {
     const data = bytes.slice();
-    const frames = await framesOf(data, format);
-    if (frames === undefined) return undefined;
-    let bitmap: ImageBitmap;
+    let bitmap: ImageBitmap | undefined;
+    // A file the browser can't decode, or a picture it can't hold in memory, is no image it takes.
     try {
+      const frames = await framesOf(data, format);
+      if (frames === undefined) return undefined;
       bitmap = await createImageBitmap(new Blob([data], { type: imageFiles[format].type }), { imageOrientation: "from-image", colorSpaceConversion: "default" });
-    } catch {
-      return undefined;
-    }
-    try {
       if (frames !== 1 || bitmap.width * bitmap.height > mostPixels) return { frames };
       return { frames, pixels: opaquePixels(bitmap) };
+    } catch {
+      return undefined;
     } finally {
-      bitmap.close();
+      bitmap?.close();
     }
   },
   async encodeWebp({ width, height, rgba }) {

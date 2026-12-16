@@ -30,6 +30,15 @@ const value = (x: number, y: number) => x >= 2 && x < 6 && y >= 3 && y < 5;
 const before = picture(value, INK);
 const cleaned = picture(value, WHITE);
 
+/** The check run on a PNG the PDF worker wrote from the cleaned page, which the host decodes as `final`. */
+function checkPng(final: Pixels) {
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const nothing = (): Promise<ClientError> => Promise.resolve({ code: "apply-failed" });
+  const client: Pick<PdfClient, "encode" | "cutProfile"> = { encode: () => Promise.resolve({ image: cleaned, bytes }), cutProfile: nothing };
+  const codec: ImageCodec = { decode: () => Promise.resolve({ frames: 1, pixels: final }), encodeWebp: () => Promise.reject(new Error("not asked")) };
+  return cleanedImage("png", client, codec);
+}
+
 /** The check run on a JPEG the PDF worker wrote from the cleaned page `drawn`, which the host decodes as `final`. */
 function checkJpeg(final: Pixels, drawn = cleaned) {
   const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
@@ -60,5 +69,17 @@ describe("an image file's cleaned JPEG, decoded again", () => {
 
   it("is refused when it decodes at another size", async () => {
     expect(await checkJpeg({ width: SIZE, height: SIZE - 1, rgba: new Uint8ClampedArray(SIZE * (SIZE - 1) * 4) })).toEqual({ ok: false, error: { code: "check-failed" } });
+  });
+});
+
+describe("an image file's cleaned PNG, decoded again", () => {
+  it("is kept when it shows the checked page pixel for pixel", async () => {
+    expect(await checkPng(picture(value, WHITE))).toEqual({ ok: true, value: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) });
+  });
+
+  it("is refused when one pixel differs, as a file written without loss must not", async () => {
+    const final = picture(value, WHITE);
+    final.rgba[0] = (final.rgba[0] ?? 0) - 1;
+    expect(await checkPng(final)).toEqual({ ok: false, error: { code: "check-failed" } });
   });
 });

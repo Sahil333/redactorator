@@ -95,8 +95,14 @@ export function anchorDocument(
   host.prepared(document.id, texts);
 }
 
-/** Why the worker refused to prepare a document again; any failure that is not the reader's own counts as preparation failing. */
-const readerCode = (code: string): ReaderErrorCode => readerErrorCodes.find((each) => each === code) ?? "prepare-failed";
+/**
+ * Why the worker refused to prepare a document again; any failure that is not the reader's own
+ * counts as preparation failing, and so do an image file's refusals, which say why a file is not added.
+ */
+const readerCode = (code: string): ReaderErrorCode => {
+  const known = readerErrorCodes.find((each) => each === code);
+  return known === undefined || known === "image-too-large" || known === "image-frames" ? "prepare-failed" : known;
+};
 
 /**
  * The update: `update()` prepares again, one at a time, every document whose files in the tag

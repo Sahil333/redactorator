@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
+import { imageFormatOf } from "../../engine/model/document";
 import { applyAndDownload, firstProject, fixturePath, openApp, openPdf, saved, workingCopy } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, runs, vectors } from "./leakVectors";
@@ -61,17 +62,10 @@ function pageContent(path: string): PageContent[] {
   });
 }
 
-/** An image file's format by its first bytes, or undefined for a PDF. */
-function imageFormat(bytes: Uint8Array): string | undefined {
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) return "png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "jpeg";
-  return String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP" ? "webp" : undefined;
-}
-
 /** What is recorded of an output: its pages' content and pixels, or an image file's format and pixels as the page decodes them. */
 async function contentOf(page: Page, path: string): Promise<unknown> {
   const bytes = readFileSync(path);
-  const format = imageFormat(bytes);
+  const format = imageFormatOf(bytes);
   if (format === undefined) return pageContent(path);
   const pixels = await page.evaluate(async (base64) => {
     const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

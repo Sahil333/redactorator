@@ -23,9 +23,12 @@ export const imageFiles: Readonly<Record<ImageFormat, { readonly type: string; r
   webp: { type: "image/webp", ending: ".webp" },
 };
 
+/** The endings an image file's name may have. */
+export const imageEnding = /\.(png|jpe?g|webp)$/i;
+
 /** Whether a chosen file may be an image document, by its type or its name; its first bytes decide (`imageFormatOf`). */
 export const isImageFile = (file: { readonly type: string; readonly name: string }): boolean =>
-  imageFormats.some((format) => file.type === imageFiles[format].type) || /\.(png|jpe?g|webp)$/i.test(file.name);
+  imageFormats.some((format) => file.type === imageFiles[format].type) || imageEnding.test(file.name);
 
 const startsWith = (bytes: Uint8Array, prefix: readonly number[], at = 0) => prefix.every((byte, index) => bytes[at + index] === byte);
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
