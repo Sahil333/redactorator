@@ -111,8 +111,9 @@ test("CUJ 5: a name marked inside an email address gives the email's stand-in on
 test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stand-in written visibly over it", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-image-invisible.pdf");
   const name: PointBox = [140, 79.1, 280.8, 95.6];
-  // The name's ink, the scan's dark bars, as our reading boxes its two words: blank once it is written.
-  const ink: PointBox = [140.04, 83.6, 280.76, 92];
+  // The padded region of the name's two words as our reading boxes them, the scan's dark bars: blank
+  // once it is written (docs/designs/ocr-and-images.md, T26).
+  const padded: PointBox = [137.94, 82.76, 282.86, 92.84];
   await openFixture(page, "fixtures/pseudonym-image-invisible.pdf");
   await markText(page, 1, name, "Person");
   const output = await downloadIn(page, "Pseudonymise");
@@ -120,7 +121,7 @@ test("CUJ 13: on a scan, the picture under a hidden name is blanked and the stan
     { check: "absent", values: ["Gwendolyn Ashworth-Pike"] },
     orderOf("PERSON_1", "Scanned for ", " on 3 May."),
     standInAt(1, name, "PERSON_1"),
-    { check: "pixels", region: regionOf(ink).box },
+    { check: "pixels", region: regionOf(padded).box },
   ]);
 });
 
@@ -325,23 +326,40 @@ test("a value on a line turned half a turn is deleted, and nothing else on the p
   ]);
 });
 
-// Each kind of text the patch writes no stand-in for, and a line turned 30 degrees: refused in
-// Pseudonymise with the value's page and box. A picture drawn over a value hides letters preparation
-// deletes (docs/designs/ocr-and-images.md, T30), so it is the leak entry
-// pseudonym-refused-picture-over-benedict's instead.
+// Each kind of text the patch writes no stand-in for: the value is deleted and nothing is written in
+// its place (docs/designs/ocr-and-images.md, T35). A picture drawn over a value hides letters
+// preparation deletes (T30), so it is the leak entry pseudonym-refused-picture-over-benedict's instead.
+const deletedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly value: string }[] = [
+  { fixture: "pseudonym-refused-clip-modes", box: [116, 79.1, 210, 95.6], value: "Cassius Ambrose" },
+  { fixture: "pseudonym-refused-type3", box: [136, 79.1, 188, 95.6], value: "Ezra Quill" },
+  { fixture: "pseudonym-refused-scaling", box: [403.3, 99.1, 488.7, 115.6], value: "Caspian Thorne" },
+  { fixture: "pseudonym-fonts-a-b-a", box: [72, 99.1, 221.4, 115.6], value: "Ignatius Featherstonehaugh" },
+];
+
+for (const { fixture, box, value } of deletedHere) {
+  test(`CUJ 23: in ${fixture} the value is deleted in Pseudonymise with nothing written in its place, and nothing else moves`, async ({ page }) => {
+    const file = fixturePath(`fixtures/${fixture}.pdf`);
+    await openApp(page);
+    await openPdf(page, file);
+    await markText(page, 1, box, "Person");
+    const output = await downloadIn(page, "Pseudonymise");
+    await judge(file, output, [{ check: "structure" }, { check: "absent", values: [value, "PERSON_1"] }, { check: "positions", words: [value] }]);
+  });
+}
+
+// Letters of the value that MuPDF's deletion does not reach stay in its place: inside a pattern or a
+// soft mask, and the first letter of text written down the page. A line turned 30 degrees loses
+// letters beside the value with no box over them. Each is refused in Pseudonymise with the value's
+// page and box (T35, T28).
 const refusedHere: readonly { readonly fixture: string; readonly box: PointBox; readonly code: ErrorCode }[] = [
-  { fixture: "pseudonym-refused-clip-modes", box: [116, 79.1, 210, 95.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-vertical", box: [296, 102.6, 309, 294.6], code: "stand-in-missing" },
-  { fixture: "pseudonym-refused-type3", box: [136, 79.1, 188, 95.6], code: "stand-in-missing" },
-  { fixture: "pseudonym-refused-scaling", box: [403.3, 99.1, 488.7, 115.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-pattern", box: [98.7, 139.1, 154.1, 155.6], code: "stand-in-missing" },
   { fixture: "pseudonym-refused-soft-mask", box: [117.3, 139.1, 210.7, 155.6], code: "stand-in-missing" },
-  { fixture: "pseudonym-refused-turned-30", box: [110, 120, 190, 160], code: "stand-in-missing" },
-  { fixture: "pseudonym-fonts-a-b-a", box: [72, 99.1, 221.4, 115.6], code: "stand-in-missing" },
+  { fixture: "pseudonym-refused-turned-30", box: [110, 120, 190, 160], code: "extra-text-removed" },
 ];
 
 for (const { fixture, box, code } of refusedHere) {
-  test(`CUJ 23: ${fixture} refuses Pseudonymise with ${code}, shows the value's page and box, and is made with the mark's type changed to Redacted`, async ({ page }) => {
+  test(`CUJ 23: ${fixture} refuses Pseudonymise with ${code} and shows the value's page and box`, async ({ page }) => {
     await openApp(page);
     await openPdf(page, fixturePath(`fixtures/${fixture}.pdf`));
     await setMode(page, "Pseudonymise");

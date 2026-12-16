@@ -47,11 +47,11 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `prepareFile.ts`: `prepareFile(preparation, bytes)`, which posts `prepared`
   (the working copy's bytes transferred) or `refused`.
 - `visible.ts`: whether letters show on a page as it is drawn, by four drawings
-  (whole; without the text judged; that text alone on white and on black) at four
+  (whole; without its text; its text alone on white and on black) at four
   pixels a point, or fewer so one drawing holds at most 16 million pixels:
-  `shows(page, box, letters)`, the writer's test of a stand-in in its box, and
   `visibleLetters(page, area, letters)`, preparation's test of every letter over a
-  picture (docs/designs/ocr-and-images.md, T30).
+  picture (docs/designs/ocr-and-images.md, T30). The writer no longer asks whether a
+  stand-in shows (T35).
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
 - `match.ts`: `match(number, keys, documents)`, which uses
@@ -66,7 +66,10 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `replace.ts`: what the writer and restore share to write a
   new text where MuPDF's redaction removes a character (patch 0006, D7):
   `naturalWidth`, `room` (D5), `putReplacement` (the four keys on a Redact
-  annotation, `/ReplaceAt` in the page's unrotated user space) and `readsBack`.
+  annotation, `/ReplaceAt` in the page's unrotated user space), `readsBack`, and
+  `writtenLetters` (the letters a new text was written as: the run that starts at
+  its origin and spells it), by which the writer tells the stand-ins it wrote and
+  its check tells a stand-in's own letters from letters left in its box.
   The caller brings the font as a font dictionary and its advances. A change
   here is a change to the write path and needs a leak fixture.
 - `read.ts`: `load(bytes)` (returns a document and its model, or an

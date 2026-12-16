@@ -8,6 +8,8 @@ import { signedInState } from "./tests/e2e/account";
 // shared test account, signed in by the same global setup as the browser tests.
 export default defineConfig({
   testDir: "tests/parity",
+  // refusals.test.ts is run by Vitest under Node, as `pnpm parity` runs it.
+  testMatch: "*.spec.ts",
   globalSetup: "./tests/e2e/setup.ts",
   use: { baseURL: appUrl, channel: "chrome", storageState: signedInState, serviceWorkers: "block" },
   webServer,

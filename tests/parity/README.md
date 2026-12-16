@@ -4,6 +4,9 @@
 
 Two specs, each run by `pnpm parity` only. `pipeline.spec.ts` is below;
 `ocr.spec.ts`, the OCR engine in the built app, has [a section of its own](#the-ocr-engine-ocrspects).
+`pnpm parity` also runs, under Node with Vitest, the share of values the writer refuses on scans,
+[`refusals.test.ts`](#the-share-of-values-refused-on-scans); this configuration runs only the
+`*.spec.ts` files.
 
 The third parity tier of the model stage (`docs/designs/model-stage.md`, Technical Plan, section
 14): the built app, with the real download and the real model worker, run over the synthetic
@@ -201,3 +204,40 @@ page is written.
 
 `pnpm exec playwright test -c playwright.parity.config.ts tests/parity/ocr.spec.ts`
 runs it alone.
+
+## The share of values refused on scans
+
+`refusals.test.ts` (`docs/designs/ocr-and-images.md`, G30, slice S7), run by `pnpm parity` with
+the variable `PARITY` set, under Node; `pnpm test` skips it. It measures how
+often the writer and its check refuse a value on a scan, in Redact and in Pseudonymise, on the
+four sets the write-path probes ran (level, tilted 2 degrees, tilted 5 degrees, imitated phone
+photos), on the pages probes 8 and 9 ran: every third document, about 680 values a set.
+
+### The data folder
+
+It reads, in the `ocr` folder of the data folder (the phase 7 folder, linked as above):
+
+| Path, in `ocr/` | What | Made by |
+| --- | --- | --- |
+| `probe7/<set>/<page>.json` | Each page's size in pixels, its words as PaddleOCR read them (text, quad in pixels, line) and its values, each with the words it marks | The probes' `probe7_prep.py` (branch `claude/nervous-swirles-dc2d4f` at `5f0861e`) |
+| `probe8/results/<set>-<n>.jsonl` | The pages probe 8 ran: the sample | The probes' `probe8.mjs` |
+| `sets/<set>/<page>.jpg` | The pages' pictures, 300 dots an inch | The engine spike's `synth.py` |
+
+### What it does
+
+For each page: its picture, at a quarter of its size in grey as the probes drew it, over a page
+of its own at 300 dots an inch; then, as the app's workers do it, `prepare` and `open` to the PDF
+worker's handler (`engine/pdf/handler.ts`, its replies taken through `messages.ts:setSend`), the
+OCR worker's layer step (`engine/ocr/layer.ts:layerStep`) with the page's words between them; then
+each value alone, its marked words joined into runs as the probes joined them, sent as `apply`
+with a text edit (Redact) or a stand-in a run (Pseudonymise). A page, or a document, counts as
+refused when one of its values is. MuPDF.js frees its objects when JavaScript collects them, through
+a `FinalizationRegistry`, whose callbacks run only when the event loop turns; so after each page the
+test asks for a collection and yields, or MuPDF's heap runs out a hundred pages in. A run takes
+about three quarters of an hour.
+
+### Output
+
+`runs/parity-refusals/measures.json` in the data folder: for each set and mode, the values, those
+refused, by refusal code, and the shares refused per value, per page and per document; and the
+values none of whose words the layer holds. No text of a page is written.

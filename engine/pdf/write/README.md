@@ -37,7 +37,8 @@ Public entry (`index.ts`):
   our OCR layer's words in the working copy's text. On success the caller owns `output`
   and must `destroy()` it. `original` is the open working copy, `bytes` its
   bytes. `written` lists each stand-in the file holds: its page, the box it is
-  drawn in, and its text.
+  drawn in, and its text. A stand-in the patch could not write, whose value is
+  deleted with nothing in its place, is not listed (docs/designs/ocr-and-images.md, T35).
 - `WriteRefused` (class, extends `Error`, from `common.ts`): `code`, a
   `WriterErrorCode` (`engine/model/errors.ts`), and `data?: { page?: PageIndex; boxes?: readonly Box[] }`
   (`RefusalData`). The app words each code (`app/errors.ts`).
@@ -49,10 +50,12 @@ Public entry (`index.ts`):
 Used inside the folder:
 
 - `common.ts`: `Redaction { box, textArea, printed }`; `StretchLines { standIn,
-  lineBoxes, inkBands, place? }`, one stretch on one page, with `place: StandInPlace
-  { at, line, room, box }` on the page of its widest run only; `OcrRemoval {
+  lineBoxes, inkBands, place?, slices? }`, one stretch on one page, with `place: StandInPlace
+  { at, line, room, box, quad? }` on the page of its widest run that can take a stand-in only,
+  `quad` the box that leans with its line on our OCR layer (T36), and `slices` the padded
+  regions of the words of our layer it covers (T26); `OcrRemoval {
   letters, slices, quad, printed }`, a text edit's letters on one word of our
-  OCR layer (T26); `PageEdits { redactions, stretches, ocr, layer }` (D19), `layer`
+  OCR layer (T26), or on a line of typed text turned off a quarter turn (T28); `PageEdits { redactions, stretches, ocr, layer }` (D19), `layer`
   the boxes of every character of our layer on the page. `paddedRegion(quad)`:
   a word's padded region and its slices (T26). `inQuad`, `quadOverlaps`: a point
   in, and a box over, a four-cornered area. `layerLetters(text, ranges)`: whether
@@ -64,7 +67,7 @@ Used inside the folder:
 - `check.ts`: `check(original, output, byPage, appearance, ocr, hadLayer): void` (RED-3, and
   rules 4 and 7 of section 6). It reads glyphs with `../glyphs.ts:glyphsOf` and
   `READING_OPTIONS`. The stand-in boxes it judges are `place.box`, the same
-  boxes `written` lists.
+  boxes `written` lists, or on our OCR layer `place.quad`, which leans.
 
 `Edit` and `Appearance` come from `engine/model/document.ts`. `Box` and
 `PageIndex` come from `engine/model/geometry.ts`.
@@ -84,6 +87,16 @@ Used inside the folder:
   part a box overlaps unless it is a single axis-aligned rectangle (move, three
   lines, close) or a single straight line (move, line), and any part still
   wholly under a box other than our own boxes (`check.ts:partlyCoveredDrawing`).
+- **On a turned line, one area a letter under a leaning box (T28; author, 15 December 2026).** A
+  text mark's line turned off a quarter turn by more than half a degree is an `OcrRemoval`, as a
+  word of our layer is (`redact.ts:leaningRemoval`): its text deleted by each letter's ink band, in
+  place of an upright area that would take the letters beside the value, white space having none;
+  a filled box that leans with the line, with its type along it as on a scan; and the letters'
+  upright boxes blanked as pixel-only regions. The box is the letters' own, from the first one's
+  start along the line to the last one's end and from 0.2 of the size below the baseline to 0.8
+  above, with none of a scan's padding, as the letters' places are known exactly: a quarter of the
+  height further along would reach the letter before a value one space away. The check judges it as
+  it judges a box on a scan, and relaxes nothing for typed text.
 - **Text area is the ink band, not the font box.** A text edit's `textArea`,
   and a stretch's ink band, is the letters' band from the baseline to 0.7 × the
   font size, from `readText(...).ink`. MuPDF removes a letter when an area
@@ -112,27 +125,33 @@ Used inside the folder:
 - **Stand-ins (steps 2 to 5 and 7 of section 6).** A page with no stretch goes
   through today's steps only and is written exactly as before
   (`tests/e2e/redact-unchanged.spec.ts`). For a page with one:
-  - Each part's line boxes are trimmed as a text mark's box is. Its letters
-    count as kept when boxes are trimmed, as its stand-in is written on its line.
+  - **Its areas** (`redact.ts:partAreas`): one line box and ink band a line, as a text
+    mark's, but one a character for a letter of our OCR layer (T26) or a character on a
+    line turned off a quarter turn by more than half a degree (T28), so that no upright
+    area takes the letters beside the value. Each area is trimmed as a text mark's box is. Its
+    letters count as kept when boxes are trimmed, as its stand-in is written on its line.
   - **Runs** (`redact.ts:runsOf`): a stretch's letters on one line that no
     removal's box covers (overlaps their ink band or holds their centre), white
     space at their ends left out; two runs on one baseline (0.05 pt) with nothing
     between them are one.
+  - **Which runs can take a stand-in** (`redact.ts:writable`, D21 as T35 changed it):
+    not a run of typed text on a line turned off a quarter turn by more than half a
+    degree, nor one whose first letter has no origin. A run of our OCR layer takes one
+    along its line however it leans (T27). Nothing is refused for this: a stretch none
+    of whose runs can take one is deleted with nothing in its place.
   - **Where the stand-in goes** (`redact.ts:placesOf`): once, at the start of the
-    widest run of all the stretch's parts, both pages measured first for a stretch
-    over a page break. Its room (`../replace.ts:room`, D5) runs to one word space
+    widest run that can take one, of all the stretch's parts, both pages measured first
+    for a stretch over a page break. Its room (`../replace.ts:room`, D5) runs to one word space
     (0.278 × the font size) before the first thing ahead on its line: a kept
     letter whose ink band is level with the run's, a removal's box, or the next
     stand-in's run; with none, to one font size before the page's edge. It is
     never narrower than the run. The size is the font size along the line without
     horizontal scaling (`../text.ts:CharPlace.size`), as the patch writes the
-    stand-in unscaled unless it squeezes it. A stretch with no run gets no
-    stand-in.
+    stand-in unscaled unless it squeezes it. On our OCR layer that is the word box's
+    height, at which the layer step writes each word (T36). A stretch with no run gets
+    no stand-in.
   - A stretch whose widest run has no line box to write in refuses the file
-    with `stand-in-missing`; it never leaves without its stand-in.
-  - **Refused before writing (D21):** a run whose line is turned off a quarter
-    turn by more than half a degree, or whose first letter has no origin, throws
-    `WriteRefused("stand-in-missing", { page, boxes: [line box] })`.
+    with `stand-in-missing`.
   - **The text pass:** one Redact annotation over each removal's text area and
     over each ink band of each stretch, in one `REDACT_TEXT_REMOVE` pass. The
     annotation over the widest run's line carries the patch's four keys
@@ -146,7 +165,17 @@ Used inside the folder:
     no drawing or text, the stand-ins included, changes.
   - The box a stand-in is drawn in starts at the run's start, is as wide as the
     stand-in is written (its Helvetica width, or the room when squeezed), and as
-    tall as the run's line box.
+    tall as the run's line box. On our OCR layer it leans with the line, from 0.25 of
+    the size below the baseline to 0.75 above, the reach of the stand-in's letters
+    (`redact.ts:leaningBox`, T36); `place.box` is the upright box around it.
+  - **On our OCR layer** a stretch's words are also blanked by their padded regions'
+    slices, as pixel-only regions (T26, T29), and no box is drawn: the blanked region
+    under a stand-in is white.
+  - **Where the patch writes nothing** (phase 5's list "Text the patch writes no
+    stand-in for"), the value is deleted and nothing is written in its place, and the
+    stand-in is left out of `written`: after the text pass, a stand-in counts as written
+    when a run of the page's letters starting at its origin spells it
+    (`../replace.ts:writtenLetters`).
 - **Text edits on our OCR layer (T26).** A text edit is split by the stored
   ranges: its runs of other letters are written as above, and for each word of
   the layer it touches, an `OcrRemoval`:
@@ -167,8 +196,8 @@ Used inside the folder:
     (`redact.ts:leaningType`); none where another box, upright or leaning, lies
     over its letters (`redact.ts:wordTypesInTheClear`), and an upright box
     prints none where a leaning one lies over its type (`typesInTheClear`).
-  - The half-degree rule (D21) still applies to a stretch on our layer: slice
-    S7 lifts it with the leaning stand-in.
+  - A stretch on our layer is deleted the same way, one area a letter, and its
+    stand-in written along the line (above).
   - The guard runs over the whole edit before it is split.
 - **Our layer is taken out (T34; Q10, way 3)**, unless `hadLayer`, when
   `PageEdits.layer` is empty and the layer stays without the marked words (T33).
@@ -223,7 +252,10 @@ Used inside the folder:
     - `extra-text-removed`, with the boxes of the letters: a non-whitespace
       letter no `textArea` touches is gone from its baseline
       (`missingGlyphs`). A letter counts as touched when a `textArea`, or an
-      `OcrRemoval`'s letter area, overlaps its `body` or contains its centre.
+      area overlaps its `body` or contains its centre. The letters centred in an
+      `OcrRemoval`'s letter areas or in a stretch's ink bands are deleted; one those
+      areas only reach is judged as any other (T28): on a line turned 30 degrees the
+      letters beside the value are lost, and the file is refused in both modes.
       Our OCR layer's letters are not judged here (T27, T34): every one goes,
       or with `hadLayer` a letter of it that is gone is let be, as a neighbour's
       that an upright letter area took (T27);
@@ -245,19 +277,26 @@ Used inside the folder:
     or a pixel-only region is not one uniform value across the pixels the box overlaps
     (`imagesUnderBoxes`, `blankUnder`). The `body` runs only from the
     baseline up to 0.7 × font size (`geometry.ts:bodyOf`);
-  - `stand-in-missing`, with the page and the stretch's line box (rule 4):
-    the letters centred in a stand-in's box do not spell it
-    (`../replace.ts:readsBack`), another letter's ink reaches that box, the box
-    for each of the stand-in's letters, fewer than half the pixels it inks when
-    the stand-in is drawn alone, unclipped (on white and on black), change by 32
-    levels between the page drawn with the stand-in and without it, at four
-    pixels a point; the stand-in is told from other text by its glyphs starting
-    in its box
-    (`../visible.ts:shows`, which preparation's test of a foreign layer shares:
-    a stand-in under a picture or shape drawn after it, wholly
-    or mostly, or in the colour behind it, fails), or a letter other than a
-    stand-in's is centred in, or has ink in, a stretch's line box outside the
-    removals' boxes;
+  - `stand-in-missing`, with the page and the stretch's line box (rule 4, as
+    T35 left it), by three clauses:
+    - **No letter left:** a letter the working copy had, the same character still
+      at its place, is centred in a stand-in's box or in one of the stretch's ink
+      bands. The stand-in's own letters, which may match a letter of the value by
+      chance (a "P" written where a "P" was), are told by `writtenLetters` and left
+      out. This catches a letter of the value the deletion left where the other
+      clauses do not look: inside the stand-in's box;
+    - **Other ink:** a letter not centred in a stand-in's box has ink reaching
+      it; a letter of our layer is let be (T27);
+    - **Stray letter:** a letter other than a stand-in's is centred in, or has ink
+      in, a stretch's line box outside the removals' boxes; a letter of our layer
+      with ink only is let be (T27).
+
+    That the letters in a stand-in's box spell it, and that it shows, are not
+    judged (T35): a stand-in under a picture or a shape drawn after it, in the
+    colour behind it, or squeezed, is left as written, with no notice, and a value
+    whose stand-in the patch could not write is left deleted. A letter of the
+    value the deletion did not reach (inside a pattern or a soft mask) is still
+    left in its place, and refuses;
   - `partly-covered-drawing`, with the page and the box: the drawing rule
     above (rule 6), the pixel-only regions judged as boxes, and our leaning
     boxes, by their four corners, left out as our own;
@@ -268,9 +307,8 @@ Used inside the folder:
     one takes its shape, and so do a shading, by its bounds, and an area filled
     with a tiling pattern (`../paths.ts:drawnParts` with `clips`).
 
-  The letter tests of `extra-text-removed` and `text-moved` treat the
-  stretches' ink bands as deleted areas too, and the image test judges the
-  stretches' line boxes as well as the removals' boxes (rule 5). The check
+  The image test judges the stretches' line boxes and slices as well as the
+  removals' boxes (rule 5), and rule 6 judges the stretches' slices as boxes. The check
   does not judge the reading order: the outside checker's `order` check does,
   on every pseudonymised file the tests make (D20).
 
@@ -313,4 +351,6 @@ Used inside the folder:
   Pseudonymised files: the leak suite in both modes
   (`tests/e2e/leak-suite.spec.ts`), `tests/e2e/pseudonymise.spec.ts` and
   `tests/e2e/overlap-stand-ins.spec.ts`, each file judged by the outside checker
-  with `order`; rule 4 by `check.test.ts`.
+  with `order`; on scans and turned typed lines, `tests/e2e/scan-pseudonymise.spec.ts`;
+  rule 4 by `check.test.ts`, which also shows that a letter of the value left inside a
+  stand-in's box refuses the file, on a typed page and on a scan.

@@ -2848,8 +2848,7 @@
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
-      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
-      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+      { "check": "pixels", "region": [137.94, 699.16, 282.86, 709.24] }
     ] },
     "words": [
       { "page": 1, "picture": 0, "words": [
@@ -2884,8 +2883,7 @@
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
-      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
-      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+      { "check": "pixels", "region": [137.94, 699.16, 282.86, 709.24] }
     ] },
     "words": [
       { "page": 1, "picture": 0, "words": [
@@ -2920,8 +2918,7 @@
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
-      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
-      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+      { "check": "pixels", "region": [137.94, 699.16, 282.86, 709.24] }
     ] },
     "words": [
       { "page": 1, "picture": 0, "words": [
@@ -2956,8 +2953,7 @@
       { "check": "absent", "values": ["Gwendolyn Ashworth-Pike"] },
       { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Scanned for ", "after": " on 3 May.\nFiled by the" }] },
       { "check": "stand-in", "region": { "page": 1, "box": [140.0, 696.4, 204.1, 713.0] }, "standIn": "PERSON_1" },
-      { "check": "positions", "words": ["Gwendolyn Ashworth-Pike"] },
-      { "check": "pixels", "region": [140.0, 696.4, 280.8, 713.0] }
+      { "check": "pixels", "region": [137.94, 699.16, 282.86, 709.24] }
     ] },
     "words": [
       { "page": 1, "picture": 0, "words": [
@@ -3348,7 +3344,7 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ignatius Featherstonehaugh"] }, { "check": "positions", "words": ["Ignatius Featherstonehaugh"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ignatius Featherstonehaugh", "PERSON_1"] }, { "check": "positions", "words": ["Ignatius Featherstonehaugh"] }] }
   },
   {
     "id": "pseudonym-missing-font-octavia",
@@ -3391,7 +3387,7 @@
   {
     "id": "pseudonym-refused-clip-modes-cassius",
     "spec": "9.3.6 Text rendering mode",
-    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise refuses the file",
+    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise deletes the value and writes nothing in its place",
     "rule": "keep-redact",
     "kind": null,
     "fixture": "fixtures/pseudonym-refused-clip-modes.pdf",
@@ -3400,12 +3396,12 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cassius Ambrose"] }, { "check": "positions", "words": ["Cassius Ambrose"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cassius Ambrose", "PERSON_1"] }, { "check": "positions", "words": ["Cassius Ambrose"] }] }
   },
   {
     "id": "pseudonym-refused-clip-modes-seren",
     "spec": "9.3.6 Text rendering mode",
-    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise refuses the file",
+    "howItLeaks": "A value in a clipping text mode is a stencil: no stand-in can be written, so Pseudonymise deletes the value and writes nothing in its place",
     "rule": "keep-redact",
     "kind": null,
     "fixture": "fixtures/pseudonym-refused-clip-modes.pdf",
@@ -3414,12 +3410,12 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Seren Aldwych"] }, { "check": "positions", "words": ["Seren Aldwych"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Seren Aldwych", "PERSON_1"] }, { "check": "positions", "words": ["Seren Aldwych"] }] }
   },
   {
     "id": "pseudonym-refused-type3-ezra",
     "spec": "9.6.4 Type 3 fonts",
-    "howItLeaks": "A value in a Type3 font: no stand-in can be written, so Pseudonymise refuses the file",
+    "howItLeaks": "A value in a Type3 font: no stand-in can be written, so Pseudonymise deletes the value and writes nothing in its place",
     "rule": "keep-redact",
     "kind": null,
     "fixture": "fixtures/pseudonym-refused-type3.pdf",
@@ -3428,12 +3424,12 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ezra Quill"] }, { "check": "positions", "words": ["Ezra Quill"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Ezra Quill", "PERSON_1"] }, { "check": "positions", "words": ["Ezra Quill"] }] }
   },
   {
     "id": "pseudonym-refused-scaling-caspian",
     "spec": "9.3.4 Horizontal scaling",
-    "howItLeaks": "A value at horizontal scaling of zero or less: no stand-in can be written, so Pseudonymise refuses the file",
+    "howItLeaks": "A value at horizontal scaling of zero or less: no stand-in can be written, so Pseudonymise deletes the value and writes nothing in its place",
     "rule": "keep-redact",
     "kind": null,
     "fixture": "fixtures/pseudonym-refused-scaling.pdf",
@@ -3442,21 +3438,21 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Caspian Thorne"] }, { "check": "positions", "words": ["Caspian Thorne"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Caspian Thorne", "PERSON_1"] }, { "check": "positions", "words": ["Caspian Thorne"] }] }
   },
   {
     "id": "pseudonym-refused-turned-30-dorothea",
     "spec": "9.4.2 Text-positioning operators",
-    "howItLeaks": "A value on a line turned 30 degrees: deleting it would take letters beside it, so Pseudonymise refuses the file",
-    "rule": "keep-redact",
+    "howItLeaks": "A value on a line turned 30 degrees: deleting it letter by letter still takes letters beside it, so both modes refuse the file",
+    "rule": "refuse",
     "kind": null,
     "fixture": "fixtures/pseudonym-refused-turned-30.pdf",
     "value": "Dorothea Vanstone",
     "mark": { "page": 1, "select": [104.2, 106.8, 202.0, 172.8] },
     "markType": "Person",
-    "expect": "clean",
-    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Dorothea Vanstone"] }, { "check": "positions", "words": ["Dorothea Vanstone"] }],
-    "pseudonymise": { "expect": { "refusal": "stand-in-missing", "at": "preview" }, "checks": [] }
+    "expect": { "refusal": "extra-text-removed", "at": "preview" },
+    "checks": [],
+    "pseudonymise": { "expect": { "refusal": "extra-text-removed", "at": "preview" }, "checks": [] }
   },
   {
     "id": "pseudonym-refused-picture-over-benedict",

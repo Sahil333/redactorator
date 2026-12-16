@@ -8,7 +8,7 @@ import { defineConfig } from "vitest/config";
 // (docs/designs/ocr-and-images.md, T46).
 export default defineConfig({
   test: {
-    include: ["{app,engine,server,tools}/**/*.test.{ts,tsx}", "tests/devServer.test.ts"],
+    include: ["{app,engine,server,tools}/**/*.test.{ts,tsx}", "tests/devServer.test.ts", "tests/parity/refusals.test.ts"],
     passWithNoTests: true,
     coverage: { provider: "istanbul", include: ["server/**/*.ts", "engine/ocr/**/*.ts"], reporter: ["json"], reportsDirectory: "coverage/unit" },
   },
