@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { StandInRow } from "../engine/api/state";
-import type { PageModel, PageText, WrittenStandIn } from "../engine/model/document";
+import type { OcrRange, PageModel, PageText, WrittenStandIn } from "../engine/model/document";
 import type { PagePoint, Quad } from "../engine/model/geometry";
 import { markTypeLabel } from "../engine/model/markTypes";
 import type { StandIn } from "../engine/model/standIns";
@@ -15,12 +15,14 @@ import { reachText } from "./StandInsTab";
 function leaningPlace({ box }: WrittenStandIn, text: PageText | undefined): Quad | undefined {
   // The writer starts a stand-in on our layer at its word's start: a word under it that starts
   // elsewhere, as one read from a picture under typed text can, is not its line.
-  const startsHere = ({ quad: [start, , , lowerStart] }: { readonly quad: Quad }) =>
-    Math.min(Math.abs(start[0] - box.x0), Math.abs(lowerStart[0] - box.x0)) <= Math.hypot(lowerStart[0] - start[0], lowerStart[1] - start[1]);
-  const word = (text?.ocrWords ?? []).find((each) => {
-    const ys = each.quad.map(([, y]) => y);
-    return startsHere(each) && Math.max(...ys) > box.y0 && Math.min(...ys) < box.y1;
-  });
+  const fromStart = ({ quad: [start, , , lowerStart] }: OcrRange) => Math.min(Math.abs(start[0] - box.x0), Math.abs(lowerStart[0] - box.x0));
+  const height = ({ quad: [start, , , lowerStart] }: OcrRange) => Math.hypot(lowerStart[0] - start[0], lowerStart[1] - start[1]);
+  const word = (text?.ocrWords ?? [])
+    .filter((each) => {
+      const ys = each.quad.map(([, y]) => y);
+      return fromStart(each) <= height(each) && Math.max(...ys) > box.y0 && Math.min(...ys) < box.y1;
+    })
+    .toSorted((a, b) => fromStart(a) - fromStart(b))[0];
   if (word === undefined) return undefined;
   const [start, end, , lowerStart] = word.quad;
   const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
