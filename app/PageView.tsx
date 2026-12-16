@@ -15,9 +15,8 @@ import { useWhenVisible } from "./useWhenVisible";
 
 interface PageViewProps {
   readonly page: PageModel;
-  readonly image: ImageData | undefined;
-  /** The page asks for its image again, while it waits for one, when this changes (usePageImages). */
-  readonly round: number;
+  /** The page's image once drawn; while it waits for one, it asks again whenever `round` changes (usePageImages). */
+  readonly image: { readonly drawn: ImageData | undefined; readonly round: number };
   readonly marks: readonly Mark[];
   /** What the open findings review's values would remove on this page, and the page's text, to find their boxes in. */
   readonly found: { readonly text: PageText | undefined; readonly spans: readonly FindingPlace[] };
@@ -231,7 +230,8 @@ const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandle
  */
 function useSharpImage(
   frameRef: RefObject<HTMLElement | null>,
-  { page, image, round }: Pick<PageViewProps, "page" | "image" | "round">,
+  page: PageModel,
+  { drawn: image, round }: PageViewProps["image"],
   scale: number,
   onVisible: (detail: RenderDetail) => void,
 ) {
@@ -244,7 +244,6 @@ function useSharpImage(
 export function PageView({
   page,
   image,
-  round,
   marks,
   found,
   pending,
@@ -262,7 +261,7 @@ export function PageView({
   const pageNumber = page.index + 1;
   const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
-  useSharpImage(frameRef, { page, image, round }, scale, onVisible);
+  useSharpImage(frameRef, page, image, scale, onVisible);
 
   return (
     <div
@@ -273,7 +272,7 @@ export function PageView({
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
-      {image !== undefined && <PageImage image={image} label={`Page ${pageNumber}`} />}
+      {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}
       <FindingLayer page={page} found={found} />
       <MarkLayer
         page={page}

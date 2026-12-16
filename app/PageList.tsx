@@ -92,8 +92,7 @@ export function PageList(props: PageListProps) {
         <PageView
           key={page.index}
           page={page}
-          image={images.get(page.index)}
-          round={props.round}
+          image={{ drawn: images.get(page.index), round: props.round }}
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
           found={{ text: texts.get(page.index), spans: review?.findings.flatMap(({ spans }) => spans.filter((span) => span.page === page.index)) ?? [] }}
           pending={pending}

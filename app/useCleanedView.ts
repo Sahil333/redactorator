@@ -61,22 +61,30 @@ export const notSaved: SaveProblem = { tone: "failure", text: "The file could no
 type Last = { readonly document: DocumentId; readonly mode: Mode; readonly pages: DocumentHandle } | undefined;
 
 /**
+ * The pages last shown for the document in front while its eye is on. Those of the other mode are
+ * forgotten once the eye is off; all are when another tab comes in front, as they may no longer be
+ * drawn.
+ */
+function useLastShown(id: DocumentId | undefined, mode: Mode, current: DocumentHandle | undefined, { here, away }: { readonly here: boolean; readonly away: boolean }): Last {
+  const [last, setLast] = useState<Last>(undefined);
+  if (last !== undefined && (away || last.document !== id || (!here && last.mode !== mode))) setLast(undefined);
+  else if (!away && here && current && (last?.pages !== current || last.mode !== mode)) setLast({ document: current.document, mode, pages: current });
+  return here && last?.document === id ? last : undefined;
+}
+
+/**
  * The documents whose eye is on, each remembered by its tab until the tab closes, and the cleaned
  * pages to show for the document in front: the engine's checked file while there is one, else the
  * pages last shown for it, so that they stay, and nothing can be changed, while their file is made
- * again after an approval, or the new mode's file is made after a switch. Those of the other mode
- * are `outdated`, and are forgotten once the eye is off. Pages last shown before another tab came
- * in front never show, as they may no longer be drawn.
+ * again after an approval, or the new mode's file is made after a switch; those of the other mode
+ * are `outdated`.
  */
 function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined, { tabs, away }: Tabs) {
   const [on, setOn] = useState<ReadonlySet<DocumentId>>(() => new Set());
-  const [last, setLast] = useState<Last>(undefined);
   if ([...on].some((document) => !tabs.includes(document))) setOn(new Set([...on].filter((document) => tabs.includes(document))));
   const here = id !== undefined && on.has(id);
   const current = output?.document === id ? output : undefined;
-  if (last !== undefined && (away || last.document !== id || (!here && last.mode !== mode))) setLast(undefined);
-  else if (!away && here && current && (last?.pages !== current || last.mode !== mode)) setLast({ document: current.document, mode, pages: current });
-  const kept = here && last?.document === id ? last : undefined;
+  const kept = useLastShown(id, mode, current, { here, away });
 
   const turn = (document: DocumentId, eye: boolean) =>
     setOn((now) => {
