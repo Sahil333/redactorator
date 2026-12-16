@@ -543,8 +543,8 @@ test.describe.configure({ mode: "serial" });
 // Q4, a scan stored as strips (slice S9; T8): fixtures/ocr-strips.pdf is one page stored as four
 // pictures, one edge running through a line of writing; the same page as one picture is made here
 // from the strips' own pixels. The real engine reads both, and each word of the page, as
-// fixtures/ocr-strips.json gives it, is read, read as something else, or lost. Nothing of the data
-// folder is read; the run writes into it as the other measures do.
+// fixtures/ocr-strips.json gives it, is read, read with more on it, read as something else, or
+// lost. Nothing of the data folder is read; the run writes into it as the other measures do.
 
 interface StripWord {
   readonly text: string;

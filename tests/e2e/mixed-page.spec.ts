@@ -22,8 +22,9 @@ const card = wordsOf(cardEntry.fixture);
 const cardWords = card.flatMap(({ words = [] }) => words);
 /** The letter's typed lines, as MuPDF reads the fixture: the card is a picture and holds no text. */
 const typedLines = new mupdf.PDFDocument(readFileSync(fixturePath(letter))).loadPage(0).toStructuredText("preserve-whitespace").asText().split("\n").filter((line) => line !== "");
-const email = typedLines.join(" ").match(/\S+@\S+\w/)?.[0] ?? "";
-const name = cardEntry.value ?? "";
+const email = typedLines.join(" ").match(/\S+@\S+\w/)?.[0];
+const name = cardEntry.value;
+if (email === undefined || name === null) throw new Error("The letter types no email, or picture-meta's entry names no value");
 const cardPicture = new mupdf.Image(readFileSync(fixturePath(cardEntry.fixture)));
 const cardSize = `${cardPicture.getWidth()}x${cardPicture.getHeight()}`;
 
@@ -155,7 +156,8 @@ test("a typed letter with a photo of a card pasted in: a drag across part of the
 });
 
 const keptByEntry: unknown = Reflect.get(Object(stampEntry.checks.find((check) => check.check === "kept")), "values");
-const stamp = Array.isArray(keptByEntry) ? String(keptByEntry[0]) : "";
+const [stamp] = Array.isArray(keptByEntry) ? keptByEntry.filter((value): value is string => typeof value === "string") : [];
+if (stamp === undefined) throw new Error("The stamp's entry keeps no text");
 const stampFile = "ocr-stamp-in-word.pdf";
 const scanWords = wordsOf(stampEntry.fixture).flatMap(({ words = [] }) => words);
 
