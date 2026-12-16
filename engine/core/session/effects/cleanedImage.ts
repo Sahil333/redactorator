@@ -69,7 +69,6 @@ export async function cleanedImage(format: ImageFormat, client: Pick<PdfClient, 
   }
   const final = await codec.decode(bytes, format, Number.POSITIVE_INFINITY);
   if (final?.pixels === undefined || final.frames !== 1) return checkFailed;
-  // PNG and WebP are written without loss; a JPEG moves pixels, so only what the cleaning changed is judged.
   const kept = encoded.before === undefined ? sameImage(encoded.image, final.pixels) : keepsChanges(encoded.before, encoded.image, final.pixels);
   return kept ? { ok: true, value: bytes } : checkFailed;
 }

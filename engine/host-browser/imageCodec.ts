@@ -45,9 +45,8 @@ export const browserImageCodec: ImageCodec = {
       return undefined;
     }
     try {
-      const { width, height } = bitmap;
-      if (frames !== 1 || width * height > mostPixels) return { width, height, frames };
-      return { width, height, frames, pixels: opaquePixels(bitmap) };
+      if (frames !== 1 || bitmap.width * bitmap.height > mostPixels) return { frames };
+      return { frames, pixels: opaquePixels(bitmap) };
     } finally {
       bitmap.close();
     }

@@ -35,7 +35,7 @@ function checkJpeg(final: Pixels, drawn = cleaned) {
   const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
   const nothing = (): Promise<ClientError> => Promise.resolve({ code: "apply-failed" });
   const client: Pick<PdfClient, "encode" | "cutProfile"> = { encode: () => Promise.resolve({ image: drawn, bytes, before }), cutProfile: nothing };
-  const codec: ImageCodec = { decode: () => Promise.resolve({ width: SIZE, height: SIZE, frames: 1, pixels: final }), encodeWebp: () => Promise.reject(new Error("not asked")) };
+  const codec: ImageCodec = { decode: () => Promise.resolve({ frames: 1, pixels: final }), encodeWebp: () => Promise.reject(new Error("not asked")) };
   return cleanedImage("jpeg", client, codec);
 }
 

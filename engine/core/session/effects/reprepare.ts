@@ -22,7 +22,6 @@ import type { SessionView } from "../gate";
 interface UpdateHost {
   readonly store: Store;
   readonly folder: string;
-  /** The PDF worker, and the host's image decoder, which prepare a document's original. */
   readonly preparers: Preparers;
   view(): SessionView | undefined;
   dispatch(change: SessionChange, ...effects: (() => void)[]): void;
@@ -157,7 +156,6 @@ export function updaterOf(host: UpdateHost) {
       readWorking(store, folder, READER_TAG, document).catch(() => undefined),
     ]);
     const removedBefore = texts === undefined || typeof texts === "string" ? undefined : texts.removed;
-    // An image file's original is decoded and wrapped again first (docs/designs/ocr-and-images.md, T38).
     const prepared = await prepareOriginal(original, document.format, preparers);
     if ("code" in prepared) return failed(readerCode(prepared.code));
     const { files, unread } = await withLayer(document, prepared);

@@ -108,7 +108,6 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       dispatch({ type: "applyFailed" });
       return { ok: false, error: applied };
     }
-    // An image file leaves as an image in its own format (docs/designs/ocr-and-images.md, T39).
     const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec);
     if (image?.ok === false) {
       dispatch({ type: "applyFailed" });

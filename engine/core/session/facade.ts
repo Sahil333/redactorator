@@ -338,7 +338,6 @@ export function openSession(
         const at = allowed("query");
         if (!at.ok) return at;
         const output = validOutput(at.value);
-        // A document made from an image file downloads as its image.
         return output === undefined ? staleHandle : { ok: true, value: output.image ?? output.bytes };
       },
     },

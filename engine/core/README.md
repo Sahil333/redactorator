@@ -50,7 +50,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
 - `ports.ts:LockPort` (`acquire(projectId)`), `LockHold` (`release()`),
   `WorkerChannel` (`post`, `onMessage`, `onMessageError`, `onError`,
   `terminate`) and `ImageCodec`: `decode(bytes, format, mostPixels)` gives a
-  `DecodedImage` (`width`, `height`, `frames`, and `pixels`, the first frame
+  `DecodedImage` (`frames`, and `pixels`, the first frame
   upright by the file's orientation, in sRGB, opaque on white, eight bits a
   channel, while the file has one frame and at most `mostPixels` pixels), or
   undefined when the host can't decode it; `encodeWebp(image)` writes opaque

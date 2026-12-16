@@ -29,8 +29,6 @@ export interface WorkerChannel {
 
 /** An image file as the browser decoded it (docs/designs/ocr-and-images.md, T38). */
 export interface DecodedImage {
-  readonly width: number;
-  readonly height: number;
   readonly frames: number;
   /** Absent when the file has more than one frame, or more than the pixels `decode` was given. */
   readonly pixels?: Pixels;
@@ -41,7 +39,7 @@ export interface ImageCodec {
   /**
    * The first frame's pixels upright, by the file's orientation, in sRGB, opaque on white and
    * eight bits a channel, while the file has one frame and at most `mostPixels` pixels; and its
-   * size and frame count. Undefined when the host can't decode it.
+   * frame count. Undefined when the host can't decode it.
    */
   decode(bytes: Uint8Array, format: ImageFormat, mostPixels: number): Promise<DecodedImage | undefined>;
   /** Opaque pixels as a WebP file without loss. Rejects when the host can't write one. */
