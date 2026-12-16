@@ -85,11 +85,14 @@ const drawnFoot = (element: Locator) =>
     const frame = node.closest<HTMLElement>("[data-points-wide]");
     if (frame === null) throw new Error("Not on a page");
     const style = getComputedStyle(node);
-    const [left, top, width, height] = [style.left, style.top, style.width, style.height].map(Number.parseFloat);
+    const [left, top, width, height] = [Number.parseFloat(style.left), Number.parseFloat(style.top), Number.parseFloat(style.width), Number.parseFloat(style.height)];
     const { a: cos, b: sin } = new DOMMatrixReadOnly(style.transform);
     const k = frame.getBoundingClientRect().width / Number(frame.dataset.pointsWide);
-    const start = [(left - height * sin) / k, (top + height * cos) / k];
-    return [start, [start[0] + (width * cos) / k, start[1] + (width * sin) / k]];
+    const [x, y] = [(left - height * sin) / k, (top + height * cos) / k];
+    return [
+      [x, y],
+      [x + (width * cos) / k, y + (width * sin) / k],
+    ];
   });
 
 test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's underline runs along the foot of its letters, also after another tab, and still shows its details on hover and focus", async ({ page }) => {
