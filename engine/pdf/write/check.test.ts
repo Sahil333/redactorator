@@ -5,7 +5,7 @@
 import * as mupdf from "mupdf";
 import { describe, expect, test } from "vitest";
 import type { Edit, OcrRange } from "../../model/document";
-import { isPageIndex, type PagePoint, type Quad } from "../../model/geometry";
+import { isPageIndex, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { rangeText } from "../../model/pageText";
 import { isStandIn } from "../../model/standIns";
 import { glyphsOf, overlap } from "../glyphs";
@@ -521,6 +521,27 @@ describe("rule 4 without other ink", () => {
     // A letter's body runs from its baseline to cap height: Helvetica's capitals fill it.
     const touching = (upper ?? []).some((a) => (lower ?? []).some((b) => overlap(a.body, b.body)));
     expect(touching).toBe(touch);
+    output.destroy();
+  });
+
+  test("a box drawn over the end of a value prints its type over the value's removal areas, and the file is written", () => {
+    // The type is judged under its box, by the rule on text under a box, not as a letter left.
+    const bytes = build(LINE);
+    const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
+    const [page, standIn] = [0, "PERSON_1"];
+    if (original === null || !isPageIndex(page) || !isStandIn(standIn)) throw new Error("Not a PDF");
+    const { text } = withPage(original, page, readText);
+    const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
+    const ashcombe = 72 + widthOf("Received from Benedict ");
+    const box = pointBox(ashcombe, 78, ashcombe + widthOf("Ashcombe"), 96);
+    if (box === undefined) throw new Error("Not a box");
+    const edits: Edit[] = [
+      { kind: "standIn", standIn, parts: [{ page, start, end: start + 17, text: rangeText(text, start, start + 17) }] },
+      { kind: "box", page, box, label: "Person" },
+    ];
+    const { output, written } = writeAndCheck(original, bytes, edits, { colour: "#000000", label: true }, new Map(), false);
+    expect(readOut(output)).toContain("[PERSON]");
+    expect(written).toMatchObject([{ standIn: "PERSON_1" }]);
     output.destroy();
   });
 

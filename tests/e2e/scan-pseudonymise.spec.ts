@@ -105,8 +105,8 @@ function pieceBox(piece: string): PointBox {
   const texts = piece.split(" ");
   const words = twoPieces.words[0]?.words ?? [];
   const at = words.findIndex((_, index) => texts.every((text, offset) => words[index + offset]?.text === text));
+  if (at === -1) throw new Error(`${piece} is not read on the page`);
   const corners = words.slice(at, at + texts.length).flatMap(({ quad }) => quad.map(([x, y]) => [(x ?? 0) * POINTS_A_PIXEL, (y ?? 0) * POINTS_A_PIXEL] as const));
-  if (at === -1 || corners.length === 0) throw new Error(`${piece} is not read on the page`);
   return [Math.min(...corners.map(([x]) => x)), Math.min(...corners.map(([, y]) => y)), Math.max(...corners.map(([x]) => x)), Math.max(...corners.map(([, y]) => y))];
 }
 
