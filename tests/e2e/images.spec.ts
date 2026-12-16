@@ -87,6 +87,20 @@ for (const journey of journeys) {
   });
 }
 
+test("an image file being read says \"Reading the image\" in its row, not a page count", async ({ page }) => {
+  const fixture = "fixtures/picture-meta.png";
+  const file = basename(fixture);
+  const engine = await fakeOcrEngine(page, { pictures: wordsOf(fixture).map((picture) => ({ ...picture, does: "hold" })) });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, oneWordPdf);
+  await addDocuments(page, fixturePath(fixture));
+
+  await expect(inExplorer(page, file)).toContainText("Reading the image");
+  await expect(inExplorer(page, file)).not.toContainText("Reading page");
+  await engine.release();
+  await joins(page, file);
+});
+
 test("an image file's cleaned file, kept while another document is open and shown again, still downloads as the image", async ({ page }) => {
   const fixture = "fixtures/picture-meta.png";
   const file = basename(fixture);

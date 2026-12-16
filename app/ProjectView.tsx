@@ -585,6 +585,7 @@ export function ProjectView(props: ProjectViewProps) {
             onPageInView={setPageInView}
             session={session}
             output={cleaned.pages}
+            outdated={cleaned.outdated}
             ready={worker.status === "ready"}
             canMark={can.mark}
             error={failure.error}

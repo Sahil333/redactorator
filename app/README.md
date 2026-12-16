@@ -264,10 +264,15 @@ an open review still decides the button first.
   the appearance; turning it off keeps that file. The engine shows a file it
   kept for the document while that still matches, without making it again,
   and otherwise makes it again, while the original pages show. A refusal
-  turns that document's eye off. Pages of the other mode never show: a new mode drops them and asks for
-  its own file at once, as a press does, so a refusal, such as an unreadable
-  stand-ins file, turns the eye off; each such refusal shows the notice that
-  the stand-ins file cannot be read again (`unreadable`, to `useMessages`).
+  turns that document's eye off. A new mode asks for its own file at once, as
+  a press does; meanwhile the eye stays on and the pages last shown stay,
+  dimmed and out of reach (`outdated`, which `Workspace` makes inert), until
+  the new mode's pages replace them, and a press on the eye shows the
+  original. A refusal, such as an unreadable stand-ins file, turns the eye
+  off; each such refusal shows the notice that the stand-ins file cannot be
+  read again (`unreadable`, to `useMessages`). A page in view asks for its
+  image again whenever other cleaned pages are shown (`usePageImages`'s
+  `round`), so one refused while its file was made is drawn.
   While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
   `canMark` false and the findings panel `locked`, undo and redo are held
@@ -432,7 +437,7 @@ an open review still decides the button first.
   shows at once with "Preparing…". A document still being read has a row of
   its own, which cannot open it: "Waiting to be read", which moves it to the
   front of the queue when clicked, "Reading page 7 of 20", counting its pages
-  with pictures, "Paused while Auto runs" while a run's model stage keeps the
+  with pictures ("Reading the image" for an image file), "Paused while Auto runs" while a run's model stage keeps the
   OCR worker ended (T17), or "Not read yet" while the queue is stopped; the words are
   part of its name. Tabs open joined documents only, and an add opens none of
   those still to be read (T4). The list marks a document with a run

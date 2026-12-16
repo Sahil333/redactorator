@@ -63,9 +63,10 @@ type Last = { readonly document: DocumentId; readonly mode: Mode; readonly pages
 /**
  * The documents whose eye is on, each remembered by its tab until the tab closes, and the cleaned
  * pages to show for the document in front: the engine's checked file while there is one, else the
- * pages last shown for it in the same mode, so that they stay, and nothing can be changed, while
- * their file is made again after an approval. Pages of the other mode never show under the switch,
- * nor pages last shown before another tab came in front, which may no longer be drawn.
+ * pages last shown for it, so that they stay, and nothing can be changed, while their file is made
+ * again after an approval, or the new mode's file is made after a switch. Those of the other mode
+ * are `outdated`, and are forgotten once the eye is off. Pages last shown before another tab came
+ * in front never show, as they may no longer be drawn.
  */
 function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined, { tabs, away }: Tabs) {
   const [on, setOn] = useState<ReadonlySet<DocumentId>>(() => new Set());
@@ -73,9 +74,9 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   if ([...on].some((document) => !tabs.includes(document))) setOn(new Set([...on].filter((document) => tabs.includes(document))));
   const here = id !== undefined && on.has(id);
   const current = output?.document === id ? output : undefined;
-  if (last !== undefined && (away || last.document !== id)) setLast(undefined);
+  if (last !== undefined && (away || last.document !== id || (!here && last.mode !== mode))) setLast(undefined);
   else if (!away && here && current && (last?.pages !== current || last.mode !== mode)) setLast({ document: current.document, mode, pages: current });
-  const kept = here && last?.document === id && last.mode === mode ? last.pages : undefined;
+  const kept = here && last?.document === id ? last : undefined;
 
   const turn = (document: DocumentId, eye: boolean) =>
     setOn((now) => {
@@ -88,7 +89,8 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   return {
     on: here,
     current,
-    pages: here ? (current ?? kept) : undefined,
+    pages: here ? (current ?? kept?.pages) : undefined,
+    outdated: current === undefined && kept !== undefined && kept.mode !== mode,
     turnOn: (document: DocumentId) => turn(document, true),
     turnOff: (document: DocumentId) => turn(document, false),
   };
@@ -210,6 +212,8 @@ export function useCleanedView(
   return {
     /** The cleaned pages to show in place of the original, while the eye is on. */
     pages: eye.pages,
+    /** Those pages are the other mode's, shown dimmed while the file of the mode switched to is made. */
+    outdated: eye.outdated,
     shown: eye.pages !== undefined,
     making,
     saving,

@@ -16,6 +16,8 @@ import { useWhenVisible } from "./useWhenVisible";
 interface PageViewProps {
   readonly page: PageModel;
   readonly image: ImageData | undefined;
+  /** The page asks for its image again, while it waits for one, when this changes (usePageImages). */
+  readonly round: number;
   readonly marks: readonly Mark[];
   /** What the open findings review's values would remove on this page, and the page's text, to find their boxes in. */
   readonly found: { readonly text: PageText | undefined; readonly spans: readonly FindingPlace[] };
@@ -223,24 +225,24 @@ const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandle
 
 /**
  * Asks for the page's image once it nears the screen, and again, drawn twice as finely, once the
- * page is zoomed past its printed size, so it stays sharp.
+ * page is zoomed past its printed size, so it stays sharp; and again in each new `round`.
  */
 function useSharpImage(
   frameRef: RefObject<HTMLElement | null>,
-  page: PageModel,
-  image: ImageData | undefined,
+  { page, image, round }: Pick<PageViewProps, "page" | "image" | "round">,
   scale: number,
   onVisible: (detail: RenderDetail) => void,
 ) {
   const detail: RenderDetail = scale > CSS_PIXELS_PER_POINT ? 2 : 1;
   const needed = page.width * drawingScale(page, detail);
   const coarse = image === undefined || image.width < needed * 0.98;
-  useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}` : undefined, () => onVisible(detail));
+  useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}:${round}` : undefined, () => onVisible(detail));
 }
 
 export function PageView({
   page,
   image,
+  round,
   marks,
   found,
   pending,
@@ -258,7 +260,7 @@ export function PageView({
   const pageNumber = page.index + 1;
   const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
-  useSharpImage(frameRef, page, image, scale, onVisible);
+  useSharpImage(frameRef, { page, image, round }, scale, onVisible);
 
   return (
     <div

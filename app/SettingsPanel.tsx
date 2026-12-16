@@ -10,6 +10,7 @@ import type { OcrSetting, Settings } from "../engine/model/project";
 import { AskDialog } from "./AskDialog";
 import type { ModelControls } from "./AutoControls";
 import { modelMegabytes, removeRefusals } from "./errors";
+import { InfoHint } from "./InfoHint";
 import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
@@ -257,15 +258,13 @@ function Switch({ id, on, onSwitch }: { readonly id: string; readonly on: boolea
 function ReadingSection({ reading }: Pick<SettingsPanelProps, "reading">) {
   const id = useId();
   return (
-    <>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+      <span className="flex items-center gap-1">
         <label htmlFor={id}>Read scanned pages and pictures</label>
-        <Switch id={id} on={reading.ocr === "on"} onSwitch={(on) => reading.onChange(on ? "on" : "off")} />
-      </div>
-      <p className="mt-4 text-ink-muted">
-        Documents added while it is off are not read: draw boxes on their pictures by hand. Documents already read keep what was read.
-      </p>
-    </>
+        <InfoHint text="Documents added while it is off are not read: draw boxes on their pictures by hand. Documents already read keep what was read." />
+      </span>
+      <Switch id={id} on={reading.ocr === "on"} onSwitch={(on) => reading.onChange(on ? "on" : "off")} />
+    </div>
   );
 }
 

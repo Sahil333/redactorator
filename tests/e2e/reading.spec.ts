@@ -116,6 +116,14 @@ test("the setting turns OCR on and off in Settings", async ({ page }) => {
   const settings = await openSettings(page, "Reading");
   const toggle = settings.getByRole("switch", { name: "Read scanned pages and pictures" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
+  // What the setting does is behind an "i" after its label, not a paragraph under it.
+  const sentence = "Documents added while it is off are not read: draw boxes on their pictures by hand. Documents already read keep what was read.";
+  const hint = settings.getByRole("button", { name: sentence, exact: true });
+  await expect(settings.getByText(sentence)).toBeHidden();
+  await hint.hover();
+  await expect(settings.locator('[role="tooltip"]')).toHaveText(sentence);
+  await page.mouse.move(0, 0);
+  await expect(settings.locator('[role="tooltip"]')).toBeHidden();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect.poll(async () => Reflect.get(Object(await storedJson(page, ".redactorator/settings.json")), "ocr")).toBe("on");
