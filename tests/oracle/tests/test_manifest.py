@@ -43,7 +43,9 @@ REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "encrypted": "ad
 # written and the app warns of it while the rule's switch is "warn" (docs/designs/warn-never-refuse.md).
 # text-moved and check-failed are reached through the fake worker.
 WARNINGS = {"extra-text-removed", "partly-covered-drawing", "drawing-under-value", "stand-in-missing"}
-SLICE = re.compile(r"S[0-9]")
+# A slice of the phase, or T47, letter places on scans (docs/designs/ocr-and-images.md, Appendix D),
+# which came after the phase's slices.
+SLICE = re.compile(r"S[0-9]|T47")
 # The types a mark can take, by the label the app shows: the dataset's general types and identifiers.
 SCHEMA_TYPES = json.loads((ROOT / "dataset/ground-truth.schema.json").read_text())["$defs"]
 MARK_TYPES = {kind["title"] for types in ("generalType", "identifierType") for kind in SCHEMA_TYPES[types]["oneOf"]}
@@ -77,8 +79,8 @@ def malformed(entry: dict) -> list[str]:
     if entry["value"] is not None and not isinstance(entry["value"], str):
         problems.append("value must be text or null")
     if mark is not None and not (isinstance(mark, dict) and isinstance(mark.get("page"), int) and mark["page"] >= 1
-                                 and len(mark) == 2 and (is_box(mark.get("select")) or is_box(mark.get("box")))):
-        problems.append("mark must be null or { page, select } or { page, box }, with a 1-based page and four numbers")
+                                 and len(mark) == 2 and any(is_box(mark.get(form)) for form in ("select", "drag", "box"))):
+        problems.append("mark must be null or { page, select }, { page, drag } or { page, box }, with a 1-based page and four numbers")
     if (mark is None) != (entry["markType"] is None) or (entry["markType"] is not None and entry["markType"] not in MARK_TYPES):
         problems.append("markType must be a mark type exactly when there is a mark")
     if isinstance(expect, dict) and "warning" in expect:
@@ -151,9 +153,17 @@ def is_quad(value: object) -> bool:
                                                                and all(isinstance(v, (int, float)) for v in corner) for corner in value)
 
 
+def are_edges(edges: object, letters: int) -> bool:
+    """A word's letter edges (T47): one fewer than its letters, each a number greater than the one
+    before and between 0 and 1."""
+    return (isinstance(edges, list) and letters > 1 and len(edges) == letters - 1
+            and all(isinstance(e, (int, float)) and not isinstance(e, bool) for e in edges)
+            and all(a < b for a, b in zip([0.0, *edges], [*edges, 1.0])))
+
+
 def words_problems(words: object) -> list[str]:
-    """`words`: { page, picture, words: { text, quad, line }[] }[], a 1-based page and a picture's
-    index on it, each quad four corners in the picture's own pixels."""
+    """`words`: { page, picture, words: { text, quad, line, edges? }[] }[], a 1-based page and a
+    picture's index on it, each quad four corners in the picture's own pixels."""
     if not isinstance(words, list) or not words:
         return ["words must be a list of { page, picture, words }"]
     problems = []
@@ -162,9 +172,10 @@ def words_problems(words: object) -> list[str]:
                 and isinstance(each["picture"], int) and each["picture"] >= 0 and isinstance(each["words"], list)):
             problems.append("words must be a list of { page, picture, words }")
             continue
-        if not all(isinstance(word, dict) and set(word) == {"text", "quad", "line"} and isinstance(word["text"], str) and word["text"]
-                   and is_quad(word["quad"]) and isinstance(word["line"], int) for word in each["words"]):
-            problems.append(f"a word on page {each['page']} is not {{ text, quad, line }}")
+        if not all(isinstance(word, dict) and set(word) - {"edges"} == {"text", "quad", "line"} and isinstance(word["text"], str) and word["text"]
+                   and is_quad(word["quad"]) and isinstance(word["line"], int) and ("edges" not in word or are_edges(word["edges"], len(word["text"])))
+                   for word in each["words"]):
+            problems.append(f"a word on page {each['page']} is not {{ text, quad, line, edges? }}")
     return problems
 
 
@@ -187,7 +198,7 @@ def takes_stand_in(entry: dict) -> bool:
     """A text mark of a type other than Redacted on a value with a letter or a digit, in any script:
     Pseudonymise writes a stand-in for it; every other mark is removed in both modes."""
     mark = entry["mark"]
-    return (isinstance(mark, dict) and "select" in mark and entry["markType"] != "Redacted"
+    return (isinstance(mark, dict) and ("select" in mark or "drag" in mark) and entry["markType"] != "Redacted"
             and isinstance(entry["value"], str) and re.search(r"[^\W_]", entry["value"]) is not None)
 
 

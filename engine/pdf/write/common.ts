@@ -2,7 +2,7 @@ import * as mupdf from "mupdf";
 import type { OcrRange, PageText } from "../../model/document";
 import type { CheckPlace } from "../../model/check";
 import type { WriterErrorCode } from "../../model/errors";
-import type { Box, PageIndex, Quad } from "../../model/geometry";
+import { letterShare, type Box, type PageIndex, type Quad } from "../../model/geometry";
 import type { StandIn } from "../../model/standIns";
 import { around, type Point } from "../geometry";
 
@@ -73,7 +73,7 @@ export interface OcrRemoval {
   readonly letters: readonly Box[];
   /** The padded region cut into slices, each blanked as a pixel-only region (T29). */
   readonly slices: readonly Box[];
-  /** The word's own box, as OCR gave it. */
+  /** The word's own box, as OCR gave it; on part of a word, that part of it (T26). */
   readonly word: Quad;
   /** The padded region: the box drawn over it. */
   readonly quad: Quad;
@@ -99,10 +99,12 @@ export interface PageEdits {
 }
 
 // The padded region (T26): a word's box grown by this share of its height at each end along its
-// line, and by this share on each side across it; cut into slices no longer than this share.
+// line, and by this share on each side across it; cut into slices no longer than this share. A
+// mark on part of a word grows an end inside the word by PAD_INNER (Appendix D).
 const PAD_ALONG = 0.25;
 const PAD_ACROSS = 0.1;
 const SLICE = 0.5;
+const PAD_INNER = 0.04;
 
 /** `a` less `b`. */
 export const sub = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - by];
@@ -110,12 +112,13 @@ export const sub = ([ax, ay]: Point, [bx, by]: Point): Point => [ax - bx, ay - b
 export const at = ([x, y]: Point, [ax, ay]: Point, s: number, [cx, cy]: Point, t: number): Point => [x + ax * s + cx * t, y + ay * s + cy * t];
 
 /**
- * A word's padded region and its slices (T26), from its quad: from its upper start, its length
- * along its upper edge and its height down its start, grown by a quarter of its height at each end
- * and a tenth on each side, and cut into the fewest slices of equal length no longer than half its
+ * A word's padded region and its slices (T26), from its quad, or the part of it from `from` to `to`,
+ * fractions of its length: from its upper start, along its upper edge and down its start, grown by
+ * a quarter of its height at each of the word's own ends, PAD_INNER at an end inside the word, and
+ * a tenth on each side, and cut into the fewest slices of equal length no longer than half its
  * height. Undefined for a quad with no length or height.
  */
-export function paddedRegion(quad: Quad): { readonly quad: Quad; readonly slices: Box[] } | undefined {
+function paddedRegion(quad: Quad, from = 0, to = 1): { readonly quad: Quad; readonly slices: Box[] } | undefined {
   const [start, end, , lowerStart] = quad;
   const length = Math.hypot(...sub(end, start));
   const height = Math.hypot(...sub(lowerStart, start));
@@ -124,8 +127,10 @@ export function paddedRegion(quad: Quad): { readonly quad: Quad; readonly slices
   const [dx, dy] = sub(lowerStart, start);
   const along: Point = [ex / length, ey / length];
   const across: Point = [dx / height, dy / height];
-  const origin = at(start, along, -PAD_ALONG * height, across, -PAD_ACROSS * height);
-  const long = length + 2 * PAD_ALONG * height;
+  const [padStart, padEnd] = [from === 0 ? PAD_ALONG : PAD_INNER, to === 1 ? PAD_ALONG : PAD_INNER];
+  // On a whole word, from 0 to 1, these are exactly a quarter of its height out at each end.
+  const origin = at(start, along, from * length - padStart * height, across, -PAD_ACROSS * height);
+  const long = (to - from) * length + (padStart + padEnd) * height;
   const high = height * (1 + 2 * PAD_ACROSS);
   const count = Math.ceil(long / (SLICE * height));
   const slices = Array.from({ length: count }, (_, index) => {
@@ -133,6 +138,23 @@ export function paddedRegion(quad: Quad): { readonly quad: Quad; readonly slices
     return around([at(origin, along, a, across, 0), at(origin, along, b, across, 0), at(origin, along, a, across, high), at(origin, along, b, across, high)]);
   });
   return { quad: [origin, at(origin, along, long, across, 0), at(origin, along, long, across, high), at(origin, along, 0, across, high)], slices };
+}
+
+/**
+ * The marked letters, offsets `start` to `end`, of a word of our layer (T26): its padded region,
+ * the whole word's when they are all its letters, and the box of the letters themselves, the word's
+ * own quad then. Their places are the word's edges (T47), or equal parts when it has none.
+ */
+export function markedRegion({ start: first, end: last, quad, edges }: OcrRange, start: number, end: number): { readonly quad: Quad; readonly slices: Box[]; readonly own: Quad } {
+  const letters = last - first;
+  const [from] = letterShare(edges, letters, Math.max(start, first) - first);
+  const [, to] = letterShare(edges, letters, Math.min(end, last) - first - 1);
+  const region = paddedRegion(quad, from, to);
+  if (region === undefined) throw new WriteRefused("apply-failed");
+  if (from === 0 && to === 1) return { ...region, own: quad };
+  const [upperStart, upperEnd, lowerEnd, lowerStart] = quad;
+  const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return { ...region, own: [along(upperStart, upperEnd, from), along(upperStart, upperEnd, to), along(lowerStart, lowerEnd, to), along(lowerStart, lowerEnd, from)] };
 }
 
 /** Whether `point` lies inside the four-cornered `quad`, its corners in order round it. */

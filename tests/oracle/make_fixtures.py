@@ -2121,8 +2121,10 @@ REMOVED_SHARE = 0.5
 # (`P3_OUTSIDE`).
 LARGEST_NOISE = 25
 # T26: a word's box grows by 25% of its height at each end along its line and 10% across it, and is
-# cut into slices no longer than half its height.
+# cut into slices no longer than half its height. A mark on part of a word grows an end inside the
+# word by PAD_INNER (docs/designs/ocr-and-images.md, Appendix D).
 PAD_ALONG, PAD_ACROSS, SLICE = 0.25, 0.10, 0.5
+PAD_INNER = 0.04
 Point = tuple[float, float]
 
 
@@ -2146,6 +2148,7 @@ class Line:
     baseline: float
     text: str
     gap: float | None = None  # the space between its words in pixels; a space of the font's when None
+    tracking: float = 0  # pixels added between each two letters of a word, as a statement printed letter-spaced has
 
 
 @dataclass
@@ -2158,6 +2161,10 @@ class Sheet:
     # How far OCR's word boxes reach above and below the ink, as a share of its height: PaddleOCR's
     # are about as tall as the distance between lines.
     reach: float = 0
+    # Values that are part of a word (T26): each value's word, and the place of its first letter there.
+    parts: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # Whether the reading gives each word's letter edges (T47).
+    edges: bool = False
     words: list[Word] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -2172,8 +2179,20 @@ class Sheet:
         dx, dy = point[0] - cx, point[1] - cy
         return cx + dx * math.cos(t) + dy * math.sin(t), cy - dx * math.sin(t) + dy * math.cos(t)
 
+    def part(self, value: str) -> tuple[Word, int] | None:
+        """For a value that is part of a word: that word, and the place of the value's first letter in it."""
+        if value not in self.parts:
+            return None
+        text, first = self.parts[value]
+        word = next(word for word in self.words if word.text == text)
+        assert word.text[first : first + len(value)] == value, f"{value!r} is not at {first} in {text!r}"
+        return word, first
+
     def value_words(self, value: str) -> list[Word]:
-        """The words that spell `value`, on one line."""
+        """The words that spell `value`, on one line, or the word it is part of."""
+        found = self.part(value)
+        if found is not None:
+            return [found[0]]
         parts = value.split(" ")
         for at in range(len(self.words) - len(parts) + 1):
             run = self.words[at : at + len(parts)]
@@ -2183,6 +2202,9 @@ class Sheet:
 
     def value_letters(self, value: str) -> list[Letter]:
         """The letters of `value`: its words' letters, without punctuation that ends a word."""
+        found = self.part(value)
+        if found is not None:
+            return list(found[0].letters[found[1] : found[1] + len(value)])
         letters = []
         for word in self.value_words(value):
             letters += [letter for letter in word.letters[: len(word.text.rstrip(",.:;"))]]
@@ -2211,9 +2233,27 @@ class Sheet:
         y0, y1 = y0 - self.reach * (y1 - y0), y1 + self.reach * (y1 - y0)
         return [[float(round(v, 2)) for v in self.turned(corner)] for corner in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
 
+    def letter_edges(self, word: Word) -> list[float]:
+        """T47: the edge between each two letters of a word, halfway between their inks as the reader
+        places it, as a fraction of the length of the word's box along its line, to a ten-thousandth."""
+        x0 = min(letter.box[0] for letter in word.letters)
+        x1 = max(letter.box[2] for letter in word.letters)
+        return [round(((a.box[2] + b.box[0]) / 2 - x0) / (x1 - x0), 4) for a, b in zip(word.letters, word.letters[1:])]
+
     def reading(self) -> list[dict]:
         """The words a test gives the fake engine for this picture."""
-        return [{"text": word.text, "quad": self.quad(word), "line": word.line} for word in self.words]
+        def edges(word: Word) -> dict:
+            return {"edges": self.letter_edges(word)} if self.edges and len(word.letters) > 1 else {}
+        return [{"text": word.text, "quad": self.quad(word), "line": word.line, **edges(word)} for word in self.words]
+
+    def shares(self, value: str) -> tuple[float, float]:
+        """Where a value that is part of a word runs along it: from its first letter's start to its
+        last letter's end, fractions of the word's length, at the word's letter edges."""
+        found = self.part(value)
+        assert found is not None and self.edges
+        word, first = found
+        cuts = [0.0, *self.letter_edges(word), 1.0]
+        return cuts[first], cuts[first + len(value)]
 
     def must(self, value: str) -> list[list[int]]:
         """One upright box around each of the value's letters, a pixel wider than its turned ink."""
@@ -2226,6 +2266,8 @@ class Sheet:
         return boxes
 
     def may(self, value: str) -> list[list[float]]:
+        if self.part(value) is not None:
+            return slices(self.quad(self.value_words(value)[0]), *self.shares(value))
         return [box for word in self.value_words(value) for box in slices(self.quad(word))]
 
 
@@ -2236,25 +2278,30 @@ def typeset(number: int, line: Line) -> list[Word]:
     for text in line.text.split(" "):
         letters = []
         for at, char in enumerate(text):
-            origin = (x + SCAN_FONT.getlength(text[:at]), line.baseline)
+            origin = (x + SCAN_FONT.getlength(text[:at]) + at * line.tracking, line.baseline)
             left, top, right, bottom = SCAN_FONT.getbbox(char, anchor="ls")
             letters.append(Letter(char, origin, (origin[0] + left, origin[1] + top, origin[0] + right, origin[1] + bottom)))
         words.append(Word(text, number, tuple(letters)))
-        x += SCAN_FONT.getlength(text) + gap
+        x += SCAN_FONT.getlength(text) + (len(text) - 1) * line.tracking + gap
     return words
 
 
-def slices(quad: list[list[float]]) -> list[list[float]]:
-    """T26's slices of a word: its box from its quad, grown by 25% of its height at each end along
-    its line and 10% across it, cut into the fewest slices of equal length no longer than half its
-    height; each slice's upright box, rounded outwards to a hundredth of a pixel."""
+def slices(quad: list[list[float]], begin: float = 0.0, end: float = 1.0) -> list[list[float]]:
+    """T26's slices of a word, or of its part from `begin` to `end`, fractions of its length: its box
+    from its quad, grown by 25% of its height at each of the word's own ends along its line,
+    PAD_INNER at an end inside the word, and 10% across it, cut into the fewest slices of equal
+    length no longer than half its height; each slice's upright box, rounded outwards to a hundredth
+    of a pixel."""
     (sx, sy), (ex, ey), _, (bx, by) = quad
     length, height = math.dist((sx, sy), (ex, ey)), math.dist((sx, sy), (bx, by))
     along = ((ex - sx) / length, (ey - sy) / length)
     across = ((bx - sx) / height, (by - sy) / height)
-    start = (sx - PAD_ALONG * height * along[0] - PAD_ACROSS * height * across[0],
-             sy - PAD_ALONG * height * along[1] - PAD_ACROSS * height * across[1])
-    padded_length, padded_height = length + 2 * PAD_ALONG * height, height * (1 + 2 * PAD_ACROSS)
+    pad_begin = PAD_ALONG if begin == 0 else PAD_INNER
+    pad_end = PAD_ALONG if end == 1 else PAD_INNER
+    out = begin * length - pad_begin * height
+    start = (sx + out * along[0] - PAD_ACROSS * height * across[0],
+             sy + out * along[1] - PAD_ACROSS * height * across[1])
+    padded_length, padded_height = (end - begin) * length + (pad_begin + pad_end) * height, height * (1 + 2 * PAD_ACROSS)
     count = math.ceil(padded_length / (SLICE * height))
     boxes = []
     for at in range(count):
@@ -2346,6 +2393,13 @@ def check_regions(sheet: Sheet, draw: Callable[[list[Letter]], Image.Image], noi
         assert held(alone) > 0, f"{value!r} has no ink"
         counted_in_boxes = ImageChops.multiply(ink_of(whole, paper, noise), must)
         assert held(ImageChops.subtract(counted_in_boxes, may)) == 0, f"the slices of {value!r} miss ink in its boxes"
+        found = sheet.part(value)
+        # A value that is part of a word: most of the ink of each of the word's other letters lies
+        # outside its slices, where the check holds the picture unchanged, so their staying is judged.
+        for letter in [] if found is None else found[0].letters:
+            if id(letter) not in own:
+                alone_letter = ink_of(draw([letter]), paper, noise)
+                assert held(ImageChops.subtract(alone_letter, may)) * 2 >= held(alone_letter), f"the slices of {value!r} take most of {letter.char!r}"
 
 
 def flate_picture(picture: Image.Image) -> bytes:
@@ -2444,8 +2498,21 @@ def user_space(x: float, y: float) -> tuple[float, float]:
 
 
 def select_box(sheet: Sheet, value: str, scale: float = POINTS_A_PIXEL) -> list[float]:
-    """The box the test drags along to select the value: the upright box of its words' quads, in points."""
-    corners = [corner for word in sheet.value_words(value) for corner in sheet.quad(word)]
+    """The box the test drags along to select the value: the upright box of its words' quads, in
+    points. For part of a word, from a third into its first letter to a third short of the end of its
+    last, at the word's letter edges: on a turned line the upright boxes of neighbouring letters
+    overlap near their edge, and a drag that starts there takes the letter before."""
+    found = sheet.part(value)
+    if found is not None:
+        word, first = found
+        cuts = [0.0, *sheet.letter_edges(word), 1.0]
+        last = first + len(value) - 1
+        begin = cuts[first] + (cuts[first + 1] - cuts[first]) / 3
+        end = cuts[last + 1] - (cuts[last + 1] - cuts[last]) / 3
+        (ax, ay), (bx, by), (cx, cy), (dx, dy) = sheet.quad(word)
+        corners = [(ax + (bx - ax) * t, ay + (by - ay) * t) for t in (begin, end)] + [(dx + (cx - dx) * t, dy + (cy - dy) * t) for t in (begin, end)]
+    else:
+        corners = [corner for word in sheet.value_words(value) for corner in sheet.quad(word)]
     box = [min(x for x, _ in corners), min(y for _, y in corners), max(x for x, _ in corners), max(y for _, y in corners)]
     return [round(v * scale, 1) for v in box]
 
@@ -2498,6 +2565,17 @@ OCR_TWO_PIECES_BETWEEN = "Ref 66647951"
 OCR_TWO_PIECES = Sheet([Line(120, 150, "Deposit receipt"), Line(120, 200, "Paid to Rosamund Winterbourne"), Line(700, 200, OCR_TWO_PIECES_BETWEEN),
                         Line(120, 226, "Okonkwo-Lindqvist for the deposit.")], ["Rosamund Winterbourne", "Okonkwo-Lindqvist"], reach=0.2)
 
+# Values that are part of a word (T26, T47): the first part of one word, the middle of another and
+# the last part of a third, read with each word's letter edges; level, and tilted 5 degrees.
+OCR_PART_LINES = ["Account statement", "Payee ROSALIND/KTBK0042117 by transfer", "Ref NX77310482QZ held on file",
+                  "Card holder MERIDITH-OKWUOSA"]
+OCR_PART_VALUES = {"ROSALIND": ("ROSALIND/KTBK0042117", 0), "7731048": ("NX77310482QZ", 2), "OKWUOSA": ("MERIDITH-OKWUOSA", 9)}
+# Its letters are set 4 pixels apart, so that a box a pixel wider than a letter's ink holds none of
+# its neighbour's.
+OCR_PART_FORM = [Line(line.x, line.baseline, line.text, tracking=4) for line in form_lines(OCR_PART_LINES)]
+OCR_PART_LEVEL = Sheet(OCR_PART_FORM, list(OCR_PART_VALUES), parts=OCR_PART_VALUES, edges=True)
+OCR_PART_TILT = Sheet(OCR_PART_FORM, list(OCR_PART_VALUES), angle=5, parts=OCR_PART_VALUES, edges=True)
+
 
 def stamp_inside(sheet: Sheet, word: str, text: str, size: float) -> str:
     """`text` in Helvetica, red, centred inside the box of the sheet's word `word`."""
@@ -2519,6 +2597,8 @@ SCANS: dict[str, list[ScanPage]] = {
     "ocr-stamp-in-word.pdf": [ScanPage(OCR_STAMP, after=stamp_inside(OCR_STAMP, "today", OCR_STAMP_TEXT, 8))],
     "ocr-foreign-displaced.pdf": [ScanPage(OCR_FOREIGN_DISPLACED, after=foreign_layer(OCR_FOREIGN_DISPLACED, 6, 9))],
     "ocr-two-pieces.pdf": [ScanPage(OCR_TWO_PIECES)],
+    "ocr-part-level.pdf": [ScanPage(OCR_PART_LEVEL)],
+    "ocr-part-tilt-5.pdf": [ScanPage(OCR_PART_TILT)],
     # The other program's layer is drawn first, so the picture covers it; the stamp is drawn last, its
     # render mode set back from the layer's, which the text state keeps after the layer's ET.
     "ocr-foreign-stamp.pdf": [ScanPage(OCR_FOREIGN_STAMP, before=foreign_layer(OCR_FOREIGN_STAMP, 0, 0),
@@ -2846,6 +2926,7 @@ def scan_entry(entry_id: str, how: str, fixture: str, sheets: dict[int, Sheet], 
 
 
 OCR_SINCE = {"redact": "S2", "pseudonymise": "S7"}
+PART_SINCE = {"redact": "T47", "pseudonymise": "T47"}
 FOREIGN_SINCE = {"redact": "S6", "pseudonymise": "S7"}
 IMAGE_SINCE = {"redact": "S8", "pseudonymise": "S8"}
 # The largest change the app's JPEG writer (MuPDF at quality 95), read back by the checker, made
@@ -2860,14 +2941,18 @@ P3_OUTSIDE = {"png": 1, "jpeg": 25, "webp": 1}
 DRAWN_TEXT_TOLERANCE = 0.01
 
 
-def two_pieces_select() -> list[float]:
-    """A box taller than wide, so the test drags down it: from the first piece's "Rosamund" to the
-    second piece, selecting both and the reference read between them, in reading order."""
+def two_pieces_drag() -> list[float]:
+    """Where the test drags from and to, in points: from a third of the way into the first letter of
+    the first piece's "Rosamund" to a third short of the end of the second piece's last letter,
+    selecting both and the reference read between them, in reading order. The words carry no letter
+    edges, so their letters are equal parts of them."""
     first, second = (next(word for word in OCR_TWO_PIECES.words if word.text == text) for text in ("Rosamund", "Okonkwo-Lindqvist"))
-    (x0, y0), _, (x1, _), _ = OCR_TWO_PIECES.quad(first)
-    _, _, (_, y1), _ = OCR_TWO_PIECES.quad(second)
-    middle = (x0 + x1) / 2
-    return in_points([middle - 10, y0 + 4, middle + 10, y1 - 4])
+
+    def inside(word: Word, share: float) -> list[float]:
+        (ax, ay), (bx, by), (cx, cy), (dx, dy) = OCR_TWO_PIECES.quad(word)
+        return [ax + (bx - ax) * share, (ay + dy) / 2 + ((by + cy) / 2 - (ay + dy) / 2) * share]
+
+    return in_points([*inside(first, 1 / 3 / len(first.text)), *inside(second, 1 - 1 / 3 / len(second.text))])
 
 
 def leak_entries() -> list[dict]:
@@ -2913,9 +2998,16 @@ def leak_entries() -> list[dict]:
                     "howItLeaks": "A name read by OCR in two pieces on neighbouring lines, a reference read between them: the ink of both pieces must go. "
                                   "Marked a piece at a time, each piece takes a stand-in of its own, as tall as its word box, and the two reach into each other's boxes",
                     "rule": "keep-redact", "kind": None, "fixture": "fixtures/ocr-two-pieces.pdf", "value": " ".join(OCR_TWO_PIECES.values),
-                    "mark": {"page": 1, "select": two_pieces_select()}, "markType": "Person", "expect": "clean", "checks": two_checks,
+                    "mark": {"page": 1, "drag": two_pieces_drag()}, "markType": "Person", "expect": "clean", "checks": two_checks,
                     "pseudonymise": {"expect": "clean", "checks": two_checks}, "words": words_field(two),
                     "since": {"redact": "S7", "pseudonymise": "S7"}})
+    for name, sheet in (("level", OCR_PART_LEVEL), ("tilt-5", OCR_PART_TILT)):
+        for value, where in (("ROSALIND", "first"), ("7731048", "middle"), ("OKWUOSA", "last")):
+            entries.append(scan_entry(f"ocr-part-{where}-{name}",
+                                      f"A mark on the {where} part of a word read by OCR as one: the marked letters' ink must go, and the word's other letters stay, "
+                                      "which blanking the whole word's padded region would take",
+                                      f"fixtures/ocr-part-{name}.pdf", {1: sheet}, value, 1,
+                                      [ink_check({1: sheet}, {value: 1}), {"check": "absent", "values": [value]}], PART_SINCE))
     meta_how = "An image file with location data and a thumbnail in EXIF, a text block, a colour profile and bytes after its end: each leaves with the pixels unless the file is written anew"
     for kind, extension, spec in (("png", "png", "PNG 11.3 Ancillary chunks"), ("jpeg", "jpg", "JPEG (ITU T.81) B.2.4 Marker segments"),
                                   ("webp", "webp", "WebP Extended File Format")):

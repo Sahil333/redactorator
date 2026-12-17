@@ -56,3 +56,22 @@ export function parseBox(value: unknown): Box | undefined {
   if (!isPoints(x0) || !isPoints(y0) || !isPoints(x1) || !isPoints(y1) || x0 > x1 || y0 > y1) return undefined;
   return { x0, y0, x1, y1 };
 }
+
+/**
+ * A word's letter edges, if `value` holds them (docs/designs/ocr-and-images.md, T47): the edge
+ * between each two neighbouring letters of its `letters`, a fraction of its length from its start,
+ * each greater than the one before and between 0 and 1. `{}` when absent; undefined when they are
+ * not so.
+ */
+export function optionalEdges(value: unknown, letters: number): { readonly edges?: readonly number[] } | undefined {
+  if (value === undefined) return {};
+  if (!Array.isArray(value) || value.length !== letters - 1 || letters < 2) return undefined;
+  const edges = value.filter((edge, at): edge is number => typeof edge === "number" && edge > (value[at - 1] ?? 0) && edge < 1);
+  return edges.length === value.length ? { edges } : undefined;
+}
+
+/** Where letter `at` of a word of `letters` runs along it, as fractions of its length: between its edges (T47), or its equal part of the word when it has none. */
+export function letterShare(edges: readonly number[] | undefined, letters: number, at: number): readonly [number, number] {
+  if (edges === undefined) return [at / letters, (at + 1) / letters];
+  return [edges[at - 1] ?? 0, edges[at] ?? 1];
+}

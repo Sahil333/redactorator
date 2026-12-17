@@ -9,7 +9,7 @@ import { drawnParts } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
 import { naturalWidth, putReplacement, room, writtenLetters, type ReplacementFont } from "../replace";
 import { readText, withPage, type CharPlace } from "../text";
-import { at, boxQuad, layerLetters, openPdf, paddedRegion, quadOverlaps, quadsOverlap, sub, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
+import { at, boxQuad, layerLetters, markedRegion, openPdf, quadOverlaps, quadsOverlap, sub, WriteRefused, type OcrRemoval, type PageEdits, type Redaction, type StandInPlace, type StretchLines } from "./common";
 
 // The label font is Helvetica in WinAnsiEncoding, which matches Latin-1 on these code points.
 const inWinAnsi = (c: string) => {
@@ -176,15 +176,9 @@ const joined = (from: PartArea, to: PartArea): PartArea => ({
   end: to.end,
 });
 
-/** The slices of the padded regions of the words of our layer a part covers (T26). */
+/** The slices of the padded regions of the words of our layer a part covers, or of the parts of them it covers (T26). */
 function partSlices(part: StretchPart, ranges: readonly OcrRange[]): Box[] {
-  return ranges
-    .filter(({ start, end }) => start < part.end && end > part.start)
-    .flatMap(({ quad }) => {
-      const region = paddedRegion(quad);
-      if (region === undefined) throw new WriteRefused("apply-failed");
-      return region.slices;
-    });
+  return ranges.filter(({ start, end }) => start < part.end && end > part.start).flatMap((range) => markedRegion(range, part.start, part.end).slices);
 }
 
 /**
@@ -438,16 +432,16 @@ function typedRuns(text: PageText, edit: Extract<Edit, { kind: "text" }>, ranges
 
 /**
  * A text edit's letters on our layer's words (T26), one removal a word it touches: an area for
- * each of its letters there, and the word's padded region from its stored quad.
+ * each of its letters there, and the padded region of the word, or of the part of it marked, from
+ * its stored quad and edges.
  */
 function ocrRemovalsOf({ ink }: PageReading, edit: Extract<Edit, { kind: "text" }>, ranges: readonly OcrRange[], printed: string): OcrRemoval[] {
   return ranges
     .filter(({ start, end }) => start < edit.end && end > edit.start)
-    .map(({ start, end, quad }) => {
-      const region = paddedRegion(quad);
-      if (region === undefined) throw new WriteRefused("apply-failed");
-      const letters = ink.chars.slice(Math.max(start, edit.start), Math.min(end, edit.end)).flatMap((char) => (char.box === undefined || char.c.trim() === "" ? [] : [char.box]));
-      return { letters, slices: region.slices, word: quad, quad: region.quad, printed };
+    .map((range) => {
+      const region = markedRegion(range, edit.start, edit.end);
+      const letters = ink.chars.slice(Math.max(range.start, edit.start), Math.min(range.end, edit.end)).flatMap((char) => (char.box === undefined || char.c.trim() === "" ? [] : [char.box]));
+      return { letters, slices: region.slices, word: region.own, quad: region.quad, printed };
     });
 }
 
@@ -582,7 +576,7 @@ function leaningType({ word, printed }: OcrRemoval) {
   const em = [...printed].reduce((sum, c) => sum + (HELVETICA_WIDTHS[c] ?? 600), 0) / 1000;
   const size = Math.min(height * 0.7, (length * 0.9) / em);
   const width = em * size;
-  // The word's middle is the padded box's middle too, as it is grown evenly.
+  // The middle of the word, or of the part of it marked, which lies inside the padded box.
   const middle = at(start, along, length / 2, down, height / 2);
   const baseline = at(middle, along, -width / 2, down, size * 0.35);
   const letters: Quad = [at(baseline, along, 0, down, -size * INK_ABOVE), at(baseline, along, width, down, -size * INK_ABOVE), at(baseline, along, width, down, size * INK_BELOW), at(baseline, along, 0, down, size * INK_BELOW)];

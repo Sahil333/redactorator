@@ -53,7 +53,7 @@ export const pagesWithPictures = (pictures: readonly (readonly Picture[])[]): Pa
 export const layerWords = (stored: ReadonlyMap<PageIndex, OcrPage>, pages: number): PageWord[][] =>
   Array.from({ length: pages }, (_, page) => {
     const read = isPageIndex(page) ? stored.get(page) : undefined;
-    return read?.outcome === "read" ? read.words.map(({ text, quad, line, score }) => ({ text, quad, line, score })) : [];
+    return read?.outcome === "read" ? read.words.map(({ unplaced: _left, ...word }) => word) : [];
   });
 
 /**

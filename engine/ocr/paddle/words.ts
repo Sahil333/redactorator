@@ -48,9 +48,9 @@ export function wordsOf(crops: readonly Crop[], lines: readonly Line[]): EngineW
   for (const [index, read] of lines.entries()) {
     const cropped = crops[index];
     if (read.text === "" || cropped === undefined) continue;
-    for (const [text, from, to] of read.spans) {
+    for (const [text, from, to, edges] of read.spans) {
       const [a, b, c, d] = wordCorners(from, to, cropped.box, cropped.turned).map((point): Point => project(cropped.back, point));
-      if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) words.push({ text, quad: [a, b, c, d], line, score: read.score });
+      if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) words.push({ text, quad: [a, b, c, d], line, score: read.score, ...(edges && { edges }) });
     }
     line++;
   }

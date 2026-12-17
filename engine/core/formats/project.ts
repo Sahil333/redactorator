@@ -192,12 +192,12 @@ export const projectJson = (project: Project): string =>
   JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project });
 
 // A page's text as stored: its characters, four numbers for the box of each that has one, and
-// the ranges of our layer's words with their quads. Boxes and quads are kept to a hundredth of a
-// point; they only draw marks, and apply reads the original.
+// the ranges of our layer's words with their quads and letter edges. Boxes and quads are kept to a
+// hundredth of a point; they only draw marks, and apply reads the original. Edges are kept as read.
 interface StoredPage {
   readonly chars: readonly string[];
   readonly boxes: readonly number[];
-  readonly ocrWords?: readonly { readonly start: number; readonly end: number; readonly quad: Quad }[];
+  readonly ocrWords?: readonly { readonly start: number; readonly end: number; readonly quad: Quad; readonly edges?: readonly number[] }[];
 }
 
 const hundredths = (n: number) => Math.round(n * 100) / 100;
@@ -221,7 +221,7 @@ function storedPage({ chars, ocrWords }: PageText): StoredPage {
   return {
     chars: chars.map((char) => char.c),
     boxes: chars.flatMap(({ box }) => (box === undefined ? [] : [box.x0, box.y0, box.x1, box.y1].map(hundredths))),
-    ...(ocrWords !== undefined && { ocrWords: ocrWords.map(({ start, end, quad }) => ({ start, end, quad: storedQuad(quad) })) }),
+    ...(ocrWords !== undefined && { ocrWords: ocrWords.map(({ start, end, quad, edges }) => ({ start, end, quad: storedQuad(quad), ...(edges && { edges }) })) }),
   };
 }
 

@@ -19,7 +19,10 @@ worker answers them.
   gives each request; the answer carries it back.
 - `OcrStamp`: `engine`, `detector`, `recognizer` (the SHA-256 of each model)
   and `maxSide`.
-- `PageWord`: a word in page points: `text`, `quad`, `line`, `score`.
+- `PageWord`: a word in page points: `text`, `quad`, `line`, `score`, and
+  `edges` (T47) when it has two letters or more and the engine gave them: one
+  fewer than its letters, increasing, each between 0 and 1, or the word is
+  invalid.
 - `ReadOutcome`: `"read"` or `{ failed: code }`; `Unplaced`: `{ page, word }`.
 - `OcrRequest`: `open` (`request`, `document`, `bytes`, `pictures`), `engine`
   (`request`), `page` (`request`, `document`, `page`), `layer` (`request`,

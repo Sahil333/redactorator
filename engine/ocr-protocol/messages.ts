@@ -20,12 +20,17 @@ export interface OcrStamp {
   readonly maxSide: number;
 }
 
-/** A word OCR read on a page: its text, its box in page points, the number of its line on the page, and the engine's score, 0 to 1. */
+/**
+ * A word OCR read on a page: its text, its box in page points, the number of its line on the page,
+ * the engine's score, 0 to 1, and the edges between its letters, each a fraction of its length from
+ * its start (docs/designs/ocr-and-images.md, T47).
+ */
 export interface PageWord {
   readonly text: string;
   readonly quad: Quad;
   readonly line: number;
   readonly score: number;
+  readonly edges?: readonly number[];
 }
 
 /** How OCR ended on a page: it read it, or gave it no words, and why. */

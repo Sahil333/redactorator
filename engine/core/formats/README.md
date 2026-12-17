@@ -36,7 +36,8 @@ write project folders.
   - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed,
     pictures?)`: format `redactorator-text`, version 2, `{ readerTag, removed,
     pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of
-    `ocrWords` kept to a hundredth of a point as boxes are. `parseTexts`
+    `ocrWords` kept to a hundredth of a point as boxes are, and a word's letter
+    `edges` (T47) as read. `parseTexts`
     returns `StoredTexts`, `{ pages, readerTag?, removed?, pictures? }`;
     version 1, with neither tag nor kinds, is still read, to migrate marks
     from it. A file without pictures or OCR ranges, of either version, has

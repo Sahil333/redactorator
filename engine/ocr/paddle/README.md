@@ -8,7 +8,8 @@ worker (`tools/ocr-spike/browser/page/ocr-worker.mjs` on branch
 `claude/awesome-jang-b7c44a`, commit `b80d1ba`), which ported the spike's
 Python, PaddleOCR 3's defaults. They take a picture in and give its words out,
 each with its text, its four corners in the picture's pixels from the word's
-start, clockwise, the number of its line and its score: P3's `EngineWord`.
+start, clockwise, the number of its line, its score, and the edges between its
+letters from their time steps (T47): P3's `EngineWord`.
 The models are handed in as functions, so the steps run on recorded outputs in
 `pnpm test` and on ONNX Runtime in the app and in `pnpm parity`. Nothing here
 imports the runtime; `../ocrEngine.ts` does.
@@ -67,7 +68,11 @@ Halving a picture's sides, which OpenCV hands to its area resize, is exact.
 - `crops.ts`: `Raster`, `Point`, `Corners`, `Projective`, `Crop`; `rasterOf`,
   `roundHalfEven`, `resize`, `crop`, `project`.
 - `recognizer.ts`: `Batch`, `Steps`, `Span`, `Line`; `batches`,
-  `recognizerTensor`, `decode`, `recognize(model, crops, chars)`.
+  `recognizerTensor`, `decode`, `recognize(model, crops, chars)`. A `Span` of
+  two letters or more carries its letter edges, each halfway between two
+  letters' steps and half a step on, a fraction of the word's length (T47).
+  The Python reference does not compute them; `recognizer.test.ts` holds the
+  rule.
 - `words.ts`: `Paddle`; `charsOf(dictionary)`, `wordsOf(crops, lines)`,
   `readPicture(paddle, pixels)`.
 

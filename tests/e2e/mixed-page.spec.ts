@@ -139,7 +139,7 @@ test("a typed letter with a photo of a card pasted in: only the card is read, Au
   ]);
 });
 
-test("a typed letter with a photo of a card pasted in: a drag across part of the card's words takes them whole, as on a scan (CUJ 12, T25)", async ({ page }) => {
+test("a typed letter with a photo of a card pasted in: a drag across part of the card's words takes the letters dragged over, as on a scan (CUJ 12, T25)", async ({ page }) => {
   await fakeOcrEngine(page, { pictures: card });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, fixturePath(letter));
@@ -148,11 +148,16 @@ test("a typed letter with a photo of a card pasted in: a drag across part of the
   if (picture === undefined) throw new Error("The letter lists no picture");
   await show(page, letterFile);
 
-  await selectText(page, 1, dragAlong(cardWords, ["Valid", "until"], picture, 4));
+  // From a third of the way into "Valid" to a third short of the end of "until", whose letters are equal parts of their words.
+  const [x0, y0, x1, y1] = dragAlong(cardWords, ["Valid", "until"], picture, 0);
+  const by = (x1 - x0) * 0.15;
+  await selectText(page, 1, [x0 + by, y0, x1 - by, y1]);
   await pickType(page, "Redacted");
 
   await expect(marks(page)).toHaveCount(1);
-  await expect(marks(page).first()).toContainText("Valid until");
+  await expect(marks(page).first()).toContainText("lid unt");
+  await expect(marks(page).first()).not.toContainText("Valid");
+  await expect(marks(page).first()).not.toContainText("until");
 });
 
 const keptByEntry: unknown = Reflect.get(Object(stampEntry.checks.find((check) => check.check === "kept")), "values");

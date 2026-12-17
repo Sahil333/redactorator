@@ -71,11 +71,15 @@ export interface PageText {
   readonly ocrWords?: readonly OcrRange[];
 }
 
-/** One word of our layer in a page's text: its offsets, and its four corners as OCR gave them. */
+/**
+ * One word of our layer in a page's text: its offsets, its four corners as OCR gave them, and the
+ * edges between its letters as OCR found them (docs/designs/ocr-and-images.md, T47).
+ */
 export interface OcrRange {
   readonly start: number;
   readonly end: number;
   readonly quad: Quad;
+  readonly edges?: readonly number[];
 }
 
 /**
