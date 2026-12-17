@@ -3235,6 +3235,16 @@ the signature in the file; in the other order it went.
     touch is written in one pass, as before. Images are blanked under each
     group's boxes in its pass, so under every box, as before; an image a box
     contains whole is still removed.
+    - *A covering box and a partial box that touch each other*, as they
+      always do when both meet one drawing, fall into different groups. In
+      the covering box's pass the part meets only that box and goes; in the
+      partial box's pass it is gone already, or, if that pass runs first, it
+      is answered "touched" and kept for the next pass.
+    - *A part that meets boxes of more than one group* is judged in each of
+      those passes by the one box of that group it meets. It goes in the pass
+      of a group whose box contains it, whatever the other groups' boxes
+      are; if no box contains it, every pass keeps it, and the check reports
+      it, as a box over part of it alone does.
 *   **Proof.** Leak entries the outside checker judges, in Redact and
     Pseudonymise: the partial box and the covering box on the signature, in
     both orders, with the stroke and its ink gone. `signature-stroke-under-box`

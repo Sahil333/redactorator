@@ -1995,6 +1995,34 @@
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Signed"] }, { "check": "drawings", "boxes": [{ "page": 2, "box": [80, 532, 330, 712] }] }, { "check": "rendered", "exceptions": [{ "page": 2, "box": [78, 530, 332, 714] }] }]
   },
   {
+    "id": "signature-stroke-partial-box-then-covering-box",
+    "spec": "8.5.3.2 Stroking",
+    "howItLeaks": "A signature drawn as one stroke, under a box over part of it drawn first and a box over all of it drawn second, stays whole in the file unless the covering box removes it whatever box came before (CUJ 3)",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/signature-stroke.pdf",
+    "value": "Signed",
+    "mark": { "page": 2, "box": [90, 140, 200, 195] },
+    "more": [{ "page": 2, "box": [80, 80, 330, 260] }],
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Signed"] }, { "check": "drawings", "boxes": [{ "page": 2, "box": [90, 597, 200, 652] }] }, { "check": "rendered", "exceptions": [{ "page": 2, "box": [78, 530, 332, 714] }] }]
+  },
+  {
+    "id": "signature-stroke-covering-box-then-partial-box",
+    "spec": "8.5.3.2 Stroking",
+    "howItLeaks": "A signature drawn as one stroke, under a box over all of it drawn first and a box over part of it drawn second, stays whole in the file unless the covering box removes it whatever box comes after (CUJ 3)",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/signature-stroke.pdf",
+    "value": "Signed",
+    "mark": { "page": 2, "box": [80, 80, 330, 260] },
+    "more": [{ "page": 2, "box": [90, 140, 200, 195] }],
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Signed"] }, { "check": "drawings", "boxes": [{ "page": 2, "box": [90, 597, 200, 652] }] }, { "check": "rendered", "exceptions": [{ "page": 2, "box": [78, 530, 332, 714] }] }]
+  },
+  {
     "id": "annotation-on-a-base-state-off-layer",
     "spec": "8.11.4.3 Optional content configuration dictionaries; 8.11.2.2 Optional content membership dictionaries",
     "howItLeaks": "An annotation on a layer that is off only because the default configuration's BaseState is OFF would show once flattened",

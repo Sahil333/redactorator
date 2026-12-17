@@ -152,9 +152,9 @@ const grown = (box: Box, by: number) =>
 const AREA_MARGIN = 1;
 
 /**
- * Each of the `judged` boxes under which a drawing lies that may not; the area a box must contain to
- * remove each such part, its bounds as MuPDF's redaction judges them with `AREA_MARGIN` around,
- * none inside another; and whether judging a drawing failed. `ours` are our own boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
+ * Each of the `judged` boxes under which a drawing lies that may not; under rule 6, the area a box
+ * must contain to remove each such part, its bounds as MuPDF's redaction judges them with
+ * `AREA_MARGIN` around, none inside another; and whether judging a drawing failed. `ours` are our own boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
  * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
  * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
  * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
@@ -179,7 +179,7 @@ function partlyCoveredDrawing(
     const under = judged.filter((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
     if (under.length === 0) return;
     for (const box of under) found.add(box);
-    areas.push(grown(reach(), AREA_MARGIN));
+    if (!allowWhole) areas.push(grown(reach(), AREA_MARGIN));
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
   drawnParts(

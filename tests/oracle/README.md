@@ -521,6 +521,10 @@ fields"):
   `fixtures/golden/redact-content.json` and compares it after; an image file's output, which MuPDF
   reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes them.
 
+An entry may also carry `more`: `{ page, box }[]`, further boxes of its mark's type, drawn in order
+after `mark`, for what several boxes over one drawing do (`docs/designs/pdf-leak-suite.md`,
+Appendix B).
+
 For an entry with `words` on a phase 7 scan, the meta-test's negative control judges the fixture
 with those words added as an invisible text layer, which the app's working copy holds once the
 scan is read: a scan arrives with no text, so `absent` could not fail on it alone. Phase 5's scans

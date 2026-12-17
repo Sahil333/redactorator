@@ -29,7 +29,8 @@ VECTORS = json.loads((ROOT / "tests/oracle/leak-vectors.json").read_text())
 FIELDS = {"id", "spec", "howItLeaks", "rule", "kind", "fixture", "value", "mark", "markType", "expect", "checks"}
 # `words` is the fixed reading a test gives the fake OCR engine, and `since` the slice from which each
 # mode runs the entry (docs/designs/ocr-and-images.md, "A leak entry's new fields").
-OPTIONAL = {"pseudonymise", "words", "since"}
+# `more` holds further boxes drawn after `mark`, in order (docs/designs/pdf-leak-suite.md, Appendix B).
+OPTIONAL = {"pseudonymise", "words", "since", "more"}
 RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "warn", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026): since every rule of the check
 # on a written file warns (owner, 16 Dec 2026), only those when it is added. apply-failed is reached
@@ -101,6 +102,8 @@ def malformed(entry: dict) -> list[str]:
         problems += words_problems(entry["words"])
     if "since" in entry:
         problems += since_problems(entry["since"])
+    if "more" in entry:
+        problems += more_problems(entry["more"], mark)
     if "pseudonymise" in entry:
         problems += pseudonymise_problems(entry)
     elif takes_stand_in(entry):
@@ -170,6 +173,14 @@ def since_problems(since: object) -> list[str]:
             isinstance(value, str) and SLICE.fullmatch(value) for value in since.values()):
         return []
     return ["since must be { redact, pseudonymise }, each a slice such as 'S2'"]
+
+
+def more_problems(more: object, mark: object) -> list[str]:
+    if mark is not None and isinstance(more, list) and more and all(
+            isinstance(each, dict) and set(each) == {"page", "box"} and isinstance(each["page"], int) and each["page"] >= 1 and is_box(each["box"])
+            for each in more):
+        return []
+    return ["more must be a list of { page, box }, with a 1-based page and four numbers, after a mark"]
 
 
 def takes_stand_in(entry: dict) -> bool:
