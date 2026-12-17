@@ -41,9 +41,9 @@ function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razor
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now, payment === undefined));
   // With payment off (docs/designs/sign-up-only.md) neither is mounted, so no request reaches payment code.
   if (payment !== undefined) {
-    const { razorpay } = payment;
-    routes.route("/v1/billing", billingRoutes({ db, razorpay, settings: payment.settings, publicUrl, session, now, log }));
-    routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: payment.settings.webhookSecret, now, log }));
+    const { razorpay, settings } = payment;
+    routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }));
+    routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now, log }));
   }
   routes.all("*", (c) => c.json({ error: "not-found" }, 404));
   return routes;
