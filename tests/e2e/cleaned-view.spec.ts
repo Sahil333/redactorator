@@ -4,7 +4,7 @@
 // slice S4). Every saved file is judged by the outside checker.
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
-import { warningText } from "../../app/errors";
+import { errorText, warningText } from "../../app/errors";
 import { checkRules } from "../../engine/model/check";
 import { isPageIndex } from "../../engine/model/geometry";
 import {
@@ -39,7 +39,8 @@ import {
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
-import { delayApplied } from "./fakes";
+import { delayApplied, failWrites } from "./fakes";
+import { makeMark, vectors } from "./leakVectors";
 import { judge, regionOf } from "./oracle";
 
 const tallLetterBoxes = fixturePath("fixtures/tall-letter-boxes.pdf");
@@ -381,6 +382,58 @@ test("CUJ 2: in Pseudonymise the eye shows the pseudonymised pages, each stand-i
   await expect(page.locator("#page-1").getByRole("button")).toHaveCount(0);
 });
 
+const toolButtons = (page: Page) => banner(page).getByRole("group", { name: "Tool" }).getByRole("button");
+/** The pages last shown, dimmed and out of reach while the file of the mode switched to is made. */
+const outdatedPage = (page: Page) => page.locator("[inert] #page-1");
+
+test("while a switch's file is made, the eye stays on and the pages last shown stay, dimmed and out of reach, until the new mode's pages replace them", async ({ page }) => {
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await showCleaned(page);
+  await expect(making(page)).toHaveCount(0, { timeout: 10_000 });
+
+  await setMode(page, "Pseudonymise");
+
+  await expect(making(page, "pseudonymised")).toHaveCount(1);
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(outdatedPage(page).locator("canvas")).toBeVisible();
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
+  await expect(toolButtons(page)).toHaveCount(2);
+  for (const tool of await toolButtons(page).all()) await expect(tool).toBeDisabled();
+  await expect(making(page, "pseudonymised")).toHaveCount(0, { timeout: 10_000 });
+  await expect(outdatedPage(page)).toHaveCount(0);
+  await expect(underline(page, "PERSON_1")).toBeVisible();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+
+  // A press on the eye while the next file is made shows the original pages at once.
+  await setMode(page, "Redact");
+  await expect(making(page)).toHaveCount(1);
+  await expect(outdatedPage(page)).toHaveCount(1);
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
+  await expect(outdatedPage(page)).toHaveCount(0);
+  await expect(making(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("when a switch's file cannot be made, the eye turns off and the original pages show, as when the eye is pressed", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoJaneRoe, "Person");
+  await showCleaned(page);
+  await failWrites(page);
+
+  await setMode(page, "Pseudonymise");
+
+  await expect(page.getByRole("alert")).toHaveText(errorText({ code: "save-failed" }) ?? "");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
+  await expect(outdatedPage(page)).toHaveCount(0);
+});
+
 test("the eye's and Download's names, and the file saved, follow the mode, before and after approval", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
@@ -450,4 +503,41 @@ test("the switch holds still while a download is made and saved, so the file is 
   });
   expect(await saved).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
   await expect(modeButton(page, "Redact")).toBeEnabled();
+});
+
+// ocr-typed-turned.pdf: one page, its name on a line turned 5 degrees.
+const typedTurned = vectors.find(({ id }) => id === "ocr-typed-turned-line");
+
+/** Waits for the file of `kind` being made to show, and expects its one page drawn. */
+async function drawnOnceMade(page: Page, kind: "cleaned" | "pseudonymised"): Promise<void> {
+  await expect(making(page, kind)).toHaveCount(0, { timeout: 15_000 });
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+}
+
+test("a one-page document's cleaned page is drawn when the mode is switched there and back while a file is made, in both modes, and after another tab", async ({ page }) => {
+  if (typedTurned === undefined) throw new Error("No leak entry ocr-typed-turned-line");
+  await delayApplied(page, 1500);
+  await openApp(page);
+  await openPdf(page, fixturePath(typedTurned.fixture), oneWordPdf);
+  await show(page, "ocr-typed-turned.pdf");
+  await makeMark(page, typedTurned);
+  await showCleaned(page);
+  await drawnOnceMade(page, "cleaned");
+
+  await setMode(page, "Pseudonymise");
+  await setMode(page, "Redact");
+  await expect(making(page)).toHaveCount(1);
+  await drawnOnceMade(page, "cleaned");
+
+  await setMode(page, "Pseudonymise");
+  await drawnOnceMade(page, "pseudonymised");
+  await setMode(page, "Redact");
+  await setMode(page, "Pseudonymise");
+  await expect(making(page, "pseudonymised")).toHaveCount(1);
+  await drawnOnceMade(page, "pseudonymised");
+
+  await show(page, "one-word.pdf");
+  await show(page, "ocr-typed-turned.pdf");
+  await drawnOnceMade(page, "pseudonymised");
 });

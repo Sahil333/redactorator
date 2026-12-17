@@ -3,9 +3,10 @@
 // the words its leak entries give; the OCR worker, its layer step, the writer and its check are the
 // ones that ship.
 import { readFileSync } from "node:fs";
-import { expect } from "@playwright/test";
+import { basename } from "node:path";
+import { expect, type Locator } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { downloadIn, fixturePath, markText, restorePasted, restoreResult, type PointBox } from "./app";
+import { addDocuments, downloadButton, downloadIn, eyeButton, fixturePath, markText, oneWordPdf, restorePasted, restoreResult, saveFile, setMode, show, showCleaned, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, vectors } from "./leakVectors";
 import { judgeListed, regionOf } from "./oracle";
@@ -57,6 +58,80 @@ for (const [degrees, id] of [[0, "ocr-scan-name-on-page-2"], [2, "ocr-tilt-2-deg
     await expect(restoreResult(page)).toHaveText(`The claim was filed by ${value} last week.`);
   });
 }
+
+/** The turn, in degrees from level, at which `element` is drawn on screen. */
+const drawnTurn = (element: Locator) =>
+  element.evaluate((node) => {
+    const { a, b } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+    return (Math.atan2(b, a) * 180) / Math.PI;
+  });
+
+/** The lower start of the first letter, and the lower end of the last, of the stand-in written on page `index` of the PDF at `path`. */
+function writtenFoot(path: string, index: number): [number, number][] {
+  const feet: [number, number][] = [];
+  new mupdf.PDFDocument(readFileSync(path)).loadPage(index).toStructuredText("preserve-whitespace").walk({
+    onChar(c, _origin, _font, _size, quad) {
+      if (c.trim() !== "") feet.push([quad[4], quad[5]], [quad[6], quad[7]]);
+    },
+  });
+  const [first, last] = [feet[0], feet.at(-1)];
+  if (first === undefined || last === undefined) throw new Error("No stand-in written");
+  return [first, last];
+}
+
+/** The lower start and lower end, in points on its page, of `element`, drawn turned about its upper start. */
+const drawnFoot = (element: Locator) =>
+  element.evaluate((node) => {
+    const frame = node.closest<HTMLElement>("[data-points-wide]");
+    if (frame === null) throw new Error("Not on a page");
+    const style = getComputedStyle(node);
+    const [left, top, width, height] = [Number.parseFloat(style.left), Number.parseFloat(style.top), Number.parseFloat(style.width), Number.parseFloat(style.height)];
+    const { a: cos, b: sin } = new DOMMatrixReadOnly(style.transform);
+    const k = frame.getBoundingClientRect().width / Number(frame.dataset.pointsWide);
+    const [x, y] = [(left - height * sin) / k, (top + height * cos) / k];
+    return [
+      [x, y],
+      [x + (width * cos) / k, y + (width * sin) / k],
+    ];
+  });
+
+test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's underline runs along the foot of its letters, also after another tab, and still shows its details on hover and focus", async ({ page }) => {
+  const vector = entry("ocr-tilt-5-degrees");
+  const pageNumber = vector.mark?.page ?? 1;
+  await openFixture(page, vector.fixture);
+  await addDocuments(page, oneWordPdf);
+  await show(page, basename(vector.fixture));
+  await makeMark(page, vector);
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  const output = await saveFile(page, () => downloadButton(page).click());
+
+  const underline = page.locator(`#page-${pageNumber}`).getByRole("button", { name: "PERSON_1", exact: true });
+  await expect(underline).toHaveCSS("border-bottom-style", "dotted");
+  expect(Math.abs(Math.abs(await drawnTurn(underline)) - 5)).toBeLessThan(0.5);
+  // It runs along the foot of the stand-in's letters, from the first to the last.
+  const drawn = await drawnFoot(underline);
+  writtenFoot(output, pageNumber - 1).forEach(([x, y], end) => expect(Math.hypot(x - (drawn[end]?.[0] ?? NaN), y - (drawn[end]?.[1] ?? NaN))).toBeLessThan(1));
+  const details = page.getByRole("tooltip");
+  await underline.hover();
+  await expect(details).toContainText(vector.value ?? "");
+  // The details open under the stand-in's box, at its start.
+  const [under, box] = [await underline.boundingBox(), await details.boundingBox()];
+  expect(Math.abs((box?.x ?? NaN) - (under?.x ?? NaN))).toBeLessThan(1.5);
+  expect(Math.abs((box?.y ?? NaN) - ((under?.y ?? NaN) + (under?.height ?? NaN) + 4))).toBeLessThan(1.5);
+  await page.mouse.move(0, 0);
+  await expect(details).toHaveCount(0);
+  await underline.focus();
+  await expect(details).toContainText(vector.value ?? "");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+
+  // Back from another tab, the page is shown from the kept file without its original first.
+  await show(page, "one-word.pdf");
+  await show(page, basename(vector.fixture));
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => Math.abs(Math.abs(await drawnTurn(underline)) - 5)).toBeLessThan(0.5);
+});
 
 /** The turn, in degrees from level, of each four-cornered path the PDF at `path` fills on its first page: the boxes that lean. */
 function leaningBoxes(path: string): number[] {

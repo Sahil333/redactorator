@@ -40,9 +40,9 @@ const stateText: Readonly<Record<Exclude<OcrState["documents"][number]["state"],
 };
 
 /** Where a document still being read is, in the words its row shows (docs/designs/ocr-and-images.md, section 16). */
-function readingText(entry: OcrState["documents"][number] | undefined): string {
-  if (entry?.state === "reading") return `Reading page ${entry.page} of ${entry.of}`;
-  return stateText[entry?.state ?? "waiting"];
+function readingText(document: ProjectDocument, entry: OcrState["documents"][number] | undefined): string {
+  if (entry?.state !== "reading") return stateText[entry?.state ?? "waiting"];
+  return document.format === undefined ? `Reading page ${entry.page} of ${entry.of}` : "Reading the image";
 }
 
 /** "Remove" on a document's row, which asks first (docs/designs/ocr-and-images.md, T40). */
@@ -90,7 +90,7 @@ function ReadingRow({
         <span className="text-xs text-ink-muted">{document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
         <span className="flex items-center gap-1 text-xs text-accent">
           {entry?.state === "reading" && <Spinner />}
-          {readingText(entry)}
+          {readingText(document, entry)}
         </span>
       </button>
       <RemoveButton file={document.file} onRemove={onRemove} />

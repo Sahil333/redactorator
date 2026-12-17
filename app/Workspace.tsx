@@ -58,6 +58,8 @@ interface WorkspaceProps {
   readonly handle: DocumentHandle;
   /** Its cleaned file, while the eye shows it in place of the original. */
   readonly output: DocumentHandle | undefined;
+  /** That file is the other mode's, shown dimmed and out of reach while the file of the mode switched to is made. */
+  readonly outdated: boolean;
   /** The stand-ins the shown pseudonymised file holds, to underline on its pages. */
   readonly standIns: StandInsShown | undefined;
   /** Whether the PDF worker is ready, so the pages take marks. */
@@ -144,26 +146,29 @@ export function Workspace(props: WorkspaceProps) {
           onScroll={(event) => props.onCurrentPage(pageInMiddle(event.currentTarget, pages))}
         >
           <PageScale value={zoom.scale}>
-            <PageList
-              key={source}
-              pages={pages}
-              images={viewer.images[source]}
-              texts={viewer.texts}
-              marks={shownMarks}
-              review={output === undefined ? props.findings : undefined}
-              pending={marks.pending}
-              highlighted={marks.highlighted}
-              tool={editing ? props.tool : undefined}
-              typeOptions={marks.typeOptions}
-              lastType={marks.lastType}
-              onVisible={(page, detail) => viewer.show(source, page, detail)}
-              onMark={marks.propose}
-              onPick={marks.add}
-              onCancel={marks.cancel}
-              onHighlight={marks.highlight}
-              checked={checked}
-              standIns={props.standIns}
-            />
+            <div inert={props.outdated} className={props.outdated ? "opacity-40" : undefined}>
+              <PageList
+                key={source}
+                pages={pages}
+                images={viewer.images[source]}
+                round={viewer.round}
+                texts={viewer.texts}
+                marks={shownMarks}
+                review={output === undefined ? props.findings : undefined}
+                pending={marks.pending}
+                highlighted={marks.highlighted}
+                tool={editing ? props.tool : undefined}
+                typeOptions={marks.typeOptions}
+                lastType={marks.lastType}
+                onVisible={(page, detail) => viewer.show(source, page, detail)}
+                onMark={marks.propose}
+                onPick={marks.add}
+                onCancel={marks.cancel}
+                onHighlight={marks.highlight}
+                checked={checked}
+                standIns={props.standIns}
+              />
+            </div>
           </PageScale>
         </DropZone>
         <ZoomControls zoom={zoom} />

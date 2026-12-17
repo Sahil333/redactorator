@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { PageModel } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
+import type { MarkTarget } from "../engine/model/marks";
 import { charAt } from "../engine/model/pageText";
 import { boxesOn } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
@@ -38,7 +39,8 @@ interface TextSelectionOptions {
 
 /** What one page needs to show and take part in the document's text selection. */
 export interface TextSelecting {
-  readonly boxes: readonly Box[];
+  /** The selection as a mark would take it, which the page draws its part of as the mark would be. */
+  readonly selected: MarkTarget | undefined;
   /** On the page that holds the selection's moving end: where that end is, to keep in view. */
   readonly focusBox: Box | undefined;
   readonly announcement: string;
@@ -229,7 +231,7 @@ export function useTextSelection({ pages, tool, texts, onMark, onNeedText }: Tex
     const boxes = target === undefined ? [] : boxesOn(target, page);
     const holdsFocus = selection?.focus.page === page;
     return {
-      boxes,
+      selected: target,
       focusBox: holdsFocus ? (forwards ? boxes.at(-1) : boxes.at(0)) : undefined,
       announcement: holdsFocus && target !== undefined ? `Selected: ${target.text}` : "",
       onPointerDown,

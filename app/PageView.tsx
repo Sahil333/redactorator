@@ -15,7 +15,8 @@ import { useWhenVisible } from "./useWhenVisible";
 
 interface PageViewProps {
   readonly page: PageModel;
-  readonly image: ImageData | undefined;
+  /** The page's image once drawn; while it waits for one, it asks again whenever `round` changes (usePageImages). */
+  readonly image: { readonly drawn: ImageData | undefined; readonly round: number };
   readonly marks: readonly Mark[];
   /** What the open findings review's values would remove on this page, and the page's text, to find their boxes in. */
   readonly found: { readonly text: PageText | undefined; readonly spans: readonly FindingPlace[] };
@@ -102,7 +103,9 @@ interface MarkLayerProps {
   readonly marks: readonly Mark[];
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
-  readonly selection: readonly Box[];
+  readonly drawing: readonly Box[];
+  /** The text selection being made, drawn as its mark would be. */
+  readonly selected: MarkTarget | undefined;
   readonly focusBox: Box | undefined;
   readonly checked: readonly CheckedPlace[];
 }
@@ -111,7 +114,7 @@ interface MarkLayerProps {
  * The marks, a new mark waiting for its type, and the selection being made. Only the highlighted
  * mark shows its type, on a tag above it, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBox, checked }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, pending, highlighted, drawing, selected, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -139,8 +142,8 @@ function MarkLayer({ page, text, marks, pending, highlighted, selection, focusBo
         shapesOf(pending.target).map((style, index) => (
           <div key={`pending-${index}`} className={markStyle(pending.target, false)} style={style} />
         ))}
-      {selection.map((box, index) => (
-        <div key={index} className="absolute border border-accent bg-accent/20" style={boxStyle(page, box)} />
+      {[...drawing.map((box) => boxStyle(page, box)), ...(selected === undefined ? [] : shapesOf(selected))].map((style, index) => (
+        <div key={index} className="absolute border border-accent bg-accent/20" style={style} />
       ))}
       {checked.flatMap(({ kind, boxes }, place) =>
         boxes.map((box, index) => (
@@ -223,19 +226,19 @@ const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandle
 
 /**
  * Asks for the page's image once it nears the screen, and again, drawn twice as finely, once the
- * page is zoomed past its printed size, so it stays sharp.
+ * page is zoomed past its printed size, so it stays sharp; and again in each new `round`.
  */
 function useSharpImage(
   frameRef: RefObject<HTMLElement | null>,
   page: PageModel,
-  image: ImageData | undefined,
+  { drawn: image, round }: PageViewProps["image"],
   scale: number,
   onVisible: (detail: RenderDetail) => void,
 ) {
   const detail: RenderDetail = scale > CSS_PIXELS_PER_POINT ? 2 : 1;
   const needed = page.width * drawingScale(page, detail);
   const coarse = image === undefined || image.width < needed * 0.98;
-  useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}` : undefined, () => onVisible(detail));
+  useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}:${round}` : undefined, () => onVisible(detail));
 }
 
 export function PageView({
@@ -269,7 +272,7 @@ export function PageView({
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
-      {image !== undefined && <PageImage image={image} label={`Page ${pageNumber}`} />}
+      {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}
       <FindingLayer page={page} found={found} />
       <MarkLayer
         page={page}
@@ -277,7 +280,8 @@ export function PageView({
         marks={marks}
         pending={pending}
         highlighted={highlighted}
-        selection={[...pointer.drawn, ...keys.draft, ...text.boxes]}
+        drawing={[...pointer.drawn, ...keys.draft]}
+        selected={text.selected}
         focusBox={keys.focusBox}
         checked={checked}
       />

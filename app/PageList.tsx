@@ -17,6 +17,8 @@ import { useTextSelection } from "./useTextSelection";
 interface PageListProps {
   readonly pages: readonly PageModel[];
   readonly images: ReadonlyMap<PageIndex, ImageData>;
+  /** A page waiting for its image asks again when this changes (usePageImages). */
+  readonly round: number;
   readonly texts: ReadonlyMap<PageIndex, PageText>;
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
@@ -90,7 +92,7 @@ export function PageList(props: PageListProps) {
         <PageView
           key={page.index}
           page={page}
-          image={images.get(page.index)}
+          image={{ drawn: images.get(page.index), round: props.round }}
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
           found={{ text: texts.get(page.index), spans: review?.findings.flatMap(({ spans }) => spans.filter((span) => span.page === page.index)) ?? [] }}
           pending={pending}
@@ -103,7 +105,7 @@ export function PageList(props: PageListProps) {
           checked={props.checked.filter((place) => place.page === page.index)}
         >
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
-          {props.standIns && <StandInMarks page={page} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
+          {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (
             <PickerAt
               page={page}

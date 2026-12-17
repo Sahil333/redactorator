@@ -45,7 +45,8 @@ function forgetRequests(requested: Set<string>, prefix: string) {
 /**
  * The open document's pages as drawn, and their text, asked of the Session as each page nears the
  * screen. `output` is the cleaned file shown, if any: once it is gone, its pages are forgotten.
- * `onFailure` hears why a page could not be drawn or read.
+ * `onFailure` hears why a page could not be drawn or read. A page waiting for its image asks
+ * again when `round` changes.
  */
 export function usePageImages(session: Session, handle: DocumentHandle, output: DocumentHandle | undefined, onFailure: (error: EngineError) => void) {
   const requested = useRef(new Set<string>());
@@ -54,11 +55,15 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
   const fine = useRef<PageOf[]>([]);
   const [images, setImages] = useState<Record<Source, Images>>(noImages);
   const [texts, setTexts] = useState<ReadonlyMap<PageIndex, PageText>>(new Map());
+  // Grows each time other cleaned pages are shown. A page in view asks for its image again then,
+  // even one that had none before: one asked for while its file was being made was refused.
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     forgetRequests(requested.current, renderKeysOf("output"));
     fine.current = fine.current.filter((each) => each.source !== "output");
     setImages((current) => (current.output.size === 0 ? current : { ...current, output: new Map() }));
+    setRound((count) => count + 1);
   }, [output]);
 
   function once(key: string, ask: () => void) {
@@ -100,12 +105,13 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
         else if (DETAILS.some((each) => requested.current.has(renderKey(source, page, each)))) setImages((current) => withImage(current, source, page, pixels.value));
       }),
     );
-    if (source !== "original") return;
+    // The original's text, which a cleaned page's stand-ins lean with too.
     fetchText(page);
+    if (source !== "original") return;
     // The next page's text too, so a selection made with the keys can carry onto it at once.
     const next = page + 1;
     if (isPageIndex(next) && next < handle.pages.length) fetchText(next);
   }
 
-  return { images, texts, show };
+  return { images, texts, show, round };
 }

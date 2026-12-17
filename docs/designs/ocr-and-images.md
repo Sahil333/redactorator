@@ -1530,7 +1530,7 @@ content is drawn: what is drawn after covers what was drawn before.
 | :--- | :--- | :--- |
 | Settings | always | "Read scanned pages and pictures", on or off |
 | Documents list | waiting | "Waiting to be read" |
-| Documents list | reading | "Reading page 7 of 20", counting the pages that have pictures |
+| Documents list | reading | "Reading page 7 of 20", counting the pages that have pictures; for an image file, "Reading the image" |
 | Documents list | paused | "Paused while Auto runs" |
 | Documents list | stopped | "Not read yet" |
 | Message area | a document joined with pages not read | "Pages 4, 5 and 9 of scan.pdf were not read. Draw boxes on them by hand." |

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, type PointBox } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen, type PointBox } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, pointBox, vectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -113,6 +113,29 @@ test("the marked words of a scan are drawn on the page by their own boxes, which
   await makeMark(page, vector);
   const shown = page.locator(`#page-${vector.mark?.page ?? 1} [style*="rotate"]`);
   await expect(shown).toHaveCount(2);
+});
+
+test("while a name on a scan tilted 5 degrees is dragged over, the selection is drawn by its words' own boxes, which lean as the mark's then do", async ({ page }) => {
+  const vector = entry("ocr-tilt-5-degrees");
+  const { mark } = vector;
+  if (mark === null || !("select" in mark)) throw new Error("The entry marks no text");
+  await openFixture(page, vector.fixture);
+  const leaning = page.locator(`#page-${mark.page} [style*="rotate"]`);
+  // A first selection, put away, so the page's text is here when the drag starts.
+  await selectText(page, mark.page, pointBox(mark.select));
+  await page.getByRole("combobox", { name: "Type for this mark" }).press("Escape");
+  await expect(leaning).toHaveCount(0);
+
+  const [x0, y0, x1, y1] = inside(pointBox(mark.select), 12);
+  const middle = (y0 + y1) / 2;
+  await page.mouse.move(...(await toScreen(page, mark.page, x0, middle)));
+  await page.mouse.down();
+  await page.mouse.move(...(await toScreen(page, mark.page, x1, middle)), { steps: 5 });
+
+  await expect(leaning).toHaveCount(2);
+  await page.mouse.up();
+  await pickType(page, "Person");
+  await expect(leaning).toHaveCount(2);
 });
 
 test("a scan whose stored page text is gone is made again when it is opened, its words with it", async ({ page }) => {
