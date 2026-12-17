@@ -531,6 +531,14 @@ export async function expectFound(page: Page, code: CheckCode, pageNumber: numbe
 /** The boxes the warnings of the check highlight on the 1-based page `pageNumber`. */
 export const warnedPlaces = (page: Page, pageNumber: number): Locator => page.locator(`#page-${pageNumber} [data-warned]`);
 
+/** Where `shown`, drawn over page `pageNumber`, lies on the page, in points from its top-left corner. */
+export async function inPoints(page: Page, pageNumber: number, shown: Locator): Promise<PointBox> {
+  const k = await pageScale(page, pageNumber);
+  const [frame, box] = await Promise.all([page.locator(`#page-${pageNumber}`).boundingBox(), shown.boundingBox()]);
+  if (frame === null || box === null) throw new Error(`Page ${pageNumber} or its highlight is not on screen`);
+  return [(box.x - frame.x) / k, (box.y - frame.y) / k, (box.x + box.width - frame.x) / k, (box.y + box.height - frame.y) / k];
+}
+
 /** Turns the eye off: the original pages, with their marks, show again. */
 export async function showOriginal(page: Page): Promise<void> {
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");

@@ -14,6 +14,7 @@ import {
   eyeButton,
   firstProject,
   fixturePath,
+  inPoints,
   janeRoe,
   markText,
   notifications,
@@ -123,6 +124,39 @@ test("a box over part of a drawing gives out the file with a warning that stays 
   ]);
 });
 
+// The area a box must cover to remove the signature: its control points (x 100–300, y 102–232) with
+// 15 pt for its stroke's mitred joins (1.5 pt × the miter limit 10) and 1 pt more, in the app's box
+// convention (docs/designs/pdf-leak-suite.md, Appendix B).
+const signatureReach: PointBox = [84, 86, 316, 248];
+
+test("a box over part of a drawing outlines the area a box must cover, and a box drawn over that outline removes the drawing with no warning (CUJ 3)", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, signatureStroke);
+  await show(page, "signature-stroke.pdf");
+  await drawBox(page, 2, mostOfSignature, "Signature");
+  await eyeButton(page).click();
+  if (!(await expectFound(page, "partly-covered-drawing", 2, "Redact"))) return;
+  await showOriginal(page);
+
+  await expect(warnedPlaces(page, 2)).toHaveCount(1);
+  const outline = await inPoints(page, 2, warnedPlaces(page, 2));
+  outline.forEach((edge, index) => expect(edge).toBeCloseTo(signatureReach[index] ?? NaN, 0));
+
+  // The user draws over the outline, edge to edge, in place of the partial box.
+  await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
+  await drawBox(page, 2, outline, "Signature");
+  const output = await applyAndDownload(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(warnedPlaces(page, 2)).toHaveCount(0);
+  const [x0, y0, x1, y1] = outline;
+  await judge(signatureStroke, output, [
+    { check: "absent", values: ["Signed"] },
+    { check: "structure" },
+    { check: "drawings", boxes: [{ page: 2, box: [x0, 792 - y1, x1, 792 - y0] }] },
+    { check: "rendered", exceptions: [{ page: 2, box: [x0 - 2, 790 - y1, x1 + 2, 794 - y0] }] },
+  ]);
+});
+
 test("each refusal of the cleaned file, by a rule switched to refuse or with no file written, says why in the app's own words, naming the page counted from 1", async ({ page }) => {
   const refusals = [
     { error: { code: "text-moved", data: { page: 0 } }, says: "Other text on page 1 would move in the cleaned file. This file can't be cleaned here yet." },
@@ -181,7 +215,7 @@ test("each warning of the check says that the file was made, what was found on w
     "The cleaned file was made, but other text on page 2 moved in it. Check the page before you share the file.",
     "The cleaned file was made, but it failed a check on page 1, so something you marked may still be there. Check the page before you share the file.",
     "The cleaned file was made, but it failed a check, so something you marked may still be in it. Check the whole file before you share it.",
-    "The cleaned file was made, but a box on page 1 covers only part of a drawing, so the drawing stays in the file, under the box too. Cover the whole drawing with a margin around it, or remove the box.",
+    "The cleaned file was made, but a box on page 1 covers only part of a drawing, so the drawing stays in the file, under the box too. Draw a box over the whole outlined area, or remove the box.",
     "The cleaned file was made, but a marked value on page 3 lies on a drawing that stays in the file, so the value could still show. Draw a box over the whole drawing.",
     "The cleaned file was made, but a letter other than the stand-in's is still where a marked value was on page 1. Check the page before you share the file. To remove it, switch to Redact, or change the mark's type to Redacted.",
     "The check found 3 more problems in this file. Check the whole file before you share it.",

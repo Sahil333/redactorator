@@ -754,6 +754,24 @@ function takeLayerOut(page: mupdf.PDFPage, layer: readonly Box[]): void {
   page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, REDACT_TEXT_REMOVE_INVISIBLE);
 }
 
+/**
+ * `boxes` in groups in which no two boxes touch, within 1 pt as MuPDF keeps a box in single
+ * precision: each box in the first group it touches no box of. MuPDF judges a drawing's part by the
+ * first box its bounds meet and removes it only if that box contains them, so a partial box applied
+ * with a covering one can keep the part (docs/designs/pdf-leak-suite.md, Appendix B). Within a
+ * group, a box that contains a part is the only box it meets.
+ */
+function apartGroups(boxes: readonly Box[]): Box[][] {
+  const touch = (a: Box, b: Box) => a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.y0 <= b.y1 + 1 && b.y0 <= a.y1 + 1;
+  const groups: Box[][] = [];
+  for (const box of boxes) {
+    const group = groups.find((each) => !each.some((other) => touch(box, other)));
+    if (group === undefined) groups.push([box]);
+    else group.push(box);
+  }
+  return groups;
+}
+
 /** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */
 function writePage(document: mupdf.PDFDocument, index: PageIndex, edits: PageEdits, appearance: Appearance, font: () => ReplacementFont): WrittenStandIn[] {
   const { redactions, stretches, ocr, layer } = edits;
@@ -766,8 +784,8 @@ function writePage(document: mupdf.PDFDocument, index: PageIndex, edits: PageEdi
       page.applyRedactions(false, image, mupdf.PDFPage.REDACT_LINE_ART_NONE, text);
     };
     written = textPass(document, page, index, edits, font);
-    if (redactions.length > 0) {
-      for (const { box } of redactions) markArea(page, box);
+    for (const group of apartGroups(redactions.map(({ box }) => box))) {
+      for (const box of group) markArea(page, box);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
     }
     // The padded regions of marked words of our layer, as pixel-only regions (T26, T29); under a stand-in too.

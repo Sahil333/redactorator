@@ -142,43 +142,59 @@ function isRectangle({ steps, points }: PathPart): boolean {
 
 const sameBox = (a: Box, b: Box) => near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1);
 const within = (box: Box, part: Box) => part.x0 >= box.x0 && part.y0 >= box.y0 && part.x1 <= box.x1 && part.y1 <= box.y1;
+const grown = (box: Box, by: number) =>
+  around([
+    [box.x0 - by, box.y0 - by],
+    [box.x1 + by, box.y1 + by],
+  ]);
+
+// How far past a part's bounds the area shown for it reaches, so a box drawn along its edge contains them.
+const AREA_MARGIN = 1;
 
 /**
- * Each of the `judged` boxes under which a drawing lies that may not, and whether judging a drawing
- * failed. `ours` are our own boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
+ * Each of the `judged` boxes under which a drawing lies that may not; the area a box must contain to
+ * remove each such part, its bounds as MuPDF's redaction judges them with `AREA_MARGIN` around,
+ * none inside another; and whether judging a drawing failed. `ours` are our own boxes, which are left out. Without `allowWhole` (rule 6), a box may cover part of a single
  * rectangle or straight line, which hide nothing outside it, and no other drawing; a part still
  * wholly under it is refused too, as MuPDF should have removed it. With `allowWhole` (rule 7), a
  * single rectangle or straight line may lie under a box, wholly or in part, and no other drawing may
  * touch it, and clipping paths are judged as drawings too.
  */
-function partlyCoveredDrawing(page: mupdf.Page, ours: readonly Box[], judged: readonly Box[], allowWhole: boolean, quads: readonly Quad[]): { readonly boxes: readonly Box[]; readonly failed: boolean } {
+function partlyCoveredDrawing(
+  page: mupdf.Page,
+  ours: readonly Box[],
+  judged: readonly Box[],
+  allowWhole: boolean,
+  quads: readonly Quad[],
+): { readonly boxes: readonly Box[]; readonly areas: readonly Box[]; readonly failed: boolean } {
   const found = new Set<Box>();
+  const areas: Box[] = [];
   let failed = false;
-  const judge = (part: PathPart, grow: number) => {
-    const reach = around(part.points);
-    const bounds = around([
-      [reach.x0 - grow, reach.y0 - grow],
-      [reach.x1 + grow, reach.y1 + grow],
-    ]);
+  const judge = (part: PathPart, grow: number, reach: () => Box) => {
+    const bounds = grown(around(part.points), grow);
     // Our own boxes are rectangles exactly the size of one, or the four corners of a leaning one.
     if (isRectangle(part) && ours.some((box) => sameBox(box, bounds))) return;
     if (part.steps === "MLLLZ" && quads.some((quad) => quad.every(([x, y], index) => near(x, part.points[index]?.[0] ?? NaN) && near(y, part.points[index]?.[1] ?? NaN)))) return;
     const simple = isRectangle(part) || part.steps === "ML";
-    for (const box of judged) if (overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds)))) found.add(box);
+    const under = judged.filter((box) => overlap(box, bounds) && (!simple || (!allowWhole && within(box, bounds))));
+    if (under.length === 0) return;
+    for (const box of under) found.add(box);
+    areas.push(grown(reach(), AREA_MARGIN));
   };
   // A throw inside MuPDF's callback could leave it half run, so failures are only noted here.
   drawnParts(
     page,
-    (part, grow) => {
+    (part, grow, reach) => {
       try {
-        judge(part, grow);
+        judge(part, grow, reach);
       } catch {
         failed = true;
       }
     },
     { clips: allowWhole },
   );
-  return { boxes: [...found], failed };
+  const outermost = areas.filter((area, index) => !areas.some((other, at) => at !== index && within(other, area) && (!within(area, other) || at < index)));
+  return { boxes: [...found], areas: outermost, failed };
 }
 
 /** Whether `point` is inside the box a stand-in is read in: leaning on our OCR layer (T36), upright elsewhere. */
@@ -214,8 +230,8 @@ function missingStandIn(glyphs: readonly PageGlyph[], { redactions, stretches }:
 
 type Found = (code: CheckCode, place?: CheckPlace) => void;
 
-/** Notes what a drawing rule found: `code` with the page and its boxes, and `check-failed` when judging a drawing failed. */
-function drawingFound(found: Found, { boxes, failed }: ReturnType<typeof partlyCoveredDrawing>, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value"): void {
+/** Notes what a drawing rule found: `code` with the page and `boxes`, and `check-failed` when judging a drawing failed. */
+function drawingFound(found: Found, failed: boolean, page: PageIndex, code: "partly-covered-drawing" | "drawing-under-value", boxes: readonly Box[]): void {
   if (failed) found("check-failed", { page });
   if (boxes.length > 0) found(code, { page, boxes });
 }
@@ -287,8 +303,13 @@ function checkPage(original: mupdf.PDFDocument, output: mupdf.PDFDocument, page:
   if (missingAt.length > 0) found("stand-in-missing", { page, boxes: missingAt });
   const quads = ocr.map(({ quad }) => quad);
   const judged = [...boxes, ...slices];
-  drawingFound(found, withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, judged, false, quads)), page, "partly-covered-drawing");
-  if (lineBoxes.length > 0) drawingFound(found, withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true, quads)), page, "drawing-under-value");
+  // Rule 6 shows the area each drawing's part needs a box over; rule 7, the line boxes a drawing touches.
+  const covered = withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, judged, false, quads));
+  drawingFound(found, covered.failed, page, "partly-covered-drawing", covered.areas);
+  if (lineBoxes.length > 0) {
+    const underValue = withPage(output, page, (each) => partlyCoveredDrawing(each, boxes, lineBoxes, true, quads));
+    drawingFound(found, underValue.failed, page, "drawing-under-value", underValue.boxes);
+  }
 }
 
 /** `findings` with a finding of `code` at `place`: one for each code on each page, its boxes every box found there. */

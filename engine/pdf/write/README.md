@@ -92,16 +92,27 @@ Used inside the folder:
 - **Delete, then cover.** For each page, `redact.ts:redact` first applies
   Redact annotations over each `textArea` with `REDACT_TEXT_REMOVE`. It then
   applies them over each `box` with `REDACT_IMAGE_PIXELS` and
-  `REDACT_LINE_ART_REMOVE_IF_COVERED`, deletes the empty `/Annots` array the
-  applied annotations leave, and only then `drawBoxes` paints the filled boxes.
-- **Line art is removed only when wholly covered, and a partial cover is
-  found.** MuPDF removes each part of a path (each move step) whose bounds
-  a box contains. Its bounds for a stroke include the miter allowance, up to
-  the miter limit times half the line width, so a box must reach that far past
-  a stroked line to cover it. The check finds `partly-covered-drawing`, with each
-  such box, for a part a box overlaps unless it is a single axis-aligned rectangle (move, three
-  lines, close) or a single straight line (move, line), and any part still
-  wholly under a box other than our own boxes (`check.ts:partlyCoveredDrawing`).
+  `REDACT_LINE_ART_REMOVE_IF_COVERED`, one pass for each group of boxes no
+  two of which touch (`redact.ts:apartGroups`), deletes the empty `/Annots`
+  array the applied annotations leave, and only then `drawBoxes` paints the
+  filled boxes.
+- **Line art is removed only when wholly covered, by any one box, and a partial
+  cover is found.** MuPDF removes each part of a path (each move step) whose
+  bounds a box contains. Its bounds take in a curve's control points, and for a
+  stroke with mitred joins they grow by the line width times the miter limit
+  (half the width otherwise), so a box must reach that far past a stroked line
+  to cover it. MuPDF answers for the first box a part's bounds meet, and removes
+  the part only if that box contains them, so a box over part of a drawing,
+  applied with one over all of it, would keep it: within one pass no two boxes
+  touch, and a box that contains a part is the only box of its pass the part
+  meets (`docs/designs/pdf-leak-suite.md`, Appendix B). The check finds
+  `partly-covered-drawing`, with the area a box must contain to remove each
+  part it finds, for a part a box overlaps unless it is a single axis-aligned
+  rectangle (move, three lines, close) or a single straight line (move, line),
+  and any part still wholly under a box other than our own boxes
+  (`check.ts:partlyCoveredDrawing`). The area is the part's bounds as MuPDF's
+  redaction judges them (`../paths.ts:drawnParts`, `reach`), with 1 pt around
+  so a box drawn along its edge contains it; an area inside another is left out.
 - **On a turned line, one area a letter under a leaning box (T28; author, 15 December 2026).** A
   text mark's line turned off a quarter turn by more than half a degree is an `OcrRemoval`, as a
   word of our layer is (`redact.ts:leaningRemoval`): its text deleted by each letter's ink band, in
@@ -324,8 +335,8 @@ Used inside the folder:
     whose stand-in the patch could not write is left deleted. A letter of the
     value the deletion did not reach (inside a pattern or a soft mask) is still
     left in its place, and refuses;
-  - `partly-covered-drawing`, with the page and each such box: the drawing rule
-    above (rule 6), the pixel-only regions judged as boxes, and our leaning
+  - `partly-covered-drawing`, with the page and the area a box must cover for
+    each part found: the drawing rule above (rule 6), the pixel-only regions judged as boxes, and our leaning
     boxes, by their four corners, left out as our own;
   - `drawing-under-value`, with the page and each such line box (rule 7): a drawing
     other than a single rectangle or straight line touches a stretch's line
