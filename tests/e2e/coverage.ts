@@ -10,7 +10,8 @@ import libCoverage, { type CoverageMapData } from "istanbul-lib-coverage";
 import { checkFakes, refuseRealModel } from "./fakes";
 
 const enabled = process.env.COVERAGE === "1";
-const resultsDir = new URL("../../test-results/", import.meta.url);
+// The main run's results and the payment-off run's (playwright.signup.config.ts).
+const resultsDirs = [new URL("../../test-results/", import.meta.url), new URL("../../test-results-signup/", import.meta.url)];
 const coverageDir = new URL("../../coverage/", import.meta.url);
 
 const counts = () => JSON.stringify(Reflect.get(globalThis, "__coverage__") ?? {});
@@ -54,15 +55,8 @@ const countedByUnitTests = /\/engine\/ocr\//;
 
 const browserCounts = (scope: CoverageMapData): CoverageMapData => Object.fromEntries(Object.entries(scope).filter(([file]) => !countedByUnitTests.test(file)));
 
-/** The run's global teardown: merges every test's counts, and those of the unit tests. */
-export default async function mergeCoverage(): Promise<void> {
-  if (!enabled) return;
-  const merged = libCoverage.createCoverageMap({});
-  if (existsSync(unitCoverage)) {
-    const counts: unknown = JSON.parse(await readFile(unitCoverage, "utf8"));
-    if (!isCoverageData(counts)) throw new Error("coverage/unit/coverage-final.json is not a coverage map");
-    merged.merge(counts);
-  }
+/** Merges into `merged` the counts each test of a run saved under `resultsDir`. */
+async function mergeTests(merged: libCoverage.CoverageMap, resultsDir: URL): Promise<void> {
   for await (const path of glob("**/coverage.json", { cwd: resultsDir })) {
     const scopes: unknown = JSON.parse(await readFile(new URL(path, resultsDir), "utf8"));
     if (!Array.isArray(scopes)) throw new Error(`${path} is not a list of coverage maps`);
@@ -71,6 +65,18 @@ export default async function mergeCoverage(): Promise<void> {
       merged.merge(browserCounts(scope));
     }
   }
+}
+
+/** The run's global teardown: merges every test's counts, both runs' included, and those of the unit tests. */
+export default async function mergeCoverage(): Promise<void> {
+  if (!enabled) return;
+  const merged = libCoverage.createCoverageMap({});
+  if (existsSync(unitCoverage)) {
+    const counts: unknown = JSON.parse(await readFile(unitCoverage, "utf8"));
+    if (!isCoverageData(counts)) throw new Error("coverage/unit/coverage-final.json is not a coverage map");
+    merged.merge(counts);
+  }
+  for (const resultsDir of resultsDirs) await mergeTests(merged, resultsDir);
   await mkdir(coverageDir, { recursive: true });
   await writeFile(new URL("coverage-final.json", coverageDir), JSON.stringify(merged.toJSON()));
 }

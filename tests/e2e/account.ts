@@ -1,7 +1,8 @@
 // Accounts in the browser tests (docs/designs/accounts-and-offline.md, Technical Plan, section 11).
 // Every test starts signed in as the shared account, which the global setup (setup.ts) signs in
 // through the sign-in stand-in and gives a grant, so existing tests run as a paid account. A test
-// that needs its own account starts signed out and signs in with `signInAs`.
+// that needs its own account starts signed out and signs in with `signInAs`. The payment-off
+// browser run (playwright.signup.config.ts) starts its server with `signupSettings` and signs nobody in.
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -52,6 +53,22 @@ export const accountSettings = {
   RAZORPAY_PLAN_ID: razorpayStandIn.planId,
   RAZORPAY_API_BASE: razorpayApi,
   RAZORPAY_CHECKOUT_URL: `${razorpayPagesOrigin}/v1/checkout/embedded`,
+};
+
+/**
+ * The payment-off server's settings (docs/designs/sign-up-only.md): `accountSettings` with payment
+ * off. The Razorpay settings are empty, not left out, so one in a developer's own shell cannot stop
+ * the server.
+ */
+export const signupSettings = {
+  ...accountSettings,
+  PAYMENT: "off",
+  RAZORPAY_KEY_ID: "",
+  RAZORPAY_KEY_SECRET: "",
+  RAZORPAY_WEBHOOK_SECRET: "",
+  RAZORPAY_PLAN_ID: "",
+  RAZORPAY_API_BASE: "",
+  RAZORPAY_CHECKOUT_URL: "",
 };
 
 export const sharedAccount: StandInIdentity = { subject: "email|shared-test-account", email: "shared-test-account@example.com", verified: true };

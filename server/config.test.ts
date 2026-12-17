@@ -69,7 +69,7 @@ test("Razorpay is at its own address, and the hand-off page posts to its Hosted 
 });
 
 test("a live key id is taken, and a key id of neither of Razorpay's modes stops the server", () => {
-  expect(readConfig({ ...complete, RAZORPAY_KEY_ID: "rzp_live_x" }).razorpay.keyId).toBe("rzp_live_x");
+  expect(readConfig({ ...complete, RAZORPAY_KEY_ID: "rzp_live_x" }).razorpay?.keyId).toBe("rzp_live_x");
   for (const keyId of ["rzp_x", "sk_test_x", "RZP_TEST_x", " rzp_test_x"]) expect(() => readConfig({ ...complete, RAZORPAY_KEY_ID: keyId })).toThrow("Not a Razorpay key id (rzp_test_… or rzp_live_…): RAZORPAY_KEY_ID");
 });
 
@@ -121,4 +121,64 @@ test("the account command needs the database's path, and for end, delete and syn
 test("CLIENT_IP_HEADER names a header in lower case, and anything but a header's name stops the server", () => {
   expect(readConfig({ ...complete, CLIENT_IP_HEADER: "Fly-Client-IP" }).clientIpHeader).toBe("fly-client-ip");
   expect(() => readConfig({ ...complete, CLIENT_IP_HEADER: "X-Real-IP: 1" })).toThrow("Not the name of a header: CLIENT_IP_HEADER");
+});
+
+const paymentOff = {
+  HOST: complete.HOST,
+  PORT: complete.PORT,
+  APP_DIR: complete.APP_DIR,
+  DATABASE_PATH: complete.DATABASE_PATH,
+  PUBLIC_URL: complete.PUBLIC_URL,
+  OIDC_ISSUER: complete.OIDC_ISSUER,
+  OIDC_CLIENT_ID: complete.OIDC_CLIENT_ID,
+  OIDC_CLIENT_SECRET: complete.OIDC_CLIENT_SECRET,
+  SESSION_SECRET: complete.SESSION_SECRET,
+  RECORD_PRIVATE_KEY: complete.RECORD_PRIVATE_KEY,
+  RECORD_KEY_ID: complete.RECORD_KEY_ID,
+  PAYMENT: "off",
+};
+const razorpayNames = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_PLAN_ID", "RAZORPAY_API_BASE", "RAZORPAY_CHECKOUT_URL"];
+
+test("with PAYMENT=off the server needs no Razorpay setting and has no Razorpay", () => {
+  const { record, ...config } = readConfig(paymentOff);
+  expect(record.keyId).toBe("record-1");
+  expect(config).toEqual({
+    host: "127.0.0.1",
+    port: 4173,
+    appDir: here,
+    dataFolder: join(homedir(), "redactorator-data", "phase-6"),
+    databasePath: "/data/accounts.sqlite",
+    publicUrl: "http://localhost:4173",
+    provider: { issuer: "https://tenant.example/", clientId: "client", clientSecret: "client-secret", allowHttp: false },
+    clientIpHeader: undefined,
+    sessionSecret: secret,
+    razorpay: undefined,
+  });
+});
+
+test.each(razorpayNames)("with PAYMENT=off, %s set stops the server and is named", (name) => {
+  expect(() => readConfig({ ...paymentOff, [name]: "x" })).toThrow(`Set together with PAYMENT=off: ${name}. Settings come from the environment`);
+});
+
+test("with PAYMENT=off, every Razorpay setting set is named", () => {
+  expect(() => readConfig({ ...complete, PAYMENT: "off" })).toThrow("Set together with PAYMENT=off: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_ID.");
+});
+
+test("with PAYMENT=off, a Razorpay setting present and blank is taken as unset", () => {
+  expect(readConfig({ ...paymentOff, ...Object.fromEntries(razorpayNames.map((name) => [name, ""])) }).razorpay).toBeUndefined();
+});
+
+test("with PAYMENT=off a setting the server needs besides Razorpay's is still required", () => {
+  expect(() => readConfig({ PAYMENT: "off" })).toThrow(
+    "Missing settings: HOST, PORT, APP_DIR, DATABASE_PATH, PUBLIC_URL, OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, SESSION_SECRET, RECORD_PRIVATE_KEY, RECORD_KEY_ID.",
+  );
+});
+
+test.each(["on", "OFF", " off", "false", "0"])("PAYMENT=%s stops the server", (value) => {
+  expect(() => readConfig({ ...complete, PAYMENT: value })).toThrow("Not a value for PAYMENT (off, or leave it out): PAYMENT. Settings come from the environment");
+});
+
+test("PAYMENT blank is as if unset: payment is on and Razorpay's settings are required", () => {
+  expect(readConfig({ ...complete, PAYMENT: "" }).razorpay).toMatchObject({ keyId: "rzp_test_x", planId: "plan_x" });
+  expect(() => readConfig({ ...paymentOff, PAYMENT: "" })).toThrow("Missing settings: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_ID.");
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "./app";
+import type { Config } from "./config";
 import { openDatabase } from "./db";
 import { razorpaySettings, recordKeyPair } from "./testing";
 
@@ -14,6 +15,7 @@ let server: ServerType;
 let port: number;
 const logged: string[] = [];
 let app: ReturnType<typeof createApp>;
+let settings: Config;
 
 const shipped = {
   "Content-Security-Policy":
@@ -33,7 +35,7 @@ beforeAll(async () => {
   await writeFile(join(folder, "outside.txt"), "not part of the app");
   await mkdir(join(folder, "data", "models", "published", "abc"), { recursive: true });
   await writeFile(join(folder, "data", "models", "published", "abc", "0"), "piece");
-  const settings = {
+  settings = {
     host: "127.0.0.1",
     port: 4173,
     appDir: join(folder, "dist"),
@@ -153,6 +155,19 @@ test.each([
   expect(await response.json()).toEqual({ error: "not-found" });
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(response.headers.get("ETag")).toBeNull();
+});
+
+test.each([
+  ["/api/v1/billing/checkout", "GET"],
+  ["/api/v1/billing/plan", "GET"],
+  ["/api/v1/razorpay/webhook", "POST"],
+])("with payment off, %s is a 404 in JSON, as any unknown call", async (path, method) => {
+  const paymentOff = createApp({ ...settings, razorpay: undefined }, { db: openDatabase(":memory:"), log: () => {}, now: () => 0 });
+
+  const response = await paymentOff.request(path, { method });
+
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: "not-found" });
 });
 
 test("an account call carries the security headers and may not be kept", async () => {

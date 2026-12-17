@@ -10,6 +10,13 @@ export const freeDocuments = 10;
 /** The 7 days after paid-until before an account locks: the server's grace (server/plan.ts), from which the app works out the lock date it shows. */
 export const grace = 7 * 24 * 60 * 60;
 
+/**
+ * Whether this build shows payment: only the builds the tests and developers use, and not when
+ * VITE_PAYMENT is "off". Every release build hides it. The payment release changes this line.
+ */
+// `?.` because the browser tests load this file in Node, through app/errors.ts, where there is no `import.meta.env`.
+export const paymentShown = ["e2e", "development"].includes(import.meta.env?.MODE) && import.meta.env.VITE_PAYMENT !== "off";
+
 /** The time now in whole seconds since 1970, as the server and the record count time. */
 export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 

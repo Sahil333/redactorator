@@ -30,17 +30,21 @@ interface Services {
 function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razorpay: settings }: Config, { db, now, log }: Services): Hono {
   const signed = tokens(sessionSecret, now);
   const session = sessions(db, signed);
-  const razorpay = razorpayClient(settings);
+  const payment = settings === undefined ? undefined : { settings, razorpay: razorpayClient(settings) };
   const routes = new Hono();
   routes.use(async (c, next) => {
     await next();
     c.res.headers.set("Cache-Control", "no-store");
   });
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
-  routes.route("/v1/account", accountRoutes({ db, razorpay, recordKey: record, session, now, log }));
-  routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now));
-  routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }));
-  routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now, log }));
+  routes.route("/v1/account", accountRoutes({ db, razorpay: payment?.razorpay, recordKey: record, session, now, log }));
+  routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now, payment === undefined));
+  // With payment off (docs/designs/sign-up-only.md) neither is mounted, so no request reaches payment code.
+  if (payment !== undefined) {
+    const { razorpay, settings } = payment;
+    routes.route("/v1/billing", billingRoutes({ db, razorpay, settings, publicUrl, session, now, log }));
+    routes.route("/v1/razorpay", razorpayWebhookRoutes({ db, razorpay, webhookSecret: settings.webhookSecret, now, log }));
+  }
   routes.all("*", (c) => c.json({ error: "not-found" }, 404));
   return routes;
 }

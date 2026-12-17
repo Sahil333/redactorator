@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 import { openDatabase, type Db } from "./db";
 import { recent } from "./events";
 import { accountFor } from "./identity";
-import { issueRecord } from "./record";
+import { issueOpenRecord, issueRecord } from "./record";
 import { recordKeyPair } from "./testing";
 
 const day = 24 * 60 * 60;
@@ -79,4 +79,12 @@ test("the record's signature checks against the public key only", async () => {
   const [header, , signature] = record.split(".");
   const forged = `${header}.${Buffer.from(JSON.stringify({ sub: id, state: "paid", iat: at, good_until: at + 38 * day })).toString("base64url")}.${signature}`;
   await expect(jwtVerify(forged, key.publicKey)).rejects.toThrow();
+});
+
+test("with payment off the record is a paid one with no limit: good and paid for 38 days from now, no failed charge, renewing, signed with the key's id, and logged as paid", async () => {
+  const record = await issueOpenRecord(db, key, id, at);
+
+  expect(decodeProtectedHeader(record)).toEqual({ alg: "ES256", kid: "unit-test" });
+  expect(await claimsOf(record)).toEqual({ sub: id, state: "paid", iat: at, good_until: at + 38 * day, paid_until: at + 38 * day, charge_failed: false, will_not_renew: false });
+  expect(recent(db, id, 1)[0]).toMatchObject({ kind: "record", detail: JSON.stringify({ state: "paid", good_until: at + 38 * day }) });
 });

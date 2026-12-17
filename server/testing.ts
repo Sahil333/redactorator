@@ -83,9 +83,11 @@ interface TestServerOptions {
   /** In place of the Razorpay stand-in's address, for a test of Razorpay not answering. */
   readonly razorpayBase?: string;
   readonly clientIpHeader?: string;
+  /** A server with payment off: no Razorpay settings, though the stand-in still runs, so a test can show nothing called it. */
+  readonly paymentOff?: boolean;
 }
 
-export async function startTestServer({ issuer, razorpayBase, clientIpHeader }: TestServerOptions = {}): Promise<TestServer> {
+export async function startTestServer({ issuer, razorpayBase, clientIpHeader, paymentOff = false }: TestServerOptions = {}): Promise<TestServer> {
   const standIn = await startOidcStandIn({ clientId, clientSecret, port: 0 });
   const razorpay = await startRazorpayStandIn({ ...razorpayKey, planId, port: 0 });
   const recordKey = recordKeyPair();
@@ -102,7 +104,7 @@ export async function startTestServer({ issuer, razorpayBase, clientIpHeader }: 
     clientIpHeader,
     sessionSecret,
     record: recordKey,
-    razorpay: razorpaySettings(razorpayBase ?? razorpay.base, razorpay.pages),
+    razorpay: paymentOff ? undefined : razorpaySettings(razorpayBase ?? razorpay.base, razorpay.pages),
   };
   const logged: string[] = [];
   const app = createApp(config, { db, log: (line) => logged.push(line), now: () => clock.now });

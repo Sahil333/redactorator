@@ -49,13 +49,17 @@ function grant(db: Db, accountId: string, { ids, allOrNothing }: Claim, now: num
     .immediate();
 }
 
-/** `POST /api/v1/documents/claim`: counts a free account's new documents (docs/designs/accounts-and-offline.md, section 8). */
-export function claimRoutes(db: Db, session: ReturnType<typeof sessions>, publicUrl: string, now: () => number): Hono<SignedIn> {
+/**
+ * `POST /api/v1/documents/claim`: counts a free account's new documents (docs/designs/accounts-and-offline.md, section 8).
+ * With `paymentOff` every id is granted and none counted, whatever the account's state (docs/designs/sign-up-only.md, section 2).
+ */
+export function claimRoutes(db: Db, session: ReturnType<typeof sessions>, publicUrl: string, now: () => number, paymentOff: boolean): Hono<SignedIn> {
   const routes = new Hono<SignedIn>();
   routes.post("/claim", requireOwnOrigin(publicUrl), session.requireAccount, async (c) => {
     const claim = claimOf(await c.req.json().catch(() => undefined));
     if (claim === undefined) return c.json({ error: "bad-request" }, 400);
     const { id } = c.get("account");
+    if (paymentOff) return c.json({ granted: claim.ids, remaining: remainingOf(db, id) });
     const state = stateOf(db, id, now());
     if (state === "lapsed") return c.json({ error: "lapsed" }, 403);
     // A paid account never calls; one that does is not counted.
