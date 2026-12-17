@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, markText, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, pointBox, vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -119,17 +119,57 @@ for (const id of ["ocr-part-first-tilt-5", "ocr-part-middle-level"]) {
 
 test("a double click on a scanned word selects the whole word, as on typed text (T25)", async ({ page }) => {
   const vector = entry("ocr-part-first-level");
+  const { mark } = vector;
   const word = scanWords(vector.fixture).find(({ text }) => text.startsWith("ROSALIND/"));
-  if (word === undefined) throw new Error("No such word");
+  if (mark === null || !("select" in mark) || word === undefined) throw new Error("No such word");
   await openFixture(page, vector.fixture);
   await page.getByRole("button", { name: "Select text" }).click();
-  // The middle of the word's box, in points: the fixture's picture is 1,020 pixels across a page 612 points wide.
-  const [[ax = 0, ay = 0] = [], , [cx = 0, cy = 0] = []] = word.quad;
-  const pointsAPixel = 612 / 1020;
-  await page.mouse.dblclick(...(await toScreen(page, 1, ((ax + cx) / 2) * pointsAPixel, ((ay + cy) / 2) * pointsAPixel)));
+  // The middle of the entry's selection, which lies inside the word.
+  const [x0, y0, x1, y1] = pointBox(mark.select);
+  await page.mouse.dblclick(...(await toScreen(page, mark.page, (x0 + x1) / 2, (y0 + y1) / 2)));
   await pickType(page, "Person");
   await expect(marksPanel(page)).toContainText(word.text);
 });
+
+test("with type printed, the box over part of a scanned word prints it along the line, over that part only (T26)", async ({ page }) => {
+  const vector = entry("ocr-part-last-tilt-5");
+  const { value } = vector;
+  if (value === null) throw new Error("The entry has no value");
+  await openFixture(page, vector.fixture);
+  await printTypes(page);
+  await makeMark(page, vector);
+  const output = await downloadIn(page, "Redact");
+  await judgeListed(fixturePath(vector.fixture), output, [...vector.checks, { check: "present", text: "[PERSON]" }]);
+  const turns = leaningTypes(output);
+  expect(turns).toHaveLength(1);
+  for (const turn of turns) expect(Math.abs(Math.abs(turn) - 5)).toBeLessThan(0.5);
+  expect(textOf(output).join("").replace(/\s/g, "")).toBe("[PERSON]");
+});
+
+for (const mode of ["Redact", "Pseudonymise"] as const) {
+  test(`a mark on part of a word of a scan that came with another program's layer takes only the marked letters out of our layer, which stays, in ${mode} (T26, T33)`, async ({ page }) => {
+    const vector = entry("ocr-foreign-layer-displaced");
+    const { mark } = vector;
+    const [first, word] = ["Annika", "Strandberg"].map((text) => scanWords(vector.fixture).find((each) => each.text === text));
+    if (mark === null || !("select" in mark) || first === undefined || word === undefined) throw new Error("No such words");
+    await openFixture(page, vector.fixture);
+    // The entry's box runs from "Annika" to the end of "Strandberg", whose letters are equal parts of it:
+    // from a third into its "S" to a third short of the end of its "d".
+    const [x0, y0, x1, y1] = pointBox(mark.select);
+    const [start, end] = [first.quad[0]?.[0] ?? 0, word.quad[1]?.[0] ?? 0];
+    const toPoints = (x: number) => x0 + ((x - start) * (x1 - x0)) / (end - start);
+    const letter = ((word.quad[1]?.[0] ?? 0) - (word.quad[0]?.[0] ?? 0)) / word.text.length;
+    const from = word.quad[0]?.[0] ?? 0;
+    await markText(page, mark.page, [toPoints(from + letter / 3), y0, toPoints(from + 6 * letter - letter / 3), y1], "Person");
+    await expect(marksPanel(page)).toContainText("Strand");
+    await expect(marksPanel(page)).not.toContainText("Strandberg");
+    const output = await downloadIn(page, mode);
+    await judgeListed(fixturePath(vector.fixture), output, [{ check: "absent", values: ["Strand"] }]);
+    const text = textOf(output).join("");
+    expect(text).toContain("berg");
+    expect(text).toContain("Annika");
+  });
+}
 
 test("a scan that came with no text layer leaves with none, with or without a mark (CUJ 10)", async ({ page }) => {
   const vector = entry("ocr-scan-name-on-page-2");
