@@ -158,8 +158,8 @@ for (const mode of ["Redact", "Pseudonymise"] as const) {
     const [x0, y0, x1, y1] = pointBox(mark.select);
     const [start, end] = [first.quad[0]?.[0] ?? 0, word.quad[1]?.[0] ?? 0];
     const toPoints = (x: number) => x0 + ((x - start) * (x1 - x0)) / (end - start);
-    const letter = ((word.quad[1]?.[0] ?? 0) - (word.quad[0]?.[0] ?? 0)) / word.text.length;
     const from = word.quad[0]?.[0] ?? 0;
+    const letter = ((word.quad[1]?.[0] ?? 0) - from) / word.text.length;
     await markText(page, mark.page, [toPoints(from + letter / 3), y0, toPoints(from + 6 * letter - letter / 3), y1], "Person");
     await expect(marksPanel(page)).toContainText("Strand");
     await expect(marksPanel(page)).not.toContainText("Strandberg");
