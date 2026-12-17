@@ -916,11 +916,12 @@ export async function checkFakes(context: BrowserContext): Promise<void> {
   if (problems.length > 0) throw new Error(`The test's fakes did not do their job: ${problems.join("; ")}.`);
 }
 
-/** A word of a fixture's picture, as a leak entry's `words` gives it: in the picture's own pixels after T10's turn. */
+/** A word of a fixture's picture, as a leak entry's `words` gives it: in the picture's own pixels after T10's turn, with the edges between its letters when the entry gives them (T47). */
 interface FixedWord {
   readonly text: string;
   readonly quad: readonly (readonly number[])[];
   readonly line: number;
+  readonly edges?: readonly number[];
 }
 
 /**

@@ -29,12 +29,17 @@ export interface EnginePixels {
 /** A point in an `EnginePixels`, origin top-left. */
 type PixelPoint = readonly [number, number];
 
-/** A word the engine read: its text, its four corners in the pixels it read, from the word's start, clockwise, the number of its line in the picture, and its score, 0 to 1. */
+/**
+ * A word the engine read: its text, its four corners in the pixels it read, from the word's start,
+ * clockwise, the number of its line in the picture, its score, 0 to 1, and the edges between its
+ * letters, each a fraction of its length from its start (docs/designs/ocr-and-images.md, T47).
+ */
 export interface EngineWord {
   readonly text: string;
   readonly quad: readonly [PixelPoint, PixelPoint, PixelPoint, PixelPoint];
   readonly line: number;
   readonly score: number;
+  readonly edges?: readonly number[];
 }
 
 export interface OcrEngine {

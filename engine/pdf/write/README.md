@@ -69,8 +69,12 @@ Used inside the folder:
   regions of the words of our layer it covers (T26); `OcrRemoval {
   letters, slices, quad, printed }`, a text edit's letters on one word of our
   OCR layer (T26), or on a line of typed text turned off a quarter turn (T28); `PageEdits { redactions, stretches, ocr, layer }` (D19), `layer`
-  the boxes of every character of our layer on the page. `paddedRegion(quad)`:
-  a word's padded region and its slices (T26). `inQuad`, `quadOverlaps`: a point
+  the boxes of every character of our layer on the page. `paddedRegion(quad,
+  from?, to?)`: a word's padded region and its slices, or those of its part
+  from `from` to `to`, fractions of its length (T26). `markedRegion(range,
+  start, end)`: the padded region of the letters `start` to `end` of a word of
+  our layer, at the word's letter edges (T47) or equal parts, and the box of
+  those letters themselves. `inQuad`, `quadOverlaps`: a point
   in, and a box over, a four-cornered area. `layerLetters(text, ranges)`: whether
   a letter, by its character and box as this build reads them, is one of our
   layer's.
@@ -213,15 +217,20 @@ Used inside the folder:
   - **Pixels:** the word's padded region, its stored quad grown by a quarter of
     its height at each end along its line and a tenth on each side across it, cut
     into the fewest slices of equal length no longer than half its height
-    (`common.ts:paddedRegion`). Each slice's upright box is blanked with
+    (`common.ts:paddedRegion`). A mark on part of a word takes the part from its
+    first marked letter's start to its last one's end, at the word's stored
+    letter edges, or equal parts for a word without them (T47); an end that is
+    the word's own end grows by a quarter of the height, an end inside the word
+    by 4% of it (`PAD_INNER`, Appendix D), and across by a tenth, as above
+    (`common.ts:markedRegion`). A mark on a whole word is exactly as before. Each slice's upright box is blanked with
     `REDACT_IMAGE_PIXELS`, `REDACT_LINE_ART_NONE` and `REDACT_TEXT_NONE`: a
     pixel-only region (T29). The rule is written again, on purpose, in
     `tests/oracle/make_fixtures.py` (`slices`).
   - **Box:** the padded region itself, a filled four-cornered path that leans
     with the line, drawn with the other boxes (`redact.ts:quadPath`). With
     labels on, its type is printed along the line, centred in it, at the size
-    `typePlace` gives an upright box as long and as high as the word
-    (`redact.ts:leaningType`); none where another box, upright or leaning, lies
+    `typePlace` gives an upright box as long and as high as the word, or the
+    marked part of it (`redact.ts:leaningType`); none where another box, upright or leaning, lies
     over its letters (`redact.ts:wordTypesInTheClear`), and an upright box
     prints none where a leaning one lies over its type (`typesInTheClear`).
   - A stretch on our layer is deleted the same way, one area a letter, and its

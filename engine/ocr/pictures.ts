@@ -182,9 +182,9 @@ export function decodePictures(page: mupdf.Page, listed: readonly Picture[], wan
 
 /** The engine's words of one picture on the page: their quads taken by `toPage`, their lines moved past `lines` used by earlier pictures. */
 export function wordsOnPage(words: readonly EngineWord[], toPage: Matrix, lines: number): PageWord[] {
-  return words.map(({ text, quad: [a, b, c, d], line, score }) => {
+  return words.map(({ text, quad: [a, b, c, d], line, score, edges }) => {
     const quad: Quad = [apply(toPage, a), apply(toPage, b), apply(toPage, c), apply(toPage, d)];
-    return { text, quad, line: line + lines, score };
+    return { text, quad, line: line + lines, score, ...(edges && { edges }) };
   });
 }
 

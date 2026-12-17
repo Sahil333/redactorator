@@ -85,12 +85,15 @@ read: picture ─▶ detector ─▶ boxes ─▶ crops ─▶ recognizer ─▶
 
 - **The layer (T21).** One text object per word, in render mode 3, at the
   word's own box, leaning with it, its length fitted with `Tz`, in reading
-  order by line; each word but the last on its line ends with a space code of
+  order by line; a word with letter `edges` (T47) sets `Tz` before each letter,
+  so each letter's advance runs from its edge to the next, and one without them
+  is written exactly as before; each word but the last on its line ends with a space code of
   no width in its own text object. A page's layer is a content stream of its
   own after the page's others, which are kept whole between `q` and `Q`.
 - **Read back (T24).** Each word must read back at one offset, letter after
   letter, each with its character and within half a point of its share of the
-  word's quad. A word that does not is left out and written again without it,
+  word's quad: between its edges, or its equal part when the word has none. The
+  word's range in the page's text carries its edges. A word that does not is left out and written again without it,
   until every word written reads back; the words left out are answered as
   `unplaced`. MuPDF.js's `StructuredText.walk` cuts characters beyond the
   Basic Multilingual Plane, so a word that holds one is always left out (M0,

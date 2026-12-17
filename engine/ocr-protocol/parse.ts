@@ -1,5 +1,5 @@
 import { ocrEngineErrorCodes, ocrPageErrorCodes } from "../model/errors";
-import { isPageIndex, parseQuad } from "../model/geometry";
+import { isPageIndex, optionalEdges, parseQuad } from "../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../model/guards";
 import { optionalPictures, parsePageText } from "../model/parse";
 import { isDocumentId, type DocumentId } from "../model/project";
@@ -10,7 +10,8 @@ const isScore = (value: unknown): value is number => typeof value === "number" &
 export function parsePageWord(value: unknown): PageWord | undefined {
   if (!isRecord(value) || !isName(value.text) || !isOffset(value.line) || !isScore(value.score)) return undefined;
   const quad = parseQuad(value.quad);
-  return quad && { text: value.text, quad, line: value.line, score: value.score };
+  const edges = optionalEdges(value.edges, [...value.text].length);
+  return quad && edges && { text: value.text, quad, line: value.line, score: value.score, ...edges };
 }
 
 const parsePageWords = (value: unknown): PageWord[] | undefined => parseAll(value, parsePageWord);

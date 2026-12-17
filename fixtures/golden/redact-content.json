@@ -919,6 +919,54 @@
    ]
   }
  ],
+ "ocr-part-first-level": [
+  {
+   "contents": "5e572160e3439beb0324e3d9cbefc7cdff0267d81aa65b68b480894cde76cf5c",
+   "images": [
+    "1e3d6e1a238cb6229a50664e68d55d06723c86558d6851a1b956ec2d792cfb26"
+   ]
+  }
+ ],
+ "ocr-part-first-tilt-5": [
+  {
+   "contents": "c500810e96c712f08a1fe83016ae3cf61f8d3b458705f45ffec45bc1787a5d0a",
+   "images": [
+    "8d4b694b834738bb7e67954b6e6c95de2dfb9b2fe5ebe565ba02b21f835cd34d"
+   ]
+  }
+ ],
+ "ocr-part-last-level": [
+  {
+   "contents": "b694a7cbe91a4daefd33e2e9baa7222c5b94765c8e4430df1493281300dedd6f",
+   "images": [
+    "81fef5b794b367ca68a77d75e09c5e0e04d0aef9cd9b48f5ed51d6208dd4b2bc"
+   ]
+  }
+ ],
+ "ocr-part-last-tilt-5": [
+  {
+   "contents": "837ddb6ac4a10b2abbc3af5e294d2892d5666dc526d32319377ca58b215d3147",
+   "images": [
+    "1a676f59f4dcc73c5601e8a3e9e0f0e87aea44dba1e1d722bd487308eaf681ff"
+   ]
+  }
+ ],
+ "ocr-part-middle-level": [
+  {
+   "contents": "827497fb7c6c831d0e207ddc2182e65fe8e5d126aa419098732049bf219c7f95",
+   "images": [
+    "d8b60a837a72bbda82fa7b5c9fa62ef80d1f304de98b2deb6464b7a80926e153"
+   ]
+  }
+ ],
+ "ocr-part-middle-tilt-5": [
+  {
+   "contents": "959fdc2068c682a118ff69d5922c79c5b605dd39a4e76afe94f381f8bfb59d83",
+   "images": [
+    "b5482d292de0d52e13cfacbb3b106c6d2b951bce4b9b9c48a82a116e804c97ce"
+   ]
+  }
+ ],
  "ocr-scan-name-on-page-2": [
   {
    "contents": "97be8dc058973a37ff36901f5860ef8ec7c59529f8b68d6fc48462f35ace03ca",

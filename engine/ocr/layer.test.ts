@@ -41,10 +41,10 @@ const lettersOf = (text: PageText, start: number, end: number) =>
     .map(({ c }) => c)
     .join("");
 
-/** The box of letter `at` of `count` in a quad: its share of the quad, cut into equal parts along its line. */
-function letterBox([upperStart, upperEnd, lowerEnd, lowerStart]: Quad, at: number, count: number) {
+/** The box of letter `at` of `count` in a quad: from `from` to `to` along its line, by default its equal part. */
+function letterBox([upperStart, upperEnd, lowerEnd, lowerStart]: Quad, at: number, count: number, from = at / count, to = (at + 1) / count) {
   const lerp = ([ax, ay]: PagePoint, [bx, by]: PagePoint, t: number): PagePoint => [ax + (bx - ax) * t, ay + (by - ay) * t];
-  const corners = [lerp(upperStart, upperEnd, at / count), lerp(upperStart, upperEnd, (at + 1) / count), lerp(lowerStart, lowerEnd, at / count), lerp(lowerStart, lowerEnd, (at + 1) / count)];
+  const corners = [lerp(upperStart, upperEnd, from), lerp(upperStart, upperEnd, to), lerp(lowerStart, lowerEnd, from), lerp(lowerStart, lowerEnd, to)];
   return {
     x0: Math.min(...corners.map(([x]) => x)),
     y0: Math.min(...corners.map(([, y]) => y)),
@@ -52,6 +52,10 @@ function letterBox([upperStart, upperEnd, lowerEnd, lowerStart]: Quad, at: numbe
     y1: Math.max(...corners.map(([, y]) => y)),
   };
 }
+
+/** How far apart two boxes are at their farthest side, or infinitely far when the first is missing. */
+const apart = (read: PageText["chars"][number]["box"], expected: ReturnType<typeof letterBox>) =>
+  read === undefined ? Infinity : Math.max(Math.abs(read.x0 - expected.x0), Math.abs(read.y0 - expected.y0), Math.abs(read.x1 - expected.x1), Math.abs(read.y1 - expected.y1));
 
 function layered(pages: readonly (readonly PageWord[])[], bytes = scan) {
   const result = layerStep(bytes, pages);
@@ -79,6 +83,35 @@ describe("layerStep", () => {
         expect(read && Math.max(Math.abs(read.x0 - expected.x0), Math.abs(read.y0 - expected.y0), Math.abs(read.x1 - expected.x1), Math.abs(read.y1 - expected.y1))).toBeLessThanOrEqual(0.5);
       }
     }
+  });
+
+  test.each([0, 2, 5])("reads each letter of a word with edges back at its own place, on a line at %i degrees (T47)", (degrees) => {
+    // Letters of uneven widths, the narrow "i" and "l" among wide ones, and a word of one letter with no edges.
+    const [wide, narrow, one] = line(["MUTHU/SBIN", "illicit", "&"], [100, 200], degrees, 4, 0);
+    if (wide === undefined || narrow === undefined || one === undefined) throw new Error("No words");
+    const words = [
+      { ...wide, edges: [0.12, 0.25, 0.36, 0.49, 0.55, 0.66, 0.77, 0.83, 0.9] },
+      { ...narrow, edges: [0.08, 0.16, 0.24, 0.44, 0.52, 0.8] },
+      one,
+    ];
+    const { texts, unplaced } = layered([words]);
+    expect(unplaced).toEqual([]);
+    const [page] = texts;
+    if (page === undefined) throw new Error("No page");
+    for (const [at, word] of words.entries()) {
+      const range = page.ocrWords?.[at];
+      if (range === undefined) throw new Error("No range");
+      expect(lettersOf(page, range.start, range.end)).toBe(word.text);
+      expect(range.edges).toEqual(word.edges);
+      const shares = [0, ...(word.edges ?? []), 1];
+      const count = shares.length - 1;
+      const offBy = Array.from({ length: count }, (_, letter) => apart(page.chars[range.start + letter]?.box, letterBox(word.quad, letter, count, shares[letter], shares[letter + 1])));
+      expect(Math.max(...offBy)).toBeLessThanOrEqual(0.5);
+    }
+    // One space between the words, as without edges.
+    const [first, second] = page.ocrWords ?? [];
+    if (first === undefined || second === undefined) throw new Error("No range");
+    expect(lettersOf(page, first.end, second.start)).toBe(" ");
   });
 
   test("reads one space between neighbouring words of a line, those whose boxes touch included, and none after its last word", () => {

@@ -4,7 +4,7 @@
 // not drawn (T34, Q10), so it stays in that mode.
 import * as mupdf from "mupdf";
 import type { OcrRange, PageText } from "../model/document";
-import { isPageIndex, pointBox, type Box, type PagePoint, type Quad } from "../model/geometry";
+import { isPageIndex, letterShare, pointBox, type Box, type PagePoint } from "../model/geometry";
 import type { PageWord, Unplaced } from "../ocr-protocol/messages";
 import { objectDigest } from "../pdf/digest";
 import { glyphsOf, missingGlyphs } from "../pdf/glyphs";
@@ -41,10 +41,10 @@ function around(points: readonly PagePoint[]): Box | undefined {
   return pointBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
 }
 
-/** The box each letter of a word should read back at: its share of the word's quad, the quad cut into equal parts along its line. */
-function letterBoxes([upperStart, upperEnd, lowerEnd, lowerStart]: Quad, letters: number): (Box | undefined)[] {
+/** The box each letter of a word should read back at: its share of the word's quad along its line, at its place (T47) or its equal part. */
+function letterBoxes({ quad: [upperStart, upperEnd, lowerEnd, lowerStart], edges }: PageWord, letters: number): (Box | undefined)[] {
   return Array.from({ length: letters }, (_, at) => {
-    const [from, to] = [at / letters, (at + 1) / letters];
+    const [from, to] = letterShare(edges, letters, at);
     return around([lerp(upperStart, upperEnd, from), lerp(upperStart, upperEnd, to), lerp(lowerStart, lowerEnd, to), lerp(lowerStart, lowerEnd, from)]);
   });
 }
@@ -56,9 +56,10 @@ const fixed = (n: number) => Number(n.toFixed(4));
 
 /**
  * One word as one text object in render mode 3 (T21): along the quad's lower edge, at the quad's
- * height, its length fitted with horizontal scaling. A word followed by another on its line ends
- * with a space of no width, inside its own text object, so a space is read between the two
- * whatever their gap (M0, section 3.1).
+ * height, its length fitted with horizontal scaling. A word with edges (T47) sets the scaling
+ * before each letter, so each letter's advance runs from its edge to the next. A word followed by
+ * another on its line ends with a space of no width, inside its own text object, so a space is read
+ * between the two whatever their gap (M0, section 3.1).
  */
 function wordObject(word: PageWord, codes: readonly number[], spaced: boolean, toUser: mupdf.Matrix, font: string): string | undefined {
   const [upperStart, , lowerEnd, lowerStart] = word.quad.map((point) => apply(toUser, point));
@@ -69,9 +70,20 @@ function wordObject(word: PageWord, codes: readonly number[], spaced: boolean, t
   if (!(width > 0 && height > 0) || codes.length === 0) return undefined;
   const [cos, sin] = [along[0] / width, along[1] / width];
   const [x, y] = plus(lowerStart, [-sin, cos], DESCENT_SHARE * height);
-  const scaling = (100 * width) / naturalWidth(() => ADVANCE, " ".repeat(codes.length), height);
-  const shown = spaced ? `[${hexCodes(codes)} ${hexCodes([SPACE_CODE])} ${ADVANCE}] TJ` : `${hexCodes(codes)} Tj`;
-  return `BT /${font} ${fixed(height)} Tf 3 Tr ${fixed(scaling)} Tz ${[cos, sin, -sin, cos, x, y].map(fixed).join(" ")} Tm ${shown} ET`;
+  const matrix = [cos, sin, -sin, cos, x, y].map(fixed).join(" ");
+  const space = ` ${hexCodes([SPACE_CODE])} ${ADVANCE}`;
+  if (word.edges === undefined) {
+    const scaling = (100 * width) / naturalWidth(() => ADVANCE, " ".repeat(codes.length), height);
+    const shown = spaced ? `[${hexCodes(codes)}${space}] TJ` : `${hexCodes(codes)} Tj`;
+    return `BT /${font} ${fixed(height)} Tf 3 Tr ${fixed(scaling)} Tz ${matrix} Tm ${shown} ET`;
+  }
+  const { edges } = word;
+  const letters = codes.map((code, at) => {
+    const [from, to] = letterShare(edges, codes.length, at);
+    const scaling = (100 * (to - from) * width) / naturalWidth(() => ADVANCE, " ", height);
+    return `${fixed(scaling)} Tz [${hexCodes([code])}${spaced && at === codes.length - 1 ? space : ""}] TJ`;
+  });
+  return `BT /${font} ${fixed(height)} Tf 3 Tr ${matrix} Tm ${letters.join(" ")} ET`;
 }
 
 /** The word's start, along its line: words of a line are written in this order. */
@@ -167,7 +179,7 @@ function saved(document: mupdf.PDFDocument): Uint8Array<ArrayBuffer> {
  */
 function readBack(text: PageText, word: PageWord, byCell: ReadonlyMap<string, number[]>): OcrRange | undefined {
   const letters = [...word.text];
-  const boxes = letterBoxes(word.quad, letters.length);
+  const boxes = letterBoxes(word, letters.length);
   const first = boxes[0];
   if (first === undefined) return undefined;
   for (const start of byCell.get(cellOf(first)) ?? []) {
@@ -176,7 +188,7 @@ function readBack(text: PageText, word: PageWord, byCell: ReadonlyMap<string, nu
       const box = boxes[at];
       return char?.box !== undefined && box !== undefined && char.c === letter && near(char.box, box);
     });
-    if (fits) return { start, end: start + letters.length, quad: word.quad };
+    if (fits) return { start, end: start + letters.length, quad: word.quad, ...(word.edges && { edges: word.edges }) };
   }
   return undefined;
 }

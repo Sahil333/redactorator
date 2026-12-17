@@ -77,8 +77,32 @@ function stepMaxima({ data, dims }: Tensor, classes: number): Steps[] {
   });
 }
 
-/** A word of a line: its text and its left and right edges, each a fraction of the crop's width. */
-export type Span = readonly [string, number, number];
+/**
+ * A word of a line: its text; its left and right edges, each a fraction of the crop's width; and
+ * the edges between its letters, each a fraction of the word's length from its left edge
+ * (docs/designs/ocr-and-images.md, T47), absent for a word of one letter.
+ */
+export type Span = readonly [text: string, from: number, to: number, edges?: readonly number[]];
+
+/**
+ * T47: the edges between a word's letters, read at `steps`, as fractions of the word from `from` to
+ * `to`. A word's ends are half a step before its first letter's step and a step and a half after
+ * its last's, so a letter read at step s is centred on s + 0.5; each edge is halfway between two
+ * letters' centres. Undefined when they do not fall in order inside the word.
+ */
+function letterEdges(steps: readonly number[], from: number, to: number, toFraction: (step: number) => number): number[] | undefined {
+  const edges = steps.slice(1).map((step, at) => (toFraction(((steps[at] ?? 0) + step) / 2 + 0.5) - from) / (to - from));
+  return edges.every((edge, at) => edge > (edges[at - 1] ?? 0) && edge < 1) ? edges : undefined;
+}
+
+/** A word read at `steps`: its edges half a step before its first letter's and a step and a half after its last's, as fractions of the crop's width, and its letter edges. */
+function spanOf(text: string, steps: readonly number[], toFraction: (step: number) => number): Span | undefined {
+  const [first, last] = [steps[0], steps.at(-1)];
+  if (first === undefined || last === undefined) return undefined;
+  const [from, to] = [Math.max(0, toFraction(first - 0.5)), Math.min(1, toFraction(last + 1.5))];
+  const edges = steps.length > 1 ? letterEdges(steps, from, to, toFraction) : undefined;
+  return edges === undefined ? [text, from, to] : [text, from, to, edges];
+}
 
 /** What a crop reads: its text, its score, and its words. */
 export interface Line {
@@ -91,7 +115,8 @@ export interface Line {
  * A crop's line from its steps: each step's class kept when it is no blank and no repeat of the
  * step before; the score the mean probability of the characters kept; each word's edges from the
  * steps of its first and last character, half a step out on the left and a step and a half on the
- * right, over `used`, the width the crop takes in a batch `width` wide.
+ * right, over `used`, the width the crop takes in a batch `width` wide; and the edges between its
+ * letters (T47).
  */
 export function decode({ best, probability }: Steps, chars: readonly string[], width: number, used: number): Line {
   const read: { readonly char: string; readonly step: number }[] = [];
@@ -105,17 +130,24 @@ export function decode({ best, probability }: Steps, chars: readonly string[], w
     previous = c;
   }
   const step = width / best.length;
+  const spans = wordsRead(read, (at) => (at * step) / used);
+  return { text: read.map(({ char }) => char).join("").trim(), score: read.length === 0 ? 0 : scores / read.length, spans };
+}
+
+/** The words of a line's characters, read at their steps: each run of characters between spaces. */
+function wordsRead(read: readonly { readonly char: string; readonly step: number }[], toFraction: (step: number) => number): Span[] {
   const spans: Span[] = [];
-  let word: { text: string; first: number; last: number } | undefined;
-  for (const { char, step: at } of [...read, { char: " ", step: 0 }]) {
+  let word: { text: string; steps: number[] } | undefined;
+  for (const { char, step } of [...read, { char: " ", step: 0 }]) {
     if (char !== " ") {
-      word = word === undefined ? { text: char, first: at, last: at } : { text: word.text + char, first: word.first, last: at };
+      word = word === undefined ? { text: char, steps: [step] } : { text: word.text + char, steps: [...word.steps, step] };
       continue;
     }
-    if (word !== undefined) spans.push([word.text, Math.max(0, ((word.first - 0.5) * step) / used), Math.min(1, ((word.last + 1.5) * step) / used)]);
+    const span = word && spanOf(word.text, word.steps, toFraction);
+    if (span !== undefined) spans.push(span);
     word = undefined;
   }
-  return { text: read.map(({ char }) => char).join("").trim(), score: read.length === 0 ? 0 : scores / read.length, spans };
+  return spans;
 }
 
 /** Each crop's line, in the crops' order. */

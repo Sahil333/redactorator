@@ -28,7 +28,9 @@ available are the ones declared in `engine/globals.ts`.
   not an array or when any element fails to parse.
 - `geometry.ts`: `PageIndex` (zero-based), `Points` (PDF points in MuPDF page
   space: origin top-left, y grows down, rotation and crop box applied), `Box`,
-  `Matrix`, `isPageIndex`, `isPoints`, `isMatrix`, `pointBox`, `parseBox`.
+  `Matrix`, `isPageIndex`, `isPoints`, `isMatrix`, `pointBox`, `parseBox`;
+  `optionalEdges` and `letterShare`: a word's letter edges, and where each of
+  its letters runs along it (docs/designs/ocr-and-images.md, T47).
 
 ### Document and reading types (`document.ts`)
 
@@ -46,8 +48,9 @@ available are the ones declared in `engine/globals.ts`.
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
   `PageText.ocrWords`, absent on a page with none, holds one `OcrRange` (`start`,
-  `end`, `quad`) for each word of our layer: where its letters are in `chars`,
-  and its four corners (docs/designs/ocr-and-images.md, T23). The space the layer
+  `end`, `quad`, `edges?`) for each word of our layer: where its letters are in
+  `chars`, its four corners, and the edges between its letters as OCR found
+  them (docs/designs/ocr-and-images.md, T23, T47). The space the layer
   writes after a word is in no word's range.
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).
 - `Reading` (each page's text plus the images, as stored for a project, and
@@ -210,9 +213,9 @@ resolver.
 - `Position`, `Selection`, `Texts`, `Run`, `TextPieceRange`.
 - `sorted`, `pageText`, `shown`, `lines`.
 - `selectionPieces(texts, first, last)` returns a range per page, or `"page-text-missing"`.
-  Line and block ends are trimmed from either side of each range. A range that
-  touches a word of our OCR layer (`PageText.ocrWords`) grows to the whole of it
-  (docs/designs/ocr-and-images.md, T25).
+  Line and block ends are trimmed from either side of each range. On our OCR
+  layer a range is made by letter, as on typed text; a double click takes the
+  word (docs/designs/ocr-and-images.md, T25).
 - `textTarget(texts, pieces)` returns a `TextTarget`, `"page-text-missing"` or `"empty-target"`.
   Each piece gets its letters, read with `rangeText`; `TextPieceRange` has
   neither boxes nor letters, so the app never supplies them.

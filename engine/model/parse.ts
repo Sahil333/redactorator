@@ -14,7 +14,7 @@ import {
   type StretchPart,
   type WrittenStandIn,
 } from "./document";
-import { isMatrix, isPageIndex, isPoints, parseBox, parseQuad } from "./geometry";
+import { isMatrix, isPageIndex, isPoints, optionalEdges, parseBox, parseQuad } from "./geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, parseAll } from "./guards";
 import { isStandIn } from "./standIns";
 
@@ -80,7 +80,8 @@ function parseOcrRange(value: unknown, length: number): OcrRange | undefined {
   if (!isRecord(value) || !isOffset(value.start) || !isOffset(value.end)) return undefined;
   const { start, end } = value;
   const quad = parseQuad(value.quad);
-  return quad && start < end && end <= length ? { start, end, quad } : undefined;
+  const edges = optionalEdges(value.edges, end - start);
+  return quad && edges && start < end && end <= length ? { start, end, quad, ...edges } : undefined;
 }
 
 /** A page text's OCR ranges, absent or each within its characters; undefined when one is not. */

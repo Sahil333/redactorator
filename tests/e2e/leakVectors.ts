@@ -2,7 +2,7 @@
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { drawBox, fixturePath, inExplorer, markText, openApp, openPdf, show, type PointBox } from "./app";
+import { dragText, drawBox, fixturePath, inExplorer, markText, openApp, openPdf, pickType, show, type PointBox } from "./app";
 import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
 
 export { vectors };
@@ -13,7 +13,7 @@ export type Mode = "Redact" | "Pseudonymise";
 
 // The slices of phase 7 merged so far (docs/designs/ocr-and-images.md, "A leak entry's new fields"):
 // each slice adds its own name.
-const mergedSlices: readonly string[] = ["S2", "S6", "S7", "S8"];
+const mergedSlices: readonly string[] = ["S2", "S6", "S7", "S8", "T47"];
 
 /**
  * Whether the leak suite runs `vector` in `mode`: an entry with `since` waits until that mode's
@@ -50,7 +50,11 @@ export async function makeMark(page: Page, vector: Vector): Promise<void> {
   const { mark, markType } = vector;
   if (mark === null || markType === null) throw new Error("the entry makes no mark");
   if ("select" in mark) await markText(page, mark.page, pointBox(mark.select), markType);
-  else await drawBox(page, mark.page, pointBox(mark.box), markType);
+  else if ("drag" in mark) {
+    // From one point to another, as a user drags across lines: from a letter on one to a letter on the next.
+    await dragText(page, mark.page, pointBox(mark.drag));
+    await pickType(page, markType);
+  } else await drawBox(page, mark.page, pointBox(mark.box), markType);
   for (const each of "more" in vector ? vector.more : []) await drawBox(page, each.page, pointBox(each.box), markType);
 }
 

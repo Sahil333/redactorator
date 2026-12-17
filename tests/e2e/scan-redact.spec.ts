@@ -4,10 +4,13 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen, type PointBox } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen } from "./app";
 import { test } from "./coverage";
-import { makeMark, openFixture, pointBox, vectors } from "./leakVectors";
+import { makeMark, openFixture, pointBox, vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
+
+/** The words the fake engine reads on a fixture's pictures. */
+const scanWords = (fixture: string) => wordsOf(fixture).flatMap(({ words = [] }) => words);
 
 const entry = (id: string) => {
   const found = vectors.find((vector) => vector.id === id);
@@ -48,19 +51,16 @@ function leaningTypes(file: string): number[] {
   return [...contentOf(file).matchAll(typed)].map((match) => degreesOf(Number(match[1]), Number(match[2])));
 }
 
-/** The box `select` cut short by `by` points at each end, so a drag starts and ends inside the name's words. */
-const inside = ([x0, y0, x1, y1]: PointBox, by: number): PointBox => [x0 + by, y0, x1 - by, y1];
-
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
 
 for (const [degrees, id] of [[2, "ocr-tilt-2-degrees"], [5, "ocr-tilt-5-degrees"]] as const) {
-  test(`a name on a scan tilted ${degrees} degrees is selected whole, and redacted under a box that leans with it (CUJ 4)`, async ({ page }) => {
+  test(`a name on a scan tilted ${degrees} degrees is selected from its first letter to its last, and redacted under a box that leans with it (CUJ 4)`, async ({ page }) => {
     const vector = entry(id);
     const { mark, value } = vector;
     if (mark === null || !("select" in mark) || value === null) throw new Error("The entry marks no text");
     await openFixture(page, vector.fixture);
-    // The drag starts and ends inside the name's words, and takes them whole (T25).
-    await selectText(page, mark.page, inside(pointBox(mark.select), 12));
+    // The drag runs from the name's first letter to its last, and takes the letters it passes over (T25).
+    await selectText(page, mark.page, pointBox(mark.select));
     await pickType(page, "Person");
     await expect(marksPanel(page)).toContainText(value);
     await approve(page, undefined);
@@ -96,6 +96,41 @@ for (const [degrees, id] of [[2, "ocr-tilt-2-degrees"], [5, "ocr-tilt-5-degrees"
   });
 }
 
+for (const id of ["ocr-part-first-tilt-5", "ocr-part-middle-level"]) {
+  test(`${id}: a drag inside a scanned word selects only the letters dragged over, and only their part of the word is redacted (T25, T26)`, async ({ page }) => {
+    const vector = entry(id);
+    const { mark, value } = vector;
+    if (mark === null || !("select" in mark) || value === null) throw new Error("The entry marks no text");
+    await openFixture(page, vector.fixture);
+    await selectText(page, mark.page, pointBox(mark.select));
+    await pickType(page, "Person");
+    await expect(marksPanel(page)).toContainText(value);
+    const word = scanWords(vector.fixture).find(({ text }) => text.includes(value) && text !== value)?.text;
+    if (word === undefined) throw new Error("The value is part of no word");
+    await expect(marksPanel(page)).not.toContainText(word);
+    await approve(page, undefined);
+    const output = await downloadIn(page, "Redact");
+    // The marked letters' ink is gone, and the picture outside their part of the word, the word's
+    // other letters included, is as it was.
+    await judgeListed(fixturePath(vector.fixture), output, vector.checks);
+    expect(leaningBoxes(output)).toHaveLength(1);
+  });
+}
+
+test("a double click on a scanned word selects the whole word, as on typed text (T25)", async ({ page }) => {
+  const vector = entry("ocr-part-first-level");
+  const word = scanWords(vector.fixture).find(({ text }) => text.startsWith("ROSALIND/"));
+  if (word === undefined) throw new Error("No such word");
+  await openFixture(page, vector.fixture);
+  await page.getByRole("button", { name: "Select text" }).click();
+  // The middle of the word's box, in points: the fixture's picture is 1,020 pixels across a page 612 points wide.
+  const [[ax = 0, ay = 0] = [], , [cx = 0, cy = 0] = []] = word.quad;
+  const pointsAPixel = 612 / 1020;
+  await page.mouse.dblclick(...(await toScreen(page, 1, ((ax + cx) / 2) * pointsAPixel, ((ay + cy) / 2) * pointsAPixel)));
+  await pickType(page, "Person");
+  await expect(marksPanel(page)).toContainText(word.text);
+});
+
 test("a scan that came with no text layer leaves with none, with or without a mark (CUJ 10)", async ({ page }) => {
   const vector = entry("ocr-scan-name-on-page-2");
   await openFixture(page, vector.fixture);
@@ -126,11 +161,12 @@ test("while a name on a scan tilted 5 degrees is dragged over, the selection is 
   await page.getByRole("combobox", { name: "Type for this mark" }).press("Escape");
   await expect(leaning).toHaveCount(0);
 
-  const [x0, y0, x1, y1] = inside(pointBox(mark.select), 12);
+  // From the name's first letter to its last, which takes both its words whole (T25).
+  const [x0, y0, x1, y1] = pointBox(mark.select);
   const middle = (y0 + y1) / 2;
-  await page.mouse.move(...(await toScreen(page, mark.page, x0, middle)));
+  await page.mouse.move(...(await toScreen(page, mark.page, x0 + 1, middle)));
   await page.mouse.down();
-  await page.mouse.move(...(await toScreen(page, mark.page, x1, middle)), { steps: 5 });
+  await page.mouse.move(...(await toScreen(page, mark.page, x1 - 1, middle)), { steps: 5 });
 
   await expect(leaning).toHaveCount(2);
   await page.mouse.up();

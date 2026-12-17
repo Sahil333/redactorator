@@ -362,15 +362,20 @@ export async function dragAcrossPages(page: Page, [fromPage, fx, fy]: PagePoint,
 
 /** Drags across the text inside `box` with the Select text tool, along its longer side. */
 export async function selectText(page: Page, pageNumber: number, [x0, y0, x1, y1]: PointBox): Promise<void> {
+  const [midX, midY] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const along = x1 - x0 >= y1 - y0;
+  await dragText(page, pageNumber, along ? [x0 + 1, midY, x1 - 1, midY] : [midX, y0 + 1, midX, y1 - 1]);
+}
+
+/** Drags with the Select text tool from (x0, y0) to (x1, y1), in points. */
+export async function dragText(page: Page, pageNumber: number, [x0, y0, x1, y1]: PointBox): Promise<void> {
   await page.getByRole("button", { name: "Select text" }).click();
   // A page is drawn once it nears the screen, so go to it as a user would.
   await page.locator(`#page-${pageNumber}`).scrollIntoViewIfNeeded();
   await expect(page.getByRole("img", { name: `Page ${pageNumber}` })).toBeVisible();
-  const [midX, midY] = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const along = x1 - x0 >= y1 - y0;
   // A drag selects nothing until the page's text has reached the page, so drag until the picker opens.
   await expect(async () => {
-    await drag(page, pageNumber, along ? [x0 + 1, midY] : [midX, y0 + 1], along ? [x1 - 1, midY] : [midX, y1 - 1]);
+    await drag(page, pageNumber, [x0, y0], [x1, y1]);
     await expect(page.getByRole("combobox", { name: "Type for this mark" })).toBeVisible({ timeout: 500 });
   }).toPass();
 }

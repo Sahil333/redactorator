@@ -6,7 +6,9 @@
     what each built, what it changed from this plan, and every measure the
     phase recorded. Revised on 14 December 2026 after each of two design
     reviews, and again after a re-check of the second. What changed is in
-    Appendix B.
+    Appendix B. Amended on 17 December 2026, after the author's test by
+    hand: a selection on a scan is made by letter, on each letter's place as
+    the reader found it (G15, T25, T26, T47; measured in Appendix D).
 *   **Date:** 2026-12-13
 
 This is the design for phase 7 of the Implementation Plan
@@ -21,7 +23,7 @@ removing a document.
     part of the repository. "(brief 15)" in brackets is the number of a
     decision in that brief, given to show where a rule came from. Each rule is
     restated here, and where the two differ this document takes precedence.
-*   **Numbers.** G1 to G32 are this design's goals and T1 to T46 its
+*   **Numbers.** G1 to G32 are this design's goals and T1 to T47 its
     decisions. A bullet with no number states a fact, or what follows from a
     numbered decision. Earlier designs have their own numbers; they are
     written "phase 5 G4".
@@ -221,8 +223,9 @@ Two more things have to change for OCR to fit:
 *   **G14. OCR's words are in the working copy as invisible text**, one text
     object per word, each at its own word box (brief 12, 14). Selection, Auto's
     two stages and spread then read them as they read any text.
-*   **G15. On a picture the user selects whole words**, or draws a box
-    (brief 13).
+*   **G15. On a picture the user selects letters, as on typed text**, takes
+    a whole word with a double click, or draws a box (brief 13; changed by
+    the author on 17 December 2026 from "selects whole words": T25, T47).
 
 ### Deleting on a picture
 
@@ -501,8 +504,8 @@ Two more things have to change for OCR to fit:
 *   **Given**: a joined scan whose lines lean by 2 degrees.
 *   **When**: the user drags across a name, approves, and downloads the
     cleaned file in Redact.
-*   **Then**: the selection takes whole words. The file is written, not
-    refused. One black box leans with each word of the name. Under and around it, the
+*   **Then**: the selection takes the letters dragged over, from the name's
+    first letter to its last (T25). The file is written, not refused. One black box leans with each word of the name. Under and around it, the
     picture's pixels are blank over the padded region, and the name's text is
     gone from the file. Ink of the name that OCR placed outside the region,
     if any, stays. The words on the lines above and below are printed as
@@ -679,7 +682,7 @@ Two more things have to change for OCR to fit:
 
 ## Technical Plan (Architecture)
 
-T1 to T46 are this design's decisions. Each carries one of two labels.
+T1 to T47 are this design's decisions. Each carries one of two labels.
 **(author)** means the author chose it, among options put to them, in the
 brainstorm, in drafting or in a review. **(drafted)** means the drafting
 session wrote it and the author approved it with its section; the author may
@@ -994,6 +997,37 @@ Changed:
     worker loads none for it.
 *   **T20 (author; kept in the second review).** A document is read again
     only by removing it and adding the file again (A52).
+*   **T47 (author, 17 December 2026; measured in Appendix D).** Each stored
+    word of two letters or more carries the place of each of its letters, as
+    the reader found it: `edges`, the edge between each two neighbouring
+    letters as a share of the word's length from its start, one fewer than
+    its letters, each greater than the one before and between 0 and 1.
+    *   **The rule.** The recogniser reads a line as time steps and gives
+        each letter at one step. A word's own ends are already placed by the
+        steps of its first and last letters: half a step before the first's
+        and a step and a half after the last's (`recognizer.ts`, `decode`).
+        So a letter read at step `s` is taken to be centred on `s + 0.5`,
+        and the edge between two letters lies halfway between their centres:
+        at `(s₁ + s₂) / 2 + 0.5` steps. Appendix D measured this rule
+        against equal parts of the word's box and against four others; it
+        was the best of the six on every set, and it agrees with how the
+        word's ends are placed.
+    *   **Shares, not points.** An edge is kept as a share of the word's
+        length, measured in the straightened crop the recogniser read. The
+        layer step and the writer lay it along the word's box on the page,
+        as they lay equal parts today. On a photo seen at an angle the share
+        along the crop and along the page's box differ by a little; Appendix
+        D's phone set measures the whole of it.
+    *   **A word without edges**, a word of one letter, a word stored before
+        this change or a word a test gives without them, has its letters as
+        equal parts of its box, as before. Nothing is migrated.
+    *   A word whose `edges` are not as above is damaged, and so is its
+        page's file, as any other damaged field makes it (T18).
+    *   The Python reference (`tools/ocr/reference.py`) does not compute
+        edges: they are a function of the steps the parity tier already
+        compares, and `recognizer.test.ts` checks the rule.
+    *   Spreading and matching are unchanged: they read the page's text,
+        whose letters are the same.
 
 ### 8. Our layer
 
@@ -1008,7 +1042,11 @@ Changed:
     neighbouring words whatever their gap, two words whose boxes touch
     included. M0 measured why: with the gaps alone, a space was read between
     only 93.5% to 94.8% of the engine's neighbouring words; this way, between
-    99.6% to 99.7%. Padding is never written. The whole layer of a page goes
+    99.6% to 99.7%. Padding is never written. **(Author, 17 December 2026,
+    T47.)** A word with `edges` sets the horizontal scaling before each of
+    its letters (`Tz`), so that each letter's advance runs from its edge to
+    the next and MuPDF reads each letter's box at its place; a word without
+    them is written with one scaling, as before. The whole layer of a page goes
     into a content stream of its own, added after the page's other content.
     **(S2, Q10)** Nothing finds that stream again: at export the layer is
     taken out by MuPDF's removal of text not drawn (T34), so it must stay in
@@ -1042,13 +1080,16 @@ Changed:
 *   **T23 (drafted).** Which characters are OCR's is known from the stored
     words. After writing, the worker reads the page text and records each
     stored word's offsets in it; the stored page text carries those ranges
-    and each word's four corners. A letter that only lies inside a word box,
+    and each word's four corners, and from 17 December 2026 its `edges` (T47),
+    so the writer has each letter's place along the leaning word without
+    reading it back from upright letter boxes. A letter that only lies inside a word box,
     such as a typed stamp, is not OCR's. The space our layer writes after a
     word (T21) belongs to our layer, but is in no word's range: it is read
     between two words' ranges, and a mark on a word does not hold it.
 *   **T24 (drafted; changed in both reviews).** The layer step checks each
     word: it reads back at its offsets with its text and, within half a
-    point, its box. A word that fails is left out of the layer and recorded
+    point, its box: each letter's box at its place from `edges` (T47), or
+    at its equal part of the word's box when it has none. A word that fails is left out of the layer and recorded
     in the stored words as `unplaced`; the reading is kept. The step also
     checks that no letter the working copy had before is gone and no picture
     pixel changed. A failure there fails the step: the document joins with
@@ -1062,6 +1103,9 @@ Changed:
         with no stored words stays joined and unread, whatever the setting.
     *   Browser tests name the tag through one constant, so a move changes
         one line of the tests.
+    *   **T47 moves no tag.** A working copy made before it holds only
+        words without `edges`, and their layer is written as before; only a
+        reading made after it has words with them.
     *   There are no users, so nothing else is migrated.
 
 ### 9. Selecting and deleting on OCR text
@@ -1085,21 +1129,47 @@ MuPDF to delete text in.
 | `stand-in-missing`, the half-degree rule (`refuseUnwritable`, phase 5 D21) | In Pseudonymise, a value on a line turned more than half a degree from a quarter turn, or whose first letter has no origin, refuses the file before anything is written |
 | `partly-covered-drawing`, `drawing-under-value` | The rules for drawings; unchanged here |
 
-*   **T25 (drafted).** A selection that touches OCR characters grows to whole
-    words. A mark on OCR text is a text mark like any other.
-*   **T26 (author, brief 14 and 15).** For a text edit on OCR characters:
+*   **T25 (drafted; changed by the author on 17 December 2026).** A
+    selection on OCR characters is made by letter, as on typed text: a drag
+    takes the letters it passes over, and Shift with an arrow moves its end
+    a letter at a time. A double click takes the word under it, as on typed
+    text (`app/useTextSelection.ts`, `onDoubleClick`): the run of letters
+    between two of our layer's spaces, which is the word OCR read, since our
+    layer writes a space after every word but the last on its line (T21). A
+    mark on OCR text is a text mark like any other. Until 17 December 2026 a
+    selection that touched OCR characters grew to whole words; the author
+    changed it after testing by hand, on "MUTHULAKSHMI/SBIN", which OCR reads
+    as one word.
+*   **T26 (author, brief 14 and 15; part of a word added by the author on
+    17 December 2026).** For a text edit on OCR characters:
     *   **Text:** one removal area per letter, as high as the letter's ink on
-        its line.
+        its line. With T47 the letters of our layer are at their stored
+        places, so each area is where its letter was read.
     *   **Pixels:** the word's box from the stored words, grown by 25% of its
         height at each end along the line and 10% across it, cut into slices
         about half its height long; each slice's upright box is blanked as a
         pixel-only region.
+    *   **A mark that covers a whole word** behaves exactly as above: the
+        same padded region, the same box.
+    *   **A mark on part of a word** blanks the part of the word's box from
+        its first marked letter's start to its last marked letter's end, at
+        the places `edges` gives (T47), or at equal parts for a word without
+        them. An end that is the word's own end is grown by 25% of the
+        word's height, as above; an end inside the word is grown by 4% of
+        the word's height (Appendix D: with none, 17% to 22% of such cuts
+        left more than 5% of a marked letter's ink). Across the line it is
+        grown by 10%, as above. It is cut into slices the same way. A mark that runs over two words takes the end
+        of the first and the start of the second, each so.
     *   **In Redact:** one filled four-corner box is drawn over the padded
-        region. What "may be blank" for the checker is the union of the
-        slices, which is slightly larger than the drawn box.
+        region, the part's padded region on part of a word. What "may be
+        blank" for the checker is the union of the slices, which is slightly
+        larger than the drawn box.
+    *   **In Pseudonymise** the stand-in is written as T36 says, at the
+        marked letters, and the slices blanked are the part's.
     *   **Its type (author, 15 December 2026).** With "Print type in the
         redaction box" on, the type leans along the line, centred in the
-        leaning box. The in-app check reads it back there: a letter is the
+        leaning box; on part of a word, centred on the part's own box, which
+        lies inside the padded one. The in-app check reads it back there: a letter is the
         box's own type when its centre lies inside the leaning box, and every
         other rule on text under a box stays as today. As on an upright box,
         a box prints no type where another box lies over the letters its type
@@ -2434,6 +2504,185 @@ has not been run since.
 
 --------------------------------------------------------------------------------
 
+## Appendix D: Selection by character on scans
+
+The author tested the built phase by hand on 17 December 2026 and asked for a
+selection on a scan to be made by letter, the whole word only on a double click,
+as on typed PDFs: their example was "MUTHULAKSHMI/SBIN", which OCR reads as one
+word. They chose to store each letter's place as the reader found it, and to
+measure first. This appendix holds that measure (Stage 1), written before the
+code, and what was built from it (T25, T26, T47).
+
+### The question
+
+Do the recogniser's time steps place the edges between a word's letters better
+than cutting the word's box into equal parts?
+
+### How it was measured
+
+*   **Data.** The program-made sets of the engine spike (`sets/` in the data
+    folder): `s1-t0` level, `s1-t2` and `s1-t5` tilted 2 and 5 degrees,
+    `s2-phone` imitated phone photos; 214 pages each, pictures of the
+    synthetic forms phase 6 measured on. Each page's file gives the map from
+    the typed page to the picture, and each page's `.ink.png` gives, for each
+    pixel of text ink, the letter it belongs to.
+*   **Reading.** The Python reference of the engine (`tools/ocr/reference.py`),
+    which the app's port matches in the parity tier, read every page scaled as
+    the app scales it (T42, by its box average), and kept, for each line, its
+    crop's map and each character's run of time steps.
+*   **The truth.** Each letter's box as MuPDF reads it in the typed PDF, taken
+    through the page's map into the picture and through the line's crop into
+    the straightened line; the true edge between two letters is halfway between
+    the first's right side and the second's left side, at the middle of their
+    height.
+*   **The words.** Every word the engine read right (its text the same as a
+    word of the typed page whose centre lies inside it) with two letters or
+    more, and every edge between two of its letters. Lines the reader turned a
+    quarter, 153 to 209 a set, were left out.
+*   **Errors** are along the line, as a share of the line's height (the
+    straightened crop's height, which is the word box's height).
+*   **Cuts.** Each edge is cut twice: with the letters before it marked and with
+    the letters after it marked. A cut leaves ink when more than 5% of any of
+    the three marked letters nearest the cut lies on the unmarked side of the
+    blanked part's end, and blanks the neighbour when more than 25% of any of
+    the three unmarked letters nearest it lies on the marked side. Only the
+    position along the line is judged; across it, the 10% padding is
+    unchanged. Letters of fewer than 5 ink pixels are not judged.
+
+### The edge between two letters
+
+Median / 90th / 99th percentile of the error, as a share of the line's height.
+
+| Set | Words | Edges | (a) Equal parts of the word's box | (b) The steps: halfway, and half a step on (T47) |
+| :--- | ---: | ---: | :--- | :--- |
+| `s1-t0`, level | 64,611 | 288,562 | 0.072 / 0.195 / 0.387 | 0.042 / 0.107 / 0.172 |
+| `s1-t2`, 2 degrees | 64,300 | 287,063 | 0.069 / 0.188 / 0.373 | 0.042 / 0.105 / 0.170 |
+| `s1-t5`, 5 degrees | 64,458 | 288,018 | 0.069 / 0.187 / 0.369 | 0.042 / 0.106 / 0.171 |
+| `s2-phone` | 63,797 | 285,536 | 0.065 / 0.174 / 0.340 | 0.042 / 0.104 / 0.168 |
+
+(b) is better than (a) at the 90th percentile on every set, by about 45%, so
+the work went on. The other rules the steps support, at the 90th percentile on
+the four sets in the same order:
+
+| Rule | 90th percentile |
+| :--- | :--- |
+| Halfway between the two letters' steps, no half step on | 0.147, 0.146, 0.144, 0.142 |
+| Halfway between the end of the first letter's run of steps and the start of the second's, half a step on | 0.108, 0.107, 0.108, 0.107 |
+| Half a step before the second letter's step | 0.158, 0.149, 0.150, 0.137 |
+| A step and a half after the first letter's step | 0.155, 0.150, 0.149, 0.144 |
+
+The rule chosen, (b), is the best of these on every set; the second row comes
+within 0.003 of it, as the recogniser gives most letters at one step only. (b)
+is also the rule the word's own ends already follow (T47).
+
+### Cutting at the edge
+
+The share of cuts, in percent, that leave more than 5% of a marked letter's ink
+outside the blanked part, and that blank more than 25% of the unmarked
+neighbour; 577,124, 574,126, 576,036 and 571,072 cuts a set. "True edge" cuts
+at the truth itself: what ink and blur alone leave.
+
+| Cut at | Padding at the cut | Level | 2 degrees | 5 degrees | Phone |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| (a) equal parts | none | 28.0 / 13.5 | 28.8 / 13.5 | 28.8 / 13.4 | 30.8 / 13.6 |
+| (a) equal parts | 4% of the height | 17.4 / 22.6 | 17.5 / 23.1 | 17.5 / 23.0 | 18.3 / 24.2 |
+| (b) the steps | none | 16.6 / 3.7 | 18.0 / 4.0 | 18.0 / 4.0 | 22.2 / 5.0 |
+| (b) the steps | 2% | 10.3 / 6.7 | 11.2 / 7.2 | 11.2 / 7.3 | 14.2 / 9.0 |
+| (b) the steps | 4% | 6.1 / 11.3 | 6.6 / 12.3 | 6.6 / 12.2 | 8.5 / 15.0 |
+| (b) the steps | 5% | 4.6 / 14.5 | 4.9 / 15.5 | 4.9 / 15.4 | 6.4 / 18.9 |
+| (b) the steps | 10% | 0.8 / 38.3 | 0.9 / 40.7 | 0.9 / 40.4 | 1.3 / 45.6 |
+| True edge | none | 0.1 / 0.0 | 0.2 / 0.0 | 0.1 / 0.0 | 0.3 / 0.0 |
+
+The same cuts of (b) at the harder thresholds: more than a quarter of a marked
+letter's ink left, and more than half of the neighbour's blanked.
+
+| Padding at the cut | Level | 2 degrees | 5 degrees | Phone |
+| :--- | :--- | :--- | :--- | :--- |
+| none | 3.7 / 0.3 | 4.0 / 0.3 | 4.0 / 0.3 | 5.0 / 0.5 |
+| 2% | 1.9 / 0.7 | 2.0 / 0.7 | 2.1 / 0.7 | 2.6 / 1.1 |
+| 4% | 0.9 / 1.4 | 0.9 / 1.5 | 1.0 / 1.5 | 1.3 / 2.3 |
+
+**The padding chosen: 4% of the word's height at an end inside the word**
+(T26). With none, one cut in six to one in five leaves more than 5% of a marked
+letter's ink, and one in 20 to 27 leaves more than a quarter of it. At 4% those
+fall to 6.1% to 8.5% and to 0.9% to 1.3% of cuts, and a neighbour loses more
+than half of its ink about as often as a marked letter keeps a quarter of its
+own. The cost
+is that a neighbour loses more than a quarter of its ink in 11% to 15% of cuts,
+against 4% to 5% with none. 4% of a word box is about 5% of the printed
+letters' height (Appendix C: the printed size over the box's height is 0.77 to
+0.84). Both rows go to the author with the pull request.
+
+Today's rule blanks the whole word's padded region, so it leaves none of the
+marked letters' ink and blanks every unmarked letter of the word.
+
+### The app's own reader, after the change
+
+The app's TypeScript reader (`engine/ocr/paddle/`, with the shipped models on
+ONNX Runtime Web under Node, one thread, as the parity tier runs them) read
+every fourth page of each set, 54 a set, with the app's scaling, and its words'
+stored `edges` were judged as above, the blanked part's end placed as the
+writer places it (along the word box's upper edge, from its upper start).
+Beside each, Stage 1's forecast for (b).
+
+| Set | Edges | Error, median / 90th / 99th | Cuts leaving more than 5%, none / 4% | Forecast | Neighbour more than 25%, none / 4% | Forecast |
+| :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Level | 75,694 | 0.042 / 0.107 / 0.170 | 16.9 / 6.2 | 16.6 / 6.1 | 3.7 / 11.4 | 3.7 / 11.3 |
+| 2 degrees | 75,315 | 0.042 / 0.106 / 0.169 | 18.4 / 6.8 | 18.0 / 6.6 | 4.2 / 12.6 | 4.0 / 12.3 |
+| 5 degrees | 75,505 | 0.041 / 0.105 / 0.168 | 18.2 / 6.6 | 18.0 / 6.6 | 4.0 / 12.3 | 4.0 / 12.2 |
+| Phone | 75,064 | 0.041 / 0.104 / 0.166 | 23.0 / 8.8 | 22.2 / 8.5 | 5.1 / 15.5 | 5.0 / 15.0 |
+
+At 4%, more than a quarter of a marked letter's ink is left by 0.85%, 0.98%,
+0.92% and 1.25% of cuts. Of the words read right with two letters or more, 0, 3,
+9 and 4 a set carried no edges, their steps falling out of order inside the
+word, and are cut at equal parts. On the phone set the share along the
+straightened crop is laid along the page's box (T47) and the numbers hold.
+
+### What was built
+
+*   The recogniser gives each word of two letters or more its `edges`
+    (`recognizer.ts`, `letterEdges`), and they pass with the word to the stored
+    words, the layer step and the OCR ranges of the page's text. The layer
+    writes such a word with `Tz` before each letter (T21); a word without edges
+    is written byte for byte as before.
+*   `selectionPieces` no longer grows a range to whole words (T25). A double
+    click needed no change: `wordAround` takes the run of letters between our
+    layer's spaces.
+*   The writer's region for a mark on part of a word is
+    `common.ts:markedRegion`, with `PAD_INNER` 4%; a mark on a whole word takes
+    the same path with the same numbers as before, and every earlier leak
+    entry's recorded Redact output is unchanged.
+*   **Proof.** Six leak entries, `ocr-part-first`, `-middle` and `-last` on
+    `fixtures/ocr-part-level.pdf` and `ocr-part-tilt-5.pdf`, in Redact and
+    Pseudonymise: the marked letters' ink gone (`ink`, tolerance 0), the
+    picture unchanged outside the part's slices, where most of the word's other
+    letters lie, and the marked text in no text of the file (`absent`). Browser
+    tests in `scan-redact.spec.ts`: a drag inside a word takes only the letters
+    dragged over and only their part is blanked; a double click takes the word.
+    `layer.test.ts` reads each letter of a word with edges back at its place
+    within half a point at 0, 2 and 5 degrees; `recognizer.test.ts` holds the
+    rule.
+*   **Changed by the author's leave (17 December 2026).** A leak entry's word
+    may carry `edges`, and an entry's `since` may be `T47`
+    (`tests/oracle/tests/test_manifest.py`). A mark may be
+    `{ page, drag: [x0, y0, x1, y1] }`, a drag from one point to the other:
+    `ocr-value-in-two-pieces` relied on whole words, its drag running down from
+    the middle of one piece to the middle of the other, and now drags from the
+    first piece's first letter to the second's last, with the same output.
+*   **A bug found on the way:** `layerWords` (`engine/core/stored/ocr.ts`) kept
+    only a stored word's text, box, line and score, so no edges would have
+    reached the layer; it now keeps every field but `unplaced`.
+*   **Left.** A cut whose edge the reader placed badly leaves ink that no
+    check sees: at 4%, more than a quarter of a marked letter's ink in about 1
+    cut in 100 (above). Words read before this change have no edges and are cut
+    at equal parts, where more than 5% of a marked letter's ink is left by 17%
+    to 18% of cuts even at 4% padding. On a tilted line the upright boxes of
+    two neighbouring letters overlap near their edge, and a drag that starts or
+    ends there takes the earlier letter. Auto's findings on part of an OCR word
+    are cut the same way as a hand mark.
+
+--------------------------------------------------------------------------------
+
 ## Detailed Implementation Plan
 
 **How paths are written.** A path is given in full the first time it appears
@@ -2554,8 +2803,10 @@ tag folder):
 ```text
 Reading.pictures?: Picture[][]                       per page; absent reads as none   (S1)
   Picture = { key, place (a matrix), width, height }
-PageText.ocrWords?: { start, end, quad }[]           ranges of OCR characters, one
+PageText.ocrWords?: { start, end, quad, edges? }[]   ranges of OCR characters, one
                                                      per word; absent reads as none   (S1)
+                                                     `edges` copied from the stored
+                                                     word (T47)
 ```
 
 *   `key` is the number of the picture's object in the working copy, or the
@@ -2576,8 +2827,13 @@ PageText.ocrWords?: { start, end, quad }[]           ranges of OCR characters, o
 format:  "redactorator-ocr-page", version: 1
 stamp?:  { engine, detector (sha256), recognizer (sha256), maxSide }
 outcome: "none" | { progress: 1 | 2 } | "read" | { failed: code }
-words[]: { text, quad (page points), line, score, unplaced? }
+words[]: { text, quad (page points), line, score, edges?, unplaced? }
 ```
+
+*   `edges` (T47): the edges between the word's letters, each a share of its
+    length from its start; absent on a word of one letter and on words read
+    before 17 December 2026. The format's version stays 1: a file without it
+    reads as before.
 
 *   `stamp` is there once an engine has answered for the page. A page marked
     `progress` or `none` has none.
@@ -2598,7 +2854,7 @@ real one in S5):
 
 ```text
 EnginePixels = { width, height, rgba }        the picture after T10's turn and T42's scaling
-EngineWord   = { text, quad, line, score }    quad in the pixels of EnginePixels
+EngineWord   = { text, quad, line, score, edges? }    quad in the pixels of EnginePixels; edges (T47) shares of its length
 OcrEngine    = { stamp, read(pixels, picture: { page, index }): Promise<EngineWord[]> }
 load(): Promise<OcrEngine>                    rejects with an engine code
 ```
@@ -2610,7 +2866,7 @@ engine does not use it; the fake finds its words by it.
 table a test gives the fake (S0 writes them, S1 reads them):
 
 ```text
-words: { page, picture, words: { text, quad, line }[] }[]
+words: { page, picture, words: { text, quad, line, edges? }[] }[]
 ```
 
 `picture` is the same index. `quad` is in the picture's own pixels after
