@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { chromium, expect, type FullConfig } from "@playwright/test";
 import { startOidcStandIn } from "../../server/standins/oidc";
@@ -9,9 +9,11 @@ import { account, accountButton, accountIdOf, razorpayStandIn, sharedAccount, sh
  * The global setup: starts the sign-in and Razorpay stand-ins for the run, signs the shared test
  * account in through the first, gives that account a grant ten years long with the built `account`
  * command, and saves the signed-in browser state every test starts from and the account's id. The
- * answer stops the stand-ins.
+ * answer stops the stand-ins. First it deletes the payment-off run's results, so this run's coverage
+ * never merges counts an older payment-off run left.
  */
 export default async function setup(config: FullConfig): Promise<() => Promise<void>> {
+  await rm(new URL("../../test-results-signup/", import.meta.url), { recursive: true, force: true });
   const baseURL = config.projects[0]?.use.baseURL;
   const oidc = await startOidcStandIn(standIn);
   const { keyId, keySecret, planId, port, webhookSecret } = razorpayStandIn;

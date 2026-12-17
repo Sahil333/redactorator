@@ -49,3 +49,13 @@ export async function issueRecord(db: Db, key: RecordKey, accountId: string, sta
   logEvent(db, accountId, now, "record", { state, good_until: claims.good_until });
   return new SignJWT(claims).setProtectedHeader({ alg: "ES256", kid: key.keyId }).setSubject(accountId).setIssuedAt(now).sign(key.privateKey);
 }
+
+/**
+ * The signed record of an account while payment is off (docs/designs/sign-up-only.md, section 2):
+ * a paid record with no limit, which each check-in moves 38 days on, whatever the account's stored state.
+ */
+export async function issueOpenRecord(db: Db, key: RecordKey, accountId: string, now: number): Promise<string> {
+  const until = now + paidRecordLife;
+  logEvent(db, accountId, now, "record", { state: "paid", good_until: until });
+  return new SignJWT({ state: "paid", good_until: until, paid_until: until, charge_failed: false, will_not_renew: false }).setProtectedHeader({ alg: "ES256", kid: key.keyId }).setSubject(accountId).setIssuedAt(now).sign(key.privateKey);
+}

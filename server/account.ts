@@ -5,7 +5,7 @@ import { record } from "./events";
 import { inAccountQueue, liveSubscriptionsOf, notSynced, storedSubscriptions, syncAccount, unfinished, type Log } from "./paidTime";
 import { lockDate, paidUntil, remainingOf, stateOf } from "./plan";
 import type { RazorpayClient } from "./razorpay";
-import { issueRecord } from "./record";
+import { issueOpenRecord, issueRecord } from "./record";
 import type { SignedIn, sessions } from "./session";
 
 /** How long a check-in waits for Razorpay before it answers from what the server has. */
@@ -42,7 +42,8 @@ async function syncWhenDue(db: Db, razorpay: RazorpayClient, accountId: string, 
 
 interface AccountSettings {
   readonly db: Db;
-  readonly razorpay: RazorpayClient;
+  /** Undefined when payment is off. */
+  readonly razorpay: RazorpayClient | undefined;
   readonly recordKey: RecordKey;
   readonly session: ReturnType<typeof sessions>;
   readonly now: () => number;
@@ -53,11 +54,14 @@ interface AccountSettings {
 /**
  * `GET /api/v1/account`, the check-in: the account's id, state and address; for a free account how
  * many documents it may still add; for a free or paid one its signed record. 401 with no good session.
+ * With payment off every account is answered paid with the open record, its stored state neither
+ * read nor logged (docs/designs/sign-up-only.md, section 2).
  */
 export function accountRoutes({ db, razorpay, recordKey, session, now, log }: AccountSettings): Hono<SignedIn> {
   const routes = new Hono<SignedIn>();
   routes.get("/", session.requireAccount, async (c) => {
     const { id, email } = c.get("account");
+    if (razorpay === undefined) return c.json({ id, state: "paid", email, record: await issueOpenRecord(db, recordKey, id, now()) });
     await syncWhenDue(db, razorpay, id, now(), log);
     const state = stateOf(db, id, now());
     if (lastState(db, id) !== state) record(db, id, now(), "state", { to: state });

@@ -1,13 +1,13 @@
 import { useId, useRef, useState, type ComponentProps } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress } from "./client";
+import { checkoutAddress, paymentShown } from "./client";
 import { PlanDialog } from "./PlanDialog";
 
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
  * account's menu: the address, the plan, the way to pay or "Manage plan", which opens "Your plan",
- * and "Sign out". `placement` is "under" in the projects page's header, and "beside" at the foot of
+ * and "Sign out". A build that hides payment leaves a paid account's plan and "Manage plan" out. `placement` is "under" in the projects page's header, and "beside" at the foot of
  * an open project's panel strip. Closing "Your plan" gives focus back to the button.
  */
 export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
@@ -35,8 +35,12 @@ export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof M
         <p aria-hidden="true" className="max-w-72 truncate px-3 py-1.5 text-ink-muted">
           {account.email}
         </p>
-        <p className="px-3 py-1.5 text-ink-muted">{account.state === "paid" ? "Paid plan" : "Free plan"}</p>
-        {account.state === "paid" ? <MenuItem label="Manage plan" onSelect={() => setPlanOpen(true)} /> : <MenuItem label="Upgrade" onSelect={() => leaveFor(checkoutAddress)} />}
+        {paymentShown || account.state !== "paid" ? (
+          <>
+            <p className="px-3 py-1.5 text-ink-muted">{account.state === "paid" ? "Paid plan" : "Free plan"}</p>
+            {account.state === "paid" ? <MenuItem label="Manage plan" onSelect={() => setPlanOpen(true)} /> : <MenuItem label="Upgrade" onSelect={() => leaveFor(checkoutAddress)} />}
+          </>
+        ) : null}
         <MenuItem label="Sign out" onSelect={signOut} />
       </MenuPopover>
       {planOpen && account.state === "paid" ? (

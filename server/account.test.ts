@@ -19,11 +19,11 @@ afterAll(() => server.close());
 const grant = (accountId: string, until: number) =>
   server.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'grant', ?, ?, 0)").run(accountId, `grant-${until}`, until);
 
-/** The check-in's answer, with its record's claims once the record's signature checks. */
-async function answerOf(checkIn: () => Promise<Response>, at = server.clock.now) {
+/** The check-in's answer, with its record's claims once the record's signature checks with the key of `on`, the shared server unless a test names its own. */
+async function answerOf(checkIn: () => Promise<Response>, at = server.clock.now, on = server) {
   const body: unknown = await (await checkIn()).json();
   const { record, ...answer } = typeof body === "object" && body !== null ? Object.fromEntries(Object.entries(body)) : {};
-  const claims = typeof record === "string" ? (await jwtVerify(record, server.recordKey.publicKey, { currentDate: new Date(at * 1000) })).payload : undefined;
+  const claims = typeof record === "string" ? (await jwtVerify(record, on.recordKey.publicKey, { currentDate: new Date(at * 1000) })).payload : undefined;
   return { answer, claims };
 }
 
@@ -229,4 +229,24 @@ test("a check-in whose sync fails, as for an unfinished subscription Razorpay do
   expect((await answerOf(checkIn)).answer).toMatchObject({ state: "free" });
 
   expect(server.logged.filter((line) => line.includes(` check-in: ${id} `))).toEqual([expect.stringMatching(/ not synced: Razorpay refused \(400\): The id provided does not exist$/)]);
+});
+
+test("with payment off a new account's check-in answers it paid with a record good for 38 days, logs no change of state, and makes no call to Razorpay", async () => {
+  const off = await startTestServer({ paymentOff: true });
+  try {
+    const { id, checkIn } = await off.signedIn("open@example.com");
+    // A checkout left unfinished, which a check-in with payment on would sync with Razorpay first.
+    off.db.prepare("insert into razorpay_subscriptions (id, account_id, plan_id, status, created_at) values ('sub_Open000000000', ?, 'plan_unit', 'created', ?)").run(id, off.clock.now);
+    const now = off.clock.now;
+    const before = (await off.razorpay.calls()).length;
+
+    expect(await answerOf(checkIn, now, off)).toEqual({
+      answer: { id, state: "paid", email: "open@example.com" },
+      claims: { sub: id, iat: now, state: "paid", good_until: now + 38 * day, paid_until: now + 38 * day, charge_failed: false, will_not_renew: false },
+    });
+    expect(recent(off.db, id, 20).filter(({ kind }) => kind === "state")).toEqual([]);
+    expect((await off.razorpay.calls()).length).toBe(before);
+  } finally {
+    await off.close();
+  }
 });

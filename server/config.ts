@@ -56,10 +56,12 @@ export interface Config {
   /** Signs the session cookie. */
   readonly sessionSecret: string;
   readonly record: RecordKey;
-  readonly razorpay: RazorpaySettings;
+  /** Undefined when payment is off (`PAYMENT=off`): no billing route, no webhook, no sweep, every account answered paid. */
+  readonly razorpay: RazorpaySettings | undefined;
 }
 
-const required = [
+/** The settings the server needs whether or not payment is off. */
+const serverRequired = [
   "HOST",
   "PORT",
   "APP_DIR",
@@ -71,11 +73,10 @@ const required = [
   "SESSION_SECRET",
   "RECORD_PRIVATE_KEY",
   "RECORD_KEY_ID",
-  "RAZORPAY_KEY_ID",
-  "RAZORPAY_KEY_SECRET",
-  "RAZORPAY_WEBHOOK_SECRET",
-  "RAZORPAY_PLAN_ID",
-] as const;
+];
+/** The settings the server needs to take payment. */
+const razorpayRequired = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_PLAN_ID"];
+const razorpayAll = [...razorpayRequired, "RAZORPAY_API_BASE", "RAZORPAY_CHECKOUT_URL"];
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -131,8 +132,27 @@ function originOf(value: string, setting: string): string {
   return url.origin;
 }
 
+/**
+ * Whether payment is off: `PAYMENT=off`, with no Razorpay setting beside it, since a host that holds
+ * Razorpay's keys takes payment. Blank is payment on; any other value stops the server.
+ */
+function readPaymentOff(env: Env): boolean {
+  const payment = env.PAYMENT ?? "";
+  if (payment === "") return false;
+  if (payment !== "off") throw new SettingsError(["PAYMENT"], "Not a value for PAYMENT (off, or leave it out)");
+  const set = razorpayAll.filter((name) => (env[name] ?? "") !== "");
+  if (set.length > 0) throw new SettingsError(set, "Set together with PAYMENT=off");
+  return true;
+}
+
 export function readConfig(env: Env): Config {
-  missing(env, required);
+  const paymentOff = readPaymentOff(env);
+  missing(env, paymentOff ? serverRequired : [...serverRequired, ...razorpayRequired]);
+  return { ...readServerConfig(env), razorpay: paymentOff ? undefined : readRazorpaySettings(env) };
+}
+
+/** The settings besides Razorpay's, once none is missing. */
+function readServerConfig(env: Env): Omit<Config, "razorpay"> {
   const port = Number(env.PORT);
   if (!/^\d{1,5}$/.test(env.PORT ?? "") || port < 1 || port > 65535) throw new SettingsError(["PORT"], "Not a port number");
   const appDir = env.APP_DIR ?? "";
@@ -152,7 +172,6 @@ export function readConfig(env: Env): Config {
     clientIpHeader: readClientIpHeader(env.CLIENT_IP_HEADER ?? ""),
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
-    razorpay: readRazorpaySettings(env),
   };
 }
 

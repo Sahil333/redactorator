@@ -15,13 +15,13 @@ afterAll(() => server.close());
 
 const ids = (n: number) => Array.from({ length: n }, () => crypto.randomUUID());
 
-/** A new account signed in, which can claim with any body and headers. */
-async function signedIn() {
+/** A new account signed in on `on`, the shared server unless a test names its own, which can claim with any body and headers. */
+async function signedIn(on = server) {
   const email = `${crypto.randomUUID()}@example.com`;
-  const cookie = cookiesOf(await server.signIn({ subject: `email|${email}`, email, verified: true }));
-  const id = accountByEmail(server.db, email)?.id ?? "";
+  const cookie = cookiesOf(await on.signIn({ subject: `email|${email}`, email, verified: true }));
+  const id = accountByEmail(on.db, email)?.id ?? "";
   const send = (body: string, headers: Record<string, string> = {}) =>
-    server.app.request("/api/v1/documents/claim", { method: "POST", body, headers: { Cookie: cookie, Origin: publicUrl, "Content-Type": "application/json", ...headers } });
+    on.app.request("/api/v1/documents/claim", { method: "POST", body, headers: { Cookie: cookie, Origin: publicUrl, "Content-Type": "application/json", ...headers } });
   const claim = async (claimed: readonly string[], allOrNothing = false) => {
     const answer = await send(JSON.stringify({ ids: claimed, allOrNothing }));
     expect(answer.status).toBe(200);
@@ -30,8 +30,8 @@ async function signedIn() {
   return { id, send, claim };
 }
 
-const grant = (accountId: string, until: number) =>
-  server.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'grant', ?, ?, 0)").run(accountId, `grant-${accountId}`, until);
+const grant = (accountId: string, until: number, on = server) =>
+  on.db.prepare("insert into entitlements (account_id, source, reference, paid_until, created_at) values (?, 'grant', ?, ?, 0)").run(accountId, `grant-${accountId}`, until);
 
 test("new ids are granted in the claim's order until 10 are counted, and the rest are not", async () => {
   const { id, claim } = await signedIn();
@@ -159,4 +159,31 @@ test("a claim from another origin is refused with 403, and one with no session w
   expect(signedOut.status).toBe(401);
   expect(await signedOut.json()).toEqual({ error: "signed-out" });
   expect(countedIds(server.db, id).size).toBe(0);
+});
+
+test("with payment off a claim of 15 ids grants all 15, answers the 10 documents an account with nothing counted has, and counts nothing", async () => {
+  const off = await startTestServer({ paymentOff: true });
+  try {
+    const { id, claim } = await signedIn(off);
+    const claimed = ids(15);
+
+    expect(await claim(claimed)).toEqual({ granted: claimed, remaining: 10 });
+    expect(countedIds(off.db, id).size).toBe(0);
+  } finally {
+    await off.close();
+  }
+});
+
+test("with payment off an account a grant left lapsed is answered the same way, and nothing is counted", async () => {
+  const off = await startTestServer({ paymentOff: true });
+  try {
+    const { id, claim } = await signedIn(off);
+    grant(id, off.clock.now - 8 * day, off);
+    const claimed = ids(3);
+
+    expect(await claim(claimed)).toEqual({ granted: claimed, remaining: 10 });
+    expect(countedIds(off.db, id).size).toBe(0);
+  } finally {
+    await off.close();
+  }
 });
