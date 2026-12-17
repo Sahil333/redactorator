@@ -3226,23 +3226,24 @@ the signature in the file; in the other order it went.
     boxes in the order the marks were made, and applies them in one pass.
 *   **Fix, in `engine/pdf/write/redact.ts` only.** The pass that blanks
     images and removes covered drawings runs over every box, as before. After
-    it, the writer looks for a part of a drawing still on the page that a box
-    contains, by the bounds MuPDF judges it by (within 1 pt). Only where it
-    finds one do the boxes that contain such parts go again, with images left
-    alone, in passes over groups no two boxes of which touch (within 1 pt, as
+    it, the writer looks for a part of a drawing still on the page whose
+    points a box holds (within 1 pt): a box that contains the part's bounds as
+    MuPDF judges them holds its points, whether or not MuPDF bounds it with its
+    stroke (it does not while a clip is pending, `W S`). Only where it finds
+    one do the boxes that hold such parts go again, with images left alone, in passes over groups no two boxes of which touch (within 1 pt, as
     MuPDF stores a box in single precision): each box goes in the first group
     none of whose boxes it touches. A part a box contains then meets no other
     box of that box's group, so MuPDF's first answer is the right one, and the
     part goes in that group's pass. A part no box contains is never answered
     "covered", so it stays, under every pass. A page where nothing a box
     contains is left is written exactly as before, so `redact-unchanged`'s
-    record holds, and images are blanked once, as before. Where a part cannot
-    be bounded, every box goes again in groups, which is right whatever the
-    page holds.
+    record holds, and images are blanked once, as before. A box that holds a
+    part's points but not its bounds goes again for nothing.
     - *A covering box and a partial box that touch each other*, as they
-      always do when both meet one drawing: only the covering box contains a
+      always do when both meet one drawing: only the covering box holds a
       part still drawn, so it alone goes again, and the part goes. Where both
-      contain parts, they fall into different groups.
+      hold parts, they fall into different groups
+      (`drawings-under-touching-covering-boxes`).
     - *A part that meets boxes of more than one group* is judged in each of
       those passes by the one box of that group it meets. It goes in the pass
       of a group whose box contains it, whatever the other groups' boxes
@@ -3250,8 +3251,11 @@ the signature in the file; in the other order it went.
       it, as a box over part of it alone does.
 *   **Proof.** Leak entries the outside checker judges, in Redact and
     Pseudonymise: the partial box and the covering box on the signature, in
-    both orders, with the stroke and its ink gone. `signature-stroke-under-box`
-    and `refused-drawing-partly-covered` are unchanged.
+    both orders, with the stroke and its ink gone; and two drawings on
+    `covering-boxes.pdf`, each under a box of its own, the two boxes touching,
+    which one second pass over both boxes would not clear.
+    `signature-stroke-under-box` and `refused-drawing-partly-covered` are
+    unchanged.
 
 **2. The warning sent the user to the wrong place.** "Cover the whole drawing
 with a margin around it" reads as a few points around the ink, but the bounds

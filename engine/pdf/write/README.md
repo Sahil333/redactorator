@@ -93,7 +93,7 @@ Used inside the folder:
   Redact annotations over each `textArea` with `REDACT_TEXT_REMOVE`. It then
   applies them over each `box` with `REDACT_IMAGE_PIXELS` and
   `REDACT_LINE_ART_REMOVE_IF_COVERED`, and again, without images, the boxes
-  that contain a drawing's part still drawn (`redact.ts:stillCovering`), one
+  that hold every point of a drawing's part still drawn (`redact.ts:stillCovering`), one
   pass for each group of them no two of which touch (`redact.ts:apartGroups`).
   It deletes the empty `/Annots` array the applied annotations leave, and only
   then `drawBoxes` paints the filled boxes.

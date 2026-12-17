@@ -2023,6 +2023,20 @@
     "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Signed"] }, { "check": "drawings", "boxes": [{ "page": 2, "box": [90, 597, 200, 652] }] }, { "check": "rendered", "exceptions": [{ "page": 2, "box": [78, 530, 332, 714] }] }]
   },
   {
+    "id": "drawings-under-touching-covering-boxes",
+    "spec": "8.5.3.2 Stroking",
+    "howItLeaks": "Two drawings each wholly under a box of its own, the two boxes touching and the small drawing's box also over part of the large drawing, with a box over part of the small drawing drawn first, stay in the file unless each covering box removes its drawing whatever other boxes touch it (CUJ 3)",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/covering-boxes.pdf",
+    "value": null,
+    "mark": { "page": 1, "box": [275, 652, 300, 672] },
+    "more": [{ "page": 1, "box": [240, 612, 360, 692] }, { "page": 1, "box": [75, 565, 275, 717] }],
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "drawings", "boxes": [{ "page": 1, "box": [75, 75, 275, 227] }, { "page": 1, "box": [275, 120, 300, 140] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [73, 73, 362, 229] }] }]
+  },
+  {
     "id": "annotation-on-a-base-state-off-layer",
     "spec": "8.11.4.3 Optional content configuration dictionaries; 8.11.2.2 Optional content membership dictionaries",
     "howItLeaks": "An annotation on a layer that is off only because the default configuration's BaseState is OFF would show once flattened",

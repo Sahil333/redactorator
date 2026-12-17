@@ -772,27 +772,17 @@ function apartGroups(boxes: readonly Box[]): Box[][] {
 }
 
 /**
- * Each of `boxes` that contains, within 1 pt, a drawing's part the page still draws, by the bounds
- * MuPDF's redaction judges it by. Where a part cannot be bounded, every box, as grouping them is
- * right whatever the page holds.
+ * Each of `boxes` that holds, within 1 pt, every point of a drawing's part the page still draws. A
+ * box that contains the part's bounds as MuPDF's redaction judges them holds its points, which lie
+ * inside them; one that holds the points but not the bounds goes again for nothing.
  */
-function stillCovering(page: mupdf.Page, boxes: readonly Box[]): readonly Box[] {
-  const holds = (box: Box, part: Box) => part.x0 >= box.x0 - 1 && part.y0 >= box.y0 - 1 && part.x1 <= box.x1 + 1 && part.y1 <= box.y1 + 1;
+function stillCovering(page: mupdf.Page, boxes: readonly Box[]): Box[] {
   const found = new Set<Box>();
-  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted there.
-  let failed = false;
-  drawnParts(page, ({ points }, _grow, reach) => {
-    try {
-      // A part's points lie inside its bounds, so only a part whose points a box holds is bounded.
-      const near = boxes.filter((box) => holds(box, around(points)));
-      if (near.length === 0) return;
-      const bounds = reach();
-      for (const box of near) if (holds(box, bounds)) found.add(box);
-    } catch {
-      failed = true;
-    }
+  const holds = (box: Box, [x, y]: Point) => x >= box.x0 - 1 && x <= box.x1 + 1 && y >= box.y0 - 1 && y <= box.y1 + 1;
+  drawnParts(page, ({ points }) => {
+    for (const box of boxes) if (points.every((point) => holds(box, point))) found.add(box);
   });
-  return failed ? boxes : boxes.filter((box) => found.has(box));
+  return boxes.filter((box) => found.has(box));
 }
 
 /** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */

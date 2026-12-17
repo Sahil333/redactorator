@@ -1165,6 +1165,14 @@ def signature_stroke() -> bytes:
     return write_pdf(objects, "/Root 1 0 R")
 
 
+# covering-boxes.pdf (CUJ 3): two zigzags stroked 2 pt wide, a large one over user space x 100-250,
+# y 100-200 and a small one over x 300-330, y 130-150, for boxes that each cover one drawing whole
+# and touch each other (docs/designs/pdf-leak-suite.md, Appendix B).
+def covering_boxes() -> bytes:
+    content = "q 0 0 0.5 RG 2 w 100 100 m 150 200 l 200 100 l 250 200 l S 300 130 m 310 150 l 320 130 l 330 150 l S Q\n"
+    return write_pdf(page_objects("/MediaBox [0 0 612 792]", stream("", content.encode()), ""), "/Root 1 0 R")
+
+
 def image_filter_not_last() -> bytes:
     """A JPEG whose image filter is followed by another, so its data can't be cut: preparation refuses the file."""
     w, h = SPACES_SIZE
@@ -3157,7 +3165,7 @@ if __name__ == "__main__":
                         ("image-filter-names", image_filter_names), ("image-filter-not-last", image_filter_not_last),
                         ("two-roles", two_roles), ("jpx-data", jpx_data), ("data-after-end", data_after_end), ("tight-lines", tight_lines), ("inherited-text-state", inherited_text_state), ("shading-graphics-state", shading_graphics_state),
                         ("abbreviated-stream-keys", abbreviated_stream_keys), ("hybrid-xfa", hybrid_xfa), ("grey-soft-masks", grey_soft_masks), ("image-prefilters", image_prefilters), ("jpeg-extension", jpeg_extension), ("jpeg-long-adobe", jpeg_long_adobe), ("icc-under-dct", icc_under_dct), ("inline-jpeg", inline_jpeg),
-                        ("tall-letter-boxes", tall_letter_boxes), ("signature-stroke", signature_stroke),
+                        ("tall-letter-boxes", tall_letter_boxes), ("signature-stroke", signature_stroke), ("covering-boxes", covering_boxes),
                         *[(f"marked-{where}", lambda where=where: marked_elsewhere(where)) for where in MARKED],
                         ("kept-names", kept_names), ("drawings", drawings), ("section-boxes", section_boxes), ("layer-states", layer_states),
                         ("jpeg-thumbnail", jpeg_thumbnail), ("actual-text-only", actual_text_only), ("wide-letter-boxes", wide_letter_boxes),
