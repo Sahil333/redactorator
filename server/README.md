@@ -226,7 +226,9 @@ in the header as `kid`. It has no standard expiry claim: the app checks the sign
 | `charge_failed` | Paid records only: the latest renewal's charge failed |
 | `will_not_renew` | Paid records only: the entitlement that ends last is a grant, or the current subscription is set to cancel or has ended |
 
-A lapsed account gets no record. Each record issued is logged as an event.
+A lapsed account gets no record. Each record issued is logged as an event. With payment off every
+record is a paid one whose `good_until` and `paid_until` are both 38 days after `iat` (see
+"Payment").
 
 ### The two real key pairs
 
@@ -474,7 +476,8 @@ commands still run, and are not used:
 
 ## Counting documents
 
-A free account may add 10 documents ever. The app claims each new document's id once the
+A free account may add 10 documents ever, while payment is on; with payment off nothing is counted
+(see "Payment"). The app claims each new document's id once the
 document is written, and keeps it only if it is granted. The body is exactly
 `{ ids, allOrNothing }`: at most 200 ids, each a UUID in the form `crypto.randomUUID()` makes (the
 engine's document ids; restated here, since the server imports nothing of the engine). Anything
@@ -721,9 +724,10 @@ payment on.
 - [ ] Razorpay's live key secret and the webhook's secret are in the host's secret store, not in a
       file. `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
 
-Razorpay in live mode: the owner's list is the design's "Before launch" (`docs/designs/payments-razorpay.md`), issue 145's
-items 14 to 24, each item named here by its number there. Item 16, international payments, is
-needed only for dollars and pounds, which are not built; item 24's Stripe items have left this list.
+Razorpay in live mode: the owner's list is the design's "Before launch"
+(`docs/designs/payments-razorpay.md`), issue 145's items 14 to 24, each item named here by its
+number there. Item 16, international payments, is needed only for dollars and pounds, which are not
+built; item 24's Stripe items have left this list.
 
 - [ ] Razorpay's verification of the business, and the account activated; subscriptions, UPI
       AutoPay and bank mandates switched on in live mode, with their price (item 14).

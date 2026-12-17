@@ -188,10 +188,12 @@ Not an owner decision: slice S2's pull request records this correction.
     `paymentShown` (section 3 and entry 13), where entry 1 reads `PAYMENT`,
     and the `server/account.test.ts` row of section 5. Section 2's "What the
     server logs for it" now says that `account show` works the state out
-    from paid time, not from events. Line references into
-    the files S2 changed were moved to match. Line references into code that
-    S1 moved, such as `server/config.ts:134` and `AccountMenu.tsx:38-39`,
-    still give the lines before S1 and were left as they are. The code was
+    from paid time, not from events. The text rewritten here gives the
+    lines on main, and the three line references outside the Detailed
+    Implementation Plan into files S2 changed were moved to match. Entries
+    24 to 27 still give those files' lines before S2. Other references into
+    code that S1 moved, such as `server/config.ts:134` and
+    `AccountMenu.tsx:38-39`, still give the lines before S1. The code was
     not changed.
 
 ### Still open
@@ -356,7 +358,7 @@ calls the route, because it treats the account as paid
 
 **The owners' commands.** While payment is off the owners use only `show`
 and `delete`. Both work with no Razorpay setting for an account with no
-subscription (`server/README.md:459-461`). The others still run, and must
+subscription (`server/README.md:462-464`). The others still run, and must
 not be used:
 
 *   `grant` gives paid time, so the account would lock 7 days after the
