@@ -466,7 +466,7 @@ For the Test Mode account the real suite uses:
 **While payment is off, the owners use only `show` and `delete`.** Both work with `DATABASE_PATH`
 alone for an account with no subscription, and with payment off the server makes none. The other
 commands are not used. All but `sync --all` still run with `DATABASE_PATH` alone; `sync --all`
-stops naming the Razorpay settings it lacks:
+stops at once, naming `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` as missing settings:
 
 - `grant` gives paid time, so once payment is switched on the account locks 7 days after the grant
   ends, as any account does whose paid time has ended.
