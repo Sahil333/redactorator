@@ -36,13 +36,15 @@ function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): { part: PathPart; repla
 
 /**
  * The bounds MuPDF's redaction judges a stroked part by: the part made again as a path of its own
- * and bounded with its stroke, which grows it by the miter allowance where its joins are mitred.
+ * and bounded with its stroke, which grows it by the miter allowance where its joins are mitred. A
+ * part that draws nothing, a lone move, has MuPDF's empty bounds, so its own points are taken.
  */
-function strokeBounds(replay: readonly Replay[], stroke: mupdf.StrokeState, ctm: mupdf.Matrix): Box {
+function strokeBounds({ part, replay }: { part: PathPart; replay: readonly Replay[] }, stroke: mupdf.StrokeState, ctm: mupdf.Matrix): Box {
   const built = new mupdf.Path();
   try {
     for (const each of replay) each(built);
     const [x0, y0, x1, y1] = built.getBounds(stroke, ctm);
+    if (x0 > x1 || y0 > y1) return around(part.points);
     return around([
       [x0, y0],
       [x1, y1],
@@ -61,8 +63,8 @@ const FAR = 1e6;
  */
 export function drawnParts(page: mupdf.Page, use: (part: PathPart, grow: number, reach: () => Box) => void, { clips = false }: { readonly clips?: boolean } = {}): void {
   const each = (path: mupdf.Path, ctm: mupdf.Matrix, stroke?: mupdf.StrokeState) => {
-    for (const { part, replay } of pathParts(path, ctm)) {
-      use(part, stroke === undefined ? 0 : stroke.getLineWidth() / 2, () => (stroke === undefined ? around(part.points) : strokeBounds(replay, stroke, ctm)));
+    for (const drawn of pathParts(path, ctm)) {
+      use(drawn.part, stroke === undefined ? 0 : stroke.getLineWidth() / 2, () => (stroke === undefined ? around(drawn.part.points) : strokeBounds(drawn, stroke, ctm)));
     }
   };
   // A clipping path paints nothing itself, but a shading or image drawn through it takes its shape. A
