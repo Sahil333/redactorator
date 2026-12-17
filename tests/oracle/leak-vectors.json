@@ -2037,6 +2037,34 @@
     "checks": [{ "check": "structure" }, { "check": "drawings", "boxes": [{ "page": 1, "box": [75, 75, 275, 227] }, { "page": 1, "box": [275, 120, 300, 140] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [73, 73, 362, 229] }] }]
   },
   {
+    "id": "clip-stroke-partial-box-then-covering-box",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A zigzag stroked and made the clipping path at once (W S), under a box over part of it drawn first and a box over its points drawn second, stays in the file unless the second box removes it, as MuPDF bounds such a path without its stroke (CUJ 3)",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/clip-stroke.pdf",
+    "value": null,
+    "mark": { "page": 1, "box": [90, 600, 170, 700] },
+    "more": [{ "page": 1, "box": [95, 587, 255, 697] }],
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "drawings", "boxes": [{ "page": 1, "box": [95, 95, 255, 205] }, { "page": 1, "box": [90, 92, 170, 192] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [88, 90, 257, 207] }] }]
+  },
+  {
+    "id": "clip-stroke-covering-box-then-partial-box",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A zigzag stroked and made the clipping path at once (W S), under a box over its points drawn first and a box over part of it drawn second, stays in the file unless the first box removes it, as MuPDF bounds such a path without its stroke (CUJ 3)",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/clip-stroke.pdf",
+    "value": null,
+    "mark": { "page": 1, "box": [95, 587, 255, 697] },
+    "more": [{ "page": 1, "box": [90, 600, 170, 700] }],
+    "markType": "Signature",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "drawings", "boxes": [{ "page": 1, "box": [95, 95, 255, 205] }, { "page": 1, "box": [90, 92, 170, 192] }] }, { "check": "rendered", "exceptions": [{ "page": 1, "box": [88, 90, 257, 207] }] }]
+  },
+  {
     "id": "annotation-on-a-base-state-off-layer",
     "spec": "8.11.4.3 Optional content configuration dictionaries; 8.11.2.2 Optional content membership dictionaries",
     "howItLeaks": "An annotation on a layer that is off only because the default configuration's BaseState is OFF would show once flattened",

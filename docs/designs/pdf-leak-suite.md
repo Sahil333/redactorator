@@ -3253,7 +3253,9 @@ the signature in the file; in the other order it went.
     Pseudonymise: the partial box and the covering box on the signature, in
     both orders, with the stroke and its ink gone; and two drawings on
     `covering-boxes.pdf`, each under a box of its own, the two boxes touching,
-    which one second pass over both boxes would not clear.
+    which one second pass over both boxes would not clear; and a zigzag on
+    `clip-stroke.pdf` stroked and made the clipping path at once (`W S`), under
+    a partial box and a box over its points, in both orders.
     `signature-stroke-under-box` and `refused-drawing-partly-covered` are
     unchanged.
 

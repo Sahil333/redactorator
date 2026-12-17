@@ -73,6 +73,18 @@
    "images": []
   }
  ],
+ "clip-stroke-covering-box-then-partial-box": [
+  {
+   "contents": "5e55b23408959bd09c1cb740d6edb0a7c87c51004be01a1338d109082404ded6",
+   "images": []
+  }
+ ],
+ "clip-stroke-partial-box-then-covering-box": [
+  {
+   "contents": "2c7618d0e1d53452bb672cd8c1443da545ce8bcfc3b81f73eaee0a4bd7a7dd5b",
+   "images": []
+  }
+ ],
  "content-stream-actual-text": [
   {
    "contents": "814f7e316c987f9e2b83bc31f006965b58d8923d1f7df6d6eefe09d2f665d23a",

@@ -85,6 +85,15 @@ describe("the check on a written file", () => {
     expect(refused).toMatchObject({ code: "partly-covered-drawing", data: { page, boxes: zigzagReaches } });
   });
 
+  test("outlines a drawing filled and stroked at once by the reach of its stroke alone, as the area its fill needs lies inside it", () => {
+    const original = build(["0 g 2 w 100 100 m 150 200 l 200 100 l 250 200 l h B"]);
+    const page = pageIndex(0);
+    const edits: Edit[] = [{ kind: "box", page, box: box(90, 585, 170, 700), label: "Signature" }];
+    const { output, warnings } = writeAndCheck(original, bytesOf(original), edits, plain, new Map(), false, checkRules);
+    output.destroy();
+    expect(warnings.findings).toEqual([{ code: "partly-covered-drawing", page, boxes: [zigzagReaches[0]] }]);
+  });
+
   test("refuses only by the rules set to refuse: another rule's finding still gives the file out", () => {
     const original = build([ZIGZAGS]);
     const edits: Edit[] = [{ kind: "box", page: pageIndex(0), box: overLeftHalves[0] ?? box(0, 0, 1, 1), label: "Signature" }];
