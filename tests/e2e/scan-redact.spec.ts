@@ -131,7 +131,7 @@ test("a double click on a scanned word selects the whole word, as on typed text 
   await expect(marksPanel(page)).toContainText(word.text);
 });
 
-test("with type printed, the box over part of a scanned word prints it along the line, over that part only (T26)", async ({ page }) => {
+test("with type printed, the box over part of a scanned word prints it once, along the line (T26)", async ({ page }) => {
   const vector = entry("ocr-part-last-tilt-5");
   const { value } = vector;
   if (value === null) throw new Error("The entry has no value");
