@@ -100,9 +100,11 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `glyphs.ts`: `PageGlyph` (with `origin`, where its baseline starts),
   `glyphsOf(page, options)`, `centre`, `inside`, `overlap`, `missingGlyphs`
   and `movedGlyphs`.
-- `paths.ts`: `pathParts(path, ctm)`, a drawn path's parts, one from each move
-  step, with their steps and points in page space; the writer's drawing check
-  and preparation's step 6 split paths with it.
+- `paths.ts`: `drawnParts(page, use, { clips })`, the parts of every path a
+  page draws, one from each move step, with their steps and points in page
+  space, how far a stroke reaches past its points, and `reach`, the bounds
+  MuPDF's redaction judges the part by; the writer's drawing check and
+  preparation's step 6 split paths with it.
 - `allowlist.ts`: `stripToAllowlist(document)` (preparation's step 7) and
   `keyOutsideAllowlist(document)` (its check mode). Both walk every object
   reachable from the trailer and give each a role, one of the Arlington PDF

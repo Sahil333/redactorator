@@ -14,7 +14,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "mark-lost": (data) => `A mark on page ${shownPage(data)} no longer matches the page. Mark it again.`,
   "extra-text-removed": (data) => `Cleaning would also remove unmarked text next to a mark on page ${shownPage(data)}. The extra letters are highlighted.`,
   "text-moved": (data) => `Other text on page ${shownPage(data)} would move in the cleaned file. This file can't be cleaned here yet.`,
-  "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Cover the whole drawing with a margin around it, or remove the box.`,
+  "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Draw a box over the whole outlined area, or remove the box.`,
   "drawing-under-value": (data) =>
     `A marked value on page ${shownPage(data)} lies on a drawing, so the value could still show. A pseudonymised file cannot be made. Draw a box over the whole drawing.`,
   "stand-in-missing": (data) =>
@@ -102,7 +102,7 @@ const warningSentences: Readonly<Record<CheckCode, (file: string, on: string) =>
       ? `The ${file} was made, but it failed a check, so something you marked may still be in it. Check the whole file before you share it.`
       : `The ${file} was made, but it failed a check ${on}, so something you marked may still be there. ${checkPage}`,
   "partly-covered-drawing": (file, on) =>
-    `The ${file} was made, but a box ${on} covers only part of a drawing, so the drawing stays in the file, under the box too. Cover the whole drawing with a margin around it, or remove the box.`,
+    `The ${file} was made, but a box ${on} covers only part of a drawing, so the drawing stays in the file, under the box too. Draw a box over the whole outlined area, or remove the box.`,
   "drawing-under-value": (file, on) => `The ${file} was made, but a marked value ${on} lies on a drawing that stays in the file, so the value could still show. Draw a box over the whole drawing.`,
   "stand-in-missing": (file, on) =>
     `The ${file} was made, but a letter other than the stand-in's is still where a marked value was ${on}. ${checkPage} To remove it, switch to Redact, or change the mark's type to Redacted.`,

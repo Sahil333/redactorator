@@ -45,10 +45,13 @@ export function wordsOf(fixture: string): FakeOcrPicture[] {
   return entry.words.map(({ page, picture, words }) => ({ page, picture, words }));
 }
 
-export async function makeMark(page: Page, { mark, markType }: Vector): Promise<void> {
+/** Makes the entry's mark, then draws each of its `more` boxes in order. */
+export async function makeMark(page: Page, vector: Vector): Promise<void> {
+  const { mark, markType } = vector;
   if (mark === null || markType === null) throw new Error("the entry makes no mark");
   if ("select" in mark) await markText(page, mark.page, pointBox(mark.select), markType);
   else await drawBox(page, mark.page, pointBox(mark.box), markType);
+  for (const each of "more" in vector ? vector.more : []) await drawBox(page, each.page, pointBox(each.box), markType);
 }
 
 /**

@@ -3206,6 +3206,77 @@ check mode returns `"unplaced"` for it.
 | `app-data` | `PieceInfo`, viewer settings, output intents and every other deleted key not named above | Private application data: removed |
 | `old-revisions` | earlier saved versions of the file | Earlier versions of the file: removed |
 
+## Appendix B: A drawing under more than one box, and the area to cover (17 December 2026)
+
+The owner's hand test of 17 December 2026 on `fixtures/signature-stroke.pdf`
+found two faults in CUJ 3 (pull request 170, point 7). The writer's rule for
+what counts as covered stays: MuPDF removes a part of a drawing (one move
+step) when one Redact box contains the part's bounds, which for a stroke grow
+by half the line width times twice the miter limit when its joins are mitred.
+
+**1. The order of boxes decided whether a covered drawing went.** A box over
+part of the signature drawn first, and a box over all of it drawn second, left
+the signature in the file; in the other order it went.
+
+*   **Cause.** `rect_touches_redactions` in MuPDF's `source/pdf/pdf-clean.c`
+    looks at the page's Redact annotations in order and answers for the first
+    one the part's bounds meet: "covered" if that one contains them, "touched"
+    if not. It never looks past that first one, so a partial box earlier in
+    the list hides a later box that covers the part. The writer marks a page's
+    boxes in the order the marks were made, and applies them in one pass.
+*   **Fix, in `engine/pdf/write/redact.ts` only.** The pass that blanks
+    images and removes covered drawings runs over every box, as before. After
+    it, the writer looks for a part of a drawing still on the page whose
+    points a box holds (within 1 pt): a box that contains the part's bounds as
+    MuPDF judges them holds its points, whether or not MuPDF bounds it with its
+    stroke (it does not while a clip is pending, `W S`). Only where it finds
+    one do the boxes that hold such parts go again, with images left alone, in passes over groups no two boxes of which touch (within 1 pt, as
+    MuPDF stores a box in single precision): each box goes in the first group
+    none of whose boxes it touches. A part a box contains then meets no other
+    box of that box's group, so MuPDF's first answer is the right one, and the
+    part goes in that group's pass. A part no box contains is never answered
+    "covered", so it stays, under every pass. A page where nothing a box
+    contains is left is written exactly as before, so `redact-unchanged`'s
+    record holds, and images are blanked once, as before. A box that holds a
+    part's points but not its bounds goes again for nothing.
+    - *A covering box and a partial box that touch each other*, as they
+      always do when both meet one drawing: only the covering box holds a
+      part still drawn, so it alone goes again, and the part goes. Where both
+      hold parts, they fall into different groups
+      (`drawings-under-touching-covering-boxes`).
+    - *A part that meets boxes of more than one group* is judged in each of
+      those passes by the one box of that group it meets. It goes in the pass
+      of a group whose box contains it, whatever the other groups' boxes
+      are; if no box contains it, every pass keeps it, and the check reports
+      it, as a box over part of it alone does.
+*   **Proof.** Leak entries the outside checker judges, in Redact and
+    Pseudonymise: the partial box and the covering box on the signature, in
+    both orders, with the stroke and its ink gone; and two drawings on
+    `covering-boxes.pdf`, each under a box of its own, the two boxes touching,
+    which one second pass over both boxes would not clear; and a zigzag on
+    `clip-stroke.pdf` stroked and made the clipping path at once (`W S`), under
+    a partial box and a box over its points, in both orders.
+    `signature-stroke-under-box` and `refused-drawing-partly-covered` are
+    unchanged.
+
+**2. The warning sent the user to the wrong place.** "Cover the whole drawing
+with a margin around it" reads as a few points around the ink, but the bounds
+MuPDF judges include a curve's control points and the miter allowance: on the
+signature, 15 pt past control points that reach 45 pt past the ink.
+
+*   **Fix.** For `partly-covered-drawing` the check reports, in the finding's
+    `boxes`, the area a box must contain for each part found: the part's
+    bounds as MuPDF reckons them for redaction (`Path.getBounds` with its
+    stroke and matrix, on the part rebuilt on its own), grown by 1 pt so a box
+    drawn along the outline's edge contains it. The app highlights a finding's
+    boxes on the original page as for every finding, and both of the code's
+    sentences say to cover the outlined area. The user's own box is no longer
+    highlighted for this code: it is the mark on the page already, and a
+    second outline would leave "the outlined area" unclear.
+*   **Proof.** A browser test on `signature-stroke.pdf`: a partial box shows
+    the outline; a box drawn over the outline gives a file with no warning and
+    no stroke.
+
 --------------------------------------------------------------------------------
 
 <!-- Provenance: Indicates initial structural drafting via EGM. -->

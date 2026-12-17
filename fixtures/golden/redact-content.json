@@ -73,6 +73,18 @@
    "images": []
   }
  ],
+ "clip-stroke-covering-box-then-partial-box": [
+  {
+   "contents": "5e55b23408959bd09c1cb740d6edb0a7c87c51004be01a1338d109082404ded6",
+   "images": []
+  }
+ ],
+ "clip-stroke-partial-box-then-covering-box": [
+  {
+   "contents": "2c7618d0e1d53452bb672cd8c1443da545ce8bcfc3b81f73eaee0a4bd7a7dd5b",
+   "images": []
+  }
+ ],
  "content-stream-actual-text": [
   {
    "contents": "814f7e316c987f9e2b83bc31f006965b58d8923d1f7df6d6eefe09d2f665d23a",
@@ -195,6 +207,12 @@
    "images": [
     "fa1581b04d8598a441b2111030293d66d82a9ca76c9809ff032056364b261cc0"
    ]
+  }
+ ],
+ "drawings-under-touching-covering-boxes": [
+  {
+   "contents": "60df7bb61a3387437f66245a933c727a38b0111bd48a138ffd7788eaf5a3fd40",
+   "images": []
   }
  ],
  "edit-locked-encryption": [
@@ -1390,6 +1408,26 @@
  "signature-data": [
   {
    "contents": "48b0a28dbbb83aa7963e3fc7194eb9c0bb0e3ba6208dad63ab71a18696c7435a",
+   "images": []
+  }
+ ],
+ "signature-stroke-covering-box-then-partial-box": [
+  {
+   "contents": "893bb368290360b192326c04d4052d9a2e4622949059018079a0a996e42aaf3e",
+   "images": []
+  },
+  {
+   "contents": "cecffd8d1ba723445c3def3bcde9c0f2d25a9d6a1bacda7c8a3c9609d5620901",
+   "images": []
+  }
+ ],
+ "signature-stroke-partial-box-then-covering-box": [
+  {
+   "contents": "893bb368290360b192326c04d4052d9a2e4622949059018079a0a996e42aaf3e",
+   "images": []
+  },
+  {
+   "contents": "ba1896973447cf5d85e87fce9a64f953957bb5a38d00eacbe46d9454519f8bb5",
    "images": []
   }
  ],
