@@ -190,7 +190,9 @@ Not an owner decision: slice S2's pull request records this correction.
     server logs for it" now says that `account show` works the state out
     from paid time, not from events. The text rewritten here gives the
     lines on main, and the three line references outside the Detailed
-    Implementation Plan into files S2 changed were moved to match. Entries
+    Implementation Plan that S2's changes had shifted were moved to match;
+    the others into those files, `payments-razorpay.md:1643` and
+    `server/README.md:78`, still hold. Entries
     24 to 27 still give those files' lines before S2. Other references into
     code that S1 moved, such as `server/config.ts:134` and
     `AccountMenu.tsx:38-39`, still give the lines before S1. The code was
