@@ -3,8 +3,8 @@ import { addressSettings, browser, webServer } from "./playwright.config";
 import { signupSettings } from "./tests/e2e/account";
 
 // The payment-off browser run (docs/designs/sign-up-only.md, Technical Plan, section 5): the main
-// run's server and build, the server with PAYMENT=off and the app built with payment hidden. Its one
-// test starts signed out. `pnpm test` runs it after the main run, on the same port.
+// run's server and build, the server with PAYMENT=off and the app built with payment hidden.
+// `pnpm test` runs it after the main run, on the same port.
 export default defineConfig({
   testDir: "tests/e2e",
   testMatch: "signup.spec.ts",
