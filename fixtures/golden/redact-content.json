@@ -1393,6 +1393,26 @@
    "images": []
   }
  ],
+ "signature-stroke-covering-box-then-partial-box": [
+  {
+   "contents": "893bb368290360b192326c04d4052d9a2e4622949059018079a0a996e42aaf3e",
+   "images": []
+  },
+  {
+   "contents": "cecffd8d1ba723445c3def3bcde9c0f2d25a9d6a1bacda7c8a3c9609d5620901",
+   "images": []
+  }
+ ],
+ "signature-stroke-partial-box-then-covering-box": [
+  {
+   "contents": "893bb368290360b192326c04d4052d9a2e4622949059018079a0a996e42aaf3e",
+   "images": []
+  },
+  {
+   "contents": "ba1896973447cf5d85e87fce9a64f953957bb5a38d00eacbe46d9454519f8bb5",
+   "images": []
+  }
+ ],
  "signature-stroke-under-box": [
   {
    "contents": "893bb368290360b192326c04d4052d9a2e4622949059018079a0a996e42aaf3e",

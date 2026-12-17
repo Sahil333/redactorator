@@ -5,6 +5,7 @@ import { rangeBoxes, rangeText } from "../../model/pageText";
 import type { StandIn } from "../../model/standIns";
 import { along, around, corners, dot, level, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
+import { drawnParts } from "../paths";
 import { READING_OPTIONS } from "../readingOptions";
 import { naturalWidth, putReplacement, room, writtenLetters, type ReplacementFont } from "../replace";
 import { readText, withPage, type CharPlace } from "../text";
@@ -756,10 +757,8 @@ function takeLayerOut(page: mupdf.PDFPage, layer: readonly Box[]): void {
 
 /**
  * `boxes` in groups in which no two boxes touch, within 1 pt as MuPDF keeps a box in single
- * precision: each box in the first group it touches no box of. MuPDF judges a drawing's part by the
- * first box its bounds meet and removes it only if that box contains them, so a partial box applied
- * with a covering one can keep the part (docs/designs/pdf-leak-suite.md, Appendix B). Within a
- * group, a box that contains a part is the only box it meets.
+ * precision: each box in the first group it touches no box of. Within a group, a box that contains
+ * a drawing's part is the only box the part meets.
  */
 function apartGroups(boxes: readonly Box[]): Box[][] {
   const touch = (a: Box, b: Box) => a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.y0 <= b.y1 + 1 && b.y0 <= a.y1 + 1;
@@ -770,6 +769,30 @@ function apartGroups(boxes: readonly Box[]): Box[][] {
     else group.push(box);
   }
   return groups;
+}
+
+/**
+ * Each of `boxes` that contains, within 1 pt, a drawing's part the page still draws, by the bounds
+ * MuPDF's redaction judges it by. Where a part cannot be bounded, every box, as grouping them is
+ * right whatever the page holds.
+ */
+function stillCovering(page: mupdf.Page, boxes: readonly Box[]): readonly Box[] {
+  const holds = (box: Box, part: Box) => part.x0 >= box.x0 - 1 && part.y0 >= box.y0 - 1 && part.x1 <= box.x1 + 1 && part.y1 <= box.y1 + 1;
+  const found = new Set<Box>();
+  // A throw inside MuPDF's callback could leave it half run, so a failure is only noted there.
+  let failed = false;
+  drawnParts(page, ({ points }, _grow, reach) => {
+    try {
+      // A part's points lie inside its bounds, so only a part whose points a box holds is bounded.
+      const near = boxes.filter((box) => holds(box, around(points)));
+      if (near.length === 0) return;
+      const bounds = reach();
+      for (const box of near) if (holds(box, bounds)) found.add(box);
+    } catch {
+      failed = true;
+    }
+  });
+  return failed ? boxes : boxes.filter((box) => found.has(box));
 }
 
 /** One page's passes (steps 5 to 8): the stand-ins written on it, with the font it is given once a stand-in needs one. */
@@ -784,9 +807,17 @@ function writePage(document: mupdf.PDFDocument, index: PageIndex, edits: PageEdi
       page.applyRedactions(false, image, mupdf.PDFPage.REDACT_LINE_ART_NONE, text);
     };
     written = textPass(document, page, index, edits, font);
-    for (const group of apartGroups(redactions.map(({ box }) => box))) {
-      for (const box of group) markArea(page, box);
+    if (redactions.length > 0) {
+      const boxes = redactions.map(({ box }) => box);
+      for (const box of boxes) markArea(page, box);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
+      // MuPDF judges a drawing's part by the first box its bounds meet and removes it only if that box
+      // contains them, so a box over part of it marked before one over all of it keeps it
+      // (docs/designs/pdf-leak-suite.md, Appendix B). Boxes that contain a part still drawn go again.
+      for (const group of apartGroups(stillCovering(page, boxes))) {
+        for (const box of group) markArea(page, box);
+        page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
+      }
     }
     // The padded regions of marked words of our layer, as pixel-only regions (T26, T29); under a stand-in too.
     apply([...ocr.flatMap(({ slices }) => slices), ...stretches.flatMap(({ slices = [] }) => slices)], mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_TEXT_NONE);

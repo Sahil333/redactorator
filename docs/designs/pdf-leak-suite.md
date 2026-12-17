@@ -3225,21 +3225,24 @@ the signature in the file; in the other order it went.
     the list hides a later box that covers the part. The writer marks a page's
     boxes in the order the marks were made, and applies them in one pass.
 *   **Fix, in `engine/pdf/write/redact.ts` only.** The pass that blanks
-    images and removes covered drawings runs once for each group of a page's
-    boxes, where no two boxes in a group touch. A part a box contains then
-    meets no other box of that box's group, so MuPDF's first answer is the
-    right one, and the part goes in that group's pass. A part no box contains
-    is never answered "covered", so it stays, under every pass. Boxes are put
-    into the first group none of whose boxes they touch (within 1 pt, as
-    MuPDF stores the box in single precision), so a page whose boxes do not
-    touch is written in one pass, as before. Images are blanked under each
-    group's boxes in its pass, so under every box, as before; an image a box
-    contains whole is still removed.
+    images and removes covered drawings runs over every box, as before. After
+    it, the writer looks for a part of a drawing still on the page that a box
+    contains, by the bounds MuPDF judges it by (within 1 pt). Only where it
+    finds one do the boxes that contain such parts go again, with images left
+    alone, in passes over groups no two boxes of which touch (within 1 pt, as
+    MuPDF stores a box in single precision): each box goes in the first group
+    none of whose boxes it touches. A part a box contains then meets no other
+    box of that box's group, so MuPDF's first answer is the right one, and the
+    part goes in that group's pass. A part no box contains is never answered
+    "covered", so it stays, under every pass. A page where nothing a box
+    contains is left is written exactly as before, so `redact-unchanged`'s
+    record holds, and images are blanked once, as before. Where a part cannot
+    be bounded, every box goes again in groups, which is right whatever the
+    page holds.
     - *A covering box and a partial box that touch each other*, as they
-      always do when both meet one drawing, fall into different groups. In
-      the covering box's pass the part meets only that box and goes; in the
-      partial box's pass it is gone already, or, if that pass runs first, it
-      is answered "touched" and kept for the next pass.
+      always do when both meet one drawing: only the covering box contains a
+      part still drawn, so it alone goes again, and the part goes. Where both
+      contain parts, they fall into different groups.
     - *A part that meets boxes of more than one group* is judged in each of
       those passes by the one box of that group it meets. It goes in the pass
       of a group whose box contains it, whatever the other groups' boxes
