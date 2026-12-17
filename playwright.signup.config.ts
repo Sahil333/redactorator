@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { addressSettings, appUrl, webServer } from "./playwright.config";
+import { addressSettings, browser, webServer } from "./playwright.config";
 import { signupSettings } from "./tests/e2e/account";
 
 // The payment-off browser run (docs/designs/sign-up-only.md, Technical Plan, section 5): the main
@@ -12,6 +12,7 @@ export default defineConfig({
   globalSetup: "./tests/e2e/setup.signup.ts",
   // The main run's merge, which reads both runs' counts.
   globalTeardown: "./tests/e2e/coverage.ts",
-  use: { baseURL: appUrl, channel: "chrome", serviceWorkers: "block" },
+  // No signed-in state: its test starts signed out.
+  use: browser,
   webServer: { ...webServer, env: { ...addressSettings, ...signupSettings, VITE_PAYMENT: "off" } },
 });

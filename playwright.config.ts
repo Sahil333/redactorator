@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import { defineConfig } from "@playwright/test";
+import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
 import { accountSettings, databasePath, signedInState } from "./tests/e2e/account";
 
 // Every checkout uses 4173 unless E2E_PORT names another, for a run while another checkout holds it.
@@ -20,6 +20,11 @@ export const webServer = {
   reuseExistingServer: false,
 };
 
+// Service workers are blocked: Playwright cannot see a request a worker answers, and the fakes
+// work by intercepting requests. Only the worker's own tests allow them (service-worker.spec.ts).
+/** The browser both runs use, the main one and the payment-off one (playwright.signup.config.ts). */
+export const browser = { baseURL: appUrl, channel: "chrome", serviceWorkers: "block" } satisfies PlaywrightTestConfig["use"];
+
 // Tests tagged @report measure and have no pass mark; only `pnpm report:review-cost` runs them.
 export default defineConfig({
   testDir: "tests/e2e",
@@ -28,8 +33,6 @@ export default defineConfig({
   ...(process.env.REPORT === "1" ? {} : { grepInvert: /@report/ }),
   globalSetup: "./tests/e2e/setup.ts",
   globalTeardown: "./tests/e2e/coverage.ts",
-  // Service workers are blocked: Playwright cannot see a request a worker answers, and the fakes
-  // work by intercepting requests. Only the worker's own tests allow them (service-worker.spec.ts).
-  use: { baseURL: appUrl, channel: "chrome", storageState: signedInState, serviceWorkers: "block" },
+  use: { ...browser, storageState: signedInState },
   webServer,
 });
