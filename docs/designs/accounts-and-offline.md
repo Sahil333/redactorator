@@ -95,6 +95,9 @@ Each goal is something a test or the owner can check.
     the app, the document is counted and not added, and the owner can give it
     back by command. A free account needs a
     connection to add a document, and the app shows how many remain.
+    While the server has payment off, this allowance does not apply: every
+    account is answered as paid and no document is counted
+    (`docs/designs/sign-up-only.md`).
 *   **G4. A drop larger than the allowance.** When a free user adds more files
     than they have left, the app adds the first ones in path order up to the
     number left, and lists the rest with the reason and a way to upgrade. Path
@@ -136,7 +139,8 @@ Each goal is something a test or the owner can check.
 *   **G12. A free account offline.** For 7 days after its last check-in, a
     free account can open the app and its existing projects with no
     connection, and while our server is down. It cannot add a document until
-    it is online.
+    it is online. While the server has payment off, every account is answered
+    as paid, so this does not occur (`docs/designs/sign-up-only.md`).
 
 ## Non-Goals
 

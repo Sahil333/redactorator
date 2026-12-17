@@ -196,7 +196,14 @@ an open review still decides the button first.
   kept record; and the page for a `?refused=` the server sent back.
 - `checkIn`, `claim`, `signOut`, `plan`, `cancelPlan` (account/client.ts): the
   app's only calls to the server, and the addresses the browser navigates to
-  for sign-in, checkout, the payment method and an invoice.
+  for sign-in, checkout, the payment method and an invoice. `paymentShown`
+  there says whether the build shows payment
+  (docs/designs/sign-up-only.md): only a build in the mode `e2e` (the
+  browser tests and the real suite) or `development` (`pnpm dev`) does, and not one made with
+  `VITE_PAYMENT=off`, as the payment-off browser run's is. Every release build
+  (`pnpm build`, and the emergency release) hides it. It reads
+  `import.meta.env?.MODE`, with `?.`, because the browser tests load this
+  file in Node, where `import.meta.env` does not exist.
 - `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
@@ -212,7 +219,9 @@ an open review still decides the button first.
   is named "Account: <address>", in the projects page's header and at the
   foot of an open project's panel strip, and its menu, whose first line is
   the address; the plan's notices; and a link to payment that leaves the app
-  the gate's way.
+  the gate's way. When the build hides payment (`paymentShown`), the menu
+  leaves a paid account's plan line and "Manage plan" out; a free account's
+  "Free plan" and "Upgrade" stay.
 - `rememberOpenProject`, `takeOpenProject` (account/reopen.ts): the project
   to open again when the app comes back from sign-in, payment or a page.
 - `registerWorker`, `useNewVersionReady`, `loadNewVersion`,

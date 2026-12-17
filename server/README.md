@@ -18,9 +18,9 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 
 | File | What it does |
 | --- | --- |
-| `index.ts` | The program: reads the settings, opens the database, listens on `HOST` and `PORT`, and closes the database on a stop signal |
+| `index.ts` | The program: reads the settings, opens the database, starts the hourly sweep unless payment is off (see "Payment"), listens on `HOST` and `PORT`, and closes the database on a stop signal. With payment off it logs `Payment is off (PAYMENT=off)` once at start |
 | `cli.ts`, `commands.ts` | The owner's `account` command (see "The account command"); `cli.ts` is the program, `commands.ts` the commands |
-| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder, a `PUBLIC_URL` that is not an origin, a `SESSION_SECRET` under 32 characters |
+| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder, a `PUBLIC_URL` that is not an origin, a `SESSION_SECRET` under 32 characters. It reads `PAYMENT` first: with `PAYMENT=off` the Razorpay settings are not read, and one that is set stops the server |
 | `app.ts` | The `hono` application: the security headers on every response; `/api/`, whose answers are never kept (`no-store`) and where an unknown path is a 404 in JSON; `/models/`; the files in `APP_DIR` (see "What the browser may keep"); and a request log of the time, method, path without its query string, and status |
 | `db.ts` | Opens the SQLite file with the write-ahead log on and makes any table it lacks. A later change only adds tables or columns |
 | `events.ts` | Writes and reads `account_events`; an event's detail holds only numbers and fixed words |
@@ -29,9 +29,9 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `auth.ts` | `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`; the only file that speaks the provider's protocol |
 | `clientIp.ts` | The browser's IP address, which goes to Auth0 with the emailed-code calls: the connection's own, or the header `CLIENT_IP_HEADER` names |
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
-| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment") |
-| `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents") |
-| `record.ts` | The signed record (see "The record") |
+| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment"). With payment off it answers every account `paid`, with the payment-off record, and neither syncs nor reads the account's stored state |
+| `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents"); with payment off it grants every id and counts none |
+| `record.ts` | The signed record (see "The record"), and the record of an account while payment is off, `issueOpenRecord` |
 | `razorpay.ts` | The only file that speaks Razorpay's API: one call each, with a 10-second limit and Razorpay's `429` handled, each answer checked; the checkout's and the webhook's signatures |
 | `paidTime.ts` | `syncAccount`, the one function that writes paid time from Razorpay; the per-account queue; `cancelAtOnce` and `cancelPlan` (see "Payment") |
 | `billing.ts` | `billing/checkout`, `billing/pay.js`, `billing/return/<subscription>`, `billing/cancelled/<subscription>`, `billing/payment-method`, and for "Your plan" `billing/plan`, `billing/cancel` and `billing/invoice/<invoice>` (see "Payment") |
@@ -111,9 +111,10 @@ rehearsed on a computer the same way:
 | `CLIENT_IP_HEADER` | Optional. The header a proxy in front of the server sets to the browser's IP address, such as `Fly-Client-IP` or `CF-Connecting-IP`; for a list such as `X-Forwarded-For`, its last entry is taken. Unset, the server takes the connection's own address. See "The person's IP address" |
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | The API key's id, `rzp_test_…` or `rzp_live_…` (any other start stops the server), which the hand-off page's form also carries; and its secret, which never leaves the server |
-| `RAZORPAY_WEBHOOK_SECRET` | The secret set on the webhook endpoint in Razorpay's dashboard; random text where no event is sent |
-| `RAZORPAY_PLAN_ID` | The monthly rupee plan. Its amount and currency are read from Razorpay, never set here |
+| `PAYMENT` | Optional. `off` switches payment off (see "Payment"): the four Razorpay settings below are then not required, and any of the six Razorpay settings below that is not empty stops the server, naming it, since a host that holds Razorpay's keys takes payment. Unset or empty, the server takes payment and needs the four. Any other value stops the server |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Required unless `PAYMENT=off`. The API key's id, `rzp_test_…` or `rzp_live_…` (any other start stops the server), which the hand-off page's form also carries; and its secret, which never leaves the server |
+| `RAZORPAY_WEBHOOK_SECRET` | Required unless `PAYMENT=off`. The secret set on the webhook endpoint in Razorpay's dashboard; random text where no event is sent |
+| `RAZORPAY_PLAN_ID` | Required unless `PAYMENT=off`. The monthly rupee plan. Its amount and currency are read from Razorpay, never set here |
 | `RAZORPAY_API_BASE` | Optional. Razorpay's API address, set only to point at the stand-in, such as `http://127.0.0.1:4175` |
 | `RAZORPAY_CHECKOUT_URL` | Optional. Where the hand-off page's form posts: `https://api.razorpay.com/v1/checkout/embedded` unless set, the stand-in's in the browser tests. Its origin is the hand-off page's `form-action` |
 
@@ -254,6 +255,17 @@ in place of `app/account/keys.ts`. No other build refers to it.
 
 Payment is through Razorpay (`docs/designs/payments-razorpay.md`), in Indian rupees. No script of
 Razorpay's runs in the app's pages.
+
+**Payment off.** A server started with `PAYMENT=off` and no Razorpay setting has no payment
+(`docs/designs/sign-up-only.md`, for the release that opens before payment). It mounts neither the
+billing routes nor the webhook, so a request to either is answered as any unknown path under
+`/api/` is, `404` `{"error":"not-found"}`; it starts no hourly sweep, and makes no call to Razorpay.
+The check-in answers every account `{ id, state: "paid", email, record }` without reading its
+stored state, and the record is a paid one whose `good_until` and `paid_until` are both 38 days
+after the check-in, with `charge_failed` and `will_not_renew` false. It writes no `state` event, so
+`pnpm account show` still prints the stored state: `free`, unless an owner gave a grant. The claim
+grants every id, counts none, and answers with the number the account has left, 10 when nothing was
+ever counted. The rest of this section holds only while payment is on.
 
 **Paying.** "Upgrade" and "Pay for the plan" navigate to `GET /api/v1/billing/checkout`. In the
 account's queue (below) the server syncs the account, then:
@@ -448,6 +460,17 @@ For the Test Mode account the real suite uses:
 `RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel, and
 `sync --all` needs them and `RAZORPAY_PLAN_ID` always; the other commands need only `DATABASE_PATH`.
 
+**While payment is off, the owners use only `show` and `delete`.** Both work with `DATABASE_PATH`
+alone for an account with no subscription, and with payment off the server makes none. The other
+commands still run, and are not used:
+
+- `grant` gives paid time, so once payment is switched on the account locks 7 days after the grant
+  ends, as any account does whose paid time has ended.
+- `end` ends paid time and says the account is lapsed from its next check-in, which is false while
+  payment is off: the check-in answers every account `paid`.
+- `uncount`, `sync` and `sync --all` have nothing to act on: nothing is counted, and no subscription
+  is made.
+
 ## Counting documents
 
 A free account may add 10 documents ever. The app claims each new document's id once the
@@ -486,6 +509,13 @@ or on `dist-coverage/` under `pnpm test`, built with `--mode e2e`, with a new da
 `.test-data/e2e/` each run, the sign-in stand-in on `127.0.0.1:4174` and the Razorpay stand-in on
 `127.0.0.1:4175`, whose pages the browser opens as `http://localhost:4175`, another site than the app's.
 
+`pnpm test` then runs the payment-off browser run (`pnpm test:signup`, `playwright.signup.config.ts`),
+after the main run, on the same port: the same command builds the app and the server and starts the
+server on a new database, this time with `PAYMENT=off`, every Razorpay setting empty, and the app
+built with `VITE_PAYMENT=off`, which hides payment. It starts the sign-in stand-in only, signs
+nobody in, and runs one test (`tests/e2e/signup.spec.ts`): a new account adds 11 documents, its
+menu shows no plan, and the server counted nothing.
+
 The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts`) therefore checks
 it at `http://127.0.0.1:4173`, while the browser opens the app as `http://localhost:4173`.
 
@@ -523,7 +553,8 @@ A release replaces the built app the server serves, and, when its code changed, 
    the new release.
 
 A server release changes the database only by adding tables or columns (`db.ts`), so the previous
-server still runs on the newer file. A rollback is a release of the previous folder and server.
+server still runs on the newer file. A rollback is a release of the previous folder and server,
+but never back past the first release with payment off (see "Before launch", "This release").
 A bad service worker is removed with the emergency release (see "The emergency release").
 
 ## Backups: Litestream
@@ -567,7 +598,8 @@ snapshot:
   `pnpm account sync --all` with the server's settings: it finds again the subscriptions made after
   the last change Litestream sent and brings every account's paid time up to date from Razorpay.
   It says what it did for each account; one it could not sync is named, and the command is run
-  again for it.
+  again for it. While payment is off this last step is left out: the server has made no
+  subscription to find, and the owners use only `show` and `delete` (see "The account command").
 - **What a restore loses**: counts, grants and accounts made after the last change Litestream sent.
   An account's paid time comes back from Razorpay with `account sync --all`, or else at the next
   sync of its subscriptions: checkout, a return, a webhook event, a check-in in its renewal window,
@@ -583,15 +615,52 @@ snapshot:
 What the tests cannot show, and what only a person can set up or check, once, on the real host
 before the first user. Each item names where it is described.
 
+The first release opens with payment off (`docs/designs/sign-up-only.md`). "This release" holds
+what is checked for it; "For the payment release" holds what waits until payment is switched on.
+
+**This release**
+
+Rollout:
+
+- The host's settings hold `PAYMENT=off` and no Razorpay setting. The release is an ordinary
+  `pnpm build`, which hides payment: every release build leaves a paid account's plan line and
+  "Manage plan" out of the account menu.
+- If the host forgets `PAYMENT=off` and holds no Razorpay setting, the server does not start. If it
+  holds placeholder Razorpay values, as a copy of `.env.example` does, the server starts with
+  payment on; the checks below catch that before the host is public.
+- No change to the database.
+
+Rollback:
+
+- The release before this one does not know `PAYMENT` and will not start without Razorpay
+  settings. Started with them, it would treat every account as a free account, limited to 10
+  documents and counted, so the payment release would no longer find every account with all 10
+  left.
+- So once this release is public, a fault is fixed by a new release, not by going back past this
+  one.
+
+The checks by hand, on the real host before it is public:
+
+| Step | Passes when |
+| --- | --- |
+| Read the host's settings | `PAYMENT=off` is there, and no Razorpay setting |
+| Read the server's start log | it holds `Payment is off (PAYMENT=off)` once |
+| Sign in as a new account and add more than 10 documents | all are added |
+| Open the account menu | it shows the address and "Sign out" only |
+| Turn the network off and open the app again | it opens, and a document can be added |
+| Open `/api/v1/billing/checkout` | the answer is 404 `not-found` |
+
+The start log line and the missing sweep have no automated test; the second step is their check.
+The menu step is also the check that the release build hides payment.
+
 **Keys and secrets**
 
 - [ ] Make the two real signing key pairs ("The two real key pairs"), put the public halves in
       `app/account/keys.ts` and release it; keep the private halves in the host's secret store,
       with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming the current one. Until then no record
       checks: a production build opens only with the server's answer and cannot open offline.
-- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret, Razorpay's live key
-      secret, the webhook's secret and the bucket's keys are in the host's secret store, not in a
-      file. `OIDC_ALLOW_HTTP`, `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
+- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret and the bucket's keys
+      are in the host's secret store, not in a file. `OIDC_ALLOW_HTTP` is not set.
 - [ ] `pnpm test` runs the secrets check (`tools/secrets/`): no tracked file holds a live key, a
       webhook secret, a Razorpay key id or secret, or a private key.
 
@@ -624,9 +693,33 @@ before the first user. Each item names where it is described.
       whether Auth0 limits how often a code can be asked for at one address (its documentation
       gives only limits per IP address).
 
-**Razorpay, live mode**
+**The host**
 
-The owner's list is the design's "Before launch" (`docs/designs/payments-razorpay.md`), issue 145's
+- [ ] `PUBLIC_URL` is the `https://` origin. After sign-in, the browser's tools show `rd_session`
+      as `HttpOnly`, `Secure`, `SameSite=Lax`, path `/api`, on the real domain.
+- [ ] What the host or a proxy in front of the server logs: the server's own log holds no query
+      string, cookie or network address; a log in front of it may.
+- [ ] `better-sqlite3` loads on the host's system.
+- [ ] Litestream copies the file, and a restore is practised ("Backups: Litestream").
+- [ ] How much one person downloads on a first visit, measured (the design's Risks table).
+
+**The service worker and releases**
+
+- [ ] With the real keys released and payment off: sign in, open a project, then open the app with
+      no connection. It opens, and a document can be added.
+- [ ] A real release ("Releasing"): an open tab shows "A new version is ready" and "Update" loads
+      it; a tab opened before the worker was installed keeps working.
+- [ ] Rehearse the emergency release once ("The emergency release").
+
+**For the payment release**
+
+None of this is done while the host has `PAYMENT=off`. It is the list for the release that switches
+payment on.
+
+- [ ] Razorpay's live key secret and the webhook's secret are in the host's secret store, not in a
+      file. `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
+
+Razorpay in live mode: the owner's list is the design's "Before launch" (`docs/designs/payments-razorpay.md`), issue 145's
 items 14 to 24, each item named here by its number there. Item 16, international payments, is
 needed only for dollars and pounds, which are not built; item 24's Stripe items have left this list.
 
@@ -666,24 +759,8 @@ needed only for dollars and pounds, which are not built; item 24's Stripe items 
 - [ ] A grant by hand to a test account: `pnpm account grant <address> --until <a day>`, then in a
       browser set to India's time zone the app says "paid until the end of" that day (and "Your
       new plan starts on" the next).
-
-**The host**
-
-- [ ] `PUBLIC_URL` is the `https://` origin. After sign-in, the browser's tools show `rd_session`
-      as `HttpOnly`, `Secure`, `SameSite=Lax`, path `/api`, on the real domain.
-- [ ] What the host or a proxy in front of the server logs: the server's own log holds no query
-      string, cookie or network address; a log in front of it may.
-- [ ] `better-sqlite3` loads on the host's system.
-- [ ] Litestream copies the file, and a restore is practised ("Backups: Litestream").
-- [ ] How much one person downloads on a first visit, measured (the design's Risks table).
-
-**The service worker and releases**
-
-- [ ] With the real keys released: sign in as a paid account, open a project, then open the app
-      with no connection. A free account opens its projects offline and cannot add.
-- [ ] A real release ("Releasing"): an open tab shows "A new version is ready" and "Update" loads
-      it; a tab opened before the worker was installed keeps working.
-- [ ] Rehearse the emergency release once ("The emergency release").
+- [ ] With the real keys released and payment on: a free account opens its projects with no
+      connection and cannot add.
 
 ## Tests
 
