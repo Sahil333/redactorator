@@ -1641,8 +1641,9 @@ sync.
 | `RAZORPAY_CHECKOUT_URL` | Optional. Where the hand-off page posts; `https://api.razorpay.com/v1/checkout/embedded` by default, the stand-in's in tests. Its origin is the hand-off page's `form-action` |
 
 The first four are required: the server does not start without them, as it
-does not without `STRIPE_*` today. The real suite, which receives no events,
-passes a random `RAZORPAY_WEBHOOK_SECRET` of its own. `readStripeAccess`
+does not without `STRIPE_*` today. Since `docs/designs/sign-up-only.md`, they
+are required unless the server is started with `PAYMENT=off`. The real suite,
+which receives no events, passes a random `RAZORPAY_WEBHOOK_SECRET` of its own. `readStripeAccess`
 becomes `readRazorpayAccess` (the key id, the key secret and the API base),
 which the `account` command reads only when a call is needed.
 
@@ -2096,6 +2097,9 @@ outside the repository; the facts used here are in the appendix.
 What only the owner can do. Each is an item of GitHub issue 145, the owner's
 before-launch list, which the planning session updated on 2026-12-14 for this
 design.
+
+The first release opens with payment off (`docs/designs/sign-up-only.md`), so
+this list is for the payment release.
 
 | Issue 145 | What | Settles |
 | --- | --- | --- |

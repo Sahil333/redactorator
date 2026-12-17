@@ -121,7 +121,7 @@ type (Detailed Implementation Plan, entry 2).
     target" (`index.html`), which a release with no payment contradicts.
     Changing it is launch work outside this design.
 *   **A limit of the server's own on emailed codes.** The accounts design
-    decided against one (`docs/designs/accounts-and-offline.md:716-723`).
+    decided against one (`docs/designs/accounts-and-offline.md:720-727`).
 *   **Hosting.** The server's host, Cloudflare, the files of the detection
     model that the app downloads, backups and mail are a separate document,
     not yet written.
@@ -178,6 +178,25 @@ replaced was never committed.
     build made with `VITE_PAYMENT=off`", decided earlier the same day.
 *   **2026-12-18: while payment is off the owners use only `show` and
     `delete`** of the `account` command.
+
+### Corrected after slice S1 was built
+
+Not an owner decision: slice S2's pull request records this correction.
+
+*   **2026-12-18: this design was corrected after slice S1 was built,** in
+    slice S2, where the code on main differed from it: the quoted line of
+    `paymentShown` (section 3 and entry 13), where entry 1 reads `PAYMENT`,
+    and the `server/account.test.ts` row of section 5. Section 2's "What the
+    server logs for it" now says that `account show` works the state out
+    from paid time, not from events. The text rewritten here gives the
+    lines on main, and the three line references outside the Detailed
+    Implementation Plan that S2's changes had shifted were moved to match;
+    the others into those files, `payments-razorpay.md:1643` and
+    `server/README.md:78`, still hold. Entries
+    24 to 27 still give those files' lines before S2. Other references into
+    code that S1 moved, such as `server/config.ts:134` and
+    `AccountMenu.tsx:38-39`, still give the lines before S1. The code was
+    not changed.
 
 ### Still open
 
@@ -281,7 +300,7 @@ release deletes the `PAYMENT=off` line from the host's settings, a lost
 secret stops the server, as it does today.
 
 One case the switch does not catch: a host set up from `.env.example` holds
-that file's placeholder Razorpay values (lines 39-42). If `PAYMENT=off` is
+that file's placeholder Razorpay values (lines 43-46). If `PAYMENT=off` is
 forgotten there, the server starts with payment on and false keys. The launch
 checklist's two lines, "no Razorpay setting on the host" and "the start log
 holds S-U1", are the check for it.
@@ -304,7 +323,8 @@ today, with the record below.
 
 **What the server logs for it.** The server keeps a list of events for each
 account, which `account show` prints in part. The check-in writes no `state`
-event with payment off, so `account show` goes on saying the account is
+event with payment off, and `account show` works an account's state out
+from its paid time, not from events, so it goes on saying the account is
 free. Each record the server signs is logged as a `record` event, which
 holds the record's `state`, here `paid`; `account show` does not print
 `record` events. So an owner using `account show` never sees "paid" for an
@@ -340,7 +360,7 @@ calls the route, because it treats the account as paid
 
 **The owners' commands.** While payment is off the owners use only `show`
 and `delete`. Both work with no Razorpay setting for an account with no
-subscription (`server/README.md:447-449`). The others still run, and must
+subscription (`server/README.md:462-464`). The others still run, and must
 not be used:
 
 *   `grant` gives paid time, so the account would lock 7 days after the
@@ -351,15 +371,20 @@ not be used:
 
 ### 3. The app with payment hidden
 
-`app/account/client.ts` gains one constant:
+`app/account/client.ts` gains one constant (lines 13-18):
 
 ```ts
 /**
  * Whether this build shows payment: only the builds the tests and developers use, and not when
  * VITE_PAYMENT is "off". Every release build hides it. The payment release changes this line.
  */
-export const paymentShown = ["e2e", "development"].includes(import.meta.env.MODE) && import.meta.env.VITE_PAYMENT !== "off";
+// `?.` because the browser tests load this file in Node, through app/errors.ts, where there is no `import.meta.env`.
+export const paymentShown = ["e2e", "development"].includes(import.meta.env?.MODE) && import.meta.env.VITE_PAYMENT !== "off";
 ```
+
+It reads `import.meta.env?.MODE`, with a question mark, because the browser
+tests load this file in Node, through `app/errors.ts`, where
+`import.meta.env` does not exist.
 
 | Build | Mode | Payment |
 | --- | --- | --- |
@@ -420,7 +445,7 @@ calls it receives (`server/standins/razorpay.ts:149`).
 | --- | --- |
 | `server/config.test.ts` | `PAYMENT=off` alone: `razorpay` undefined (CUJ 4). `PAYMENT=off` with each of the six Razorpay settings set in turn: stops with S-U2 naming it (CUJ 5). `PAYMENT=off` with a Razorpay setting present and blank: starts. `PAYMENT=on`: stops with S-U3. `PAYMENT` blank: behaves as unset. `PAYMENT` unset with no Razorpay setting: the existing "Missing settings" case, unchanged (CUJ 6) |
 | `server/app.test.ts` | payment off: `GET /api/v1/billing/checkout`, `GET /api/v1/billing/plan` and `POST /api/v1/razorpay/webhook` each answer 404 `not-found` |
-| `server/account.test.ts` | payment off: a new account's check-in answers exactly `{ id, state: "paid", email, record }`; the record's claims are exactly `sub`, `iat` and the five of section 2; the account has no `state` event; the stand-in's call list is no longer after the check-in than before. The same test with payment on would fail on the answer's state, so it cannot pass by accident |
+| `server/account.test.ts` | payment off: a new account is given an unfinished checkout, a stored subscription still `created`, which a check-in with payment on would sync with Razorpay first; a brand-new account with nothing stored makes no Razorpay call in either mode. Its check-in answers exactly `{ id, state: "paid", email, record }`; the record's claims are exactly `sub`, `iat` and the five of section 2; the account has no `state` event; the stand-in's call list is no longer after the check-in than before. The same test with payment on would fail on the answer's state, so it cannot pass by accident |
 | `server/claim.test.ts` | payment off: a claim of 15 ids grants all 15, answers `remaining: 10` and leaves `counted` empty; an account made lapsed by an old grant is answered the same way |
 | `server/record.test.ts` | the payment-off record's claims and times |
 
@@ -713,17 +738,24 @@ S2 follows S1 and touches no file S1 touches.
 
 *   **Type / Scope**: TypeScript module; the server's settings.
 *   **Proposed Changes**: `Config.razorpay` becomes
-    `RazorpaySettings | undefined`. At the top of `readConfig`, before the
-    call to `missing` at line 135, read `PAYMENT`, in this order:
+    `RazorpaySettings | undefined`. The old `required` list is split into
+    `serverRequired` and `razorpayRequired`, the four Razorpay names. The
+    first thing `readConfig` (line 148) does is call a new function,
+    `readPaymentOff` (lines 139-146), which reads `PAYMENT` in this order:
     1.  A value that is neither blank nor `off` throws
         `SettingsError(["PAYMENT"], "Not a value for PAYMENT (off, or leave it out)")`.
     2.  With `off`: if any of the six Razorpay settings is not blank, throw
-        `SettingsError(thoseNames, "Set together with PAYMENT=off")`. Then
-        call `missing` with the `required` list minus the four Razorpay
-        names, and leave `razorpay` undefined.
-    3.  Blank: exactly as today.
+        `SettingsError(thoseNames, "Set together with PAYMENT=off")`.
+        Otherwise payment is off.
+    3.  Blank: payment is on.
 
-    The existing class appends the names and its note on where settings come
+    `readConfig` then calls `missing` with `serverRequired` alone when
+    payment is off, and with both lists when it is on, and leaves
+    `razorpay` undefined when payment is off. The rest of the old body of
+    `readConfig` moved unchanged into a new function, `readServerConfig`
+    (line 155), so that the file passes `fallow`'s complexity check; with
+    payment on, the settings are read in the same order as before. The
+    existing class appends the names and its note on where settings come
     from. `readRazorpayAccess` and `readRazorpayPlanId`, which the `account`
     command uses, do not change.
 
@@ -825,8 +857,10 @@ S2 follows S1 and touches no file S1 touches.
 
 *   **Type / Scope**: TypeScript module; the app's account calls and the
     constants its sentences use.
-*   **Proposed Changes**: Add `paymentShown`, exactly as in section 3,
-    beside the file's other constants (`freeDocuments`, `grace`).
+*   **Proposed Changes**: Add `paymentShown`, exactly as section 3 quotes
+    it, beside the file's other constants (`freeDocuments`, `grace`). It
+    reads `import.meta.env?.MODE`, with a question mark, for the reason
+    section 3 gives.
 
 #### 14. `app/account/AccountMenu.tsx` (Modify) — S1
 
