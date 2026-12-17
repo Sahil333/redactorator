@@ -90,10 +90,13 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   `pnpm test:signup`. It uses the main run's server command, address and
   browser, on the same port: the app built in the mode `e2e` with
   `VITE_PAYMENT=off`, which hides payment, and the server started with
-  `PAYMENT=off` and every Razorpay setting empty, on a new database. It starts only the sign-in stand-in and
-  signs nobody in. Its results go to `test-results-signup/`, and its teardown
-  merges both runs' coverage. `pnpm test` runs it after the main run
-  (`test:coverage`) and before `fallow audit`, which reads that merged file.
+  `PAYMENT=off` and every Razorpay setting empty, on a new database. Its
+  setup starts only the sign-in stand-in and signs nobody in; its one test
+  signs in a new account of its own. Its results go to
+  `test-results-signup/`, and under `pnpm test:signup` (`COVERAGE=1`) its
+  teardown merges both runs' coverage. `pnpm test` runs it after the main
+  run (`test:coverage`) and before `fallow audit`, which reads that merged
+  file.
 - `vitest.config.ts`: unit tests are the `{app,engine,server,tools}/**/*.test.{ts,tsx}`
   files next to the code, and `tests/devServer.test.ts`, which starts the dev
   server and checks how it serves MuPDF's files. `pnpm test` runs them with

@@ -181,11 +181,18 @@ replaced was never committed.
 
 ### Corrected after slice S1 was built
 
+Not an owner decision: slice S2's pull request records this correction.
+
 *   **2026-12-18: this design was corrected after slice S1 was built,** in
     slice S2, where the code on main differed from it: the quoted line of
     `paymentShown` (section 3 and entry 13), where entry 1 reads `PAYMENT`,
-    and the `server/account.test.ts` row of section 5. Line references into
-    the files S2 changed were moved to match. The code was not changed.
+    and the `server/account.test.ts` row of section 5. Section 2's "What the
+    server logs for it" now says that `account show` works the state out
+    from paid time, not from events. Line references into
+    the files S2 changed were moved to match. Line references into code that
+    S1 moved, such as `server/config.ts:134` and `AccountMenu.tsx:38-39`,
+    still give the lines before S1 and were left as they are. The code was
+    not changed.
 
 ### Still open
 
@@ -312,7 +319,8 @@ today, with the record below.
 
 **What the server logs for it.** The server keeps a list of events for each
 account, which `account show` prints in part. The check-in writes no `state`
-event with payment off, so `account show` goes on saying the account is
+event with payment off, and `account show` works an account's state out
+from its paid time, not from events, so it goes on saying the account is
 free. Each record the server signs is logged as a `record` event, which
 holds the record's `state`, here `paid`; `account show` does not print
 `record` events. So an owner using `account show` never sees "paid" for an
@@ -371,8 +379,8 @@ export const paymentShown = ["e2e", "development"].includes(import.meta.env?.MOD
 ```
 
 It reads `import.meta.env?.MODE`, with a question mark, because the browser
-tests load this file in Node, where `import.meta.env` does not exist, and
-without it every browser test file would fail to load.
+tests load this file in Node, through `app/errors.ts`, where
+`import.meta.env` does not exist.
 
 | Build | Mode | Payment |
 | --- | --- | --- |

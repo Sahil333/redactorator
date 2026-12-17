@@ -20,7 +20,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | --- | --- |
 | `index.ts` | The program: reads the settings, opens the database, starts the hourly sweep unless payment is off (see "Payment"), listens on `HOST` and `PORT`, and closes the database on a stop signal. With payment off it logs `Payment is off (PAYMENT=off)` once at start |
 | `cli.ts`, `commands.ts` | The owner's `account` command (see "The account command"); `cli.ts` is the program, `commands.ts` the commands |
-| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder, a `PUBLIC_URL` that is not an origin, a `SESSION_SECRET` under 32 characters. It reads `PAYMENT` first: with `PAYMENT=off` the Razorpay settings are not read, and one that is set stops the server |
+| `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder, a `PUBLIC_URL` that is not an origin, a `SESSION_SECRET` under 32 characters. It reads `PAYMENT` first: with `PAYMENT=off` the Razorpay settings are neither required nor used, and one that is not empty stops the server |
 | `app.ts` | The `hono` application: the security headers on every response; `/api/`, whose answers are never kept (`no-store`) and where an unknown path is a 404 in JSON; `/models/`; the files in `APP_DIR` (see "What the browser may keep"); and a request log of the time, method, path without its query string, and status |
 | `db.ts` | Opens the SQLite file with the write-ahead log on and makes any table it lacks. A later change only adds tables or columns |
 | `events.ts` | Writes and reads `account_events`; an event's detail holds only numbers and fixed words |
@@ -29,7 +29,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `auth.ts` | `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`; the only file that speaks the provider's protocol |
 | `clientIp.ts` | The browser's IP address, which goes to Auth0 with the emailed-code calls: the connection's own, or the header `CLIENT_IP_HEADER` names |
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
-| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment"). With payment off it answers every account `paid`, with the payment-off record, and neither syncs nor reads the account's stored state |
+| `account.ts` | `GET /api/v1/account`, the check-in; for a free account it answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment"). With payment off it answers every account `paid`, with the payment-off record, and neither syncs nor works out the account's state |
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents"); with payment off it grants every id and counts none |
 | `record.ts` | The signed record (see "The record"), and the record of an account while payment is off, `issueOpenRecord` |
 | `razorpay.ts` | The only file that speaks Razorpay's API: one call each, with a 10-second limit and Razorpay's `429` handled, each answer checked; the checkout's and the webhook's signatures |
@@ -260,10 +260,11 @@ Razorpay's runs in the app's pages.
 (`docs/designs/sign-up-only.md`, for the release that opens before payment). It mounts neither the
 billing routes nor the webhook, so a request to either is answered as any unknown path under
 `/api/` is, `404` `{"error":"not-found"}`; it starts no hourly sweep, and makes no call to Razorpay.
-The check-in answers every account `{ id, state: "paid", email, record }` without reading its
-stored state, and the record is a paid one whose `good_until` and `paid_until` are both 38 days
-after the check-in, with `charge_failed` and `will_not_renew` false. It writes no `state` event, so
-`pnpm account show` still prints the stored state: `free`, unless an owner gave a grant. The claim
+The check-in answers every account `{ id, state: "paid", email, record }` without working out its
+state, and the record is a paid one whose `good_until` and `paid_until` are both 38 days
+after the check-in, with `charge_failed` and `will_not_renew` false. It writes no `state` event.
+`pnpm account show` prints the state worked out from the account's paid time, as before: `free`,
+unless an owner gave a grant (then `paid`, and `lapsed` 7 days after the grant ends). The claim
 grants every id, counts none, and answers with the number the account has left, 10 when nothing was
 ever counted. The rest of this section holds only while payment is on.
 
@@ -512,9 +513,9 @@ or on `dist-coverage/` under `pnpm test`, built with `--mode e2e`, with a new da
 `pnpm test` then runs the payment-off browser run (`pnpm test:signup`, `playwright.signup.config.ts`),
 after the main run, on the same port: the same command builds the app and the server and starts the
 server on a new database, this time with `PAYMENT=off`, every Razorpay setting empty, and the app
-built with `VITE_PAYMENT=off`, which hides payment. It starts the sign-in stand-in only, signs
-nobody in, and runs one test (`tests/e2e/signup.spec.ts`): a new account adds 11 documents, its
-menu shows no plan, and the server counted nothing.
+built with `VITE_PAYMENT=off`, which hides payment. Its setup starts the sign-in stand-in only and
+signs nobody in. Its one test (`tests/e2e/signup.spec.ts`) signs in a new account of its own, which
+adds 11 documents; its menu shows no plan, and the server counted nothing.
 
 The server listens on `HOST` alone. The real suite's setup (`tests/real/setup.ts`) therefore checks
 it at `http://127.0.0.1:4173`, while the browser opens the app as `http://localhost:4173`.
@@ -615,8 +616,9 @@ snapshot:
 What the tests cannot show, and what only a person can set up or check, once, on the real host
 before the first user. Each item names where it is described.
 
-The first release opens with payment off (`docs/designs/sign-up-only.md`). "This release" holds
-what is checked for it; "For the payment release" holds what waits until payment is switched on.
+The first release opens with payment off. "This release" holds what is checked for it, from
+`docs/designs/sign-up-only.md` (Non-Functional Requirements, and Technical Plan, section 5); "For
+the payment release" holds what waits until payment is switched on.
 
 **This release**
 
@@ -743,7 +745,9 @@ needed only for dollars and pounds, which are not built; item 24's Stripe items 
       (item 19).
 - [ ] **The live host starts with an empty database**, never one that held Test Mode
       subscriptions: Razorpay would not know them with the live key, and their accounts' syncs
-      would fail at every trigger, which `pnpm account show` reports as `Sweep:` (item 19).
+      would fail at every trigger, which `pnpm account show` reports as `Sweep:` (item 19). By
+      the payment release the host's database holds the accounts that signed up while payment was
+      off, so it will not be empty; the payment release decides how this item is met.
 - [ ] Razorpay's support has answered the owner's questions, above all whether Hosted Checkout is
       supported for a subscription in live mode; and the accountant has answered on GST, the
       invoice and UPI's "pause" (items 20 and 21). An answer that changes the design goes to it first.
