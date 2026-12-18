@@ -286,7 +286,7 @@ last three after the second review.
     cost the same; this one can be changed by a rebuild.
 *   **The set-up commands are plain shell scripts in a new `deploy/`
     folder,** which read the real names from files that are never committed.
-*   **Four of the server's five libraries are built into the server's file.**
+*   **Four of the server's five libraries are built into the server's files.**
     Only the SQLite driver, which has a compiled part, is installed on the
     host. This changes how the server is built (`server/vite.config.ts`),
     not what it does.
@@ -554,7 +554,7 @@ relay (`smtp-relay.gmail.com`), signing in as that user.
 | Incoming | one firewall rule on that network: port 22 from the login proxy's range, `35.235.240.0/20`. No other rule admits anything |
 | Identity | one service account, with the machine's access set to the whole platform so that the account's roles are what limit it. With Google's default access the account can read no secret and write no object, whatever its roles (Found, item 8) |
 | Shell | OS Login: an owner's SSH key is kept on their own Google user, and access follows their role in the project (owner, 2026-12-18) |
-| Swap | none; the three programs fit with about 265 MB to spare during the system's updates, the worst moment measured (Found, item 7) |
+| Swap | none; during the system's updates 313 MB was measured free before `cloudflared` ran, about 265 MB with its 47 MB taken off (Found, item 7) |
 
 **The identity** may read the four secrets and may read, write and delete in
 the private bucket. Each grant is made on the one secret or the one bucket,
@@ -805,8 +805,9 @@ item 19), the address is reserved then, at about the same price.
     an app that names a new piece. It sends every file under that folder,
     and the marker, to R2 with `rclone`. It never overwrites and never
     deletes. It runs before any address naming a new piece is asked for:
-    Cloudflare keeps R2's 404 for a missing piece for 4 hours, and the only
-    cure is to purge that address in the dashboard (Found, item 2).
+    a 404 for a missing piece is answered from Cloudflare's copy afterwards,
+    and a browser that got it keeps it for 4 hours; a purge of that address
+    clears Cloudflare's copy only (Found, item 2).
 *   **The host fetches its own copy.** When a release is placed on the host,
     the host reads that release's `model-files.json` and fetches each piece
     it lacks from R2's own address, checking its size and hash. If a piece
@@ -1363,8 +1364,9 @@ Cloud on 2026-12-17, for its startup credits.
 
 #### Alternative AI: an alert on the bucket seeing no request at all
 
-*   **Pros**: Nothing on the host or in the server. Litestream lists the
-    bucket about twelve times an hour even when idle.
+*   **Pros**: Nothing on the host or in the server. During D1's quiet hours
+    Google counted 6 to 16 successful listings of the bucket each half hour
+    and no write; a few of those listings were an owner's own.
 *   **Cons**: That habit is not documented and could change; an owner
     listing the bucket counts as a request.
 *   **Reason for Rejection**: Rejected by author on 2026-12-18 as a
@@ -1654,7 +1656,8 @@ The R2 write key and the owner's `rclone` remote are left to D2.
         put in the owner's own `rclone` settings (the bucket and its
         address made and kept; the owner left the key to D2); one piece and
         the marker uploaded by hand, and the model rule and the three
-        cache rules on the throwaway name (items 2 and 5);
+        cache rules on the throwaway name, with a fourth for a test file
+        (items 2 and 5);
     *   an uptime check on the throwaway name (item 3);
     *   Auth0's development tenant set to send through the relay as
         `no-reply@`, one test mail sent, and its mail setting put back
@@ -1795,8 +1798,8 @@ something changes nothing when what it would make is already there.
 *   **Proposed Changes**: As section 7's table says. The users: the
     server's, with no login, and the tunnel's. The folders: those of
     section 3, except the accounts folder. Node 24 from its publisher's
-    package source; Litestream and `cloudflared` each at a version written
-    in the script. `/etc/litestream.yml` from the template, with the
+    package source; Node, Litestream and `cloudflared` each at a version
+    written in the script. `/etc/litestream.yml` from the template, with the
     bucket's name read from the project's settings. The system's own
     security updates with a restart at 03:30 India time. The system's log
     capped at 500 MB. No swap. The three owner commands at the paths

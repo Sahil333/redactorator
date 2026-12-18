@@ -164,8 +164,9 @@ How Cloudflare marks an answer, as found through the throwaway name:
 | model rule and eligible | R2's 404 for a missing object | `MISS`, `HIT` | `max-age=14400` |
 | model rule, marker left out of the cache rule | R2's object | `DYNAMIC`, `DYNAMIC` | none |
 
-A 404 kept this way stays for 4 hours. **Caching** → **Configuration** →
-**Custom Purge** → **URL** removes it at once.
+A browser that got such a 404 keeps it for 4 hours. How long Cloudflare's
+own copy lasts was not watched; **Caching** → **Configuration** → **Custom
+Purge** → **URL** removes it from Cloudflare at once, not from a browser.
 
 ## Removing the throwaway set-up
 

@@ -68,10 +68,13 @@ no machine uses it; and makes the service account `<SERVICE_ACCOUNT>` with no
 role. See, with the `localguard` prefix:
 
 ```sh
-gcloud compute networks list --project <PROJECT>          # only <NETWORK>
-gcloud compute firewall-rules list --project <PROJECT>    # only <NETWORK>-ssh-from-login-proxy
-gcloud iam service-accounts list --project <PROJECT>      # <SERVICE_ACCOUNT>
+gcloud compute networks list --project <PROJECT>
+gcloud compute firewall-rules list --project <PROJECT>
+gcloud iam service-accounts list --project <PROJECT>
 ```
+
+They list only `<NETWORK>`, only `<NETWORK>-ssh-from-login-proxy`, and
+`<SERVICE_ACCOUNT>` beside Google's default Compute account.
 
 Running it again changes nothing. A `gcloud crashed (ConnectionError)` midway
 is the network; run it again.
@@ -79,9 +82,12 @@ is the network; run it again.
 ## A host
 
 ```sh
-bash deploy/gcp/host <name>             # makes it
-bash deploy/gcp/host <name> --delete    # removes it and its disk
+bash deploy/gcp/host <name>
+bash deploy/gcp/host <name> --delete
 ```
+
+The first makes the machine; the second removes it and its disk, after
+`gcloud` names it and asks.
 
 It makes an `e2-micro` in `<ZONE>` on `<SUBNET>`, Debian 13, a 30 GB standard
 disk, an ephemeral outside address, the service account with access to the
@@ -157,19 +163,25 @@ anyway. The second line fails if the driver does not load.
 Slice D1 tried each thing the design relies on, on a throwaway machine, and
 removed what it made. Its results are in the design's "Found when building".
 These are the commands it ran, so that the proof can be repeated. `<P>` is
-`<PROJECT>`; `$SA` is `<SERVICE_ACCOUNT>@<PROJECT>.iam.gserviceaccount.com`.
-Every `gcloud` command runs with `CLOUDSDK_ACTIVE_CONFIG_NAME=localguard`.
+`<PROJECT>`. Every `gcloud` command runs with
+`CLOUDSDK_ACTIVE_CONFIG_NAME=localguard`, and the service account is set
+first:
+
+```sh
+SA=<SERVICE_ACCOUNT>@<PROJECT>.iam.gserviceaccount.com
+```
 
 ### The machine and the pack (items 1, 10)
 
 ```sh
 bash deploy/gcp/host proof-1
-bash deploy/gcp/host proof-2       # refuses: proof-1 has the identity
+bash deploy/gcp/host proof-2
 gcloud compute scp redactorator-<id>.tar.gz proof-1:/tmp/ \
   --project <P> --zone <ZONE> --tunnel-through-iap
 ```
 
-Then, on `proof-1`, Node as in "The pack", and the pack unpacked into
+The second refuses, naming `proof-1`, which has the identity. Then, on
+`proof-1`, Node as in "The pack", and the pack unpacked into
 `/opt/proof/release` and its driver installed as there.
 
 ### A secret and a bucket (item 8)
@@ -201,10 +213,11 @@ default access, then the whole platform again:
 ```sh
 gcloud compute instances stop proof-1 --project <P> --zone <ZONE>
 gcloud compute instances set-service-account proof-1 --project <P> --zone <ZONE> \
-  --service-account="$SA" --scopes=default      # then --scopes=cloud-platform
+  --service-account="$SA" --scopes=default
 gcloud compute instances start proof-1 --project <P> --zone <ZONE>
 ```
 
+The same three, with `--scopes=cloud-platform`, put the access back.
 `set-service-account` without `--scopes` keeps the access the machine had.
 
 ### A value attached to the project
@@ -312,23 +325,23 @@ install and the updates.
 
 ### The tunnel's token (item 9)
 
-An owner, in their own terminal, after making the tunnel in Cloudflare's
-dashboard (`deploy/cloudflare.md`). The token is typed or pasted at a prompt
-that does not show it, and goes nowhere else:
-
-```sh
-bash -c 'read -rs -p "Tunnel token: " token && printf %s "$token" |
-  CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud secrets versions add proof-tunnel-token \
-  --project <P> --data-file=-'
-```
-
-The secret was made first, with no value, and granted to the service account,
-as `proof-secret` was:
+First the secret, with no value, granted to the service account as
+`proof-secret` was:
 
 ```sh
 gcloud secrets create proof-tunnel-token --project <P> --replication-policy=automatic
 gcloud secrets add-iam-policy-binding proof-tunnel-token --project <P> \
   --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --condition=None
+```
+
+Then an owner, in their own terminal, after making the tunnel in
+Cloudflare's dashboard (`deploy/cloudflare.md`). The token is typed or pasted
+at a prompt that does not show it, and goes nowhere else:
+
+```sh
+bash -c 'read -rs -p "Tunnel token: " token && printf %s "$token" |
+  CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud secrets versions add proof-tunnel-token \
+  --project <P> --data-file=-'
 ```
 
 `bash -c` keeps `read -p` working when the terminal's shell is zsh, where
