@@ -331,9 +331,10 @@ sign in again and to read this section.
   21:50:30. A second trial restore, of the backup as Litestream wrote it on
   the new host, matched the live file's counts and passed `integrity_check`.
 - The app answered again at 21:45:01, about 6 minutes after the delete
-  began. No region went 10 minutes without a pass, so no alert opened; an
-  outage shorter than about 10 minutes opens none. The server's and the backups' checks each recorded failures from
-  every region; the marker, which R2 serves, never failed. A
+  began. Within every 10 minutes some region's check passed, so no alert
+  opened; an outage shorter than about 10 minutes opens none. The server's
+  and the backups' checks each recorded failures from every region; the
+  marker, which R2 serves, never failed. A
   rebuild that takes longer opens "The server answers" and
   "Backups are being copied", and they close once the new host answers.
 - Nothing changed at Cloudflare or Auth0: the tunnel took the new host's

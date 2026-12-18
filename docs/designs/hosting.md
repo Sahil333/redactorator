@@ -493,7 +493,7 @@ alerts" and "A rebuilt host", has the times. What it found:
     last position.
 5.  **An outage shorter than about 10 minutes opens no alert.** The app
     was unreachable for about 6 minutes of the rebuild; the checks recorded
-    it, and no region went 10 minutes without a pass.
+    it, and within every 10 minutes some region's check passed.
 6.  **Found beside it.** After a rebuild the names file has a new
     `HOST_NAME`, and both owners' copies must change with it (section 10).
 
@@ -1150,8 +1150,9 @@ older than the one in use, which a tab left open for days might still ask
 for, and the switch log.
 
 **The rebuild, practised once.** Before the service is announced, with only
-the owners' test accounts on the host, an owner does the five steps above
-for real: deletes the live host and builds another. They then sign in
+the owners' test accounts on the host, an owner, or Claude with an owner
+present, does the five steps above for real: deletes the live host and
+builds another. They then sign in
 through the browser as a test account that existed before, see that a change
 made after go-live appears in the bucket, and write the time taken, from
 step 1 to the passing check, into the runbook. It must be under 6 hours
