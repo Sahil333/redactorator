@@ -339,8 +339,8 @@ The same as a release, built with `--mode remove-worker`
 bash deploy/release --check
 ```
 
-Run by every release, `--to` and `--emergency` once the server runs on the
-host, and alone at any time; alone it builds and switches nothing, and
+Run by every release, `--to` and `--emergency` once the host has gone live
+(`redactorator-go-live` enabled the server), and alone at any time; alone it builds and switches nothing, and
 refuses nothing about the checkout. It shows that Cloudflare changes no byte
 and no header the app relies on and keeps no copy it should not (the
 design's section 5). Through the login proxy it reads the release in use and
@@ -377,8 +377,8 @@ CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud compute project-info describe --pr
   --format="value(commonInstanceMetadata.items.redactorator-live-release)"
 ```
 
-On a host where the server does not run yet, nothing is checked or recorded
-and it says so: run it again after `redactorator-go-live`. It cannot see an
+On a host that has not gone live, nothing is checked or recorded and it
+says so: run it again after `redactorator-go-live`. It cannot see an
 extra request a browser makes; the switched-off list of
 `deploy/cloudflare.md` stands for that.
 

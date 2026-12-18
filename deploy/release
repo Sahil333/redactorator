@@ -10,10 +10,10 @@
 # It refuses uncommitted changes, a commit not on origin/main, an app with no record key, and a
 # commit from before payment could be switched off; --check refuses nothing. It does not run the
 # tests: that they passed on this commit is the owner's word.
-# After a switch, and with --check, when the server runs on the host, it checks what comes through
+# After a switch, and with --check, once the host has gone live, it checks what comes through
 # Cloudflare against what the server sends (the design's section 5) and, if that passes, records the
-# release in use as the project's value redactorator-live-release. A host where the server does
-# not run yet is neither checked nor recorded: run --check after redactorator-go-live.
+# release in use as the project's value redactorator-live-release. A host that has not gone live
+# (redactorator-go-live enables the server) is neither checked nor recorded.
 # The machine that runs it has macOS's bash 3.2, so this file uses nothing newer.
 set -euo pipefail
 
@@ -67,7 +67,8 @@ header() {
 # an account call. `header` and `compared` are sent with it.
 read -r -d '' served_on_host <<'EOF' || true
 set -euo pipefail
-if ! systemctl is-active --quiet redactorator; then
+# go-live enables it; a server enabled but crashing is caught by the wait below.
+if ! systemctl is-enabled --quiet redactorator; then
   echo "not-running"
   exit 0
 fi
@@ -79,7 +80,8 @@ for file in "$APP_DIR"/*; do
   [[ -f $file ]] && paths+=("/${file##*/}")
 done
 # The smallest, so the check stays quick.
-asset=$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | sort -n | head -n 1 | cut -d ' ' -f 2)
+# One awk pass reads it all, where `head` would cut `sort` off once the folder is large.
+asset=$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | awk 'NR == 1 || $1 < size { size = $1; name = $2 } END { print name }')
 if [[ -z $asset ]]; then
   echo "no-asset"
   exit 0
@@ -99,7 +101,8 @@ trap 'rm -rf "$work"' EXIT
 for path in "${paths[@]}"; do
   : >"$work/body"
   : >"$work/head"
-  status=$(curl -sS --max-time 60 -o "$work/body" -D "$work/head" -w '%{http_code}' "http://127.0.0.1:$PORT$path") || true
+  # A failed or cut-short answer still prints its status; it counts as none.
+  status=$(curl -sS --max-time 60 -o "$work/body" -D "$work/head" -w '%{http_code}' "http://127.0.0.1:$PORT$path") || status=000
   fields=(served "$path" "$status" "$(sha256sum <"$work/body" | cut -d ' ' -f 1)")
   for name in "${compared[@]}"; do
     fields+=("$(header "$name" "$work/head")")
@@ -114,11 +117,13 @@ served() {
 }
 
 # Asks for `path` through Cloudflare as a browser would, compressed; prints the status and leaves
-# the header and the decoded body in $work, both empty when no answer came.
+# the header and the decoded body in $work; the status is 000 when no whole answer came.
 through_cloudflare() {
   : >"$work/body"
   : >"$work/head"
-  curl -sS --compressed --max-time 120 -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1" || true
+  local status
+  status=$(curl -sS --compressed --max-time 120 -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1") || status=000
+  echo "$status"
 }
 
 fault() { echo "$1" >>"$work/faults"; }
@@ -206,12 +211,12 @@ $served_on_host" | tr -d '\r' >"$work/served"; then
     exit 1
   fi
   if grep -qx not-running "$work/served"; then
-    echo "The server does not run on the host, so nothing was checked or recorded. After redactorator-go-live, run deploy/release --check."
+    echo "The host has not gone live yet, so nothing was checked or recorded. After redactorator-go-live, run deploy/release --check."
     return
   fi
   release=$(awk -F '\t' '$1 == "release" { print $2 }' "$work/served")
   if grep -qx not-answering "$work/served"; then
-    echo "The server runs on the host but did not answer on 127.0.0.1 within a minute; nothing was checked or recorded. Look at its log on the host (journalctl -u redactorator)." >&2
+    echo "The host has gone live but its server did not answer on 127.0.0.1 within a minute; nothing was checked or recorded. Look at its log on the host (journalctl -u redactorator)." >&2
     exit 1
   fi
   if grep -qx no-asset "$work/served"; then

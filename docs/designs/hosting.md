@@ -924,9 +924,10 @@ release's folder:
 4.  On the host, runs the pack's own commands straight from the pack file:
     `install`, if the host has never had one; then `place`; then, from the
     placed release, `switch`.
-5.  If the server runs on the host, runs the check of section 5. On a host
-    where it does not run yet (section 10, step 2), it says so and checks and
-    records nothing.
+5.  Once the host has gone live (go-live enabled the server), runs the check
+    of section 5. On a host that has not (section 10, step 2), it says so and
+    checks and records nothing. A server that is enabled but does not answer
+    within a minute fails the check.
 6.  If the check passed, records the release's id as the one in use, in a
     second value attached to the project. A rebuilt host is given this
     release.
