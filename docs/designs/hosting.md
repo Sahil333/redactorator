@@ -676,10 +676,11 @@ deleted backup is the 7 days the bucket keeps (section 8).
 (`server/README.md`, "The two real key pairs"). The current pair's private
 half goes to Secret Manager. The reserve pair's private half never goes to
 the host or to Secret Manager; both owners keep it. Both public halves are
-committed to `app/account/keys.ts` before the first release. That list is
-empty today, and until it is filled a production build opens only with the
-server's answer, never offline (issue 145, item 1). The release command
-refuses while the list is empty.
+committed to `app/account/keys.ts` before the first release; they were, on
+2026-12-18, as `record-1` (current) and `record-2` (reserve). Until the list
+was filled a production build opened only with the server's answer, never
+offline (issue 145, item 1). The release command refuses while the list is
+empty.
 
 **If the current signing key leaks,** it is not replaced like the other
 secrets, because the app accepts only the public keys built into it. The

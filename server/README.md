@@ -233,7 +233,7 @@ record is a paid one whose `good_until` and `paid_until` are both 38 days after 
 ### The two real key pairs
 
 The app accepts two public keys from its first release, the current one and the next
-(`app/account/keys.ts`, empty until the owner fills it); the server signs with the current one. The
+(`app/account/keys.ts`, `record-1` and `record-2`, made on 2026-12-18); the server signs with the current one. The
 owner makes both pairs once, on their own computer, with `openssl`:
 
 ```sh
