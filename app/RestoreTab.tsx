@@ -72,7 +72,7 @@ function CopyButton({ onCopy }: { readonly onCopy: () => Promise<boolean> }) {
           const copiedNow = await onCopy();
           setCopied((count) => (copiedNow ? count + 1 : 0));
         }}
-        className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border px-[7px] ${shows ? "border-pass bg-pass-wash text-pass" : "border-rule bg-paper-raised text-ink hover:bg-paper"}`}
+        className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border px-1.5 ${shows ? "border-pass bg-pass-wash text-pass" : "border-rule bg-paper-raised text-ink hover:bg-paper"}`}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d={copyIcons[shows ? "copied" : "copy"]} />
