@@ -314,7 +314,11 @@ test("Copy puts a restored text on the clipboard as it would be saved, shows Cop
   await expect(copyButton(page)).toHaveText("", { timeout: 4000 });
   await expect(copiedAnnouncement(page)).toHaveText("");
 
-  // A .txt file, from the keyboard.
+  // A .md file as its source, and a .txt file from the keyboard.
+  await chooseFile(page, "notes.md", "# Calls for PERSON_1\n");
+  await copyButton(page).click();
+  await expect(copyButton(page)).toHaveText("Copied");
+  expect(await clipboard(page)).toBe("# Calls for Jane Roe\n");
   await chooseFile(page, "reply.txt", "Call PHONE_1\n");
   await copyButton(page).press("Enter");
   await expect(copyButton(page)).toHaveText("Copied");

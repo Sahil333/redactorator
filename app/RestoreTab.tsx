@@ -43,6 +43,8 @@ const copyIcons = {
 
 const COPIED_SHOWS_FOR = 2000;
 
+const copyLabel = "Copy restored text";
+
 /**
  * Copies a restored text, as it would be saved, to the clipboard (docs/designs/pseudonyms-and-restore.md,
  * decision 63): an icon, which turns to a tick beside the word "Copied" for two seconds. A screen
@@ -63,8 +65,8 @@ function CopyButton({ onCopy }: { readonly onCopy: () => Promise<boolean> }) {
     <>
       <button
         type="button"
-        aria-label="Copy restored text"
-        title="Copy restored text"
+        aria-label={copyLabel}
+        title={copyLabel}
         onClick={async () => {
           if (await onCopy()) setCopied((count) => count + 1);
         }}
