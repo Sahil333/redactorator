@@ -129,6 +129,12 @@ export async function failWorkerStart(page: Page): Promise<void> {
   await workerFake(page, "failWorkerStart", { script });
 }
 
+/** The PDF worker loads but never says it is ready. */
+export async function neverReady(page: Page): Promise<void> {
+  const script = sourceOf((_: unknown, acted) => acted("neverReady"));
+  await workerFake(page, "neverReady", { script });
+}
+
 /** The PDF worker says it is ready, then sends `message`. */
 export async function replyWith(page: Page, message: unknown): Promise<void> {
   const script = sourceOf(

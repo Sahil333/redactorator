@@ -93,7 +93,8 @@ function publish(root: Root): EngineState {
 const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (error === undefined ? { status: state } : { status: state, error });
 
 /**
- * Builds the engine root: the PDF-worker client over `worker`, with the host's image `codec` for image files, the detection client over the
+ * Builds the engine root: the PDF-worker client over the worker `startPdfWorker` makes, started
+ * when a project opens or a request first needs it, with the host's image `codec` for image files, the detection client over the
  * workers `startDetectionWorker` makes, the restore client over those `startRestoreWorker` makes,
  * the model client over the workers `startModelWorker` makes, the model-store client over the
  * download worker `startFetchWorker` makes, the OCR client over the workers `startOcrWorker`
@@ -102,7 +103,7 @@ const workerOf = ({ state, error }: WorkerStatus): EngineState["worker"] => (err
  */
 export function createEngine(
   start: FirstStore & {
-    readonly worker: WorkerChannel;
+    readonly startPdfWorker: () => WorkerChannel;
     readonly startDetectionWorker: () => WorkerChannel;
     readonly startModelWorker: () => WorkerChannel;
     readonly startRestoreWorker: () => WorkerChannel;
@@ -113,8 +114,8 @@ export function createEngine(
     readonly codec: ImageCodec;
   },
 ): Engine {
-  const client = pdfClient(start.worker);
-  const root: Root = { revision: 0, worker: { status: "starting" }, problems: [], library: firstLibrary, model: firstModel, session: undefined };
+  const client = pdfClient(start.startPdfWorker);
+  const root: Root = { revision: 0, worker: { status: "unstarted" }, problems: [], library: firstLibrary, model: firstModel, session: undefined };
   const dispatcher = createDispatcher(root, reduce);
   const models = modelStoreClient(start.startFetchWorker, {
     state: () => dispatcher.getState().model.state,
@@ -165,6 +166,10 @@ export function createEngine(
     start,
   );
   client.onStatus((status) => dispatcher.dispatch({ type: "workerChanged", worker: workerOf(status) }));
+  // The workbench needs the worker; the projects page starts it only to make a project of chosen files.
+  dispatcher.subscribe(() => {
+    if (dispatcher.getState().session !== undefined) client.start();
+  });
 
   let publishedFrom = dispatcher.getState();
   let published = publish(publishedFrom);

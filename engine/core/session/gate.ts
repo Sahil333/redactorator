@@ -164,12 +164,12 @@ function running(command: SessionCommand, operation: SessionState["operation"]):
 
 /** Whether `command` waits for the PDF worker, as it is now. */
 function waitsForWorker({ status }: SessionView["worker"], command: SessionCommand): boolean {
-  if (needsWorker.has(command)) return status === "starting" || status === "stopped";
+  if (needsWorker.has(command)) return status === "unstarted" || status === "starting" || status === "stopped";
   // A document is read as it is added, once the worker answers. A mark needs only the page text the
   // Session holds: it is taken during an apply, whose output it leaves out of date, and once the
   // worker has stopped, so a mark being typed is kept.
   if (command === "addDocuments") return status === "stopped";
-  return command === "add" && status === "starting";
+  return command === "add" && (status === "unstarted" || status === "starting");
 }
 
 /**

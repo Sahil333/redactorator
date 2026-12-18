@@ -1,3 +1,4 @@
+import type { EngineState } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { Appearance, DocumentModel, Edit, ImageFormat, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
@@ -21,7 +22,7 @@ import type { ClientError, ClientErrorCode } from "./errors";
 import { notRunning, Waiting } from "./waiting";
 
 export interface WorkerStatus {
-  readonly state: "starting" | "ready" | "applying" | "stopped";
+  readonly state: EngineState["worker"]["status"];
   readonly error?: ClientError;
 }
 
@@ -37,6 +38,8 @@ interface Applied {
 export interface PdfClient {
   /** Calls `listener` now with the current status, then on each change, until the returned function is called. */
   onStatus(listener: (status: WorkerStatus) => void): () => void;
+  /** Starts the worker, if no request has started it yet. */
+  start(): void;
   /** Makes the file's working copy and reads it; the caller's bytes are left as they were. */
   prepare(bytes: Uint8Array): Promise<PreparedFiles | ClientError>;
   /** Every place each key is in each document's text. */
@@ -79,8 +82,10 @@ const staleHandle: ClientError = { code: "stale-handle" };
 const renderAbout = (source: Source, page: PageIndex) => `${source}:${page}`;
 const textAbout = (page: PageIndex) => `${page}`;
 
-export function pdfClient(channel: WorkerChannel): PdfClient {
-  let status: WorkerStatus = { state: "starting" };
+export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
+  let status: WorkerStatus = { state: "unstarted" };
+  // Started by the first request or by `start`, so a page that never needs MuPDF never loads it.
+  let channel: WorkerChannel | undefined;
   const listeners = new Set<(status: WorkerStatus) => void>();
   // The worker listens only once MuPDF has loaded; anything sent before it says so would be lost.
   let held: [PdfRequest, ArrayBuffer[]][] | undefined = [];
@@ -101,7 +106,7 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
 
   function stop(code: ClientErrorCode) {
     // Fail closed: nothing the worker sends later can land, and its copy of the document is freed.
-    channel.terminate();
+    channel?.terminate();
     const error: ClientError = { code };
     setStatus({ state: "stopped", error });
     preparations.stop(error);
@@ -110,8 +115,9 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
   }
 
   function post(request: PdfRequest, transfer: ArrayBuffer[] = []) {
+    const to = start();
     if (held !== undefined) held.push([request, transfer]);
-    else channel.post(request, transfer);
+    else to.post(request, transfer);
   }
 
   function take<K extends FileRequest["kind"]>(kind: K, file: FileNumber, about = ""): Extract<FileRequest, { readonly kind: K }> | undefined {
@@ -135,9 +141,9 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
     return new Promise((settle) => ask(file, settle));
   }
 
-  function ready() {
+  function ready(from: WorkerChannel) {
     setStatus({ state: "ready" });
-    for (const [request, transfer] of held ?? []) channel.post(request, transfer);
+    for (const [request, transfer] of held ?? []) from.post(request, transfer);
     held = undefined;
   }
 
@@ -194,11 +200,11 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
     setStatus({ state, error: { code: "unknown-request", ...(message === undefined ? {} : { message }) } });
   }
 
-  function receive(reply: PdfReply) {
+  function receive(reply: PdfReply, from: WorkerChannel) {
     switch (reply.type) {
       case "ready":
         // A worker of another build would read and prepare documents otherwise than this one stores them.
-        if (reply.readerTag === READER_TAG) ready();
+        if (reply.readerTag === READER_TAG) ready(from);
         else stop("unexpected-reply");
         break;
       case "prepared":
@@ -223,13 +229,20 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
     }
   }
 
-  channel.onMessage((data) => {
-    const reply = parsePdfReply(data);
-    if (reply === undefined) stop("unexpected-reply");
-    else receive(reply);
-  });
-  channel.onMessageError(() => stop("unreadable-reply"));
-  channel.onError(() => stop("worker-stopped"));
+  function start(): WorkerChannel {
+    if (channel !== undefined) return channel;
+    const begun = startWorker();
+    channel = begun;
+    begun.onMessage((data) => {
+      const reply = parsePdfReply(data);
+      if (reply === undefined) stop("unexpected-reply");
+      else receive(reply, begun);
+    });
+    begun.onMessageError(() => stop("unreadable-reply"));
+    begun.onError(() => stop("worker-stopped"));
+    setStatus({ state: "starting" });
+    return begun;
+  }
 
   return {
     onStatus(listener) {
@@ -238,6 +251,9 @@ export function pdfClient(channel: WorkerChannel): PdfClient {
       return () => {
         listeners.delete(listener);
       };
+    },
+    start() {
+      start();
     },
     prepare(bytes) {
       // Sent as a copy, so the caller's array is not detached.

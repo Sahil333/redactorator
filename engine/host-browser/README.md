@@ -6,7 +6,7 @@ The browser host. It puts the engine together for a web page by filling the
 ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`) and the storage port
 `Store` with browser APIs:
 
-- a module Web Worker that runs MuPDF;
+- a module Web Worker that runs MuPDF, started when the core first needs it;
 - module Web Workers from the same script, the restore workers, started on demand;
 - module Web Workers that run Auto mode's detection, started on demand;
 - the module Web Worker that downloads the model's pieces, started once;
@@ -33,7 +33,7 @@ with the DOM libraries.
 
 - `createBrowserEngine(first: FirstStore, allowance: AllowancePort): Engine` (`createBrowserEngine.ts`)
   calls `createEngine` from `engine/core` with one object: the fields of the
-  first store the app worked out, plus `worker: startPdfWorker()`,
+  first store the app worked out, plus `startPdfWorker`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
   `startFetchWorker`, `startOcrWorker`,
   `lock: webLocks`, `codec: browserImageCodec` and the account's `allowance`, which the app implements
@@ -76,8 +76,8 @@ with the DOM libraries.
 
 ## Side Effects
 
-- Starts a module Web Worker from `../pdf/worker.ts`, and terminates it on
-  request (`workerChannel.ts:startPdfWorker`).
+- Starts a module Web Worker from `../pdf/worker.ts` once, when the core
+  first asks, and terminates it on request (`workerChannel.ts:startPdfWorker`).
 - Starts another module Web Worker from `../pdf/worker.ts` each time the core
   asks for a restore worker, and terminates it on request
   (`workerChannel.ts:startRestoreWorker`).
