@@ -246,6 +246,8 @@ interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "hand
   readonly front: Tab | undefined;
   /** The result of the restore tab in front, if one is. */
   readonly result: RestoreResult | undefined;
+  /** Copies a restored text to the clipboard; whether it was copied. */
+  readonly onCopy: (text: string) => Promise<boolean>;
   readonly active: DocumentId | undefined;
   readonly standInRows: SessionState["standIns"];
   readonly shown: DocumentHandle | undefined;
@@ -267,9 +269,9 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
  * The content of the tab in front: the Stand-ins tab; a restore result; a document's pages and
  * marks once the engine has it, or why it can't be shown.
  */
-function TabContent({ front, result, active, standInRows, shown, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
+function TabContent({ front, result, onCopy, active, standInRows, shown, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
   if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} session={workspace.session} />;
-  if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} />;
+  if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} onCopy={onCopy} />;
   if (shown !== undefined && active !== undefined) {
     return (
       <Workspace
@@ -516,7 +518,7 @@ export function ProjectView(props: ProjectViewProps) {
     findings,
     saveProblem: cleaned.saveProblem,
     unreadableRefusals: cleaned.unreadable,
-    restore: { notice: restoring.notice, saveProblem: restoring.saveProblem },
+    restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
   });
 
@@ -580,6 +582,7 @@ export function ProjectView(props: ProjectViewProps) {
           <DocumentPanel
             front={front}
             result={restoreView.result}
+            onCopy={restoring.copy}
             active={active}
             standInRows={props.opened.standIns}
             standIns={standInsShown(props.opened, cleaned.shown)}

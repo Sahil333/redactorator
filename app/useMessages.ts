@@ -17,11 +17,11 @@ function restoredText(count: number): string {
   return `Restored ${count === 1 ? "1 stand-in" : `${count} stand-ins`}. ${notSavedLine}`;
 }
 
-/** The last restore's count, and why the last save of a restore result saved nothing. */
-function restoreMessages({ notice, saveProblem }: Sources["restore"]): (Message | undefined)[] {
+/** The last restore's count, and why the last save or copy of a restore result did nothing. */
+function restoreMessages({ notice, problem }: Sources["restore"]): (Message | undefined)[] {
   return [
     notice && { id: occurrenceOf(notice), tone: notice.count === 0 ? "info" : "success", text: restoredText(notice.count), staysOnOpening: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
+    problem && { id: occurrenceOf(problem), ...problem, staysOnOpening: false },
   ];
 }
 
@@ -51,8 +51,8 @@ interface Sources {
   readonly refusal: { readonly text: string } | undefined;
   /** The open document's new marks, and the documents whose approval brought them. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
-  /** The last restore's count, and why the last save of a restore result saved nothing. */
-  readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
+  /** The last restore's count, and why the last save or copy of a restore result did nothing. */
+  readonly restore: { readonly notice: RestoredNotice | undefined; readonly problem: SaveProblem | undefined };
   /** A new object each time the model's download ends with the model stored. */
   readonly modelReady: object | undefined;
   /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
