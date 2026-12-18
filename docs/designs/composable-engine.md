@@ -767,7 +767,7 @@ gates read `operation`.
 ```ts
 interface EngineState {
   revision: number;
-  worker: { status: "starting" | "ready" | "applying" | "stopped"; error?: EngineError };
+  worker: { status: "unstarted" | "starting" | "ready" | "applying" | "stopped"; error?: EngineError };
   problems: readonly Problem[];       // today's single problem slot, as a list; see below
   library: LibraryState;
   session?: SessionState;             // set while a Session is open
@@ -1027,9 +1027,10 @@ Gates (decisions 31, 37, 43, 51), in `engine/core/library/gate.ts`:
     while a Session is open.
 *   `projects.create` and `folders.importFrom` with no store (`place:
     none`) are refused with `no-store`.
-*   `projects.create` and `folders.importFrom` are not refused while the
-    worker starts: files chosen then wait for it, since the client queues
-    requests until `ready`, as today.
+*   `projects.create` and `folders.importFrom` are not refused before the
+    worker is ready: files chosen then start it if it has not started and
+    wait for it, since the client queues requests until `ready`. Importing
+    does not use the worker.
 *   `rename`, `duplicate`, `archive` and `remove` each take the lock and read
     the project again, and are refused with `open-elsewhere` when another tab
     holds it or `open-here` when this engine's Session does. A change whose
@@ -1046,9 +1047,9 @@ Gates (decisions 31, 37, 43, 51), in `engine/core/library/gate.ts`:
 The same gate fills `LibraryState.can`, which Home reads for its rows,
 menus, Add, Import and the folder card's button (`switchTo`). Each flag but
 `switchTo` is also false until the first list lands (a folder can be chosen
-when the remembered one is missing), and `can.create` and `can.import` until
-the worker is ready and not applying and while `creating`, as Home's add
-controls are today (`App.tsx:147`).
+when the remembered one is missing), `can.create` and `can.import` while
+`creating`, and `can.create` once the worker has stopped. Neither waits for
+the worker to be ready (owner, 2026-12-19).
 
 **Starting in the browser.** The app decides the first store, as today
 (`useProjectStore.ts:81-99`): a remembered folder with permission gives
@@ -1060,6 +1061,18 @@ with `adoptFrom` runs the same move effect, under the same gate, as
 `folders.switchTo`. Opening
 from the address waits for the phase to be `ready`, then calls
 `projects.open(id)` (decision 43).
+
+**When the PDF worker starts** (owner, 2026-12-19). Not with the engine:
+the projects page loads no MuPDF and shows no "Starting the PDF engine…".
+The worker's status is `unstarted` until the client starts it, which it
+does when a Session opens, so the workbench shows its status as before, or
+at the first request, so files chosen on the projects page start it, and
+that page says it is starting until it is ready. Once started it runs for
+the rest of the page's life, as before; closing the project does not stop
+it. Session commands that wait for the worker treat `unstarted` as
+`starting`. The download worker still starts with the engine
+(docs/designs/model-stage.md, section 11); the other workers start on
+first use.
 
 ### 9. The PDF seam
 
@@ -1081,6 +1094,7 @@ method per worker request, plus status:
 ```ts
 interface PdfClient {
   onStatus(listener: (status: WorkerStatus) => void): () => void;  // called at once with the current status
+  start(): void;                     // starts the worker, if no request has; any request also starts it
   inspect(bytes: Uint8Array): Promise<{ reading: Reading; pages: number } | ClientError>;  // reads a newly added PDF
   match(keys: readonly string[], documents: readonly { texts: readonly PageText[] }[]): Promise<DocumentFound[] | ClientError>;  // every place the values appear, each naming its document by index
   open(bytes: Uint8Array): Promise<DocumentModel | ClientError>;   // becomes the open document
@@ -1088,7 +1102,7 @@ interface PdfClient {
   text(page: PageIndex): Promise<PageText | ClientError>;          // the open document's page
   apply(edits: readonly Edit[], appearance: Appearance): Promise<{ bytes: Uint8Array<ArrayBuffer>; model: DocumentModel } | ClientError>;  // writes, checks and keeps the output open
 }
-type WorkerStatus = { state: "starting" | "ready" | "applying" | "stopped"; error?: ClientError };
+type WorkerStatus = { state: "unstarted" | "starting" | "ready" | "applying" | "stopped"; error?: ClientError };
 type ClientError = { code: PdfErrorCode | ClientErrorCode; message?: string };  // message: a worker-composed sentence
 type ClientErrorCode = "worker-stopped" | "worker-not-running" | "unexpected-reply" | "unreadable-reply" | "unknown-request" | "stale-handle";
 ```

@@ -264,7 +264,7 @@ export function App() {
         waiting={projectsFolder.waiting}
         otherAccounts={projectsFolder.others}
         onDismissOthers={projectsFolder.dismissOthers}
-        status={engineStatus(state?.worker ?? { status: "starting" }) ?? ""}
+        status={engineStatus(state?.worker ?? { status: "unstarted" }) ?? ""}
         failures={pageFailures(failure, problem.shown(state), problem.occurrence(state))}
         refused={refused}
         onForget={(dismissed) => {

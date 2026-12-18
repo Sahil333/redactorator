@@ -2,19 +2,20 @@
 
 ## Overview
 
-The engine-side client for the PDF worker. It sends `PdfRequest`s over a
-`WorkerChannel` (`engine/core/ports.ts`), and checks each reply with
+The engine-side client for the PDF worker. It starts the worker on demand and
+sends `PdfRequest`s over its `WorkerChannel` (`engine/core/ports.ts`), and checks each reply with
 `parsePdfReply` (`engine/pdf-protocol/parse.ts`) before using it. It matches
 each reply to the request that is waiting for it, and reports the worker's
-status (`starting`, `ready`, `applying` or `stopped`).
+status (`unstarted`, `starting`, `ready`, `applying` or `stopped`).
 
 ## Interface
 
 - `client.ts`
-  - `pdfClient(channel: WorkerChannel): PdfClient`
+  - `pdfClient(startWorker: () => WorkerChannel): PdfClient`
   - `PdfClient`:
     - `onStatus(listener)`: calls the listener now and on each change. It
       returns an unsubscribe function.
+    - `start()`: starts the worker, if no request has started it yet.
     - `prepare(bytes)`: the file's working copy, reading and removed kinds
       (`PreparedFiles`), or the worker's refusal.
     - `match(keys, documents)`
@@ -50,6 +51,8 @@ status (`starting`, `ready`, `applying` or `stopped`).
 
 ## Invariants
 
+- The worker starts once, at the first request or `start()`, whichever comes
+  first; until then the status is `unstarted` (`client.ts:start`).
 - Requests made before the worker says `ready` are held, and sent in order once
   it does (`client.ts:post`, `client.ts:ready`). A `ready` whose reader tag is
   not `READER_TAG` stops the client with `unexpected-reply`: a worker of

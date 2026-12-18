@@ -2,8 +2,8 @@
 
 ## Overview
 
-The engine root. `createEngine` builds one engine over a PDF-worker channel, a
-function that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock, the host's image codecs and the first store. It holds all engine state in one dispatcher
+The engine root. `createEngine` builds one engine over a function that starts
+the PDF worker, one that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock, the host's image codecs and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and five parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), the model's state, and at
@@ -13,7 +13,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { worker: WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort; codec: ImageCodec }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { startPdfWorker: () => WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort; codec: ImageCodec }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`), which the model client starts for each model stage
@@ -126,9 +126,11 @@ through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Side Effects
 
-- Starts the PDF-worker client over the host's `WorkerChannel`
-  (`createEngine.ts`, `pdfClient(start.worker)`). Worker status changes are
-  dispatched as `workerChanged`.
+- Builds the PDF-worker client over `start.startPdfWorker`
+  (`createEngine.ts`, `pdfClient(start.startPdfWorker)`). The client starts
+  the worker when a Session opens, or at its first request, such as intake's
+  of files chosen on the projects page; until then the worker's status is
+  `unstarted`. Worker status changes are dispatched as `workerChanged`.
 - Gives the host's `start.codec` to intake and to every Session, which decode
   image files with it and write a WebP output with it (`createEngine.ts`).
 - Builds the detection client over `start.startDetectionWorker` and gives it

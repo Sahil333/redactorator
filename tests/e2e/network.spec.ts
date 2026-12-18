@@ -1,9 +1,9 @@
 import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { expect, type Request } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { addDocuments, builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -15,6 +15,16 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 // The same server under another origin: reachable, so only the policy can stop a request to it.
 const otherOrigin = `http://localhost:${new URL(appUrl).port}/`;
+
+/**
+ * Opens the app once the download worker has asked for the model's list of pieces, as it does at
+ * every load, so a test that records requests from then on sees only those its own steps make.
+ */
+async function openAppListed(page: Page, account: string): Promise<void> {
+  const listed = page.waitForRequest((request) => new URL(request.url()).pathname === "/model-files.json");
+  await openApp(page, "/", { account });
+  await listed;
+}
 
 const fetchOtherOrigin = (url: string) =>
   fetch(url, { mode: "no-cors" }).then(
@@ -134,7 +144,7 @@ test.describe("as a free account that pays", () => {
   test("the trip to pay leaves only by the hand-off page's form and navigations to Razorpay's stand-in, and every request of it carries what section 8 lists and nothing of a document", async ({ page, context, baseURL }) => {
     await signInAs(page, newIdentity("email"));
     await documentsUsed(page, 10);
-    await openApp(page, "/", { account: await accountIdOf(page) });
+    await openAppListed(page, await accountIdOf(page));
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
     const appOrigin = new URL(baseURL ?? "").origin;
@@ -236,7 +246,7 @@ test.describe("coming back from Razorpay", () => {
   test("Change payment method is a new tab's navigation to the payment method with the session cookie and no referrer, which the server sends on to Razorpay's page for the live subscription; nothing else leaves", async ({ page, context, baseURL }) => {
     await signInAs(page, newIdentity("email"));
     const subscription = await subscribedAs(page, { start: secondsNow() - 31 * day, end: secondsNow() - day }, [{ start: secondsNow() - day, end: secondsNow() + 29 * day, paid: false }]);
-    await openApp(page, "/", { account: await accountIdOf(page) });
+    await openAppListed(page, await accountIdOf(page));
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
     const appOrigin = new URL(baseURL ?? "").origin;
@@ -262,7 +272,7 @@ test.describe("managing the plan", () => {
     await signInAs(page, newIdentity("email"));
     const subscription = await subscribedAs(page, { start: secondsNow() - day, end: secondsNow() + 29 * day });
     const [invoice] = await razorpay.invoices(subscription);
-    await openApp(page, "/", { account: await accountIdOf(page) });
+    await openAppListed(page, await accountIdOf(page));
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
     const appOrigin = new URL(baseURL ?? "").origin;
@@ -327,11 +337,15 @@ test("a whole session opens no WebSocket or EventSource, in the page or the PDF 
   expect(connections()).toEqual([]);
 });
 
-test("a PDF opens and renders with the network off", async ({ page, context }) => {
+test("once the PDF engine has loaded, a PDF is added, opens and renders with the network off", async ({ page, context }) => {
+  // The engine loads with the workbench; offline from a cold start, the service worker serves it (service-worker.spec.ts).
   await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await context.setOffline(true);
 
-  await openPdf(page, twoPagePdf);
+  await addDocuments(page, twoPagePdf);
+  await documentButtons(page).filter({ hasText: "two-pages.pdf" }).click();
 
   await expect(page.getByRole("status")).toHaveText("Page 1 of 2");
   await expect.poll(() => inkedPixels(page.getByRole("img", { name: "Page 1" }))).toBeGreaterThan(500);
@@ -346,6 +360,9 @@ test("the content security policy blocks requests to other origins from the page
 
   await openApp(page);
   expect(await page.evaluate(fetchOtherOrigin, otherOrigin)).toBe("blocked");
+  // The PDF worker starts with the workbench.
+  await openPdf(page, oneWordPdf);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   const engine = page.workers().find((worker) => new URL(worker.url()).pathname.startsWith("/assets/worker-"));
   expect(engine).toBeDefined();
   expect(await engine?.evaluate(fetchOtherOrigin, otherOrigin)).toBe("blocked");

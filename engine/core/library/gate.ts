@@ -22,15 +22,16 @@ export function gate({ library, session }: LibraryView, command: LibraryCommand,
 
 /**
  * What Home may offer: each command the gate allows, once there is a list to offer it on. Adding
- * and importing are offered only while the PDF worker is ready, though files chosen before then
- * wait for it, and not while files are being made into a project.
+ * and importing are not offered while files are being made into a project, and adding not once
+ * the PDF worker has stopped; files chosen before it is ready start it and wait for it. Importing
+ * does not need the worker.
  */
 export function can(view: LibraryView): LibraryState["can"] {
   const listed = view.library.list.projects !== undefined;
   const allows = (command: LibraryCommand) => listed && gate(view, command) === undefined;
-  const free = view.worker.status === "ready" && view.library.settings.creating === undefined;
+  const free = view.library.settings.creating === undefined;
   return {
-    create: free && allows("create"),
+    create: free && view.worker.status !== "stopped" && allows("create"),
     open: allows("open"),
     manage: allows("manage"),
     import: free && allows("import"),

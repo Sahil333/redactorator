@@ -14,7 +14,7 @@ import type { EngineError, ErrorCode } from "./errors";
 export interface EngineState {
   /** Rises on every change. */
   readonly revision: number;
-  readonly worker: { readonly status: "starting" | "ready" | "applying" | "stopped"; readonly error?: EngineError };
+  readonly worker: { readonly status: "unstarted" | "starting" | "ready" | "applying" | "stopped"; readonly error?: EngineError };
   /** What went wrong and still matters, oldest first. */
   readonly problems: readonly Problem[];
   readonly library: LibraryState;

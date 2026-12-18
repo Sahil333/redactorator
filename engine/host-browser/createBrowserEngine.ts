@@ -10,4 +10,4 @@ import { startDetectionWorker, startFetchWorker, startModelWorker, startOcrWorke
  * download worker, OCR workers, Web Locks, the browser's image codecs, the first store the app worked out, and the account's allowance.
  */
 export const createBrowserEngine = (first: FirstStore, allowance: AllowancePort): Engine =>
-  createEngine({ ...first, worker: startPdfWorker(), startDetectionWorker, startModelWorker, startRestoreWorker, startFetchWorker, startOcrWorker, lock: webLocks, allowance, codec: browserImageCodec });
+  createEngine({ ...first, startPdfWorker, startDetectionWorker, startModelWorker, startRestoreWorker, startFetchWorker, startOcrWorker, lock: webLocks, allowance, codec: browserImageCodec });
