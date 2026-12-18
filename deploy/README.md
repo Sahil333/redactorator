@@ -281,8 +281,7 @@ Then:
 3. Check out the commit recorded as in use (`redactorator-live-release`, as
    "The check through Cloudflare" shows; the first 12 hex digits), and run
    `pnpm install`, then `bash deploy/release`, with `--emergency` if the
-   recorded id ends in
-   `-emergency`. It installs, places and switches, starts nothing, and says
+   recorded id ends in `-emergency`. It installs, places and switches, starts nothing, and says
    the host has not gone live. Check out the branch you were on again once
    step 5 has passed, and run `pnpm install` there too.
 4. On the host: `sudo redactorator-restore`. It brings the newest backup
