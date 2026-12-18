@@ -79,7 +79,13 @@ for file in "$APP_DIR"/*; do
   [[ -f $file ]] && paths+=("/${file##*/}")
 done
 # The smallest, so the check stays quick.
-paths+=("/assets/$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | sort -n | head -n 1 | cut -d ' ' -f 2)")
+asset=$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | sort -n | head -n 1 | cut -d ' ' -f 2)
+[[ -n $asset ]] && paths+=("/assets/$asset")
+# A switch may have just restarted the server, which first reads its settings and secrets.
+for _ in $(seq 60); do
+  curl -s -o /dev/null "http://127.0.0.1:$PORT/api/v1/account" && break
+  sleep 1
+done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for path in "${paths[@]}"; do
@@ -136,7 +142,11 @@ compare() {
       value=$(header "$name" "$work/head")
       expected=$(served "$path" $i)
       if [[ $value != "$expected" ]]; then
-        fault "$path: $name is \"$value\" through Cloudflare, \"$expected\" from the server (deploy/cloudflare.md, \"The rules and switches\": Browser Cache TTL for cache-control)."
+        if [[ $name == cache-control ]]; then
+          fault "$path: $name is \"$value\" through Cloudflare, \"$expected\" from the server (deploy/cloudflare.md, Browser Cache TTL)."
+        else
+          fault "$path: $name is \"$value\" through Cloudflare, \"$expected\" from the server (deploy/cloudflare.md, \"The features\": managed transforms)."
+        fi
       fi
       i=$((i + 1))
     done
@@ -157,7 +167,10 @@ marker_found() {
   local round status marking
   for round in 1 2; do
     status=$(through_cloudflare "$marker")
-    if [[ $status != 200 ]]; then
+    if [[ $status == 000 ]]; then
+      fault "$marker: no answer through Cloudflare."
+      continue
+    elif [[ $status != 200 ]]; then
       fault "$marker: answered $status through Cloudflare, not 200: the model rule does not send /models/ to R2 (deploy/cloudflare.md, \"The rules and switches\")."
     fi
     marking=$(header cf-cache-status "$work/head")
