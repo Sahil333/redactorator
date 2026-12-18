@@ -84,7 +84,7 @@ alert_filters() {
       const answer = JSON.parse(require("fs").readFileSync(0, "utf8"));
       if (answer.error) { console.error(answer.error.message); process.exit(1); }
       const items = answer.alertPolicies ?? [];
-      for (const item of items) console.log(item.conditions?.[0]?.conditionThreshold?.filter ?? "");
+      for (const item of items) console.log(item.conditions?.[0]?.conditionThreshold?.filter ?? "no threshold condition");
     '
 }
 
