@@ -2,7 +2,7 @@
 // section 11). It starts the worker once and keeps it, so the browser tests count its coverage as
 // they count the other workers'. It sends the worker a step's name and nothing else.
 import type { Result } from "../../api/errors";
-import type { DownloadProgress } from "../../api/facade";
+import type { DownloadProgress, ModelStore } from "../../api/facade";
 import type { ModelState } from "../../api/state";
 import type { FetchErrorCode, FetchReply, FetchRequest } from "../../fetch-protocol/messages";
 import { parseFetchReply } from "../../fetch-protocol/parse";
@@ -15,7 +15,7 @@ import type { ModelChange } from "./slice";
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const sameCodes: Same<FetchErrorCode, DownloadErrorCode> = true;
 
-export interface ModelStoreClient {
+export interface ModelStoreClient extends Pick<ModelStore, "progress" | "subscribeProgress"> {
   /** Starts the download from where it stopped, recording the agreement first when `agree`; only from `absent` or `failed`. */
   download(agree: boolean): void;
   /** Deletes the stored model and the agreement; refused while the model downloads, or a run that has a model stage is going. */
@@ -25,9 +25,6 @@ export interface ModelStoreClient {
    * Once a check finds every piece right, it is not asked again until the app is reloaded.
    */
   check(): void;
-  /** The download's bytes done of all, counting a piece as it arrives; told apart from the engine's state (`ModelStore.progress`). */
-  progress(): DownloadProgress | undefined;
-  subscribeProgress(listener: () => void): () => void;
 }
 
 /** The client over the download worker `start` makes; it asks for the status at once. */
