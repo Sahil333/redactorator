@@ -111,7 +111,8 @@ export function useRestore(session: Session) {
 
   /** Copies a restored text to the clipboard, as it would be saved; whether it was copied. */
   async function copy(text: string): Promise<boolean> {
-    setProblem(undefined);
+    // Only an earlier copy's failure goes: a save's stays until it is dismissed or the next save.
+    setProblem((current) => (current?.text === notCopied.text ? undefined : current));
     try {
       await navigator.clipboard.writeText(text);
       return true;

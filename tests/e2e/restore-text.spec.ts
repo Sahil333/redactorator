@@ -311,6 +311,11 @@ test("Copy puts a restored text on the clipboard as it would be saved, shows Cop
   await expect(copyButton(page)).toHaveText("Copied");
   await expect(copiedAnnouncement(page)).toHaveText("Restored text copied.");
   expect(await clipboard(page)).toBe("**Jane Roe**'s lease ends in May");
+  // A second copy while Copied shows is said again: its sentence is a new element.
+  const firstSaid = await copiedAnnouncement(page).locator("span").elementHandle();
+  await copyButton(page).click();
+  await expect.poll(() => firstSaid?.evaluate((said) => said.isConnected)).toBe(false);
+  await expect(copiedAnnouncement(page)).toHaveText("Restored text copied.");
   await expect(copyButton(page)).toHaveText("", { timeout: 4000 });
   await expect(copiedAnnouncement(page)).toHaveText("");
 
