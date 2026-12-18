@@ -259,7 +259,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const accepted = findings.flatMap(({ key, ticked }) => (ticked ? [key] : []));
     const rejected = findings.flatMap(({ key, ticked }) => (ticked ? [] : [key]));
     const values = accepted.length;
-    change({ type: "findingsApplied", document, stages: ended, run: first.run, values, marks: made, replaces, accepted, rejected });
+    change({ type: "findingsApplied", document, stages: ended, run: first.run, marks: made, replaces, accepted, rejected });
     for (const stage of unreadable) drop(document, stage, "text-changed");
     await forgetOnceSaved(
       document,

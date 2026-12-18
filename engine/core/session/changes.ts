@@ -161,8 +161,8 @@ export type SessionChange =
   /** Confirming the document's findings reviews began: the operation `marking`. */
   | { readonly type: "findingsApplying"; readonly document: DocumentId }
   /**
-   * The confirmed findings reviews of `stages`, which it ends: their marks, made for `values`
-   * ticked values, the lost marks they take the place of, and the keys of the values the user
+   * The confirmed findings reviews of `stages`, which it ends: their marks, made for the values
+   * the user ticked, the lost marks they take the place of, and the keys of the values the user
    * ticked and of those the user unticked; `run`, the id of the run the reviews came from. With
    * marks it is one edit, and one undo step.
    */
@@ -171,7 +171,6 @@ export type SessionChange =
       readonly document: DocumentId;
       readonly stages: readonly Stage[];
       readonly run: string;
-      readonly values: number;
       readonly marks: readonly Mark[];
       readonly replaces: readonly Mark["id"][];
       readonly accepted: readonly string[];

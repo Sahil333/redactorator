@@ -980,7 +980,7 @@ interface DocumentDetection {
 // findingChanged { document, keys, change }        keys: one finding's, or every finding's for a tick of all (polish)
 // findingsResolved { document, findings }
 // findingsApplying { document }
-// findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1
+// findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1; D18 replaced values with accepted: string[]
 // findingsNotApplied { document }                  R1: a confirm that ends with nothing marked
 // findingsClosed { document }
 // noticeSet { document, notice }, noticeDismissed { document }
@@ -1062,9 +1062,9 @@ ticked?". On confirm:
     page, as a hand mark does today (`markedAgain`, which slice R1 moved
     unchanged to `engine/model/marks.ts`). Without that, removing the lost
     mark later would remove the new mark with it. The record also carries the
-    number of ticked values, for the undo step's tag: once edges exist, one
-    finding can make marks of two keys, so the number cannot be read from the
-    marks.
+    keys of the ticked values, whose number is the undo step's tag: once edges
+    exist, one finding can make marks of two keys, so the number cannot be
+    read from the marks. (Until D18 it carried the number alone.)
 5.  The project is saved. Only when the save has succeeded are the stored
     files of the findings review deleted. The marks panel returns, and focus
     moves to its heading.
