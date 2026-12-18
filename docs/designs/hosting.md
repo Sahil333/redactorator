@@ -479,7 +479,8 @@ alerts" and "A rebuilt host", has the times. What it found:
     wait the rule allows, so CUJs 6 and 7's "about 10 minutes" is 12 to 13
     in practice, and H9's "about 20 minutes" for backups is 22, with the
     email a minute or two after. Slice D5 changed H9 and the CUJs to say
-    what was measured, as the owner asked.
+    what was measured, as the owner asked on 2026-12-19 in the brief
+    for slice D5.
 3.  **`gcloud` has alert policies outside its alpha and beta commands** in
     the SDK the owner has (580), but lists email destinations only in them.
     The script uses Monitoring's REST address for both (entry 9).
@@ -526,8 +527,8 @@ the real set-up. What it found:
 
 ### Still open before the announcement
 
-Gathered from this design and the slices' pull requests on 2026-12-19. Each
-says who does it and where it comes from.
+Gathered on 2026-12-19 from this design and the "Not verified" lists of the
+slices' pull requests. Each says who does it and where it comes from.
 
 | What | Who | From |
 | --- | --- | --- |
@@ -539,6 +540,9 @@ says who does it and where it comes from.
 | A browser opening the production app offline from a record the live host signed has not been seen | the owners, in step 9 | pull request 184 (slice D2), "Not verified"; `server/README.md`, "Before launch" |
 | The app's own model download button has not been used against R2; a script in the page fetched every piece instead | the owners, in step 9 | Found, D3, item 5 |
 | After the emergency release, the tab's own second reload was not watched for | the owners, in step 9 | Found, D3, item 5 |
+| A browser tab opened during a release still finding its files after `deploy/release --to` (CUJ 4) has been shown only with `curl` | the owners, in step 9 | pull requests 184 and 186, "Not verified" |
+| A rebuild long enough to open the alerts, and their closing by themselves once the new host answers, has not been seen; nor each alert email's exact subject and minute | the owners | pull request 190, "Not verified" |
+| The host's scripts have been checked with `bash -n` only; `shellcheck` has not been run on them | a developer | pull requests 183 and 184, "Not verified" |
 | The monthly line's upgrade of Node, Litestream or `cloudflared` on the live host has not been done, and a second owner has not followed the runbook alone | the owners | Found, D4, item 4; `deploy/README.md`, "Once a month" |
 | Issue 145's items 5 (gaps in the network test) and 6 (signing out does not end Auth0's own sign-in) are in no design | the owners decide | Additional Resources |
 | Issue 177, moving the account database off SQLite, has no design; until one exists the host keeps SQLite and Litestream as this design gives them | the owners decide | GitHub issue 177 |
@@ -2238,9 +2242,9 @@ something changes nothing when what it would make is already there.
         `deploy/README.md`. The heartbeat's own lines, written by D2
         (entry 30), are kept as they were.
     *   **Before launch:** each line about the host says where it is done
-        and whether it has been, ticked only where this design or the
-        runbook records it; the tunnel token added to the secrets check's
-        kinds.
+        and whether it has been, ticked only where this design, the
+        runbook or a slice's pull request records it; the tunnel token
+        added to the secrets check's kinds.
 
 #### 28. `README.md` (Modify) — D5
 

@@ -681,8 +681,8 @@ before the first user. Each item names where it is described.
 
 The host is described in `docs/designs/hosting.md` and run by `deploy/README.md`, the runbook. The
 pass is step 9 of that design's order of work (section 12), done through Cloudflare. A line ticked
-below is recorded as done in that design or the runbook, and says where; every other line is still
-open.
+below is recorded as done in that design, the runbook or a slice's pull request, and says where;
+every other line is still open.
 
 The first release opens with payment off. "This release" holds what is checked for it, from
 `docs/designs/sign-up-only.md` (Non-Functional Requirements, and Technical Plan, section 5); "For
@@ -793,7 +793,7 @@ The host runs on the development tenant until the production one is made, after 
       string, cookie or network address; a log in front of it may. Answered in
       `docs/designs/hosting.md`, "Security and privacy": the server's log stays on the host, and
       Cloudflare keeps its own request log, with network addresses, on its side. The Privacy page,
-      still to be written, is to name it.
+      still to be written, has to name Cloudflare among the companies in the path.
 - [x] `better-sqlite3` loads on the host's system. Done: `docs/designs/hosting.md`, "Found when
       building (slice D1)", item 1; `place` checks that it loads for every release
       (`deploy/README.md`, "The pack").
