@@ -21,7 +21,7 @@ export type ModelChange =
   /** `removed`: the stored pieces a check found missing or wrong, and deleted. */
   | { readonly type: "modelChecked"; readonly removed: number }
   | { readonly type: "modelRemoved" }
-  | { readonly type: "modelFailed"; readonly code: DownloadErrorCode; readonly status?: number; readonly kept?: { readonly done: number; readonly of: number } };
+  | ({ readonly type: "modelFailed" } & Omit<Extract<ModelState, { is: "failed" }>, "is">);
 
 export const firstModel: ModelPart = { state: { is: "checking" }, settingsRead: false };
 

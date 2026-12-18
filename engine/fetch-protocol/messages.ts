@@ -20,6 +20,12 @@ export type FetchRequest =
   /** Deletes every stored piece and marker, the agreement included. */
   | { readonly type: "remove" };
 
+/** Of a download that failed: the bytes of the pieces stored, which the next download does not fetch again, of all. */
+export interface KeptBytes {
+  readonly done: number;
+  readonly of: number;
+}
+
 export type FetchReply =
   /** `bytesInAll`: the size of every piece together. */
   | { readonly type: "status"; readonly stored: boolean; readonly agreed: boolean; readonly bytesInAll: number }
@@ -30,10 +36,9 @@ export type FetchReply =
   | { readonly type: "checked"; readonly removed: number }
   | { readonly type: "removed" }
   /**
-   * `status`: the HTTP status of a fetch that had one. `kept`: of a download, the bytes of the
-   * pieces stored when it failed, which the next download does not fetch again, of `of`.
+   * `status`: the HTTP status of a fetch that had one. `kept`: of a download, what it kept.
    */
-  | { readonly type: "failed"; readonly code: FetchErrorCode; readonly status?: number; readonly kept?: { readonly done: number; readonly of: number } };
+  | { readonly type: "failed"; readonly code: FetchErrorCode; readonly status?: number; readonly kept?: KeptBytes };
 
 /** A piece as `model-files.json` lists it: the address it is fetched from, and the path it is stored at. */
 export interface ListedPiece {

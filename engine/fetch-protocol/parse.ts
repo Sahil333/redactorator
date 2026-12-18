@@ -1,6 +1,6 @@
 // Parsers for the download worker's messages and for `model-files.json`, each from unknown data.
 // This zone imports nothing, so its small checks of unknown data are its own.
-import { fetchErrorCodes, type FetchReply, type FetchRequest, type ListedPiece, type ModelFiles } from "./messages";
+import { fetchErrorCodes, type FetchReply, type FetchRequest, type KeptBytes, type ListedPiece, type ModelFiles } from "./messages";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -30,7 +30,7 @@ export function parseFetchRequest(data: unknown): FetchRequest | undefined {
   return type === undefined ? undefined : { type };
 }
 
-const isKept = (value: unknown): value is { readonly done: number; readonly of: number } =>
+const isKept = (value: unknown): value is KeptBytes =>
   isRecord(value) && isCount(value.done) && isCount(value.of) && value.done <= value.of;
 
 function parseFailed({ code: value, status, kept }: Readonly<Record<string, unknown>>): FetchReply | undefined {

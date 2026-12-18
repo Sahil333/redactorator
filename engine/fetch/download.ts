@@ -1,7 +1,7 @@
 // The download worker's steps (docs/designs/model-stage.md, Technical Plan, section 11): status,
 // agree, download, check and remove. What needs the worker's own interfaces, fetching a piece with
 // its stall timer and telling a full disk from another failed write, is given by fetchWorker.ts.
-import type { FetchErrorCode, FetchReply, FetchRequest, ListedPiece, ModelFiles } from "../fetch-protocol/messages";
+import type { FetchErrorCode, FetchReply, FetchRequest, KeptBytes, ListedPiece, ModelFiles } from "../fetch-protocol/messages";
 import { sha256 } from "../storage/hash";
 import type { Store } from "../storage/store";
 
@@ -23,7 +23,7 @@ class Failed extends Error {
   constructor(
     readonly code: FetchErrorCode,
     readonly status?: number,
-    readonly kept?: { readonly done: number; readonly of: number },
+    readonly kept?: KeptBytes,
   ) {
     super(code);
   }

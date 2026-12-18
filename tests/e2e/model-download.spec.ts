@@ -3,7 +3,7 @@
 // downloads and after it failed, and what is stored. The real download worker fetches a fake
 // model's pieces.
 import { expect, type Page, type Route } from "@playwright/test";
-import { firstProject, fixturePath, inAccount, openApp, openPdf, standInForFolderPicker, storedNamesIn, storedText } from "./app";
+import { firstProject, fixturePath, inAccount, openApp, openPdf, showCleaned, showOriginal, standInForFolderPicker, storedNamesIn, storedText } from "./app";
 import { chooseProfile, findingRows, findingsPanel, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
 import { fakeModelFiles, fillDiskForDownload, slowModelPieces, type FakeModel } from "./fakes";
@@ -104,10 +104,15 @@ test("Download keeps the site's storage and downloads in the background: its pop
   expect(await keepStorageCalls()).toBe(asked + 1);
   await page.keyboard.press("Escape");
   await expect(progress(page)).toBeHidden();
-  // Auto opens it again while the model downloads.
+  // Auto opens it again while the model downloads, also while the cleaned pages show, as it runs nothing.
   await runButton(page).click();
   await expect(progress(page)).toBeVisible();
   await page.keyboard.press("Escape");
+  await showCleaned(page);
+  await runButton(page).click();
+  await expect(progress(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await showOriginal(page);
   await expect(page.getByRole("button", { name: "Select text" })).toBeEnabled();
   await model.release();
   await modelDownloaded(page);
