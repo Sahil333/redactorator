@@ -1361,6 +1361,15 @@ restore result.
     "Pasted reply", in italics with the restore icon. It says, for as
     long as it is open, that the result is not saved. Closing it discards
     the result. Closing the project closes every restore tab.
+*   **A restored text can be copied** (decision 63). The line that says
+    the result is not saved has an icon button at its right, "Copy
+    restored text", for a pasted reply, a `.md` file and a `.txt` file; a
+    restored PDF has none. It puts the text on the clipboard as Download
+    would save it: a pasted reply and a `.md` file as their markdown
+    source. For two seconds the icon is a tick with the word "Copied"
+    beside it, and a screen reader hears "Restored text copied." once for
+    each copy. A copy the browser refuses says so in the notification
+    area.
 *   With a tab that is not a document in front, the marking tools, Auto,
     the eye, undo and Approve are dimmed. In a restore tab the switch is dimmed
     too, and Download saves the result. In the Stand-ins tab the switch
@@ -1486,6 +1495,7 @@ whose decision each was.
 | The Restore dialog | Title "Restore"; "Paste the AI's reply, or choose a .txt, .md or .pdf file. The stand-ins of the project “<name>” are replaced with their values."; the text box "Reply"; the file button "Choose a file"; Cancel; Restore | S5, S6 |
 | The restore tab's line | "This result is not saved." | S5 |
 | Download in a restore tab | "Download restored text"; "Download restored PDF" | S5, S6 |
+| Copy in a restore tab (decision 63) | The button "Copy restored text"; "Copied" beside a tick; read out "Restored text copied."; a copy that fails: "The restored text could not be copied. Try again." | Owner's feedback of 19 December |
 | A link and an image in the markdown view | "<text> (<address>)", the address once when it is the link's own text; "Image: <description> (<address>)", or "Image (<address>)" | S5 |
 | Undrawn pages of a restored PDF when the restore worker stops | The sentence the app has for `worker-stopped`: "The PDF engine stopped. Reload the page to try again." | S6 |
 | Linking | "Linking into this"; "Tick the stand-ins to link into PERSON_1." (shown and read out); "Link 1 stand-in into PERSON_1"; "Cancel"; a tick box "Link PERSON_2 into PERSON_1"; the bar "Linking into PERSON_1"; "Split off J. Roe" | S7 |
@@ -1637,6 +1647,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 60 | **The app session's seven own decisions of pull request 109 are accepted:** at most four kept files, in memory only, the one used longest ago going first; that a kept file is shown without a second check, as it is the same bytes that passed the check when it was made and they never left memory; that showing a kept file, when the open document has changed, gives the same message as making one; that the top bar's lines have no captions and Export labels (labelling build only) is last in the "make the file" group; that the no-outline rule covers every text box, not only the three the author named; that leaving a tab before its file shows keeps its eye on; and that the open document's file is also dropped when its marks are placed again. Asked about the seven as one question, the author said: "Accept all" | 3 December |
 | 61 | **Restore's icon is redrawn, and the "Checked: …" notice shows once for each file made** (section 8). The icon's head was turned to follow the arc, so both its strokes were slanted; it is now one upright stroke and one level stroke, from the planning session's own numbers. The notice no longer shows again when a kept file is shown again; a file made again still brings one. The author: "I merged both PRs and checked. The restore icons arrow is still weird, why yours looks good and on app looks crooked." And: "When switching the tabs with eye open in one tab. That tab gets "Checked: 1 value is replaced by a stand-in, and the file's metadata is gone. This document isn't approved yet, so this is a preview." notification again and again on switching". Shown both fixes, the author said: "Yes, fix both" | 3 December |
 | 62 | **The app session's two own decisions of pull request 110 are accepted:** a "Checked: …" notice still showing when its tab is left is put away if another document is opened, and stays until it would go by itself if the Stand-ins tab or a restore tab is opened, and either way nothing new shows on coming back; and pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no notice, as no file was made. Asked about the two as one question, the author said: "Accept both" | 3 December |
+| 63 | **A restored text can be copied to the clipboard** (section 8). The owner, after testing the app: "In the restored text tab, give a copy button of the restored text/md file. Downloading as a file is fine but copy button is an easy direct way to do this as well." Shown three places for it, the owner chose the restore tab's own line, "but icon only, no labelled text"; a tick with the word "Copied" for two seconds as the confirmation; and "Markdown also gets copy button and pdf does not". Copying a pseudonymised file's text stays a non-goal | 19 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 
@@ -2038,7 +2049,8 @@ design asks the author to make to them.
     Configuration: there is no action per entity. The mode is set with a
     switch.
 *   DOC-2: text files and pasted text are not documents in this phase.
-*   PSE-3: Download only; no copy to the clipboard.
+*   PSE-3: Download only; no copy to the clipboard. A restored text, which
+    PSE-3 does not cover, can be copied (decision 63).
 *   PSE-6, and "a report of anything unrecognised" in the risk table:
     dropped.
 *   PSE-8: linking spellings by hand is in this phase.

@@ -9,6 +9,8 @@ import { notSaved, type SaveProblem } from "./useCleanedView";
 /** What a restore tab and a restore's notification say about its result. */
 export const notSavedLine = "This result is not saved.";
 
+const notCopied: SaveProblem = { tone: "failure", text: "The restored text could not be copied. Try again." };
+
 /**
  * One restore's result, open in its tab: in this page's memory only, never stored or sent; a
  * restored PDF also in the restore worker, which draws its pages.
@@ -75,7 +77,7 @@ async function textOf(file: File): Promise<{ readonly text: string } | { readonl
 export function useRestore(session: Session) {
   const [results, setResults] = useState<readonly RestoreResult[]>([]);
   const [notice, setNotice] = useState<RestoredNotice | undefined>(undefined);
-  const [saveProblem, setSaveProblem] = useState<SaveProblem | undefined>(undefined);
+  const [problem, setProblem] = useState<SaveProblem | undefined>(undefined);
   const made = useRef(0);
   const saving = useRef(false);
 
@@ -96,22 +98,36 @@ export function useRestore(session: Session) {
     // Chrome refuses a second save dialog while one is opening.
     if (saving.current) return;
     saving.current = true;
-    setSaveProblem(undefined);
+    setProblem(undefined);
     try {
       if (result.kind === "pdf") await savePdf(new Blob([result.pdf.bytes], { type: "application/pdf" }), result.file.name);
       else await saveRestored(result.restored.text, result.file);
     } catch {
-      setSaveProblem({ ...notSaved });
+      setProblem({ ...notSaved });
     } finally {
       saving.current = false;
+    }
+  }
+
+  /** Copies a restored text to the clipboard, as it would be saved; whether it was copied. */
+  async function copy(text: string): Promise<boolean> {
+    setProblem(undefined);
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      setProblem({ ...notCopied });
+      return false;
     }
   }
 
   return {
     results,
     notice,
-    saveProblem,
+    /** Why the last save or copy of a restore result did nothing; a new object each time. */
+    problem,
     restore,
+    copy,
     discard(id: string) {
       const discarded = results.find((result) => result.id === id);
       // A restored PDF's pages are drawn by the restore worker, which lets it go.

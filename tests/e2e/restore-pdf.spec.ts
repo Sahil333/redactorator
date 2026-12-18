@@ -208,7 +208,7 @@ test("a Redact annotation the AI's PDF already held is carried out with restore'
   ]);
 });
 
-test("two restored PDFs each open in a tab of their own, each showing its own pages, and closing one keeps the other", async ({ page }) => {
+test("two restored PDFs each open in a tab of their own, each showing its own pages, with no copy button, and closing one keeps the other", async ({ page }) => {
   await pseudonymised(page, LINE_END);
   await restorePdf(page, "relative-moves");
   const first = await drawnPage(page);
@@ -220,6 +220,8 @@ test("two restored PDFs each open in a tab of their own, each showing its own pa
   await tabs.getByRole("button", { name: "Close ai-invented.pdf" }).click();
   await tabs.getByRole("tab", { name: "ai-relative-moves.pdf" }).click();
   await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
+  // A restored PDF is downloaded only: its tab has no copy button (decision 63).
+  await expect(page.getByRole("tabpanel").getByRole("button", { name: "Copy restored text" })).toHaveCount(0);
   const output = await saveFile(page, () => downloadRestored(page).click());
   expect(basename(output)).toBe("ai-relative-moves-restored.pdf");
 });

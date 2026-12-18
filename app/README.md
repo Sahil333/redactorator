@@ -485,7 +485,11 @@ an open review still decides the button first.
   turns back counter-clockwise, an arrow head of one upright and one level
   stroke with its corner at the arc's end, and a dot in the centre
   (decisions 54 and 61); a restore tab's view: "This
-  result is not saved." for as long as it is open, then the result in a
+  result is not saved." for as long as it is open, with, for a restored
+  text, an icon button "Copy restored text" at the line's right that puts the
+  text on the clipboard as it would be saved, shows a tick and "Copied" for
+  two seconds and tells a screen reader "Restored text copied." (decision 63;
+  a copy that fails says so in the notification area), then the result in a
   focusable article named by its tab, as `RestoredMarkdown`, for a `.txt`
   file as it is, with each restored value in a `mark`, or for a PDF as
   `RestoredPdf`.
