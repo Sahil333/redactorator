@@ -550,11 +550,11 @@ India, which is 5½ hours ahead). "Opened" and "Closed" are Monitoring's own
 times; the owner saw each opening and closing email reach `ops@` within a
 minute or two of them, and did not note the exact minutes:
 
-| Alert | The fault | Fault at | Alert opened | Email at `ops@` | Put back | Closed |
+| Alert | The fault | Fault at | Alert opened | Fault to opening | Put back | Closed |
 | --- | --- | --- | --- | --- | --- | --- |
-| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23 | 20:35:43 | about 13 min after the fault | 21:06 | 21:07:58 |
-| Backups are being copied | `sudo systemctl stop litestream` on the host | 20:20:00 | 20:42:16 | about 23 min after the fault | 21:07:21 | 21:10:07 |
-| The server answers | `sudo systemctl stop redactorator` on the host | 21:14:11 | 21:26:14 | about 13 min after the fault | 21:27:03 | 21:28:42 |
+| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23 | 20:35:43 | 12 min 25 s | 21:06 | 21:07:58 |
+| Backups are being copied | `sudo systemctl stop litestream` on the host | 20:20:00 | 20:42:16 | 22 min 16 s | 21:07:21 | 21:10:07 |
+| The server answers | `sudo systemctl stop redactorator` on the host | 21:14:11 | 21:26:14 | 12 min 3 s | 21:27:03 | 21:28:42 |
 
 The first two ran at the same time. Litestream's took longer because the
 server answers 200 for 10 minutes after the last heartbeat, and the alert
