@@ -806,8 +806,9 @@ item 19), the address is reserved then, at about the same price.
     and the marker, to R2 with `rclone`. It never overwrites and never
     deletes. It runs before any address naming a new piece is asked for:
     a 404 for a missing piece is answered from Cloudflare's copy afterwards,
-    and a browser that got it keeps it for 4 hours; a purge of that address
-    clears Cloudflare's copy only (Found, item 2).
+    and, while the zone's Browser Cache TTL is its default, a browser that
+    got it keeps it for 4 hours; a purge of that address clears Cloudflare's
+    copy only (Found, item 2).
 *   **The host fetches its own copy.** When a release is placed on the host,
     the host reads that release's `model-files.json` and fetches each piece
     it lacks from R2's own address, checking its size and hash. If a piece
@@ -834,8 +835,8 @@ machine, which is the only way a release reaches a host.
 
 **The built server.** `server/vite.config.ts` is changed so that `hono`,
 `@hono/node-server`, `jose` and `openid-client` are built into the server's
-files: `index.mjs`, `cli.mjs` and a part they share. `better-sqlite3` stays outside, since part of it is compiled for
-the machine it runs on.
+files: `index.mjs`, `cli.mjs` and a part they share. `better-sqlite3` stays outside: its native part, prebuilt
+for each system inside its package, loads from `node_modules`.
 
 **The pack** is one file, `redactorator-<id>.tar.gz`. Unpacked, it is the
 release's folder:
@@ -1646,7 +1647,8 @@ The R2 write key and the owner's `rclone` remote are left to D2.
         `server/README.md`, a random session secret and made-up Auth0
         values, which the server accepts because it fetches the provider's
         settings on first use (`server/README.md`, "Sign-in"); Litestream
-        copying to the throwaway bucket for three quiet hours (item 6);
+        copying to the throwaway bucket for quiet hours (item 6; about two and a
+        half were watched);
         the memory used at rest, during the install and during a system
         update (item 7); the system's updates run once, to see whether
         Node is among them (item 12);
