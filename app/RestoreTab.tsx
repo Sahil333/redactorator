@@ -41,7 +41,6 @@ const copyIcons = {
   copied: "M4.5 10.5 8 14l7.5-8",
 } as const;
 
-/** How long the copy button says "Copied". */
 const COPIED_SHOWS_FOR = 2000;
 
 /**
