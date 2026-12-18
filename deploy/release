@@ -99,8 +99,10 @@ served() {
 }
 
 # Asks for `path` through Cloudflare as a browser would, compressed; prints the status and leaves
-# the header and the decoded body in $work.
+# the header and the decoded body in $work, both empty when no answer came.
 through_cloudflare() {
+  : >"$work/body"
+  : >"$work/head"
   curl -sS --compressed -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1" || true
 }
 
@@ -122,7 +124,10 @@ compare() {
   for round in 1 2; do
     status=$(through_cloudflare "$path")
     expected=$(served "$path" 3)
-    if [[ $status != "$expected" ]]; then
+    if [[ $status == 000 ]]; then
+      fault "$path: no answer through Cloudflare."
+      continue
+    elif [[ $status != "$expected" ]]; then
       fault "$path: answered $status through Cloudflare, $expected by the server: Cloudflare answers in its place (deploy/cloudflare.md, \"The features\")."
     elif [[ $(shasum -a 256 <"$work/body" | cut -d ' ' -f 1) != "$(served "$path" 4)" ]]; then
       fault "$path: the bytes through Cloudflare are not the server's: Cloudflare changes the file (deploy/cloudflare.md, \"The features\")."
@@ -169,9 +174,12 @@ marker_found() {
 # switched to, which the host must be using.
 check_and_record() {
   local expected=${1:-} release path
-  on_host "$(declare -f header)
+  if ! on_host "$(declare -f header)
 compared=(${compared[*]})
-$served_on_host" | tr -d '\r' >"$work/served"
+$served_on_host" | tr -d '\r' >"$work/served"; then
+    echo "Could not read the server's answers on the host; nothing was checked or recorded. Run deploy/release --check again." >&2
+    exit 1
+  fi
   if grep -qx not-running "$work/served"; then
     echo "The server does not run on the host, so nothing was checked or recorded. After redactorator-go-live, run deploy/release --check."
     return
