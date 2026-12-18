@@ -527,8 +527,10 @@ the real set-up. What it found:
 
 ### Still open before the announcement
 
-Gathered on 2026-12-19 from this design and the "Not verified" lists of the
-slices' pull requests. Each says who does it and where it comes from.
+Gathered on 2026-12-19 from this design's order of work and "Found when
+building", and the "Not verified" lists of the slices' pull requests. Gaps
+the owners accepted, such as those under "What is not watched", are not
+repeated. Each row says who does it and where it comes from.
 
 | What | Who | From |
 | --- | --- | --- |
@@ -542,7 +544,7 @@ slices' pull requests. Each says who does it and where it comes from.
 | After the emergency release, the tab's own second reload was not watched for | the owners, in step 9 | Found, D3, item 5 |
 | A browser tab opened during a release still finding its files after `deploy/release --to` (CUJ 4) has been shown only with `curl` | the owners, in step 9 | pull requests 184 and 186, "Not verified" |
 | A rebuild long enough to open the alerts, and their closing by themselves once the new host answers, has not been seen; nor each alert email's exact subject and minute | the owners | pull request 190, "Not verified" |
-| The host's scripts have been checked with `bash -n` only; `shellcheck` has not been run on them | a developer | pull requests 183 and 184, "Not verified" |
+| `shellcheck` has not been run on the host's scripts; they were checked with `bash -n` and run on the live host | a developer | pull request 184, "Not verified" |
 | The monthly line's upgrade of Node, Litestream or `cloudflared` on the live host has not been done, and a second owner has not followed the runbook alone | the owners | Found, D4, item 4; `deploy/README.md`, "Once a month" |
 | Issue 145's items 5 (gaps in the network test) and 6 (signing out does not end Auth0's own sign-in) are in no design | the owners decide | Additional Resources |
 | Issue 177, moving the account database off SQLite, has no design; until one exists the host keeps SQLite and Litestream as this design gives them | the owners decide | GitHub issue 177 |
@@ -613,9 +615,9 @@ slices' pull requests. Each says who does it and where it comes from.
     matching.
 *   **When**: a new person downloads the model.
 *   **Then**: the host serves the pieces from its own copy, so the download
-    works. About 12 to 13 minutes later the alert opens, as measured
-    (Found, D4, item 2), and a minute or two after that `ops@` gets an
-    email saying the model rule's check failed.
+    works. About 12 to 13 minutes after the rule stopped matching the alert
+    opens, as measured (Found, D4, item 2), and a minute or two after that
+    `ops@` gets an email saying the model rule's check failed.
 
 ### CUJ 8: Changing a secret or a setting
 

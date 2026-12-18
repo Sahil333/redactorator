@@ -597,7 +597,8 @@ and "The check through Cloudflare", says how each is carried out and what it pri
 A server release changes the database only by adding tables or columns (`db.ts`), so the previous
 server still runs on the newer file. A rollback is a release of the previous folder and server,
 `deploy/release --to <id>` on the host, but never back past the first release with payment off
-(see "Before launch", "This release"); `deploy/release` refuses to build a commit from before it.
+(see "Before launch", "This release"); `deploy/release` refuses to build a commit from before the
+server learned `PAYMENT=off` (`adf1f4b`).
 A bad service worker is removed with the emergency release (see "The emergency release").
 
 ## Backups: Litestream
