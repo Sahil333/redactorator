@@ -196,7 +196,9 @@ failure of the strips test skips the measures after it: run them alone with
 - Auto's recall on the scanned forms against the same forms as typed PDFs
   (slice S3). Auto runs both stages, with the model downloaded from the data
   folder's `models/published/` as `pipeline.spec.ts` downloads it, the kinds at
-  their defaults, and the packs the spike's pattern findings were made with
+  their defaults (seven since 19 December 2026, when Bank account, Date of
+  birth and Phone were turned on; four before, so recall measured before then
+  is not comparable), and the packs the spike's pattern findings were made with
   (universal, United States, India, Finance). The typed forms are the phase 6
   documents of the sets' pages (`filled/<document>.pdf`), each added with OCR
   off; each set's scan is read by the app with OCR on. Each labelled value of
