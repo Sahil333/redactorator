@@ -68,7 +68,9 @@ function CopyButton({ onCopy }: { readonly onCopy: () => Promise<boolean> }) {
         aria-label={copyLabel}
         title={copyLabel}
         onClick={async () => {
-          if (await onCopy()) setCopied((count) => count + 1);
+          // A copy that fails puts away the "Copied" of an earlier one.
+          const copiedNow = await onCopy();
+          setCopied((count) => (copiedNow ? count + 1 : 0));
         }}
         className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border px-[7px] ${shows ? "border-pass bg-pass-wash text-pass" : "border-rule bg-paper-raised text-ink hover:bg-paper"}`}
       >

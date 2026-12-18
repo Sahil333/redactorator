@@ -321,22 +321,24 @@ test("Copy puts a restored text on the clipboard as it would be saved, shows Cop
 
   // A .md file as its source, and a .txt file from the keyboard.
   await chooseFile(page, "notes.md", "# Calls for PERSON_1\n");
+  await expect(frontTab(page)).toHaveText("notes.md");
   await copyButton(page).click();
   await expect(copyButton(page)).toHaveText("Copied");
   expect(await clipboard(page)).toBe("# Calls for Jane Roe\n");
   await chooseFile(page, "reply.txt", "Call PHONE_1\n");
+  await expect(frontTab(page)).toHaveText("reply.txt");
   await copyButton(page).press("Enter");
   await expect(copyButton(page)).toHaveText("Copied");
   expect(await clipboard(page)).toBe("Call 0161 496 0123\n");
 
-  // A clipboard that refuses: the notification area says so, and the button does not say Copied.
+  // A clipboard that refuses, while the last copy's Copied still shows: the notification area says so, and Copied goes.
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"));
   });
-  await expect(copyButton(page)).toHaveText("", { timeout: 4000 });
   await copyButton(page).click();
   await expect(notice(page, "The restored text could not be copied. Try again.")).toBeVisible();
   await expect(copyButton(page)).toHaveText("");
+  await expect(copiedAnnouncement(page)).toHaveText("");
   expect(await clipboard(page)).toBe("Call 0161 496 0123\n");
 });
 
