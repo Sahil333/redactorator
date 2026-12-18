@@ -69,6 +69,7 @@ rules:
     labels: ["IFSC", "IFSC Code"]
     labelSide: before           # before | after | either
     distance: 40                # characters; labels, labelSide and distance come together
+    labelAcrossBlocks: false    # true: the label search goes past a block end; needs labels
     notNextTo: letter-or-digit  # letter | digit | letter-or-digit
     validator: null             # an export of engine/detect/validators/<pack>.ts
     list: { name: in-bank-codes, group: 2 }   # a list, and the pattern group looked up in it
@@ -102,7 +103,7 @@ joins across a line end. Write a number's groups with `{sep?}` between them, or
 | --- | --- | --- |
 | `checksum` | the validator passes on the value's letters and digits | checked |
 | `list` | the text of the list's group, ignoring case, is an entry of the list | checked |
-| `label` | a label lies within `distance` characters on `labelSide`, in the same block | labelled |
+| `label` | a label lies within `distance` characters on `labelSide`, in the same block unless `labelAcrossBlocks` | labelled |
 | `companion` | a hit of the companion rule, kept on its own evidence, lies within `distance` characters in the same block | labelled |
 | `format` | none of the above | format |
 
@@ -116,14 +117,19 @@ drops it.
   matches the straight one, so write "Driver's License". Accents are not
   folded: "Numero" does not match "Numéro". A label must lie wholly within
   `distance` characters of the value, sit on word boundaries, and be in the
-  same block. The nearest label is the one the panel names; on an equal
-  distance, the longer. A label also names the value, and the nearest naming
+  same block; a block ends at two line ends in a row. The nearest label is
+  the one the panel names; on an equal distance, the longer. A label also names the value, and the nearest naming
   label of all rules on a span makes its rule the default candidate, unless a
   value of its identifier lies between them: a label names the first value after
   it, and is only evidence for the next. There is no "same row" or
   "same column" in this phase, so a label in a table drawn column by column is
   not found (C0, item 2). Prefer `labelSide: before`: in a table of two pairs
   to a row, the next pair's label follows the value.
+- **`labelAcrossBlocks: true`** lets the label search go on past block ends,
+  up to `distance`. It is for a form whose label is a block of its own, above
+  the box with the value: `us-ssn` and `us-itin` use it, at 80 characters.
+  It reaches labels that belong to other values too, so keep it to rules
+  whose pattern is narrow; a companion must still be in the same block.
 - **`yieldsTo`**: never drops a hit. When a named rule has a hit on exactly
   the same span whose label is the very same label on the page, this rule's
   label does not name the value, so the named rule comes first: on
@@ -141,14 +147,18 @@ Each is a value, or `{ value, line, asWritten }`:
 
 - `line` is the text of the line it is planted on, with `{value}`, and
   optionally `{label}` (the rule's labels, in turn) and `{companion}` (the
-  companion rule's first example). Without it the line is `{label}: {value}`
-  for a rule with labels, else `{value}`.
+  companion rule's first example). Without `line` it is `{label}: {value}`
+  for a rule with labels, else `{value}`. A line end in it (`\n`, in a
+  double-quoted YAML string) starts a block of its own, so a label can sit
+  behind a blank line; in `speed-100.pdf` the parts are joined by a space.
 - `asWritten: true` plants the value once, as written, for a value that is
   not a number in groups but has dots or hyphens between digits, such as an IP
   address or a date.
 
 The generator plants each on a line of its own, one line to a block, so a
-label never reaches the next value. A value whose digits are grouped is
+label never reaches the next value. In a pack with a `labelAcrossBlocks` rule,
+a block of `~` as long as that rule's `distance` lies between two planted
+lines, for the same reason. A value whose digits are grouped is
 planted in seven ways: plain, and with a space, a hyphen, a dot, an en dash, a
 minus sign and a no-break space between its groups. The truth file lists each
 example once, with its number of places. Every value must be synthetic.

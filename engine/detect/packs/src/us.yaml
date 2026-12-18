@@ -17,7 +17,11 @@ rules:
     # Purview's Keyword_ssn, and the names IRS forms give a taxpayer's number (W-9, 1099: "TIN").
     labels: ["Social Security Number", "Social Security No", "Social Security", "SSA Number", "Soc Sec", "SSN", "SSNS", "SS#", "SSID", "TIN", "Taxpayer Identification Number", "Tax ID"]
     labelSide: before
-    distance: 40
+    # On a form the label is often its own block, behind a blank line, above the box with the
+    # number: the search goes past block ends, up to 80 characters (owner, 19 Dec 2026, from the SSN
+    # benchmark: 29 of 90 SSNs on the synthetic US forms against 6, one ZIP+4 code read as an SSN).
+    distance: 80
+    labelAcrossBlocks: true
     notNextTo: letter-or-digit
     # A provider's SSN on a claim is the provider's tax ID.
     yieldsTo: [us-provider-tax-id]
@@ -30,6 +34,8 @@ rules:
       - "401 73 9265"
       # A label the EIN rule has too, on the very same place: the EIN gives way, so the SSN comes first.
       - { value: "547-31-2086", line: "TIN: {value}" }
+      # The label is a block of its own, behind a blank line.
+      - { value: "612-48-3907", line: "Social Security Number\n{value}" }
     nearMisses:
       - { value: "000-12-3456", line: "SSN: {value}" }
       - { value: "171-00-4567", line: "SSN: {value}" }
@@ -44,7 +50,9 @@ rules:
     # Purview's Keyword_itin.
     labels: ["Individual Taxpayer Identification Number", "Individual Taxpayer", "ITIN", "ITINs", "I.T.I.N.", "Taxpayer", "Tax Payer", "Tax Identification", "Tax ID", "TaxID", "TIN", "SSN", "Social Security"]
     labelSide: before
-    distance: 40
+    # As the SSN's: the same forms and labels.
+    distance: 80
+    labelAcrossBlocks: true
     notNextTo: letter-or-digit
     yieldsTo: [us-provider-tax-id]
     # No stdnum: python-stdnum's us.itin allows the fourth and fifth digits 70 to 99 only, but the
@@ -55,6 +63,8 @@ rules:
     examples:
       - "923-55-4410"
       - "987 91 2034"
+      # The label is a block of its own, behind a blank line.
+      - { value: "912-78-5603", line: "ITIN\n{value}" }
     nearMisses:
       # The fourth and fifth digits are not in a range the IRS gives.
       - { value: "967-93-4512", line: "ITIN: {value}" }
@@ -167,6 +177,8 @@ rules:
       - "12345"
       # No label.
       - { value: "555123456789", line: "Invoice {value}" }
+      # Its label is behind a blank line: only the SSN's and the ITIN's search goes past a block end.
+      - { value: "4433221100", line: "Checking Account Number\n{value}" }
 
   - id: us-passport
     identifier: us-passport

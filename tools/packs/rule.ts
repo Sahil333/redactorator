@@ -22,6 +22,7 @@ export interface CompiledRule {
   readonly labels?: readonly string[];
   readonly labelSide?: LabelSide;
   readonly distance?: number;
+  readonly labelAcrossBlocks?: true;
   readonly list?: { readonly name: string; readonly group: number };
   readonly companion?: { readonly rule: string; readonly distance: number };
   readonly yieldsTo?: readonly string[];
@@ -30,7 +31,7 @@ export interface CompiledRule {
   readonly verified: { readonly date: string; readonly at: string };
 }
 
-const fields = new Set(["id", "identifier", "pattern", "value", "needs", "labels", "labelSide", "distance", "notNextTo", "validator", "list", "companion", "yieldsTo", "source", "licence", "verified", "examples", "nearMisses", "stdnum"]);
+const fields = new Set(["id", "identifier", "pattern", "value", "needs", "labels", "labelSide", "distance", "labelAcrossBlocks", "notNextTo", "validator", "list", "companion", "yieldsTo", "source", "licence", "verified", "examples", "nearMisses", "stdnum"]);
 
 /** "One separator": the matcher's joiners without a line end, so a value never joins across lines. */
 const separator = `(?:(?!\\n)${joinerClass})`;
@@ -67,6 +68,14 @@ function labelFields(value: Record<string, unknown>, problem: (text: string) => 
   return words && side && isCount(distance) ? { labels: words, labelSide: side, distance } : {};
 }
 
+/** Whether the label search goes past a block end; only a rule with labels may say so. */
+function acrossBlocksField(value: unknown, labelled: boolean, problem: (text: string) => void): Pick<CompiledRule, "labelAcrossBlocks"> {
+  if (!absent(value) && typeof value !== "boolean") problem("`labelAcrossBlocks` must be true or false");
+  if (value !== true) return {};
+  if (!labelled) problem("`labelAcrossBlocks` needs `labels`, `labelSide` and `distance`");
+  return labelled ? { labelAcrossBlocks: value } : {};
+}
+
 function listField(value: unknown, problem: (text: string) => void): Pick<CompiledRule, "list"> {
   if (absent(value)) return {};
   if (isRecord(value) && isName(value.name) && isCount(value.group)) return { list: { name: value.name, group: value.group } };
@@ -88,10 +97,12 @@ function optionalFields(value: Record<string, unknown>, problem: (text: string) 
   if (!absent(value.validator) && validator === undefined) problem("`validator` names no validator in engine/detect/validators");
   const yieldsTo = Array.isArray(value.yieldsTo) && value.yieldsTo.every(isName) ? value.yieldsTo.filter(isName) : undefined;
   if (!absent(value.yieldsTo) && yieldsTo === undefined) problem("`yieldsTo` must be a list of rule ids");
+  const labels = labelFields(value, problem);
   return {
     ...(notNextTo && { notNextTo }),
     ...(validator && { validator }),
-    ...labelFields(value, problem),
+    ...labels,
+    ...acrossBlocksField(value.labelAcrossBlocks, labels.labels !== undefined, problem),
     ...listField(value.list, problem),
     ...companionField(value.companion, problem),
     ...(yieldsTo && yieldsTo.length > 0 && { yieldsTo }),
