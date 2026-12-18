@@ -17,11 +17,13 @@ export const labelSides = ["before", "after", "either"] as const;
 /** Where a label may sit, seen from the value. */
 export type LabelSide = (typeof labelSides)[number];
 
-/** A rule's labels: one of `words` within `distance` characters of the value, on `side`, in the same block. */
+/** A rule's labels: one of `words` within `distance` characters of the value, on `side`, in the same block unless `acrossBlocks`. */
 export interface Labels {
   readonly words: readonly string[];
   readonly side: LabelSide;
   readonly distance: number;
+  /** Whether the search for a label goes on past a block end. */
+  readonly acrossBlocks: boolean;
 }
 
 /** One rule of a pack, as the pack compiler writes it (docs/designs/auto-mode.md, Technical Plan, section 3). */
@@ -80,10 +82,11 @@ function optional<T>(value: unknown, parse: (value: unknown) => T | undefined): 
 
 const parseNames = (value: unknown): string[] | undefined => parseAll(value, (name) => (isName(name) ? name : undefined));
 
-function parseLabels({ labels, labelSide, distance }: Record<string, unknown>): Labels | undefined {
+function parseLabels({ labels, labelSide, distance, labelAcrossBlocks }: Record<string, unknown>): Labels | undefined {
   const words = parseNames(labels);
   const side = labelSides.find((known) => known === labelSide);
-  return words && words.length > 0 && side !== undefined && isCount(distance) ? { words, side, distance } : undefined;
+  const acrossBlocks = optional(labelAcrossBlocks, (flag) => (typeof flag === "boolean" ? flag : undefined));
+  return words && words.length > 0 && side !== undefined && isCount(distance) && acrossBlocks !== null ? { words, side, distance, acrossBlocks: acrossBlocks ?? false } : undefined;
 }
 
 function parseList(value: unknown): Rule["list"] {

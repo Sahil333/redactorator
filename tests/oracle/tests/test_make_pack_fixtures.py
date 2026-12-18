@@ -62,3 +62,21 @@ def test_the_speed_file_spreads_every_planted_line_once_among_statement_rows_on_
     assert len(lines) == 100 * 60
     assert [line for line in lines if line in planted] == planted
     assert truth == {"pages": 100, "values": [value for _, each in packs for value in each["values"]]}
+
+
+def test_a_line_end_in_a_planted_line_starts_a_block_of_its_own_on_the_same_page():
+    rule = {"id": "ssn", "identifier": "us-ssn", "labels": ["SSN"], "examples": [{"value": "612-48-3907", "line": "Social Security Number\n{value}"}], "nearMisses": ["123"]}
+    lines, _ = generator.lines_and_truth({"pack": "us", "rules": [rule]})
+    assert lines[0] == "Social Security Number\n612483907"
+    filler = [f"Row {at}" for at in range(generator.LINES_PER_PAGE - 1)]
+    pages = extract_text(io.BytesIO(generator.pack_pdf([*filler, lines[0]]))).split("\f")
+    assert "Social Security Number" not in pages[0]
+    assert "Social Security Number\n\n612483907" in pages[1]
+    speed, _ = generator.speed_lines([(lines, {"values": []})])
+    assert "Social Security Number 612483907" in speed
+
+
+def test_a_pack_whose_label_search_goes_past_a_block_end_has_its_lines_kept_out_of_its_reach():
+    ssn = {"id": "ssn", "identifier": "us-ssn", "labels": ["SSN"], "distance": 80, "labelAcrossBlocks": True}
+    assert generator.kept_apart(pack(ssn), ["SSN: 1", "SSN: 2"]) == ["SSN: 1", "~" * 80, "SSN: 2"]
+    assert generator.kept_apart(pack(CARD), ["4000", "5000"]) == ["4000", "5000"]

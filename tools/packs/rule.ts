@@ -22,6 +22,7 @@ export interface CompiledRule {
   readonly labels?: readonly string[];
   readonly labelSide?: LabelSide;
   readonly distance?: number;
+  readonly labelAcrossBlocks?: true;
   readonly list?: { readonly name: string; readonly group: number };
   readonly companion?: { readonly rule: string; readonly distance: number };
   readonly yieldsTo?: readonly string[];
@@ -30,7 +31,7 @@ export interface CompiledRule {
   readonly verified: { readonly date: string; readonly at: string };
 }
 
-const fields = new Set(["id", "identifier", "pattern", "value", "needs", "labels", "labelSide", "distance", "notNextTo", "validator", "list", "companion", "yieldsTo", "source", "licence", "verified", "examples", "nearMisses", "stdnum"]);
+const fields = new Set(["id", "identifier", "pattern", "value", "needs", "labels", "labelSide", "distance", "labelAcrossBlocks", "notNextTo", "validator", "list", "companion", "yieldsTo", "source", "licence", "verified", "examples", "nearMisses", "stdnum"]);
 
 /** "One separator": the matcher's joiners without a line end, so a value never joins across lines. */
 const separator = `(?:(?!\\n)${joinerClass})`;
@@ -55,16 +56,20 @@ function isPlanted(value: unknown): boolean {
 
 const isPlantedList = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isPlanted);
 
-/** The rule's labels, side and distance, all three or none. */
-function labelFields(value: Record<string, unknown>, problem: (text: string) => void): Pick<CompiledRule, "labels" | "labelSide" | "distance"> {
-  const { labels, labelSide, distance } = value;
-  if (absent(labels) && absent(labelSide) && absent(distance)) return {};
+/** The rule's labels, side and distance, all three or none, and whether the label search goes past a block end. */
+function labelFields(value: Record<string, unknown>, problem: (text: string) => void): Pick<CompiledRule, "labels" | "labelSide" | "distance" | "labelAcrossBlocks"> {
+  const { labels, labelSide, distance, labelAcrossBlocks } = value;
+  if (!absent(labelAcrossBlocks) && typeof labelAcrossBlocks !== "boolean") problem("`labelAcrossBlocks` must be true or false");
+  if (absent(labels) && absent(labelSide) && absent(distance)) {
+    if (labelAcrossBlocks === true) problem("`labelAcrossBlocks` needs `labels`, `labelSide` and `distance`");
+    return {};
+  }
   const side = labelSides.find((known) => known === labelSide);
   const words = Array.isArray(labels) && labels.length > 0 && labels.every((label) => isName(label) && keyOf(label) !== "") ? labels.filter(isName) : undefined;
   if (words === undefined) problem("`labels` must be a list of labels, each with a letter or digit");
   if (side === undefined) problem(`\`labelSide\` must be one of ${labelSides.join(", ")}`);
   if (!isCount(distance)) problem("`distance` must be a whole number of characters above 0");
-  return words && side && isCount(distance) ? { labels: words, labelSide: side, distance } : {};
+  return words && side && isCount(distance) ? { labels: words, labelSide: side, distance, ...(labelAcrossBlocks === true && { labelAcrossBlocks }) } : {};
 }
 
 function listField(value: unknown, problem: (text: string) => void): Pick<CompiledRule, "list"> {

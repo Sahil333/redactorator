@@ -746,7 +746,8 @@ found: "Ref 2026 4111 1111 1111 1111" gives the card (slice W1). The only
 implementation is JavaScript `RegExp` with the flags `d`, `g` and `u`.
 
 **Rule.** `id`, `identifier`, `pattern`, `valueGroup`, `needs` (least
-evidence), `labels` and `distance`, `notNextTo` (digit or letter, checked in
+evidence), `labels` and `distance`, `labelAcrossBlocks` (whether the label
+search goes past a block end), `notNextTo` (digit or letter, checked in
 code after the match), `validator` (a name), `list` (a name, and the pattern
 group looked up in it), `companion` (another rule of the same pack, and a
 distance), `yieldsTo` (a list of other rules), `source`, `licence`,
@@ -755,7 +756,10 @@ lives in `engine/detect/recognizer.ts`, beside `parsePack`, which the compiler
 uses to prove the worker reads what it writes.
 
 **The label.** A rule's label counts for a value within the rule's distance, on
-its side, in the same block. Labels are compared after `keyOf`, with a curly
+its side, in the same block; a rule with `labelAcrossBlocks: true` also looks
+past block ends. Only `us-ssn` and `us-itin` do, at 80 characters: on a form
+the label is often a block of its own, above the box with the number (owner,
+19 Dec 2026, from the SSN benchmark). Labels are compared after `keyOf`, with a curly
 apostrophe (U+2019, U+2018) and the modifier letter apostrophe (U+02BC) read as
 the straight one, since typeset text writes "Driver’s"; the prime is not an
 apostrophe and is not folded, and accents are not folded (owner, 29 Nov 2026).
@@ -2989,6 +2993,7 @@ rules:
     labels: ["IFSC", "IFSC Code"]
     labelSide: before             # before | after | either
     distance: 40
+    labelAcrossBlocks: false      # true: the label search goes past a block end
     notNextTo: letter-or-digit    # letter | digit | letter-or-digit
     validator: null
     list: { name: in-bank-codes, group: 2 }   # the group looked up in the list
@@ -3021,7 +3026,9 @@ that the pack's own browser test can show it working.
     one (section 3, the label), so case and spacing do not matter. It must lie
     on word boundaries, on the stated side of the value, wholly within
     `distance` characters of the text view, and in the same block; a block
-    ends at two line ends in a row. There is no rule for "same row" or "same
+    ends at two line ends in a row. A rule with `labelAcrossBlocks: true`
+    drops the last condition, for its labels only; a companion must still be
+    in the same block. There is no rule for "same row" or "same
     column" in this phase (Non-Goals).
 *   **Examples** live in the YAML and are not written to the compiled JSON.
     The fixture generator reads the YAML.

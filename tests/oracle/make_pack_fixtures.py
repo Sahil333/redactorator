@@ -1,6 +1,9 @@
 """Writes one PDF and one truth file per pack into fixtures/packs/, from the packs' YAML sources.
 
-Each rule's examples and near-misses are planted one to a block, with the rule's labels, and each
+Each rule's examples and near-misses are planted one to a block, with the rule's labels (a line
+end in a planted line starts a block of its own, so a label can sit behind a blank line; in a pack
+whose label search goes past a block end, a spacer block keeps each line out of reach of the
+next), and each
 number is written in seven ways: plain, and with a space, a hyphen, a dot, an en dash, a minus
 sign and a no-break space between its groups. A value that is not a number in groups, such as
 an IP address or a date, says `asWritten: true` and is planted once. The truth file lists each planted value with its
@@ -117,6 +120,14 @@ def lines_and_truth(pack: dict) -> tuple[list[str], dict]:
     return lines, {"pack": pack["pack"], "values": values, "nearMisses": near_misses}
 
 
+def kept_apart(pack: dict, lines: list[str]) -> list[str]:
+    """The pack's lines with a spacer block between each two, as long as its longest label search
+    that goes past a block end (`labelAcrossBlocks`), so no label reaches the next value; the
+    lines as they are when no rule's search does."""
+    reach = max((rule["distance"] for rule in pack["rules"] if rule.get("labelAcrossBlocks")), default=0)
+    return [part for line in lines for part in ("~" * reach, line)][1:] if reach else lines
+
+
 def check_with_stdnum(pack: dict) -> None:
     """Each example passes the rule's python-stdnum check, and each near-miss fails it."""
     for rule in pack["rules"]:
@@ -146,7 +157,15 @@ def pdf_string(text: str) -> str:
 
 
 def pack_pdf(lines: list[str], per_page: int = LINES_PER_PAGE, gap: int = LINE_GAP) -> bytes:
-    pages = [lines[at : at + per_page] for at in range(0, len(lines), per_page)]
+    """The lines, `per_page` to a page and `gap` points apart. A planted line that holds a line end
+    is set as one line per part, its parts on one page, so a label is never on another page than
+    its value."""
+    pages: list[list[str]] = [[]]
+    for line in lines:
+        parts = line.split("\n")
+        if pages[-1] and len(pages[-1]) + len(parts) > per_page:
+            pages.append([])
+        pages[-1].extend(parts)
     contents = ["".join(f"BT /F1 {FONT_SIZE} Tf 72 {TOP - gap * i} Td ({pdf_string(line)}) Tj ET\n" for i, line in enumerate(page)) for page in pages]
     return pages_pdf(contents, FONT, [stream("", TO_UNICODE)])
 
@@ -160,8 +179,11 @@ def statement_row(rng: random.Random, day: int) -> str:
 
 
 def speed_lines(packs: list[tuple[list[str], dict]]) -> tuple[list[str], dict]:
-    """speed-100.pdf's lines, every pack's planted lines spread evenly among statement rows, and its truth file."""
-    planted_lines = [line for lines, _ in packs for line in lines]
+    """speed-100.pdf's lines, every pack's planted lines spread evenly among statement rows, and its truth file.
+
+    Its lines are 12 points apart, one block, so a planted line's parts are joined by a space: the
+    file times a run and has no blank line to put a label behind."""
+    planted_lines = [line.replace("\n", " ") for lines, _ in packs for line in lines]
     total = SPEED_PAGES * SPEED_LINES_PER_PAGE
     if len(planted_lines) > total:
         raise FixtureError(f"speed-100.pdf holds {total} lines, fewer than the {len(planted_lines)} planted lines")
@@ -190,7 +212,7 @@ def outputs() -> dict[str, bytes]:
         check_with_stdnum(pack)
         lines, truth = lines_and_truth(pack)
         packs.append((lines, truth))
-        files[f"{pack['pack']}.pdf"] = pack_pdf(lines)
+        files[f"{pack['pack']}.pdf"] = pack_pdf(kept_apart(pack, lines))
         files[f"{pack['pack']}.truth.json"] = truth_json(truth)
     lines, truth = speed_lines(packs)
     files["speed-100.pdf"] = pack_pdf(lines, SPEED_LINES_PER_PAGE, SPEED_LINE_GAP)

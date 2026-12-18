@@ -86,15 +86,16 @@ interface Range {
 /** A line end followed by a second one ends a block (`PageChar`). */
 const isBlockEnd = (chars: readonly string[], at: number): boolean => chars[at] === "\n" && chars[at + 1] === "\n";
 
-/** The characters at most `distance` before `start` (or after `end`), stopping at a block end. */
-function nearby(chars: readonly string[], { start, end }: Range, distance: number, side: "before" | "after"): Range {
+/** The characters at most `distance` before `start` (or after `end`), stopping at a block end unless `acrossBlocks`. */
+function nearby(chars: readonly string[], { start, end }: Range, { distance, acrossBlocks }: Labels, side: "before" | "after"): Range {
+  const stopsAt = (at: number) => !acrossBlocks && isBlockEnd(chars, at);
   if (side === "before") {
     let from = start;
-    while (from > Math.max(0, start - distance) && !isBlockEnd(chars, from - 2)) from--;
+    while (from > Math.max(0, start - distance) && !stopsAt(from - 2)) from--;
     return { start: from, end: start };
   }
   let to = end;
-  while (to < Math.min(chars.length, end + distance) && !isBlockEnd(chars, to)) to++;
+  while (to < Math.min(chars.length, end + distance) && !stopsAt(to)) to++;
   return { start: end, end: to };
 }
 
@@ -131,8 +132,9 @@ const isNearer = (label: Label, than: Label | undefined): boolean =>
   than === undefined || label.gap < than.gap || (label.gap === than.gap && label.word.length > than.word.length);
 
 /** Every one of the rule's labels within its distance of the value on one side. */
-function labelsOn(chars: readonly string[], value: Range, { words, keys, distance }: NonNullable<Loaded["labels"]>, side: "before" | "after"): Label[] {
-  const region = nearby(chars, value, distance, side);
+function labelsOn(chars: readonly string[], value: Range, labels: NonNullable<Loaded["labels"]>, side: "before" | "after"): Label[] {
+  const { words, keys } = labels;
+  const region = nearby(chars, value, labels, side);
   return keys.flatMap((key, index) =>
     placesOf(chars, region, key).map((place) => ({ word: words[index] ?? key, place, gap: side === "before" ? value.start - place.end : place.start - value.end })),
   );
