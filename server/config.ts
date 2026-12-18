@@ -39,6 +39,11 @@ export interface RecordKey {
 export interface Config {
   readonly host: string;
   readonly port: number;
+  /**
+   * The port of the listener on 127.0.0.1 that takes Litestream's heartbeat, apart from `port`
+   * (server/heartbeat.ts); undefined for none, and then no public answer about backups either.
+   */
+  readonly heartbeatPort: number | undefined;
   /** The folder of the built app: `dist`, or `dist-coverage` for the browser tests' coverage run. */
   readonly appDir: string;
   /** The data folder whose `models/published/` holds the model's pieces. */
@@ -153,8 +158,7 @@ export function readConfig(env: Env): Config {
 
 /** The settings besides Razorpay's, once none is missing. */
 function readServerConfig(env: Env): Omit<Config, "razorpay"> {
-  const port = Number(env.PORT);
-  if (!/^\d{1,5}$/.test(env.PORT ?? "") || port < 1 || port > 65535) throw new SettingsError(["PORT"], "Not a port number");
+  const port = readPort(env.PORT ?? "", "PORT");
   const appDir = env.APP_DIR ?? "";
   // Served from a missing folder, the server would answer "not found" to everything and say nothing.
   if (statSync(appDir, { throwIfNoEntry: false })?.isDirectory() !== true) throw new SettingsError(["APP_DIR"], "Not a folder");
@@ -164,6 +168,7 @@ function readServerConfig(env: Env): Omit<Config, "razorpay"> {
   return {
     host: env.HOST ?? "",
     port,
+    heartbeatPort: readHeartbeatPort(env.HEARTBEAT_PORT ?? "", port),
     appDir,
     dataFolder: dataFolder(env.REDACTORATOR_DATA),
     databasePath: readDatabasePath(env),
@@ -173,6 +178,20 @@ function readServerConfig(env: Env): Omit<Config, "razorpay"> {
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
   };
+}
+
+function readPort(value: string, setting: string): number {
+  const port = Number(value);
+  if (!/^\d{1,5}$/.test(value) || port < 1 || port > 65535) throw new SettingsError([setting], "Not a port number");
+  return port;
+}
+
+/** `HEARTBEAT_PORT`, a port other than the app's `port`; undefined when unset. */
+function readHeartbeatPort(value: string, port: number): number | undefined {
+  if (value === "") return undefined;
+  const heartbeatPort = readPort(value, "HEARTBEAT_PORT");
+  if (heartbeatPort === port) throw new SettingsError(["PORT", "HEARTBEAT_PORT"], "The same port for both");
+  return heartbeatPort;
 }
 
 /** `CLIENT_IP_HEADER` in lower case, a header's name of letters, digits and hyphens; undefined when unset. */

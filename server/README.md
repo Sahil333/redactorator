@@ -18,7 +18,9 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 
 | File | What it does |
 | --- | --- |
-| `index.ts` | The program: reads the settings, opens the database, starts the hourly sweep unless payment is off (see "Payment"), listens on `HOST` and `PORT`, and closes the database on a stop signal. With payment off it logs `Payment is off (PAYMENT=off)` once at start |
+| `index.ts` | The program: reads the settings, opens the database, starts the hourly sweep unless payment is off (see "Payment"), listens (`listen.ts`), and closes the database on a stop signal. With payment off it logs `Payment is off (PAYMENT=off)` once at start |
+| `listen.ts` | Serves the application on `HOST` and `PORT` and, when `HEARTBEAT_PORT` is set, Litestream's heartbeat on `127.0.0.1` alone |
+| `heartbeat.ts` | Litestream's heartbeat: `GET /heartbeat` on its own port, which keeps the time in memory and is not logged, and `GET /api/v1/backups`, which answers 200 `{ "backups": "copying" }` while a heartbeat has come in the last 10 minutes, counted from the server's start, and 503 `{ "backups": "stopped" }` once none has (see "Backups: Litestream") |
 | `cli.ts`, `commands.ts` | The owner's `account` command (see "The account command"); `cli.ts` is the program, `commands.ts` the commands |
 | `config.ts` | Reads the settings from the environment once; stops at start naming any that is missing or wrong: a `PORT` that is not a port number, an `APP_DIR` that is not a folder, a `PUBLIC_URL` that is not an origin, a `SESSION_SECRET` under 32 characters. It reads `PAYMENT` first: with `PAYMENT=off` the Razorpay settings are neither required nor used, and one that is not empty stops the server |
 | `app.ts` | The `hono` application: the security headers on every response; `/api/`, whose answers are never kept (`no-store`) and where an unknown path is a 404 in JSON; `/models/`; the files in `APP_DIR` (see "What the browser may keep"); and a request log of the time, method, path without its query string, and status |
@@ -109,6 +111,7 @@ rehearsed on a computer the same way:
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The sign-in provider: the issuer exactly as its discovery document gives it (Auth0's ends in `/`), and the application's client id and secret |
 | `OIDC_ALLOW_HTTP` | Tests only: `1` accepts a provider without HTTPS. The real server never sets it |
 | `CLIENT_IP_HEADER` | Optional. The header a proxy in front of the server sets to the browser's IP address, such as `Fly-Client-IP` or `CF-Connecting-IP`; for a list such as `X-Forwarded-For`, its last entry is taken. Unset, the server takes the connection's own address. See "The person's IP address" |
+| `HEARTBEAT_PORT` | Optional. The port, on `127.0.0.1` whatever `HOST` is, that takes Litestream's heartbeat; not `PORT`. Unset, there is no heartbeat listener and `/api/v1/backups` is a 404. See "Backups: Litestream" |
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
 | `PAYMENT` | Optional. `off` switches payment off (see "Payment"): the four Razorpay settings below are then not required, and any of the six Razorpay settings below that is not empty stops the server, naming it, since a host that holds Razorpay's keys takes payment. Unset or empty, the server takes payment and needs the four. Any other value stops the server |
@@ -590,6 +593,12 @@ snapshot:
 - Run `litestream replicate`, which reads `/etc/litestream.yml`, as a service of its own beside the
   server, started before it. Only one Litestream may copy the file. The `account` command writes
   to the same file beside the server, and Litestream copies its changes too.
+- **The heartbeat.** Litestream asks a URL once a minute while every change has been copied, and
+  stops asking when one cannot be or when it stops itself. With `HEARTBEAT_PORT` set, its settings
+  name the server's own heartbeat, `heartbeat-url: http://127.0.0.1:<HEARTBEAT_PORT>/heartbeat`
+  with `heartbeat-interval: 1m`, and `GET /api/v1/backups` says whether it still comes, for an
+  uptime check to read. That port must not be reachable from outside the host: every request a
+  proxy on the host passes on arrives from `127.0.0.1` too.
 - **Restore**, practised once before launch and done after a loss. It writes a new file and never
   replaces one that exists:
 

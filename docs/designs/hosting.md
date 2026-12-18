@@ -933,7 +933,7 @@ alert exist already.
 | --- | --- | --- |
 | The server answers | Google's uptime check asks `https://app.localguardai.com/api/v1/account` every 5 minutes with no cookie, and expects 401 and the word `signed-out`. One request passes through Cloudflare, the tunnel and the server | two checks in a row fail |
 | The model rule works | a second uptime check asks for the marker of section 5 every 5 minutes and expects it | two checks in a row fail |
-| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host, on an address that is not reachable through the tunnel. A third uptime check asks the server through Cloudflare every 5 minutes whether a heartbeat came in the last 10 minutes; the server answers 200 if so and 503 if not (Found, item 6) | two checks in a row fail |
+| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host for `http://127.0.0.1:<HEARTBEAT_PORT>/heartbeat`, an address that is not reachable through the tunnel. A third uptime check asks `https://app.localguardai.com/api/v1/backups` every 5 minutes; the server answers 200 if a heartbeat came in the last 10 minutes and 503 if not (Found, item 6; entry 30) | two checks in a row fail |
 | Spending | Google's billing budget, 1,000 rupees a month (exists; the owner's) | 50, 90 and 100 per cent of it |
 
 Nothing runs on the host for any of these.
@@ -2023,9 +2023,30 @@ something changes nothing when what it would make is already there.
     heartbeat in memory. A public path under `/api/v1/` answers 200 when one
     came in the last 10 minutes and 503 when none did, with no time and no
     other detail; the third uptime check reads it. After a server restart,
-    the answer is 200 until 10 minutes pass with no heartbeat. D2 designs
-    the setting's name, the path and the tests before it builds them, and
-    asks the owner where a choice is open.
+    the answer is 200 until 10 minutes pass with no heartbeat. D2 designed
+    the rest and the owner agreed it on 2026-12-18:
+    *   **The setting** is `HEARTBEAT_PORT`, optional. Set, the server opens
+        a second listener on `127.0.0.1` at that port, whatever `HOST` is,
+        and refuses to start if it equals `PORT`. That listener answers
+        `GET /heartbeat` with 204 and keeps the time; any other request is a
+        404. Heartbeats are not written to the request log, which would gain
+        1,440 lines a day. Unset, there is no second listener and no public
+        answer, so local runs and the browser tests are unchanged.
+    *   **The public path** is `GET /api/v1/backups`: 200
+        `{ "backups": "copying" }` or 503 `{ "backups": "stopped" }`, sent
+        `no-store` like every answer under `/api/`.
+    *   **The account calls** of `docs/designs/accounts-and-offline.md`,
+        section 12, and the network test do not change: they list what the
+        browser sends, and the app never asks for this path.
+    *   **The tests** are unit tests beside the server's code
+        (`server/listen.test.ts`), over real sockets, since no browser
+        observes the path. `server/index.ts` starts both listeners through
+        `server/listen.ts`, so the tests run the same wiring.
+    *   **Litestream** is told by two lines at the top of its settings:
+        `heartbeat-url: http://127.0.0.1:${HEARTBEAT_PORT}/heartbeat` and
+        `heartbeat-interval: 1m`. It pings, with a `GET`, only when every
+        database has copied within the last interval, and takes any 2xx as
+        an answer (Litestream 0.5.21's `store.go` and `heartbeat.go`).
 
 Not a file of this design: `app/account/keys.ts`, which an owner changes in
 step 3 of the order of work.

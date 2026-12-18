@@ -96,6 +96,7 @@ export async function startTestServer({ issuer, razorpayBase, clientIpHeader, pa
   const config: Config = {
     host: "127.0.0.1",
     port: 4173,
+    heartbeatPort: undefined,
     appDir: fileURLToPath(new URL(".", import.meta.url)),
     dataFolder: "/nowhere",
     databasePath: ":memory:",
