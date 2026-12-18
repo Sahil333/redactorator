@@ -127,7 +127,7 @@ export function DownloadPopover({
       popover="auto"
       role="dialog"
       aria-labelledby={titleId}
-      className="download-popover w-[20rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-4 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]"
+      className="download-popover w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-4 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]"
     >
       <Content titleId={titleId} state={state} onDownloadAgain={onDownloadAgain} />
     </div>

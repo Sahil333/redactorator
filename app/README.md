@@ -320,7 +320,13 @@ open review still decides the button first.
   the model never asked for, it asks "Download the model?"; "Download" asks the
   browser to keep the site's storage (`keepStorage`) and starts the download,
   and "Run without the model", at the left end of the same row, sets `auto`
-  to `"patterns"` and runs the pattern stage. After a failed download it says why, with "Download again".
+  to `"patterns"` and runs the pattern stage. A failed download is answered by
+  the download's popover, not by this dialog.
+- `DownloadPopover`, `DownloadAnnouncement`, `useModelReady`
+  (ModelDownload.tsx): the download's popover under the Auto button, with the
+  speed worked out from the progress it sees; the live region that tells a
+  screen reader of the download; and the notice that the model is ready, for
+  the notification area.
 - `chipText`, `PatternsPopover`, `PatternsSection` (Patterns.tsx): the
   countries and industries Auto mode looks for. The popover has Save, which
   stores the choice with `profile.set`, and "Run once with these", which runs
@@ -568,8 +574,8 @@ open review still decides the button first.
 - `errorText`, `notPlainText`, `RestoreRefusal`, `restoreRefusalText`
   (errors.ts): the sentence the user sees for an `EngineError`; and why a
   restore opened no tab, the engine's refusal or a chosen file that is not
-  UTF-8 (`not-plain-text`), with its sentence. `downloadQuestion` and
-  `downloadFailedText`: the download's sentences.
+  UTF-8 (`not-plain-text`), with its sentence. `downloadQuestion`,
+  `downloadFailedText` and `downloadProgress`: the download's sentences.
 - Engine hooks: `useEngineState`, `useEngineError`, `useProblem`,
   `engineStatus`, `useDocumentInEngine`, `useUndoKeys`.
 
