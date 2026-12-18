@@ -11,6 +11,9 @@ const noSubscription = () => () => undefined;
 
 const nothingYet: DownloadProgress = { done: 0, of: 0 };
 
+/** The quarters of the download done, 0 to 3. */
+const quarterOf = ({ done, of }: DownloadProgress) => (of === 0 ? 0 : Math.min(3, Math.floor((done * 4) / of)));
+
 /**
  * The download's bytes done of all, as they arrive. They are never in the engine's state, so only a
  * component that calls this re-renders as they arrive (docs/designs/model-stage.md, appendix D, D-11).
@@ -169,10 +172,11 @@ export function DownloadPopover({
  * notification area's success message, which is read out.
  */
 export function DownloadAnnouncement({ state, source }: { readonly state: ModelState; readonly source: ProgressSource }) {
-  const progress = useDownloadProgress(source);
+  // The quarter, not the bytes, so this re-renders five times in a download, not with each report.
+  const quarter = useSyncExternalStore(source?.subscribeProgress ?? noSubscription, () => quarterOf(source?.progress() ?? nothingYet));
   return (
     <p aria-live="polite" className="sr-only">
-      {downloadProgress.said(state, progress)}
+      {downloadProgress.said(state, quarter)}
     </p>
   );
 }

@@ -13,7 +13,7 @@ outlives a project; and the client of the download worker
     (`engine/api/state.ts`), and `settingsRead`, whether the stored settings
     have been read.
   - `ModelChange`: what the download worker answered, or that a download
-    starts: `modelStatus`, `modelProgress`, `modelReady`, `modelChecked`,
+    starts: `modelStatus`, `modelDownloading`, `modelReady`, `modelChecked`,
     `modelRemoved`, `modelFailed`.
   - `model(part, change)`: the root's reducer for this part. It takes a
     `ModelChange`, wrapped as `{ type: "model", change }`, or a Library change,
