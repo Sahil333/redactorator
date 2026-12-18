@@ -162,7 +162,8 @@ Each goal is something a test or the owner can check.
     request.
 *   **Moving projects made before accounts existed.** There are no users yet.
 *   **Choosing the host.** DigitalOcean or AWS is decided later; nothing in the
-    design depends on either.
+    design depends on either. Since chosen: one Google Cloud machine behind
+    Cloudflare (`docs/designs/hosting.md`).
 *   **Tax handling.** The owner sells through Stripe directly and handles sales
     tax, VAT and invoices outside this design.
 
@@ -187,7 +188,7 @@ the decision for each.
 | HLD D8 | Sign-in by emailed code, Google or Microsoft, with optional passkeys | Emailed code and Google; no passkeys |
 | HLD D9 | Release hashes shown and published | Not built in this piece |
 | HLD "What keeps data in" | The loaded app keeps working with the network disconnected | True only for a browser holding a record: 7 days after the last check-in for a free account, at most 38 for a paid one. A visitor who has not signed in cannot try it |
-| HLD "Deployment" | Static files behind a content delivery network; accounts a separate service | One server serves both; a network in front of it is a later choice (see Risks) |
+| HLD "Deployment" | Static files behind a content delivery network; accounts a separate service | One server serves both; a network in front of it is a later choice (see Risks). Since chosen: Cloudflare in front of the whole site, with the model's pieces in R2 (`docs/designs/hosting.md`, section 5) |
 | HLD "How it runs" | The service worker saves the models | It does not; the app already stores them itself |
 | HLD risks table | A loaded app keeps working while the accounts service is down | True for a browser holding a valid record; a browser without one waits |
 
@@ -265,7 +266,8 @@ the decision for each.
     5: Stripe allows it, and the subscription it starts is on the clock (the
     real suite moves it through renewals).
 *   **A binary of `better-sqlite3` for the host.** Checked when the host is
-    chosen; on the checklist in `server/README.md`.
+    chosen; on the checklist in `server/README.md`. Since checked:
+    `docs/designs/hosting.md`, "Found when building (slice D1)", item 1.
 *   **Adaptive Pricing.** Found in slice 5: with Stripe's Adaptive Pricing
     on, Checkout shows a local currency and adds a conversion fee the
     customer pays. It is off in the sandbox. Live mode does not take over
@@ -449,6 +451,8 @@ pinned to an exact version like the repo's other dependencies:
 
 `better-sqlite3` is a native module. The chosen host must have a prebuilt
 binary for its system or a compiler; this is checked when the host is chosen.
+Since checked: the package carries a compiled part for Linux, and the host
+installs the driver alone (`docs/designs/hosting.md`, section 7).
 
 **Routes.** All account calls sit under `/api/v1/`, so a later change can add
 `/api/v2/` while saved copies of the app still call the old one.
@@ -1499,7 +1503,8 @@ holds no request body, no query string, no cookie and no network address.
 An address or code given for an emailed code is kept nowhere: not in the
 database, the log or an event (section 4).
 Whatever a hosting provider logs in front of the server is checked when the
-host is chosen.
+host is chosen. Since answered: `docs/designs/hosting.md`, "Security and
+privacy".
 
 ### 13. The owner's commands
 
@@ -1955,7 +1960,7 @@ of this design on 2026-12-12.
 | The lock on a lapsed account is read as the user's own data being held for payment | Cancellations, complaints and disputed charges; five of seven reviewers of the brief raised it | Accepted by the owner, four times. The app shows the lock date beforehand, and the files stay readable on the user's disk |
 | A lapsed account loses its unused free documents, and a grant locks a free account when it ends | A user who paid once, or was given a grant, is worse off than one who never paid | Accepted by the owner. The `grant` command says so and asks for confirmation |
 | A worker that parses untrusted PDFs is taken over | It can make account calls with the user's cookie: spend a free account's documents, or sign the browser out. It cannot send document content out: the policy allows connections to the app's own origin only, and the claim accepts only id-shaped values, at most 10 of which are ever stored for a free account | Accepted. `account uncount` gives spent documents back |
-| One Node process serves every file, including the large WebAssembly files | Bandwidth cost and load grow with users; the HLD put static files behind a content delivery network | The service worker is installed only after sign-in, so visitors and crawlers fetch little. Built files are named by content and cached by browsers. The download size per user is measured before the host is chosen; a content delivery network can be put in front without changing the app |
+| One Node process serves every file, including the large WebAssembly files | Bandwidth cost and load grow with users; the HLD put static files behind a content delivery network | The service worker is installed only after sign-in, so visitors and crawlers fetch little. Built files are named by content and cached by browsers. The download size per user is measured before the host is chosen; a content delivery network can be put in front without changing the app. Since chosen: Cloudflare is in front (`docs/designs/hosting.md`, section 5), and the download is measured once on the real host (that design, "Decided by the owner") |
 | One server instance, because SQLite has one writer | A deploy or a crash is downtime | Paid accounts, and free accounts that checked in within the last 7 days, keep working from their records. Sign-in, payment and adding on a free account wait. Accepted |
 | The record's private key leaks | Records can be forged | The server signs with the next key, which every copy of the app already accepts, and a release removes the leaked key. A forger can still use a copy of the app they keep from updating; accepted, in the same class as a modified copy |
 | The session secret leaks | Sessions can be forged | Changing the secret signs everyone out |

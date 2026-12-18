@@ -352,7 +352,7 @@ sign in again and to read this section.
 - `/var/lib/redactorator/data/models/published/`: the host's copy of the
   model's pieces.
 - `/etc/litestream.yml`; the three services in `/etc/systemd/system/`, each
-  running a start script of the release in use; the switch log,
+  running its start script of the release in use (`host/start`, `host/start-litestream`, `host/start-tunnel`); the switch log,
   `/var/log/redactorator-switch.log`.
 - The owner's commands, links into the release in use:
   `/usr/local/sbin/redactorator-restore`, `redactorator-go-live`, and

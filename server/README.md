@@ -44,7 +44,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `testing.ts` | What the route tests share: the app on an in-memory database with the stand-ins |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
 | `models.ts` | The lookup of a model piece by address, which never leaves `models/published/`; `vite.config.ts` uses it too |
-| `vite.config.ts` | Builds `index.ts` for Node 24 into `server/.build/index.mjs`; its libraries load from `node_modules` |
+| `vite.config.ts` | Builds `index.ts` and `cli.ts` for Node 24 into `server/.build/`: `index.mjs`, `cli.mjs` and a part they share under `assets/`. Every library is built into them except `better-sqlite3`, which loads from `node_modules` |
 
 ## What the browser may keep
 
@@ -87,8 +87,13 @@ once, which then loads from this server. The app built that way registers no wor
 is never cleared: IndexedDB, the browser's own storage of projects, and the record stay as they
 were. The release after it, built as usual, brings the worker back at the next sign-in.
 
-It has no automated test. It is rehearsed once on the real host before launch, and can be
-rehearsed on a computer the same way:
+On the host it is released with `deploy/release --emergency` (`deploy/README.md`, "The emergency
+release"), which builds it this way and gives it the id `<commit>-emergency`.
+
+It has no automated test. It was rehearsed once on the real host, through Cloudflare, on
+2026-12-19: `deploy/release --emergency`, then `deploy/release --to` the release before it
+(`docs/designs/hosting.md`, "Found when building (slice D3)", item 5). The tab's own second
+reload, step 3 below, was not watched for. It can be rehearsed on a computer the same way:
 
 1. Serve a usual build (`pnpm build`, `pnpm build:server`, `pnpm server` with
    `PUBLIC_URL=http://127.0.0.1:8787`; see "Running it"), sign in, open a project
@@ -120,6 +125,16 @@ rehearsed on a computer the same way:
 | `RAZORPAY_PLAN_ID` | Required unless `PAYMENT=off`. The monthly rupee plan. Its amount and currency are read from Razorpay, never set here |
 | `RAZORPAY_API_BASE` | Optional. Razorpay's API address, set only to point at the stand-in, such as `http://127.0.0.1:4175` |
 | `RAZORPAY_CHECKOUT_URL` | Optional. Where the hand-off page's form posts: `https://api.razorpay.com/v1/checkout/embedded` unless set, the stand-in's in the browser tests. Its origin is the hand-off page's `form-action` |
+
+On the host (`docs/designs/hosting.md`, section 4) there is no settings file. The settings that are
+not secret are one value attached to the Google Cloud project, which `deploy/gcp/settings` writes
+from an owner's `deploy/settings.env`; `deploy/settings.example.env` lists them, with
+`DATABASE_PATH=/var/lib/redactorator/accounts/accounts.sqlite`, `CLIENT_IP_HEADER=CF-Connecting-IP`
+and `PAYMENT=off`. `SESSION_SECRET`, `OIDC_CLIENT_SECRET` and the record's private key are in Google's
+Secret Manager, which `deploy/gcp/secrets` fills, with the tunnel's token beside them. The start
+script reads both each time the server starts and writes the key to `/run/redactorator/`, a
+memory-only folder. `deploy/README.md`, "Secrets", "The settings" and "Changing a secret or a
+setting", says how each is set and changed.
 
 ## Sign-in
 
@@ -247,10 +262,14 @@ node -e 'const c=require("node:crypto"),f=require("node:fs");for(const n of ["re
 
 The last command prints each public half as a JWK. Each goes into `recordKeys` in
 `app/account/keys.ts` with its id as `kid` (`record-1`, `record-2`); the public halves are not
-secret. The private halves never enter the repository: they go into the host's secret store, and
-the server reads the current one through `RECORD_PRIVATE_KEY`, with `RECORD_KEY_ID` set to its id.
+secret. The private halves never enter the repository. The current one goes into the host's secret
+store, and the server reads it through `RECORD_PRIVATE_KEY`, with `RECORD_KEY_ID` set to its id; the
+next one stays with the owners and never goes to the host (`docs/designs/hosting.md`, section 4).
 To change keys, the server switches to the next pair, and a later release adds a new next key. A
-leaked key is replaced the same way, and a release removes it from `keys.ts`.
+leaked key is replaced the same way, and a release removes it from `keys.ts`. On the host the
+switch is two commands, `deploy/gcp/secrets --replace record-private-key` and a changed
+`RECORD_KEY_ID` given to `deploy/gcp/settings` (`deploy/README.md`, "Changing a secret or a
+setting").
 
 The tests use a test pair made the same way: its private half is `tests/e2e/keys/record-test.private.pem`
 and its public half `tests/e2e/recordKeys.ts`, which the build Playwright makes (`--mode e2e`) takes
@@ -396,7 +415,10 @@ For the Test Mode account the real suite uses:
 
 ## The account command
 
-`pnpm account <command>` reads `DATABASE_PATH` from the environment, or from `.env`:
+`pnpm account <command>` reads `DATABASE_PATH` from the environment, or from `.env`. On the host it
+is `sudo redactorator-account <command>`, which runs the built command of the release in use as the
+server's user, with the settings read from the Google Cloud project (`deploy/README.md`, "The
+account command"):
 
 - `show <email>`: the account's id, address, state, paid-until and lock date, counted documents, its
   Razorpay subscriptions newest first, each with its status as last read and when it was made and
@@ -531,12 +553,23 @@ it at `http://127.0.0.1:4173`, while the browser opens the app as `http://localh
 
 A release replaces the built app the server serves, and, when its code changed, the server.
 
+On the host the steps below are one command, `deploy/release`, run on an owner's machine with the
+commit to release checked out (`docs/designs/hosting.md`, section 7). It refuses uncommitted
+changes, a commit not on `origin/main`, an `app/account/keys.ts` with no key, and a commit from
+before payment could be switched off. It builds, copies the pack to the host through Google's login
+proxy, places the release beside the one in use and switches to it. Then, once the host has gone
+live, it runs the check through Cloudflare, which compares what comes through Cloudflare with what
+the server sends, and if the check passes records the release as the one in use. `deploy/release --to <id>` goes back to a release the host holds,
+and `deploy/release --check` runs the check alone. `deploy/README.md`, "A release", "Going back"
+and "The check through Cloudflare", says how each is carried out and what it prints.
+
 1. Start from a commit on which `pnpm test` passed, and `pnpm test:real` too when sign-in or
-   payment changed.
+   payment changed. `deploy/release` does not run the tests.
 2. Build the app with `pnpm build`, never `--mode e2e`, which builds in the tests' record key, and
-   the server with `pnpm build:server`. The server loads its libraries from `node_modules`, so the
-   host installs the release's dependencies too (`better-sqlite3` needs a binary for the host's
-   system).
+   the server with `pnpm build:server`. Every library but `better-sqlite3` is built into the
+   server's files, so the host installs that driver alone, from a lockfile made for it
+   (`deploy/README.md`, "The pack"). Its package carries a compiled part for Linux, so nothing is
+   compiled on the host.
 3. Put the built app in a folder of its own for this release, beside the previous one.
 4. **Copy the previous release's `assets/` files into the new `assets/`**, keeping the new file
    where two have the same name, before the new release is switched in:
@@ -554,7 +587,8 @@ A release replaces the built app the server serves, and, when its code changed, 
    it carried over, the old files add up from release to release; nothing removes them yet.
 5. Switch in one step: `APP_DIR` names a link to the release's folder, and the link is replaced
    with one to the new folder. The server reads each file from `APP_DIR` when it is asked for it,
-   so the new release is served at once. The server is restarted only when its own code changed;
+   so the new release is served at once. The server is restarted only when its own code changed
+   (on the host, also its driver or the files that start it: `deploy/README.md`, "A release");
    while it restarts, paid accounts and free accounts that checked in within 7 days keep working
    from their records, and sign-in, payment and adding on a free account wait.
 6. Open the app in a tab that was open before: it shows "A new version is ready". A new tab loads
@@ -562,7 +596,9 @@ A release replaces the built app the server serves, and, when its code changed, 
 
 A server release changes the database only by adding tables or columns (`db.ts`), so the previous
 server still runs on the newer file. A rollback is a release of the previous folder and server,
-but never back past the first release with payment off (see "Before launch", "This release").
+`deploy/release --to <id>` on the host, but never back past the first release with payment off
+(see "Before launch", "This release"); `deploy/release` refuses to build a commit from before the
+server learned `PAYMENT=off` (`adf1f4b`).
 A bad service worker is removed with the emergency release (see "The emergency release").
 
 ## Backups: Litestream
@@ -572,26 +608,35 @@ The SQLite file is copied continuously to object storage by [Litestream](https:/
 does what Litestream asks of the program that writes the file (`db.ts`): the write-ahead log, a
 busy timeout of 5 seconds, and foreign keys on.
 
-Its settings, in `/etc/litestream.yml`, with `path` the server's `DATABASE_PATH`:
+On the host (`docs/designs/hosting.md`, section 8) the backup goes to a private bucket in Google's
+storage, and `deploy/README.md`, "The private bucket", "The alerts" and "A rebuilt host", says how it
+is set up, watched and restored. Its settings, `/etc/litestream.yml`, are
+`deploy/host/litestream.yml` as it is, with `path` the server's `DATABASE_PATH`:
 
 ```yaml
+heartbeat-url: http://127.0.0.1:${HEARTBEAT_PORT}/heartbeat
+heartbeat-interval: 1m
 dbs:
-  - path: /var/lib/redactorator/accounts.sqlite
+  - path: /var/lib/redactorator/accounts/accounts.sqlite
     replica:
-      url: s3://<bucket>/accounts
+      url: gs://${BACKUP_BUCKET}/accounts
 snapshot:
   interval: 1h
   retention: 168h
 ```
 
-- The bucket's keys come from the host's secret store as `LITESTREAM_ACCESS_KEY_ID` and
-  `LITESTREAM_SECRET_ACCESS_KEY`. A store other than Amazon S3 that speaks its protocol, such as
-  DigitalOcean's, also needs its endpoint; Litestream's guide for that store names the setting.
+- Litestream fills `${HEARTBEAT_PORT}` and `${BACKUP_BUCKET}` from its environment, which its start
+  script takes from the project's settings. It needs no key: it writes to Google's storage with the
+  host's own identity. The bucket keeps what is overwritten or deleted there for 7 days.
 - Litestream sends each change within about a second. A full snapshot every hour (Litestream's
   default is daily) keeps a restore short; snapshots are kept for 7 days. Both are the owner's to
-  change.
+  change. An hour in which nothing changed writes nothing, so the newest object in the bucket can
+  be hours old while every change is copied (`docs/designs/hosting.md`, "Found when building
+  (slice D1)", item 6).
 - Run `litestream replicate`, which reads `/etc/litestream.yml`, as a service of its own beside the
-  server, started before it. Only one Litestream may copy the file. The `account` command writes
+  server, started before it; on the host that is the `litestream` service. Only one Litestream may
+  copy the file: the command that makes a host refuses while another machine holds the host's
+  identity. The `account` command writes
   to the same file beside the server, and Litestream copies its changes too.
 - **The heartbeat.** Litestream asks a URL once a minute while every change has been copied, and
   stops asking when one cannot be or when it stops itself. With `HEARTBEAT_PORT` set, its settings
@@ -599,17 +644,23 @@ snapshot:
   with `heartbeat-interval: 1m`, and `GET /api/v1/backups` says whether it still comes, for an
   uptime check to read. That port must not be reachable from outside the host: every request a
   proxy on the host passes on arrives from `127.0.0.1` too.
-- **Restore**, practised once before launch and done after a loss. It writes a new file and never
-  replaces one that exists:
+- **Watching it.** On the host, one of three Google uptime checks reads `/api/v1/backups` through
+  Cloudflare every 5 minutes; the other two read the server's signed-out answer and a file only
+  the model store holds. Each emails `ops@localguardai.com` when it opens and when it closes. Made
+  to fire once on 2026-12-18 (UTC), the backups' alert opened 22 minutes after Litestream was
+  stopped, and the other two 12 to 13 minutes after their fault (`deploy/README.md`, "The alerts").
+- **Restore**, after a loss. It is done on a new host, by `sudo redactorator-restore`, the only
+  command that makes the accounts folder: it refuses while that folder exists, so it never replaces
+  a file. It makes the folder, brings the newest backup back with `litestream restore` as the
+  server's user, then asks for the address of an account you know and shows it, as
+  `redactorator-account show` does. `sudo redactorator-go-live` then starts Litestream, the server
+  and the tunnel, in that order. `deploy/README.md`, "A rebuilt host", has every step: practised once
+  on the live host on 2026-12-18 (UTC), it took 7 minutes 25 seconds from deleting the old host to
+  the passing check, against a limit of 6 hours (`docs/designs/hosting.md`, goal H10). For the first
+  host ever, `redactorator-restore --new` makes an empty file instead, and refuses while the bucket
+  holds any backup.
 
-  ```sh
-  litestream restore -o /tmp/accounts-restored.sqlite /var/lib/redactorator/accounts.sqlite
-  DATABASE_PATH=/tmp/accounts-restored.sqlite pnpm account show <an address you know>
-  ```
-
-  To put it in service, stop the server, move the restored file to `DATABASE_PATH` (removing the
-  old file's `-wal` and `-shm` files with it), start the server, and then run
-  `pnpm account sync --all` with the server's settings: it finds again the subscriptions made after
+  Once it is in service, run `sudo redactorator-account sync --all`: it finds again the subscriptions made after
   the last change Litestream sent and brings every account's paid time up to date from Razorpay.
   It says what it did for each account; one it could not sync is named, and the command is run
   again for it. While payment is off this last step is left out: the server has made no
@@ -628,6 +679,11 @@ snapshot:
 
 What the tests cannot show, and what only a person can set up or check, once, on the real host
 before the first user. Each item names where it is described.
+
+The host is described in `docs/designs/hosting.md` and run by `deploy/README.md`, the runbook. The
+pass is step 9 of that design's order of work (section 12), done through Cloudflare. A line ticked
+below is recorded as done in that design, the runbook or a slice's pull request, and says where;
+every other line is still open.
 
 The first release opens with payment off. "This release" holds what is checked for it, from
 `docs/designs/sign-up-only.md` (Non-Functional Requirements, and Technical Plan, section 5); "For
@@ -658,7 +714,7 @@ The checks by hand, on the real host before it is public:
 
 | Step | Passes when |
 | --- | --- |
-| Read the host's settings | `PAYMENT=off` is there, and no Razorpay setting |
+| Read the host's settings (`deploy/README.md`, "The settings", prints them) | `PAYMENT=off` is there, and no Razorpay setting |
 | Read the server's start log | it holds `Payment is off (PAYMENT=off)` once |
 | Sign in as a new account and add more than 10 documents | all are added |
 | Open the account menu | it shows the address and "Sign out" only |
@@ -670,16 +726,30 @@ The menu step is also the check that the release build hides payment.
 
 **Keys and secrets**
 
-- [ ] Make the two real signing key pairs ("The two real key pairs"), put the public halves in
-      `app/account/keys.ts` and release it; keep the private halves in the host's secret store,
-      with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming the current one. Until then no record
-      checks: a production build opens only with the server's answer and cannot open offline.
-- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret and the bucket's keys
-      are in the host's secret store, not in a file. `OIDC_ALLOW_HTTP` is not set.
+- [x] Make the two real signing key pairs ("The two real key pairs"), put the public halves in
+      `app/account/keys.ts` and release it; keep the current private half in the host's secret
+      store, with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming it, and the next one with the
+      owners. Until then no record checks: a production build opens only with the server's answer
+      and cannot open offline. Done: `record-1` and `record-2` committed on 2026-12-18, and
+      `record-1`'s private half put in Secret Manager as `record-private-key` by slice D2
+      (`docs/designs/hosting.md`, section 4; `deploy/README.md`, "Secrets"; pull request 184).
+      A browser opening the app offline from a record the live host signed is the line under
+      "The service worker and releases".
+- [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret and the tunnel's
+      token are in the host's secret store, not in a file; Litestream needs no key. On the host
+      that store is Secret Manager (`deploy/README.md`, "Secrets"), which has held the session
+      secret, the development tenant's client secret and the tunnel's token since slice D2. Still
+      open: the production tenant's client secret, put in with `deploy/gcp/secrets --replace
+      oidc-client-secret` (`docs/designs/hosting.md`, section 12, step 8), and a look that
+      `OIDC_ALLOW_HTTP` is not among the host's settings, which `deploy/gcp/settings` does not
+      refuse.
 - [ ] `pnpm test` runs the secrets check (`tools/secrets/`): no tracked file holds a live key, a
-      webhook secret, a Razorpay key id or secret, or a private key.
+      webhook secret, a Razorpay key id or secret, a private key, or a Cloudflare tunnel token.
 
 **Auth0, a production tenant**
+
+The host runs on the development tenant until the production one is made, after the Privacy page
+(`docs/designs/hosting.md`, section 12, step 8). Every line here is still open.
 
 - [ ] A production tenant, not the development one the real suite uses, with the application of
       "What to set up in Auth0". Its allowed callback URL is `<PUBLIC_URL>/api/v1/auth/callback`
@@ -692,14 +762,20 @@ The menu step is also the check that the release build hides payment.
       wanted; changing it is new work.
 - [ ] Google sign-in with the product's own Google client, not Auth0's development keys.
 - [ ] The emailed code, through the production email provider: a code reaches a real mailbox, from
-      the product's address, and not as spam.
+      the product's address, and not as spam. The provider is Google Workspace's mail relay,
+      signing in as `no-reply@localguardai.com` (`docs/designs/hosting.md`, section 2). A test mail
+      sent that way from the development tenant passed SPF, DKIM and DMARC and landed in spam
+      (`deploy/README.md`, "Mail through Workspace's relay (item 4)").
 - [ ] Both ways are switched on for the application, with the **Passwordless OTP** grant type and
       **Trust Token Endpoint IP Header** ("What to set up in Auth0"). On the app's own page,
       "Continue with Google" goes straight to Google, with no page of Auth0's between, and a code
       typed on the page signs in.
 - [ ] `CLIENT_IP_HEADER`: unset when nothing stands in front of the server; otherwise the header the
       host's proxy sets and replaces ("The person's IP address"). Check it once: ask for a code and
-      find the browser's own address, not the proxy's, in Auth0's log of that request.
+      find the browser's own address, not the proxy's, in Auth0's log of that request. On the host
+      it is `CF-Connecting-IP`, which Cloudflare sets and replaces and which reaches the server only
+      through the tunnel (`docs/designs/hosting.md`, section 5); the look in Auth0's log is not
+      recorded as done.
 - [ ] Google and an emailed code at the same address reach one account: the steps of
       `tests/real/README.md`, "Checks done by hand", on the real tenant. Note whether Auth0 reports
       an emailed-code user's address as verified (the design's open question).
@@ -711,28 +787,46 @@ The menu step is also the check that the release build hides payment.
 **The host**
 
 - [ ] `PUBLIC_URL` is the `https://` origin. After sign-in, the browser's tools show `rd_session`
-      as `HttpOnly`, `Secure`, `SameSite=Lax`, path `/api`, on the real domain.
-- [ ] What the host or a proxy in front of the server logs: the server's own log holds no query
-      string, cookie or network address; a log in front of it may.
-- [ ] `better-sqlite3` loads on the host's system.
-- [ ] Litestream copies the file, and a restore is practised ("Backups: Litestream").
-- [ ] How much one person downloads on a first visit, measured (the design's Risks table).
+      as `HttpOnly`, `Secure`, `SameSite=Lax`, path `/api`, on the real domain. On the host
+      `PUBLIC_URL` is `https://app.localguardai.com`, and Cloudflare's Always Use HTTPS sends
+      `http://` there (`deploy/cloudflare.md`); the look at the cookie is not recorded as done.
+- [x] What the host or a proxy in front of the server logs: the server's own log holds no query
+      string, cookie or network address; a log in front of it may. Answered in
+      `docs/designs/hosting.md`, "Security and privacy": the server's log stays on the host, and
+      Cloudflare keeps its own request log, with network addresses, on its side. The Privacy page,
+      still to be written, has to name Cloudflare among the companies in the path.
+- [x] `better-sqlite3` loads on the host's system. Done: `docs/designs/hosting.md`, "Found when
+      building (slice D1)", item 1; `place` checks that it loads for every release
+      (`deploy/README.md`, "The pack").
+- [x] Litestream copies the file, and a restore is practised ("Backups: Litestream"). Done in the
+      rebuild practised on 2026-12-18 (UTC): the restored file held the account noted before, and a
+      sign-in afterwards reached the bucket within a minute (`deploy/README.md`, "A rebuilt host").
+- [ ] How much one person downloads on a first visit, measured (the design's Risks table): once,
+      on the real host, signed out, signed in and with the model (`docs/designs/hosting.md`,
+      "Performance").
 
 **The service worker and releases**
 
 - [ ] With the real keys released and payment off: sign in, open a project, then open the app with
-      no connection. It opens, and a document can be added.
+      no connection. It opens, and a document can be added. Not yet seen with a record the live
+      host signed.
 - [ ] A real release ("Releasing"): an open tab shows "A new version is ready" and "Update" loads
-      it; a tab opened before the worker was installed keeps working.
-- [ ] Rehearse the emergency release once ("The emergency release").
+      it; a tab opened before the worker was installed keeps working. Releases have been made on
+      the live host with `deploy/release` and passed the check through Cloudflare; neither tab is
+      recorded as watched.
+- [x] Rehearse the emergency release once ("The emergency release"). Done through Cloudflare on
+      2026-12-19 (`docs/designs/hosting.md`, "Found when building (slice D3)", item 5).
 
 **For the payment release**
 
 None of this is done while the host has `PAYMENT=off`. It is the list for the release that switches
-payment on.
+payment on. On the host, `pnpm account` below is `sudo redactorator-account` ("The account
+command"), and what the payment release adds to the host is in `docs/designs/hosting.md`, goal H14
+and section 5, "For the payment release".
 
 - [ ] Razorpay's live key secret and the webhook's secret are in the host's secret store, not in a
-      file. `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
+      file: two more secrets in Secret Manager, which `deploy/gcp/settings` refuses as settings.
+      `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` are not set.
 
 Razorpay in live mode: the owner's list is the design's "Before launch"
 (`docs/designs/payments-razorpay.md`), issue 145's items 14 to 24, each item named here by its
@@ -756,7 +850,8 @@ built; item 24's Stripe items have left this list.
       checked in `pnpm account show` (item 18).
 - [ ] Live keys: `RAZORPAY_KEY_ID` (`rzp_live_…`) and `RAZORPAY_KEY_SECRET`, in the host's secret
       store; the live key limited to the server's outgoing IP address if the dashboard offers it
-      (item 19).
+      (item 19). The host's outgoing address is ephemeral: it is reserved first if the key is tied
+      to it.
 - [ ] **The live host starts with an empty database**, never one that held Test Mode
       subscriptions: Razorpay would not know them with the live key, and their accounts' syncs
       would fail at every trigger, which `pnpm account show` reports as `Sweep:` (item 19). By

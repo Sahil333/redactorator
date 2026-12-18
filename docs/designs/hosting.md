@@ -1,7 +1,7 @@
 # Hosting: the first public host
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed. Reviewed twice on 2026-12-18 and revised after each; the second revision has not been reviewed.
+*   **Status:** Built. Reviewed twice on 2026-12-18 and revised after each, then built in slices D1 to D5 between 2026-12-18 and 2026-12-19; each slice corrected this design against what was built. What is left before the announcement is under "Still open before the announcement".
 *   **Date:** 2026-12-18
 
 --------------------------------------------------------------------------------
@@ -139,7 +139,8 @@ how much a new account may send while it is in its trial. The trial began on
 *   **H9. The accounts file is copied off the host continuously,** to a store
     that is not public and that keeps what was overwritten or deleted for 7
     days. Each change is copied within about a second. If copying stops, the
-    owners are emailed within about 20 minutes. No command but the restore can
+    alert opens about 22 minutes later and its email reaches the owners a
+    minute or two after, as measured (Found, D4, item 2). No command but the restore can
     bring an accounts file into being on a host.
 *   **H10. The service can be rebuilt on a new host within 6 hours of an
     owner starting,** the owners' stated limit for downtime, from the repo's
@@ -477,7 +478,9 @@ alerts" and "A rebuilt host", has the times. What it found:
     within about 3 minutes of being put back. Ten minutes is the shortest
     wait the rule allows, so CUJs 6 and 7's "about 10 minutes" is 12 to 13
     in practice, and H9's "about 20 minutes" for backups is 22, with the
-    email a minute or two after.
+    email a minute or two after. Slice D5 changed H9 and the CUJs to say
+    what was measured, as the owner asked on 2026-12-19 in the brief
+    for slice D5.
 3.  **`gcloud` has alert policies outside its alpha and beta commands** in
     the SDK the owner has (580), but lists email destinations only in them.
     The script uses Monitoring's REST address for both (entry 9).
@@ -496,6 +499,55 @@ alerts" and "A rebuilt host", has the times. What it found:
     it, and within every 10 minutes some region's check passed.
 6.  **Found beside it.** After a rebuild the names file has a new
     `HOST_NAME`, and both owners' copies must change with it (section 10).
+
+### Found when building (slice D5)
+
+Slice D5 changed documents only, on 2026-12-19, and ran no command against
+the real set-up. What it found:
+
+1.  **Holds.** Every heading `server/README.md`, the root `README.md` and
+    `docs/designs/accounts-and-offline.md` name in `deploy/README.md`,
+    `deploy/cloudflare.md` and this design exists, read on paper. Two
+    names are short forms that were already in use: "Before launch" for
+    `server/README.md`'s "Before launch: the pass on the real host", and,
+    in this design, "The proof" for the runbook's "The proof (slice D1)".
+    "For the payment release", which goal H14 names, is a bold label in
+    "Before launch", not a heading.
+2.  **Holds, with one line added.** `deploy/README.md` names every command
+    under `deploy/`: the scripts of `deploy/gcp/`, `deploy/release`,
+    `deploy/models`, and on the host `install`, `place`, `switch`,
+    `host/common`, and `restore`, `go-live` and `account` by the names they
+    are installed under. The three start scripts were named only as "a start
+    script"; slice D5 named them in "What is on the host".
+3.  **`server/README.md`, "Before launch", ticked only what this design,
+    the runbook or a slice's pull request records as done:** the key pairs, what a log in front of the
+    server holds, the SQLite driver on the host, the backup and its
+    practised restore, and the emergency release through Cloudflare. Every
+    other line stays open.
+
+### Still open before the announcement
+
+Gathered on 2026-12-19 from this design's order of work and "Found when
+building", and the "Not verified" lists of the slices' pull requests. Gaps
+the owners accepted, such as those under "What is not watched", are not
+repeated. Each row says who does it and where it comes from.
+
+| What | Who | From |
+| --- | --- | --- |
+| The Privacy page, then Auth0's production tenant sending through Workspace's relay, its values put on the host with `deploy/gcp/settings` and `deploy/gcp/secrets --replace oidc-client-secret` | the owners | section 12, step 8 |
+| The pass on the real host: `server/README.md`, "Before launch", each line through Cloudflare, both ways of signing in by hand, and the first-visit download measured | the owners | section 12, step 9; "Performance" |
+| Workspace out of its trial, which began on 2026-12-18 and runs 14 days unless the owner pays sooner; the relay sends fewer codes until then | the owner | section 12, step 10; The Problem; section 2 |
+| `no-reply@` has two-step sign-in with a passkey on one laptop and no backup codes; its password and codes where both owners can reach them | an owner | section 12, step 1; section 1; Found, D1, item 4 |
+| Slice D1's test mail landed in spam with SPF, DKIM and DMARC passing; where codes land is checked in the pass | the owners, in step 9 | Found, D1, item 4; Risks |
+| A browser opening the production app offline from a record the live host signed has not been seen | the owners, in step 9 | pull request 184 (slice D2), "Not verified"; `server/README.md`, "Before launch" |
+| The app's own model download button has not been used against R2; a script in the page fetched every piece instead | the owners, in step 9 | Found, D3, item 5 |
+| After the emergency release, the tab's own second reload was not watched for | the owners, in step 9 | Found, D3, item 5 |
+| A browser tab opened during a release still finding its files after `deploy/release --to` (CUJ 4) has been shown only with `curl` | the owners, in step 9 | pull requests 184 and 186, "Not verified" |
+| A rebuild long enough to open the alerts, and their closing by themselves once the new host answers, has not been seen; nor each alert email's exact subject and minute | the owners | pull request 190, "Not verified" |
+| `shellcheck` has not been run on the host's scripts; they were checked with `bash -n` and run on the live host | a developer | pull request 184, "Not verified" |
+| The monthly line's upgrade of Node, Litestream or `cloudflared` on the live host has not been done, and a second owner has not followed the runbook alone | the owners | Found, D4, item 4; `deploy/README.md`, "Once a month" |
+| Issue 145's items 5 (gaps in the network test) and 6 (signing out does not end Auth0's own sign-in) are in no design | the owners decide | Additional Resources |
+| Issue 177, moving the account database off SQLite, has no design; until one exists the host keeps SQLite and Litestream as this design gives them | the owners decide | GitHub issue 177 |
 
 ## Critical User Journeys (CUJs)
 
@@ -550,7 +602,9 @@ alerts" and "A rebuilt host", has the times. What it found:
 ### CUJ 6: Something stops
 
 *   **Given**: the server, the tunnel or the backup program has stopped.
-*   **When**: about 10 minutes pass, or for backups about 20 minutes.
+*   **When**: about 12 to 13 minutes pass, or for backups about 22 minutes,
+    as measured (Found, D4, item 2), and the email follows a minute or two
+    after the alert opens.
 *   **Then**: `ops@` gets an email naming the check that failed. One check
     covers Cloudflare, the tunnel and the server together; the email does
     not say which of the three it was.
@@ -561,8 +615,9 @@ alerts" and "A rebuilt host", has the times. What it found:
     matching.
 *   **When**: a new person downloads the model.
 *   **Then**: the host serves the pieces from its own copy, so the download
-    works. Within about 10 minutes `ops@` gets an email saying the model
-    rule's check failed.
+    works. About 12 to 13 minutes after the rule stopped matching the alert
+    opens, as measured (Found, D4, item 2), and a minute or two after that
+    `ops@` gets an email saying the model rule's check failed.
 
 ### CUJ 8: Changing a secret or a setting
 
@@ -1833,7 +1888,9 @@ The R2 write key and the owner's `rclone` remote are left to D2.
     alerts, each made to fire once, and the rebuild practised once with its
     time written into the runbook. After it, H7 and H9 to H11 hold.
 5.  **D5, the documents.** `server/README.md`, the root `README.md` and the
-    accounts design.
+    accounts design, made true to the built host; this design's alert
+    times, status and list of what is still open; and one line in
+    `deploy/README.md` naming the start scripts. Done on 2026-12-19.
 
 H12 holds after step 8 of the order of work. H15 is checked in every slice.
 
@@ -2137,7 +2194,7 @@ something changes nothing when what it would make is already there.
 
 **The runbook and the documents**
 
-#### 25. `deploy/README.md` (Create, then Modify) — D1 to D4
+#### 25. `deploy/README.md` (Create, then Modify) — D1 to D5
 
 *   **Type / Scope**: The runbook.
 *   **Proposed Changes**: The order of work of section 12, each step with
@@ -2148,7 +2205,8 @@ something changes nothing when what it would make is already there.
     own path, and the `account` command. D3 adds the check. D4 adds the
     alerts, the rebuilt host with the time its practice took, and the
     monthly line: new versions of Litestream, `cloudflared` and Node, the
-    check of section 5, Cloudflare's usage, and the disk.
+    check of section 5, Cloudflare's usage, and the disk. D5 names the
+    three start scripts in "What is on the host".
 
 #### 26. `docs/designs/hosting.md` (Modify) — D1
 
@@ -2160,24 +2218,43 @@ something changes nothing when what it would make is already there.
 
 *   **Type / Scope**: Documentation.
 *   **Proposed Changes**: The slice reads "Releasing", "Backups:
-    Litestream" and "Before launch" whole and corrects every line this
-    design makes untrue. Known ones: that the host installs the release's
-    dependencies (it installs the driver alone); the S3 settings (Google's
-    storage, with no keys); the restore's steps (the restore command); the
-    accounts file's path. "Releasing" and "Backups" each point to
-    `deploy/README.md`. "Before launch": each line about the host is
-    answered with where it is done (`CLIENT_IP_HEADER`, what Cloudflare
-    logs, the SQLite driver, backups, the first-visit download). If the
-    file lists the kinds the secrets check knows, the tunnel token is
-    added. Each place is found by its heading, since the file's line
-    numbers moved with slice S2 of the sign-up-only design.
+    Litestream", "Before launch" and "Settings" whole, and every other
+    section that mentions a host, a release, a backup, a restore or a
+    secret, and corrects every line this design makes untrue. Each place
+    is found by its heading. As done in D5:
+    *   **Files:** `vite.config.ts` builds `index.mjs`, `cli.mjs` and a
+        shared part, with every library inside but the SQLite driver.
+    *   **The emergency release:** released with `deploy/release
+        --emergency`, and rehearsed through Cloudflare in D3.
+    *   **Settings:** where the host's settings and secrets live, and the
+        runbook's sections for setting and changing them.
+    *   **The two real key pairs:** only the current private half goes to
+        the host; the reserve stays with the owners; the two commands that
+        switch to it.
+    *   **The account command:** `sudo redactorator-account` on the host.
+    *   **Releasing:** the one command, `--to` and the check through
+        Cloudflare, pointing to `deploy/README.md`; the host installs the
+        driver alone; what restarts the server; going back never past the
+        first release with payment off.
+    *   **Backups:** Google's storage with no keys in place of the S3
+        settings, the accounts file's path, `deploy/host/litestream.yml` as
+        it is, an idle hour writing nothing, the three uptime checks and
+        their measured times, and the restore command with the rebuild as
+        practised in place of the hand-run steps, pointing to
+        `deploy/README.md`. The heartbeat's own lines, written by D2
+        (entry 30), are kept as they were.
+    *   **Before launch:** each line about the host says where it is done
+        and whether it has been, ticked only where this design, the
+        runbook or a slice's pull request records it; the tunnel token
+        added to the secrets check's kinds.
 
 #### 28. `README.md` (Modify) — D5
 
 *   **Type / Scope**: The repository's own notes.
 *   **Proposed Changes**: "Subdirectories & System Boundaries" gains a
-    `deploy` entry pointing to `deploy/README.md`. If the file lists the
-    kinds the secrets check knows, the tunnel token is added.
+    `deploy` entry pointing to `deploy/README.md`. Its `tools` entry lists
+    the kinds the secrets check knows, so the tunnel token is added there.
+    `tools/README.md` already had it from D3.
 
 #### 29. `docs/designs/accounts-and-offline.md` (Modify) — D5
 
@@ -2187,6 +2264,11 @@ something changes nothing when what it would make is already there.
     not by line number: "Choosing the host", the note on the SQLite
     driver's binary, and what a provider in front logs. The slice searches
     the file for any other and lists what it found in its pull request.
+    D5 added six: those three, the second note on the driver's binary
+    (section 2), the row of "Departures from the PRD and the HLD" that
+    leaves a network in front for later, and the Risks row that measures
+    the download before a host is chosen. Each is a sentence beginning
+    "Since"; nothing else in that design changed.
 
 #### 30. The server's backup heartbeat (Create and Modify in `server/`) — D2
 
@@ -2287,7 +2369,8 @@ by running it and by one more person reading it.
     done once and timed, with the sign-in and the new object in the bucket
     that section 10 names.
 *   **D5:** every heading the three documents point to exists, and
-    `deploy/README.md` names every command in `deploy/`.
+    `deploy/README.md` names every command in `deploy/`. Both checked on
+    paper (Found, D5, items 1 and 2). `pnpm test:tools` passes.
 *   **By hand, before the service is announced:** the launch checklist in
     `server/README.md`, and the checks by hand of
     `docs/designs/sign-up-only.md`, section 5.
