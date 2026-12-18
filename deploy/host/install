@@ -9,7 +9,7 @@ here=$(dirname "$(readlink -f "$0")")
 source "$here/common"
 must_be_root
 
-# Each version is looked for monthly (deploy/README.md, "Every month").
+# Each version is looked for once a month (the runbook's monthly line, which slice D4 adds).
 readonly NODE_VERSION=24.24.0-1nodesource1
 readonly LITESTREAM_VERSION=0.5.21
 readonly LITESTREAM_SHA256=af7f16bf7d5783e464c4d52375c46081ad0b91dd69430f2defeae30fb96c26fd

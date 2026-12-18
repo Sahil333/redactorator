@@ -383,6 +383,24 @@ has the commands. What was found, and what each finding changed:
     they updated three Debian packages and left Node as it was. Node joins
     the runbook's monthly line (section 3).
 
+### Found when building (slice D2)
+
+Slice D2 built the first live host on 2026-12-18 with the commands of
+section 10, steps 1 to 3. What it found:
+
+1.  **The scripts merge before the host is built.** `deploy/release` builds
+    only a commit on `origin/main`, and its own scripts are what it runs, so
+    the slice's scripts had to be on main before the first release. The
+    owner merged them first (pull request 183); the live run's evidence and
+    its fixes came in a pull request after it. A later change to the host's
+    scripts is released the same way.
+2.  **The tunnel's route is HTTP.** With the service type HTTPS, every
+    request through Cloudflare was a 502 and `cloudflared` logged "tls: first
+    record does not look like a TLS handshake" (`deploy/cloudflare.md`).
+3.  **The `gcloud` sign-in expires after some hours.** A command then stops
+    with "Reauthentication failed"; the owner signs in again
+    (`deploy/README.md`).
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: A person's first visit
@@ -622,9 +640,11 @@ metadata address and which outlives any machine.
 *   `deploy/gcp/settings` writes that file to the project, adding the
     private bucket's name and the model store's address
     (`https://models.localguardai.com`) from the names file. It refuses a
-    file that sets `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN` or
-    any `RAZORPAY_` name. If the host exists, it then restarts the server
-    and Litestream.
+    file that sets `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN`,
+    any `RAZORPAY_` name, `BACKUP_BUCKET` or `MODEL_STORE_URL`, or lacks a
+    setting of the list above, or sets `PAYMENT` to anything but `off` or
+    `DATABASE_PATH` to anything but the path above (entry 7). If the host
+    exists, it then restarts the server and Litestream.
 *   The start scripts and the `account` wrapper read the settings from there
     each time they run. There is no settings file on the host, and a
     rebuilt host gets the same values.
@@ -983,12 +1003,16 @@ host where nothing runs. `--new` refuses when a backup exists.
 
 **The first host.**
 
-1.  On a developer's machine: `deploy/gcp/bucket`, `deploy/gcp/secrets` (and
-    each secret set), `deploy/gcp/settings`, `deploy/gcp/host`,
-    `deploy/models`.
+1.  In Cloudflare's dashboard, the live tunnel, without its route. On a
+    developer's machine: `deploy/gcp/bucket`, `deploy/gcp/secrets` (and
+    each secret set, the tunnel's token among them), `deploy/gcp/settings`,
+    `deploy/gcp/host`, `deploy/models`. Auth0's tenant allows the app's
+    callback address (section 12, step 4).
 2.  `deploy/release`. It installs, places and switches. Nothing is running,
     so it starts nothing and skips the check.
 3.  On the host: `redactorator-restore --new`, then `redactorator-go-live`.
+    Then, in Cloudflare's dashboard, the tunnel's route to the server's
+    `PORT`, of type HTTP (Found when building, D2, item 2).
 4.  Once slice D3 has added the check: `deploy/release --check`, which also
     records the release as in use (entry 21).
 
@@ -997,7 +1021,9 @@ host where nothing runs. `--new` refuses when a backup exists.
 1.  `deploy/gcp/host <old name> --delete`. Until this is done the command
     that makes a host refuses, so two Litestreams never copy to one place
     and a host thought lost cannot come back.
-2.  `deploy/gcp/host <new name>`.
+2.  `deploy/gcp/host <new name>`, with `HOST_NAME` in the names file set to
+    the new name first: the release, `deploy/gcp/settings` and
+    `deploy/gcp/secrets --replace` reach the host by that name.
 3.  Check out the commit recorded as in use, and run `deploy/release`.
 4.  On the host: `redactorator-restore`. Read what it shows. Then
     `redactorator-go-live`.
