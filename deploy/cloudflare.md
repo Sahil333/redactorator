@@ -40,12 +40,12 @@ one-time code from the card's bank.
       minimum TLS version as offered. See: the domain's status reads Active,
       and under **DNS** → **Records** a record `models` of type R2, proxied.
       Done in slice D1.
-- [ ] **R2 Object Storage** → **Manage API tokens** → **Create API
+- [x] **R2 Object Storage** → **Manage API tokens** → **Create API
       token**. Name: `models upload`.
       Permission: **Object Read & Write**. **Apply to specific buckets only**:
       `<R2_BUCKET>`. No expiry. See: an access key id and a secret access key,
       shown once.
-- [ ] Put the two values straight into `rclone` on your own machine, and
+- [x] Put the two values straight into `rclone` on your own machine, and
       nowhere else (not in a file in the repo, not in a chat):
 
       ```sh
@@ -60,6 +60,11 @@ one-time code from the card's bank.
       name. In the advanced settings set `no_check_bucket` to true, since a
       key for one bucket may not list buckets. See:
       `rclone lsf <RCLONE_REMOTE>:<R2_BUCKET>` prints nothing and no error.
+
+      Done on 2026-12-18. The owner left the two values in a file outside
+      the repository, and the remote's section was written from it straight
+      into `rclone`'s own settings file, mode `0600`, with the same keys as
+      above; the endpoint's account id is the `a` of the tunnel's token.
 
 ## A tunnel and its public name
 
@@ -83,7 +88,7 @@ file on the host.
 
 ## The live tunnel and `app.localguardai.com` (slice D2)
 
-- [ ] A tunnel named `app`, made as above. Its token goes into the secret
+- [x] A tunnel named `app`, made as above. Its token goes into the secret
       `tunnel-token` from your own terminal, at a prompt that does not show
       it:
 
@@ -91,11 +96,14 @@ file on the host.
       bash deploy/gcp/secrets --set tunnel-token
       ```
 
-- [ ] Once the host runs `cloudflared` (`redactorator-go-live`), the tunnel
+- [x] Once the host runs `cloudflared` (`redactorator-go-live`), the tunnel
       reads Healthy. **Add route** → **Published application**: subdomain
       `app`, domain `localguardai.com`, service URL
       `http://127.0.0.1:<PORT>`, the `PORT` of `deploy/settings.env`, never
-      its `HEARTBEAT_PORT`. See: a `CNAME` `app` to
+      its `HEARTBEAT_PORT`. The service's type is **HTTP**: the server speaks
+      plain HTTP, and with **HTTPS** every request is a 502 while
+      `cloudflared`'s log says "tls: first record does not look like a TLS
+      handshake" (found on 2026-12-18). See: a `CNAME` `app` to
       `<tunnel id>.cfargotunnel.com`, proxied, and
 
       ```sh

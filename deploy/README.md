@@ -39,6 +39,11 @@ prefix still shows the machine's own default.
 
 Put `GCLOUD_CONFIG=localguard` in `deploy/names.env`.
 
+Google asks for the sign-in again after some hours: a command then stops with
+"Reauthentication failed. cannot prompt during non-interactive execution".
+The owner runs `CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud auth login`
+again, and the command is run again (slice D2, 2026-12-18).
+
 **The first shell on a host** makes an SSH key. The host uses OS Login, so
 `gcloud compute ssh` makes a key pair at `~/.ssh/google_compute_engine`, with no
 passphrase, and stores its public half on your Google user's own login

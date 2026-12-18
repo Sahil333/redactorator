@@ -383,6 +383,24 @@ has the commands. What was found, and what each finding changed:
     they updated three Debian packages and left Node as it was. Node joins
     the runbook's monthly line (section 3).
 
+### Found when building (slice D2)
+
+Slice D2 built the first live host on 2026-12-18 with the commands of
+section 10, steps 1 to 3. What it found:
+
+1.  **The scripts merge before the host is built.** `deploy/release` builds
+    only a commit on `origin/main`, and its own scripts are what it runs, so
+    the slice's scripts had to be on main before the first release. The
+    owner merged them first (pull request 183); the live run's evidence and
+    its fixes came in a pull request after it. A later change to the host's
+    scripts is released the same way.
+2.  **The tunnel's route is HTTP.** With the service type HTTPS, every
+    request through Cloudflare was a 502 and `cloudflared` logged "tls: first
+    record does not look like a TLS handshake" (`deploy/cloudflare.md`).
+3.  **The `gcloud` sign-in expires after some hours.** A command then stops
+    with "Reauthentication failed"; the owner signs in again
+    (`deploy/README.md`).
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: A person's first visit

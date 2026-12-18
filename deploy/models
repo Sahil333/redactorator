@@ -36,4 +36,4 @@ marker=$(mktemp)
 trap 'rm -f "$marker"' EXIT
 echo "This file is only in the model store." >"$marker"
 rclone copyto --immutable --checksum "$marker" "$RCLONE_REMOTE:$R2_BUCKET/models/only-in-r2.txt"
-rclone lsf --recursive "$RCLONE_REMOTE:$R2_BUCKET/models" | wc -l | xargs echo "Files under models/ in the bucket:"
+rclone lsf --recursive --files-only "$RCLONE_REMOTE:$R2_BUCKET/models" | wc -l | xargs echo "Files under models/ in the bucket:"

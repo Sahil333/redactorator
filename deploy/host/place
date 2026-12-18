@@ -62,11 +62,13 @@ while read -r address size sha256; do
   mkdir -p "$(dirname "$target")"
   if ! curl -fsS --retry 3 -o "$target.part" "$MODEL_STORE_URL$address"; then
     rm -f "$target.part"
+    rmdir --ignore-fail-on-non-empty "$(dirname "$target")"
     echo "The model store does not give $address: upload the model with deploy/models first." >&2
     exit 1
   fi
   if [[ $(stat -c %s "$target.part") != "$size" ]] || ! echo "$sha256  $target.part" | sha256sum -c --quiet --status; then
     rm -f "$target.part"
+    rmdir --ignore-fail-on-non-empty "$(dirname "$target")"
     echo "The model store's $address is not the piece the release names (size or SHA-256)." >&2
     exit 1
   fi
