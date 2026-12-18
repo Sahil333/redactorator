@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Engine, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
+import { modelKinds } from "../engine/model/kinds";
+import { modelSpec } from "../engine/model/modelSpec";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
@@ -235,6 +237,8 @@ export function App() {
         onOcrSetting={(ocr) => facade?.library.settings.update({ ocr })}
         model={{
           state: state.model,
+          asked: modelKinds(modelSpec, state.library.settings) !== undefined,
+          progress: facade?.model,
           onDownload: () => facade?.model.download(),
           onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
           onRemove: () => facade?.model.remove(),

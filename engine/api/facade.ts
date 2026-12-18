@@ -22,8 +22,23 @@ export interface Engine {
   readonly model: ModelStore;
 }
 
+/** Bytes done of all. */
+export interface DownloadProgress {
+  readonly done: number;
+  readonly of: number;
+}
+
 /** The model of Auto mode's model stage, as this browser keeps it; its state is `EngineState.model`. */
 export interface ModelStore {
+  /**
+   * While the model downloads, the bytes done of all, counting those of the piece arriving, which
+   * the download worker tells up to four times a second (docs/designs/model-stage.md, appendix D);
+   * undefined when no download is going. It is kept out of `EngineState`, whose every change
+   * re-renders the app (D-11), so a change here reaches only those who subscribe to it.
+   */
+  progress(): DownloadProgress | undefined;
+  /** Calls `listener` after each change of `progress()`; returns the function that stops it. */
+  subscribeProgress(listener: () => void): () => void;
   /** Records the user's agreement and starts the download, from where it stopped; nothing while the model is stored or downloading. */
   download(): void;
   /** Deletes the stored model and the agreement. Refused with `model-in-use` while the model downloads. */

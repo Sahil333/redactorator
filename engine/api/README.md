@@ -33,7 +33,9 @@ limit this folder to importing [engine/model](../model/README.md) and
   `download()` records the user's agreement and starts the download from where
   it stopped, only while the model is absent or its download failed.
   `remove()` deletes the stored model and the agreement, and is refused with
-  `model-in-use` while the model downloads.
+  `model-in-use` while the model downloads. `progress()` and
+  `subscribeProgress()` tell the download's bytes as they arrive, apart from
+  `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
   - `marks`: `add`, `retype`, `remove`, `keepHere`
   - `history`: `undo` and `redo`, per document

@@ -27,14 +27,15 @@ export interface EngineState {
 /**
  * The model, as this browser keeps it (docs/designs/model-stage.md, Technical Plan, section 11, and
  * appendix D): being looked for; not stored, and whether the user has agreed to its download;
- * downloading, `done` bytes of `of`, counting those of the piece being fetched as they arrive;
- * stored and checked; or its download failed, with the HTTP status of a fetch that had one and,
- * when the download itself failed, the bytes it kept, which the next download does not fetch again.
+ * downloading, whose bytes are `Engine.model.progress`, never this state, so the app does not
+ * re-render as they arrive (D-11); stored and checked; or its download failed, with the HTTP status
+ * of a fetch that had one and, when the download itself failed, the bytes it kept, which the next
+ * download does not fetch again.
  */
 export type ModelState =
   | { readonly is: "checking" }
   | { readonly is: "absent"; readonly agreed: boolean }
-  | { readonly is: "downloading"; readonly done: number; readonly of: number }
+  | { readonly is: "downloading" }
   | { readonly is: "ready" }
   | { readonly is: "failed"; readonly code: DownloadErrorCode; readonly status?: number; readonly kept?: { readonly done: number; readonly of: number } };
 

@@ -5,7 +5,7 @@ import type { DocumentDetection, ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import { DownloadModelDialog } from "./DownloadModelDialog";
 import { downloadProgress, lockText } from "./errors";
-import { DownloadAnnouncement, DownloadPopover } from "./ModelDownload";
+import { autoLine, DownloadAnnouncement, DownloadLine, DownloadPopover, type ProgressSource } from "./ModelDownload";
 import { keepStorage } from "./useProjectsFolder";
 import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
@@ -13,6 +13,10 @@ import type { Findings } from "./useFindings";
 /** The model of Auto mode's model stage, as the Auto button shows it, its download question acts on it and Settings removes it. */
 export interface ModelControls {
   readonly state: ModelState;
+  /** Whether the settings ask for the model: Auto runs the model, with at least one kind on. */
+  readonly asked: boolean;
+  /** The download's bytes as they arrive, read only by what shows them. */
+  readonly progress: ProgressSource;
   /** Agrees to the download and starts it. */
   readonly onDownload: () => void;
   /** Sets Auto to run the pattern stage alone. */
@@ -52,7 +56,7 @@ export function AutoControls({ profile, onSetProfile, findings, off, model }: Au
   return (
     <div className="flex items-center gap-2">
       <RunButton findings={findings} off={off} model={model} />
-      <DownloadAnnouncement state={model.state} />
+      <DownloadAnnouncement state={model.state} source={model.progress} />
       <button
         ref={chipRef}
         type="button"
@@ -140,26 +144,42 @@ function useButtonFocus(ref: RefObject<HTMLButtonElement | null>, idle: boolean,
   }, [ref, disabled]);
 }
 
+type Run = DocumentDetection["can"]["run"] | undefined;
+
+/**
+ * The download the Auto button shows: as the open document's run says; with no document open, as
+ * the model's state says while the settings ask for the model, so the popover can still be opened
+ * (owner, 19 December 2026).
+ */
+function downloadOf(run: Run, { state, asked }: ModelControls): "downloading" | "failed" | undefined {
+  if (run === "model-downloading") return "downloading";
+  if (run === "model-failed") return "failed";
+  if (run !== undefined || !asked) return undefined;
+  return state.is === "downloading" || state.is === "failed" ? state.is : undefined;
+}
+
 /**
  * What a press of the Auto button does: stop the run on the document; while the model downloads or
- * its download failed, open the download's popover, whatever tab is in front; run; or, while the
- * model is not stored, ask about the download; or nothing, while it is disabled.
+ * its download failed, open the download's popover, whatever tab is in front or with none open;
+ * run; or, while the model is not stored, ask about the download; or nothing, while it is disabled.
  */
-function pressOf(idle: boolean, off: boolean, run: DocumentDetection["can"]["run"] | undefined): "stop" | "progress" | "run" | "ask" | "none" {
+function pressOf(idle: boolean, off: boolean, run: Run, download: ReturnType<typeof downloadOf>): "stop" | "progress" | "run" | "ask" | "none" {
   if (!idle) return "stop";
-  if (run === "model-downloading" || run === "model-failed") return "progress";
+  if (download !== undefined) return "progress";
   if (off) return "none";
   if (run === true) return "run";
   return run === "model-absent" ? "ask" : "none";
 }
 
-/** How far the line along the Auto button's bottom edge reaches: the pages the stage running has read, or the model's download. */
-function lineOf(findings: Findings, idle: boolean, state: ModelState): number | undefined {
+/** The line along the Auto button's bottom edge: the pages the stage running has read, or the model's download. */
+function Line({ findings, idle, model, download }: { readonly findings: Findings; readonly idle: boolean; readonly model: ModelControls; readonly download: ReturnType<typeof downloadOf> }) {
   const { running } = findings;
-  // None while the model starts.
-  if (!idle) return running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
-  if (findings.here?.can.run !== "model-downloading" || state.is !== "downloading") return undefined;
-  return state.of === 0 ? 0 : state.done / state.of;
+  if (!idle) {
+    // None while the model starts.
+    const searched = running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
+    return <span aria-hidden="true" className={autoLine} style={{ width: `${searched * 100}%` }} />;
+  }
+  return download === "downloading" ? <DownloadLine source={model.progress} /> : null;
 }
 
 /**
@@ -185,12 +205,11 @@ function RunButton({ findings, off, model }: { readonly findings: Findings; read
     ref.current.focus();
   };
   const question = useDownloadQuestion(model, findings.run, showProgress);
-  const press = pressOf(idle, off, here?.can.run);
-  const downloading = press === "progress" && here?.can.run === "model-downloading";
+  const download = downloadOf(here?.can.run, model);
+  const press = pressOf(idle, off, here?.can.run, download);
   // Why the lock disables Auto: its description and its hover text, not a line in the message area (owner, 11 December 2026).
-  const why = idle ? (lockText("auto", findings.lock) ?? (downloading ? downloadProgress.downloading : undefined)) : undefined;
+  const why = idle ? (lockText("auto", findings.lock) ?? (download === "downloading" ? downloadProgress.downloading : undefined)) : undefined;
   const actions = { stop: findings.stop, progress: undefined, run: () => findings.run(), ask: question.ask, none: undefined };
-  const line = lineOf(findings, idle, model.state);
 
   useButtonFocus(ref, idle, press === "none");
 
@@ -209,12 +228,13 @@ function RunButton({ findings, off, model }: { readonly findings: Findings; read
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
           <path d={icons[idle ? "auto" : "stop"]} />
         </svg>
-        {idle && here?.can.run === "model-failed" ? <span>Download failed</span> : <AutoOrStop idle={idle} />}
-        {line !== undefined && <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${line * 100}%` }} />}
+        {idle && download === "failed" ? <span>Download failed</span> : <AutoOrStop idle={idle} />}
+        <Line findings={findings} idle={idle} model={model} download={download} />
       </button>
       <DownloadPopover
         id={popoverId}
         popoverRef={popoverRef}
+        source={model.progress}
         state={model.state}
         onDownloadAgain={() => {
           keepStorage();

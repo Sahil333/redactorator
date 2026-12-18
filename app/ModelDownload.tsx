@@ -1,6 +1,35 @@
-import { useEffect, useId, useState, type RefObject } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type RefObject } from "react";
+import type { DownloadProgress, ModelStore } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
 import { downloadFailedText, downloadProgress } from "./errors";
+
+/** Where the download's bytes are told as they arrive, apart from the engine's state; undefined before the engine starts. */
+export type ProgressSource = Pick<ModelStore, "progress" | "subscribeProgress"> | undefined;
+
+const noProgress = () => undefined;
+const noSubscription = () => () => undefined;
+
+const nothingYet: DownloadProgress = { done: 0, of: 0 };
+
+/** The quarters of the download done, 0 to 3. */
+const quarterOf = ({ done, of }: DownloadProgress) => (of === 0 ? 0 : Math.min(3, Math.floor((done * 4) / of)));
+
+/**
+ * The download's bytes done of all, as they arrive. They are never in the engine's state, so only a
+ * component that calls this re-renders as they arrive (docs/designs/model-stage.md, appendix D, D-11).
+ */
+function useDownloadProgress(source: ProgressSource): DownloadProgress {
+  return useSyncExternalStore(source?.subscribeProgress ?? noSubscription, source?.progress ?? noProgress) ?? nothingYet;
+}
+
+/** The line along the Auto button's bottom edge, for a run's pages and for the model's download. */
+export const autoLine = "absolute bottom-0 left-0 h-[3px] bg-pass";
+
+/** The line along the Auto button's bottom edge while the model downloads. */
+export function DownloadLine({ source }: { readonly source: ProgressSource }) {
+  const { done, of } = useDownloadProgress(source);
+  return <span aria-hidden="true" className={autoLine} style={{ width: `${of === 0 ? 0 : (done / of) * 100}%` }} />;
+}
 
 /** One progress update: when it came, and the bytes done then. */
 interface Sample {
@@ -48,7 +77,8 @@ function useSpeed(done: number): number | undefined {
 }
 
 /** The download under way: a bar, the megabytes done of all, the speed and the time left. */
-function Downloading({ titleId, done, of }: { readonly titleId: string; readonly done: number; readonly of: number }) {
+function Downloading({ titleId, source }: { readonly titleId: string; readonly source: ProgressSource }) {
+  const { done, of } = useDownloadProgress(source);
   const speed = useSpeed(done);
   const amount = downloadProgress.amount(done, of);
   return (
@@ -92,9 +122,9 @@ function Failed({ titleId, state, onDownloadAgain }: { readonly titleId: string;
 }
 
 /** What the popover holds for the model's state; "Downloading the model" alone while the download starts. */
-function Content({ titleId, state, onDownloadAgain }: { readonly titleId: string; readonly state: ModelState; readonly onDownloadAgain: () => void }) {
+function Content({ titleId, source, state, onDownloadAgain }: { readonly titleId: string; readonly source: ProgressSource; readonly state: ModelState; readonly onDownloadAgain: () => void }) {
   if (state.is === "failed") return <Failed titleId={titleId} state={state} onDownloadAgain={onDownloadAgain} />;
-  if (state.is === "downloading") return <Downloading titleId={titleId} done={state.done} of={state.of} />;
+  if (state.is === "downloading") return <Downloading titleId={titleId} source={source} />;
   const ready = state.is === "ready";
   return (
     <h2 id={titleId} className={`font-semibold ${ready ? "text-pass" : ""}`}>
@@ -111,11 +141,13 @@ function Content({ titleId, state, onDownloadAgain }: { readonly titleId: string
 export function DownloadPopover({
   id,
   popoverRef,
+  source,
   state,
   onDownloadAgain,
 }: {
   readonly id: string;
   readonly popoverRef: RefObject<HTMLDivElement | null>;
+  readonly source: ProgressSource;
   readonly state: ModelState;
   readonly onDownloadAgain: () => void;
 }) {
@@ -129,7 +161,7 @@ export function DownloadPopover({
       aria-labelledby={titleId}
       className="download-popover w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-4 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]"
     >
-      <Content titleId={titleId} state={state} onDownloadAgain={onDownloadAgain} />
+      <Content titleId={titleId} source={source} state={state} onDownloadAgain={onDownloadAgain} />
     </div>
   );
 }
@@ -139,10 +171,12 @@ export function DownloadPopover({
  * mounted: that it started, each quarter of it, and that it failed. That it is ready is the
  * notification area's success message, which is read out.
  */
-export function DownloadAnnouncement({ state }: { readonly state: ModelState }) {
+export function DownloadAnnouncement({ state, source }: { readonly state: ModelState; readonly source: ProgressSource }) {
+  // The quarter, not the bytes, so this re-renders five times in a download, not with each report.
+  const quarter = useSyncExternalStore(source?.subscribeProgress ?? noSubscription, () => quarterOf(source?.progress() ?? nothingYet));
   return (
     <p aria-live="polite" className="sr-only">
-      {downloadProgress.said(state)}
+      {downloadProgress.said(state, quarter)}
     </p>
   );
 }
