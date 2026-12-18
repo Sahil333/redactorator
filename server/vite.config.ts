@@ -1,5 +1,5 @@
-// Builds the server and the `account` command into one file each for Node, the way
-// tools/vite.config.ts builds the tools. Every library is built into those files except
+// Builds the server and the `account` command for Node, the way tools/vite.config.ts builds
+// the tools: index.mjs, cli.mjs and a part they share. Every library is built into them except
 // better-sqlite3, whose native module is compiled for the machine it runs on and loads from
 // node_modules; the host installs it alone (deploy/README.md, "The pack").
 import { defineConfig } from "vite";

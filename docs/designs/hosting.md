@@ -231,8 +231,8 @@ to it; Google's page says the move causes no downtime.
 
 Each was put as a choice with its costs. Alternatives Considered records the
 options not taken. All were decided on 2026-12-18: the first eleven while
-drafting, the next four after the first review, the last three after the
-second.
+drafting, the next four after the first review, two during slice D1, and the
+last three after the second review.
 
 *   **The host is the free machine in a US region,** not a paid machine in
     Mumbai.
@@ -315,9 +315,12 @@ has the commands. What was found, and what each finding changed:
 2.  **Holds.** A request for `/models/<x>` on a name with the model rule
     returns the R2 object `models/<x>`; the host's log shows no request for
     it. Found beside it: a request for a piece R2 does not hold yet is
-    answered 404, and Cloudflare keeps that 404 for 4 hours under the model
-    cache rule. A piece must be in R2 before any address that names it is
-    asked for; if one was asked for early, its address is purged (section 6).
+    answered 404, and under the model cache rule Cloudflare answered the
+    next request for it from its own copy (`HIT`) and told the browser to
+    keep it for 4 hours (`max-age=14400`, from Browser Cache TTL). How long
+    Cloudflare itself keeps it was not watched. A purge clears Cloudflare's
+    copy, not a browser's. A piece must be in R2 before any address that
+    names it is asked for (section 6).
 3.  **Holds.** An uptime check that accepts only 401 and requires
     `signed-out` in the answer passes from all six of Google's regions.
 4.  **Holds.** Auth0's development tenant sent a test mail through
@@ -328,9 +331,10 @@ has the commands. What was found, and what each finding changed:
 5.  **The list of features, as found**, is section 5's, corrected. Cloudflare
     marks an answer under the "bypass" rule `DYNAMIC`, never `BYPASS`. Under
     an "eligible for cache" rule, a file the server sends `no-cache` is
-    marked `MISS` and then `REVALIDATED`, and Cloudflare replaces its
-    `Cache-Control` with `max-age=14400` unless the zone's Browser Cache TTL
-    respects the server's headers (section 5).
+    marked `MISS` and then `REVALIDATED`, and Cloudflare replaced its
+    `Cache-Control` with `max-age=14400`, the zone's Browser Cache TTL. D3
+    sets that to respect the server's headers and sees the check pass; D1
+    did not try it (section 5).
 6.  **Does not hold.** With no account changing, Litestream 0.5.21 wrote
     nothing to the bucket after the hourly compaction that followed its
     start: its "snapshot every hour" writes only when there is something new.
@@ -340,16 +344,17 @@ has the commands. What was found, and what each finding changed:
     nothing to copy should not have to write. Litestream has no health
     address, but it has a heartbeat: it asks a URL every minute while every
     change is copied, idle included, and stops asking when a change cannot
-    reach the bucket or when it stops. Tried on the host: with the bucket's
-    name blocked and one change made, the pings stopped for the 4 minutes the
+    reach the bucket or when it stops. Tried on the host: with
+    `storage.googleapis.com` blocked in `/etc/hosts` and one change made, the pings stopped for the 4 minutes the
     change could not be copied and came back by themselves. The owner chose
     to send that heartbeat to the server, which Google's uptime check reads
     (section 9).
 7.  **Holds.** With the server, Litestream and `cloudflared` running, the
     host used 455 MB of its 964 MB and had 508 MB available. Installing the
     driver: 563 MB used, 401 MB available. The system's own updates, with
-    the server and Litestream running: 650 MB used, 313 MB available. No
-    swap is needed.
+    the server and Litestream running, before `cloudflared` was installed:
+    650 MB used, 313 MB available; `cloudflared` uses about 47 MB, which
+    leaves about 265 MB. No swap is needed.
 8.  **Holds, with the whole platform's access.** As the server's user, with
     only `curl` and the metadata address, the host read the one secret
     granted to it and wrote, listed and deleted in the one bucket granted to
@@ -364,7 +369,7 @@ has the commands. What was found, and what each finding changed:
     login proxy work with the project's Owner role and nothing more, on a
     host with OS Login. The first use makes an SSH key on the developer's
     machine. A pack of 21 MB took 195 seconds, because `gcloud`'s own Python
-    lacks NumPy; `deploy/README.md` says how to add it.
+    lacks NumPy; `deploy/README.md` gives Google's way to add it, not tried.
 11. **Holds.** With the accounts folder absent, the server and `cli.mjs` each
     stop with "Cannot open database because the directory does not exist",
     as the server's user and as root, and create nothing. Litestream's
@@ -372,7 +377,7 @@ has the commands. What was found, and what each finding changed:
     folder condition stays inactive on `systemctl start` and on
     `systemctl try-restart`, and `try-restart` restarts a running one. Found
     beside it: `systemctl start` reports success when the condition stops
-    the service, so go-live asks `systemctl is-active` (section 10).
+    the service, so go-live asks `systemctl is-active` (section 10, entry 14).
 12. **Does not hold.** Debian's automatic updates install from Debian's own
     sources only; with Node a version behind and the newer one published,
     they updated three Debian packages and left Node as it was. Node joins
@@ -495,7 +500,8 @@ has the commands. What was found, and what each finding changed:
 | GoDaddy | the domain's registration | as today |
 
 *   Each account has two-step sign-in. Its recovery codes are kept by both
-    owners, outside the repo and outside the host.
+    owners (for `no-reply@`, not yet: slice D1 found it has a passkey on one
+    laptop and no backup codes), outside the repo and outside the host.
 *   Cloudflare's recovery address is personal because Cloudflare serves the
     domain's mail records: if its account is locked, mail to the domain may
     not arrive.
@@ -548,7 +554,7 @@ relay (`smtp-relay.gmail.com`), signing in as that user.
 | Incoming | one firewall rule on that network: port 22 from the login proxy's range, `35.235.240.0/20`. No other rule admits anything |
 | Identity | one service account, with the machine's access set to the whole platform so that the account's roles are what limit it. With Google's default access the account can read no secret and write no object, whatever its roles (Found, item 8) |
 | Shell | OS Login: an owner's SSH key is kept on their own Google user, and access follows their role in the project (owner, 2026-12-18) |
-| Swap | none; the three programs fit with about 300 MB to spare at the worst moment measured (Found, item 7) |
+| Swap | none; the three programs fit with about 265 MB to spare during the system's updates, the worst moment measured (Found, item 7) |
 
 **The identity** may read the four secrets and may read, write and delete in
 the private bucket. Each grant is made on the one secret or the one bucket,
@@ -827,7 +833,7 @@ machine, which is the only way a release reaches a host.
 
 **The built server.** `server/vite.config.ts` is changed so that `hono`,
 `@hono/node-server`, `jose` and `openid-client` are built into the server's
-two files. `better-sqlite3` stays outside, since part of it is compiled for
+files: `index.mjs`, `cli.mjs` and a part they share. `better-sqlite3` stays outside, since part of it is compiled for
 the machine it runs on.
 
 **The pack** is one file, `redactorator-<id>.tar.gz`. Unpacked, it is the
@@ -888,7 +894,8 @@ not the tests.
 
 *   Litestream copies each change to `accounts.sqlite` to the private bucket
     in the same region, under `accounts/`, within about a second, with a
-    full copy every hour kept for 7 days (`server/README.md`, "Backups:
+    full copy each hour in which something changed, kept for 7 days. When
+    nothing changes, Litestream writes nothing (Found, item 6) (`server/README.md`, "Backups:
     Litestream", with Google's storage in place of the S3 settings shown
     there).
 *   The bucket holds the backup and nothing else. It refuses public access
@@ -924,7 +931,7 @@ alert exist already.
 | --- | --- | --- |
 | The server answers | Google's uptime check asks `https://app.localguardai.com/api/v1/account` every 5 minutes with no cookie, and expects 401 and the word `signed-out`. One request passes through Cloudflare, the tunnel and the server | two checks in a row fail |
 | The model rule works | a second uptime check asks for the marker of section 5 every 5 minutes and expects it | two checks in a row fail |
-| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host, on an address that is not reachable through the tunnel. A third uptime check asks the server, through Cloudflare, whether a heartbeat came in the last 10 minutes; the server answers 200 if so and 503 if not (Found, item 6) | two checks in a row fail |
+| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host, on an address that is not reachable through the tunnel. A third uptime check asks the server through Cloudflare every 5 minutes whether a heartbeat came in the last 10 minutes; the server answers 200 if so and 503 if not (Found, item 6) | two checks in a row fail |
 | Spending | Google's billing budget, 1,000 rupees a month (exists; the owner's) | 50, 90 and 100 per cent of it |
 
 Nothing runs on the host for any of these.
@@ -934,8 +941,9 @@ Nothing runs on the host for any of these.
 *   **The host's disk and memory.** Google's free figures for a machine do
     not include either, and the program that reports them is heavy for 1 GB
     of memory. What stands in: the system's log is capped; a release is not
-    placed when little disk is left; a full disk stops Litestream, which the
-    backup alert catches; a server that runs out of memory is restarted, and
+    placed when little disk is left; a full disk makes the server's writes
+    fail, and Litestream's heartbeat should stop once it cannot sync, though
+    D1 did not try a full disk; a server that runs out of memory is restarted, and
     if it does not come back the uptime check fails.
 *   **A damaged accounts file.** With no cookie, the server answers "signed
     out" before it reads the file (`server/session.ts:47-49`), so the uptime
@@ -960,7 +968,7 @@ reads mail. The owners accepted both.
 | --- | --- | --- |
 | `redactorator-restore` | makes the accounts folder; brings the accounts file back from the bucket with Litestream, as the server's user; then runs `redactorator-account show` for an address the owner gives, the check `server/README.md` already names for a restore | the accounts folder exists |
 | `redactorator-restore --new` | for the first host ever: makes the accounts folder and has the `account` command create the empty file | the accounts folder exists, or the bucket's `accounts/` holds any object |
-| `redactorator-go-live` | enables and starts the three services, in order | the accounts folder does not exist. It takes no option |
+| `redactorator-go-live` | enables and starts the three services, in order, and checks each with `systemctl is-active` | the accounts folder does not exist. It takes no option |
 
 **Why an empty file cannot be copied over the backup.** Until the restore
 has run there is no accounts folder. The server and the `account` command
@@ -1043,7 +1051,7 @@ depend on them. The set-ups under "Done on 2026-12-18" come before step 1.
 
 | Step | What | Slice |
 | --- | --- | --- |
-| 1 | An owner confirms `no-reply@` has two-step sign-in and that its password and backup codes are where both owners can reach them | |
+| 1 | An owner confirms `no-reply@` has two-step sign-in and that its password and backup codes are where both owners can reach them. On 2026-12-18 it had two-step sign-in with a passkey on one laptop and no backup codes, so this step is still open | |
 | 2 | Prove the twelve items now under "Found when building" | D1 |
 | 3 | **Make the two real signing key pairs, and commit their public halves to `app/account/keys.ts`** (issue 145, item 1) | |
 | 4 | Build the first host (section 10) and send `app.localguardai.com` to its tunnel. Auth0's settings are the development tenant's until step 8, and that tenant is told the new address is allowed. After this step the app answers at its address, with the model served from the host's copy | D2 |
@@ -1272,8 +1280,7 @@ Cloud on 2026-12-17, for its startup credits.
 *   **Pros**: A rebuilt host finds the release there with no developer's
     machine involved.
 *   **Cons**: A developer's machine would write to the backup's bucket; each
-    upload would count as a write and could hide a stopped backup from its
-    alert; the host would install, as root, a file nothing had checked.
+    upload would mix release packs with the backup; the host would install, as root, a file nothing had checked.
 *   **Reason for Rejection**: Dropped after the second review. It was in the
     first revision only.
 
@@ -1546,7 +1553,7 @@ Cloud on 2026-12-17, for its startup credits.
 | A program on the host is taken over | It can read every secret and delete backups | Accepted by the owner. The host accepts no connection, runs three programs, and updates itself; deleted backups can be brought back for 7 days |
 | A script asks Auth0 for sign-in codes in bulk | The relay's daily cap is used up, and emailed-code sign-in fails until the next day; Google could suspend the sending user | Auth0's own limits and attack protection. The sending user is nobody's own account. Google sign-in still works. Amazon SES remains possible |
 | The sign-in codes are marked as spam | Mail from the owners' own addresses suffers too; people do not find their code. Slice D1's test mail went to spam with SPF, DKIM and DMARC all passing | The domain's SPF, DKIM and DMARC records. The reports come to `ops@`. The pass on the real host checks where codes land |
-| The accounts file is damaged and nothing says so | People cannot sign in until someone tells us | Not watched (section 9). The backup holds 7 days of hourly copies to restore from |
+| The accounts file is damaged and nothing says so | People cannot sign in until someone tells us | Not watched (section 9). The backup holds 7 days of copies to restore from |
 | One owner is unreachable | Nobody else can change billing | Every other account is under the shared address, and both owners hold its recovery codes. Billing is the owner's to share |
 | The host is not updated | A known fault in the system stays open | Security updates install by themselves; the runbook's monthly line covers what they do not |
 | The free machine, or a free allowance, is withdrawn | A monthly cost appears | The spending alert. The whole design fits a paid small machine inside the budget |
@@ -1644,7 +1651,8 @@ The R2 write key and the owner's `rclone` remote are left to D2.
     *   a throwaway tunnel and the name `proof.localguardai.com` (item 9);
     *   the R2 bucket and its own address, and the key that may write to
         that bucket only, made in Cloudflare's dashboard by an owner and
-        put in the owner's own `rclone` settings (all kept; the owner left the key to D2); one piece and
+        put in the owner's own `rclone` settings (the bucket and its
+        address made and kept; the owner left the key to D2); one piece and
         the marker uploaded by hand, and the model rule and the three
         cache rules on the throwaway name (items 2 and 5);
     *   an uptime check on the throwaway name (item 3);
@@ -1724,7 +1732,7 @@ something changes nothing when what it would make is already there.
     family `debian-13`, a 30 GB standard disk, an ephemeral external
     address, the service account, access set to the whole platform, and OS
     Login. It attaches nothing else to the machine. With `--delete` it removes the named
-    machine and nothing else. It makes no firewall rule.
+    machine and its boot disk, nothing else. It makes no firewall rule.
 
 #### 5. `deploy/gcp/secrets` (Create) — D2
 
@@ -1884,7 +1892,8 @@ something changes nothing when what it would make is already there.
 *   **Proposed Changes**: One database,
     `/var/lib/redactorator/accounts/accounts.sqlite`, copied to the private
     bucket under `accounts/` with Litestream's Google Cloud Storage type, a
-    full copy every hour, and 168 hours kept, as `server/README.md` gives.
+    snapshot interval of an hour (a full copy each hour in which something
+    changed), and 168 hours kept, as `server/README.md` gives.
     No key: the host's identity is used. `heartbeat-url` names the server's
     heartbeat address on `127.0.0.1` (entry 30), with `heartbeat-interval:
     1m`.
@@ -1895,7 +1904,8 @@ something changes nothing when what it would make is already there.
 
 *   **Type / Scope**: The server's build.
 *   **Proposed Changes**: The four plain libraries are built into
-    `index.mjs` and `cli.mjs`; `better-sqlite3` stays outside. The file's
+    `index.mjs`, `cli.mjs` and the part they share; `better-sqlite3` stays
+    outside. The file's
     opening comment is corrected to say so. Nothing in `server/*.ts`
     changes.
 
@@ -1923,8 +1933,8 @@ something changes nothing when what it would make is already there.
 #### 23. `deploy/cloudflare.md` (Create, then Modify) — D1, D2, D3
 
 *   **Type / Scope**: A list to follow in Cloudflare's dashboard.
-*   **Proposed Changes**: D1 writes: the R2 bucket, its own address and its
-    write key; how a tunnel and its public name are made; the feature list
+*   **Proposed Changes**: D1 writes: the R2 bucket and its own address (the
+    write key is left to D2); how a tunnel and its public name are made; the feature list
     as found. D2 adds the live tunnel and `app`'s name, with the port that
     must match `PORT`. D3 adds the model rule on the app's address, the
     three cache rules, each feature of section 5 with where its switch is
@@ -2055,6 +2065,10 @@ by running it and by one more person reading it.
         restarted with it, and refuses a file that sets a secret.
     *   The host is restarted once on purpose, and the three services come
         back.
+    *   The backup heartbeat's path answers 200 while Litestream runs, and
+        503 within 10 minutes of Litestream being stopped; a request for the
+        heartbeat's own address through `https://app.localguardai.com` does
+        not reach it.
 *   **D3:** the check passes after a release. It fails with the model rule
     switched off, and fails with one switched-off feature switched on. The
     emergency release is rehearsed through Cloudflare

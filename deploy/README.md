@@ -125,19 +125,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 \
   out of the pack. Without them GNU `tar` on the host prints a warning a file
   and the files belong to the developer's user id.
 
-On the host, as root, in the release's folder:
-
-```sh
-npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-node -e 'new (require("better-sqlite3"))(":memory:")'
-```
-
-The driver ships a compiled part for each system inside its own package
-(`prebuilds/linux-x64.node`), so nothing is compiled on the host and the host
-needs no compiler. `--ignore-scripts` stops npm from trying to compile it
-anyway. The second line fails if the driver does not load.
-
-Node comes from its publisher's package source:
+On the host, as root, Node first, from its publisher's package source:
 
 ```sh
 install -d -m 0755 /etc/apt/keyrings
@@ -150,6 +138,18 @@ apt-get update && apt-get install -y nodejs
 
 Debian's cloud image has no `gpg`, so the key is kept as the text file the
 publisher serves, which `apt` reads as it is.
+
+Then, on the host, as root, in the release's folder:
+
+```sh
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+node -e 'new (require("better-sqlite3"))(":memory:")'
+```
+
+The driver ships a compiled part for each system inside its own package
+(`prebuilds/linux-x64.node`), so nothing is compiled on the host and the host
+needs no compiler. `--ignore-scripts` stops npm from trying to compile it
+anyway. The second line fails if the driver does not load.
 
 ## The proof (slice D1)
 
@@ -164,7 +164,7 @@ Every `gcloud` command runs with `CLOUDSDK_ACTIVE_CONFIG_NAME=localguard`.
 ```sh
 bash deploy/gcp/host proof-1
 bash deploy/gcp/host proof-2       # refuses: proof-1 has the identity
-gcloud compute scp redactorator-proof.tar.gz proof-1:/tmp/ \
+gcloud compute scp redactorator-<id>.tar.gz proof-1:/tmp/ \
   --project <P> --zone <ZONE> --tunnel-through-iap
 ```
 
@@ -316,10 +316,22 @@ dashboard (`deploy/cloudflare.md`). The token is typed or pasted at a prompt
 that does not show it, and goes nowhere else:
 
 ```sh
-read -rs -p 'Tunnel token: ' token && printf %s "$token" | \
+bash -c 'read -rs -p "Tunnel token: " token && printf %s "$token" |
   CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud secrets versions add proof-tunnel-token \
-  --project <P> --data-file=- ; unset token
+  --project <P> --data-file=-'
 ```
+
+The secret was made first, with no value, and granted to the service account,
+as `proof-secret` was:
+
+```sh
+gcloud secrets create proof-tunnel-token --project <P> --replication-policy=automatic
+gcloud secrets add-iam-policy-binding proof-tunnel-token --project <P> \
+  --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --condition=None
+```
+
+`bash -c` keeps `read -p` working when the terminal's shell is zsh, where
+`-p` means something else.
 
 Then on the host, a throwaway start script did what D2's will: it read the
 token from Secret Manager with the metadata token and `curl`, put it in
