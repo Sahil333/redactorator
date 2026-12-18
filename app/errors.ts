@@ -1,5 +1,6 @@
 // The sentence a user sees for each error code the app shows, and for each warning of the check.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
+import type { DownloadProgress } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
 import type { CheckCode, CheckFinding } from "../engine/model/check";
 import type { Mode } from "../engine/model/document";
@@ -260,7 +261,7 @@ export const downloadProgress = {
     bytesASecond === undefined ? `${amount} · Working out time left…` : `${amount} · ${speedText(bytesASecond)} · ${timeLeftText(bytesLeft / bytesASecond)}`,
   kept: (done: number, of: number) => `${amountText(done, of)} are kept; downloading again fetches the rest.`,
   /** Said once as the download starts, at each quarter of `progress`, and when it fails; nothing else. */
-  said: (state: ModelState, { done, of }: { readonly done: number; readonly of: number }): string | undefined => {
+  said: (state: ModelState, { done, of }: DownloadProgress): string | undefined => {
     if (state.is === "failed") return downloadFailedText(state.code).title;
     if (state.is !== "downloading") return undefined;
     return downloadQuarters[of === 0 ? 0 : Math.min(3, Math.floor((done * 4) / of))];

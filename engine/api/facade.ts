@@ -33,9 +33,8 @@ export interface ModelStore {
   /**
    * While the model downloads, the bytes done of all, counting those of the piece arriving, which
    * the download worker tells up to four times a second (docs/designs/model-stage.md, appendix D);
-   * undefined before the worker's first report and when no download is going. It is kept out of
-   * `EngineState`, whose `model` changes once for each piece stored, so a change here reaches only
-   * those who subscribe to it.
+   * undefined when no download is going. It is kept out of `EngineState`, whose every change
+   * re-renders the app (D-11), so a change here reaches only those who subscribe to it.
    */
   progress(): DownloadProgress | undefined;
   /** Calls `listener` after each change of `progress()`; returns the function that stops it. */
