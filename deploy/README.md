@@ -129,7 +129,8 @@ Then each value, once, by the owner, in their own terminal. Each is typed or
 pasted at a prompt that does not show it, and goes nowhere else. A value an
 owner keeps in a file outside the repository may be given on the input
 instead, as `bash deploy/gcp/secrets --set <name> < <file>`; the file is
-never printed. In slice D2 the owner left the tunnel's token in such a file
+never printed. Not for `record-private-key`, which takes the key file's path
+(below), never its contents. In slice D2 the owner left the tunnel's token in such a file
 and the values were given that way.
 
 ```sh
