@@ -361,9 +361,14 @@ model store holds: it must answer 200, `DYNAMIC`, with none of those four
 headers.
 
 Each failure is one line naming the path, what came through Cloudflare, and
-the part of `deploy/cloudflare.md` to look at. When it passes, the release in
-use is recorded as the project's value `redactorator-live-release`; a
-rebuilt host is given that commit (the design's section 10). See it:
+the part of `deploy/cloudflare.md` to look at, or, when no answer came, the
+tunnel and the server. A release with no file under `/assets/` fails it.
+After a switch the server may be restarting: the check first waits up to a
+minute for it to answer on the host. When it passes, the release in
+use is recorded as the project's value `redactorator-live-release`: the
+id of the release, so with `-emergency` after an emergency release. A
+rebuilt host is given that commit, released with `--emergency` if the id
+ends so (the design's section 10). See it:
 
 ```sh
 CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud compute project-info describe --project <PROJECT> \

@@ -412,9 +412,10 @@ What it found:
     `/model-files.json` are marked `DYNAMIC` with the server's `no-cache`;
     an asset is `MISS`, then `HIT`. With the model rule, the marker answers
     200 and `DYNAMIC`, and a piece comes from R2 (`MISS`, then `HIT`, R2's
-    `etag`, none of the server's headers). Before D3, `/favicon.svg` and
-    `/workbox-*.js` were kept too (`REVALIDATED`, `max-age=14400`), by
-    Cloudflare's default caching of known file types.
+    `etag`, none of the server's headers). Before D3, `/sw.js`,
+    `/favicon.svg` and `/workbox-*.js` were kept (`REVALIDATED`): Cloudflare
+    keeps files of known types by default, and the browser was told
+    `max-age=14400` by the zone's Browser Cache TTL.
 2.  **Does not hold.** Switching off Bot Preference Sync, the managed
     `robots.txt`, does not give back the server's own answer: Cloudflare's
     page says a free zone whose server has no `robots.txt` is sent the
@@ -791,7 +792,7 @@ features. On the free plan as found:
     adds `NEL` and `Report-To` to every answer and with them a request to
     Cloudflare; the browser integrity check, which can answer with a block
     page; the managed `robots.txt` (AI Crawl Control, content signals), which
-    replaces the server's answer for `/robots.txt`; Browser Cache TTL, set to
+    answers `/robots.txt` with Cloudflare's own text; Browser Cache TTL, set to
     respect the server's headers (above). With the managed `robots.txt` off,
     Cloudflare still answers `/robots.txt` with its content signals text,
     since the server has none; no browser of the app asks for it, and the
@@ -802,7 +803,8 @@ features. On the free plan as found:
 *   **Off, to keep off:** Rocket Loader, Speed Brain (speculation rules),
     Cloudflare Fonts, Early Hints, Real User Monitoring and Web Analytics,
     Zaraz, AI Labyrinth, WebMCP, Bot Fight Mode, Continuous script
-    monitoring, Hotlink Protection, Always Online, Crawler Hints, Precursor,
+    monitoring, Hotlink Protection, Leaked credentials detection (seen in
+    D3), Always Online, Crawler Hints, Precursor,
     every managed transform (among them "Remove visitor IP headers", which
     would remove `CF-Connecting-IP`), Shared Dictionary Compression,
     Development Mode.
@@ -1054,7 +1056,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 3.  On the host: `redactorator-restore --new`, then `redactorator-go-live`.
     Then, in Cloudflare's dashboard, the tunnel's route to the server's
     `PORT`, of type HTTP (Found when building, D2, item 2).
-4.  Once slice D3 has added the check: `deploy/release --check`, which also
+4.  In Cloudflare's dashboard, the rules and switches on `app`
+    (`deploy/cloudflare.md`); then `deploy/release --check`, which also
     records the release as in use (entry 21).
 
 **A rebuilt host.**
@@ -1065,7 +1068,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 2.  `deploy/gcp/host <new name>`, with `HOST_NAME` in the names file set to
     the new name first: the release, `deploy/gcp/settings` and
     `deploy/gcp/secrets --replace` reach the host by that name.
-3.  Check out the commit recorded as in use, and run `deploy/release`.
+3.  Check out the commit recorded as in use, and run `deploy/release`, with
+    `--emergency` if the recorded id ends in `-emergency`.
 4.  On the host: `redactorator-restore`. Read what it shows. Then
     `redactorator-go-live`.
 5.  `deploy/release --check`.

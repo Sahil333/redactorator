@@ -80,7 +80,11 @@ for file in "$APP_DIR"/*; do
 done
 # The smallest, so the check stays quick.
 asset=$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | sort -n | head -n 1 | cut -d ' ' -f 2)
-[[ -n $asset ]] && paths+=("/assets/$asset")
+if [[ -z $asset ]]; then
+  echo "no-asset"
+  exit 0
+fi
+paths+=("/assets/$asset")
 # A switch may have just restarted the server, which first reads its settings and secrets.
 for _ in $(seq 60); do
   curl -s -o /dev/null "http://127.0.0.1:$PORT/api/v1/account" && break
@@ -130,7 +134,7 @@ compare() {
     status=$(through_cloudflare "$path")
     expected=$(served "$path" 3)
     if [[ $status == 000 ]]; then
-      fault "$path: no answer through Cloudflare."
+      fault "$path: no answer through Cloudflare: look at the tunnel and the server on the host."
       continue
     elif [[ $status != "$expected" ]]; then
       fault "$path: answered $status through Cloudflare, $expected by the server: Cloudflare answers in its place (deploy/cloudflare.md, \"The features\")."
@@ -168,7 +172,7 @@ marker_found() {
   for round in 1 2; do
     status=$(through_cloudflare "$marker")
     if [[ $status == 000 ]]; then
-      fault "$marker: no answer through Cloudflare."
+      fault "$marker: no answer through Cloudflare: look at the tunnel and the model rule."
       continue
     elif [[ $status != 200 ]]; then
       fault "$marker: answered $status through Cloudflare, not 200: the model rule does not send /models/ to R2 (deploy/cloudflare.md, \"The rules and switches\")."
@@ -197,6 +201,10 @@ $served_on_host" | tr -d '\r' >"$work/served"; then
     return
   fi
   release=$(awk -F '\t' '$1 == "release" { print $2 }' "$work/served")
+  if grep -qx no-asset "$work/served"; then
+    echo "The release in use has no file under /assets/, so the check cannot show Cloudflare keeps them; nothing was checked or recorded." >&2
+    exit 1
+  fi
   if [[ -z $release ]] || ! grep -q '^served' "$work/served"; then
     echo "The host did not give the server's answers; nothing was checked or recorded." >&2
     exit 1

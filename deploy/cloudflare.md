@@ -123,10 +123,12 @@ file on the host.
 In this order. Browser Cache TTL comes first: while it is at its default, a
 browser keeps for 4 hours whatever answer Cloudflare marks as kept, a 404
 for the marker included (`docs/designs/hosting.md`, found in slice D1,
-item 2). Each "See" runs from any machine; nothing needs a sign-in.
+item 2). Each "See" but the last runs from any machine, with no sign-in.
 
-All done on 2026-12-19, by Claude in the owner's signed-in browser, each
-"See" checked as it was done.
+All but the last done on 2026-12-19, by Claude in the owner's signed-in
+browser, each "See" checked as it was done. The check passed that day as a
+dry run, recording nothing; its box is ticked after the first real
+release.
 
 - [x] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
       Cache TTL**: **Respect Existing Headers**. It is set for the whole
@@ -163,8 +165,8 @@ All done on 2026-12-19, by Claude in the owner's signed-in browser, each
       curl -sI https://app.localguardai.com/sw.js | grep -i '^cf-cache-status'
       ```
 
-      prints `cf-cache-status: DYNAMIC` twice in a row, where it printed
-      `REVALIDATED`.
+      run twice, prints `cf-cache-status: DYNAMIC` each time, where it
+      printed `REVALIDATED`.
 
 - [x] **The model rule.** **Rules** → **Cloud Connector** → **Cloudflare
       R2** → **Select**. R2 bucket `<R2_BUCKET>`, bucket custom domain
@@ -183,9 +185,17 @@ All done on 2026-12-19, by Claude in the owner's signed-in browser, each
       ```
 
       prints `This file is only in the model store.`, where it was a 404
-      from the server, marked `DYNAMIC`. A real piece asked for twice is
-      marked `MISS`, then `HIT`, with R2's `etag` and none of the security
-      headers the server adds. If a 404 still comes back, **Caching** →
+      from the server, marked `DYNAMIC`. For a real piece, take an
+      `address` from `https://app.localguardai.com/model-files.json` and
+      run, twice:
+
+      ```sh
+      curl -s -o /dev/null -D - https://app.localguardai.com<address> | grep -iE '^(cf-cache-status|etag|content-security-policy):'
+      ```
+
+      It prints `MISS`, then `HIT`, with R2's `etag` and no
+      `content-security-policy`, which the server adds to all it serves.
+      If a 404 still comes back, **Caching** →
       **Configuration** → **Custom Purge** → **URL**:
       `https://app.localguardai.com/models/only-in-r2.txt`, then ask again
       (not needed on 2026-12-19).
@@ -223,17 +233,22 @@ All done on 2026-12-19, by Claude in the owner's signed-in browser, each
       expression covers `/api/*` or `/models/*` and whose action is to
       challenge or block. A challenge would reach the app as an answer it
       does not expect (`docs/designs/hosting.md`, section 5). On 2026-12-19
-      the page listed no custom, rate limiting or managed rule.
+      the page listed no custom rule, no rate limiting rule and no managed
+      rule of the zone's own; the free Cloudflare managed ruleset, always
+      on, is not listed there but under **Security** → **Settings** ("The
+      features").
 
-- [ ] **The check.** From a checkout of `origin/main`:
+- [ ] **The check.** On a machine set up as `deploy/README.md`, "A second
+      machine", says, with `deploy/names.env` filled in and `gcloud`
+      signed in, from a checkout of `origin/main`:
 
       ```sh
       bash deploy/release --check
       ```
 
       See: `The check passed. Recorded <id> as the release in use`. When it
-      fails, each line names a path and what is wrong with it, and the
-      section of this file to look at.
+      fails, each line names a path and what is wrong with it, and, where
+      Cloudflare is the cause, the part of this file to look at.
 
 ## Slice D1's throwaway set-up on `proof.localguardai.com`
 
