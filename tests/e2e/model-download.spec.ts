@@ -104,6 +104,10 @@ test("Download keeps the site's storage and downloads in the background: its pop
   expect(await keepStorageCalls()).toBe(asked + 1);
   await page.keyboard.press("Escape");
   await expect(progress(page)).toBeHidden();
+  // Auto opens it again while the model downloads.
+  await runButton(page).click();
+  await expect(progress(page)).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Select text" })).toBeEnabled();
   await model.release();
   await modelDownloaded(page);
@@ -143,10 +147,12 @@ test("a piece with a wrong hash fails the download and is not stored; the popove
     "To run Auto without the model, choose “Patterns only” in Settings.",
   ]);
   model.serve(0, 1, "whole");
-  await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
+  await notDownloaded(page).getByRole("button", { name: "Download again" }).press("Enter");
 
   await modelDownloaded(page);
   await expect(popover(page, "The model is ready.")).toBeVisible();
+  // Download again went with the failure; focus is back on Auto.
+  await expect(runButton(page)).toBeFocused();
   const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
   expect(model.requested()).toEqual([piece0, piece1, piece1, piece2]);
 });
@@ -187,6 +193,8 @@ test("the popover shows the megabytes done of all, the speed and the time left, 
   await page.clock.setFixedTime(start + 18_000);
   await model.releaseHeld();
   await expect(progress(page).getByRole("paragraph")).toHaveText("2 of 6 MB · 111 KB/s · less than a minute left");
+  // The line along Auto's bottom edge reaches a third of the way.
+  await expect(runButton(page).locator("span.absolute")).toHaveAttribute("style", /width: 33\.3/);
   await expect(said(page)).toHaveText("A quarter of the model is downloaded.");
 
   await model.releaseHeld();
@@ -238,13 +246,14 @@ test("after a reload during the download, it goes on by itself from the first pi
   model.serve(0, 1, "held");
   await cardProject(page);
   await download(page);
-  await expect(progress(page)).toContainText("0 of 0 MB");
   await showsDownloading(page);
+  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
+  // The first piece is stored, and the second held.
+  await expect.poll(() => model.requested()).toEqual([piece0, piece1]);
 
   model.serve(0, 1, "whole");
   await page.reload();
 
-  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
   await expect.poll(() => model.requested()).toEqual([piece0, piece1, piece1, piece2]);
   await expect(runButton(page)).toBeEnabled();
   await expect(question(page)).toHaveCount(0);

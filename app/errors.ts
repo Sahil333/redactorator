@@ -232,8 +232,8 @@ export function downloadFailedText(code: DownloadErrorCode): { readonly title: s
   return { title: "The model could not be downloaded.", text: withoutTheModel };
 }
 
-/** "312 of 665 MB": whole megabytes done, of all. */
-const amountText = (done: number, of: number) => `${Math.floor(done / 1e6)} of ${Math.round(of / 1e6)} MB`;
+/** "312 of 665 MB": whole megabytes done, of all; all of them, once done, as the total is rounded. */
+const amountText = (done: number, of: number) => `${done >= of ? Math.round(done / 1e6) : Math.floor(done / 1e6)} of ${Math.round(of / 1e6)} MB`;
 
 /** "4.2 MB/s", or "650 KB/s" below a megabyte a second. */
 const speedText = (bytesASecond: number) => (bytesASecond >= 1e6 ? `${(bytesASecond / 1e6).toFixed(1)} MB/s` : `${Math.max(1, Math.round(bytesASecond / 1e3))} KB/s`);

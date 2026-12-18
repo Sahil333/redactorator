@@ -219,6 +219,8 @@ function RunButton({ findings, off, model }: { readonly findings: Findings; read
         onDownloadAgain={() => {
           keepStorage();
           model.onDownload();
+          // Download again goes with the failure it answered; the popover stays open, and focus goes back to Auto.
+          ref.current?.focus();
         }}
       />
       {question.dialog}
