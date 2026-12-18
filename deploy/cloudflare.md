@@ -96,6 +96,11 @@ file on the host.
       bash deploy/gcp/secrets --set tunnel-token
       ```
 
+      Done on 2026-12-18 from a file the owner left outside the repository,
+      given on the command's input (`deploy/README.md`, "Secrets"). The file
+      held three stray bytes after the token, which were left out; the
+      command now refuses anything but the token's own characters.
+
 - [x] Once the host runs `cloudflared` (`redactorator-go-live`), the tunnel
       reads Healthy. **Add route** → **Published application**: subdomain
       `app`, domain `localguardai.com`, service URL

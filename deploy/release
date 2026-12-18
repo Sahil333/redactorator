@@ -47,7 +47,7 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
   exit 1
 fi
 if ! node -e 'import("./app/account/keys.ts").then(({ recordKeys }) => process.exit(recordKeys.length > 0 ? 0 : 1))'; then
-  echo "app/account/keys.ts lists no record key: make the two real key pairs first (server/README.md, \"The two real key pairs\")." >&2
+  echo "app/account/keys.ts lists no record key, or could not be read: make the two real key pairs first (server/README.md, \"The two real key pairs\")." >&2
   exit 1
 fi
 # The commit where the server learned PAYMENT=off: never a release from before it

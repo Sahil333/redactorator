@@ -28,6 +28,11 @@ if grep -vqE '^[A-Z_][A-Z0-9_]*=' <<<"$lines"; then
   echo "deploy/settings.env has a line that is not NAME=value." >&2
   exit 1
 fi
+# The host takes each value as it is written, so quotes would become part of it.
+if grep -qE "^[A-Z_][A-Z0-9_]*=[\"']" <<<"$lines"; then
+  echo "deploy/settings.env has a value in quotes: write each value bare." >&2
+  exit 1
+fi
 set_names=$(cut -d= -f1 <<<"$lines")
 value() { sed -n "s/^$1=//p" <<<"$lines"; }
 

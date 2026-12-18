@@ -16,7 +16,9 @@ settings, the model, releases, going back, the emergency release and the
 `account` command. Later slices add the check, the alerts and the rebuild.
 
 Every command below runs from the repository's folder, on an owner's own
-machine unless it says "on the host". A command on the host runs in a shell
+machine unless it says "on the host". That machine needs the Google Cloud
+SDK (`gcloud`), `rclone` for the model, and the repository's own tools:
+Node 24, which runs `app/account/keys.ts` as it is, and `pnpm install` done. A command on the host runs in a shell
 opened as "The first shell on a host" says, with `sudo`.
 
 ## A second machine: the `gcloud` configuration
@@ -124,7 +126,11 @@ and lets the host's service account read each, that secret only. See: the
 four listed. Running it again changes nothing.
 
 Then each value, once, by the owner, in their own terminal. Each is typed or
-pasted at a prompt that does not show it, and goes nowhere else:
+pasted at a prompt that does not show it, and goes nowhere else. A value an
+owner keeps in a file outside the repository may be given on the input
+instead, as `bash deploy/gcp/secrets --set <name> < <file>`; the file is
+never printed. In slice D2 the owner left the tunnel's token in such a file
+and the values were given that way.
 
 ```sh
 bash deploy/gcp/secrets --set session-secret
@@ -136,11 +142,15 @@ bash deploy/gcp/secrets --set tunnel-token
 - `session-secret`: at least 32 random characters, such as the output of
   `openssl rand -base64 48` copied straight into the prompt.
 - `oidc-client-secret`: the Auth0 application's client secret, from its
-  **Settings** page.
+  **Settings** page. In slice D2 it came from the real suite's settings file
+  outside the repository, which holds the same development application's.
 - `record-private-key` asks for the path of the current key pair's private
-  file (`server/README.md`, "The two real key pairs"), not its contents. The
-  reserve pair's private half never goes to Secret Manager.
-- `tunnel-token`: the token of the live tunnel (`deploy/cloudflare.md`).
+  file (`server/README.md`, "The two real key pairs"), not its contents; a
+  path starting `~/` is taken from your home folder. The reserve pair's
+  private half never goes to Secret Manager.
+- `tunnel-token`: the token of the live tunnel (`deploy/cloudflare.md`),
+  184 characters starting `eyJhIjoi`. Anything else is refused, since a
+  copied token can carry stray characters.
 
 `--set` refuses a secret that has a value. To change one, see "Changing a
 secret or a setting".
@@ -148,15 +158,21 @@ secret or a setting".
 ## The settings
 
 An owner copies `deploy/settings.example.env` to `deploy/settings.env`, which
-git ignores, puts in the real Auth0 issuer and client id, and runs:
+git ignores, puts in the real Auth0 issuer and client id, and runs the
+command below. Both are on the Auth0 application's **Settings** page: the
+client id as it is, and the issuer as `https://<its Domain>/`, with the
+final `/`. Until the production tenant (the design's section 12, step 8)
+they are the development tenant's. Each value is written bare, with no
+quotes:
 
 ```sh
 bash deploy/gcp/settings
 ```
 
 It refuses a file that sets a secret, a Razorpay setting, `BACKUP_BUCKET` or
-`MODEL_STORE_URL`; one that lacks a setting the host needs; one without
-`PAYMENT=off`; and a `DATABASE_PATH` other than the one the example gives.
+`MODEL_STORE_URL`; one that lacks a setting the host needs; a value in
+quotes; one without `PAYMENT=off`; and a `DATABASE_PATH` other than the one
+the example gives.
 It attaches the file, with `BACKUP_BUCKET` and `MODEL_STORE_URL` added from
 `deploy/names.env`, to the project as the value `redactorator-settings`. See:
 `gcloud compute project-info describe --project <PROJECT>
@@ -191,16 +207,31 @@ content, and deletes nothing. The data folder is `REDACTORATOR_DATA`, or
 `~/redactorator-data/phase-6`. Run it before releasing an app that names a
 new piece: the host fetches its own copy from `<MODEL_STORE_URL>` when the
 release is placed, and the release is not placed if a piece is missing.
+See, at the end: `Files under models/ in the bucket:`, the number of files
+under the data folder's `models/published/` and one more, the marker; 90 in
+slice D2, whose first upload took 18 minutes.
+
+A second owner who uploads makes a write key of their own the same way
+(`deploy/cloudflare.md`) and names their remote as `RCLONE_REMOTE` says.
 
 ## The first host
 
 In this order (the design's section 10). An owner says yes before each
 command that makes something in Google Cloud for the first time.
 
+0. Before anything: the two record key pairs made and their public halves on
+   `origin/main` (`server/README.md`, "The two real key pairs"), and the
+   scripts of `deploy/` on `origin/main`, since `deploy/release` builds only
+   a commit there. On Auth0's development tenant, the application's
+   **Allowed Callback URLs** gain
+   `https://app.localguardai.com/api/v1/auth/callback`; sign-in through the
+   app's address fails without it.
 1. The live tunnel in Cloudflare's dashboard, without its route yet
    (`deploy/cloudflare.md`); then `bash deploy/gcp/bucket`,
    `bash deploy/gcp/secrets` and each `--set`, `bash deploy/gcp/settings`,
-   `bash deploy/gcp/host <HOST_NAME>`, `bash deploy/models`.
+   `bash deploy/gcp/host <HOST_NAME>`, `bash deploy/models`. In slice D2
+   the host was made before the secrets' values and the settings, which
+   works as well: nothing on it reads them until the release.
 2. `bash deploy/release`. On a new host it installs, then places and
    switches; nothing runs, so it starts nothing.
 3. On the host: `sudo redactorator-restore --new`, then
@@ -260,7 +291,11 @@ It refuses uncommitted changes, a commit not on `origin/main`, an
 builds, makes the pack, copies it through the login proxy, and on the host
 places it beside the release in use and switches. See, at the end:
 `Switched from <the id left> to <the id>`, and the services it restarted if
-running. A release whose server is unchanged restarts nothing. A tab that
+running: the server when the built server, the driver, its start script or
+its service file changed; Litestream when its start script, service file or
+settings changed; the tunnel when its start script or service file changed;
+all three when `host/common` changed. A release that changes none of these
+restarts nothing. A tab that
 was open shows "A new version is ready".
 
 If placing fails (little disk, a model piece the store lacks or that is
@@ -326,7 +361,8 @@ pnpm build:server
 release=$(mktemp -d)
 cp -R dist "$release/dist"
 mkdir "$release/server" && cp -R server/.build/. "$release/server/"
-git rev-parse --short HEAD > "$release/COMMIT"
+cp -R deploy/host "$release/host"
+git rev-parse --short=12 HEAD > "$release/COMMIT"
 version=$(node -p 'require("./package.json").dependencies["better-sqlite3"]')
 printf '{"name":"redactorator-release","private":true,"type":"module","dependencies":{"better-sqlite3":"%s"}}\n' \
   "$version" > "$release/package.json"
@@ -341,8 +377,10 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 \
   The repository's own `package.json` is not used.
 - The `tar` options are macOS's (`bsdtar`); with GNU `tar` on Linux they are
   `--owner=0 --group=0 --no-xattrs`. They keep macOS's own file attributes
-  and the developer's user out of the pack. Without them GNU `tar` on the host prints a warning a file
-  and the files belong to the developer's user id.
+  and the developer's user out of the pack. Without them GNU `tar` on the
+  host prints a warning for each file, and the files belong to the
+  developer's user id.
+- `place` takes only an id of 12 hex digits, with `-emergency` or not.
 
 On the host, as root, Node first, from its publisher's package source:
 

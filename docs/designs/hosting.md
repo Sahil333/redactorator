@@ -640,9 +640,11 @@ metadata address and which outlives any machine.
 *   `deploy/gcp/settings` writes that file to the project, adding the
     private bucket's name and the model store's address
     (`https://models.localguardai.com`) from the names file. It refuses a
-    file that sets `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN` or
-    any `RAZORPAY_` name. If the host exists, it then restarts the server
-    and Litestream.
+    file that sets `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN`,
+    any `RAZORPAY_` name, `BACKUP_BUCKET` or `MODEL_STORE_URL`, or lacks a
+    setting of the list above, or sets `PAYMENT` to anything but `off` or
+    `DATABASE_PATH` to anything but the path above (entry 7). If the host
+    exists, it then restarts the server and Litestream.
 *   The start scripts and the `account` wrapper read the settings from there
     each time they run. There is no settings file on the host, and a
     rebuilt host gets the same values.
@@ -1001,12 +1003,16 @@ host where nothing runs. `--new` refuses when a backup exists.
 
 **The first host.**
 
-1.  On a developer's machine: `deploy/gcp/bucket`, `deploy/gcp/secrets` (and
-    each secret set), `deploy/gcp/settings`, `deploy/gcp/host`,
-    `deploy/models`.
+1.  In Cloudflare's dashboard, the live tunnel, without its route. On a
+    developer's machine: `deploy/gcp/bucket`, `deploy/gcp/secrets` (and
+    each secret set, the tunnel's token among them), `deploy/gcp/settings`,
+    `deploy/gcp/host`, `deploy/models`. Auth0's tenant allows the app's
+    callback address (section 12, step 4).
 2.  `deploy/release`. It installs, places and switches. Nothing is running,
     so it starts nothing and skips the check.
 3.  On the host: `redactorator-restore --new`, then `redactorator-go-live`.
+    Then, in Cloudflare's dashboard, the tunnel's route to the server's
+    `PORT`, of type HTTP (Found when building, D2, item 2).
 4.  Once slice D3 has added the check: `deploy/release --check`, which also
     records the release as in use (entry 21).
 
@@ -1015,7 +1021,9 @@ host where nothing runs. `--new` refuses when a backup exists.
 1.  `deploy/gcp/host <old name> --delete`. Until this is done the command
     that makes a host refuses, so two Litestreams never copy to one place
     and a host thought lost cannot come back.
-2.  `deploy/gcp/host <new name>`.
+2.  `deploy/gcp/host <new name>`, with `HOST_NAME` in the names file set to
+    the new name first: the release, `deploy/gcp/settings` and
+    `deploy/gcp/secrets --replace` reach the host by that name.
 3.  Check out the commit recorded as in use, and run `deploy/release`.
 4.  On the host: `redactorator-restore`. Read what it shows. Then
     `redactorator-go-live`.

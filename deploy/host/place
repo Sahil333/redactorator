@@ -53,6 +53,7 @@ pieces=$(node -e '
 published=/var/lib/redactorator/data/models/published
 fetched=0
 while read -r address size sha256; do
+  [[ -z $address ]] && continue
   if [[ ! $address =~ ^/models/[0-9a-f]{64}/[0-9]+$ ]]; then
     echo "model-files.json names a piece at an address outside /models/<hash>/<number>: $address" >&2
     exit 1
