@@ -228,9 +228,9 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"], oc
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
  * "model" both stages, that OCR is off, unless `ocr` is "on", and that the model's kinds are
- * switched as `kinds` says, by default none, in the settings of `account`, the shared account
- * unless a test names the one it signed in as; unless `auto` is "untouched",
- * for a test that checks what is in storage: then nothing is written, and OCR is on.
+ * switched as `kinds` says, each kind it leaves out at its default, in the settings of
+ * `account`, the shared account unless a test names the one it signed in as; unless `auto` is
+ * "untouched", for a test that checks what is in storage: then nothing is written, and OCR is on.
  */
 export async function openApp(
   page: Page,
