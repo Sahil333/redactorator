@@ -32,6 +32,8 @@ function useSpeed(done: number): number | undefined {
   const [now, setNow] = useState(0);
 
   useEffect(() => {
+    // The engine says 0 as a download starts, before the worker says what is stored already.
+    if (done === 0) return;
     const time = Date.now();
     setNow(time);
     setSamples((kept) => [...kept.filter((sample) => sample.time >= time - SPEED_WINDOW_MS), { time, done }]);

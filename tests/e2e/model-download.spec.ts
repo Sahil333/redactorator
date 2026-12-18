@@ -176,7 +176,7 @@ test("the popover shows the megabytes done of all, the speed and the time left, 
   const start = Date.now();
   // Only the page's Date reads this clock: the speed and the time left are worked out from it.
   await page.clock.setFixedTime(start);
-  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000, 4_000_000]]);
+  const model = await fakeModelFiles(page, [[1_000_000, 2_000_000, 7_000_000]]);
   model.serve(0, 1, "held");
   model.serve(0, 2, "held");
   await cardProject(page);
@@ -184,23 +184,47 @@ test("the popover shows the megabytes done of all, the speed and the time left, 
   await download(page);
 
   await expect(said(page)).toHaveText("The model is downloading.");
-  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 6 MB · Working out time left…");
-  await expect(progress(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 of 6 MB");
-  // 1 MB in 15 seconds: 67 KB a second, and 5 MB left.
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 10 MB · Working out time left…");
+  await expect(progress(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 of 10 MB");
+  // Still one reading after 15 seconds: no speed yet.
   await page.clock.setFixedTime(start + 15_000);
-  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 6 MB · 67 KB/s · about 2 min left");
-  // 2 MB in 18 seconds: 111 KB a second, and 4 MB left; a third of the model, so a quarter is said.
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 10 MB · Working out time left…");
+  // 2 MB more in 18 seconds: 111 KB a second, and 7 MB left; three tenths, so a quarter is said.
   await page.clock.setFixedTime(start + 18_000);
   await model.releaseHeld();
-  await expect(progress(page).getByRole("paragraph")).toHaveText("2 of 6 MB · 111 KB/s · less than a minute left");
-  // The line along Auto's bottom edge reaches a third of the way.
-  await expect(runButton(page).locator("span.absolute")).toHaveAttribute("style", /width: 33\.3/);
+  await expect(progress(page).getByRole("paragraph")).toHaveText("3 of 10 MB · 111 KB/s · about 2 min left");
+  // The line along Auto's bottom edge reaches three tenths of the way.
+  await expect(runButton(page).locator("span.absolute")).toHaveAttribute("style", /width: 30%/);
   await expect(said(page)).toHaveText("A quarter of the model is downloaded.");
+  // Nothing more arrives for 6 seconds: the speed falls, and the time left grows.
+  await page.clock.setFixedTime(start + 24_000);
+  await expect(progress(page).getByRole("paragraph")).toHaveText("3 of 10 MB · 83 KB/s · about 2 min left");
 
   await model.releaseHeld();
   await modelDownloaded(page);
   await expect(popover(page, "The model is ready.")).toBeVisible();
   await expect(said(page)).toHaveCount(0);
+});
+
+test("a download that goes on from stored pieces counts only the bytes it fetches in its speed", async ({ page }) => {
+  const start = Date.now();
+  await page.clock.setFixedTime(start);
+  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000, 1_000_000]]);
+  model.serve(0, 1, "cut");
+  await cardProject(page);
+  await download(page);
+  await expect(notDownloaded(page)).toContainText("1 of 3 MB are kept");
+  model.serve(0, 1, "held");
+
+  await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
+
+  // The megabyte stored before is not a megabyte fetched now.
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 3 MB · Working out time left…");
+  await page.clock.setFixedTime(start + 10_000);
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 3 MB · Working out time left…");
+  await model.releaseHeld();
+  await expect(progress(page).getByRole("paragraph")).toHaveText("2 of 3 MB · 100 KB/s · less than a minute left");
+  await modelDownloaded(page);
 });
 
 test("over a slow connection the popover's megabytes move while a piece arrives, not only when it is stored", async ({ page }) => {

@@ -2900,9 +2900,11 @@ are named in D4, and are not rewritten.
     one line: "312 of 665 MB · 4.2 MB/s · about 1 min left". For its first
     three seconds, and while nothing has arrived, the line reads "312 of
     665 MB · Working out time left…".
-*   **The speed** is the bytes that arrived over the last 20 seconds, worked
-    out again each second, so a download that receives nothing slows down
-    until it stalls. It is in MB/s from one megabyte a second up, and in
+*   **The speed** is the bytes that arrived from the oldest report of the
+    last 20 seconds until now, worked out again each second, so a download
+    that receives nothing slows down until it stalls. It starts from the
+    worker's first report of bytes, so the pieces stored before a download
+    goes on are not counted as fetched. It is in MB/s from one megabyte a second up, and in
     KB/s below. **The time left** is the bytes left at that speed: "less
     than a minute left", "about 12 min left", "about 1 h 20 min left".
     Megabytes are millions of bytes, as the download question's size is.
