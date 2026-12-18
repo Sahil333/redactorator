@@ -21,7 +21,7 @@ export type ModelChange =
   /** `removed`: the stored pieces a check found missing or wrong, and deleted. */
   | { readonly type: "modelChecked"; readonly removed: number }
   | { readonly type: "modelRemoved" }
-  | { readonly type: "modelFailed"; readonly code: DownloadErrorCode; readonly status?: number };
+  | { readonly type: "modelFailed"; readonly code: DownloadErrorCode; readonly status?: number; readonly kept?: { readonly done: number; readonly of: number } };
 
 export const firstModel: ModelPart = { state: { is: "checking" }, settingsRead: false };
 
@@ -40,8 +40,10 @@ function next(state: ModelState, change: ModelChange): ModelState {
       return change.removed > 0 ? { is: "absent", agreed: true } : state;
     case "modelRemoved":
       return { is: "absent", agreed: false };
-    case "modelFailed":
-      return change.status === undefined ? { is: "failed", code: change.code } : { is: "failed", code: change.code, status: change.status };
+    case "modelFailed": {
+      const { type: _, ...failure } = change;
+      return { is: "failed", ...failure };
+    }
   }
 }
 

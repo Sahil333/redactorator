@@ -1,5 +1,6 @@
 // The sentence a user sees for each error code the app shows, and for each warning of the check.
 import type { EngineError, ErrorCode } from "../engine/api/errors";
+import type { ModelState } from "../engine/api/state";
 import type { CheckCode, CheckFinding } from "../engine/model/check";
 import type { Mode } from "../engine/model/document";
 import type { DownloadErrorCode, OcrStopCode } from "../engine/model/errors";
@@ -225,8 +226,43 @@ export const removeRefusals = {
 
 export const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
 
-/** What pressing Auto says after the download failed with `code`: its first sentence, as the title, and the rest. */
+/** What the download's popover says after the download failed with `code`: its first sentence, as the title, and the rest. */
 export function downloadFailedText(code: DownloadErrorCode): { readonly title: string; readonly text: string } {
   if (code === "storage-full") return { title: "There is not enough space to keep the model.", text: `It needs ${modelSize} free. Free some space, then download again. ${withoutTheModel}` };
   return { title: "The model could not be downloaded.", text: withoutTheModel };
 }
+
+/** "312 of 665 MB": whole megabytes done, of all. */
+const amountText = (done: number, of: number) => `${Math.floor(done / 1e6)} of ${Math.round(of / 1e6)} MB`;
+
+/** "4.2 MB/s", or "650 KB/s" below a megabyte a second. */
+const speedText = (bytesASecond: number) => (bytesASecond >= 1e6 ? `${(bytesASecond / 1e6).toFixed(1)} MB/s` : `${Math.max(1, Math.round(bytesASecond / 1e3))} KB/s`);
+
+/** "less than a minute left", "about 12 min left", "about 1 h 20 min left". */
+function timeLeftText(seconds: number): string {
+  if (seconds < 60) return "less than a minute left";
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `about ${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 === 0 ? `about ${hours} h left` : `about ${hours} h ${minutes % 60} min left`;
+}
+
+const downloadQuarters = ["The model is downloading.", "A quarter of the model is downloaded.", "Half of the model is downloaded.", "Three quarters of the model are downloaded."] as const;
+
+/** The download popover's words, and what a screen reader is told of the download (docs/designs/model-stage.md, appendix D). */
+export const downloadProgress = {
+  title: "Downloading the model",
+  downloading: downloadQuarters[0],
+  ready: "The model is ready.",
+  amount: amountText,
+  /** "312 of 665 MB · 4.2 MB/s · about 1 min left", or, until a speed is known, "312 of 665 MB · Working out time left…". */
+  line: (amount: string, bytesASecond: number | undefined, bytesLeft: number) =>
+    bytesASecond === undefined ? `${amount} · Working out time left…` : `${amount} · ${speedText(bytesASecond)} · ${timeLeftText(bytesLeft / bytesASecond)}`,
+  kept: (done: number, of: number) => `${amountText(done, of)} are kept; downloading again fetches the rest.`,
+  /** Said once as the download starts, at each quarter, and when it fails; nothing else. */
+  said: (state: ModelState): string | undefined => {
+    if (state.is === "failed") return downloadFailedText(state.code).title;
+    if (state.is !== "downloading") return undefined;
+    return downloadQuarters[state.of === 0 ? 0 : Math.min(3, Math.floor((state.done * 4) / state.of))];
+  },
+};

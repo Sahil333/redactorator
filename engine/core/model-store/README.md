@@ -38,7 +38,8 @@ outlives a project; and the client of the download worker
 - **The states and their changes** are TP 11's table: `checking` until the
   status arrives, then `ready` or `absent` with whether the user agreed;
   `downloading` with bytes done and in all; `ready` once every piece is stored;
-  `failed` with the worker's code and HTTP status; `absent`, agreed, when a
+  `failed` with the worker's code, HTTP status and the bytes the download
+  kept; `absent`, agreed, when a
   check removed pieces; `absent`, not agreed, once removed.
 - **The download starts by itself** (`startsByItself`) once the stored
   settings have been read (settings that could not be read, damaged or a

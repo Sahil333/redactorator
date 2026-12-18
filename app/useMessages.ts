@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { errorText, stoppedText, unreadText } from "./errors";
+import { downloadProgress, errorText, stoppedText, unreadText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
@@ -53,6 +53,8 @@ interface Sources {
   readonly newMarks: { readonly document: DocumentId; readonly count: number; readonly from: readonly string[] } | undefined;
   /** The last restore's count, and why the last save of a restore result saved nothing. */
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly saveProblem: SaveProblem | undefined };
+  /** A new object each time the model's download ends with the model stored. */
+  readonly modelReady: object | undefined;
   /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
   readonly reading: {
     readonly unread: SessionState["unread"];
@@ -144,7 +146,7 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, modelReady, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -169,6 +171,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count, newMarks.from), staysOnOpening: true },
     ...restoreMessages(restore),
+    modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
     ...readingMessages(reading, stops),
   ];
   return messages.filter((message) => message !== undefined);

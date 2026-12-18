@@ -116,11 +116,20 @@ and 13): while the settings ask for the model, the Auto button follows the
 engine's reason in `can.run` and the model's state. While the model is looked
 for it is disabled, with "Checking for the model." as its description and
 hover text (the lock's `checking` kind). While the model is not
-stored, a press opens the download question (`DownloadModelDialog`). While it
-downloads, the button is disabled and reads "Downloading 43%" as text on a
-bar of the same width. After a download failed it reads "Download failed",
-and a press offers to download again. A run on the document, one elsewhere or
-an open review still decides the button first.
+stored, a press opens the download question (`DownloadModelDialog`), whose
+Download opens the download's popover under the button (`DownloadPopover`,
+`ModelDownload.tsx`; appendix D). While it downloads, the button reads
+"Auto", with a line along its bottom edge that grows with the download and
+"The model is downloading." as its description and hover text, and a press
+opens the popover: a bar, and "312 of 665 MB · 4.2 MB/s · about 1 min left",
+the speed worked out from the last 20 seconds of progress. After a download
+failed the button reads "Download failed", and a press opens the popover,
+which says why, what was kept, and offers Download again. When the download
+ends, the popover says "The model is ready." and so does a success message in
+the notification area. A visually hidden live region beside the button tells
+a screen reader that the download started, each quarter of it, and that it
+failed (`DownloadAnnouncement`). A run on the document, one elsewhere or an
+open review still decides the button first.
 
 ## Interface
 

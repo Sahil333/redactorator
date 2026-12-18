@@ -30,11 +30,13 @@ export function parseFetchRequest(data: unknown): FetchRequest | undefined {
   return type === undefined ? undefined : { type };
 }
 
-function parseFailed({ code: value, status }: Readonly<Record<string, unknown>>): FetchReply | undefined {
+const isKept = (value: unknown): value is { readonly done: number; readonly of: number } =>
+  isRecord(value) && isCount(value.done) && isCount(value.of) && value.done <= value.of;
+
+function parseFailed({ code: value, status, kept }: Readonly<Record<string, unknown>>): FetchReply | undefined {
   const code = fetchErrorCodes.find((known) => known === value);
-  if (code === undefined) return undefined;
-  if (status === undefined) return { type: "failed", code };
-  return isCount(status) ? { type: "failed", code, status } : undefined;
+  if (code === undefined || (status !== undefined && !isCount(status)) || (kept !== undefined && !isKept(kept))) return undefined;
+  return { type: "failed", code, ...(status === undefined ? {} : { status }), ...(kept === undefined ? {} : { kept: { done: kept.done, of: kept.of } }) };
 }
 
 export function parseFetchReply(data: unknown): FetchReply | undefined {

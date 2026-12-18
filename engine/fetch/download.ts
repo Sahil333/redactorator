@@ -8,18 +8,22 @@ import type { Store } from "../storage/store";
 export interface DownloadHost {
   readonly store: Store;
   readonly files: ModelFiles;
-  /** The piece's bytes, exactly its size; or a failure, with the HTTP status when there was one. */
-  fetchPiece(piece: ListedPiece): Promise<Uint8Array<ArrayBuffer> | { readonly status?: number }>;
+  /**
+   * The piece's bytes, exactly its size; or a failure, with the HTTP status when there was one.
+   * `received` is told the bytes received so far as they arrive, at most a few times a second.
+   */
+  fetchPiece(piece: ListedPiece, received: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer> | { readonly status?: number }>;
   /** Whether a write failed for want of space. */
   isFull(error: unknown): boolean;
   reply(reply: FetchReply): void;
 }
 
-/** A step that ends early with its failure's code. */
+/** A step that ends early with its failure's code; of a download, with the bytes it kept. */
 class Failed extends Error {
   constructor(
     readonly code: FetchErrorCode,
     readonly status?: number,
+    readonly kept?: { readonly done: number; readonly of: number },
   ) {
     super(code);
   }
@@ -57,8 +61,8 @@ async function write(host: DownloadHost, path: string, data: Uint8Array<ArrayBuf
 }
 
 /** Fetches, checks and stores one piece. A wrong hash is never stored. */
-async function storePiece(host: DownloadHost, piece: ListedPiece): Promise<void> {
-  const fetched = await host.fetchPiece(piece);
+async function storePiece(host: DownloadHost, piece: ListedPiece, received: (bytes: number) => void): Promise<void> {
+  const fetched = await host.fetchPiece(piece, received);
   if (!(fetched instanceof Uint8Array)) throw new Failed("fetch-failed", fetched.status);
   if ((await sha256(fetched)) !== piece.sha256) throw new Failed("hash-mismatch");
   await write(host, piece.path, fetched);
@@ -79,7 +83,11 @@ async function missingPieces(store: Store, file: ModelFiles["files"][number]): P
   return file.pieces.filter(({ path }) => !stored.includes(path.slice(path.lastIndexOf("/") + 1)));
 }
 
-/** Stores each piece not stored yet, one after another, then each file's marker; no retry. */
+/**
+ * Stores each piece not stored yet, one after another, then each file's marker; no retry. It
+ * reports the bytes stored, with those of the piece being fetched as they arrive; a failure carries
+ * the bytes stored.
+ */
 async function download(host: DownloadHost): Promise<FetchReply> {
   const { files } = host.files;
   // A list with no files has nothing to fetch.
@@ -88,13 +96,17 @@ async function download(host: DownloadHost): Promise<FetchReply> {
   const of = bytesInAll(host.files);
   let done = of - missing.flat().reduce((size, piece) => size + piece.size, 0);
   host.reply({ type: "progress", done, of });
-  for (const [at, file] of files.entries()) {
-    for (const piece of missing[at] ?? []) {
-      await storePiece(host, piece);
-      done += piece.size;
-      host.reply({ type: "progress", done, of });
+  try {
+    for (const [at, file] of files.entries()) {
+      for (const piece of missing[at] ?? []) {
+        await storePiece(host, piece, (bytes) => host.reply({ type: "progress", done: done + bytes, of }));
+        done += piece.size;
+        host.reply({ type: "progress", done, of });
+      }
+      await write(host, file.marker, "");
     }
-    await write(host, file.marker, "");
+  } catch (error) {
+    throw error instanceof Failed ? new Failed(error.code, error.status, { done, of }) : error;
   }
   await removeOlder(host);
   return { type: "ready" };
@@ -147,6 +159,10 @@ export async function answer(host: DownloadHost, request: FetchRequest): Promise
     const reply = await step(host, request);
     if (reply !== undefined) host.reply(reply);
   } catch (error) {
-    host.reply(error instanceof Failed ? { type: "failed", code: error.code, ...(error.status === undefined ? {} : { status: error.status }) } : { type: "failed", code: "storage-failed" });
+    host.reply(
+      error instanceof Failed
+        ? { type: "failed", code: error.code, ...(error.status === undefined ? {} : { status: error.status }), ...(error.kept === undefined ? {} : { kept: error.kept }) }
+        : { type: "failed", code: "storage-failed" },
+    );
   }
 }

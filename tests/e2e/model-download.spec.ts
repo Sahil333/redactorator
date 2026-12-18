@@ -1,18 +1,30 @@
 // The model's download (docs/designs/model-stage.md, CUJ 1, 14 and 17; Technical Plan, sections 11
-// and 13): the question and both answers, the button while the model downloads and after it failed,
-// and what is stored. The real download worker fetches a fake model's small pieces.
+// and 13; appendix D): the question and both answers, the button and its popover while the model
+// downloads and after it failed, and what is stored. The real download worker fetches a fake
+// model's pieces.
 import { expect, type Page, type Route } from "@playwright/test";
 import { firstProject, fixturePath, inAccount, openApp, openPdf, standInForFolderPicker, storedNamesIn, storedText } from "./app";
-import { chooseProfile, findingRows, findingsPanel, realModelStageEnded, runButton, storedModel } from "./auto";
+import { chooseProfile, findingRows, findingsPanel, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
-import { fakeModelFiles, fillDiskForDownload, type FakeModel } from "./fakes";
+import { fakeModelFiles, fillDiskForDownload, slowModelPieces, type FakeModel } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
 const question = (page: Page) => page.getByRole("dialog", { name: "Download the model?" });
-const downloading = (page: Page, percent: number) => page.getByRole("banner").getByRole("button", { name: `Downloading ${percent}%`, exact: true });
 const failedButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Download failed", exact: true });
-const notDownloaded = (page: Page) => page.getByRole("dialog", { name: "The model could not be downloaded." });
+/** The download's popover, under the Auto button, named by its title. */
+const popover = (page: Page, title: string) => page.getByRole("banner").getByRole("dialog", { name: title });
+const progress = (page: Page) => popover(page, "Downloading the model");
+const notDownloaded = (page: Page) => popover(page, "The model could not be downloaded.");
+/** The visually hidden live region that tells a screen reader of the download. */
+const said = (page: Page) => page.getByRole("banner").locator("p.sr-only[aria-live=polite]").filter({ hasText: /model/ });
+const downloadingNow = "The model is downloading.";
+
+/** Auto while the model downloads: enabled, as a press opens the popover, and saying so. */
+async function showsDownloading(page: Page): Promise<void> {
+  await expect(runButton(page)).toBeEnabled();
+  await expect(runButton(page)).toHaveAccessibleDescription(downloadingNow);
+}
 
 /** Every piece's address, in the order listed. */
 const addresses = (model: FakeModel) => model.files.files.flatMap(({ pieces }) => pieces.map(({ address }) => address));
@@ -27,7 +39,7 @@ async function cardProject(page: Page): Promise<void> {
   await chooseProfile(page, []);
 }
 
-/** Presses Auto and answers the download question with Download. */
+/** Presses Auto and answers the download question with Download, which opens the download's popover. */
 async function download(page: Page): Promise<void> {
   await runButton(page).click();
   await question(page).getByRole("button", { name: "Download", exact: true }).click();
@@ -77,7 +89,7 @@ test("the first press of Auto asks to download the model in two sentences, with 
   expect(await storedNamesIn(page, "")).not.toContain("models");
 });
 
-test("Download keeps the site's storage and downloads in the background: Auto shows the progress, hand marking goes on, and once stored Auto runs", async ({ page }) => {
+test("Download keeps the site's storage and downloads in the background: its popover opens, hand marking goes on, and once stored Auto runs", async ({ page }) => {
   const keepStorageCalls = await countKeepStorage(page);
   const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
   model.serve(0, 1, "held");
@@ -86,11 +98,16 @@ test("Download keeps the site's storage and downloads in the background: Auto sh
 
   await download(page);
 
-  await expect(downloading(page, 33)).toBeDisabled();
+  await expect(progress(page)).toBeVisible();
+  await expect(runButton(page)).toBeFocused();
+  await showsDownloading(page);
   expect(await keepStorageCalls()).toBe(asked + 1);
+  await page.keyboard.press("Escape");
+  await expect(progress(page)).toBeHidden();
   await expect(page.getByRole("button", { name: "Select text" })).toBeEnabled();
   await model.release();
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
+  await expect(runButton(page)).not.toHaveAccessibleDescription(downloadingNow);
   // Nothing ran on the document; the user presses Auto again.
   await expect(findingsPanel(page)).toHaveCount(0);
   expect(model.requested()).toEqual(addresses(model));
@@ -105,22 +122,31 @@ test("Download keeps the site's storage and downloads in the background: Auto sh
   await realModelStageEnded(page);
 });
 
-test("a piece with a wrong hash fails the download and is not stored; Download again fetches it again, and only it", async ({ page }) => {
-  const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
+test("a piece with a wrong hash fails the download and is not stored; the popover says what is kept, and Download again fetches that piece again, and only it", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000], [1_000_000]]);
   model.serve(0, 1, "wrong-byte");
   await cardProject(page);
 
   await download(page);
 
+  // The popover, open since Download, turns to the failure.
+  await expect(notDownloaded(page)).toBeVisible();
   await expect(failedButton(page)).toBeEnabled();
+  await expect(said(page)).toHaveText("The model could not be downloaded.");
   const [first = ""] = fileFolders(model);
   expect(await storedNamesIn(page, `models/${first}`)).toEqual(["0"]);
+  await page.keyboard.press("Escape");
+  await expect(notDownloaded(page)).toBeHidden();
   await failedButton(page).click();
-  await expect(notDownloaded(page)).toContainText("To run Auto without the model, choose “Patterns only” in Settings.");
+  await expect(notDownloaded(page).getByRole("paragraph")).toHaveText([
+    "1 of 3 MB are kept; downloading again fetches the rest.",
+    "To run Auto without the model, choose “Patterns only” in Settings.",
+  ]);
   model.serve(0, 1, "whole");
   await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
 
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
+  await expect(popover(page, "The model is ready.")).toBeVisible();
   const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
   expect(model.requested()).toEqual([piece0, piece1, piece1, piece2]);
 });
@@ -131,13 +157,53 @@ test("a connection cut short fails the download; Download again fetches only the
   await cardProject(page);
 
   await download(page);
-  await failedButton(page).click();
+  await expect(notDownloaded(page)).toBeVisible();
   model.serve(1, 0, "whole");
   await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
 
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
   const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
   expect(model.requested()).toEqual([piece0, piece1, piece2, piece2]);
+});
+
+test("the popover shows the megabytes done of all, the speed and the time left, worked out again as the download goes; a screen reader hears each quarter once; when it ends it says the model is ready", async ({ page }) => {
+  const start = Date.now();
+  // Only the page's Date reads this clock: the speed and the time left are worked out from it.
+  await page.clock.setFixedTime(start);
+  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000, 4_000_000]]);
+  model.serve(0, 1, "held");
+  model.serve(0, 2, "held");
+  await cardProject(page);
+
+  await download(page);
+
+  await expect(said(page)).toHaveText("The model is downloading.");
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 6 MB · Working out time left…");
+  await expect(progress(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 of 6 MB");
+  // 1 MB in 15 seconds: 67 KB a second, and 5 MB left.
+  await page.clock.setFixedTime(start + 15_000);
+  await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 6 MB · 67 KB/s · about 2 min left");
+  // 2 MB in 18 seconds: 111 KB a second, and 4 MB left; a third of the model, so a quarter is said.
+  await page.clock.setFixedTime(start + 18_000);
+  await model.releaseHeld();
+  await expect(progress(page).getByRole("paragraph")).toHaveText("2 of 6 MB · 111 KB/s · less than a minute left");
+  await expect(said(page)).toHaveText("A quarter of the model is downloaded.");
+
+  await model.releaseHeld();
+  await modelDownloaded(page);
+  await expect(popover(page, "The model is ready.")).toBeVisible();
+  await expect(said(page)).toHaveCount(0);
+});
+
+test("over a slow connection the popover's megabytes move while a piece arrives, not only when it is stored", async ({ page }) => {
+  await slowModelPieces(page, 4, 700);
+  await fakeModelFiles(page, [[4_000_000]]);
+  await cardProject(page);
+
+  await download(page);
+
+  await expect(progress(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "2 of 4 MB");
+  await modelDownloaded(page);
 });
 
 test("a piece that receives nothing for the stall time fails the download, which then goes on from it", async ({ page }) => {
@@ -149,9 +215,10 @@ test("a piece that receives nothing for the stall time fails the download, which
 
   await expect(failedButton(page)).toBeEnabled({ timeout: 10_000 });
   model.serve(0, 0, "whole");
-  await failedButton(page).click();
+  // Nothing was stored, so the popover says nothing is kept.
+  await expect(notDownloaded(page)).not.toContainText("kept");
   await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
 });
 
 test("a download the disk has no room for says how much room the model needs", async ({ page }) => {
@@ -160,9 +227,8 @@ test("a download the disk has no room for says how much room the model needs", a
   await cardProject(page);
 
   await download(page);
-  await failedButton(page).click();
 
-  const full = page.getByRole("dialog", { name: "There is not enough space to keep the model." });
+  const full = popover(page, "There is not enough space to keep the model.");
   await expect(full).toContainText("It needs about 665 MB free. Free some space, then download again.");
   await expect(full).toContainText("To run Auto without the model, choose “Patterns only” in Settings.");
 });
@@ -172,15 +238,18 @@ test("after a reload during the download, it goes on by itself from the first pi
   model.serve(0, 1, "held");
   await cardProject(page);
   await download(page);
-  await expect(downloading(page, 33)).toBeDisabled();
+  await expect(progress(page)).toContainText("0 of 0 MB");
+  await showsDownloading(page);
 
   model.serve(0, 1, "whole");
   await page.reload();
 
+  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
+  await expect.poll(() => model.requested()).toEqual([piece0, piece1, piece1, piece2]);
   await expect(runButton(page)).toBeEnabled();
   await expect(question(page)).toHaveCount(0);
-  const [piece0 = "", piece1 = "", piece2 = ""] = addresses(model);
-  expect(model.requested()).toEqual([piece0, piece1, piece1, piece2]);
+  // A download that starts by itself opens no popover.
+  await expect(progress(page)).toHaveCount(0);
 });
 
 test("a new list of the model's files downloads without asking, and the older model's folder is deleted once the new one is stored", async ({ page }) => {
@@ -190,7 +259,6 @@ test("a new list of the model's files downloads without asking, and the older mo
 
   await cardProject(page);
 
-  await expect(runButton(page)).toBeEnabled();
   await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
   expect(newer.requested()).toEqual(addresses(newer));
   expect(older.requested()).toEqual([]);

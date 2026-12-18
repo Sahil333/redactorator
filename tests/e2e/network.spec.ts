@@ -4,7 +4,7 @@ import { expect, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
 import { builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
-import { chooseProfile, findingRows, realModelStageEnded, runButton, storedModel } from "./auto";
+import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
 import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
 import { wordsOf } from "./leakVectors";
 import { goldenSession } from "./goldenSession";
@@ -459,7 +459,7 @@ test("a download's requests are each a plain GET for a piece model-files.json li
 
   await runButton(page).click();
   await page.getByRole("dialog", { name: "Download the model?" }).getByRole("button", { name: "Download", exact: true }).click();
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
 
   expect(requests.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
   const pieces = requests.filter((request) => new URL(request.url()).pathname.startsWith("/models/"));

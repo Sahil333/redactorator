@@ -23,13 +23,17 @@ export type FetchRequest =
 export type FetchReply =
   /** `bytesInAll`: the size of every piece together. */
   | { readonly type: "status"; readonly stored: boolean; readonly agreed: boolean; readonly bytesInAll: number }
+  /** `done`: the bytes stored, with those of the piece being fetched received so far. */
   | { readonly type: "progress"; readonly done: number; readonly of: number }
   | { readonly type: "ready" }
   /** `removed`: the pieces found missing or wrong, now deleted. */
   | { readonly type: "checked"; readonly removed: number }
   | { readonly type: "removed" }
-  /** `status`: the HTTP status of a fetch that had one. */
-  | { readonly type: "failed"; readonly code: FetchErrorCode; readonly status?: number };
+  /**
+   * `status`: the HTTP status of a fetch that had one. `kept`: of a download, the bytes of the
+   * pieces stored when it failed, which the next download does not fetch again, of `of`.
+   */
+  | { readonly type: "failed"; readonly code: FetchErrorCode; readonly status?: number; readonly kept?: { readonly done: number; readonly of: number } };
 
 /** A piece as `model-files.json` lists it: the address it is fetched from, and the path it is stored at. */
 export interface ListedPiece {
