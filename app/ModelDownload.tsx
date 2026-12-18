@@ -9,21 +9,22 @@ export type ProgressSource = Pick<ModelStore, "progress" | "subscribeProgress"> 
 const noProgress = () => undefined;
 const noSubscription = () => () => undefined;
 
+const nothingYet: DownloadProgress = { done: 0, of: 0 };
+
 /**
- * The download's bytes done of all, as they arrive, while the model downloads; the engine's state
- * once for each piece until the worker's first report. Only a component that calls this re-renders
- * as bytes arrive (docs/designs/model-stage.md, appendix D, D-11).
+ * The download's bytes done of all, as they arrive. They are never in the engine's state, so only a
+ * component that calls this re-renders as they arrive (docs/designs/model-stage.md, appendix D, D-11).
  */
-function useDownloadProgress(source: ProgressSource, state: Extract<ModelState, { is: "downloading" }>): DownloadProgress {
-  return useSyncExternalStore(source?.subscribeProgress ?? noSubscription, source?.progress ?? noProgress) ?? state;
+function useDownloadProgress(source: ProgressSource): DownloadProgress {
+  return useSyncExternalStore(source?.subscribeProgress ?? noSubscription, source?.progress ?? noProgress) ?? nothingYet;
 }
 
 /** The line along the Auto button's bottom edge, for a run's pages and for the model's download. */
 export const autoLine = "absolute bottom-0 left-0 h-[3px] bg-pass";
 
 /** The line along the Auto button's bottom edge while the model downloads. */
-export function DownloadLine({ source, state }: { readonly source: ProgressSource; readonly state: Extract<ModelState, { is: "downloading" }> }) {
-  const { done, of } = useDownloadProgress(source, state);
+export function DownloadLine({ source }: { readonly source: ProgressSource }) {
+  const { done, of } = useDownloadProgress(source);
   return <span aria-hidden="true" className={autoLine} style={{ width: `${of === 0 ? 0 : (done / of) * 100}%` }} />;
 }
 
@@ -73,8 +74,8 @@ function useSpeed(done: number): number | undefined {
 }
 
 /** The download under way: a bar, the megabytes done of all, the speed and the time left. */
-function Downloading({ titleId, source, state }: { readonly titleId: string; readonly source: ProgressSource; readonly state: Extract<ModelState, { is: "downloading" }> }) {
-  const { done, of } = useDownloadProgress(source, state);
+function Downloading({ titleId, source }: { readonly titleId: string; readonly source: ProgressSource }) {
+  const { done, of } = useDownloadProgress(source);
   const speed = useSpeed(done);
   const amount = downloadProgress.amount(done, of);
   return (
@@ -120,7 +121,7 @@ function Failed({ titleId, state, onDownloadAgain }: { readonly titleId: string;
 /** What the popover holds for the model's state; "Downloading the model" alone while the download starts. */
 function Content({ titleId, source, state, onDownloadAgain }: { readonly titleId: string; readonly source: ProgressSource; readonly state: ModelState; readonly onDownloadAgain: () => void }) {
   if (state.is === "failed") return <Failed titleId={titleId} state={state} onDownloadAgain={onDownloadAgain} />;
-  if (state.is === "downloading") return <Downloading titleId={titleId} source={source} state={state} />;
+  if (state.is === "downloading") return <Downloading titleId={titleId} source={source} />;
   const ready = state.is === "ready";
   return (
     <h2 id={titleId} className={`font-semibold ${ready ? "text-pass" : ""}`}>
@@ -167,10 +168,11 @@ export function DownloadPopover({
  * mounted: that it started, each quarter of it, and that it failed. That it is ready is the
  * notification area's success message, which is read out.
  */
-export function DownloadAnnouncement({ state }: { readonly state: ModelState }) {
+export function DownloadAnnouncement({ state, source }: { readonly state: ModelState; readonly source: ProgressSource }) {
+  const progress = useDownloadProgress(source);
   return (
     <p aria-live="polite" className="sr-only">
-      {downloadProgress.said(state)}
+      {downloadProgress.said(state, progress)}
     </p>
   );
 }

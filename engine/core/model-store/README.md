@@ -33,16 +33,17 @@ outlives a project; and the client of the download worker
     app was loaded. The Session calls it after a model stage that ended with
     `model-missing`, `model-damaged` or `self-test-failed`.
   - `progress()`, `subscribeProgress(listener)`: the latest bytes done of all
-    while a download goes, from `progress` and `receiving` alike; undefined
-    before the worker's first report and after the download ended. A
-    `receiving` reply changes nothing in the engine's state, so it re-renders
-    only what subscribes (docs/designs/model-stage.md, appendix D, D-11).
+    while a download goes, 0 of all as it starts; undefined when no download
+    goes. A `progress` reply changes nothing in the engine's state, so it
+    re-renders only what subscribes (docs/designs/model-stage.md, appendix D,
+    D-11).
 
 ## Invariants
 
 - **The states and their changes** are TP 11's table: `checking` until the
   status arrives, then `ready` or `absent` with whether the user agreed;
-  `downloading` with bytes done and in all; `ready` once every piece is stored;
+  `downloading`, with no bytes (they are `progress()`); `ready` once every
+  piece is stored;
   `failed` with the worker's code, HTTP status and the bytes the download
   kept; `absent`, agreed, when a
   check removed pieces; `absent`, not agreed, once removed.

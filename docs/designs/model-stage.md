@@ -2897,7 +2897,7 @@ are named in D4, and are not rewritten.
 | D-8 | When the download ends, the popover, if open, says "The model is ready.", and the notification area shows the same as a success message that goes by itself | owner, 19 Dec |
 | D-9 | A screen reader is told, by a visually hidden live region beside the Auto button, that the download started, each quarter of it, and that it failed; that it ended is the success message, which is read out. The bar's own value is not a live region | this design |
 | D-10 | While the model downloads or its download failed, a press of the Auto button opens the popover whatever tab is in front, as the popover runs nothing | this design |
-| D-11 | The bytes of a piece arriving never change the engine's state, whose every change re-renders the whole app. They are told apart (`Engine.model.progress`), and only the popover's numbers and the line along the Auto button read them. The engine's state changes once for each piece stored, as before. The first build put them in the state, which re-rendered the whole app up to four times a second for the whole download; the owner: "That is really bad implementation then. I did not approve it." | owner, 19 Dec |
+| D-11 | The download's bytes never change the engine's state, whose every change re-renders the whole app. `ModelState`'s `downloading` holds no bytes, and the state changes only as the download starts, fails or ends. The bytes are told apart (`Engine.model.progress`), and only the popover's numbers, the line along the Auto button and the screen reader's live region read them. The first build put them in the state, which re-rendered the whole app up to four times a second for the whole download; the owner: "That is really bad implementation then. I did not approve it." A second build still changed the state once for each piece stored; the owner: "Even this shall not happen" | owner, 19 Dec |
 | D-12 | With no document open, the Auto button still opens the popover while the model downloads or its download failed. Once the model is stored it is disabled, as before. With no document open, the download shows there only while the settings ask for the model, as a document's run decides it (this design) | owner, 19 Dec |
 
 ### D2. What the user sees
@@ -2931,14 +2931,14 @@ are named in D4, and are not rewritten.
 
 *   `engine/fetch/fetchWorker.ts` tells `download.ts` the bytes of a piece
     received so far, at most every 250 ms. `download.ts` reports them as
-    `receiving`, `done` being the bytes stored and those received, and
-    reports `progress` after each piece stored. A failed download's reply
-    carries `kept`: the bytes stored, which the next download does not
-    fetch again, of all.
+    `progress`, `done` being the bytes stored and those received, and again
+    after each piece stored. A failed download's reply carries `kept`: the
+    bytes stored, which the next download does not fetch again, of all.
 *   The download client (`engine/core/model-store/client.ts`) keeps the
-    latest of either report apart from the engine's state, as
-    `Engine.model.progress()`, with `subscribeProgress` (D-11). Only
-    `progress` changes `ModelState`'s `downloading`.
+    latest report apart from the engine's state, as
+    `Engine.model.progress()`, with `subscribeProgress` (D-11).
+    `ModelState`'s `downloading` holds no bytes: the state changes as the
+    download starts, and again when it ends or fails.
 *   `ModelState`'s `failed` carries the same `kept`, when the download
     itself failed. A worker that stops carries none.
 *   The app works the speed out from the progress it sees, with the page's
@@ -2955,6 +2955,7 @@ are named in D4, and are not rewritten.
 | Section 13, the row `failed`: a press offers to download again | A press opens the popover, which offers to download again (D-6) |
 | CUJ 14: pressing the button offers to download again | The popover offers it, and says what was kept |
 | Section 11: progress after each piece | Also while a piece arrives (D-5) |
+| Section 11's table: `downloading`, with bytes done and bytes in all | `downloading` alone; the bytes are `Engine.model.progress` (D-11) |
 
 ### D5. Wording
 

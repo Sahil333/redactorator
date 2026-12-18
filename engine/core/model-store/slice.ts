@@ -15,7 +15,7 @@ export interface ModelPart {
 /** What the download worker answered, or that a download starts. */
 export type ModelChange =
   | { readonly type: "modelStatus"; readonly stored: boolean; readonly agreed: boolean }
-  | { readonly type: "modelProgress"; readonly done: number; readonly of: number }
+  | { readonly type: "modelDownloading" }
   | { readonly type: "modelReady" }
   /** `removed`: the stored pieces a check found missing or wrong, and deleted. */
   | { readonly type: "modelChecked"; readonly removed: number }
@@ -25,13 +25,14 @@ export type ModelChange =
 export const firstModel: ModelPart = { state: { is: "checking" }, settingsRead: false };
 
 const ready: ModelState = { is: "ready" };
+const downloading: ModelState = { is: "downloading" };
 
 function next(state: ModelState, change: ModelChange): ModelState {
   switch (change.type) {
     case "modelStatus":
       return change.stored ? ready : { is: "absent", agreed: change.agreed };
-    case "modelProgress":
-      return { is: "downloading", done: change.done, of: change.of };
+    case "modelDownloading":
+      return downloading;
     case "modelReady":
       return ready;
     // Only a stored model is checked, and only an agreed one is stored.

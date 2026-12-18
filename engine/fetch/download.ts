@@ -85,8 +85,8 @@ async function missingPieces(store: Store, file: ModelFiles["files"][number]): P
 
 /**
  * Stores each piece not stored yet, one after another, then each file's marker; no retry. It
- * reports the bytes stored after each piece, and as `receiving` those of the piece being fetched as
- * they arrive; a failure carries the bytes stored.
+ * reports the bytes stored, with those of the piece being fetched as they arrive; a failure carries
+ * the bytes stored.
  */
 async function download(host: DownloadHost): Promise<FetchReply> {
   const { files } = host.files;
@@ -99,7 +99,7 @@ async function download(host: DownloadHost): Promise<FetchReply> {
   try {
     for (const [at, file] of files.entries()) {
       for (const piece of missing[at] ?? []) {
-        await storePiece(host, piece, (bytes) => host.reply({ type: "receiving", done: done + bytes, of }));
+        await storePiece(host, piece, (bytes) => host.reply({ type: "progress", done: done + bytes, of }));
         done += piece.size;
         host.reply({ type: "progress", done, of });
       }

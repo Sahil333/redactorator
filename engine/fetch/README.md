@@ -35,9 +35,9 @@ Nothing imports this folder but the tests; the host starts the worker from
   - `download`: for each file whose marker is not there, each piece not stored
     is fetched, one after another; its hash checked; and it is written as a
     file of its own, whole or not at all; then the file's marker is written.
-    It reports `progress` first with what is stored already and after each
-    piece, and `receiving` while each piece arrives, with its bytes received
-    so far added (docs/designs/model-stage.md, appendix D). A download that fails answers
+    It reports `progress` first with what is stored already, then while each
+    piece arrives, with its bytes received so far added, and after each piece
+    (docs/designs/model-stage.md, appendix D). A download that fails answers
     `failed` with `kept`: the bytes stored, of all. When every file is
     stored it deletes the folders under `models/` that hold no current file,
     an older model's, and answers `ready`. A list with no files fails at once

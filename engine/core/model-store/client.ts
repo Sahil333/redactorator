@@ -59,12 +59,8 @@ export function modelStoreClient(
         bytesInAll = reply.bytesInAll;
         host.dispatch({ type: "modelStatus", stored: reply.stored, agreed: reply.agreed });
         return;
+      // Progress changes nothing in the engine's state, so nothing re-renders but what subscribes to it (D-11).
       case "progress":
-        tell({ done: reply.done, of: reply.of });
-        host.dispatch({ type: "modelProgress", done: reply.done, of: reply.of });
-        return;
-      // A piece arriving changes nothing in the engine's state, so nothing re-renders but what subscribes to it.
-      case "receiving":
         if (downloading) tell({ done: reply.done, of: reply.of });
         return;
       case "ready":
@@ -120,7 +116,8 @@ export function modelStoreClient(
       const { is } = host.state();
       if (downloading || (is !== "absent" && is !== "failed")) return;
       downloading = true;
-      host.dispatch({ type: "modelProgress", done: 0, of: bytesInAll });
+      tell({ done: 0, of: bytesInAll });
+      host.dispatch({ type: "modelDownloading" });
       if (agree) post({ type: "agree" });
       post({ type: "download" });
     },

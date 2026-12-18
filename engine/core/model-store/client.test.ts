@@ -23,45 +23,55 @@ function clientWithWorker() {
     state: () => state,
     dispatch: (change) => {
       changes.push(change);
-      if (change.type === "modelProgress") state = { is: "downloading", done: change.done, of: change.of };
+      if (change.type === "modelDownloading") state = { is: "downloading" };
     },
     inUse: () => false,
   });
-  return { client, changes, reply: (reply: FetchReply) => answer(reply) };
+  const reply = (message: FetchReply) => answer(message);
+  reply({ type: "status", stored: false, agreed: true, bytesInAll: 10_000_000 });
+  return { client, changes, reply };
 }
 
-// The bytes of a piece arriving, told up to four times a second, are kept out of the engine's
-// state: a change of that state re-renders the whole app (docs/designs/model-stage.md, appendix D, D-11).
+// The download's bytes are kept out of the engine's state, whose every change re-renders the whole
+// app: it changes as the download starts, ends or fails, and never as bytes arrive
+// (docs/designs/model-stage.md, appendix D, D-11).
 describe("the download client's progress", () => {
-  test("a piece arriving is told to the progress's listeners and changes nothing in the engine's state", () => {
+  test("progress is told to the progress's listeners and changes nothing in the engine's state", () => {
     const { client, changes, reply } = clientWithWorker();
     const told: unknown[] = [];
     client.subscribeProgress(() => told.push(client.progress()));
+
     client.download(false);
-    const before = changes.length;
+    reply({ type: "progress", done: 3_000_000, of: 10_000_000 });
+    reply({ type: "progress", done: 8_000_000, of: 10_000_000 });
 
-    reply({ type: "receiving", done: 3_000_000, of: 10_000_000 });
-    reply({ type: "receiving", done: 5_000_000, of: 10_000_000 });
-
-    expect(changes.length).toBe(before);
+    expect(changes.slice(1)).toEqual([{ type: "modelDownloading" }]);
     expect(told).toEqual([
+      { done: 0, of: 10_000_000 },
       { done: 3_000_000, of: 10_000_000 },
-      { done: 5_000_000, of: 10_000_000 },
+      { done: 8_000_000, of: 10_000_000 },
     ]);
   });
 
-  test("a piece stored changes the engine's state and the progress; the end of the download clears the progress", () => {
+  test("the end of the download changes the engine's state once and clears the progress", () => {
     const { client, changes, reply } = clientWithWorker();
     client.download(false);
+    reply({ type: "progress", done: 10_000_000, of: 10_000_000 });
 
+    reply({ type: "ready" });
+
+    expect(changes.slice(1)).toEqual([{ type: "modelDownloading" }, { type: "modelReady" }]);
+    expect(client.progress()).toBeUndefined();
+  });
+
+  test("a failure clears the progress, and progress told after it is not taken", () => {
+    const { client, reply } = clientWithWorker();
+    client.download(false);
     reply({ type: "progress", done: 8_000_000, of: 10_000_000 });
-    expect(changes.at(-1)).toEqual({ type: "modelProgress", done: 8_000_000, of: 10_000_000 });
-    expect(client.progress()).toEqual({ done: 8_000_000, of: 10_000_000 });
 
     reply({ type: "failed", code: "fetch-failed", kept: { done: 8_000_000, of: 10_000_000 } });
     expect(client.progress()).toBeUndefined();
-    // A piece told after the failure is not progress.
-    reply({ type: "receiving", done: 9_000_000, of: 10_000_000 });
+    reply({ type: "progress", done: 9_000_000, of: 10_000_000 });
     expect(client.progress()).toBeUndefined();
   });
 
@@ -70,9 +80,8 @@ describe("the download client's progress", () => {
     let told = 0;
     const stop = client.subscribeProgress(() => (told += 1));
     client.download(false);
-    reply({ type: "receiving", done: 1, of: 10 });
     stop();
-    reply({ type: "receiving", done: 2, of: 10 });
+    reply({ type: "progress", done: 2, of: 10 });
     expect(told).toBe(1);
   });
 });

@@ -123,9 +123,10 @@ Download opens the download's popover under the button (`DownloadPopover`,
 "The model is downloading." as its description and hover text, and a press
 opens the popover: a bar, and "312 of 665 MB · 4.2 MB/s · about 1 min left",
 the speed worked out from the last 20 seconds of progress. The bar, its
-numbers and the button's line read the bytes as they arrive from
-`Engine.model.progress` (`model.progress` in `ModelControls`), which is kept
-out of the engine's state, so nothing else re-renders as they arrive. With no
+numbers, the button's line and the live region read the bytes from
+`Engine.model.progress` (`model.progress` in `ModelControls`). The engine's
+state holds no bytes and changes only as the download starts, fails or ends,
+so nothing else re-renders during the download. With no
 document open the button opens the popover too while the model downloads or
 its download failed, as long as the settings ask for the model, and is
 disabled once it is stored. After a download

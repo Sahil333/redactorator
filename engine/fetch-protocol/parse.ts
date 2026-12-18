@@ -47,8 +47,7 @@ export function parseFetchReply(data: unknown): FetchReply | undefined {
         ? { type: "status", stored: data.stored, agreed: data.agreed, bytesInAll: data.bytesInAll }
         : undefined;
     case "progress":
-    case "receiving":
-      return isCount(data.done) && isCount(data.of) ? { type: data.type, done: data.done, of: data.of } : undefined;
+      return isCount(data.done) && isCount(data.of) ? { type: "progress", done: data.done, of: data.of } : undefined;
     case "ready":
       return { type: "ready" };
     case "checked":

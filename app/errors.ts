@@ -259,10 +259,10 @@ export const downloadProgress = {
   line: (amount: string, bytesASecond: number | undefined, bytesLeft: number) =>
     bytesASecond === undefined ? `${amount} · Working out time left…` : `${amount} · ${speedText(bytesASecond)} · ${timeLeftText(bytesLeft / bytesASecond)}`,
   kept: (done: number, of: number) => `${amountText(done, of)} are kept; downloading again fetches the rest.`,
-  /** Said once as the download starts, at each quarter, and when it fails; nothing else. */
-  said: (state: ModelState): string | undefined => {
+  /** Said once as the download starts, at each quarter of `progress`, and when it fails; nothing else. */
+  said: (state: ModelState, { done, of }: { readonly done: number; readonly of: number }): string | undefined => {
     if (state.is === "failed") return downloadFailedText(state.code).title;
     if (state.is !== "downloading") return undefined;
-    return downloadQuarters[state.of === 0 ? 0 : Math.min(3, Math.floor((state.done * 4) / state.of))];
+    return downloadQuarters[of === 0 ? 0 : Math.min(3, Math.floor((done * 4) / of))];
   },
 };

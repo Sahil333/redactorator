@@ -56,7 +56,7 @@ export function AutoControls({ profile, onSetProfile, findings, off, model }: Au
   return (
     <div className="flex items-center gap-2">
       <RunButton findings={findings} off={off} model={model} />
-      <DownloadAnnouncement state={model.state} />
+      <DownloadAnnouncement state={model.state} source={model.progress} />
       <button
         ref={chipRef}
         type="button"
@@ -179,7 +179,7 @@ function Line({ findings, idle, model, download }: { readonly findings: Findings
     const searched = running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
     return <span aria-hidden="true" className={autoLine} style={{ width: `${searched * 100}%` }} />;
   }
-  return download === "downloading" && model.state.is === "downloading" ? <DownloadLine source={model.progress} state={model.state} /> : null;
+  return download === "downloading" ? <DownloadLine source={model.progress} /> : null;
 }
 
 /**
