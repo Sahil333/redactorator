@@ -61,6 +61,6 @@ echo "Stored the settings as redactorator-settings."
 
 if gc compute instances describe "$HOST_NAME" --zone="$ZONE" >/dev/null 2>&1; then
   gc compute ssh "$HOST_NAME" --zone="$ZONE" --tunnel-through-iap \
-    --command="sudo systemctl try-restart redactorator.service litestream.service"
+    --command="[ ! -d /opt/redactorator/releases ] || sudo systemctl try-restart redactorator.service litestream.service"
   echo "Restarted the server and Litestream on $HOST_NAME, each if it was running."
 fi
