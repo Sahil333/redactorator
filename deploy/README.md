@@ -377,6 +377,10 @@ CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud compute project-info describe --pr
   --format="value(commonInstanceMetadata.items.redactorator-live-release)"
 ```
 
+`gcloud` prints the project's address when it records the value
+(`Updated [https://www.googleapis.com/compute/v1/projects/<PROJECT>]`); like
+every real name, it is never copied into the repository.
+
 On a host that has not gone live, nothing is checked or recorded and it
 says so: run it again after `redactorator-go-live`. It cannot see an
 extra request a browser makes; the switched-off list of
