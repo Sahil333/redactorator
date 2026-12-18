@@ -86,14 +86,20 @@ if [[ -z $asset ]]; then
 fi
 paths+=("/assets/$asset")
 # A switch may have just restarted the server, which first reads its settings and secrets.
-for _ in $(seq 60); do
-  curl -s -o /dev/null "http://127.0.0.1:$PORT/api/v1/account" && break
+for try in $(seq 60); do
+  curl -s --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/api/v1/account" && break
+  if ((try == 60)); then
+    echo "not-answering"
+    exit 0
+  fi
   sleep 1
 done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for path in "${paths[@]}"; do
-  status=$(curl -sS -o "$work/body" -D "$work/head" -w '%{http_code}' "http://127.0.0.1:$PORT$path") || true
+  : >"$work/body"
+  : >"$work/head"
+  status=$(curl -sS --max-time 60 -o "$work/body" -D "$work/head" -w '%{http_code}' "http://127.0.0.1:$PORT$path") || true
   fields=(served "$path" "$status" "$(sha256sum <"$work/body" | cut -d ' ' -f 1)")
   for name in "${compared[@]}"; do
     fields+=("$(header "$name" "$work/head")")
@@ -112,7 +118,7 @@ served() {
 through_cloudflare() {
   : >"$work/body"
   : >"$work/head"
-  curl -sS --compressed -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1" || true
+  curl -sS --compressed --max-time 120 -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1" || true
 }
 
 fault() { echo "$1" >>"$work/faults"; }
@@ -201,6 +207,10 @@ $served_on_host" | tr -d '\r' >"$work/served"; then
     return
   fi
   release=$(awk -F '\t' '$1 == "release" { print $2 }' "$work/served")
+  if grep -qx not-answering "$work/served"; then
+    echo "The server runs on the host but did not answer on 127.0.0.1 within a minute; nothing was checked or recorded. Look at its log on the host (journalctl -u redactorator)." >&2
+    exit 1
+  fi
   if grep -qx no-asset "$work/served"; then
     echo "The release in use has no file under /assets/, so the check cannot show Cloudflare keeps them; nothing was checked or recorded." >&2
     exit 1
