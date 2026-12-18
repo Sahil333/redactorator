@@ -18,10 +18,13 @@ function useDownloadProgress(source: ProgressSource, state: Extract<ModelState, 
   return useSyncExternalStore(source?.subscribeProgress ?? noSubscription, source?.progress ?? noProgress) ?? state;
 }
 
+/** The line along the Auto button's bottom edge, for a run's pages and for the model's download. */
+export const autoLine = "absolute bottom-0 left-0 h-[3px] bg-pass";
+
 /** The line along the Auto button's bottom edge while the model downloads. */
 export function DownloadLine({ source, state }: { readonly source: ProgressSource; readonly state: Extract<ModelState, { is: "downloading" }> }) {
   const { done, of } = useDownloadProgress(source, state);
-  return <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${of === 0 ? 0 : (done / of) * 100}%` }} />;
+  return <span aria-hidden="true" className={autoLine} style={{ width: `${of === 0 ? 0 : (done / of) * 100}%` }} />;
 }
 
 /** One progress update: when it came, and the bytes done then. */

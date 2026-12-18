@@ -5,7 +5,7 @@ import type { DocumentDetection, ModelState } from "../engine/api/state";
 import type { Profile } from "../engine/model/detection";
 import { DownloadModelDialog } from "./DownloadModelDialog";
 import { downloadProgress, lockText } from "./errors";
-import { DownloadAnnouncement, DownloadLine, DownloadPopover, type ProgressSource } from "./ModelDownload";
+import { autoLine, DownloadAnnouncement, DownloadLine, DownloadPopover, type ProgressSource } from "./ModelDownload";
 import { keepStorage } from "./useProjectsFolder";
 import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
@@ -177,7 +177,7 @@ function Line({ findings, idle, model, download }: { readonly findings: Findings
   if (!idle) {
     // None while the model starts.
     const searched = running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
-    return <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] bg-pass" style={{ width: `${searched * 100}%` }} />;
+    return <span aria-hidden="true" className={autoLine} style={{ width: `${searched * 100}%` }} />;
   }
   return download === "downloading" && model.state.is === "downloading" ? <DownloadLine source={model.progress} state={model.state} /> : null;
 }
