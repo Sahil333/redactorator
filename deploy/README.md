@@ -257,15 +257,19 @@ changes at Cloudflare or Auth0: the tunnel's token, the secrets and the
 settings stay in the project.
 
 Before, if the old host still answers: `<APP_URL>/api/v1/backups` answers
-200, and the newest object under the backup is recent:
+200, which says every change has been copied. The newest object under the
+backup shows when the accounts file last changed; with nothing changing,
+Litestream writes nothing, so it may be hours old:
 
 ```sh
 CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud storage ls -l -r "gs://<BACKUP_BUCKET>/accounts/**" \
-  --project <PROJECT> | sort -k2 | tail -3
+  --project <PROJECT> | grep -v '^TOTAL' | sort -k2 | tail -3
 ```
 
 Note an account that exists, and what `sudo redactorator-account show
-<email>` prints for it. Then:
+<email>` prints for it on the host. Keep this section open where you can
+read it: step 3 checks out an older commit, whose runbook may not have it.
+Then:
 
 1. `bash deploy/gcp/host <the old name> --delete`. `gcloud` names the
    machine and asks. Until this is done the next step refuses, so two
@@ -277,7 +281,8 @@ Note an account that exists, and what `sudo redactorator-account show
    "The check through Cloudflare" shows; the first 12 hex digits), and run
    `bash deploy/release`, with `--emergency` if the recorded id ends in
    `-emergency`. It installs, places and switches, starts nothing, and says
-   the host has not gone live.
+   the host has not gone live. Check out the branch you were on again once
+   step 5 has passed.
 4. On the host: `sudo redactorator-restore`. It brings the newest backup
    back and asks for an address: give the one noted before, and see the same
    account. Then `sudo redactorator-go-live`, which prints `active` three
@@ -293,7 +298,8 @@ their own copy of `deploy/names.env`.
 
 **Practised once** (slice D4, 2026-12-18 in UTC, the 19th in India), on the
 live host, with the owner present and only the owners' test accounts on it.
-Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old,
+Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old
+(the alerts' trials had just restarted Litestream),
 and the release recorded was the one checked out. As a trial of step 4, the
 restore's own `litestream restore` was run on the old host into a temporary
 folder, as the server's user: the file passed SQLite's `integrity_check` with
@@ -324,8 +330,8 @@ sign in again and to read this section.
   21:50:30. A second trial restore, of the backup as Litestream wrote it on
   the new host, matched the live file's counts and passed `integrity_check`.
 - The app answered again at 21:45:01, about 6 minutes after the delete
-  began. That is less than the 10 minutes an alert waits for, so none
-  opened. The server's and the backups' checks each recorded one round of
+  began. No region went 10 minutes without a pass, so no alert opened; an
+  outage shorter than about 10 minutes opens none. The server's and the backups' checks each recorded one round of
   failures from every region; the marker, which R2 serves, never failed. A
   rebuild that takes longer opens "The server answers" and
   "Backups are being copied", and they close once the new host answers.
@@ -553,7 +559,7 @@ The first two ran at the same time. Litestream's took longer because the
 server answers 200 for 10 minutes after the last heartbeat, and the alert
 then waits 10 more. Stopping the server also opened "Backups are being
 copied", at 21:26:14, closed at 21:30:24. While the model rule was off the
-marker answered 404, from the server. The owner's first switch back on, at
+marker answered 404. The owner's first switch back on, at
 about 21:00, did not take; the marker answered 200 again from 21:06.
 
 ## Once a month
@@ -565,10 +571,15 @@ An owner, on a day of their choosing:
   `cloudflared` (`github.com/cloudflare/cloudflared/releases`) against the
   versions written at the top of `deploy/host/install`. Debian's own updates
   install by themselves and do not cover these three. `install` runs only on
-  a new host, so a newer version is a change to `deploy/host/install`, with
-  its SHA-256, in a pull request, which a rebuilt host then gets; on the
-  live host it is installed by hand, as root, the way `install` does it, and
-  its service restarted with `sudo systemctl try-restart <service>`.
+  a new host, so a newer version is first a change to the version at the top
+  of `deploy/host/install` (for Litestream and `cloudflared` with the
+  SHA-256 their release page gives), in a pull request, which a rebuilt host
+  then gets. On the live host, as root: for Node, `apt-get update && apt-get
+  install -y nodejs=<the version>`, then `systemctl try-restart
+  redactorator`; for the other two, the `.deb` downloaded from the address
+  `install` names, checked with `sha256sum -c` against the new SHA-256,
+  `dpkg -i` on it, then `systemctl try-restart` on `litestream` or
+  `cloudflared`. Not yet done on the live host.
 - **The check.** `bash deploy/release --check`, since Cloudflare adds
   features and none is checked between releases.
 - **Cloudflare's usage.** In Cloudflare's dashboard, **R2**: the model's
@@ -762,7 +773,8 @@ identity.
 
 The alert, made with Monitoring's REST address (`POST
 https://monitoring.googleapis.com/v3/projects/<P>/alertPolicies`), since
-`gcloud` makes alert policies only in its alpha and beta commands: a
+`gcloud` makes alert policies only in its alpha and beta commands (slice D4
+found them outside those in `gcloud` 580): a
 `conditionAbsent` of `7200s` on
 
 ```text

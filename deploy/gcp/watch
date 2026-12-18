@@ -36,7 +36,9 @@ monitoring() {
 pick() {
   node -e '
     const [list, field] = process.argv.slice(1);
-    const items = JSON.parse(require("fs").readFileSync(0, "utf8"))[list] ?? [];
+    const answer = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    if (answer.error) { console.error(answer.error.message); process.exit(1); }
+    const items = answer[list] ?? [];
     for (const item of items) console.log(item[field]);
   ' "$@"
 }
@@ -79,7 +81,9 @@ uptime_check() {
 alert_filters() {
   monitoring alertPolicies --get --data-urlencode "filter=display_name=\"$1\"" |
     node -e '
-      const items = JSON.parse(require("fs").readFileSync(0, "utf8")).alertPolicies ?? [];
+      const answer = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      if (answer.error) { console.error(answer.error.message); process.exit(1); }
+      const items = answer.alertPolicies ?? [];
       for (const item of items) console.log(item.conditions?.[0]?.conditionThreshold?.filter ?? "");
     '
 }
@@ -89,7 +93,7 @@ alert_filters() {
 # again; ALERT_EMAIL is told both times. `advice` is the email's text. An alert of that name on
 # another check, left by a check deleted and made again, would never open: it stops on that.
 alert() {
-  local title=$1 id=$2 advice=$3 filters body
+  local title=$1 id=$2 advice=$3 filters body answer
   filters=$(alert_filters "$title")
   if [[ -n $filters ]]; then
     if [[ $filters == *$'\n'* || $filters != *"metric.label.check_id=\"$id\""* ]]; then
@@ -125,7 +129,11 @@ alert() {
       notificationChannels: [channel],
     }));
   ' "$title" "$id" "$advice" "$channel")
-  monitoring alertPolicies --data-binary "$body" >/dev/null
+  # Google's answer says why, when it refuses the alert.
+  if ! answer=$(monitoring alertPolicies --data-binary "$body"); then
+    echo "$answer" >&2
+    exit 1
+  fi
   echo "Made the alert \"$title\"."
 }
 

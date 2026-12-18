@@ -474,21 +474,26 @@ alerts" and "A rebuilt host", has the times. What it found:
     22 minutes after, since the server answers 200 for 10 minutes after the
     last heartbeat; the server stopped, 12 minutes after, with the backups'
     alert beside it, since its answer comes from the server. Each closed
-    within about 3 minutes of being put back.
+    within about 3 minutes of being put back. Ten minutes is the shortest
+    wait the rule allows, so CUJs 6 and 7's "about 10 minutes" is 12 to 13
+    in practice, and H9's "about 20 minutes" for backups is 22, with the
+    email a minute or two after.
 3.  **`gcloud` has alert policies outside its alpha and beta commands** in
     the SDK the owner has (580), but lists email destinations only in them.
     The script uses Monitoring's REST address for both (entry 9).
 4.  **Holds: the rebuild, practised once,** as section 10 gives it, with
     the scripts on main: 7 minutes 25 seconds from the delete to the
-    passing check (H10). Before the delete, the restore's own `litestream
+    passing check (H10). Claude ran each step with the owner present, who
+    said yes to the delete; no second owner followed the runbook alone, so
+    that part of H7 is still to be seen. Before the delete, the restore's own `litestream
     restore` was tried on the old host into a temporary folder, and after
     it a second trial restore read what Litestream wrote on the new host;
     both matched the live file. Litestream, started on the restored file,
     found the database behind the backup and went on from the backup's
     last position.
-5.  **A rebuild shorter than 10 minutes opens no alert.** The app was
-    unreachable for about 6 minutes; the checks recorded it, the alerts did
-    not open.
+5.  **An outage shorter than about 10 minutes opens no alert.** The app
+    was unreachable for about 6 minutes of the rebuild; the checks recorded
+    it, and no region went 10 minutes without a pass.
 6.  **Found beside it.** After a rebuild the names file has a new
     `HOST_NAME`, and both owners' copies must change with it (section 10).
 
@@ -1061,8 +1066,8 @@ close.
 | What is watched | How | Alert when |
 | --- | --- | --- |
 | The server answers | Google's uptime check asks `https://app.localguardai.com/api/v1/account` every 5 minutes with no cookie, and expects 401 and the word `signed-out`. One request passes through Cloudflare, the tunnel and the server | two checks in a row fail: no region's check passed for 10 minutes (Found, D4, item 1) |
-| The model rule works | a second uptime check asks for the marker of section 5 every 5 minutes and expects it | two checks in a row fail |
-| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host for `http://127.0.0.1:<HEARTBEAT_PORT>/heartbeat`, an address that is not reachable through the tunnel. A third uptime check asks `https://app.localguardai.com/api/v1/backups` every 5 minutes; the server answers 200 if a heartbeat came in the last 10 minutes and 503 if not (Found, item 6; entry 30) | two checks in a row fail |
+| The model rule works | a second uptime check asks for the marker of section 5 every 5 minutes and expects it | as above |
+| Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host for `http://127.0.0.1:<HEARTBEAT_PORT>/heartbeat`, an address that is not reachable through the tunnel. A third uptime check asks `https://app.localguardai.com/api/v1/backups` every 5 minutes; the server answers 200 if a heartbeat came in the last 10 minutes and 503 if not (Found, item 6; entry 30) | as above |
 | Spending | Google's billing budget, 1,000 rupees a month (exists; the owner's) | 50, 90 and 100 per cent of it |
 
 Nothing runs on the host for any of these.
