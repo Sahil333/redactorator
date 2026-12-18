@@ -123,7 +123,8 @@ file on the host.
 In this order. Browser Cache TTL comes first: while it is at its default, a
 browser keeps for 4 hours whatever answer Cloudflare marks as kept, a 404
 for the marker included (`docs/designs/hosting.md`, found in slice D1,
-item 2). Each "See" but the last runs from any machine, with no sign-in.
+item 2). Each `curl` "See" runs from any machine, with no sign-in; the
+dashboard's own needs the owner's sign-in, and the check needs `gcloud`.
 
 All but the last done on 2026-12-19, by Claude in the owner's signed-in
 browser, each "See" checked as it was done. The check passed that day as a
