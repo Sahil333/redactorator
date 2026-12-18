@@ -1,7 +1,6 @@
 // The model's state at the engine root, beside the PDF worker's status, so it outlives a project
 // (docs/designs/model-stage.md, Technical Plan, section 11).
 import type { ModelState } from "../../api/state";
-import type { DownloadErrorCode } from "../../model/errors";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
 import type { Settings } from "../../model/project";

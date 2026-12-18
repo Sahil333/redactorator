@@ -80,7 +80,7 @@ function Failed({ titleId, state, onDownloadAgain }: { readonly titleId: string;
       <h2 id={titleId} className="font-semibold text-mark">
         {title}
       </h2>
-      {state.kept !== undefined && state.kept.done > 0 && <p className="mt-1">{downloadProgress.kept(state.kept.done, state.kept.of)}</p>}
+      {state.kept !== undefined && state.kept.done > 0 && state.kept.done < state.kept.of && <p className="mt-1">{downloadProgress.kept(state.kept.done, state.kept.of)}</p>}
       <p className="mt-1">{text}</p>
       <div className="mt-3 flex justify-end">
         <button type="button" onClick={onDownloadAgain} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">

@@ -2910,7 +2910,8 @@ are named in D4, and are not rewritten.
     Megabytes are millions of bytes, as the download question's size is.
 *   **After a failure** the popover's title is the failure's first sentence,
     as the dialog's was ("The model could not be downloaded.", or "There is
-    not enough space to keep the model."). Then, when pieces were stored,
+    not enough space to keep the model."). Then, when some pieces but not
+    all were stored,
     "312 of 665 MB are kept; downloading again fetches the rest."; then the
     rest of the failure's text; then Download again, which starts the
     download in the same popover.
