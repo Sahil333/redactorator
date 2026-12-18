@@ -14,7 +14,8 @@ Slice D1 wrote: a second machine's `gcloud` configuration, the project's
 set-up, the pack, and the proof. Slice D2 wrote: the first host, secrets and
 settings, the model, releases, going back, the emergency release and the
 `account` command. Slice D3 wrote the check through Cloudflare and the
-release in use. Later slices add the alerts and the rebuild.
+release in use. Slice D4 wrote the alerts, the rebuilt host and the monthly
+line; slice D5 the documents outside `deploy/`.
 
 Every command below runs from the repository's folder, on an owner's own
 machine unless it says "on the host". That machine needs the Google Cloud
@@ -283,14 +284,53 @@ Note an account that exists, and what `sudo redactorator-account show
    times.
 5. `bash deploy/release --check`. It passes and records the release again.
 
-Then: sign in through `<APP_URL>` as the account noted before. The app's
-check-in after a sign-in writes to the accounts file (the server logs each
-record it gives), and a new object appears under the backup within a
-minute. `<APP_URL>/api/v1/backups` answers 200. The alerts opened
-while the host was gone close by themselves within about 10 minutes. Both
-owners change `HOST_NAME` in their own copy of `deploy/names.env`.
+Then: sign in through `<APP_URL>` as the account noted before. A sign-in
+writes a `signed-in` event to the accounts file (`redactorator-account show`
+lists it), and a new object appears under the backup within a minute.
+`<APP_URL>/api/v1/backups` answers 200. The alerts opened while the host was
+gone close by themselves once it answers. Both owners change `HOST_NAME` in
+their own copy of `deploy/names.env`.
 
-REBUILD_RECORD
+**Practised once** (slice D4, 2026-12-18 in UTC, the 19th in India), on the
+live host, with the owner present and only the owners' test accounts on it.
+Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old,
+and the release recorded was the one checked out. As a trial of step 4, the
+restore's own `litestream restore` was run on the old host into a temporary
+folder, as the server's user: the file passed SQLite's `integrity_check` with
+the live file's counts, and was removed. Each step as written, by Claude, the
+owner saying yes to the delete:
+
+| Step | From | To | Took |
+| --- | --- | --- | --- |
+| 1. The old host deleted | 21:38:56 | 21:39:56 | 1 min 0 s |
+| 2. `HOST_NAME` changed, the new host made | 21:40:03 | 21:40:40 | 37 s |
+| 3. `deploy/release` of the recorded commit: build, copy, install, place with 86 pieces fetched, switch | 21:40:42 | 21:44:09 | 3 min 27 s |
+| 4. `redactorator-restore`, then `redactorator-go-live` | 21:44:19 | 21:45:01 | 42 s |
+| 5. `deploy/release --check`, passed and recorded | 21:45:43 | 21:46:21 | 38 s |
+| **From the delete to the passing check** | 21:38:56 | 21:46:21 | **7 min 25 s** |
+
+Well under the 6 hours of goal H10. It was fast because the commands were
+ready and the `gcloud` sign-in fresh; a person starting cold adds the time to
+sign in again and to read this section.
+
+- The restore printed the noted account exactly as `show` had printed it on
+  the old host: its id, `free`, never paid, no documents counted, and five
+  events, newest a `signed-in` by Google.
+- `go-live` printed `active` three times. On the restored file Litestream
+  logged `detected database behind replica`, read the backup's last
+  position, and went on numbering its copies from there.
+- The owner signed in through the app's address as that account at
+  21:50:29; the event was in the file and a new object under the backup at
+  21:50:30. A second trial restore, of the backup as Litestream wrote it on
+  the new host, matched the live file's counts and passed `integrity_check`.
+- The app answered again at 21:45:01, about 6 minutes after the delete
+  began. That is less than the 10 minutes an alert waits for, so none
+  opened. The server's and the backups' checks each recorded one round of
+  failures from every region; the marker, which R2 serves, never failed. A
+  rebuild that takes longer opens "The server answers" and
+  "Backups are being copied", and they close once the new host answers.
+- Nothing changed at Cloudflare or Auth0: the tunnel took the new host's
+  connection with the same token.
 
 ## What is on the host
 
@@ -498,14 +538,46 @@ What each email means and what to do:
 The results are in the console under **Monitoring** → **Uptime checks**, and
 the open and closed alerts under **Monitoring** → **Alerting**.
 
-**Each alert made to fire once** (slice D4, 2026-12-19, times in UTC; India
-is 5½ hours ahead):
+**Each alert made to fire once** (slice D4, 2026-12-18 in UTC, the 19th in
+India, which is 5½ hours ahead). "Opened" and "Closed" are Monitoring's own
+times; the owner saw each opening and closing email reach `ops@` within a
+minute or two of them, and did not note the exact minutes:
 
 | Alert | The fault | Fault at | Alert opened | Email at `ops@` | Put back | Closed |
 | --- | --- | --- | --- | --- | --- | --- |
-| The model rule works | the rule switched off in Cloudflare's dashboard | MODEL_FAULT | MODEL_OPEN | MODEL_EMAIL | MODEL_BACK | MODEL_CLOSED |
-| Backups are being copied | `sudo systemctl stop litestream` on the host | BACKUP_FAULT | BACKUP_OPEN | BACKUP_EMAIL | BACKUP_BACK | BACKUP_CLOSED |
-| The server answers | `sudo systemctl stop redactorator` on the host | SERVER_FAULT | SERVER_OPEN | SERVER_EMAIL | SERVER_BACK | SERVER_CLOSED |
+| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23 | 20:35:43 | about 13 min after the fault | 21:06 | 21:07:58 |
+| Backups are being copied | `sudo systemctl stop litestream` on the host | 20:20:00 | 20:42:16 | about 23 min after the fault | 21:07:21 | 21:10:07 |
+| The server answers | `sudo systemctl stop redactorator` on the host | 21:14:11 | 21:26:14 | about 13 min after the fault | 21:27:03 | 21:28:42 |
+
+The first two ran at the same time. Litestream's took longer because the
+server answers 200 for 10 minutes after the last heartbeat, and the alert
+then waits 10 more. Stopping the server also opened "Backups are being
+copied", at 21:26:14, closed at 21:30:24. While the model rule was off the
+marker answered 404, from the server. The owner's first switch back on, at
+about 21:00, did not take; the marker answered 200 again from 21:06.
+
+## Once a month
+
+An owner, on a day of their choosing:
+
+- **New versions.** Look at the releases of Node 24 (`deb.nodesource.com`),
+  Litestream (`github.com/benbjohnson/litestream/releases`) and
+  `cloudflared` (`github.com/cloudflare/cloudflared/releases`) against the
+  versions written at the top of `deploy/host/install`. Debian's own updates
+  install by themselves and do not cover these three. `install` runs only on
+  a new host, so a newer version is a change to `deploy/host/install`, with
+  its SHA-256, in a pull request, which a rebuilt host then gets; on the
+  live host it is installed by hand, as root, the way `install` does it, and
+  its service restarted with `sudo systemctl try-restart <service>`.
+- **The check.** `bash deploy/release --check`, since Cloudflare adds
+  features and none is checked between releases.
+- **Cloudflare's usage.** In Cloudflare's dashboard, **R2**: the model's
+  bucket stays inside the free 10 GB, and nothing on the account is billed.
+- **The disk.** On the host, `df -h /`. `place` refuses a release with less
+  than 5 GB free, and old releases and model pieces are never removed
+  (issue 145, item 8).
+- **The alerts.** In the console, **Monitoring** → **Uptime checks**: the
+  three pass. Nothing else tests that an email would still arrive.
 
 ## The pack
 

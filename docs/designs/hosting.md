@@ -458,6 +458,40 @@ What it found:
     *   A made-up tunnel token in a staged file made `pnpm test:tools` exit
         1, naming the file, the line and "a Cloudflare tunnel token".
 
+### Found when building (slice D4)
+
+Slice D4 made the checks and alerts of section 9 on 2026-12-18 (UTC; the
+19th in India), made each fire once, and practised the rebuild of section
+10 on the live host with the owner present. `deploy/README.md`, "The
+alerts" and "A rebuilt host", has the times. What it found:
+
+1.  **"Two checks in a row fail" is written as time.** Google runs each
+    check every 5 minutes from six regions, each with several checkers. An alert opens
+    when no region's check has passed for 10 minutes, and closes, with a
+    second email, when one passes again (entry 9).
+2.  **Holds.** Each alert fired once and its email reached `ops@`: the
+    model rule switched off, opened 12½ minutes after; Litestream stopped,
+    22 minutes after, since the server answers 200 for 10 minutes after the
+    last heartbeat; the server stopped, 12 minutes after, with the backups'
+    alert beside it, since its answer comes from the server. Each closed
+    within about 3 minutes of being put back.
+3.  **`gcloud` has alert policies outside its alpha and beta commands** in
+    the SDK the owner has (580), but lists email destinations only in them.
+    The script uses Monitoring's REST address for both (entry 9).
+4.  **Holds: the rebuild, practised once,** as section 10 gives it, with
+    the scripts on main: 7 minutes 25 seconds from the delete to the
+    passing check (H10). Before the delete, the restore's own `litestream
+    restore` was tried on the old host into a temporary folder, and after
+    it a second trial restore read what Litestream wrote on the new host;
+    both matched the live file. Litestream, started on the restored file,
+    found the database behind the backup and went on from the backup's
+    last position.
+5.  **A rebuild shorter than 10 minutes opens no alert.** The app was
+    unreachable for about 6 minutes; the checks recorded it, the alerts did
+    not open.
+6.  **Found beside it.** After a rebuild the names file has a new
+    `HOST_NAME`, and both owners' copies must change with it (section 10).
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: A person's first visit
@@ -1021,11 +1055,12 @@ this.
 ### 9. Watching it
 
 All four alerts are emails to `ops@`. The email destination and the spending
-alert exist already.
+alert exist already. The three alerts on the checks email again when they
+close.
 
 | What is watched | How | Alert when |
 | --- | --- | --- |
-| The server answers | Google's uptime check asks `https://app.localguardai.com/api/v1/account` every 5 minutes with no cookie, and expects 401 and the word `signed-out`. One request passes through Cloudflare, the tunnel and the server | two checks in a row fail |
+| The server answers | Google's uptime check asks `https://app.localguardai.com/api/v1/account` every 5 minutes with no cookie, and expects 401 and the word `signed-out`. One request passes through Cloudflare, the tunnel and the server | two checks in a row fail: no region's check passed for 10 minutes (Found, D4, item 1) |
 | The model rule works | a second uptime check asks for the marker of section 5 every 5 minutes and expects it | two checks in a row fail |
 | Backups are being copied | Litestream's heartbeat: every minute while every change is copied, it asks the server on the host for `http://127.0.0.1:<HEARTBEAT_PORT>/heartbeat`, an address that is not reachable through the tunnel. A third uptime check asks `https://app.localguardai.com/api/v1/backups` every 5 minutes; the server answers 200 if a heartbeat came in the last 10 minutes and 503 if not (Found, item 6; entry 30) | two checks in a row fail |
 | Spending | Google's billing budget, 1,000 rupees a month (exists; the owner's) | 50, 90 and 100 per cent of it |
@@ -1104,7 +1139,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 5.  `deploy/release --check`.
 
 The tunnel's token and the settings are the same, so nothing changes at
-Cloudflare or Auth0. Two things do not come back: asset files of releases
+Cloudflare or Auth0. Both owners change `HOST_NAME` in their own copy of the
+names file. Two things do not come back: asset files of releases
 older than the one in use, which a tab left open for days might still ask
 for, and the switch log.
 
@@ -1119,7 +1155,8 @@ host's fetch of 666 MB of pieces.
 
 This practises every step of a real rebuild, Litestream starting on a
 restored file among them. It cannot be repeated later without a few minutes
-of downtime for real users.
+of downtime for real users. Done on 2026-12-18 in 7 minutes 25 seconds
+(Found, D4, item 4).
 
 **Running the `account` command.** `redactorator-account` runs the built
 command of the release in use as the server's user, with the settings read
@@ -1895,11 +1932,16 @@ something changes nothing when what it would make is already there.
 *   **Type / Scope**: Script of `gcloud` commands.
 *   **Proposed Changes**: Uses the email destination that exists, found by
     the alert address in the names file. Makes the three uptime checks of
-    section 9 and an alert on each. `gcloud` makes
-    alert policies only in its alpha and beta commands, so the script uses
-    Monitoring's REST address with a token from
-    `gcloud auth print-access-token`. It does not make or change the
-    spending alert.
+    section 9 and an alert on each. `gcloud` lists email destinations only
+    in its alpha and beta commands, which an owner's machine may not have,
+    so the script uses Monitoring's REST address for the destination and
+    the alerts, with a token from `gcloud auth print-access-token` given to
+    `curl` on its input (slice D4 found `gcloud` 580 has alert policies
+    outside them). Each check asks every 5 minutes from every region, with
+    10 seconds to answer. Each alert counts the check's passes per region
+    over 10 minutes, takes the largest, and opens when it is below 1; it
+    emails when it opens and when it closes. Running it again changes
+    nothing that is there. It does not make or change the spending alert.
 
 **On the host**
 
