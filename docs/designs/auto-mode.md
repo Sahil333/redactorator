@@ -1215,7 +1215,7 @@ an older build stored and six tests open, stays as it is and still reads.
 
 | File | Holds | Written |
 | --- | --- | --- |
-| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked or rejected leaves only its run record (R2) |
+| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked leaves only its run record (R2; until D18, all marked or rejected) |
 | `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When the run ends with something to offer, with no changes yet; then on each change. A run's start removes it |
 | `<document id>.run.json` | The run record: the run's id, how it ended, the profile, each pack's id and version, the pages not searched, the number of hits per rule, the number of errors. No values | When each run ends, whatever its outcome, also when the Session's closing stopped it, replacing the record before |
 

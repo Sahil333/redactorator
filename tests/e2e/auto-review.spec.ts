@@ -301,6 +301,26 @@ test("one undo, after a dialog, removes every mark the confirm made; the rejecte
   await expect(marks(page)).toHaveCount(0);
 });
 
+test("a rejected value ticked at a later Accept is no longer rejected: after the undo of that Accept, a run offers it ticked", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await runAuto(page, 3);
+  await rowOf(page, middleCard).getByRole("checkbox").uncheck();
+  await confirmFindings(page, "Accept 2 findings?");
+  await runAuto(page, 1);
+  await rowOf(page, middleCard).getByRole("checkbox").check();
+  await confirmFindings(page, "Accept 1 finding?");
+  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("dialog", { name: "Undo Auto's marks?" }).getByRole("button", { name: "Remove marks" }).click();
+  await expect(marks(page)).toHaveCount(2);
+  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
+  await runAuto(page, 1);
+  await expect(rowOf(page, middleCard).getByRole("checkbox")).toBeChecked();
+});
+
 test("while the undo dialog asks, the undo and redo keys do nothing behind it", async ({ page }) => {
   // auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
   const statement: PointBox = [72, 79.1, 126.7, 95.6];
