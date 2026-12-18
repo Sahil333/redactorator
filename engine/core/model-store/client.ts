@@ -64,10 +64,11 @@ export function modelStoreClient(
       case "removed":
         host.dispatch({ type: "modelRemoved" });
         return;
-      case "failed":
+      case "failed": {
         downloading = false;
-        host.dispatch(reply.status === undefined ? { type: "modelFailed", code: reply.code } : { type: "modelFailed", code: reply.code, status: reply.status });
+        host.dispatch({ ...reply, type: "modelFailed" });
         return;
+      }
     }
   }
 

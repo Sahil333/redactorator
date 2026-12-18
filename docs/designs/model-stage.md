@@ -2873,3 +2873,87 @@ removed.
     label within 40 characters before the number, and the form's text puts
     the number after another box's label. The author has put work on both
     on hold.
+
+## Appendix D: The download's progress
+
+The owner tested the app on 19 December 2026: "Need to improve the Download
+model experience, it just says percentage done, not ETA, no speed and
+Downloading info in the button is not a good UI." Shown three places for the
+progress and the choices below as drawings, the owner chose them. Where this
+appendix differs from the text before it, it holds; the parts it replaces
+are named in D4, and are not rewritten.
+
+### D1. Decisions
+
+| # | Decision | Decided by |
+| --- | --- | --- |
+| D-1 | The download's progress lives in a popover under the Auto button, not in the button (of three: a card in the notification area, a strip under the top bar, a popover) | owner, 19 Dec |
+| D-2 | While the model downloads, the button reads "Auto", with a line along its bottom edge that grows with the download, as a run draws its pages. It is enabled: a press opens the popover | owner, 19 Dec |
+| D-3 | The popover opens by itself when the user agrees to the download, and closes on Escape or a click elsewhere; the Auto button opens it again. A download that starts by itself, after a reload or for a new list of pieces, opens nothing | owner, 19 Dec |
+| D-4 | The popover shows the megabytes done of all, the speed and the time left. No percentage | owner, 19 Dec |
+| D-5 | The download worker also reports the bytes of a piece as they arrive, at most four times a second, so the numbers move on a slow line between the 8 MB pieces. No request is added: it is a message from the worker to the engine | owner, 19 Dec |
+| D-6 | After a failure the button reads "Download failed", and a press opens the popover with the reason, what the download kept, and Download again. The dialog no longer asks after a failure | owner, 19 Dec |
+| D-7 | A download that goes on from pieces stored earlier says nothing of that: the popover shows the megabytes done, and the speed counts only the bytes fetched since it started | owner, 19 Dec |
+| D-8 | When the download ends, the popover, if open, says "The model is ready.", and the notification area shows the same as a success message that goes by itself | owner, 19 Dec |
+| D-9 | A screen reader is told, by a visually hidden live region beside the Auto button, that the download started, each quarter of it, and that it failed; that it ended is the success message, which is read out. The bar's own value is not a live region | this design |
+| D-10 | While the model downloads or its download failed, a press of the Auto button opens the popover whatever tab is in front, as the popover runs nothing | this design |
+
+### D2. What the user sees
+
+*   **The popover** is titled "Downloading the model". Under the title, a
+    bar (a progress bar to a screen reader, its value "312 of 665 MB"), then
+    one line: "312 of 665 MB · 4.2 MB/s · about 1 min left". For its first
+    three seconds, and while nothing has arrived, the line reads "312 of
+    665 MB · Working out time left…".
+*   **The speed** is the bytes that arrived from the oldest report of the
+    last 20 seconds until now, worked out again each second, so a download
+    that receives nothing slows down until it stalls. It starts from the
+    worker's first report of bytes, so the pieces stored before a download
+    goes on are not counted as fetched. It is in MB/s from one megabyte a second up, and in
+    KB/s below. **The time left** is the bytes left at that speed: "less
+    than a minute left", "about 12 min left", "about 1 h 20 min left".
+    Megabytes are millions of bytes, as the download question's size is.
+*   **After a failure** the popover's title is the failure's first sentence,
+    as the dialog's was ("The model could not be downloaded.", or "There is
+    not enough space to keep the model."). Then, when some pieces but not
+    all were stored,
+    "312 of 665 MB are kept; downloading again fetches the rest."; then the
+    rest of the failure's text; then Download again, which starts the
+    download in the same popover.
+*   **How steady the numbers are.** The worker reports at most four times a
+    second while bytes arrive, and once more as each piece is stored. Over
+    20 seconds that is up to 80 readings, so the speed holds steady on a
+    steady line and follows a changing one within seconds.
+
+### D3. What changes underneath
+
+*   `engine/fetch/fetchWorker.ts` tells `download.ts` the bytes of a piece
+    received so far, at most every 250 ms. `download.ts` reports them as
+    `progress`, `done` being the bytes stored and those received. A failed
+    download's reply carries `kept`: the bytes stored, which the next
+    download does not fetch again, of all.
+*   `ModelState`'s `failed` carries the same `kept`, when the download
+    itself failed. A worker that stops carries none.
+*   The app works the speed out from the progress it sees, with the page's
+    clock (`app/ModelDownload.tsx`). Nothing new is stored.
+
+### D4. What this replaces
+
+| Before | Now |
+| --- | --- |
+| G24: while the model downloads, the Auto button is disabled and shows the progress | It reads "Auto" with a line along its bottom edge, and opens the popover (D-1, D-2) |
+| Section 13, the row `downloading`: "Disabled; 'Downloading 43%' as text on a progress bar" | "Auto", enabled, with the line; a press opens the popover |
+| Section 13, the row `failed`: a press offers to download again | A press opens the popover, which offers to download again (D-6) |
+| CUJ 14: pressing the button offers to download again | The popover offers it, and says what was kept |
+| Section 11: progress after each piece | Also while a piece arrives (D-5) |
+
+### D5. Wording
+
+| Where | Words |
+| --- | --- |
+| The popover's title | Downloading the model |
+| The popover's line | "312 of 665 MB · 4.2 MB/s · about 1 min left"; "312 of 665 MB · Working out time left…" |
+| What a failed download kept | 312 of 665 MB are kept; downloading again fetches the rest. |
+| The Auto button's description and hover text while the model downloads | The model is downloading. |
+| When it ends: the popover, and the success message | The model is ready. |
+| Told to a screen reader | "The model is downloading."; "A quarter of the model is downloaded."; "Half of the model is downloaded."; "Three quarters of the model are downloaded."; the failure's title |

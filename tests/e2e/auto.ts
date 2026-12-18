@@ -47,6 +47,11 @@ export async function chooseProfile(page: Page, choices: readonly string[]): Pro
 /** The Auto button, which reads "Stop" during a run. */
 export const runButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Auto", exact: true });
 
+/** Waits for the model's download to end with the model stored, which the notification area says. */
+export async function modelDownloaded(page: Page): Promise<void> {
+  await expect(page.getByRole("list", { name: "Notifications" }).getByText("The model is ready.", { exact: true })).toBeVisible();
+}
+
 export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
 
 /** The findings panel, in the marks panel's place while a findings review is open. */

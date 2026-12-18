@@ -11,6 +11,7 @@ import {
   chooseProfile,
   findingRows,
   findingsPanel,
+  modelDownloaded,
   openWithModel,
   openWithStoredModel,
   runButton,
@@ -228,9 +229,9 @@ test("with the user agreed and no model stored, choosing Patterns and the model 
 
   await chooseRuns(page, "Patterns and the model");
 
-  await expect(page.getByRole("banner").getByRole("button", { name: "Downloading 0%", exact: true })).toBeDisabled();
+  await expect(runButton(page)).toHaveAccessibleDescription("The model is downloading.");
   await newer.release();
-  await expect(runButton(page)).toBeEnabled();
+  await modelDownloaded(page);
   await expect(question(page)).toHaveCount(0);
   expect(newer.requested()).toEqual(newer.files.files.flatMap(({ pieces }) => pieces.map(({ address }) => address)));
   await expect.poll(() => storedNamesIn(page, "models")).toEqual([...fileFolders(newer), "agreed"].sort());
@@ -342,7 +343,8 @@ test("while the model downloads, Remove the model is disabled and says why", asy
   await chooseProfile(page, []);
   await runButton(page).click();
   await question(page).getByRole("button", { name: "Download", exact: true }).click();
-  await expect(page.getByRole("banner").getByRole("button", { name: "Downloading 0%", exact: true })).toBeDisabled();
+  await expect(runButton(page)).toHaveAccessibleDescription("The model is downloading.");
+  await page.keyboard.press("Escape");
 
   const settings = await openSettings(page, "Auto");
 

@@ -22,7 +22,8 @@ Nothing imports this folder but the tests; the host starts the worker from
   and parses it with `parseModelFiles`; a list it could not have is fetched
   again at the next request. It opens `privateStore()` and gives `download.ts`
   what needs the worker's own interfaces: `fetchPiece`, which fetches one piece
-  with its stall timer, and `isFull`, which tells a full disk
+  with its stall timer and tells the bytes received so far at most every
+  250 ms, and `isFull`, which tells a full disk
   (`QuotaExceededError`) from another failed write. It answers one request at
   a time, in the order sent.
 - `download.ts`: `answer(host, request)`, the steps, which use only the
@@ -34,10 +35,13 @@ Nothing imports this folder but the tests; the host starts the worker from
   - `download`: for each file whose marker is not there, each piece not stored
     is fetched, one after another; its hash checked; and it is written as a
     file of its own, whole or not at all; then the file's marker is written.
-    It reports `progress` first with what is stored already, then after each
-    piece. When every file is stored it deletes the folders under `models/`
-    that hold no current file, an older model's, and answers `ready`. A list
-    with no files fails at once with `fetch-failed`.
+    It reports `progress` first with what is stored already, then while each
+    piece arrives, with its bytes received so far added, and after each piece
+    (docs/designs/model-stage.md, appendix D). A download that fails answers
+    `failed` with `kept`: the bytes stored, of all. When every file is
+    stored it deletes the folders under `models/` that hold no current file,
+    an older model's, and answers `ready`. A list with no files fails at once
+    with `fetch-failed`.
   - `check`: hashes every stored piece, deletes each one missing or wrong with
     its file's marker, and answers `checked` with how many.
   - `remove`: deletes `models/` whole, the agreement included, and answers
