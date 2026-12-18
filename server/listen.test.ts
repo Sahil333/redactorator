@@ -63,6 +63,7 @@ test("only GET /heartbeat on the heartbeat's own port counts, and it is not logg
   clock.now += 601;
   expect((await fetch(`http://127.0.0.1:${server.port}/heartbeat`)).status).toBe(404);
   expect(await beat({ method: "POST" })).toBe(404);
+  expect(await beat({ method: "HEAD" })).toBe(404);
   expect(await beat(undefined, "/")).toBe(404);
   expect(await backups()).toEqual(stopped);
   expect(logged.map((line) => line.split(" ").slice(1).join(" "))).toEqual(["GET /heartbeat 404", "GET /api/v1/backups 503"]);
@@ -77,6 +78,18 @@ test.skipIf(outside === undefined)("with the app on every address, the heartbeat
   const { server } = await start({ ...config, host: "0.0.0.0" });
   expect((await fetch(`http://${outside}:${server.port}/api/v1/backups`)).status).toBe(200);
   await expect(fetch(`http://${outside}:${server.heartbeatPort}/heartbeat`)).rejects.toThrow();
+});
+
+test("a heartbeat port already taken stops the server, and the app's port is let go", async () => {
+  const { server: first } = await start({ ...config, heartbeatPort: undefined });
+  const holder = await start(config);
+  const port = first.port;
+  await first.close();
+  running.splice(running.indexOf(first), 1);
+  const taken = { ...config, port, heartbeatPort: holder.server.heartbeatPort };
+  await expect(listen(taken, { db: openDatabase(":memory:"), log: () => {}, now: () => 0 })).rejects.toThrow("EADDRINUSE");
+  const again = await start({ ...config, port, heartbeatPort: undefined });
+  expect(again.server.port).toBe(port);
 });
 
 test("without HEARTBEAT_PORT there is no heartbeat listener and no backups answer", async () => {

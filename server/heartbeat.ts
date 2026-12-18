@@ -28,6 +28,8 @@ export type Heartbeat = ReturnType<typeof heartbeat>;
 export function heartbeatListener(beats: Heartbeat): Hono {
   const app = new Hono();
   app.get("/heartbeat", (c) => {
+    // Hono answers HEAD with the GET route; Litestream sends GET only.
+    if (c.req.method !== "GET") return c.body(null, 404);
     beats.beat();
     return c.body(null, 204);
   });

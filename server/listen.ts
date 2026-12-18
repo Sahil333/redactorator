@@ -20,7 +20,10 @@ export interface Listening {
 export async function listen(config: Config, services: Omit<Services, "heartbeat">): Promise<Listening> {
   const beating = config.heartbeatPort === undefined ? undefined : { port: config.heartbeatPort, beats: heartbeat(services.now) };
   const app = await started(createApp(config, { ...services, heartbeat: beating?.beats }), config.host, config.port);
-  const beat = beating === undefined ? undefined : await started(heartbeatListener(beating.beats), "127.0.0.1", beating.port);
+  const beat = beating === undefined ? undefined : await started(heartbeatListener(beating.beats), "127.0.0.1", beating.port).catch((error: unknown) => {
+    app.close();
+    throw error;
+  });
   const listeners = [app, beat].filter((server) => server !== undefined);
   return {
     port: portOf(app),
@@ -33,9 +36,13 @@ export async function listen(config: Config, services: Omit<Services, "heartbeat
 
 async function started(app: Hono, hostname: string, port: number): Promise<ServerType> {
   const server = serve({ fetch: app.fetch, hostname, port });
-  await new Promise((listening, failed) => {
-    server.once("listening", listening);
+  await new Promise<void>((listening, failed) => {
     server.once("error", failed);
+    server.once("listening", () => {
+      // A later error is the process's to crash on, as it was before this listener existed.
+      server.off("error", failed);
+      listening();
+    });
   });
   return server;
 }
