@@ -150,8 +150,9 @@ bash deploy/gcp/secrets --set tunnel-token
   path starting `~/` is taken from your home folder. The reserve pair's
   private half never goes to Secret Manager.
 - `tunnel-token`: the token of the live tunnel (`deploy/cloudflare.md`),
-  184 characters starting `eyJhIjoi`. Anything else is refused, since a
-  copied token can carry stray characters.
+  184 characters starting `eyJhIjoi`. A value that does not start so, or
+  holds anything but base64 characters, is refused, since a copied token can
+  carry stray characters; its length is not checked.
 
 `--set` refuses a secret that has a value. To change one, see "Changing a
 secret or a setting".
