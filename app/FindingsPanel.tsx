@@ -4,6 +4,7 @@ import { CloseFindingsDialog } from "./CloseFindingsDialog";
 import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import { FindingRow } from "./FindingRow";
 import { PanelNotice } from "./RunNotices";
+import { groupByType, TypeGroups, useFolded, type GroupHeading } from "./TypeGroups";
 import type { OpenReview, PanelSection, ReviewPanel } from "./useFindings";
 
 interface FindingsPanelProps {
@@ -69,7 +70,7 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
           {panel.headed ? (
             panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)
           ) : (
-            <Rows findings={only?.findings ?? []} review={review} typeOptions={typeOptions} />
+            <Rows findings={only?.findings ?? []} review={review} typeOptions={typeOptions} heading="h3" />
           )}
         </div>
       </fieldset>
@@ -82,29 +83,62 @@ interface RowsProps {
   readonly findings: PanelSection["findings"];
   readonly review: OpenReview;
   readonly typeOptions: readonly MarkTypeOption[];
+  /** The heading each type's group sits under. */
+  readonly heading: GroupHeading;
 }
 
-/** A section's findings, in the order its review gives them, to tick or untick, retype, or select to move their edges on the pages. */
-function Rows({ findings, review, typeOptions }: RowsProps) {
+/**
+ * A section's findings under a heading per type, each group's rows in the order its review gives
+ * them, to tick or untick, retype, or select to move their edges on the pages. A retyped row moves
+ * to its new type's group, and focus goes with it to its type control.
+ */
+function Rows({ findings, review, typeOptions, heading }: RowsProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const retyped = useRef<string>(undefined);
+  const [pointerPick, setPointerPick] = useState<string>();
+  const folded = useFolded(findings.find(({ key }) => key === review.selected?.key)?.type);
+  useEffect(() => {
+    const key = retyped.current;
+    if (key === undefined) return;
+    retyped.current = undefined;
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
+    rows.find((row) => row.dataset.key === key)?.querySelector<HTMLElement>("[data-retype]")?.focus();
+  }, [findings]);
   return (
-    <ul>
-      {findings.map((finding) => (
-        <FindingRow
-          key={finding.key}
-          finding={finding}
-          typeOptions={typeOptions}
-          selected={review.selected?.key === finding.key}
-          onTicked={(on) => review.setTicked(finding.key, on)}
-          onSelect={() => review.select(finding.key)}
-          onChoose={(type) => review.choose(finding.key, type)}
-        />
-      ))}
-    </ul>
+    <div ref={listRef}>
+      <TypeGroups groups={groupByType(findings, ({ type }) => type)} folded={folded} heading={heading}>
+        {(rows) => (
+          <ul>
+            {rows.map((finding) => (
+              <FindingRow
+                key={finding.key}
+                finding={finding}
+                typeOptions={typeOptions}
+                selectedPlace={review.selected?.key === finding.key ? review.selectedPlace : undefined}
+                pickedByPointer={pointerPick === finding.key}
+                onTicked={(on) => review.setTicked(finding.key, on)}
+                onSelect={() => review.select(finding.key)}
+                onShow={(place) => review.show(finding.key, place)}
+                onChoose={(type, byPointer) => {
+                  // A type it already has moves nothing, and leaves no focus to move later.
+                  if (type !== finding.type) {
+                    folded.open(type);
+                    retyped.current = finding.key;
+                  }
+                  setPointerPick(byPointer ? finding.key : undefined);
+                  review.choose(finding.key, type);
+                }}
+              />
+            ))}
+          </ul>
+        )}
+      </TypeGroups>
+    </div>
   );
 }
 
 /** A stage's section: its header, its notice, and its rows. */
-function Section({ section, review, typeOptions }: { readonly section: PanelSection } & Omit<RowsProps, "findings">) {
+function Section({ section, review, typeOptions }: { readonly section: PanelSection } & Omit<RowsProps, "findings" | "heading">) {
   const headerId = useId();
   return (
     <div role="group" aria-labelledby={headerId}>
@@ -112,7 +146,7 @@ function Section({ section, review, typeOptions }: { readonly section: PanelSect
         {section.header}
       </h3>
       {section.notice !== undefined && <PanelNotice line={section.notice} />}
-      <Rows findings={section.findings} review={review} typeOptions={typeOptions} />
+      <Rows findings={section.findings} review={review} typeOptions={typeOptions} heading="h4" />
     </div>
   );
 }

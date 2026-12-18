@@ -3,8 +3,8 @@ import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
-import { firstPage, markPages, type Mark } from "../engine/model/marks";
-import type { Tool } from "./marks";
+import { markPages, type Mark } from "../engine/model/marks";
+import { byPlace, type Tool } from "./marks";
 import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
@@ -47,10 +47,7 @@ export interface Review {
   readonly onKeepHere: (mark: Mark) => void;
 }
 
-const newInOrder = (marks: readonly Mark[]) =>
-  marks
-    .filter((mark) => mark.isNew)
-    .toSorted((a, b) => firstPage(a.target) - firstPage(b.target) || (a.target.kind === "text" && b.target.kind === "text" ? a.target.pieces[0].start - b.target.pieces[0].start : 0));
+const newInOrder = (marks: readonly Mark[]) => marks.filter((mark) => mark.isNew).toSorted(byPlace);
 
 interface WorkspaceProps {
   readonly session: Session;
@@ -157,6 +154,7 @@ export function Workspace(props: WorkspaceProps) {
                 review={output === undefined ? props.findings : undefined}
                 pending={marks.pending}
                 highlighted={marks.highlighted}
+                selected={marks.selected}
                 tool={editing ? props.tool : undefined}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}
@@ -165,6 +163,8 @@ export function Workspace(props: WorkspaceProps) {
                 onPick={marks.add}
                 onCancel={marks.cancel}
                 onHighlight={marks.highlight}
+                onSelect={marks.select}
+                onRemove={marks.remove}
                 checked={checked}
                 standIns={props.standIns}
               />
@@ -215,6 +215,8 @@ function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, im
           typeOptions={marks.typeOptions}
           highlighted={marks.highlighted}
           onHighlight={marks.highlight}
+          selected={marks.selected}
+          onSelect={marks.select}
           onRemove={marks.remove}
           onRetype={marks.retype}
           onKeepHere={review.onKeepHere}

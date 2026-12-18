@@ -576,12 +576,12 @@ export async function openStandIns(page: Page): Promise<void> {
   await expect(standInsTab(page)).toHaveAttribute("aria-selected", "true");
 }
 
-/** The rows the Stand-ins tab shows, each as the words of its cells: stand-in, spellings (joined by " | "), type and where. */
+/** The rows the Stand-ins tab shows, each as the words of its cells: stand-in, spellings (joined by " | "), type and where; not the header row of each type. */
 export const standInRows = (page: Page): Promise<string[][]> =>
   page
     .getByRole("tabpanel")
     .getByRole("table")
-    .locator("tbody tr")
+    .locator("tbody tr:not([data-group])")
     .evaluateAll((rows) =>
       rows.map((row) =>
         [...row.children].slice(0, 4).map((cell) => {

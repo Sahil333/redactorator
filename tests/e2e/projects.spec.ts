@@ -249,7 +249,7 @@ test("marks, custom types and appearance survive a reload", async ({ page }) => 
   await goHome(page);
   await page.getByRole("button", { name: firstProject, exact: true }).click();
 
-  await expect(marks(page)).toHaveText([/Jane Roe.*Client · page 1/]);
+  await expect(marks(page)).toHaveText([/Jane Roe.*Client · 1 place/]);
   await openSettings(page, "Appearance");
   await expect(page.getByRole("switch", { name: "Print type in the redaction box" })).toHaveAttribute("aria-checked", "true");
 });

@@ -78,7 +78,7 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
   expect(await findingOf(row)).toEqual({ text: card, identifier: "payment-card", places: 1 });
   await expect(row).toContainText("Payment card");
   await expect(row).toContainText(card);
-  await expect(row).toContainText("1 place, page 1");
+  await expect(row).toContainText("1 place");
   await expect(row).toContainText("passed its check");
   await expect(row.getByRole("checkbox", { name: `Payment card ${card}` })).toBeChecked();
   await expect(panel).not.toContainText(nearMiss);

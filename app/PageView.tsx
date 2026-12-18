@@ -1,11 +1,10 @@
 import { use, useEffect, useId, useRef, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
-import type { FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
-import type { Mark, MarkTarget } from "../engine/model/marks";
+import { boxesOn, markName, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
-import { rangeBoxes } from "../engine/model/pageText";
+import { PlaceCross, useLinger } from "./PlaceCross";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
@@ -18,12 +17,14 @@ interface PageViewProps {
   /** The page's image once drawn; while it waits for one, it asks again whenever `round` changes (usePageImages). */
   readonly image: { readonly drawn: ImageData | undefined; readonly round: number };
   readonly marks: readonly Mark[];
-  /** What the open findings review's values would remove on this page, and the page's text, to find their boxes in. */
-  readonly found: { readonly text: PageText | undefined; readonly spans: readonly FindingPlace[] };
+  /** The page's text, once it has arrived: where the words of our OCR layer lean. */
+  readonly pageText: PageText | undefined;
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the marks panel. */
   readonly highlighted: Mark["id"] | undefined;
+  /** The mark clicked on its page or stepped to from its row. */
+  readonly selected: Mark["id"] | undefined;
   /** Undefined on the cleaned pages, or while the engine is busy: the page takes no marks. */
   readonly tool: Tool | undefined;
   /** This page's part in the document's text selection. */
@@ -33,6 +34,10 @@ interface PageViewProps {
   /** A box drawn on this page. */
   readonly onMark: (target: MarkTarget) => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
+  /** A click on the page that did not drag: the mark under it, or none. */
+  readonly onSelect: (mark: Mark["id"] | undefined) => void;
+  /** Removes a mark's item, every place of it, as its row's remove button does. */
+  readonly onRemove: (mark: Mark) => void;
   /** Where a refused cleaned file, or a warning of the check, points on this page, such as the unmarked letters it removed. */
   readonly checked: readonly CheckedPlace[];
   readonly children?: ReactNode;
@@ -102,7 +107,8 @@ interface MarkLayerProps {
   readonly text: PageText | undefined;
   readonly marks: readonly Mark[];
   readonly pending: Pending | undefined;
-  readonly highlighted: Mark["id"] | undefined;
+  /** The marks drawn stronger, with their type on a tag: the one pointed at or highlighted from the panel, and the one clicked or stepped to. */
+  readonly strong: ReadonlySet<Mark["id"]>;
   readonly drawing: readonly Box[];
   /** The text selection being made, drawn as its mark would be. */
   readonly selected: MarkTarget | undefined;
@@ -111,10 +117,10 @@ interface MarkLayerProps {
 }
 
 /**
- * The marks, a new mark waiting for its type, and the selection being made. Only the highlighted
- * mark shows its type, on a tag above it, so tags never cover the text above the other marks.
+ * The marks, a new mark waiting for its type, and the selection being made. Only the marks drawn
+ * stronger show their type, on a tag above them, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, pending, highlighted, drawing, selected, focusBox, checked }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, pending, strong, drawing, selected, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -127,10 +133,10 @@ function MarkLayer({ page, text, marks, pending, highlighted, drawing, selected,
           <div
             key={`${mark.id}-${index}`}
             {...(index === 0 && { id: markElementId(mark.id) })}
-            className={markStyle(mark.target, mark.id === highlighted, mark.isNew)}
+            className={markStyle(mark.target, strong.has(mark.id), mark.isNew)}
             style={style}
           >
-            {index === 0 && mark.id === highlighted && (
+            {index === 0 && strong.has(mark.id) && (
               <span className={`absolute bottom-full -left-[1.5px] mb-px max-w-40 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${mark.isNew ? "bg-accent" : "bg-mark"}`}>
                 {markTypeLabel(mark.type)}
               </span>
@@ -160,21 +166,45 @@ function MarkLayer({ page, text, marks, pending, highlighted, drawing, selected,
   );
 }
 
-/** The found values on the page, drawn apart from the marks: they are removed only once confirmed. */
-function FindingLayer({ page, found: { text, spans } }: { readonly page: PageModel; readonly found: PageViewProps["found"] }) {
-  if (text === undefined || spans.length === 0) return null;
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      {spans.flatMap(({ start, end }) =>
-        rangeBoxes(text, start, end).map((box, index) => (
-          <div key={`${start}-${end}-${index}`} data-finding="" className="absolute rounded-[1px] outline-[1.5px] outline-mark outline-dashed" style={boxStyle(page, box)} />
-        )),
-      )}
-    </div>
-  );
+interface MarkCrossesProps {
+  readonly page: PageModel;
+  readonly marks: readonly Mark[];
+  /** The marks whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
+  readonly shown: ReadonlySet<Mark["id"]>;
+  readonly onSelect: (mark: Mark["id"]) => void;
+  readonly onHighlight: (mark: Mark["id"] | undefined) => void;
+  readonly onRemove: (mark: Mark) => void;
+  /** Where keyboard focus goes once the mark whose cross had it is gone. */
+  readonly onGone: () => void;
+}
+
+/** A cross on each mark of the page, at its first box here, that removes the mark's item as its row's remove button does. */
+function MarkCrosses({ page, marks, shown, onSelect, onHighlight, onRemove, onGone }: MarkCrossesProps) {
+  return marks.flatMap((mark) => {
+    const [first] = boxesOn(mark.target, page.index);
+    if (first === undefined) return [];
+    return [
+      <PlaceCross
+        key={mark.id}
+        page={page}
+        box={first}
+        label={`Remove ${markName(mark)}`}
+        where={`page ${page.index + 1}`}
+        icon="cross"
+        shown={shown.has(mark.id)}
+        onPress={(byKeyboard) => {
+          onRemove(mark);
+          if (byKeyboard) onGone();
+        }}
+        onFocus={() => onSelect(mark.id)}
+        onHover={(on) => onHighlight(on ? mark.id : undefined)}
+      />,
+    ];
+  });
 }
 
 interface MarkingSurfaceProps {
+  readonly surfaceRef: RefObject<HTMLDivElement | null>;
   readonly pageNumber: number;
   readonly tool: Tool;
   readonly handlers: ComponentProps<"div">;
@@ -182,11 +212,12 @@ interface MarkingSurfaceProps {
 }
 
 /** The page's surface that takes marks with the pointer and the keyboard, and what it says to a screen reader. */
-function MarkingSurface({ pageNumber, tool, handlers, announcement }: MarkingSurfaceProps) {
+function MarkingSurface({ surfaceRef, pageNumber, tool, handlers, announcement }: MarkingSurfaceProps) {
   const hintId = useId();
   return (
     <>
       <div
+        ref={surfaceRef}
         role="application"
         aria-label={`Page ${pageNumber}, ${tools[tool].label}`}
         aria-describedby={hintId}
@@ -204,15 +235,18 @@ function MarkingSurface({ pageNumber, tool, handlers, announcement }: MarkingSur
 
 type PointerHandlers = ReturnType<typeof usePointerMarking>["handlers"];
 
-/** The page surface's mouse handlers: text goes to the document's selection, boxes stay on the page. */
+/** The page surface's mouse handlers: text goes to the document's selection, boxes and clicks on marks stay on the page. */
 const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandlers) => ({
-  onPointerDown: (event: PointerEvent) => (tool === "text" ? text.onPointerDown(event) : pointer.onPointerDown(event)),
+  onPointerDown: (event: PointerEvent) => {
+    if (tool === "text") text.onPointerDown(event);
+    pointer.onPointerDown(event);
+  },
   onPointerMove: (event: PointerEvent) => {
     if (!text.onPointerMove(event)) pointer.onPointerMove(event);
   },
-  onPointerUp: () => {
+  onPointerUp: (event: PointerEvent) => {
     text.onPointerUp();
-    pointer.onPointerUp();
+    pointer.onPointerUp(event);
   },
   onPointerCancel: () => {
     text.onPointerCancel();
@@ -245,21 +279,27 @@ export function PageView({
   page,
   image,
   marks,
-  found,
+  pageText,
   pending,
   highlighted,
+  selected,
   tool,
   text,
   onVisible,
   onMark,
   onHighlight,
+  onSelect,
+  onRemove,
   checked,
   children,
 }: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const scale = use(PageScale);
   const pageNumber = page.index + 1;
-  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight });
+  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight, onSelect });
+  const strong = new Set([highlighted, selected].filter((mark) => mark !== undefined));
+  const pointed = useLinger(highlighted);
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
@@ -273,20 +313,28 @@ export function PageView({
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
       {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}
-      <FindingLayer page={page} found={found} />
       <MarkLayer
         page={page}
-        text={found.text}
+        text={pageText}
         marks={marks}
         pending={pending}
-        highlighted={highlighted}
+        strong={strong}
         drawing={[...pointer.drawn, ...keys.draft]}
         selected={text.selected}
         focusBox={keys.focusBox}
         checked={checked}
       />
       {tool !== undefined && (
-        <MarkingSurface pageNumber={pageNumber} tool={tool} handlers={{ ...keys.handlers, ...surfaceHandlers(tool, text, pointer.handlers) }} announcement={keys.announcement} />
+        <>
+          <MarkingSurface
+            surfaceRef={surfaceRef}
+            pageNumber={pageNumber}
+            tool={tool}
+            handlers={{ ...keys.handlers, ...surfaceHandlers(tool, text, pointer.handlers) }}
+            announcement={keys.announcement}
+          />
+          <MarkCrosses page={page} marks={marks} shown={new Set([pointed, selected].filter((mark) => mark !== undefined))} onSelect={onSelect} onHighlight={onHighlight} onRemove={onRemove} onGone={() => surfaceRef.current?.focus()} />
+        </>
       )}
       {children}
     </div>

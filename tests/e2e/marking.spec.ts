@@ -151,7 +151,7 @@ test("the type picker lists the general types, then each pack's identifiers unde
   await picker(page).press("ArrowDown");
   await expect(list.getByRole("group", { name: "United States" }).getByRole("option", { name: "SSN", selected: true })).toBeInViewport();
   await picker(page).press("Enter");
-  await expect(row(page, "Jane Roe")).toContainText("SSN · page 1");
+  await expect(row(page, "Jane Roe")).toContainText("SSN · 1 place");
 
   await marksPanel(page).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   await expectGroupedTypes(list);
@@ -173,7 +173,7 @@ test("typing in the type picker filters across the groups", async ({ page }) => 
   await picker(page).press("ArrowDown");
   await expect(list.getByRole("option", { name: "Passport number (UK)", selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Jane Roe")).toContainText("Passport number (UK) · page 1");
+  await expect(row(page, "Jane Roe")).toContainText("Passport number (UK) · 1 place");
 });
 
 test("a typed name equal to a built-in type's name, in any case, is not added as a new type", async ({ page }) => {
@@ -187,7 +187,7 @@ test("a typed name equal to a built-in type's name, in any case, is not added as
   await expect(list.getByRole("option")).toHaveText(["SSN"]);
   await expect(list.getByRole("option", { name: "SSN", selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Jane Roe")).toContainText("SSN · page 1");
+  await expect(row(page, "Jane Roe")).toContainText("SSN · 1 place");
 
   // SSN is still the built-in type alone: nothing was added beside it.
   await selectText(page, 1, dear);
@@ -202,7 +202,7 @@ test("a typed name equal to a built-in type's name, in any case, is not added as
   await picker(page).fill("Other");
   await expect(list.getByRole("option")).toHaveText(["Add “Other” as a new type"]);
   await picker(page).press("Enter");
-  await expect(row(page, "Dear")).toContainText("Other · page 1");
+  await expect(row(page, "Dear")).toContainText("Other · 1 place");
 });
 
 test("a project's first mark is typed Redacted with Enter alone, and later marks start from the last type used", async ({ page }) => {
@@ -212,13 +212,13 @@ test("a project's first mark is typed Redacted with Enter alone, and later marks
   await selectText(page, 1, janeRoe);
   await expect(list.getByRole("option", { name: "Redacted", selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Jane Roe")).toContainText("Redacted · page 1");
+  await expect(row(page, "Jane Roe")).toContainText("Redacted · 1 place");
   await expect(page.locator("#page-1").getByText("Redacted", { exact: true })).toBeVisible();
 
   await selectText(page, 1, dear);
   await expect(list.getByRole("option", { name: "Redacted", selected: true })).toBeVisible();
   await pickType(page, "Person");
-  await expect(row(page, "Dear")).toContainText("Person · page 1");
+  await expect(row(page, "Dear")).toContainText("Person · 1 place");
 
   await selectText(page, 1, janeRoe);
   await expect(list.getByRole("option", { name: "Person", selected: true })).toBeVisible();
@@ -235,14 +235,14 @@ test("a typed name that is part of a built-in type's name is added through its o
   await expect(list.getByRole("option")).toHaveText(["Court case number (US)", "Add “Case number” as a new type"]);
   await expect(list.getByRole("option", { name: "Court case number (US)", selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Jane Roe")).toContainText("Court case number (US) · page 1");
+  await expect(row(page, "Jane Roe")).toContainText("Court case number (US) · 1 place");
 
   await selectText(page, 1, dear);
   await picker(page).fill("Case number");
   await picker(page).press("ArrowDown");
   await expect(list.getByRole("option", { name: "Add “Case number” as a new type", selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Dear")).toContainText("Case number · page 1");
+  await expect(row(page, "Dear")).toContainText("Case number · 1 place");
   await expect(row(page, "Dear")).not.toContainText("Court");
 
   // A type the user added is picked by its whole name, even listed below a type whose name holds it.
@@ -253,7 +253,7 @@ test("a typed name that is part of a built-in type's name is added through its o
   await expect(list.getByRole("option")).toHaveText(["Payment card", "Card"]);
   await expect(list.getByRole("option", { name: "Card", exact: true, selected: true })).toBeVisible();
   await picker(page).press("Enter");
-  await expect(row(page, "Dear")).toContainText("Card · page 1");
+  await expect(row(page, "Dear")).toContainText("Card · 1 place");
   await expect(row(page, "Dear")).not.toContainText("Payment");
 });
 
@@ -266,7 +266,7 @@ test("clicking away from a mark's type picker keeps its type", async ({ page }) 
   await page.locator("#page-1").click({ position: { x: 400, y: 600 } });
 
   await expect(picker(page)).toHaveCount(0);
-  await expect(marksPanel(page)).toContainText("Person · page 1");
+  await expect(marksPanel(page)).toContainText("Person · 1 place");
 });
 
 test("double-clicking a word marks the whole word", async ({ page }) => {

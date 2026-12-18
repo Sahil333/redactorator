@@ -6,6 +6,7 @@ import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
 import { EdgeHandles } from "./EdgeHandles";
+import { FoundValues } from "./FoundValues";
 import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
@@ -25,6 +26,8 @@ interface PageListProps {
   readonly review: OpenReview | undefined;
   readonly pending: Pending | undefined;
   readonly highlighted: Mark["id"] | undefined;
+  /** The mark clicked on its page or stepped to from its row. */
+  readonly selected: Mark["id"] | undefined;
   /** Undefined while the pages take no marks: on the cleaned pages, or while the engine is busy. */
   readonly tool: Tool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -34,6 +37,8 @@ interface PageListProps {
   readonly onPick: (type: MarkTypeOption) => void;
   readonly onCancel: () => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
+  readonly onSelect: (mark: Mark["id"] | undefined) => void;
+  readonly onRemove: (mark: Mark) => void;
   /** Where a refused cleaned file, and each warning of the check not dismissed, point. */
   readonly checked: readonly CheckedPlace[];
   /** On the pseudonymised pages: the stand-ins written, each underlined with its row's details. */
@@ -80,9 +85,9 @@ function SelectedEdges({ page, text, review }: { readonly page: PageModel; reado
   return <EdgeHandles page={page} text={text} finding={finding} selections={review.selections} onEdges={(place, { start, end }) => review.setEdges(finding.key, place, start, end)} />;
 }
 
-/** Every page of the document, the marks on them, the type picker for a new mark, and the selected found value's edge handles. */
+/** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, and the selected found value's edge handles. */
 export function PageList(props: PageListProps) {
-  const { pages, images, texts, marks, pending, highlighted, tool, typeOptions, lastType, review } = props;
+  const { pages, images, texts, marks, pending, highlighted, selected, tool, typeOptions, lastType, review } = props;
   const selecting = useTextSelection({ pages, tool, texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
   const end = pending && lastBox(pending.target);
 
@@ -94,16 +99,20 @@ export function PageList(props: PageListProps) {
           page={page}
           image={{ drawn: images.get(page.index), round: props.round }}
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
-          found={{ text: texts.get(page.index), spans: review?.findings.flatMap(({ spans }) => spans.filter((span) => span.page === page.index)) ?? [] }}
+          pageText={texts.get(page.index)}
           pending={pending}
           highlighted={highlighted}
+          selected={selected}
           tool={tool}
           text={selecting.onPage(page.index)}
           onVisible={(detail) => props.onVisible(page.index, detail)}
           onMark={(target) => props.onMark({ target, selection: undefined })}
           onHighlight={props.onHighlight}
+          onSelect={props.onSelect}
+          onRemove={props.onRemove}
           checked={props.checked.filter((place) => place.page === page.index)}
         >
+          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} />}
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (

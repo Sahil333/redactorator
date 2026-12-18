@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { firstPage, type Mark } from "../engine/model/marks";
+import { StepArrow, stepArrows, stepFrom } from "./PlaceSteps";
 
 function fromText(from: readonly string[]): string {
   if (from.length === 0) return "";
@@ -11,11 +12,6 @@ function fromText(from: readonly string[]): string {
 export function newMarksText(count: number, from: readonly string[]): string {
   return `${count === 1 ? "1 new mark" : `${count} new marks`}${fromText(from)}. Check each one, then approve this document.`;
 }
-
-const arrows = {
-  previous: { label: "Previous new mark", path: "m6 12 4-4 4 4", by: -1 },
-  next: { label: "Next new mark", path: "m6 8 4 4 4-4", by: 1 },
-} as const;
 
 interface NewMarksStripProps {
   /** The open document's new marks, in page order. */
@@ -32,7 +28,7 @@ export function NewMarksStrip({ marks, onShow }: NewMarksStripProps) {
   const count = marks.length;
   if (count === 0) return undefined;
   const step = (by: number) => {
-    const next = at === undefined ? (by > 0 ? 0 : count - 1) : (at + by + count) % count;
+    const next = stepFrom(at, by, count);
     const mark = marks[next];
     if (mark === undefined) return;
     setAt(next);
@@ -44,18 +40,16 @@ export function NewMarksStrip({ marks, onShow }: NewMarksStripProps) {
       <p aria-live="polite" className="min-w-0 flex-1 truncate">
         New · {shown === undefined ? `${count} ${count === 1 ? "mark" : "marks"}` : `${marks.indexOf(shown) + 1} of ${count}, page ${firstPage(shown.target) + 1}`}
       </p>
-      {[arrows.previous, arrows.next].map((arrow) => (
+      {[stepArrows.previous, stepArrows.next].map((arrow) => (
         <button
           key={arrow.label}
           type="button"
-          aria-label={arrow.label}
-          title={arrow.label}
+          aria-label={`${arrow.label} new mark`}
+          title={`${arrow.label} new mark`}
           onClick={() => step(arrow.by)}
           className="grid h-6 w-7 place-items-center rounded border border-accent bg-paper-raised hover:bg-paper-sunk"
         >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
-            <path d={arrow.path} />
-          </svg>
+          <StepArrow path={arrow.path} />
         </button>
       ))}
     </div>

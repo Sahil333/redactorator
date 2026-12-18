@@ -27,9 +27,14 @@ export interface OpenReview {
   readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
-  /** Counts the selections, so each one puts focus on the selected finding's first handle. */
-  readonly selections: number;
+  /** Which of the selected finding's places was gone to last. */
+  readonly selectedPlace: number;
+  /** Counts the selections that put focus on the selected finding's first handle; undefined after one that left focus where it was. */
+  readonly selections: number | undefined;
+  /** Selects the finding and puts focus on its first handle, as its row's link does. */
   readonly select: (key: string) => void;
+  /** Selects the finding at its `place`th place and leaves focus where it is: a click on the page, a step through its places, or its cross on the page taking focus. */
+  readonly show: (key: string, place: number) => void;
   /** Types the finding's marks as `type`. */
   readonly choose: (key: string, type: MarkType) => void;
   /** Moves the edges of the finding's `place`th place to [start, end) of its page. */
@@ -230,11 +235,21 @@ function useAnnouncement(detection: SessionState["detection"], active: DocumentI
   return text;
 }
 
+/** The selected finding of a document's findings review, the place gone to last, and whether its selection moved focus to its first handle. */
+interface Selection {
+  readonly document: DocumentId;
+  readonly run: string;
+  readonly key: string;
+  readonly place: number;
+  readonly count: number;
+  readonly focus: boolean;
+}
+
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
 export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Findings {
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
-  const [selection, setSelection] = useState<{ readonly document: DocumentId; readonly run: string; readonly key: string; readonly count: number } | undefined>(undefined);
+  const [selection, setSelection] = useState<Selection | undefined>(undefined);
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
   const announcement = useAnnouncement(detection, active);
@@ -287,10 +302,15 @@ export function useFindings(session: Session, detection: SessionState["detection
         for (const stage of stages) if (shown.reviews[stage] !== undefined) session.findings.setAllTicked(document, stage, ticked);
       },
       selected: selectedKey === undefined ? undefined : findings.find(({ key }) => key === selectedKey),
-      selections: selection?.count ?? 0,
+      selectedPlace: selection?.place ?? 0,
+      selections: selection?.focus === true ? selection.count : undefined,
       select: (key) => {
         const held = holding(key);
-        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, count: (was?.count ?? 0) + 1 }));
+        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, place: 0, count: (was?.count ?? 0) + 1, focus: true }));
+      },
+      show: (key, place) => {
+        const held = holding(key);
+        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, place, count: was?.count ?? 0, focus: false }));
       },
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
       setEdges: (key, place, start, end) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end)),

@@ -71,7 +71,9 @@ Points 5, 6, 7, 10, 11, 14, 15, 16, 17, 18, 19 and 21.
 *   **The order of rows is fixed when the review opens.** It is the order
     today's list starts in: strongest evidence first. Changing a row's type,
     ticking it or moving its edges never moves it. A later run makes a new
-    order.
+    order. *Changed on 2026-12-19 by [panels-and-page.md](./panels-and-page.md),
+    section 1: the rows sit under a heading per type, each group's rows in
+    this order, and a row whose type changes moves to its new type's group.*
 
 ### Moving an edge
 

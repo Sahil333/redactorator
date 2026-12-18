@@ -261,7 +261,7 @@ test("a custom type joins the picker for the next mark", async ({ page }) => {
 
   await markText(page, 1, dear, "Cli");
 
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByText("Client · page 1")).toHaveCount(2);
+  await expect(page.getByRole("complementary", { name: "Marks" }).getByText("Client · 1 place")).toHaveCount(2);
 });
 
 test("an encrypted PDF is refused with a reason", async ({ page }) => {

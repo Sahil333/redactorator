@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Evidence, Finding } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
+import { showFindingPlace } from "./pageGeometry";
+import { placesText, PlaceSteps } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
-import { pagesList, plural } from "./marks";
 
 /** Why a finding was found, in the design's words; nothing for a model's finding that is no strong match, whose section names the model. `name` is the finding's identifier's name. */
 function reasonText(evidence: Evidence, name: string): string | undefined {
@@ -22,12 +23,6 @@ function reasonText(evidence: Evidence, name: string): string | undefined {
     case "model":
       return evidence.level === "labelled" ? "strong match" : undefined;
   }
-}
-
-/** "1 place, page 1", or "3 places, pages 1 and 4". */
-function placesText({ places }: Finding): string {
-  const pages = [...new Set(places.map(({ page }) => page + 1))].toSorted((a, b) => a - b);
-  return `${plural(places.length, "place")}, ${pagesList(pages)}`;
 }
 
 /** "Edges moved in 2 of 3 places", or "Edges moved" for a value at one place; nothing where every place marks its value as found. */
@@ -55,19 +50,22 @@ const byModel = (finding: Finding) => finding.reasons.some(({ kind }) => kind ==
 interface CandidatePickerProps {
   readonly id: string;
   readonly finding: Finding;
-  readonly onChoose: (type: MarkType) => void;
+  /** Whether its type was last picked with the pointer, before its row moved to the new type's group. */
+  readonly pickedByPointer: boolean;
+  readonly onChoose: (type: MarkType, byPointer: boolean) => void;
   readonly onAnother: () => void;
 }
 
 /** The finding's type among its candidates, nearest label first, then the type the user picked if it is none of them, then "Another type…". */
-function CandidatePicker({ id, finding, onChoose, onAnother }: CandidatePickerProps) {
-  // A pick with the pointer leaves no outline; the keyboard brings it back.
-  const [byPointer, setByPointer] = useState(false);
+function CandidatePicker({ id, finding, pickedByPointer, onChoose, onAnother }: CandidatePickerProps) {
+  // A pick with the pointer leaves no outline, also once the row has moved to its new group; the keyboard brings it back.
+  const [byPointer, setByPointer] = useState(pickedByPointer);
   const types = finding.candidates.map(({ identifier }) => identifier);
   const listed = types.includes(finding.type) ? types : [...types, finding.type];
   return (
     <select
       id={id}
+      data-retype=""
       aria-label={`Type of ${finding.text}`}
       aria-description={byModel(finding) ? modelTypeHint : undefined}
       value={finding.type}
@@ -76,7 +74,7 @@ function CandidatePicker({ id, finding, onChoose, onAnother }: CandidatePickerPr
       onBlur={() => setByPointer(false)}
       onChange={(event) => {
         if (event.target.value === another) onAnother();
-        else onChoose(event.target.value);
+        else onChoose(event.target.value, byPointer);
       }}
       className={`max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted ${byPointer ? "focus-visible:outline-none" : ""}`}
     >
@@ -102,12 +100,16 @@ interface FindingRowProps {
   readonly finding: Finding;
   /** Every type a mark can have, for the type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
-  /** Whether its edge handles are shown on the pages. */
-  readonly selected: boolean;
+  /** While its edge handles are shown on the pages: which of its places was gone to last. */
+  readonly selectedPlace: number | undefined;
   readonly onTicked: (ticked: boolean) => void;
   /** Shows the finding's edge handles on the pages. */
   readonly onSelect: () => void;
-  readonly onChoose: (type: MarkType) => void;
+  /** Shows the finding's edge handles, at its `place`th place, and leaves focus on the row. */
+  readonly onShow: (place: number) => void;
+  /** Whether its type was last picked with the pointer in its candidates' picker. */
+  readonly pickedByPointer: boolean;
+  readonly onChoose: (type: MarkType, byPointer: boolean) => void;
 }
 
 /**
@@ -115,10 +117,15 @@ interface FindingRowProps {
  * else the type with a pencil to change it), its places, why it was found, and where its edges
  * were moved.
  */
-export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect, onChoose }: FindingRowProps) {
+export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onSelect, onShow, onChoose }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
+  const rowRef = useRef<HTMLLIElement>(null);
   const [picking, setPicking] = useState(false);
+  const selected = selectedPlace !== undefined;
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
   const name = markTypeLabel(finding.type);
   const [first] = finding.places;
   const moved = movedText(finding);
@@ -126,7 +133,14 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
   const several = finding.candidates.length > 1;
   return (
     // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
-    <li data-text={finding.text} data-identifier={finding.type} data-places={finding.places.length} className="group relative flex items-start gap-2 border-b border-rule px-4 py-2">
+    <li
+      ref={rowRef}
+      data-key={finding.key}
+      data-text={finding.text}
+      data-identifier={finding.type}
+      data-places={finding.places.length}
+      className={`group relative flex items-start gap-2 border-b border-rule px-4 py-2 ${selected ? "bg-mark-wash" : ""}`}
+    >
       <input
         type="checkbox"
         checked={finding.ticked}
@@ -152,12 +166,23 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
         )}
         <p className="flex items-center gap-1 text-xs text-ink-muted">
           {several ? (
-            <CandidatePicker id={nameId} finding={finding} onChoose={onChoose} onAnother={() => setPicking(true)} />
+            <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
           ) : (
             <span id={nameId}>{name}</span>
           )}
-          <span>· {placesText(finding)}</span>
-          {/* Last on the line, so the room it keeps while hidden leaves no gap between the type and its places. */}
+          <span>· {placesText(finding.places.length, selectedPlace)}</span>
+          {/* The arrows and the pencil are last on the line, so the room they keep while hidden leaves no gap between the type and its places. */}
+          <PlaceSteps
+            name={finding.text}
+            count={finding.places.length}
+            at={selectedPlace}
+            page={selectedPlace === undefined ? undefined : finding.places[selectedPlace]?.page}
+            onStep={(place) => {
+              onShow(place);
+              const to = finding.places[place];
+              if (to !== undefined) showFindingPlace(finding.key, place, to.page);
+            }}
+          />
           {!several && (
             <button
               type="button"
@@ -165,6 +190,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
               aria-description={byModel(finding) ? modelTypeHint : undefined}
               title="Change the type"
               onClick={() => setPicking(true)}
+              data-retype=""
               className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
             >
               <PencilIcon />
@@ -182,7 +208,7 @@ export function FindingRow({ finding, typeOptions, selected, onTicked, onSelect,
             initial={finding.type}
             onPick={(type) => {
               setPicking(false);
-              onChoose(type.id);
+              onChoose(type.id, false);
             }}
             onCancel={() => setPicking(false)}
           />
