@@ -32,6 +32,11 @@ outlives a project; and the client of the download worker
   - `check()`: sends `check`, unless a check found every piece right since the
     app was loaded. The Session calls it after a model stage that ended with
     `model-missing`, `model-damaged` or `self-test-failed`.
+  - `progress()`, `subscribeProgress(listener)`: the latest bytes done of all
+    while a download goes, from `progress` and `receiving` alike; undefined
+    before the worker's first report and after the download ended. A
+    `receiving` reply changes nothing in the engine's state, so it re-renders
+    only what subscribes (docs/designs/model-stage.md, appendix D, D-11).
 
 ## Invariants
 

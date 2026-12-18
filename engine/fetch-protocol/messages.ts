@@ -29,8 +29,10 @@ export interface KeptBytes {
 export type FetchReply =
   /** `bytesInAll`: the size of every piece together. */
   | { readonly type: "status"; readonly stored: boolean; readonly agreed: boolean; readonly bytesInAll: number }
-  /** `done`: the bytes stored, with those of the piece being fetched received so far. */
+  /** After each piece is stored: `done`, the bytes stored. */
   | { readonly type: "progress"; readonly done: number; readonly of: number }
+  /** While a piece arrives, at most four times a second: `done`, the bytes stored with those of the piece received so far. */
+  | { readonly type: "receiving"; readonly done: number; readonly of: number }
   | { readonly type: "ready" }
   /** `removed`: the pieces found missing or wrong, now deleted. */
   | { readonly type: "checked"; readonly removed: number }

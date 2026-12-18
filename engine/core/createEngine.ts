@@ -183,6 +183,8 @@ export function createEngine(
     model: {
       download: () => models.download(true),
       remove: models.remove,
+      progress: models.progress,
+      subscribeProgress: models.subscribeProgress,
     },
   };
 }

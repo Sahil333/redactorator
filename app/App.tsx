@@ -235,6 +235,7 @@ export function App() {
         onOcrSetting={(ocr) => facade?.library.settings.update({ ocr })}
         model={{
           state: state.model,
+          progress: facade?.model,
           onDownload: () => facade?.model.download(),
           onPatternsOnly: () => facade?.library.settings.update({ auto: "patterns" }),
           onRemove: () => facade?.model.remove(),

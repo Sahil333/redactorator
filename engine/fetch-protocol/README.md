@@ -25,7 +25,8 @@ Importers: `engine/fetch`, `engine/core/model-store/client.ts`,
 - `FetchRequest`: `status`, `agree`, `download`, `check` or `remove`, each with
   no other field.
 - `FetchReply`: `status` (`stored`, `agreed`, `bytesInAll`), `progress`
-  (`done`, `of`; `done` counts the bytes of the piece arriving), `ready`,
+  (`done`, `of`, after each piece stored), `receiving` (`done`, `of`, while a
+  piece arrives; `done` counts the bytes of the piece received so far), `ready`,
   `checked` (`removed`), `removed`, or `failed` (`code`; `status`, the HTTP
   status of a fetch that had one; and `kept`, of a download, the bytes stored
   of all).

@@ -2,6 +2,7 @@
 // section 11). It starts the worker once and keeps it, so the browser tests count its coverage as
 // they count the other workers'. It sends the worker a step's name and nothing else.
 import type { Result } from "../../api/errors";
+import type { DownloadProgress } from "../../api/facade";
 import type { ModelState } from "../../api/state";
 import type { FetchErrorCode, FetchReply, FetchRequest } from "../../fetch-protocol/messages";
 import { parseFetchReply } from "../../fetch-protocol/parse";
@@ -24,6 +25,9 @@ export interface ModelStoreClient {
    * Once a check finds every piece right, it is not asked again until the app is reloaded.
    */
   check(): void;
+  /** The download's bytes done of all, counting a piece as it arrives; told apart from the engine's state (`ModelStore.progress`). */
+  progress(): DownloadProgress | undefined;
+  subscribeProgress(listener: () => void): () => void;
 }
 
 /** The client over the download worker `start` makes; it asks for the status at once. */
@@ -35,12 +39,20 @@ export function modelStoreClient(
   let bytesInAll = 0;
   let downloading = false;
   let allRight = false;
+  let progress: DownloadProgress | undefined;
+  const progressListeners = new Set<() => void>();
+
+  function tell(next: DownloadProgress | undefined): void {
+    progress = next;
+    for (const listener of progressListeners) listener();
+  }
 
   /** A worker that cannot start, dies or sends what cannot be read has failed the download; the next one starts a new worker. */
   function failed(): void {
     channel?.terminate();
     channel = undefined;
     downloading = false;
+    tell(undefined);
     host.dispatch({ type: "modelFailed", code: "fetch-failed" });
   }
 
@@ -51,10 +63,16 @@ export function modelStoreClient(
         host.dispatch({ type: "modelStatus", stored: reply.stored, agreed: reply.agreed });
         return;
       case "progress":
+        tell({ done: reply.done, of: reply.of });
         host.dispatch({ type: "modelProgress", done: reply.done, of: reply.of });
+        return;
+      // A piece arriving changes nothing in the engine's state, so nothing re-renders but what subscribes to it.
+      case "receiving":
+        if (downloading) tell({ done: reply.done, of: reply.of });
         return;
       case "ready":
         downloading = false;
+        tell(undefined);
         host.dispatch({ type: "modelReady" });
         return;
       case "checked":
@@ -66,6 +84,7 @@ export function modelStoreClient(
         return;
       case "failed": {
         downloading = false;
+        tell(undefined);
         host.dispatch({ ...reply, type: "modelFailed" });
         return;
       }
@@ -115,6 +134,11 @@ export function modelStoreClient(
     },
     check() {
       if (!allRight) post({ type: "check" });
+    },
+    progress: () => progress,
+    subscribeProgress(listener) {
+      progressListeners.add(listener);
+      return () => progressListeners.delete(listener);
     },
   };
 }

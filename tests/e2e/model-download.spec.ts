@@ -220,6 +220,7 @@ test("a download that goes on from stored pieces counts only the bytes it fetche
   await download(page);
   await expect(notDownloaded(page)).toContainText("1 of 3 MB are kept");
   model.serve(0, 1, "held");
+  model.serve(0, 2, "held");
 
   await notDownloaded(page).getByRole("button", { name: "Download again" }).click();
 
@@ -229,7 +230,25 @@ test("a download that goes on from stored pieces counts only the bytes it fetche
   await expect(progress(page).getByRole("paragraph")).toHaveText("1 of 3 MB · Working out time left…");
   await model.releaseHeld();
   await expect(progress(page).getByRole("paragraph")).toHaveText("2 of 3 MB · 100 KB/s · less than a minute left");
+  await model.releaseHeld();
   await modelDownloaded(page);
+});
+
+test("with no document open, Auto opens the download's popover while the model downloads, and is disabled once it is stored", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000]]);
+  model.serve(0, 1, "held");
+  await cardProject(page);
+  await download(page);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tablist", { name: "Open tabs" }).getByRole("button", { name: "Close auto-card.pdf" }).click();
+
+  await showsDownloading(page);
+  await runButton(page).click();
+  await expect(progress(page).getByRole("paragraph")).toContainText("1 of 2 MB");
+  await model.release();
+  await expect(popover(page, "The model is ready.")).toBeVisible();
+  await expect(runButton(page)).toBeDisabled();
 });
 
 test("over a slow connection the popover's megabytes move while a piece arrives, not only when it is stored", async ({ page }) => {
