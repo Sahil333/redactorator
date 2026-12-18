@@ -11,8 +11,9 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 ## Interface
 
 - `index.ts`: `prepareDocument(bytes)` returns `{ preparedBytes, reading,
-  removed }` or `{ code, message? }`. `removed` lists the kinds removed
-  (`RemovalKind`), sorted, with no repeats, never what or how much. It runs
+  removed }` or `{ code, message?, refused? }`. `removed` lists the kinds removed
+  (`RemovalKind`), sorted, with no repeats, never what or how much. A
+  `prepare-failed` carries `refused` (`refusal.ts`, below). It runs
   the nine steps, with another program's text layer deleted between 6 and 7:
   1. open and refuse: an encrypted file that needs a password, one with no
      pages, and a form only XFA draws, with no widget on any page
@@ -23,7 +24,8 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   - `foreign.ts`: `deleteForeignLayers(document, removed)` (below);
   7. `../allowlist.ts:stripToAllowlist`;
   8. the save with `garbage=4,compress,encrypt=none`;
-  9. `check.ts`: `preparedWell(original, working, foreign)`.
+  9. `check.ts`: `checkPrepared(original, working, foreign)`, which returns
+     where the working copy fails, or undefined.
 
   The reading it gives is the working copy's: each page's text, its placed
   images, and each page's pictures for OCR to read (`images.ts:drawnPictures`;
@@ -33,16 +35,23 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   draws a picture it finds the letters, white space left out, whose boxes
   overlap a picture and that do not show: text in render mode 3, which MuPDF
   passes to `ignoreText`, and other text that `../visible.ts:visibleLetters`
-  judges by four drawings of the area its letters cover. Text used only as a
-  clip is left out. On a page where it finds any, a first pass takes text in
-  render mode 3 or filled with no opacity over each picture's area ("text
-  method 2"); a second takes every found letter still there, one area a letter,
-  with any other letter such an area reaches into. Neither takes pictures or
-  drawings. It records `foreign-text-layer`, and `text-over-foreign-layer` when
+  judges by four drawings of the area its letters cover. A letter whose box a
+  letter on another line overlaps is judged instead by its own line's ink
+  (`../visible.ts:ownLinesShow`), as the area's drawings count the other line's
+  ink as its own; T30's test stands for one whose line inks nothing in its box.
+  Text used only as a clip is left out. On a page where it finds any, a first
+  pass takes text in render mode 3 or filled with no opacity over each
+  picture's area ("text method 2"); a second takes every found letter still
+  there, one area a letter. Each area is the letter's box cut above and below
+  clear of the letters that stay, as far as it still reaches the letter, by
+  MuPDF's own rule: text removal takes a letter whose box, made smaller by a
+  tenth on each side, the area meets. A letter beside a found one, which no cut
+  clears, goes with it. Neither pass takes pictures or drawings. It records `foreign-text-layer`, and `text-over-foreign-layer` when
   a letter that was not found went too. Around the passes it judges that no
   picture changed (`pictures.ts`, below), and refuses the file when one did. It
-  returns, by page, the letters found, the other letters an area touched, and
-  each picture's place, for step 9. Whether a document had such a layer is read from
+  returns, by page, the letters found, the other letters an area meets by
+  that rule, and each picture's place, for step 9. A failure on a page is
+  thrown as `PageFailed`, with the page. Whether a document had such a layer is read from
   `removed` (`model/document.ts:hadForeignLayer`), not stored apart. `less`
   takes one letter for each letter given at its place.
 - `pictures.ts`: T31's "no picture changed", judged where only text is
@@ -63,12 +72,17 @@ copy keeps what a reader sees on screen or in print, and nothing else.
   `/BaseState`, an OCMD by its `/P` rule. A `/VE` expression throws.
 - `reopen.ts`: `reopen(document, options)` saves, frees and opens the result;
   `open(bytes)` opens bytes as a PDF.
+- `refusal.ts`: where preparation refused a file (owner, 19 December 2026),
+  for whoever reads the engine's answer, such as the engine on the command
+  line: the step (`PrepareStep`) and, where one page refused it, the page. It
+  holds nothing from the file. The worker posts the refusal as it is, and the
+  app reads its code alone.
 
 ## Invariants
 
 - **Any failure refuses.** Any exception, an unplaced object in the
-  allowlist, or a failed step 9 returns `prepare-failed`. Nothing is kept in
-  part.
+  allowlist, or a failed step 9 returns `prepare-failed`, with the step it
+  failed at. Nothing is kept in part.
 - **Hidden annotations go before flattening.** Step 2 deletes annotations and
   widgets with the Hidden flag, with NoView and not Print, or on a layer that
   is off, and every Redact and Popup annotation, since flattening would show
@@ -126,6 +140,8 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 
 ## Verification
 
+- `refusal.test.ts`: the step a refused fixture names, and the page the check
+  names.
 - `pictures.test.ts`: untouched pictures pass without a decode; an image
   object whose bytes or dictionary changed, or a picture drawn elsewhere,
   fails; a picture written inside the content is compared by its pixels.

@@ -3994,6 +3994,19 @@
     "since": { "redact": "S6", "pseudonymise": "S7" }
   },
   {
+    "id": "foreign-layer-covered-line",
+    "spec": "8.9 Images",
+    "howItLeaks": "A cover's placeholder line, covered by a white box with its replacement typed over it, over a picture of the whole page: the placeholder is a layer and goes, though its letters' boxes reach the line above and one lies under the replacement's ink; the line above and the replacement, its comma too, stay where they are",
+    "rule": "strip",
+    "kind": "foreign-text-layer",
+    "fixture": "fixtures/ocr-foreign-covered-line.pdf",
+    "value": null,
+    "mark": null,
+    "markType": null,
+    "expect": "clean",
+    "checks": [{ "check": "absent", "values": ["[Publication date to be set]"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [74.025, 51.07, 180.09, 53.07] }] }, { "check": "present", "text": "August 4th, 2026" }]
+  },
+  {
     "id": "ocr-value-in-two-pieces",
     "spec": "8.9 Images",
     "howItLeaks": "A name read by OCR in two pieces on neighbouring lines, a reference read between them: the ink of both pieces must go. Marked a piece at a time, each piece takes a stand-in of its own, as tall as its word box, and the two reach into each other's boxes",

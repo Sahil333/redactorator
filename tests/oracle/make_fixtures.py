@@ -2986,6 +2986,7 @@ def leak_entries() -> list[dict]:
         scan_entry("ocr-foreign-layer-under-picture", "Another program's text layer drawn before the picture, with a typed stamp after it: the layer under the picture holds the value though nothing shows it",
                    "fixtures/ocr-foreign-stamp.pdf", {1: OCR_FOREIGN_STAMP}, "Teodor Malinowski", 1,
                    [ink_check({1: OCR_FOREIGN_STAMP}, {"Teodor Malinowski": 1}), {"check": "absent", "values": ["Teodor Malinowski"]}], FOREIGN_SINCE),
+        covered_line_entry(),
     ]
     two = {1: OCR_TWO_PIECES}
     two_ink = ink_check(two, {piece: 1 for piece in OCR_TWO_PIECES.values})
@@ -3069,6 +3070,72 @@ def foreign_edge() -> bytes:
                + f"BT 0 Tr /F1 12 Tf {seven:.3f} 450 Td (#) Tj ET\n")
     return one_page(content, "/Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >>",
                     [grey_image((100, 100), word_bars(210, 500, 12, "Account holder Imogen Rask"), (200, 300, 500, 600))])
+
+
+# ocr-foreign-covered-line.pdf: a cover as a public report has one (owner, 19 December 2026). A
+# placeholder line is covered by a white Square annotation and a replacement typed over it in a
+# FreeText annotation, both flattened at add; under them a picture of the whole page. The placeholder
+# is a layer by T30: invisible, over a picture. Its letters' boxes reach the larger line above, so an
+# area as tall as a placeholder letter takes that line too; one of its letters lies under the ink of
+# the replacement, and the replacement's comma's box holds a placeholder letter's ink. Set as the
+# report's cover sets them, in user space.
+COVERED_ABOVE = (72.275, 60.275, 13, "Version 2026")
+COVERED_PLACEHOLDER = (74.025, 49.775, 9, "[Publication date to be set]")
+COVERED_REPLACEMENT = "August 4th, 2026"
+COVERED_WHITE = (72.14, 43.95, 189.12, 59.23)
+COVERED_TYPED = (75.03, 40.39, 165.03, 56.39)
+COVERED_TYPED_AT = (2.56, 4.57, 9.38)
+
+
+def covered_line_entry() -> dict:
+    """What preparation alone must do to ocr-foreign-covered-line.pdf: the placeholder gone, and every
+    other letter where it was. The exception holds the placeholder's letters' centres, between the
+    line above's and the replacement's, as the outside checker reads them. The replacement is drawn
+    by an annotation, which the checker reads only once preparation has flattened it, so `present`
+    holds on the working copy and not on the fixture."""
+    x, y, size, placeholder = COVERED_PLACEHOLDER
+    centre = y + size * (718 - 207) / 2000
+    return {"id": "foreign-layer-covered-line", "spec": "8.9 Images",
+            "howItLeaks": "A cover's placeholder line, covered by a white box with its replacement typed over it, over a picture of the whole page: "
+                          "the placeholder is a layer and goes, though its letters' boxes reach the line above and one lies under the replacement's ink; "
+                          "the line above and the replacement, its comma too, stay where they are",
+            "rule": "strip", "kind": "foreign-text-layer", "fixture": "fixtures/ocr-foreign-covered-line.pdf", "value": None, "mark": None,
+            "markType": None, "expect": "clean",
+            "checks": [{"check": "absent", "values": [placeholder]},
+                       {"check": "positions", "words": [], "exceptions": [{"page": 1, "box": [x, round(centre - 1, 2), round(x + width(placeholder, size), 2), round(centre + 1, 2)]}]},
+                       {"check": "present", "text": COVERED_REPLACEMENT}]}
+
+
+def foreign_covered_line() -> bytes:
+    x0, y0, x1, y1 = COVERED_WHITE
+    tx0, ty0, tx1, ty1 = COVERED_TYPED
+    dx, dy, size = COVERED_TYPED_AT
+    content = "q 612 0 0 792 0 0 cm /Im1 Do Q\n" + line(*COVERED_ABOVE) + line(*COVERED_PLACEHOLDER)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >> >> "
+        b"/Contents 5 0 R /Annots [7 0 R 8 0 R] >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        stream("", content.encode()),
+        grey_image((153, 198), [], (0, 0, 612, 792)),
+        f"<< /Type /Annot /Subtype /Square /Rect [{x0} {y0} {x1} {y1}] /F 4 /C [1 1 1] /IC [1 1 1] /AP << /N 9 0 R >> >>".encode(),
+        f"<< /Type /Annot /Subtype /FreeText /Rect [{tx0} {ty0} {tx1} {ty1}] /F 4 /DA (/Helv {size} Tf 0 g) /AP << /N 10 0 R >> >>".encode(),
+        stream(f"/Type /XObject /Subtype /Form /BBox [0 0 {x1 - x0:.2f} {y1 - y0:.2f}]", f"1 g 0 0 {x1 - x0:.2f} {y1 - y0:.2f} re f".encode()),
+        stream(f"/Type /XObject /Subtype /Form /BBox [0 0 {tx1 - tx0:.2f} {ty1 - ty0:.2f}] /Resources << /Font << /F1 4 0 R >> >>",
+               f"BT /F1 {size} Tf {dx} {dy} Td {literal(COVERED_REPLACEMENT)} Tj ET".encode()),
+    ]
+    return write_pdf(objects, "/Root 1 0 R")
+
+
+# ocr-twice-drawn.pdf: a heading drawn twice, 0.3 points apart up the page, over a light picture of
+# the whole page, as a program makes text look bold. Each copy hides most of the other, so neither
+# changes the page much alone; together they are the heading, and nothing is a layer.
+TWICE_DRAWN = "Quarterly statement"
+
+
+def twice_drawn() -> bytes:
+    return image_page(line(72, 700, 14, TWICE_DRAWN) + line(72, 700.3, 14, TWICE_DRAWN))
 
 
 FOREIGN_FORM = ["Employee: Rosalind Achebe", "Tax year 2026 to 2027, code 1257L", "Paid monthly by transfer."]
@@ -3195,6 +3262,8 @@ PHASE_7 = {
     "ocr-foreign-stamp-over.pdf": foreign_stamp_over,
     "ocr-foreign-clear.pdf": foreign_clear,
     "ocr-foreign-edge.pdf": foreign_edge,
+    "ocr-foreign-covered-line.pdf": foreign_covered_line,
+    "ocr-twice-drawn.pdf": twice_drawn,
     "ocr-typed-over-picture.pdf": typed_over_picture,
     "ocr-card-in-letter.pdf": card_in_letter,
     "ocr-strips.pdf": ocr_strips,

@@ -50,7 +50,7 @@ export const samePlace = (a: Box, b: Box) =>
   Math.abs(a.y0 - b.y0) <= SAME_PLACE &&
   Math.abs(a.x1 - b.x1) <= SAME_PLACE &&
   Math.abs(a.y1 - b.y1) <= SAME_PLACE;
-const sameBaseline = (a: PageGlyph, b: PageGlyph) => Math.abs(a.origin[1] - b.origin[1]) <= SAME_PLACE;
+export const sameBaseline = (a: PageGlyph, b: PageGlyph) => Math.abs(a.origin[1] - b.origin[1]) <= SAME_PLACE;
 
 /**
  * Each letter of the original page that no box touches, and that the cleaned page lacks: with

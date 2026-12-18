@@ -139,3 +139,10 @@ test("a typed form over a background picture keeps every letter and space where 
   expect(read(working)).toBe(read(fixture));
   await judge(fixture, working, [{ check: "positions", words: [] }]);
 });
+
+test("a heading drawn twice a little apart over a picture, as a program draws bold, keeps both copies where they were", async ({ page }) => {
+  const fixture = fixturePath("fixtures/ocr-twice-drawn.pdf");
+  const { working, kinds } = await prepared(page, "ocr-twice-drawn.pdf");
+  expect(kinds).not.toContain("foreign-text-layer");
+  await judge(fixture, working, [{ check: "positions", words: [] }]);
+});

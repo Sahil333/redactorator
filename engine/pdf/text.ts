@@ -1,6 +1,6 @@
 import type * as mupdf from "mupdf";
 import type { PageChar, PageText } from "../model/document";
-import type { Box, PageIndex } from "../model/geometry";
+import { isPageIndex, type Box, type PageIndex } from "../model/geometry";
 import { bounds, readingOrder } from "../model/pageText";
 import type { FileNumber } from "../pdf-protocol/messages";
 import { around, bodyOf, quadCorners, type Point } from "./geometry";
@@ -114,6 +114,9 @@ function using<P extends mupdf.Page, T>(page: P, use: (page: P) => T): T {
     page.destroy();
   }
 }
+
+/** The document's page indexes, in order. */
+export const pagesOf = (document: mupdf.Document): PageIndex[] => Array.from({ length: document.countPages() }, (_, index) => index).filter(isPageIndex);
 
 export const withPage = <T>(document: mupdf.Document, index: number, use: (page: mupdf.Page) => T): T => using(document.loadPage(index), use);
 

@@ -247,6 +247,14 @@
    "images": []
   }
  ],
+ "foreign-layer-covered-line": [
+  {
+   "contents": "6bf2bbb460f4bc0bdc5179c423bbae55a490aaba100ca64a9814a904b109dd70",
+   "images": [
+    "e4302d41933c0dbdf435130d374b8576f1a60f5b5e24b4fbe315114473d52830"
+   ]
+  }
+ ],
  "form-field-hidden": [
   {
    "contents": "48b0a28dbbb83aa7963e3fc7194eb9c0bb0e3ba6208dad63ab71a18696c7435a",

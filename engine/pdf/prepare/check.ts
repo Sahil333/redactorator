@@ -3,9 +3,10 @@ import type * as mupdf from "mupdf";
 import { glyphsOf, missingGlyphs, movedGlyphs, type PageGlyph } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { checkStructure } from "../structure";
-import { withPage } from "../text";
+import { pagesOf, withPage } from "../text";
 import { less, type ForeignLayers, type ForeignPage } from "./foreign";
 import { placesOf } from "./pictures";
+import type { PrepareRefusal } from "./refusal";
 
 /** The page's letters that show inside its visible area, which preparation must keep where they are. */
 function shownGlyphs(page: mupdf.Page): PageGlyph[] {
@@ -29,14 +30,14 @@ function layerGone(before: readonly PageGlyph[], after: readonly PageGlyph[], { 
 }
 
 /**
- * Whether the working copy keeps every letter the original draws on its visible pages at the
- * same place, and passes the structural check. Letters flattening added are not compared. On a
- * page in `foreign`, the letters of the foreign layer are gone instead, and its pictures where they were.
+ * Where the working copy fails the check, or undefined when it keeps every letter the original
+ * draws on its visible pages at the same place and passes the structural check. Letters flattening
+ * added are not compared. On a page in `foreign`, the letters of the foreign layer are gone instead,
+ * and its pictures where they were.
  */
-export function preparedWell(original: mupdf.PDFDocument, working: mupdf.PDFDocument, foreign: ForeignLayers): boolean {
-  const pages = original.countPages();
-  if (working.countPages() !== pages) return false;
-  for (let index = 0; index < pages; index++) {
+export function checkPrepared(original: mupdf.PDFDocument, working: mupdf.PDFDocument, foreign: ForeignLayers): PrepareRefusal | undefined {
+  if (working.countPages() !== original.countPages()) return { step: "check" };
+  for (const index of pagesOf(original)) {
     const before = withPage(original, index, shownGlyphs);
     const layer = foreign.get(index);
     const well = withPage(working, index, (page) => {
@@ -44,7 +45,7 @@ export function preparedWell(original: mupdf.PDFDocument, working: mupdf.PDFDocu
       if (layer !== undefined) return layerGone(before, after, layer, page);
       return missingGlyphs(before, after, []).length === 0 && movedGlyphs(before, after, []).length === 0;
     });
-    if (!well) return false;
+    if (!well) return { step: "check", page: index };
   }
-  return checkStructure(working) === undefined;
+  return checkStructure(working) === undefined ? undefined : { step: "structure" };
 }

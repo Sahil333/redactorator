@@ -9,9 +9,10 @@ import { load } from "../read";
 import { stripToAllowlist } from "../allowlist";
 import { pageText, withPage, withPdfPage } from "../text";
 import { flattenAnnotations } from "./annotations";
-import { preparedWell } from "./check";
+import { checkPrepared } from "./check";
 import { deleteForeignLayers } from "./foreign";
 import { cleanContent, removeOutside } from "./page";
+import { PageFailed, type PrepareRefusal, type PrepareStep } from "./refusal";
 import { open } from "./reopen";
 
 const STEP_8 = "garbage=4,compress,encrypt=none";
@@ -23,13 +24,17 @@ export interface Prepared {
   readonly removed: readonly RemovalKind[];
 }
 
-/** Why a file can't be prepared; `message` is the reader's own sentence, where it has one. */
+/**
+ * Why a file can't be prepared; `message` is the reader's own sentence, where it has one. A
+ * `prepare-failed` says where (`refusal.ts`).
+ */
 export interface NotPrepared {
   readonly code: ReaderErrorCode;
   readonly message?: string;
+  readonly refused?: PrepareRefusal;
 }
 
-const failed: NotPrepared = { code: "prepare-failed" };
+const failed = (refused: PrepareRefusal): NotPrepared => ({ code: "prepare-failed", refused });
 
 /**
  * A form drawn only by XFA, which MuPDF can't draw: an `/XFA` entry and no widget on any page. A
@@ -44,7 +49,7 @@ function isXfaOnly(document: mupdf.PDFDocument): boolean {
   return true;
 }
 
-/** Steps 1 to 9 on the user's file. Any failure refuses the document; nothing is kept in part. */
+/** Steps 1 to 9 on the user's file. Any failure refuses the document, saying where; nothing is kept in part. */
 export function prepareDocument(bytes: ArrayBuffer): Prepared | NotPrepared {
   const loaded = load(bytes.slice(0));
   if ("code" in loaded) return loaded;
@@ -52,31 +57,41 @@ export function prepareDocument(bytes: ArrayBuffer): Prepared | NotPrepared {
   let document = loaded.document;
   let original: mupdf.PDFDocument | undefined;
   const removed = new Set<RemovalKind>();
+  let step: PrepareStep = "open";
   try {
     if (isXfaOnly(document)) return { code: "unsupported-form" };
     if (document.countVersions() > 1) removed.add("old-revisions");
+    step = "annotations";
     document = flattenAnnotations(document, removed);
+    step = "content";
     document = cleanContent(document, removed);
+    step = "outside";
     removeOutside(document, removed);
+    step = "foreign-layer";
     const foreign = deleteForeignLayers(document, removed);
+    step = "allowlist";
     const stripped = stripToAllowlist(document);
-    if (stripped === "refused") return failed;
+    if (stripped === "refused") return failed({ step });
     for (const kind of stripped) removed.add(kind);
+    step = "save";
     // The walk above still holds every object it resolved; patch 0005 keeps their streams through
     // this save's garbage collection, whose compress compresses the streams step 7 wrote again.
     const preparedBytes = document.saveToBuffer(STEP_8).asUint8Array().slice();
     document.destroy();
     document = open(preparedBytes);
     original = open(new Uint8Array(bytes));
-    if (!preparedWell(original, document, foreign)) return failed;
+    step = "check";
+    const refused = checkPrepared(original, document, foreign);
+    if (refused !== undefined) return failed(refused);
+    step = "reading";
     const working = document;
     const [first, ...rest] = model.pages.map((page) => withPage(working, page.index, pageText));
-    if (first === undefined) return failed;
+    if (first === undefined) return failed({ step });
     const images = model.pages.flatMap((page) => withPage(working, page.index, (loadedPage) => placedImages(loadedPage, page.index)));
     const pictures = model.pages.map((page) => withPdfPage(working, page.index, (loadedPage) => drawnPictures(loadedPage, page.index)));
     return { preparedBytes, reading: { texts: [first, ...rest], images, pictures }, removed: [...removed].toSorted() };
-  } catch {
-    return failed;
+  } catch (error) {
+    return failed(error instanceof PageFailed ? { step, page: error.page } : { step });
   } finally {
     document.destroy();
     original?.destroy();
