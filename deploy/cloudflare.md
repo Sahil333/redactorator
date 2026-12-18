@@ -125,7 +125,10 @@ browser keeps for 4 hours whatever answer Cloudflare marks as kept, a 404
 for the marker included (`docs/designs/hosting.md`, found in slice D1,
 item 2). Each "See" runs from any machine; nothing needs a sign-in.
 
-- [ ] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
+All done on 2026-12-19, by Claude in the owner's signed-in browser, each
+"See" checked as it was done.
+
+- [x] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
       Cache TTL**: **Respect Existing Headers**. It is set for the whole
       zone; the landing page is not proxied, so it is not affected. See:
 
@@ -134,15 +137,17 @@ item 2). Each "See" runs from any machine; nothing needs a sign-in.
       ```
 
       prints `cache-control: no-cache`, the server's own, where it printed
-      `max-age=14400`.
+      `max-age=14400`. The marking stays `REVALIDATED` until the cache rules
+      exist.
 
-- [ ] **The three cache rules.** **Caching** → **Cache Rules** → **Create
-      rule**, three times, in this order, each with **Edit expression**.
-      Cloudflare applies every rule that matches, a later one winning where
-      two set the same thing, so the three are written not to overlap; the
-      marker is left out of rule 2 so that every request for it reaches the
-      model rule. Leave each rule's other settings as offered (edge TTL and
-      browser TTL: as the answer's headers say).
+- [x] **The three cache rules.** **Caching** → **Cache Rules** → **Create
+      rule** beside **Cache Rules**, three times, in this order, each with
+      **Edit expression** and placed **Last**. Cloudflare applies every rule
+      that matches, a later one winning where two set the same thing, so the
+      three are written not to overlap; the marker is left out of rule 2 so
+      that every request for it reaches the model rule. Leave each rule's
+      other settings as offered. The page has a second list, **Cache
+      Response Rules**, which stays empty.
 
       | # | Name | Expression | Cache eligibility |
       | --- | --- | --- | --- |
@@ -150,7 +155,9 @@ item 2). Each "See" runs from any machine; nothing needs a sign-in.
       | 2 | app models | `(http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt")` | Eligible for cache |
       | 3 | app everything else | `(http.host eq "app.localguardai.com" and not starts_with(http.request.uri.path, "/assets/") and not (starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt"))` | Bypass cache |
 
-      See: the list shows the three, in that order, each **Active**, and
+      See: the list shows the three, in that order, each **Active**. Its
+      summary of rule 3 drops the brackets of `not (…)` and reads wrongly;
+      what counts is the expression, which the next line shows working:
 
       ```sh
       curl -sI https://app.localguardai.com/sw.js | grep -i '^cf-cache-status'
@@ -159,10 +166,11 @@ item 2). Each "See" runs from any machine; nothing needs a sign-in.
       prints `cf-cache-status: DYNAMIC` twice in a row, where it printed
       `REVALIDATED`.
 
-- [ ] **The model rule.** **Rules** → **Cloud Connector** → **Cloudflare
-      R2** → **Select**. Bucket `<R2_BUCKET>`, custom domain
-      `models.localguardai.com`. Name it `app models to R2`, choose **Edit
-      expression**, and give:
+- [x] **The model rule.** **Rules** → **Cloud Connector** → **Cloudflare
+      R2** → **Select**. R2 bucket `<R2_BUCKET>`, bucket custom domain
+      `models.localguardai.com`, **Next**. Name it `app models to R2`,
+      choose **Edit expression**, give the expression below and
+      **Deploy**:
 
       ```text
       (http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/"))
@@ -175,42 +183,47 @@ item 2). Each "See" runs from any machine; nothing needs a sign-in.
       ```
 
       prints `This file is only in the model store.`, where it was a 404
-      from the server. If a 404 still comes back, **Caching** →
+      from the server, marked `DYNAMIC`. A real piece asked for twice is
+      marked `MISS`, then `HIT`, with R2's `etag` and none of the security
+      headers the server adds. If a 404 still comes back, **Caching** →
       **Configuration** → **Custom Purge** → **URL**:
-      `https://app.localguardai.com/models/only-in-r2.txt`, then ask again.
+      `https://app.localguardai.com/models/only-in-r2.txt`, then ask again
+      (not needed on 2026-12-19).
 
-- [ ] **The features that must be off.** Each one in the table of "The
-      features", below, whose "As found" is "on" and whose "Must be" is
-      "off": switch it off where the table says. See, for Network Error
-      Logging:
+- [x] **The features that must be off.** Each row of "The features", below,
+      whose "As found" is "on" and whose "Must be" is "off": switch it off
+      where the table says. See, for Network Error Logging:
 
       ```sh
       curl -sI https://app.localguardai.com/ | grep -iE '^(nel|report-to):'
       ```
 
-      prints nothing, where it printed both. For the managed `robots.txt`:
+      prints nothing, where it printed both.
+
+- [x] **Always Use HTTPS on.** **SSL/TLS** → **Edge Certificates** →
+      **Always Use HTTPS**. Until then `http://app.localguardai.com/`
+      answered 200 over plain HTTP, where the session cookie, which is
+      `Secure`, is not kept and the service worker does not register (owner,
+      2026-12-19). It is set for the whole zone; the landing page, not
+      proxied, already redirects by itself. See:
 
       ```sh
-      curl -s -o /dev/null -w '%{http_code}\n' https://app.localguardai.com/robots.txt
+      curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://app.localguardai.com/
       ```
 
-      prints `404`, the server's own answer, where it printed `200` and
-      Cloudflare's text about content signals. Cloudflare's page on the
-      setting (read on 2026-12-19) says a free zone whose server has no
-      `robots.txt` may be sent the content signals text all the same; if it
-      still prints `200`, stop and ask the owner, since what the address
-      answers would then have to change.
+      prints `301 https://app.localguardai.com/`.
 
-- [ ] **The features that must stay off.** Each row whose "As found" is
-      already the "Must be": open its page and see it so. Cloudflare adds
+- [x] **The features that must stay off.** Each row whose "As found" is
+      already its "Must be": open its page and see it so. Cloudflare adds
       features; a switch on these pages that is on and is not in the table
       is written into it and settled with the owner.
 
-- [ ] **No security rule on `/api/` or `/models/`.** **Security** →
+- [x] **No security rule on `/api/` or `/models/`.** **Security** →
       **Security rules**: no custom rule and no rate limiting rule whose
       expression covers `/api/*` or `/models/*` and whose action is to
       challenge or block. A challenge would reach the app as an answer it
-      does not expect (`docs/designs/hosting.md`, section 5).
+      does not expect (`docs/designs/hosting.md`, section 5). On 2026-12-19
+      the page listed no custom, rate limiting or managed rule.
 
 - [ ] **The check.** From a checkout of `origin/main`:
 
@@ -259,31 +272,34 @@ set-up** below.
 
 The features that change a page, add a request or serve an old copy. Read
 from the dashboard by an owner in slice D1, on 2026-12-18, on the free plan;
-set as "Must be" says in slice D3. "Found when building", item 5, in the
-design has the reasons. The check of `deploy/release` sees the headers and
-bytes some of them change; it cannot see an extra request a browser makes,
-which is why the list is kept.
+read again and set as "Must be" says in slice D3, on 2026-12-19, when the
+places were written as the dashboard then showed them. "Found when
+building", item 5, in the design has the reasons. The check of
+`deploy/release` sees the headers and bytes some of them change; it cannot
+see an extra request a browser makes, which is why the list is kept.
 
 | Feature | Where | As found | Must be |
 | --- | --- | --- | --- |
-| Email Address Obfuscation | Security → Settings | on | off |
+| Email Address Obfuscation | Security → Settings, "Client side abuse" | on | off |
 | Automatic HTTPS Rewrites | SSL/TLS → Edge Certificates | on | off |
-| Replace insecure JavaScript libraries | Security → Settings | on | off |
+| Replace insecure JavaScript libraries | Security → Settings, "Web application exploits" | on | off |
 | Network Error Logging (adds `NEL`, `Report-To`) | Network | on | off |
-| Browser integrity check | Security → Settings | on | off |
-| Managed `robots.txt` with content signals | AI Crawl Control → Preferences | on | off |
-| Browser Cache TTL | Caching → Configuration | 4 hours | respect existing headers |
+| Browser integrity check | Security → Settings, "DDoS attacks" | on | off |
+| Managed `robots.txt` with content signals | AI Crawl Control → Preferences → **Enable Bot Preference Sync** | on | off. Cloudflare still answers `/robots.txt` with its content signals text, since the server has none; accepted by the owner on 2026-12-19 |
+| Browser Cache TTL | Caching → Configuration | 4 hours | Respect Existing Headers |
+| Always Use HTTPS | SSL/TLS → Edge Certificates | off | on (slice D3) |
 | Rocket Loader | Speed → Settings | off | off |
 | Speed Brain (speculation rules) | Speed → Settings | off | off |
 | Cloudflare Fonts | Speed → Settings | off | off |
 | Early Hints | Speed → Settings | off | off |
-| Real User Monitoring; Web Analytics | Speed → Settings; account → Web analytics | off; no site | off |
+| Real User Monitoring; Web Analytics | Speed → Settings ("Enable RUM" offered, not taken); account → Web analytics | off; no site | off |
 | Zaraz | account → Web tag management | no tool | none |
-| AI Labyrinth | Security → Settings | off | off |
-| WebMCP | Agent Readiness → WebMCP | off | off |
+| AI Labyrinth | Security → Settings, "Bot traffic" | off | off |
+| WebMCP | Agent Readiness → WebMCP | off, no tool pack | off |
 | Bot Fight Mode | Security → Settings | off | off |
 | Continuous script monitoring | Security → Settings | off | off |
 | Hotlink Protection | Security → Settings | off | off |
+| Leaked credentials detection | Security → Settings, "Fraud" | off (seen in D3) | off |
 | Always Online | Caching → Configuration | off | off |
 | Crawler Hints | Caching → Configuration | off | off |
 | Development Mode | Caching → Configuration | off | off |

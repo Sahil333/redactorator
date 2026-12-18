@@ -345,8 +345,8 @@ refuses nothing about the checkout. It shows that Cloudflare changes no byte
 and no header the app relies on and keeps no copy it should not (the
 design's section 5). Through the login proxy it reads the release in use and
 asks the server on the host, at `127.0.0.1`, for `/`, every file at the top
-of the built app, the smallest file under `/assets/`, `/api/v1/account` and
-`/robots.txt`. It asks for each twice through `<APP_URL>`, as a browser
+of the built app, the smallest file under `/assets/` and `/api/v1/account`.
+It asks for each twice through `<APP_URL>`, as a browser
 would, and fails unless, each time:
 
 - the status and the bytes are the server's;

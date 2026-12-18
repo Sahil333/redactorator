@@ -63,9 +63,8 @@ header() {
 # Run on the host as the login proxy's user: whether the server runs, the release in use, and the
 # server's own answer from 127.0.0.1 to each path the check asks for, one tab-separated line each:
 # `served`, the path, the status, the SHA-256 of the body and the value of each header of
-# `compared`. The paths: `/`, every file at the top of the built app, one file under `/assets/`, an
-# account call, and `/robots.txt`, which Cloudflare's managed robots.txt would answer in the
-# server's place. `header` and `compared` are sent with it.
+# `compared`. The paths: `/`, every file at the top of the built app, one file under `/assets/` and
+# an account call. `header` and `compared` are sent with it.
 read -r -d '' served_on_host <<'EOF' || true
 set -euo pipefail
 if ! systemctl is-active --quiet redactorator; then
@@ -75,7 +74,7 @@ fi
 source /opt/redactorator/current/host/common
 load_settings
 printf 'release\t%s\n' "$(basename "$(readlink -e "$CURRENT")")"
-paths=(/ /robots.txt /api/v1/account)
+paths=(/ /api/v1/account)
 for file in "$APP_DIR"/*; do
   [[ -f $file ]] && paths+=("/${file##*/}")
 done

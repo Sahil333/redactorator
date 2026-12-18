@@ -401,6 +401,34 @@ section 10, steps 1 to 3. What it found:
     with "Reauthentication failed"; the owner signs in again
     (`deploy/README.md`).
 
+### Found when building (slice D3)
+
+Slice D3 set Cloudflare on `app.localguardai.com` on 2026-12-19, in the
+owner's browser, and ran the check of section 5 against the live address.
+What it found:
+
+1.  **Holds.** With Browser Cache TTL set to respect the server's headers and
+    the three cache rules of section 5, `/`, `/sw.js` and
+    `/model-files.json` are marked `DYNAMIC` with the server's `no-cache`;
+    an asset is `MISS`, then `HIT`. With the model rule, the marker answers
+    200 and `DYNAMIC`, and a piece comes from R2 (`MISS`, then `HIT`, R2's
+    `etag`, none of the server's headers). Before D3, `/favicon.svg` and
+    `/workbox-*.js` were kept too (`REVALIDATED`, `max-age=14400`), by
+    Cloudflare's default caching of known file types.
+2.  **Does not hold.** Switching off Bot Preference Sync, the managed
+    `robots.txt`, does not give back the server's own answer: Cloudflare's
+    page says a free zone whose server has no `robots.txt` is sent the
+    content signals text anyway, and it was. The owner accepted Cloudflare's
+    text rather than have the app serve a `robots.txt` of its own, and the
+    check does not ask for `/robots.txt`.
+3.  **Found beside it.** Always Use HTTPS was off, so the app's address
+    answered over plain HTTP. The owner chose to switch it on (section 5).
+4.  **The places of the switches** in the dashboard as it was that day are
+    in `deploy/cloudflare.md`. Network Error Logging is on the zone's
+    **Network** page, as D1 wrote. The list of cache rules summarises an
+    expression with `not (…)` without its brackets, so it reads wrongly;
+    the rule itself works as written.
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: A person's first visit
@@ -764,7 +792,13 @@ features. On the free plan as found:
     Cloudflare; the browser integrity check, which can answer with a block
     page; the managed `robots.txt` (AI Crawl Control, content signals), which
     replaces the server's answer for `/robots.txt`; Browser Cache TTL, set to
-    respect the server's headers (above).
+    respect the server's headers (above). With the managed `robots.txt` off,
+    Cloudflare still answers `/robots.txt` with its content signals text,
+    since the server has none; no browser of the app asks for it, and the
+    owner accepted it (Found, D3, item 2).
+*   **Off, to switch on:** Always Use HTTPS, so that `http://` on the app's
+    address is sent to `https://` and the app never runs over plain HTTP,
+    where its `Secure` session cookie is not kept (Found, D3, item 3).
 *   **Off, to keep off:** Rocket Loader, Speed Brain (speculation rules),
     Cloudflare Fonts, Early Hints, Real User Monitoring and Web Analytics,
     Zaraz, AI Labyrinth, WebMCP, Bot Fight Mode, Continuous script
@@ -791,13 +825,11 @@ reason.
 **The check after each release.** The release command runs it; an owner can
 also run it alone (`deploy/release --check`). For `/`, `/sw.js`,
 `/model-files.json`, every other file at the top of the release's `dist`
-folder, one file under `/assets/`, the account call `/api/v1/account` and
-`/robots.txt`, it asks twice through `https://app.localguardai.com` and once
-on the host, straight from the server, and fails unless:
+folder, one file under `/assets/` and the account call `/api/v1/account`,
+it asks twice through `https://app.localguardai.com` and once on the host,
+straight from the server, and fails unless:
 
-*   the status and the bytes through Cloudflare are the server's. For
-    `/robots.txt` the server's answer is a 404; Cloudflare's managed
-    `robots.txt` would answer 200 in its place (slice D3);
+*   the status and the bytes through Cloudflare are the server's;
 *   the security policy header and the two `Cross-Origin-` headers the
     server sends (`server/headers.ts`) arrive with the same values;
 *   no answer through Cloudflare carries `Set-Cookie`, `NEL`, `Report-To` or
