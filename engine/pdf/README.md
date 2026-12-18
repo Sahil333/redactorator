@@ -57,11 +57,14 @@ is asked `restore`, `restorePage` and `restoreClose`.
   `handler.ts:cutProfile` answers `cutProfile` with `imageData.ts:cutWebpProfile`,
   posting `cut`, or `apply-failed` when the file's chunks can't be walked.
 - `visible.ts`: whether letters show on a page as it is drawn, by four drawings
-  (whole; without its text; its text alone on white and on black) at four
+  (whole; without some text; that text alone on white and on black) at four
   pixels a point, or fewer so one drawing holds at most 16 million pixels:
   `visibleLetters(page, area, letters)`, preparation's test of every letter over a
-  picture (docs/designs/ocr-and-images.md, T30). The writer no longer asks whether a
-  stand-in shows (T35).
+  picture, with the page's whole text (docs/designs/ocr-and-images.md, T30), and
+  `ownLinesShow(page, letters, glyphs)`, the same test of a letter with its own
+  line's glyphs alone, four drawings for each set of lines whose letters' boxes
+  meet none of each other's, the other sets' lines taken out of every drawing.
+  The writer no longer asks whether a stand-in shows (T35).
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
 - `match.ts`: `match(number, keys, documents)`, which uses
@@ -77,7 +80,7 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `text.ts`: `readText(page)` (returns `{ text, ink, places }`, read with
   `READING_OPTIONS`; `places` gives each character's origin, its size along its
   line without horizontal scaling, and its line's direction, at the same
-  offsets), `pageText(page)`, `withPage(document, index, use)` and `withPdfPage` (the same for a PDF, giving its `PDFPage`), and
+  offsets), `pageText(page)`, `withPage(document, index, use)` and `withPdfPage` (the same for a PDF, giving its `PDFPage`), `pagesOf(document)` (its page indexes), and
   `text(file, index)`.
 - `replace.ts`: what the writer and restore share to write a
   new text where MuPDF's redaction removes a character (patch 0006, D7):

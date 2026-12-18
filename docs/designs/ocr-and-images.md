@@ -414,6 +414,16 @@ Two more things have to change for OCR to fit:
     *   A 100-page scan whose layer is drawn under the picture: 40.3 s, about
         32 s of it the four drawings. Run after the other cases in one
         process, MuPDF's heap ran out once and the file was refused.
+    *   **After a crossed letter was judged by its own line** (T30, 19
+        December 2026), in Node on the same machine, the two trees one after
+        the other while other work ran on it: a 10-page scan whose layer of 50
+        lines, 12-point type 13 points apart, is drawn under a 2550 by 3300
+        picture, so that every letter is crossed: 9.6 to 10.3 s against 7.9
+        to 11.6 s before, at a load average of about 13 (a third run before
+        took 23 s as the load rose to 50). Its two sets of lines are eight
+        drawings a page against four. The public report of 122 pages (103
+        crossed letters on 6 pages) took 13 to 25 s, which the load did not
+        let us compare with before, when it was refused at the last check.
     *   **After the picture check moved to the passes** (T31; follow-up to
         S6, 15 December 2026), measured again on the same machine, before and
         after the change, side by side: on the 100-page scan with a
@@ -1227,6 +1237,26 @@ content is drawn: what is drawn after covers what was drawn before.
     *   **White space is not judged.** A space inks nothing, so the test
         would call every space invisible. Only letters that are not white
         space are tested, as the writer's check does today.
+    *   **A letter whose box a letter on another line overlaps** (owner,
+        19 December 2026) is judged by its own line's ink: the glyphs on its
+        baseline drawn alone, and the page drawn with and without them. The
+        test above counts every letter's ink in a letter's box as its own, so
+        such a letter takes the other line's verdict. Lines whose letters'
+        boxes meet none of each other's are tested together, four drawings
+        for each such set; a page whose lines are set a little closer than
+        their type is tall needs two sets. The other sets' lines are taken
+        out of all four drawings: a line drawn twice a fraction of a point
+        apart, as a program draws bold, would otherwise have each copy hide
+        most of the other, so each would look hidden and both would go. A
+        letter hidden only by another line's ink then shows, as T30 already
+        has it for a letter under a visible one. A letter whose line inks nothing
+        in its box, as one whose glyph MuPDF draws with another origin than
+        it reads, keeps the test above. Found on the cover of a public report,
+        where a placeholder line covered by a white box lies under its
+        replacement, typed over it: one placeholder letter under the
+        replacement's ink was judged visible and stayed, and the
+        replacement's comma, whose box held mostly the placeholder's ink, was
+        judged hidden and deleted, both with no warning.
     *   **A drawing holds 16 million pixels at most.** The writer's check
         draws a stand-in's box at four pixels a point; a whole page at that
         scale can be large, so the scale is lowered to fit. The number is a
@@ -1234,9 +1264,9 @@ content is drawn: what is drawn after covers what was drawn before.
     *   **Its known mistakes:**
         *   A picture drawn after part of a typed line hides those letters.
             They are taken for a layer and deleted. They were not visible.
-        *   An invisible letter that lies under a visible one is judged
-            visible and stays. Slice S6's fixtures show whether a test of
-            each letter on its own is needed.
+        *   An invisible letter that lies under a visible one on the same
+            baseline is judged visible and stays. On another line it is
+            judged by its own line since 19 December 2026 (above).
         *   Invisible text over shapes, not over a picture, is not
             recognised and stays.
         *   Tilted layers were not tried.
@@ -1252,8 +1282,19 @@ content is drawn: what is drawn after covers what was drawn before.
         the probes), applied over the area of each picture on the page.
     *   **Every other letter T30 found,** and any letter of the first kind
         that the pass above left, such as one whose box only touches a
-        picture's edge, goes letter by letter, by area. **A visible letter
-        whose box such an area touches is lost with it.**
+        picture's edge, goes letter by letter, by area. MuPDF's text removal
+        takes a letter whose box, made smaller by a tenth on each side, an
+        area meets, if only at an edge (`mupdfFacts.test.ts`, section 4). So
+        each area is the found letter's box cut above and below 0.05 points
+        clear of that smaller box of each letter that stays, as far as it
+        still meets the found letter's own (owner, 19 December 2026): a line
+        set close above or below the layer stays. **A visible letter beside
+        a found one, which no cut clears, is lost with it.** The letters an
+        area meets are counted by the same rule. Until 19 December 2026 the
+        areas were the found letters' whole boxes and the count used the
+        writer's band from the baseline to cap height: on the report's
+        cover, the areas of the placeholder took the larger line above it,
+        which the count did not list, and the last check refused the file.
     *   **Pictures and drawings are not touched** by either pass: the areas
         take text only.
     *   Preparation records two new kinds of removal, which the approval step
@@ -2180,10 +2221,10 @@ and A51 is no longer used.
 | The engine and MuPDF in one worker need more memory than the tab has | M0 measured 2.73 GB at T42's limit, which the author accepted; in the whole app S5 measured up to 3.65 GB, acceptable for now (author, 15 December 2026); T15's engine rule tells the user |
 | Reading takes the processor from the user's own work | T42 leaves two cores free. Slice S5 measured a page view's draw at a median of 31.1 ms while a scan is read, against 31.9 ms at rest |
 | A decoder meets a hostile picture: MuPDF in the OCR worker, the browser for an image file | Both decoders already read untrusted files today. A crash is a failed page or a refused file (T15, T38); nothing decoded leaves the browser |
-| Visible letters lost with a foreign layer; a picture drawn after a typed line taken for a layer (T30, T31) | Listed at approval. How common either is in real files is unknown |
-| An invisible letter under a visible one is not recognised as a foreign layer (T30) | Recorded. Slice S6's fixtures show whether a finer test is needed |
+| Visible letters lost with a foreign layer; a picture drawn after a typed line taken for a layer (T30, T31) | Listed at approval. Since 19 December 2026 only a letter beside a found one on its line is lost; a line above or below stays. How common either is in real files is unknown |
+| An invisible letter under a visible one is not recognised as a foreign layer (T30) | On another line, judged by its own line since 19 December 2026 (leak entry `foreign-layer-covered-line`); on the same baseline, recorded |
 | With OCR off, a scan that came with a text layer loses all its text (T6, CUJ 17) | Accepted: marks on that text were issue 6. The user turns OCR on, or boxes by hand |
-| The cost of recognising a foreign layer during an add (Q5) | Four drawings a page with a picture, made only where a letter not in render mode 3 lies over a picture. Measured in slice S6 and after pull request 164; the add's progress shows it |
+| The cost of recognising a foreign layer during an add (Q5) | Four drawings a page with a picture, made only where a letter not in render mode 3 lies over a picture, and four for each set of crossed lines (19 December 2026). Measured in slice S6, after pull request 164 and on 19 December 2026; the add's progress shows it |
 | A large image file holds the add's lock, and the PDF worker's memory, for tens of seconds (Q6) | Measured in slice S8, and the limit is set from it. A 48-megapixel phone photo is refused at the limit of 40 |
 | A cleaned scan is many times larger than the scan, and writing it needs that much memory in the PDF worker (Q7) | Measured in slice S2: the cleaned file 12% larger than its working copy with a mark a page, MuPDF's heap peaking at 1.26 GB of 2 GB. No limit was designed |
 | The layer step runs while documents are prepared again, when the project is locked (T19) | It happens when the reader tag moves, twice in this phase. Slice S1 measured the step at 4.2 to 4.6 s on a 100-page scan (5 runs; one 6.5 s) (Q8) |
@@ -2417,6 +2458,7 @@ pull request asked the author to check it.
 | Preparation's picture check, by digest | 164 (`96e0fbf`) | "No picture pixel changed" is judged before and after T31's passes, in the same document, by digests of the image objects; the last check compares places only (author's option (a), 15 December 2026). Given up: noticing preparation's steps 7 or 8 change a picture's pixels on a page with a layer. `engine/pdf/digest.ts` is shared with the layer step | T31's passes change no picture stream; steps 7 and 8 rewrite every picture's stored bytes, so the saved copy cannot be compared by bytes; a drawn picture is tied to its object by MuPDF's own identity |
 | "No letter left" widened, "other ink" out | 167 (`e454a48`) | T35 (author, 16 December 2026): "no letter left" counts every letter in a stand-in's box or the value's removal areas, whether the page had it there or not, and "other ink" no longer refuses; a leak entry, `ocr-value-in-two-pieces` | MuPDF's reader takes a copy of a letter drawn just after it for the letter itself; the cases found and left (below); one false finding the widened rule adds |
 | Warn, never refuse | 168 (`a9b916a`) | The owner's decision of 16 December 2026 (`warn-never-refuse.md`): every rule of the check on a written file runs and its failure gives the file out with a warning; `checkRules` holds one switch a code; refusals at add stay; `REVIEW.md` step 3 and the typescript-rules skill rewritten | At most 20 findings a file, the rest counted; a written file with no pages stays an error; an image file's check gives a finding of the whole file; the outside checker does not confirm three of the `extra-text-removed` warnings in the leak suite |
+| A public report refused at add | 194 | The owner's feedback of 19 December 2026: a report's cover, a placeholder covered by a white box with its replacement typed over it, over a picture, was refused with `prepare-failed`. T31's areas are cut clear of the letters that stay, and what an area takes is counted by MuPDF's own rule; T30 judges a letter whose box another line's letter overlaps by its own line's ink (both owner's go-ahead), with the other sets' lines taken out of its drawings (found in this piece's own review: a heading drawn twice 0.3 points apart lost both copies without it; `ocr-twice-drawn.pdf` and its browser test); a leak entry with no mark, `foreign-layer-covered-line`; a refusal says its step, and the page where one page refused it (`engine/pdf/prepare/refusal.ts`; owner, the same day), which the app does not show | Covered text over a picture already counts as a layer, and stays so (owner); the areas took the 13-point line above the 9-point placeholder, as its boxes reach 1.2 points into that line's; with the areas alone the file prepared, but kept one placeholder letter and lost the replacement's comma, both judged by another line's ink; testing the lines whose boxes meet none of each other's together keeps a scan whose every letter is crossed at about its time before (Q5), against 4 times for a line at a time |
 
 ### Every measure the phase recorded
 
