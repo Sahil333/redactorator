@@ -18,3 +18,7 @@ fixtures/packs/
 .env
 server/.build/
 .test-data/
+
+# Real names of the hosting set-up (deploy/names.example.env); never committed.
+deploy/names.env
+deploy/settings.env
