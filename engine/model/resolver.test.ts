@@ -54,8 +54,13 @@ describe("resolve", () => {
     expect(resolved({ hits, marks: [textMark(1, "123-45-6789", 0, second), textMark(2, "123-45-6789", 11)] })).toHaveLength(1);
   });
 
-  test("a hit of a rejected value is left out", () => {
-    expect(resolved({ hits: [hit("123-45-6789", 0), hit("987-65-4321", 20)], rejected: ["123456789"] }).map(({ key }) => key)).toEqual(["987654321"]);
+  test("a hit of a rejected value is offered, its row unticked; a change of the user's ticks it", () => {
+    const hits = [hit("123-45-6789", 0), hit("987-65-4321", 20)];
+    expect(resolved({ hits, rejected: ["123456789"] }).map(({ key, ticked }) => [key, ticked])).toEqual([
+      ["123456789", false],
+      ["987654321", true],
+    ]);
+    expect(resolved({ hits, rejected: ["123456789"], changes: new Map([["123456789", { ticked: true }]]) }).map(({ ticked }) => ticked)).toEqual([true, true]);
   });
 
   test("hits on one span are one finding with a candidate per identifier, the stronger evidence the default", () => {

@@ -61,7 +61,7 @@ Each stage is reviewed and accepted on its own.
 | Row | One finding as the panel lists it. The spike's reports count model findings in rows |
 | Accept | The button that turns a stage's ticked findings into marks and its unticked ones into rejected values |
 | Close | The button that ends a stage's review and keeps nothing: no marks are made and no value is rejected. A later run offers the same values again |
-| Rejected | A value the user unticked in a review they accepted. Auto mode never offers it again in that document |
+| Rejected | A value the user unticked in a review they accepted. A later run in that document offers it again, its row unticked. Until 19 Dec 2026 Auto mode never offered it again there ([auto-mode.md](./auto-mode.md), D18) |
 | Key | Phase 4's Key: the form of a value that every way of writing it shares. Case is folded, punctuation at its ends is dropped, and spaces, dots and dashes between two digits are dropped. `123-45-6789` and `123 45 6789` have one key. Made by the existing function `keyOf`, which this design does not change |
 | Approval | The user's act that says a document's marks are final. It marks each of the document's values at its other places in the same document and in the project's other documents ("spreading"), and clears the undo history of every document it changes, this one included. It is not the download of the cleaned file |
 | Projects folder | Where the projects are kept: a folder the user picked on their computer or, when none is picked, the browser's private file system. `settings.json` and the app's other records sit in it under `.redactorator/`. Moving the projects from one place to the other moves `.redactorator/` with them |
@@ -146,7 +146,9 @@ What makes it more than adding a detector:
     3.  it lies inside a longer model finding of the same kind, as "John" does
         inside "John Smith" (D61);
     4.  it is a country on its own (D43);
-    5.  its value is already marked at that place, or was rejected (phase 4).
+    5.  its value is already marked at that place (phase 4). A rejected value
+        is offered, its row unticked ([auto-mode.md](./auto-mode.md), D18; until 19 Dec 2026 it was left
+        out).
 *   **G6.** Address parts that follow each other are joined into one finding
     (D34).
 *   **G7.** A model finding's mark carries the type of its kind. Five types
@@ -162,8 +164,10 @@ What makes it more than adding a detector:
 *   **G10.** Each stage has its own Accept. Either may be accepted first. The
     pattern stage can be accepted while the model is still reading, and its
     marks are made at once (D7).
-*   **G11.** Findings open ticked in both stages. An unticked finding is
-    rejected for good at Accept (D8, D28).
+*   **G11.** Findings open ticked in both stages, but for a rejected value's,
+    which opens unticked. An unticked finding is rejected at Accept, and a
+    later run offers it again, unticked (D8, D28; [auto-mode.md](./auto-mode.md), D18, 19 Dec 2026, which
+    replaced "rejected for good").
 *   **G12.** One undo removes the marks of a whole run, both stages together
     (D9). In two cases the second Accept makes an undo step of its own and
     the first stage's marks can no longer be undone: a reload between the two
@@ -796,8 +800,9 @@ reference answers (section 14) makes the expected spans from the Python
 library on the published file.
 
 **What the worker does not do.** Leaving out a value the pattern stage found,
-a finding at the place of a pattern finding, and a value already marked or
-rejected (G5's rules 1, 2 and 5) is the resolver's work in the core (section
+a finding at the place of a pattern finding, and a value already marked
+(G5's rules 1, 2 and 5), and starting a rejected value's row unticked, is the
+resolver's work in the core (section
 8). The worker never learns what the pattern stage found.
 
 ### 6. The GLiNER2 adapter
@@ -963,14 +968,12 @@ there and closed on it; the next run offers it again (author, 8 Dec).
     file keeps the id of the spec the review was made with.
 
 **A rejection belongs to the document, not to a stage.** A value unticked in
-either stage is not offered again in that document by either stage, as in
-phase 4. Within one run this cannot take a pattern finding away: the model
-stage never has a row for a value the pattern stage found. One case is
-left, and is accepted (Risks): the model finds a value the packs of this run
-do not, under the wrong kind; the user unticks it; a later run with other
-packs, which could have found it, does not offer it. A row's type can be
-changed in place of unticking it, and a rejected value can still be marked
-by hand.
+either stage is offered again in that document by either stage, its row
+unticked ([auto-mode.md](./auto-mode.md), D18, 19 Dec 2026). Until then it was not offered again by either
+stage, as in phase 4, and one case was accepted (Risks): the model finds a
+value the packs of this run do not, under the wrong kind; the user unticks
+it; a later run with other packs, which could have found it, did not offer
+it. Now that run offers it, unticked, under the kind its stage finds.
 
 **The gate.** Two rules change in `engine/core/session/gate.ts`:
 
@@ -1574,9 +1577,10 @@ replaced it. The bracket that ends each reason is the decision it rests on.
 #### 19. Model rows unticked by default
 
 *   **Pros**: A wrong row is not marked by a user who does not read it.
-*   **Cons**: An unticked row is rejected for good at Accept. With rows
-    unticked by default, a row the user never read would be rejected like one
-    they judged wrong.
+*   **Cons**: An unticked row is rejected for good at Accept (until 19 Dec
+    2026; now a later run offers it again, unticked). With rows unticked by
+    default, a row the user never read would be rejected like one they judged
+    wrong.
 *   **Reason for Rejection**: Decided by author on 4 December, then replaced:
     ticked in both stages, so an untick is always the user's own act. (D8, D28)
 
@@ -1585,7 +1589,8 @@ replaced it. The bracket that ends each reason is the decision it rests on.
 *   **Pros**: Nothing is lost by accepting without reading.
 *   **Cons**: Every wrong row comes back on every run.
 *   **Reason for Rejection**: Rejected by author: rejected for good, as in
-    phase 4. (D8)
+    phase 4. (D8) On 19 Dec 2026 the owner chose to offer them again, unticked
+    rather than ticked, so a row the user unticked stays unticked ([auto-mode.md](./auto-mode.md), D18).
 
 #### 21. No lock while the model reads
 
@@ -1967,7 +1972,7 @@ decision. Numbers are the spike's, with the limits given in "The Problem".
 | The thresholds were chosen on the documents they are reported on, and no second model was measured | The measuring harness stays on the spike's branch. Accepted (D27, D40) |
 | The guards drop a span without telling the user. A position error over a whole page would read as "nothing found" | The positions are checked on committed texts and on the loaded model; the run file counts dropped spans. Accepted |
 | The word splitter is JavaScript's, the references Python 3.12's. The 9,754 characters Unicode has added since version 15.0 are word characters to JavaScript and not to Python 3.12, so a text holding one is split into other words than the library's, and the model reads it differently. The gap grows as browsers move to newer Unicode versions | Every character Unicode 15.0 assigns is split as Python splits it. JavaScript's regular expressions cannot name a Unicode version, so matching Python there would need a generated table. Accepted (owner, 9 Dec) |
-| A value unticked in the model stage is rejected for the document. If the model had the wrong kind for it, a later run with other packs, which could have found it, does not offer it | Within one run it cannot happen: the model stage never offers a value the pattern stage found. A row's type can be changed in place of unticking it, and its wording says so. A rejected value can still be marked by hand. Accepted (D8) |
+| A value unticked in the model stage is rejected for the document. If the model had the wrong kind for it, a later run with other packs, which could have found it, does not offer it | Gone since 19 Dec 2026: a later run offers a rejected value again, unticked ([auto-mode.md](./auto-mode.md), D18). Before, it was accepted (D8) |
 
 **Running the model**
 
@@ -2418,7 +2423,7 @@ control and from whether a run is going or a review is open.
 | Notice, runtime or self-test failed, or the worker did not start | The model could not be used on this computer. To run Auto without the model, choose "Patterns only" in Settings. |
 | Notice, stored pieces missing or wrong | The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, the Auto button shows it. |
 | A model row | found by the model; and "strong match" when it is |
-| A model row's type control, as its description | If the type is wrong, change it here. Unticking the row means this value is not offered again in this document. |
+| A model row's type control, as its description | If the type is wrong, change it here. Unticking the row leaves this value in the file. (Until 19 Dec 2026 the second sentence was "Unticking the row means this value is not offered again in this document.") |
 | Undo dialog | Undo Auto's marks? 43 marks for 23 values. One line, summed over the stages its step holds; "1 mark for 1 value." (owner, 11 Dec, after testing) |
 | Documents list, marks | "Auto is running" and "Findings to review" |
 | Settings, the section | Auto, the second tab, after Appearance; there is no tab Patterns (owner, 11 Dec, after testing). In this order: "What Auto runs": "Patterns only" or "Patterns and the model". "Patterns": what the tab Patterns held, unchanged. "What the model looks for": one switch per kind. "Remove the model". Under the switches: "A change takes effect the next time you press Auto. Choosing the model again may start its download. Later versions of the model download by themselves." |
@@ -2800,7 +2805,7 @@ named, and are not rewritten.
     disk, then the model worker" (T24), a stored review kept when the model
     changes (T22), the dropped reasons, and everything inside both workers.
     A value unticked in either section becomes a rejected value at Accept, as
-    today.
+    today. Since 19 Dec 2026 a later run offers it again, unticked ([auto-mode.md](./auto-mode.md), D18).
 
 ### C4. What this replaces
 

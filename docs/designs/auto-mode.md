@@ -85,7 +85,7 @@ which do not depend on each other are built at the same time (author, 27 Nov
 | Resolver | The step that turns a run's hits into findings |
 | Findings review | The state a document is in from a run that found something until its findings are confirmed, closed, dropped or all covered by marks. The code already uses "review" for a document's state (`not-started`, `in-review`, `approved`); the two are different things, and code names for the new thing use `findings` and `detection` |
 | Design review | A review of this document. There were two, both on 28 Nov 2026 |
-| Rejected value | A value the user unticked in a confirmed findings review. Auto mode does not offer it again in that document. It has no other effect |
+| Rejected value | A value the user unticked in a confirmed findings review. A later run in that document offers it again, its row unticked; ticked at a later Accept, it is no longer rejected. It has no other effect. Until 19 Dec 2026 it was never offered again (D18) |
 | Pack | A named set of rules. Each profile choice adds one pack to a run; the `universal` pack is in every run |
 | Profile | The countries and industries a project has chosen. A single run can use a different profile |
 | Slice | One unit of building work, built in its own git worktree (a separate checkout of the repository). Slices have ids such as C0 and C1 |
@@ -160,7 +160,8 @@ maps each goal to its test is in the Verification Plan.
 *   **G8.** Findings are sorted with the strongest evidence first (brief
     S38). The types leave room for a second stage of model findings; this
     phase has the pattern stage only (brief S30).
-*   **G9.** Every finding is ticked when the panel opens. The findings are
+*   **G9.** Every finding is ticked when the panel opens, but for a rejected
+    value's, which opens unticked (D18). The findings are
     confirmed together. A finding is accepted or rejected for all its places
     in the document (brief S14, S36, S40).
 *   **G10.** The user can change a finding's identifier or span by picking
@@ -176,7 +177,7 @@ maps each goal to its test is in the Verification Plan.
     run: a reader change, and stored text that no longer matches the found
     values.
 *   **G13.** A later run never offers a value that is already marked at that
-    place, or a rejected value (brief S26).
+    place (brief S26). It offers a rejected value again, unticked (D18).
 *   **G14.** Approving a document and confirming its findings are separate
     acts. Approving a document whose findings review is open shows a warning
     with the number of found values not yet marked, and lets the user proceed.
@@ -360,7 +361,8 @@ Asked in a pull request, with no answer recorded:
     finding to another of its candidates, lengthens the edge of a third, and
     shortens the edge of a fourth.
 *   **Then**: on confirm, the unticked value becomes a rejected value: it
-    stays in the file and is not offered again in this document. The user
+    stays in the file, and a later run in this document offers it again,
+    unticked (D18). The user
     never has to choose an identifier: each finding has a default, which stays
     unless the user picks another. Each move of an edge applies at every
     place where the text it adds or removes lies next to that edge, and
@@ -385,11 +387,12 @@ Asked in a pull request, with no answer recorded:
     values were marked and 4 were rejected. The user has since marked 3
     people's names by hand, and has marked part of one account number.
 *   **When**: the user runs Auto mode again after a pack was updated.
-*   **Then**: the panel offers only what is new. It offers none of the 188
-    marked values and none of the 4 rejected values. The account number that
-    the hand mark covers in part is offered, because no mark of that whole
-    value is there; accepting it adds a mark that overlaps the hand mark. If
-    nothing is new, no panel opens and one line says so.
+*   **Then**: the panel offers what is not marked. It offers none of the 188
+    marked values. It offers the 4 rejected values again, unticked, and
+    everything new ticked (D18). The account number that the hand mark covers
+    in part is offered, because no mark of that whole value is there;
+    accepting it adds a mark that overlaps the hand mark. If nothing is left
+    to offer, no panel opens and one line says so.
 
 ### CUJ 5: Approve a document while its findings review is open
 
@@ -816,7 +819,9 @@ holds a hit. The hits carry their own text, so the pages are read only to find
 a moved edge (section 4); the design first said the resolver needs no page
 text, which slice R3 found wrong. Output: the findings. In order:
 
-1.  Drop a hit whose key is one of the document's rejected values.
+1.  Until 19 Dec 2026 this step dropped a hit whose key is one of the
+    document's rejected values. Now no hit is dropped for that: a rejected
+    value's row starts unticked, in step 4 (D18).
 2.  Join hits on exactly the same span into one set of candidates, one per
     identifier. The default is the identifier whose label names the value
     nearest (section 3, the label), then the longer label; an identifier
@@ -835,7 +840,8 @@ text, which slice R3 found wrong. Output: the findings. In order:
     piece 1).
 4.  Apply the user's stored changes by key, and drop a change whose finding
     no longer exists: the tick, the type, and the moves, which give each place
-    its span (section 4, edge editing). Drop a place where a text mark of the
+    its span (section 4, edge editing). A row with no tick of the user's is
+    ticked, or unticked when its key is a rejected value (D18). Drop a place where a text mark of the
     same value already sits: a mark with the place's key, or with its span's
     key, that overlaps it (decision D11). This is what makes a later run skip
     values already marked. A hit inside or around a mark of another value is
@@ -974,7 +980,7 @@ interface DocumentDetection {
 // findingChanged { document, keys, change }        keys: one finding's, or every finding's for a tick of all (polish)
 // findingsResolved { document, findings }
 // findingsApplying { document }
-// findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1
+// findingsApplied { document; values; marks: Mark[]; replaces: Mark["id"][]; rejected: string[] }  values: R1; D18 replaced values with accepted: string[]
 // findingsNotApplied { document }                  R1: a confirm that ends with nothing marked
 // findingsClosed { document }
 // noticeSet { document, notice }, noticeDismissed { document }
@@ -1030,16 +1036,17 @@ cannot start from `open`: the gate refuses it.
     notice, whose line is the sentence for its code.
 *   `open`: hand marking is off for this document (brief S31). The user
     unticks, picks candidates and moves edges. Each change is stored.
-*   A run with nothing to offer, because it found nothing or marks and
-    rejected values account for all of it, opens no panel.
+*   A run with nothing to offer, because it found nothing or marks account
+    for all of it, opens no panel.
 *   If marks spread in from another document's approval come to mark every
     found value of an open findings review, it ends by itself, and its stored
     files are deleted.
 
 **Confirm** (author, 28 Nov 2026; its words changed by the polish design). The
 button reads "Accept" and never changes. Pressing it opens a dialog: "Accept
-188 findings? 4 unticked findings stay in the file and will not be offered
-again in this document." With nothing ticked it asks "Accept with nothing
+188 findings? 4 unticked findings stay in the file. A later run in this
+document offers them again, unticked." (D18; until 19 Dec 2026 it said they
+"will not be offered again".) With nothing ticked it asks "Accept with nothing
 ticked?". On confirm:
 
 1.  The record `findingsApplying` starts an operation named `marking`. From
@@ -1049,14 +1056,15 @@ ticked?". On confirm:
     hit against them (section 5). If one no longer matches, nothing is marked
     and the findings review is dropped with a notice.
 3.  It builds one mark for each place of each ticked finding.
-4.  One `findingsApplied` record adds the marks and the rejected values. It
+4.  One `findingsApplied` record adds the marks and the rejected values, and
+    takes the keys of the ticked findings out of the rejected values (D18). It
     also takes the place of any lost mark with the same letters on the same
     page, as a hand mark does today (`markedAgain`, which slice R1 moved
     unchanged to `engine/model/marks.ts`). Without that, removing the lost
     mark later would remove the new mark with it. The record also carries the
-    number of ticked values, for the undo step's tag: once edges exist, one
-    finding can make marks of two keys, so the number cannot be read from the
-    marks.
+    keys of the ticked values, whose number is the undo step's tag: once edges
+    exist, one finding can make marks of two keys, so the number cannot be
+    read from the marks. (Until D18 it carried the number alone.)
 5.  The project is saved. Only when the save has succeeded are the stored
     files of the findings review deleted. The marks panel returns, and focus
     moves to its heading.
@@ -1190,7 +1198,12 @@ design.
 ```
 
 *   `profile` is optional and absent until the user chooses.
-*   `rejected` holds keys and is read as an empty list when absent.
+*   `rejected` holds keys and is read as an empty list when absent. Since
+    19 Dec 2026 it lists the values whose rows start unticked in a later run;
+    before, it listed values never offered again (D18). The field, its key and
+    the version are unchanged, so a list written by an earlier build is read
+    the new way. An earlier build that opens a project this build saved reads
+    the list as it always did, and does not offer those values.
 
 The parser fills these defaults for every file, as it does for `removedSeen`
 today. The version stays 3 and no migration is written. Files of versions 1
@@ -1202,7 +1215,7 @@ an older build stored and six tests open, stays as it is and still reads.
 
 | File | Holds | Written |
 | --- | --- | --- |
-| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked or rejected leaves only its run record (R2) |
+| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked leaves only its run record (R2; until D18, all marked or rejected) |
 | `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When the run ends with something to offer, with no changes yet; then on each change. A run's start removes it |
 | `<document id>.run.json` | The run record: the run's id, how it ended, the profile, each pack's id and version, the pages not searched, the number of hits per rule, the number of errors. No values | When each run ends, whatever its outcome, also when the Session's closing stopped it, replacing the record before |
 
@@ -1256,8 +1269,10 @@ The rules, in full:
 *   **Ending after Confirm**: the project is saved; only if that succeeds, the
     hits file is deleted, then the state file. After a crash before the
     deletes, the findings review reopens with its hits and its changes. The
-    resolver finds every value already marked, as the user had changed it, or
-    rejected, and the findings review ends by itself.
+    resolver finds every ticked value already marked, as the user had changed
+    it, and the findings review ends by itself, unless it held an unticked
+    value: that one is offered again, unticked, as a later run would offer it
+    (D18).
 *   **Ending after Close**: the hits file is deleted, then the state file.
     After a crash between the two, the state file matches no hits file and is
     ignored. After a crash before both, the findings review is still open and
@@ -1497,17 +1512,18 @@ Alternatives Considered; each alternative's heading names its decision.
 | D4 | The source format of a pack | YAML, compiled to JSON by a TypeScript tool. The JSON is not committed; `pnpm packs` writes it before every build and test | 27 Nov 2026; the JSON uncommitted 28 Nov, in slice P0's review |
 | D5 | Who enforces a time limit | Withdrawn. There is no time limit; the user stops a run | 28 Nov 2026 |
 | D6 | What text a rule runs on | The page as written | 27 Nov 2026 |
-| D7 | Where a rejected value is kept | A `rejected` list on the document. Only the resolver reads it | 27 Nov 2026; narrowed 28 Nov |
+| D7 | Where a rejected value is kept | A `rejected` list on the document. Only the resolver reads it, to start the value's row unticked (D18) | 27 Nov 2026; narrowed 28 Nov |
 | D8 | Whether a run's hits are stored | Stored. A run happens only when the user starts one. A reader change drops the findings review and leaves a notice | 27 Nov 2026; amended 28 Nov |
 | D9 | What a profile is, and its default | Sets of countries and industries, one pack per choice, one pack in every run. No default; an empty profile is valid | 28 Nov 2026 |
 | D10 | Approving while a findings review is open | Separate acts. The approval dialog warns; the findings review stays open | 28 Nov 2026 |
 | D11 | Marks that overlap | Allowed. Each found value is its own finding and gets its own marks. A found value is left out only where that same value is already marked | 28 Nov 2026. The author first chose two marks for one finding, then no overlap, then this, once the writer's fault with overlapping marks got its own fix |
 | D12 | Ending a findings review | Confirm and Close each ask in a dialog. Their words are those of the polish design: "Accept 7 findings?", "Close without accepting?" | 28 Nov 2026; words 29 Nov 2026 |
-| D13 | Does undo restore rejected values | No. Undo covers marks only | 28 Nov 2026 |
+| D13 | Does undo restore rejected values | No. Undo covers marks only, so after an undo a later run offers the rejected values unticked and the rest ticked | 28 Nov 2026 |
 | D14 | A value that lies inside a wider mark, when values are spread | Spreading marks a value wherever no mark of that same value sits, also inside another mark. Approval's own rule is unchanged | 28 Nov 2026. The author first chose to change approval |
 | D15 | A value on the "Don't hide here" list | Offered ticked, like any other finding | 28 Nov 2026 |
 | D16 | The record of what each run did | One small file per document, kept after confirm and Close | 28 Nov 2026 |
 | D17 | A run that meets an error | An error in one check costs that value only. A worker failure ends the run early and keeps the pages searched | 28 Nov 2026 |
+| D18 | Is a rejected value offered again | Yes: a later run offers it, its row unticked; ticking it at a later Accept marks it and takes it out of the list. Lists stored by earlier builds are read the same way. Nothing rejects a value for good | 19 Dec 2026, owner, after testing; it reversed "never offered again in this document" |
 
 **What follows from D3**
 
@@ -1773,7 +1789,8 @@ of the Technical Plan, that the alternative lost to.
     would also hold values never hidden anywhere, and the marks panel has no
     row from which to reverse such an entry.
 *   **Reason for Rejection**: Rejected by author: a rejection is about what
-    Auto mode offers in one document, not about what the project hides.
+    Auto mode offers in one document, not about what the project hides. Since
+    D18 it decides only how a row starts.
 
 #### 21. A rejected value that also stops spreading into its document (D7 as first decided)
 
@@ -1784,7 +1801,8 @@ of the Technical Plan, that the alternative lost to.
     value or lists it under "Don't hide here". That rule does not read the new
     list, so approving the document with the rejection would remove the
     value's marks from every other document. One wrong untick would also keep
-    a value in a document permanently.
+    a value in a document permanently (until D18 a rejection did so for Auto
+    mode's offers too; now a later run offers the value again).
 *   **Reason for Rejection**: Rejected by author after the first design
     review: a rejection concerns one document's offers only. "Don't hide here"
     remains the way to keep a value visible.
@@ -1820,7 +1838,8 @@ of the Technical Plan, that the alternative lost to.
 
 #### 25. Undo of a findings review also restores the rejected values (D13)
 
-*   **Pros**: Undoing and running again offers everything afresh.
+*   **Pros**: Undoing and running again offers everything afresh. Since D18
+    a later run offers the rejected values too, only unticked.
 *   **Cons**: The list joins what undo snapshots, which changes the history
     and marks code and their tests.
 *   **Reason for Rejection**: Rejected by author: undo covers marks only.
@@ -2177,7 +2196,8 @@ of the Technical Plan, that the alternative lost to.
 *   **Cons**: It reverses "a rejected value is not offered again" (G13), and
     every later panel grows by the rejected rows.
 *   **Reason for Rejection**: Not chosen: the confirm dialog already says that
-    the unticked values stay in the file.
+    the unticked values stay in the file. The owner chose it on 19 Dec 2026,
+    after testing the app (D18).
 
 #### 65. Running the packs that were not chosen and reporting only their counts
 
@@ -2279,6 +2299,31 @@ of the Technical Plan, that the alternative lost to.
 *   **Reason for Rejection**: Rejected by author for this phase: reading
     layout is a harder problem, to be researched later with models.
 
+### After the owner's testing, 19 Dec 2026
+
+#### 75. A rejected value offered again, ticked (D18)
+
+*   **Pros**: Every row of a run starts the same way, and the `rejected` list
+    is no longer needed.
+*   **Cons**: The user unticks the same values again after every run.
+*   **Reason for Rejection**: Rejected by owner: the row remembers the last
+    choice and starts unticked.
+
+#### 76. Values rejected before D18 stay never offered (D18)
+
+*   **Pros**: Nothing a user decided under the earlier rule changes.
+*   **Cons**: The build would have to tell old entries from new ones, which
+    needs a new stored field, and two rules for one list.
+*   **Reason for Rejection**: Rejected by owner: old lists come back the same
+    way, unticked.
+
+#### 77. Keeping a way to reject a value for good (D18)
+
+*   **Pros**: A value the user never wants offered stays out of every run.
+*   **Cons**: New controls and a second meaning for the list.
+*   **Reason for Rejection**: Rejected by owner: nothing rejects a value for
+    good; only a mark stops it being offered.
+
 ## Risks and Mitigations
 
 Each line gives the risk and either what reduces it or that its cost is
@@ -2297,7 +2342,7 @@ accepted. A missed value is the worst error, so those come first.
 | A value is offered under the wrong name: an unlabelled IMEI, Aadhaar Virtual ID or ABHA number that passes the card's Luhn check is a payment card first by pack order (PX, PI); a 10-digit number that passes both checks near the UTR label "Reference" is a UTR first (PK) | The value is found and removed either way, and the other name is a candidate the user can pick. Accepted |
 | Extra findings: a stretch of a longer grouped number that passes Luhn is offered as a card (P0); a date after a licence or member label, as in `DL Exp: 2026-12-31`, is offered as that identifier (PU); and a label that does not name a value is still evidence for it, so in `Case No: 23-10051 2024` the year is offered as a court case number (seen in slice Z1's count) | Each costs one untick. Accepted by each slice, since a missed value is the worse error; the year is recorded and not changed in Z1, which changes no rule |
 | The reader stores a character outside the Basic Multilingual Plane as one wrong UTF-16 unit (slice V1) | No identifier holds such a character, and positions stay right, so this phase finds and removes its values. It may matter for names in a later phase; it is a fault of the reader, outside this phase |
-| The user unticks a value by mistake and confirms | It is not offered again in that document. The user marks it by hand. A view of rejected values is a future improvement |
+| The user unticks a value by mistake and confirms | A later run offers it again, unticked, and the user ticks it then, or marks it by hand (D18; before, it was never offered again) |
 | Confirming marks a value the user had chosen "Don't hide here" for | It is the user's choice to reverse it (D15). Accepted by the author |
 | A later run offers, whole and ticked, a value the user had shortened; confirming without noticing removes what they kept | It is the user's choice to reverse it. Accepted by the author |
 | Where the user lengthened a finding's edge, the value as found has no mark of its own in the places that got the wider mark | It is still marked where the wider text is absent. If every place is wider, the value as found is not spread from this document: accepted |
@@ -2542,7 +2587,8 @@ now, what it should say, and why.
         run's). Findings are offered all ticked, strongest evidence first;
         the user unticks, picks another identifier or moves an edge, and
         confirms all of them together, after a dialog; the unticked ones are
-        not offered again in that document. A finding changes nothing until
+        not offered again in that document (since D18, 19 Dec 2026: offered
+        again, unticked). A finding changes nothing until
         it is confirmed. There are no custom patterns, no term lists, no
         bands and no time limits: the pack build refuses slow patterns, and
         the user stops a run. Packs are compiled from YAML at build time and
@@ -3061,7 +3107,7 @@ words. "Findings" stands for "found values" wherever the user reads it:
 | Panel | The region and title "Findings", the count "{n} findings", and the checkbox "All findings". The instruction line is gone. The splitter "Resize the findings panel" |
 | Warning box | "Stopped. Pages {a} to {b} were not searched." in yellow, "The run ended early because of an error. Pages {a} to {b} were not searched." in red, at the top of the panel |
 | Accept button | "Accept", with no count; it never changes its word or its size |
-| Accept dialog | "Accept {n} findings?" and "{m} unticked findings stay in the file and will not be offered again in this document."; with nothing ticked, "Accept with nothing ticked?" and "All {n} findings stay in the file and will not be offered again in this document." ("The finding stays …" for one). Buttons "Cancel" and "Accept" |
+| Accept dialog | "Accept {n} findings?" and "{m} unticked findings stay in the file. A later run in this document offers them again, unticked."; with nothing ticked, "Accept with nothing ticked?" and "All {n} findings stay in the file. A later run in this document offers them again, unticked." ("The finding stays …" and "offers it" for one). Buttons "Cancel" and "Accept". Until D18 (19 Dec 2026) the second sentence was "and will not be offered again in this document." |
 | Close dialog | "Close without accepting? {n} findings stay in the file. Your unticks and edits will not be kept." |
 | Undo dialog | "Remove the {m} marks Auto mode made for {n} findings?" |
 | Approval dialog, added line | "{n} findings are not marked and stay in the file." |

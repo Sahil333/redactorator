@@ -120,6 +120,12 @@ write project folders.
   absent. A file of any version reads them so (`project.ts:optionalProfile`,
   `project.ts:parseDocument`). An older build that saves the project drops
   both.
+- From 19 Dec 2026 `rejected` keeps its key and its form but not its
+  meaning: a later run offers its values again, their rows unticked, where
+  builds before left them out (`docs/designs/auto-mode.md`, D18). Lists
+  written before are read the new way, with no migration. A build from
+  Phase 4 up to this change reads a list this build saved as it always did and
+  does not offer those values; it keeps the list when it saves.
 - A record that fails any field check makes the whole file `"damaged"`
   (`parseProject`, `parseDocument`, `parseSettings`).
 - Stored text must have one entry per page, and its boxes must account for

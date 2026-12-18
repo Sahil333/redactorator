@@ -1,6 +1,7 @@
 // A findings review is stored in the reader folder: it survives a reload and a duplicate, a later
-// run offers nothing already marked or rejected, a reader change or a text change drops it with a
-// notice, and a file this build can't read is left alone (docs/designs/auto-mode.md, slice R2).
+// run offers nothing already marked and a rejected value unticked, a reader change or a text
+// change drops it with a notice, and a file this build can't read is left alone
+// (docs/designs/auto-mode.md, slice R2).
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   documentId,
@@ -10,6 +11,7 @@ import {
   notifications,
   openApp,
   openPdf,
+  projectFile,
   projectFolder,
   saved,
   show,
@@ -29,6 +31,7 @@ const cardPdf = fixturePath("fixtures/auto-card.pdf");
 // auto-pages.pdf's cards, on pages 1, 5 and 12 (tests/oracle/README.md).
 const pageCards = ["4666 6666 6666 6669", "4777 7777 7777 7778", "4888 8888 8888 8887"] as const;
 const [, middleCard] = pageCards;
+const middleKey = "4777777777777778";
 
 const readerChanged =
   "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
@@ -51,6 +54,12 @@ const field = (json: unknown, name: string): unknown => (typeof json === "object
 /** The id of the run that a document's stored run record holds. */
 async function storedRun(page: Page, project: string, document: string): Promise<unknown> {
   return field(await storedJson(page, await findingsFile(page, project, document, "run")), "run");
+}
+
+/** The rejected values of the first project's first document, as last saved. */
+async function rejectedOf(page: Page): Promise<unknown> {
+  const documents = field(await projectFile(page, firstProject), "documents");
+  return Array.isArray(documents) ? field(documents[0], "rejected") : undefined;
 }
 
 /** Runs Auto mode on the open document and waits for `rows` found values. */
@@ -108,7 +117,7 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
   expect(await storedRun(page, firstProject, document)).toEqual(run);
 });
 
-test("after a confirm and a reload, a later run offers none of the marked or rejected values; the run record stays and holds no value", async ({ page }) => {
+test("after a confirm and a reload, a later run offers none of the marked values and the rejected one unticked; the run record stays and holds no value", async ({ page }) => {
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
   await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
@@ -128,9 +137,31 @@ test("after a confirm and a reload, a later run offers none of the marked or rej
 
   await page.reload();
   await expect(marks(page)).toHaveCount(2);
-  await runButton(page).click();
-  await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await runAuto(page, 1);
+  await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
+});
+
+test("a project whose saved document holds rejected values, as earlier builds wrote them, opens; a run offers those values unticked and the rest ticked", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await saved(page);
+  const file = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/project.json`;
+  const project = await storedJson(page, file);
+  const documents = field(project, "documents");
+  if (!Array.isArray(documents)) throw new Error("No documents in the stored project");
+  // A key no hit of this document has stays in the list, unused.
+  const rejected = [middleKey, "123456789"];
+  await writeStored(page, file, JSON.stringify({ ...Object(project), documents: documents.map((document: unknown) => ({ ...Object(document), rejected })) }));
+  await page.reload();
+
+  await runAuto(page, 3);
+  for (const card of pageCards) await expect(rowOf(page, card).getByRole("checkbox")).toBeChecked({ checked: card !== middleCard });
+  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
+  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
+  await expect(marks(page)).toHaveCount(2);
+  await saved(page);
+  expect(await rejectedOf(page)).toEqual(rejected);
 });
 
 test("a reader change drops each findings review with a notice: its Run starts a run, Dismiss removes it, and neither comes back after a reload", async ({ page }) => {
