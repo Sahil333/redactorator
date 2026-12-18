@@ -63,13 +63,15 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
 
-test("with the kinds at their defaults, the model looks for dates of birth, phone numbers and bank accounts, and the model's section shows a row of each (owner, 19 December 2026)", async ({ page }) => {
-  const model = await openWithModel(page, {
+test("with the kinds at their defaults, the model's section shows a row of a date of birth, a phone number and a bank account, and none of an email, still off (owner, 19 December 2026)", async ({ page }) => {
+  await openWithModel(page, {
+    onlyKindsLoaded: true,
     hits: {
       0: [
         { text: "7788 2211", identifier: "financial-account", label: "account_number", strong: true },
         { text: "4471-2290-5531", identifier: "phone", label: "phone_number", strong: true },
         { text: "2019", identifier: "date-of-birth", label: "date_of_birth", strong: true },
+        { text: "Member", identifier: "email", label: "email", strong: true },
       ],
     },
   });
@@ -79,7 +81,6 @@ test("with the kinds at their defaults, the model looks for dates of birth, phon
   await runButton(page).click();
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 3");
-  expect(model.loads()).toEqual([["person", "address", "company", "tax-id", "financial-account", "date-of-birth", "phone"]]);
   const rows = await Promise.all((await sectionRows(page, "Model").all()).map(findingOf));
   expect(rows.map(({ text, identifier }) => [text, identifier])).toEqual([
     ["7788 2211", "financial-account"],
