@@ -127,9 +127,9 @@ test("a value both stages find is the pattern stage's alone; a model row says â€
     ["Reference", "person"],
     ["Statement", "company"],
   ]);
-  await expect(rows.nth(0)).toContainText("strong match");
+  await expect(rows.filter({ hasText: "Statement" })).toContainText("strong match");
   await expect(findingsPanel(page)).not.toContainText("found by the model");
-  await expect(rows.nth(1)).not.toContainText(/strong match|model/);
+  await expect(rows.filter({ hasText: "Reference" })).not.toContainText(/strong match|model/);
   await expect(findingsPanel(page)).toContainText("3 findings");
 });
 

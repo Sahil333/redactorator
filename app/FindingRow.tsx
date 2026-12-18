@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { Evidence, Finding } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
 import { showFindingPlace } from "./pageGeometry";
 import { placesText, PlaceSteps } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
+import { useKeptInView } from "./useKeptInView";
 
 /** Why a finding was found, in the design's words; nothing for a model's finding that is no strong match, whose section names the model. `name` is the finding's identifier's name. */
 function reasonText(evidence: Evidence, name: string): string | undefined {
@@ -96,6 +97,64 @@ function PencilIcon() {
   );
 }
 
+/** The value as found: a link that selects it at its first place, or plain text for a value with no place. */
+function FindingTitle({ id, finding, selected, onSelect }: { readonly id: string; readonly finding: Finding; readonly selected: boolean; readonly onSelect: () => void }) {
+  const [first] = finding.places;
+  if (first === undefined) {
+    return (
+      <span id={id} className="block truncate leading-6">
+        {finding.text}
+      </span>
+    );
+  }
+  return (
+    <PageLink
+      id={id}
+      page={first.page}
+      onFollow={onSelect}
+      {...(selected && { "aria-current": "true" })}
+      className={`block min-h-6 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
+    >
+      {finding.text}
+    </PageLink>
+  );
+}
+
+/** The arrows that step through the finding's places, each step selecting it there and bringing the place into view. */
+function FindingSteps({ finding, selectedPlace, onShow }: { readonly finding: Finding; readonly selectedPlace: number | undefined; readonly onShow: (place: number) => void }) {
+  const { key, text, places } = finding;
+  return (
+    <PlaceSteps
+      name={text}
+      count={places.length}
+      at={selectedPlace}
+      page={selectedPlace === undefined ? undefined : places[selectedPlace]?.page}
+      onStep={(place) => {
+        onShow(place);
+        const to = places[place];
+        if (to !== undefined) showFindingPlace(key, place, to.page);
+      }}
+    />
+  );
+}
+
+/** The pencil that opens the full type picker for a finding with one candidate; shown while its row is hovered or holds focus. */
+function PencilButton({ finding, onPress }: { readonly finding: Finding; readonly onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Change the type of ${finding.text}`}
+      aria-description={byModel(finding) ? modelTypeHint : undefined}
+      title="Change the type"
+      onClick={onPress}
+      data-retype=""
+      className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
+    >
+      <PencilIcon />
+    </button>
+  );
+}
+
 interface FindingRowProps {
   readonly finding: Finding;
   /** Every type a mark can have, for the type picker. */
@@ -120,14 +179,10 @@ interface FindingRowProps {
 export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onSelect, onShow, onChoose }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
-  const rowRef = useRef<HTMLLIElement>(null);
   const [picking, setPicking] = useState(false);
   const selected = selectedPlace !== undefined;
-  useEffect(() => {
-    if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  const rowRef = useKeptInView<HTMLLIElement>(selected);
   const name = markTypeLabel(finding.type);
-  const [first] = finding.places;
   const moved = movedText(finding);
   const reasons = reasonsText(finding, name);
   const several = finding.candidates.length > 1;
@@ -149,21 +204,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
         className="mt-1 size-4 shrink-0 accent-accent"
       />
       <div className="min-w-0 flex-1">
-        {first === undefined ? (
-          <span id={textId} className="block truncate leading-6">
-            {finding.text}
-          </span>
-        ) : (
-          <PageLink
-            id={textId}
-            page={first.page}
-            onFollow={onSelect}
-            {...(selected && { "aria-current": "true" })}
-            className={`block min-h-6 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
-          >
-            {finding.text}
-          </PageLink>
-        )}
+        <FindingTitle id={textId} finding={finding} selected={selected} onSelect={onSelect} />
         <p className="flex items-center gap-1 text-xs text-ink-muted">
           {several ? (
             <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
@@ -172,30 +213,8 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
           )}
           <span>· {placesText(finding.places.length, selectedPlace)}</span>
           {/* The arrows and the pencil are last on the line, so the room they keep while hidden leaves no gap between the type and its places. */}
-          <PlaceSteps
-            name={finding.text}
-            count={finding.places.length}
-            at={selectedPlace}
-            page={selectedPlace === undefined ? undefined : finding.places[selectedPlace]?.page}
-            onStep={(place) => {
-              onShow(place);
-              const to = finding.places[place];
-              if (to !== undefined) showFindingPlace(finding.key, place, to.page);
-            }}
-          />
-          {!several && (
-            <button
-              type="button"
-              aria-label={`Change the type of ${finding.text}`}
-              aria-description={byModel(finding) ? modelTypeHint : undefined}
-              title="Change the type"
-              onClick={() => setPicking(true)}
-              data-retype=""
-              className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
-            >
-              <PencilIcon />
-            </button>
-          )}
+          <FindingSteps finding={finding} selectedPlace={selectedPlace} onShow={onShow} />
+          {!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
         </p>
         {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
         {moved === undefined ? null : <p className="text-xs text-warn">{moved}</p>}

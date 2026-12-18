@@ -153,8 +153,7 @@ export function Workspace(props: WorkspaceProps) {
                 marks={shownMarks}
                 review={output === undefined ? props.findings : undefined}
                 pending={marks.pending}
-                highlighted={marks.highlighted}
-                selected={marks.selected}
+                focus={marks}
                 tool={editing ? props.tool : undefined}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}
@@ -162,9 +161,6 @@ export function Workspace(props: WorkspaceProps) {
                 onMark={marks.propose}
                 onPick={marks.add}
                 onCancel={marks.cancel}
-                onHighlight={marks.highlight}
-                onSelect={marks.select}
-                onRemove={marks.remove}
                 checked={checked}
                 standIns={props.standIns}
               />
@@ -213,11 +209,7 @@ function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, im
           reach={review.reach}
           images={images}
           typeOptions={marks.typeOptions}
-          highlighted={marks.highlighted}
-          onHighlight={marks.highlight}
-          selected={marks.selected}
-          onSelect={marks.select}
-          onRemove={marks.remove}
+          focus={marks}
           onRetype={marks.retype}
           onKeepHere={review.onKeepHere}
           lost={review.lost}

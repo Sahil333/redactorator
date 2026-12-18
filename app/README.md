@@ -548,9 +548,12 @@ an open review still decides the button first.
   is drawn on a page, each word of our OCR layer it covers by that word's quad,
   which leans with its line, and its other letters by one upright box a line
   (docs/designs/ocr-and-images.md, T25).
-- `useMarks`, `Marks` (useMarks.ts): the pending mark, the highlight, the mark
-  selected by a click on its page or a step, the type options, and add,
-  retype, remove and link through the `Session`.
+- `useMarks`, `Marks`, `MarkFocus` (useMarks.ts): the pending mark, the
+  highlight, the mark selected by a click on its page or a step, the type
+  options, and add, retype, remove and link through the `Session`.
+  `MarkFocus` is the part the pages and the marks panel share.
+- `useKeptInView` (useKeptInView.ts): a row brought into view when it is
+  selected from elsewhere, such as the page.
 - `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
   rows in a group per type, in `typeOrder`, each under a button that folds
   it, "Person · 3".
@@ -590,7 +593,9 @@ an open review still decides the button first.
   layer, links to a page or mark, and the thumbnail strip. A click that does
   not drag selects the mark under it, or none (`usePointerMarking`); each
   mark has a cross (`PlaceCross`) after the page's surface that removes its
-  value, as its row's remove button does.
+  value, as its row's remove button does. The cross takes no pointer: the
+  surface presses it on a click, and a drag that starts on it draws or
+  selects as anywhere else.
 - `FoundValues` (FoundValues.tsx): the open findings review's values on a
   page, dashed while ticked and in grey dots once unticked; a click selects
   the finding at that place, and each place's cross unticks it, or ticks it

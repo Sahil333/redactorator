@@ -7,6 +7,9 @@ import type { Pending } from "./marks";
 
 export type Marks = ReturnType<typeof useMarks>;
 
+/** The marks drawn stronger, and what pointing at, clicking and removing one does: what the pages and the marks panel share. */
+export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "select" | "remove">;
+
 /**
  * The open document's marks, the new mark waiting for its type, and the types on offer.
  * The marks belong to the project; the Session changes them.

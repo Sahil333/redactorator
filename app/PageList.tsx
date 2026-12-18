@@ -13,6 +13,7 @@ import { StandInMarks } from "./StandInMarks";
 import { PICKER_WIDTH, TypePicker } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
 import type { OpenReview } from "./useFindings";
+import type { MarkFocus } from "./useMarks";
 import { useTextSelection } from "./useTextSelection";
 
 interface PageListProps {
@@ -25,9 +26,7 @@ interface PageListProps {
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
   readonly pending: Pending | undefined;
-  readonly highlighted: Mark["id"] | undefined;
-  /** The mark clicked on its page or stepped to from its row. */
-  readonly selected: Mark["id"] | undefined;
+  readonly focus: MarkFocus;
   /** Undefined while the pages take no marks: on the cleaned pages, or while the engine is busy. */
   readonly tool: Tool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -36,9 +35,6 @@ interface PageListProps {
   readonly onMark: (pending: Pending) => void;
   readonly onPick: (type: MarkTypeOption) => void;
   readonly onCancel: () => void;
-  readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  readonly onSelect: (mark: Mark["id"] | undefined) => void;
-  readonly onRemove: (mark: Mark) => void;
   /** Where a refused cleaned file, and each warning of the check not dismissed, point. */
   readonly checked: readonly CheckedPlace[];
   /** On the pseudonymised pages: the stand-ins written, each underlined with its row's details. */
@@ -87,7 +83,7 @@ function SelectedEdges({ page, text, review }: { readonly page: PageModel; reado
 
 /** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, and the selected found value's edge handles. */
 export function PageList(props: PageListProps) {
-  const { pages, images, texts, marks, pending, highlighted, selected, tool, typeOptions, lastType, review } = props;
+  const { pages, images, texts, marks, pending, tool, typeOptions, lastType, review } = props;
   const selecting = useTextSelection({ pages, tool, texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
   const end = pending && lastBox(pending.target);
 
@@ -101,15 +97,11 @@ export function PageList(props: PageListProps) {
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
           pageText={texts.get(page.index)}
           pending={pending}
-          highlighted={highlighted}
-          selected={selected}
+          focus={props.focus}
           tool={tool}
           text={selecting.onPage(page.index)}
           onVisible={(detail) => props.onVisible(page.index, detail)}
           onMark={(target) => props.onMark({ target, selection: undefined })}
-          onHighlight={props.onHighlight}
-          onSelect={props.onSelect}
-          onRemove={props.onRemove}
           checked={props.checked.filter((place) => place.page === page.index)}
         >
           {review && <FoundValues page={page} text={texts.get(page.index)} review={review} />}

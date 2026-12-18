@@ -167,6 +167,31 @@ function linkableIn(rows: readonly StandInRow[]): ReadonlySet<StandIn> {
   return new Set(rows.filter(({ type }) => (counts.get(type) ?? 0) > 1).map(({ standIn }) => standIn));
 }
 
+/** How many stand-ins the search shows, for a screen reader; on screen only when it shows none. */
+function SearchCount({ shown }: { readonly shown: number }) {
+  return (
+    <p aria-live="polite" className={shown === 0 ? "text-ink-muted" : "sr-only"}>
+      {shown === 0 ? "No stand-in or spelling matches this search." : `${plural(shown, "stand-in")} shown.`}
+    </p>
+  );
+}
+
+/**
+ * Where focus goes once the rows are drawn again, as the control that had it is gone: `focusNext`
+ * names a row's control by its stand-in, or Cancel; the search box takes it when that row has none.
+ */
+function useFocusNext() {
+  const tab = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<string>(undefined);
+  useEffect(() => {
+    const wanted = focusNext.current;
+    if (wanted === undefined) return;
+    focusNext.current = undefined;
+    (tab.current?.querySelector<HTMLElement>(`[data-focus="${wanted}"]`) ?? tab.current?.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+  });
+  return { tab, focusNext };
+}
+
 /**
  * The Stand-ins tab: one row for each stand-in in use, under its type, with its spellings, its type
  * and where it occurs, and a search box that filters them by stand-in or by spelling. Linking takes two steps:
@@ -180,17 +205,7 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
   const [ticked, setTicked] = useState<ReadonlySet<StandIn>>(new Set());
   const [said, setSaid] = useState("");
   const [error, setError] = useState<EngineError>();
-  const tab = useRef<HTMLDivElement>(null);
-  // The control that takes focus once the rows are drawn again, as the one that had it is gone: a
-  // row's, by its stand-in, or Cancel; the search box when that row has none.
-  const focusNext = useRef<string>(undefined);
-
-  useEffect(() => {
-    const wanted = focusNext.current;
-    if (wanted === undefined) return;
-    focusNext.current = undefined;
-    (tab.current?.querySelector<HTMLElement>(`[data-focus="${wanted}"]`) ?? tab.current?.querySelector<HTMLElement>('input[type="search"]'))?.focus();
-  });
+  const { tab, focusNext } = useFocusNext();
 
   // Kept here, so a search that shows no row leaves the groups folded as they were.
   const folded = useFolded(rows === "unreadable" ? undefined : rows.find((row) => row.standIn === survivor)?.type);
@@ -261,9 +276,7 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
         onChange={(event) => setSearch(event.currentTarget.value)}
         className="h-8 w-72 rounded border border-field bg-white px-2"
       />
-      <p aria-live="polite" className={shown.length === 0 ? "text-ink-muted" : "sr-only"}>
-        {shown.length === 0 ? "No stand-in or spelling matches this search." : `${plural(shown.length, "stand-in")} shown.`}
-      </p>
+      <SearchCount shown={shown.length} />
       <p role="status" className="sr-only">
         {said}
       </p>

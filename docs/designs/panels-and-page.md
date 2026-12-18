@@ -91,7 +91,13 @@ takes precedence; each of those says so where it changed.
     its row, while the found value is selected, and with keyboard focus.
     Hidden, it takes no clicks, so it never covers the text beside it. It
     is always in the tab order, after its page.
-*   **After a removal** by a cross, focus goes to the page it was on.
+*   **A drag that starts on a mark's cross** selects text or draws a box,
+    as anywhere else on the page; only a click on it presses it. The page
+    under the cross takes the pointer for it, and shows the pointer's hand
+    over it. A found value's cross, on pages that take no marks while a
+    review is open, takes the pointer itself.
+*   **After a removal** by a cross from the keyboard, focus goes to the page
+    it was on.
 *   **None while marks can't be changed:** on the cleaned pages, while the
     engine is busy, or while a review locks hand marking.
 

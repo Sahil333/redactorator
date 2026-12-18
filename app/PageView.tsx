@@ -9,6 +9,7 @@ import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameI
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
+import type { MarkFocus } from "./useMarks";
 import type { TextSelecting } from "./useTextSelection";
 import { useWhenVisible } from "./useWhenVisible";
 
@@ -21,10 +22,8 @@ interface PageViewProps {
   readonly pageText: PageText | undefined;
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
-  /** The mark under the pointer here or in the marks panel. */
-  readonly highlighted: Mark["id"] | undefined;
-  /** The mark clicked on its page or stepped to from its row. */
-  readonly selected: Mark["id"] | undefined;
+  /** The mark under the pointer here or in the marks panel, the one clicked on its page or stepped to from its row, and what a click or a cross does to them. */
+  readonly focus: MarkFocus;
   /** Undefined on the cleaned pages, or while the engine is busy: the page takes no marks. */
   readonly tool: Tool | undefined;
   /** This page's part in the document's text selection. */
@@ -33,11 +32,6 @@ interface PageViewProps {
   readonly onVisible: (detail: RenderDetail) => void;
   /** A box drawn on this page. */
   readonly onMark: (target: MarkTarget) => void;
-  readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** A click on the page that did not drag: the mark under it, or none. */
-  readonly onSelect: (mark: Mark["id"] | undefined) => void;
-  /** Removes a mark's item, every place of it, as its row's remove button does. */
-  readonly onRemove: (mark: Mark) => void;
   /** Where a refused cleaned file, or a warning of the check, points on this page, such as the unmarked letters it removed. */
   readonly checked: readonly CheckedPlace[];
   readonly children?: ReactNode;
@@ -172,14 +166,17 @@ interface MarkCrossesProps {
   /** The marks whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
   readonly shown: ReadonlySet<Mark["id"]>;
   readonly onSelect: (mark: Mark["id"]) => void;
-  readonly onHighlight: (mark: Mark["id"] | undefined) => void;
   readonly onRemove: (mark: Mark) => void;
   /** Where keyboard focus goes once the mark whose cross had it is gone. */
   readonly onGone: () => void;
 }
 
-/** A cross on each mark of the page, at its first box here, that removes the mark's item as its row's remove button does. */
-function MarkCrosses({ page, marks, shown, onSelect, onHighlight, onRemove, onGone }: MarkCrossesProps) {
+/**
+ * A cross on each mark of the page, at its first box here, that removes the mark's item as its row's
+ * remove button does. The page's surface takes the pointer for it (usePointerMarking); the keyboard
+ * reaches it by Tab.
+ */
+function MarkCrosses({ page, marks, shown, onSelect, onRemove, onGone }: MarkCrossesProps) {
   return marks.flatMap((mark) => {
     const [first] = boxesOn(mark.target, page.index);
     if (first === undefined) return [];
@@ -197,23 +194,26 @@ function MarkCrosses({ page, marks, shown, onSelect, onHighlight, onRemove, onGo
           if (byKeyboard) onGone();
         }}
         onFocus={() => onSelect(mark.id)}
-        onHover={(on) => onHighlight(on ? mark.id : undefined)}
+        pointer="page"
       />,
     ];
   });
 }
 
-interface MarkingSurfaceProps {
-  readonly surfaceRef: RefObject<HTMLDivElement | null>;
-  readonly pageNumber: number;
-  readonly tool: Tool;
-  readonly handlers: ComponentProps<"div">;
-  readonly announcement: string;
+interface MarkingSurfaceProps extends Omit<MarkCrossesProps, "onGone"> {
+  /** Undefined while the page takes no marks: then there is no surface. */
+  readonly tool: Tool | undefined;
+  readonly text: TextSelecting;
+  readonly pointer: Pointer;
+  readonly keys: ReturnType<typeof useKeyboardMarking>;
 }
 
-/** The page's surface that takes marks with the pointer and the keyboard, and what it says to a screen reader. */
-function MarkingSurface({ surfaceRef, pageNumber, tool, handlers, announcement }: MarkingSurfaceProps) {
+/** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it. */
+function MarkingSurface({ tool, text, pointer, keys, ...crosses }: MarkingSurfaceProps) {
   const hintId = useId();
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  if (tool === undefined) return null;
+  const pageNumber = crosses.page.index + 1;
   return (
     <>
       <div
@@ -222,21 +222,23 @@ function MarkingSurface({ surfaceRef, pageNumber, tool, handlers, announcement }
         aria-label={`Page ${pageNumber}, ${tools[tool].label}`}
         aria-describedby={hintId}
         tabIndex={0}
-        {...handlers}
-        className={`absolute inset-0 touch-none select-none ${tools[tool].cursor}`}
+        {...keys.handlers}
+        {...surfaceHandlers(tool, text, pointer)}
+        className={`absolute inset-0 touch-none select-none ${pointer.overCross ? "cursor-pointer" : tools[tool].cursor}`}
       />
       <div className="sr-only">
         <p id={hintId}>{tools[tool].hint}</p>
-        <p aria-live="polite">{announcement}</p>
+        <p aria-live="polite">{keys.announcement}</p>
       </div>
+      <MarkCrosses {...crosses} onGone={() => surfaceRef.current?.focus()} />
     </>
   );
 }
 
-type PointerHandlers = ReturnType<typeof usePointerMarking>["handlers"];
+type Pointer = ReturnType<typeof usePointerMarking>;
 
 /** The page surface's mouse handlers: text goes to the document's selection, boxes and clicks on marks stay on the page. */
-const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandlers) => ({
+const surfaceHandlers = (tool: Tool, text: TextSelecting, { handlers: pointer, pressesCross, endsCrossPress }: Pointer) => ({
   onPointerDown: (event: PointerEvent) => {
     if (tool === "text") text.onPointerDown(event);
     pointer.onPointerDown(event);
@@ -245,7 +247,9 @@ const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandle
     if (!text.onPointerMove(event)) pointer.onPointerMove(event);
   },
   onPointerUp: (event: PointerEvent) => {
-    text.onPointerUp();
+    // A click on a mark's cross presses it, and makes no text mark of a jitter across letters.
+    if (tool === "text" && pressesCross(event)) text.onPointerCancel();
+    else text.onPointerUp();
     pointer.onPointerUp(event);
   },
   onPointerCancel: () => {
@@ -253,8 +257,9 @@ const surfaceHandlers = (tool: Tool, text: TextSelecting, pointer: PointerHandle
     pointer.onPointerCancel();
   },
   onPointerLeave: pointer.onPointerLeave,
+  onClick: pointer.onClick,
   onDoubleClick: (event: MouseEvent) => {
-    if (tool === "text") text.onDoubleClick(event);
+    if (tool === "text" && !endsCrossPress()) text.onDoubleClick(event);
   },
 });
 
@@ -275,31 +280,29 @@ function useSharpImage(
   useWhenVisible(frameRef, coarse ? `${detail}:${image?.width ?? 0}:${round}` : undefined, () => onVisible(detail));
 }
 
+/** The marks among `ids` that there are. */
+const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark["id"]> => new Set(ids.filter((id) => id !== undefined));
+
 export function PageView({
   page,
   image,
   marks,
   pageText,
   pending,
-  highlighted,
-  selected,
+  focus,
   tool,
   text,
   onVisible,
   onMark,
-  onHighlight,
-  onSelect,
-  onRemove,
   checked,
   children,
 }: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const scale = use(PageScale);
   const pageNumber = page.index + 1;
-  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight, onSelect });
-  const strong = new Set([highlighted, selected].filter((mark) => mark !== undefined));
-  const pointed = useLinger(highlighted);
+  const { highlighted, selected } = focus;
+  const crosses = marksOf(useLinger(highlighted), selected);
+  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight: focus.highlight, onSelect: focus.select, crosses, onRemove: focus.remove });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
@@ -318,24 +321,13 @@ export function PageView({
         text={pageText}
         marks={marks}
         pending={pending}
-        strong={strong}
+        strong={marksOf(highlighted, selected)}
         drawing={[...pointer.drawn, ...keys.draft]}
         selected={text.selected}
         focusBox={keys.focusBox}
         checked={checked}
       />
-      {tool !== undefined && (
-        <>
-          <MarkingSurface
-            surfaceRef={surfaceRef}
-            pageNumber={pageNumber}
-            tool={tool}
-            handlers={{ ...keys.handlers, ...surfaceHandlers(tool, text, pointer.handlers) }}
-            announcement={keys.announcement}
-          />
-          <MarkCrosses page={page} marks={marks} shown={new Set([pointed, selected].filter((mark) => mark !== undefined))} onSelect={onSelect} onHighlight={onHighlight} onRemove={onRemove} onGone={() => surfaceRef.current?.focus()} />
-        </>
-      )}
+      <MarkingSurface tool={tool} text={text} pointer={pointer} keys={keys} page={page} marks={marks} shown={crosses} onSelect={focus.select} onRemove={focus.remove} />
       {children}
     </div>
   );

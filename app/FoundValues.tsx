@@ -57,6 +57,7 @@ function FoundPlace({ page, text, finding, place, span, review, shown, onHover }
         shown={shown}
         onPress={() => review.setTicked(finding.key, !finding.ticked)}
         onFocus={() => review.show(finding.key, place)}
+        pointer="own"
         onHover={onHover}
       />
     </>
