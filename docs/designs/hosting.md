@@ -970,7 +970,7 @@ reads mail. The owners accepted both.
 | --- | --- | --- |
 | `redactorator-restore` | makes the accounts folder; brings the accounts file back from the bucket with Litestream, as the server's user; then runs `redactorator-account show` for an address the owner gives, the check `server/README.md` already names for a restore | the accounts folder exists |
 | `redactorator-restore --new` | for the first host ever: makes the accounts folder and has the `account` command create the empty file | the accounts folder exists, or the bucket's `accounts/` holds any object |
-| `redactorator-go-live` | enables and starts the three services, in order, and checks each with `systemctl is-active` | the accounts folder does not exist. It takes no option |
+| `redactorator-go-live` | enables and starts the three services, in order, and checks each with `systemctl is-active` | the accounts folder, or the accounts file in it, does not exist. It takes no option |
 
 **Why an empty file cannot be copied over the backup.** Until the restore
 has run there is no accounts folder. The server and the `account` command
@@ -987,7 +987,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 2.  `deploy/release`. It installs, places and switches. Nothing is running,
     so it starts nothing and skips the check.
 3.  On the host: `redactorator-restore --new`, then `redactorator-go-live`.
-4.  `deploy/release --check`, which also records the release as in use.
+4.  Once slice D3 has added the check: `deploy/release --check`, which also
+    records the release as in use (entry 21).
 
 **A rebuilt host.**
 
@@ -1670,8 +1671,9 @@ The R2 write key and the owner's `rclone` remote are left to D2.
     Its pull request changes this design: the table becomes a list of what
     was found. If an item fails and its "if not" is the owner's choice, the
     slice stops and asks.
-2.  **D2, the host.** Every command of sections 7 and 10 except the check,
-    and the first host built with them. Cloudflare's dashboard gets the
+2.  **D2, the host.** Every command of sections 7 and 10 except the check
+    and the recording of the release in use, and the first host built with
+    them up to step 3 of "The first host". Cloudflare's dashboard gets the
     live tunnel and `app`'s name; Auth0's development tenant gets the
     address `https://app.localguardai.com` added where it lists allowed
     addresses. After it, the app answers at its address with the model
