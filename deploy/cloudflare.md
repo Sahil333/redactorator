@@ -126,10 +126,10 @@ for the marker included (`docs/designs/hosting.md`, found in slice D1,
 item 2). Each `curl` "See" runs from any machine, with no sign-in; the
 dashboard's own needs the owner's sign-in, and the check needs `gcloud`.
 
-All but the last done on 2026-12-19, by Claude in the owner's signed-in
-browser, each "See" checked as it was done. The check passed that day as a
-dry run, recording nothing; its box is ticked after the first real
-release.
+All done on 2026-12-19, by Claude in the owner's signed-in browser, each
+"See" checked as it was done. The check passed that day as a dry run, then
+after the first real release with it (`deploy/README.md`, "The check
+through Cloudflare").
 
 - [x] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
       Cache TTL**: **Respect Existing Headers**. It is set for the whole
@@ -240,7 +240,7 @@ release.
       on, is not listed there but under **Security** → **Settings** ("The
       features").
 
-- [ ] **The check.** On a machine set up as `deploy/README.md`, "A second
+- [x] **The check.** On a machine set up as `deploy/README.md`, "A second
       machine", says, with `deploy/names.env` filled in and `gcloud`
       signed in, from a checkout of `origin/main`:
 
