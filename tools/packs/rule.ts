@@ -56,20 +56,24 @@ function isPlanted(value: unknown): boolean {
 
 const isPlantedList = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isPlanted);
 
-/** The rule's labels, side and distance, all three or none, and whether the label search goes past a block end. */
-function labelFields(value: Record<string, unknown>, problem: (text: string) => void): Pick<CompiledRule, "labels" | "labelSide" | "distance" | "labelAcrossBlocks"> {
-  const { labels, labelSide, distance, labelAcrossBlocks } = value;
-  if (!absent(labelAcrossBlocks) && typeof labelAcrossBlocks !== "boolean") problem("`labelAcrossBlocks` must be true or false");
-  if (absent(labels) && absent(labelSide) && absent(distance)) {
-    if (labelAcrossBlocks === true) problem("`labelAcrossBlocks` needs `labels`, `labelSide` and `distance`");
-    return {};
-  }
+/** The rule's labels, side and distance, all three or none. */
+function labelFields(value: Record<string, unknown>, problem: (text: string) => void): Pick<CompiledRule, "labels" | "labelSide" | "distance"> {
+  const { labels, labelSide, distance } = value;
+  if (absent(labels) && absent(labelSide) && absent(distance)) return {};
   const side = labelSides.find((known) => known === labelSide);
   const words = Array.isArray(labels) && labels.length > 0 && labels.every((label) => isName(label) && keyOf(label) !== "") ? labels.filter(isName) : undefined;
   if (words === undefined) problem("`labels` must be a list of labels, each with a letter or digit");
   if (side === undefined) problem(`\`labelSide\` must be one of ${labelSides.join(", ")}`);
   if (!isCount(distance)) problem("`distance` must be a whole number of characters above 0");
-  return words && side && isCount(distance) ? { labels: words, labelSide: side, distance, ...(labelAcrossBlocks === true && { labelAcrossBlocks }) } : {};
+  return words && side && isCount(distance) ? { labels: words, labelSide: side, distance } : {};
+}
+
+/** Whether the label search goes past a block end; only a rule with labels may say so. */
+function acrossBlocksField(value: unknown, labelled: boolean, problem: (text: string) => void): Pick<CompiledRule, "labelAcrossBlocks"> {
+  if (!absent(value) && typeof value !== "boolean") problem("`labelAcrossBlocks` must be true or false");
+  if (value !== true) return {};
+  if (!labelled) problem("`labelAcrossBlocks` needs `labels`, `labelSide` and `distance`");
+  return labelled ? { labelAcrossBlocks: value } : {};
 }
 
 function listField(value: unknown, problem: (text: string) => void): Pick<CompiledRule, "list"> {
@@ -93,10 +97,12 @@ function optionalFields(value: Record<string, unknown>, problem: (text: string) 
   if (!absent(value.validator) && validator === undefined) problem("`validator` names no validator in engine/detect/validators");
   const yieldsTo = Array.isArray(value.yieldsTo) && value.yieldsTo.every(isName) ? value.yieldsTo.filter(isName) : undefined;
   if (!absent(value.yieldsTo) && yieldsTo === undefined) problem("`yieldsTo` must be a list of rule ids");
+  const labels = labelFields(value, problem);
   return {
     ...(notNextTo && { notNextTo }),
     ...(validator && { validator }),
-    ...labelFields(value, problem),
+    ...labels,
+    ...acrossBlocksField(value.labelAcrossBlocks, labels.labels !== undefined, problem),
     ...listField(value.list, problem),
     ...companionField(value.companion, problem),
     ...(yieldsTo && yieldsTo.length > 0 && { yieldsTo }),
