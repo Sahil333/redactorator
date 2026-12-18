@@ -121,8 +121,9 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 \
   Every library but the SQLite driver is built into them.
 - The lockfile names the driver and `node-addon-api`, which the driver lists.
   The repository's own `package.json` is not used.
-- The `tar` options keep macOS's own file attributes and the developer's user
-  out of the pack. Without them GNU `tar` on the host prints a warning a file
+- The `tar` options are macOS's (`bsdtar`); with GNU `tar` on Linux they are
+  `--owner=0 --group=0 --no-xattrs`. They keep macOS's own file attributes
+  and the developer's user out of the pack. Without them GNU `tar` on the host prints a warning a file
   and the files belong to the developer's user id.
 
 On the host, as root, Node first, from its publisher's package source:

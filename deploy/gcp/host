@@ -23,7 +23,8 @@ fi
 name=$1
 
 if [[ ${2:-} == --delete ]]; then
-  gc compute instances delete "$name" --zone="$ZONE"
+  # Without --quiet, so gcloud names the machine and asks before deleting it and its disk.
+  gcloud --project "$PROJECT" compute instances delete "$name" --zone="$ZONE"
   exit
 fi
 

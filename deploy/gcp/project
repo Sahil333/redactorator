@@ -29,7 +29,9 @@ exists compute firewall-rules describe "$NETWORK-ssh-from-login-proxy" ||
   gc compute firewall-rules create "$NETWORK-ssh-from-login-proxy" --network="$NETWORK" \
     --direction=INGRESS --allow=tcp:22 --source-ranges=35.235.240.0/20
 
-if exists compute networks describe default; then
+# A failed listing stops the script, so a dropped connection cannot skip the removal silently.
+networks=$(gc compute networks list --format="value(name)")
+if grep -qx default <<<"$networks"; then
   users=$(gc compute instances list --filter="networkInterfaces.network~/networks/default$" \
     --format="value(name)")
   if [[ -n $users ]]; then
