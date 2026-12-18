@@ -32,13 +32,12 @@ monitoring() {
     <<<"header = \"Authorization: Bearer $token\""
 }
 
-# The field `field` of each object in the list `list` of the JSON on the input whose displayName is
-# `title`, or of every object when no title is given; one a line.
+# The field `field` of each object in the list `list` of the JSON on the input, one a line.
 pick() {
   node -e '
-    const [list, field, title] = process.argv.slice(1);
+    const [list, field] = process.argv.slice(1);
     const items = JSON.parse(require("fs").readFileSync(0, "utf8"))[list] ?? [];
-    for (const item of items) if (title === undefined || item.displayName === title) console.log(item[field]);
+    for (const item of items) console.log(item[field]);
   ' "$@"
 }
 
@@ -76,13 +75,27 @@ uptime_check() {
   echo "$ids"
 }
 
+# The condition filter of each alert named `title`, one a line.
+alert_filters() {
+  monitoring alertPolicies --get --data-urlencode "filter=display_name=\"$1\"" |
+    node -e '
+      const items = JSON.parse(require("fs").readFileSync(0, "utf8")).alertPolicies ?? [];
+      for (const item of items) console.log(item.conditions?.[0]?.conditionThreshold?.filter ?? "");
+    '
+}
+
 # Makes the alert `title` on the uptime check whose id is `id`, unless an alert of that name
 # exists. It opens when no region's check passed in the last 10 minutes and closes once one passes
-# again; ALERT_EMAIL is told both times. `advice` is the email's text.
+# again; ALERT_EMAIL is told both times. `advice` is the email's text. An alert of that name on
+# another check, left by a check deleted and made again, would never open: it stops on that.
 alert() {
-  local title=$1 id=$2 advice=$3 existing body
-  existing=$(monitoring alertPolicies | pick alertPolicies name "$title")
-  if [[ -n $existing ]]; then
+  local title=$1 id=$2 advice=$3 filters body
+  filters=$(alert_filters "$title")
+  if [[ -n $filters ]]; then
+    if [[ $filters == *$'\n'* || $filters != *"metric.label.check_id=\"$id\""* ]]; then
+      echo "The alert \"$title\" watches another uptime check than the one of that name, or there is more than one alert of that name: delete the alert in the console, then run this again." >&2
+      exit 1
+    fi
     echo "The alert \"$title\" exists; left as it is."
     return
   fi
