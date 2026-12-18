@@ -364,7 +364,9 @@ Each failure is one line naming the path, what came through Cloudflare, and
 the part of `deploy/cloudflare.md` to look at, or, when no answer came, the
 tunnel and the server. A release with no file under `/assets/` fails it.
 After a switch the server may be restarting: the check first waits up to a
-minute for it to answer on the host. When it passes, the release in
+minute for it to answer on the host. If it never answers, the check stops,
+records nothing, and points to the server's log on the host
+(`journalctl -u redactorator`). When it passes, the release in
 use is recorded as the project's value `redactorator-live-release`: the
 id of the release, so with `-emergency` after an emergency release. A
 rebuilt host is given that commit, released with `--emergency` if the id

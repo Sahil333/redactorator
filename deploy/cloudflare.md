@@ -193,7 +193,8 @@ release.
       curl -s -o /dev/null -D - https://app.localguardai.com<address> | grep -iE '^(cf-cache-status|etag|content-security-policy):'
       ```
 
-      It prints `MISS`, then `HIT`, with R2's `etag` and no
+      It prints `MISS`, then `HIT`, or `HIT` both times once Cloudflare
+      holds the piece; either way with R2's `etag` and no
       `content-security-policy`, which the server adds to all it serves.
       If a 404 still comes back, **Caching** →
       **Configuration** → **Custom Purge** → **URL**:
@@ -325,7 +326,8 @@ see an extra request a browser makes, which is why the list is kept.
 | Cloudflare managed ruleset; DDoS protections | Security → Settings | on, fixed | on; no rule may challenge `/api/*` or `/models/*` |
 | Onion Routing; IP Geolocation | Network | on | left alone: nothing the app's browser receives |
 
-How Cloudflare marks an answer, as found through the throwaway name:
+How Cloudflare marks an answer, as found through the throwaway name in
+slice D1, while Browser Cache TTL was its 4-hour default:
 
 | Rule that matched | What the server sent | `cf-cache-status`, first then second request | `Cache-Control` the browser got |
 | --- | --- | --- | --- |
@@ -336,7 +338,9 @@ How Cloudflare marks an answer, as found through the throwaway name:
 | model rule and eligible | R2's 404 for a missing object | `MISS`, `HIT` | `max-age=14400` |
 | model rule, marker left out of the cache rule | R2's object | `DYNAMIC`, `DYNAMIC` | none |
 
-A browser that got such a 404 keeps it for 4 hours. How long Cloudflare's
+While Browser Cache TTL was its default, a browser that got such a 404
+kept it for 4 hours; with the server's headers respected (slice D3), R2's
+answers carry no `Cache-Control` for a browser to keep. How long Cloudflare's
 own copy lasts was not watched; **Caching** → **Configuration** → **Custom
 Purge** → **URL** removes it from Cloudflare at once, not from a browser.
 

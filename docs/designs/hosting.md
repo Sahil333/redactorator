@@ -2053,9 +2053,10 @@ something changes nothing when what it would make is already there.
 
 *   **Type / Scope**: The secrets check and its test.
 *   **Proposed Changes**: A new kind beside the existing ones: a Cloudflare
-    tunnel token, in the form D1 recorded. The test gains two cases in the
-    shape of the file's existing ones: a made-up token of that form is
-    reported, and a string of the same length without the form is not.
+    tunnel token, in the form D1 recorded. The test gains three cases in
+    the shape of the file's existing ones: a made-up token of that form is
+    reported; a string of the same length without the form is not; and the
+    token's start as the runbook writes it, `eyJhIjoi` alone, is not.
 
 **The runbook and the documents**
 

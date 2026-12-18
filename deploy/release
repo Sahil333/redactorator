@@ -86,9 +86,9 @@ if [[ -z $asset ]]; then
 fi
 paths+=("/assets/$asset")
 # A switch may have just restarted the server, which first reads its settings and secrets.
-for try in $(seq 60); do
-  curl -s --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/api/v1/account" && break
-  if ((try == 60)); then
+deadline=$((SECONDS + 60))
+until curl -s --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/api/v1/account"; do
+  if ((SECONDS >= deadline)); then
     echo "not-answering"
     exit 0
   fi
@@ -139,7 +139,10 @@ compare() {
   for round in 1 2; do
     status=$(through_cloudflare "$path")
     expected=$(served "$path" 3)
-    if [[ $status == 000 ]]; then
+    if [[ $expected == 000 ]]; then
+      fault "$path: the server on the host gave no answer within a minute: look at its log on the host (journalctl -u redactorator)."
+      continue
+    elif [[ $status == 000 ]]; then
       fault "$path: no answer through Cloudflare: look at the tunnel and the server on the host."
       continue
     elif [[ $status != "$expected" ]]; then
