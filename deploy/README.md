@@ -11,8 +11,13 @@ the value of that line of `deploy/names.env`. The repository is public: no
 real name, address or secret is ever written into a tracked file.
 
 Slice D1 wrote: a second machine's `gcloud` configuration, the project's
-set-up, the pack, and the proof. Later slices add the first host, releases,
-the model, secrets and settings, the check, the alerts and the rebuild.
+set-up, the pack, and the proof. Slice D2 wrote: the first host, secrets and
+settings, the model, releases, going back, the emergency release and the
+`account` command. Later slices add the check, the alerts and the rebuild.
+
+Every command below runs from the repository's folder, on an owner's own
+machine unless it says "on the host". A command on the host runs in a shell
+opened as "The first shell on a host" says, with `sudo`.
 
 ## A second machine: the `gcloud` configuration
 
@@ -100,11 +105,213 @@ success: it exits 0 and the service stays inactive. A
 command that must know whether a service runs asks
 `systemctl is-active <service>`.
 
+## Secrets
+
+An owner, the first time:
+
+```sh
+bash deploy/gcp/secrets
+```
+
+It makes the four secrets of the design's section 4, `session-secret`,
+`oidc-client-secret`, `record-private-key` and `tunnel-token`, with no value,
+and lets the host's service account read each, that secret only. See: the
+four listed. Running it again changes nothing.
+
+Then each value, once, by the owner, in their own terminal. Each is typed or
+pasted at a prompt that does not show it, and goes nowhere else:
+
+```sh
+bash deploy/gcp/secrets --set session-secret
+bash deploy/gcp/secrets --set oidc-client-secret
+bash deploy/gcp/secrets --set record-private-key
+bash deploy/gcp/secrets --set tunnel-token
+```
+
+- `session-secret`: at least 32 random characters, such as the output of
+  `openssl rand -base64 48` copied straight into the prompt.
+- `oidc-client-secret`: the Auth0 application's client secret, from its
+  **Settings** page.
+- `record-private-key` asks for the path of the current key pair's private
+  file (`server/README.md`, "The two real key pairs"), not its contents. The
+  reserve pair's private half never goes to Secret Manager.
+- `tunnel-token`: the token of the live tunnel (`deploy/cloudflare.md`).
+
+`--set` refuses a secret that has a value. To change one, see "Changing a
+secret or a setting".
+
+## The settings
+
+An owner copies `deploy/settings.example.env` to `deploy/settings.env`, which
+git ignores, puts in the real Auth0 issuer and client id, and runs:
+
+```sh
+bash deploy/gcp/settings
+```
+
+It refuses a file that sets a secret, a Razorpay setting, `BACKUP_BUCKET` or
+`MODEL_STORE_URL`; one that lacks a setting the host needs; one without
+`PAYMENT=off`; and a `DATABASE_PATH` other than the one the example gives.
+It attaches the file, with `BACKUP_BUCKET` and `MODEL_STORE_URL` added from
+`deploy/names.env`, to the project as the value `redactorator-settings`. See:
+`gcloud compute project-info describe --project <PROJECT>
+--format="value(commonInstanceMetadata.items.redactorator-settings)"` prints
+them. Both owners keep a copy of `deploy/settings.env`; the project's is the
+one that counts.
+
+## The private bucket
+
+```sh
+bash deploy/gcp/bucket
+```
+
+Makes `gs://<BACKUP_BUCKET>` in `<REGION>`, with public access refused,
+access set for the whole bucket and 7 days of soft delete, and lets the
+service account read, write and delete in it. It prints the bucket's
+settings. Running it again changes nothing.
+
+## The model
+
+On the machine that holds the model, with the `rclone` remote of
+`deploy/cloudflare.md`:
+
+```sh
+bash deploy/models
+```
+
+It copies every file under `<the data folder>/models/published/` to
+`<R2_BUCKET>` under `models/`, and the marker `models/only-in-r2.txt`. It
+skips a file already there with the same content, stops on one with other
+content, and deletes nothing. The data folder is `REDACTORATOR_DATA`, or
+`~/redactorator-data/phase-6`. Run it before releasing an app that names a
+new piece: the host fetches its own copy from `<MODEL_STORE_URL>` when the
+release is placed, and the release is not placed if a piece is missing.
+
+## The first host
+
+In this order (the design's section 10). An owner says yes before each
+command that makes something in Google Cloud for the first time.
+
+1. The live tunnel in Cloudflare's dashboard, without its route yet
+   (`deploy/cloudflare.md`); then `bash deploy/gcp/bucket`,
+   `bash deploy/gcp/secrets` and each `--set`, `bash deploy/gcp/settings`,
+   `bash deploy/gcp/host <HOST_NAME>`, `bash deploy/models`.
+2. `bash deploy/release`. On a new host it installs, then places and
+   switches; nothing runs, so it starts nothing.
+3. On the host: `sudo redactorator-restore --new`, then
+   `sudo redactorator-go-live`. The second prints `active` for
+   `litestream`, `redactorator` and `cloudflared`.
+4. In Cloudflare's dashboard, the tunnel's route (`deploy/cloudflare.md`).
+   See: `https://app.localguardai.com/api/v1/account` answers 401 with
+   `signed-out`, and `https://app.localguardai.com/api/v1/backups` answers
+   200.
+
+The step that records the release as in use comes with slice D3.
+
+## What is on the host
+
+- `/opt/redactorator/releases/<id>/`: each release; `/opt/redactorator/current`
+  links to the one in use. `<id>` is the commit's first 12 hex digits, with
+  `-emergency` for an emergency release.
+- `/var/lib/redactorator/accounts/accounts.sqlite`, mode `0600`, in a folder
+  of mode `0700`, both the server's user's. Only `redactorator-restore` makes
+  the folder.
+- `/var/lib/redactorator/data/models/published/`: the host's copy of the
+  model's pieces.
+- `/etc/litestream.yml`; the three services in `/etc/systemd/system/`, each
+  running a start script of the release in use; the switch log,
+  `/var/log/redactorator-switch.log`.
+- The owner's commands, links into the release in use:
+  `/usr/local/sbin/redactorator-restore`, `redactorator-go-live`, and
+  `/usr/local/bin/redactorator-account`.
+
+The start scripts read the settings and the secrets each time a service
+starts; nothing of either is written to the disk but the record's key, in
+the memory-only `/run/redactorator/`.
+
+## The account command
+
+On the host, as `server/README.md`, "The account command", gives it, with
+`sudo redactorator-account` in place of `pnpm account`:
+
+```sh
+sudo redactorator-account show <email>
+```
+
+It runs the release in use's command as the server's user, with the
+project's settings. It refuses on a host with no accounts folder.
+
+## A release
+
+With the commit to release checked out, on `origin/main`, after
+`pnpm test` passed on it:
+
+```sh
+bash deploy/release
+```
+
+It refuses uncommitted changes, a commit not on `origin/main`, an
+`app/account/keys.ts` with no key, and a commit from before `adf1f4b`. It
+builds, makes the pack, copies it through the login proxy, and on the host
+places it beside the release in use and switches. See, at the end:
+`Switched from <the id left> to <the id>`, and the services it restarted if
+running. A release whose server is unchanged restarts nothing. A tab that
+was open shows "A new version is ready".
+
+If placing fails (little disk, a model piece the store lacks or that is
+wrong), the release in use is untouched and the message says why.
+
+## Going back
+
+```sh
+bash deploy/release --to <id>
+```
+
+Switches to a release the host holds, from the release's own `switch`.
+Nothing is built or copied. The ids are the folders in
+`/opt/redactorator/releases/`, and the switch log has each change. The asset
+files of the release left are copied into the one entered, so a tab opened
+during the release left still finds its files.
+
+## The emergency release
+
+```sh
+bash deploy/release --emergency
+```
+
+The same as a release, built with `--mode remove-worker`
+(`server/README.md`, "The emergency release"), with the id
+`<commit>-emergency`.
+
+## Changing a secret or a setting
+
+```sh
+bash deploy/gcp/secrets --replace <name>
+```
+
+Asks for the new value as `--set` does, destroys the earlier versions, and
+restarts the service that uses the secret if it is running: the server for
+the first three, the tunnel for `tunnel-token`. Replacing `session-secret`
+signs everyone out.
+
+For a setting, edit `deploy/settings.env` and run `bash deploy/gcp/settings`.
+It restarts the server and Litestream if they are running.
+
+**If the record's current signing key leaks** (the design's section 4), the
+reserve pair takes over: `--replace record-private-key` with the reserve's
+private file, then `RECORD_KEY_ID` set to the reserve's id in
+`deploy/settings.env` and `bash deploy/gcp/settings`, at once, since the
+server signs with the new key under the old id in between. A release then
+removes the leaked public half from `app/account/keys.ts` and adds a new
+reserve.
+
 ## The pack
 
 A release travels as one file, `redactorator-<id>.tar.gz`, unpacked on the
-host into the release's folder (design, section 7). D2's `deploy/release`
-makes it; this is the recipe it follows, proven by hand in slice D1.
+host into the release's folder (design, section 7). `deploy/release` makes
+it, with the host's scripts under `host/`; this is the recipe it follows,
+proven by hand in slice D1. `deploy/host/install` installs Node as below, and
+`deploy/host/place` the driver.
 
 On the developer's machine, from a clean checkout of the commit:
 

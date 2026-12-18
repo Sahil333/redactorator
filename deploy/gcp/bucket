@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Makes the private bucket that holds the backup, in the host's region (docs/designs/hosting.md,
+# section 8): public access refused by policy, access set for the whole bucket, and what is deleted
+# or overwritten kept for 7 days. Lets the host's service account read, write and delete in it, and
+# nowhere else. Running it again changes nothing that is already there.
+set -euo pipefail
+
+names="$(dirname "$0")/../names.env"
+if [[ ! -f $names ]]; then
+  echo "Missing deploy/names.env: copy deploy/names.example.env and put the real names in it." >&2
+  exit 1
+fi
+# shellcheck source=../names.example.env
+source "$names"
+export CLOUDSDK_ACTIVE_CONFIG_NAME=$GCLOUD_CONFIG
+gc() { gcloud --project "$PROJECT" --quiet "$@"; }
+
+bucket="gs://$BACKUP_BUCKET"
+gc storage buckets describe "$bucket" >/dev/null 2>&1 ||
+  gc storage buckets create "$bucket" --location="$REGION" --default-storage-class=STANDARD \
+    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=7d
+gc storage buckets add-iam-policy-binding "$bucket" \
+  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT.iam.gserviceaccount.com" \
+  --role=roles/storage.objectUser >/dev/null
+gc storage buckets describe "$bucket" \
+  --format="table(name,location,uniform_bucket_level_access,public_access_prevention,soft_delete_policy.retentionDurationSeconds)"

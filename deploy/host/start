@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The server's start script, run by redactorator.service as the server's user
+# (docs/designs/hosting.md, section 4). It reads the settings and the three server secrets, writes
+# the record's key into the memory-only folder systemd made for the service, and becomes the Node
+# server, with the settings and the two other secrets in its environment only. If anything cannot be
+# read it says what, never a value, and stops; the service tries again in 10 seconds.
+set -euo pipefail
+source "$(dirname "$(readlink -f "$0")")/common"
+
+load_settings
+SESSION_SECRET=$(secret session-secret)
+OIDC_CLIENT_SECRET=$(secret oidc-client-secret)
+export SESSION_SECRET OIDC_CLIENT_SECRET
+(umask 077 && secret record-private-key >"$RECORD_PRIVATE_KEY")
+exec node "$CURRENT/server/index.mjs"

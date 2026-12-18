@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Uploads the model's pieces to the R2 bucket, with the marker, before the release of an app that
+# names a new piece (docs/designs/hosting.md, section 6). It sends every file under the data
+# folder's models/published/ to models/ in the bucket, through the rclone remote that holds the
+# owner's write key (deploy/cloudflare.md). It never overwrites a file and never deletes one: a
+# file already there with other content stops it, naming the file.
+set -euo pipefail
+
+names="$(dirname "$0")/names.env"
+if [[ ! -f $names ]]; then
+  echo "Missing deploy/names.env: copy deploy/names.example.env and put the real names in it." >&2
+  exit 1
+fi
+# shellcheck source=names.example.env
+source "$names"
+if [[ $# -ne 0 ]]; then
+  echo "Usage: deploy/models (it has no option)" >&2
+  exit 2
+fi
+
+# The data folder as the server and the build find it (server/models.ts).
+published="${REDACTORATOR_DATA:-$HOME/redactorator-data/phase-6}/models/published"
+if [[ ! -d $published ]]; then
+  echo "No folder $published: set REDACTORATOR_DATA to the data folder that holds the model." >&2
+  exit 1
+fi
+
+# --immutable: an existing file is skipped when it matches, and stops the copy when it does not.
+# --checksum compares by MD5, which R2 gives for each piece, since none is large enough to be sent
+# in parts.
+rclone copy --immutable --checksum --progress "$published" "$RCLONE_REMOTE:$R2_BUCKET/models"
+
+# The marker that only R2 has: through the app's address it shows the model rule works, since the
+# host's own copy would answer any real piece (design, section 5).
+marker=$(mktemp)
+trap 'rm -f "$marker"' EXIT
+echo "This file is only in the model store." >"$marker"
+rclone copyto --immutable --checksum "$marker" "$RCLONE_REMOTE:$R2_BUCKET/models/only-in-r2.txt"
+rclone lsf --recursive "$RCLONE_REMOTE:$R2_BUCKET/models" | wc -l | xargs echo "Files under models/ in the bucket:"

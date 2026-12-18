@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Sets up a new host, once, as root; deploy/release runs it from the pack when the host has no
+# releases folder (docs/designs/hosting.md, section 7). It makes the two users and every folder but
+# the accounts folder; installs Node, Litestream and cloudflared at the versions below; puts the
+# service files, Litestream's settings and the owner's commands in place; and sets the system's
+# updates and log. It never makes the accounts folder, and enables and starts no service.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root
+
+# Each version is looked for monthly (deploy/README.md, "Every month").
+readonly NODE_VERSION=24.24.0-1nodesource1
+readonly LITESTREAM_VERSION=0.5.21
+readonly LITESTREAM_SHA256=af7f16bf7d5783e464c4d52375c46081ad0b91dd69430f2defeae30fb96c26fd
+readonly CLOUDFLARED_VERSION=2026.12.2
+readonly CLOUDFLARED_SHA256=a260a36f2ca67f64f71c8cdfda0e1c7a5c8bc32c6da0bb186f4a3e4481a11ac9
+
+if [[ -n $(swapon --show --noheadings) ]]; then
+  echo "This machine has swap, which can write the secrets to disk. The design's host has none." >&2
+  exit 1
+fi
+
+for user in "$SERVER_USER" cloudflared; do
+  id -u "$user" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+done
+
+install -d -m 0755 /opt/redactorator /var/lib/redactorator /var/lib/redactorator/data/models/published
+touch /var/log/redactorator-switch.log
+
+export DEBIAN_FRONTEND=noninteractive
+# Debian's cloud image has no gpg, so the key stays the text file the publisher serves, which apt
+# reads as it is.
+install -d -m 0755 /etc/apt/keyrings
+curl -fsSL -o /etc/apt/keyrings/nodesource.asc https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+printf 'Types: deb\nURIs: https://deb.nodesource.com/node_24.x\nSuites: nodistro\nComponents: main\nSigned-By: /etc/apt/keyrings/nodesource.asc\n' \
+  >/etc/apt/sources.list.d/nodesource.sources
+apt-get update -q
+apt-get install -y -q "nodejs=$NODE_VERSION" unattended-upgrades
+
+# A .deb from its publisher's release, checked against the SHA-256 written above.
+install_deb() {
+  local url=$1 sum=$2 folder
+  folder=$(mktemp -d)
+  curl -fsSL -o "$folder/package.deb" "$url"
+  echo "$sum  $folder/package.deb" | sha256sum -c --quiet
+  dpkg -i "$folder/package.deb"
+  rm -r "$folder"
+}
+install_deb "https://github.com/benbjohnson/litestream/releases/download/v$LITESTREAM_VERSION/litestream-$LITESTREAM_VERSION-linux-x86_64.deb" "$LITESTREAM_SHA256"
+install_deb "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION/cloudflared-linux-amd64.deb" "$CLOUDFLARED_SHA256"
+# The package's own service runs as root with no condition; ours, below, replaces it.
+systemctl disable --now litestream.service 2>/dev/null || true
+
+install -m 0644 "$here/litestream.yml" /etc/litestream.yml
+install -m 0644 "$here/redactorator.service" "$here/litestream.service" "$here/cloudflared.service" /etc/systemd/system/
+systemctl daemon-reload
+# The owner's commands are links into the release in use, so a release brings its own.
+ln -sfn "$CURRENT/host/restore" /usr/local/sbin/redactorator-restore
+ln -sfn "$CURRENT/host/go-live" /usr/local/sbin/redactorator-go-live
+ln -sfn "$CURRENT/host/account" /usr/local/bin/redactorator-account
+
+# Debian's security updates install by themselves already; a restart they need waits for 03:30 in
+# India, which is 22:00 on the host's clock (UTC).
+printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "22:00";\n' \
+  >/etc/apt/apt.conf.d/52redactorator-reboot
+install -d -m 0755 /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=500M\n' >/etc/systemd/journald.conf.d/redactorator.conf
+systemctl restart systemd-journald
+
+# Made last: deploy/release takes this folder to mean the host is installed.
+install -d -m 0755 "$RELEASES"
+echo "Installed. No service is enabled; after a release, run redactorator-restore, then redactorator-go-live."

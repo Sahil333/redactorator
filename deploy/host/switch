@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Puts a placed release in use, as root: deploy/release runs it from that release
+# (docs/designs/hosting.md, section 7). It copies the asset files of the release in use forward, so
+# a tab opened on it still finds them; puts changed service files and Litestream's settings in
+# place; moves the `current` link; restarts each running service whose files changed; and writes a
+# line to the switch log. It starts no service that is not running.
+#   switch <id>
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root "$@"
+
+if [[ $# -ne 1 || ! $1 =~ ^[0-9a-f]{12}(-emergency)?$ || ! -d $RELEASES/$1 ]]; then
+  echo "Usage: switch <id>, the id of a release placed under $RELEASES" >&2
+  exit 2
+fi
+id=$1
+to="$RELEASES/$id"
+from=$(readlink -e "$CURRENT" || true)
+left=$([[ -n $from ]] && basename "$from" || echo none)
+
+if [[ -n $from && $from != "$to" ]]; then
+  # A file of the same name is the same file, since an asset's name is a hash of its content.
+  cp -R --update=none "$from/dist/assets/." "$to/dist/assets/"
+fi
+
+# Whether `path`, a file or folder of a release, differs between the release left and this one.
+changed() {
+  [[ -z $from ]] || ! diff -rq "$from/$1" "$to/$1" >/dev/null 2>&1
+}
+# Puts `file` in place at `target` if it differs; true if it did.
+put() {
+  cmp -s "$1" "$2" && return 1
+  install -m 0644 "$1" "$2"
+}
+
+restart=()
+units=0
+for service in redactorator litestream cloudflared; do
+  if put "$to/host/$service.service" "/etc/systemd/system/$service.service"; then
+    units=1
+    restart+=("$service")
+  fi
+done
+((units)) && systemctl daemon-reload
+put "$to/host/litestream.yml" /etc/litestream.yml && restart+=(litestream)
+
+ln -sfn "$to" "$CURRENT.next"
+mv -T "$CURRENT.next" "$CURRENT"
+ln -sfn "$CURRENT/host/restore" /usr/local/sbin/redactorator-restore
+ln -sfn "$CURRENT/host/go-live" /usr/local/sbin/redactorator-go-live
+ln -sfn "$CURRENT/host/account" /usr/local/bin/redactorator-account
+
+changed host/common && restart+=(redactorator litestream cloudflared)
+{ changed server || changed package-lock.json || changed host/start; } && restart+=(redactorator)
+changed host/start-litestream && restart+=(litestream)
+changed host/start-tunnel && restart+=(cloudflared)
+if ((${#restart[@]})); then
+  # try-restart leaves a stopped service stopped.
+  mapfile -t restart < <(printf '%s\n' "${restart[@]}" | sort -u)
+  systemctl try-restart "${restart[@]/%/.service}"
+fi
+
+echo "$(date -u +%FT%TZ) $left -> $id" >>/var/log/redactorator-switch.log
+echo "Switched from $left to $id.${restart:+ Restarted if running: ${restart[*]}.}"

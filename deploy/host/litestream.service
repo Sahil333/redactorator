@@ -1,0 +1,18 @@
+# Litestream, which copies the accounts file to the private bucket (docs/designs/hosting.md,
+# section 8). It replaces the litestream.service of Litestream's own package, which runs as root and
+# starts without the accounts folder.
+[Unit]
+Description=Litestream, the accounts file's backup
+ConditionPathIsDirectory=/var/lib/redactorator/accounts
+
+[Service]
+User=redactorator
+Group=redactorator
+UMask=0077
+ExecStart=/opt/redactorator/current/host/start-litestream
+Restart=always
+RestartSec=10
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

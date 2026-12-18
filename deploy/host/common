@@ -1,0 +1,74 @@
+# What the host's scripts share (docs/designs/hosting.md, sections 3 and 4). Sourced, never run.
+# Everything comes from Google's metadata address: the settings attached to the project and the
+# host's own identity. No value read here is written to a file or put on a command line.
+
+readonly ACCOUNTS=/var/lib/redactorator/accounts
+readonly RELEASES=/opt/redactorator/releases
+readonly CURRENT=/opt/redactorator/current
+readonly SERVER_USER=redactorator
+
+metadata() {
+  curl -fsS --retry 3 -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/$1"
+}
+
+# Exports each NAME=value line of the project's settings (deploy/gcp/settings wrote them). Blank
+# lines and lines starting with # are skipped; any other line that is not NAME=value stops it.
+load_settings() {
+  local text line
+  if ! text=$(metadata project/attributes/redactorator-settings); then
+    echo "Could not read the project's settings (redactorator-settings): run deploy/gcp/settings." >&2
+    return 1
+  fi
+  while IFS= read -r line; do
+    [[ -z $line || $line == \#* ]] && continue
+    if [[ ! $line =~ ^[A-Z_][A-Z0-9_]*= ]]; then
+      echo "A line of the project's settings is not NAME=value." >&2
+      return 1
+    fi
+    export "${line%%=*}=${line#*=}"
+  done <<<"$text"
+  # The services' folder condition and the restore's guard both name this folder.
+  if [[ ${DATABASE_PATH:-} != "$ACCOUNTS/accounts.sqlite" ]]; then
+    echo "DATABASE_PATH in the project's settings must be $ACCOUNTS/accounts.sqlite." >&2
+    return 1
+  fi
+}
+
+# The string value of `key` in the JSON on the input; nothing if there is none.
+json_string() {
+  tr -d '\n' | sed -nE "s/.*\"$1\" *: *\"([^\"]*)\".*/\\1/p"
+}
+
+# An access token for the host's identity, for Google's own addresses.
+access_token() {
+  local token
+  token=$(metadata instance/service-accounts/default/token | json_string access_token)
+  [[ -n $token ]] && printf '%s\n' "$token"
+}
+
+# A GET of `url` with the host's identity. The token goes to curl on its input, never its command line.
+google_get() {
+  local token
+  token=$(access_token) || return 1
+  curl -fsS --retry 3 -K - "$1" <<<"header = \"Authorization: Bearer $token\""
+}
+
+# The value of the latest version of the secret `name`. On failure it names the secret, never a value.
+secret() {
+  local project data
+  if project=$(metadata project/project-id) &&
+    data=$(google_get "https://secretmanager.googleapis.com/v1/projects/$project/secrets/$1/versions/latest:access" | json_string data) &&
+    [[ -n $data ]]; then
+    base64 -d <<<"$data"
+  else
+    echo "Could not read the secret $1." >&2
+    return 1
+  fi
+}
+
+must_be_root() {
+  if [[ $EUID -ne 0 ]]; then
+    echo "Run it as root: sudo $(basename "$0") $*" >&2
+    exit 1
+  fi
+}
