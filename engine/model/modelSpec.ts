@@ -86,11 +86,11 @@ const kinds = [
   { id: "passport", name: "Passport", labels: ["passport_number"], threshold: 0.9, onByDefault: false },
   // The model does not say what kind of licence it found.
   { id: "driving-licence", name: "Driving Licence", labels: ["drivers_license_number", "license_number"], threshold: 0.9, onByDefault: false },
-  { id: "financial-account", name: "Bank account", labels: ["bank_account", "account_number", "iban", "routing_number"], threshold: 0.9, onByDefault: false },
+  { id: "financial-account", name: "Bank account", labels: ["bank_account", "account_number", "iban", "routing_number"], threshold: 0.9, onByDefault: true },
   { id: "payment-card", name: "Payment card", labels: ["payment_card", "card_number", "card_expiry", "card_cvv"], threshold: 0.9, onByDefault: false },
-  { id: "date-of-birth", name: "Date of birth", labels: ["date_of_birth"], threshold: 0.9, onByDefault: false },
+  { id: "date-of-birth", name: "Date of birth", labels: ["date_of_birth"], threshold: 0.9, onByDefault: true },
   { id: "email", name: "Email", labels: ["email"], threshold: 0.9, onByDefault: false },
-  { id: "phone", name: "Phone", labels: ["phone_number"], threshold: 0.6, onByDefault: false },
+  { id: "phone", name: "Phone", labels: ["phone_number"], threshold: 0.6, onByDefault: true },
   { id: "ip-address", name: "IP address", labels: ["ip_address"], threshold: 0.9, onByDefault: false },
   { id: "account-id", name: "Account ID", labels: ["username", "account_id", "sensitive_account_id"], threshold: 0.7, onByDefault: false },
 ] satisfies readonly (ModelKind & { readonly labels: readonly (typeof labels)[number][] })[];

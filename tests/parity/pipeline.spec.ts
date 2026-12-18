@@ -13,8 +13,7 @@ import type { PackId } from "../../engine/model/detection";
 import type { FindingChange, FindingPlace } from "../../engine/model/findings";
 import { isPageIndex, type PageIndex } from "../../engine/model/geometry";
 import { isName, isOffset, isRecord, parseAll } from "../../engine/model/guards";
-import { kindsOn } from "../../engine/model/kinds";
-import { modelSpec } from "../../engine/model/modelSpec";
+import { modelSpec, type KindId } from "../../engine/model/modelSpec";
 import { resolve } from "../../engine/model/resolver";
 import { addDocuments, documentId, firstProject, openApp, openPdf, saved, show, storedText } from "../e2e/app";
 import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
@@ -38,8 +37,12 @@ interface Row {
 
 const rowId = ({ document, page, type, start, end }: Row) => `${document} ${page} ${type} ${start} ${end}`;
 
-/** The kinds on by default, which the run leaves on: the rows file covers these and no other. */
-const kindsRun: readonly string[] = kindsOn(modelSpec, {});
+/**
+ * The kinds the rows file covers, and no other: the kinds on by default when the spike made it.
+ * The run switches these on and every other kind off (owner, 19 December 2026).
+ */
+const kindsRun: readonly string[] = ["person", "address", "company", "tax-id"] satisfies KindId[];
+const switched = Object.fromEntries(modelSpec.kinds.map(({ id }) => [id, kindsRun.includes(id)]));
 
 function parseRow(line: string, at: number): Row {
   const value: unknown = JSON.parse(line);
@@ -47,7 +50,7 @@ function parseRow(line: string, at: number): Row {
     const { document, page, type, start, end } = value;
     if (isName(document) && isPageIndex(page) && typeof type === "string" && kindsRun.includes(type) && isOffset(start) && isOffset(end) && start < end) return { document, page, type, start, end };
   }
-  throw new Error(`${rowsFile}, line ${at + 1}, is not a row of a kind on by default`);
+  throw new Error(`${rowsFile}, line ${at + 1}, is not a row of a kind the run looks for`);
 }
 
 const spikeRows = existsSync(rowsFile) ? (await readFile(rowsFile, "utf8")).split("\n").filter((line) => line !== "").map(parseRow) : [];
@@ -241,7 +244,7 @@ test("the data folder holds what the run needs, and the model downloads from the
   test.setTimeout(30 * 60_000);
   expect(missingFromData(), `The data folder ${data} lacks what tests/parity/README.md says it must hold`).toEqual([]);
   page = await (await browser.newContext()).newPage();
-  await openApp(page, "/", { auto: "model" });
+  await openApp(page, "/", { auto: "model", kinds: switched });
   await openPdf(page, filled(documents[0] ?? ""));
   await chooseProfile(page, packs.flatMap(choiceOf));
   await recordHeaderTexts(page);

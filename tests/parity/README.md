@@ -23,7 +23,7 @@ variable `REDACTORATOR_DATA`, by default `~/redactorator-data/phase-6`. The run 
 | Path | What | Made by |
 | --- | --- | --- |
 | `models/published/` | The model's published pieces, which the Node server (`server/`) serves at `/models/` | `tools/model/publish.py`; see `tools/model/README.md` |
-| `runs/settled-rows.jsonl` | The spike's rows: one JSON object a line, `{"document", "page", "type", "start", "end"}`, the page an index from 0, for the four kinds on by default, after every rule and the pattern filter | The spike's tools, below |
+| `runs/settled-rows.jsonl` | The spike's rows: one JSON object a line, `{"document", "page", "type", "start", "end"}`, the page an index from 0, for Person, Address, Company and Tax ID, the four kinds on by default when the spike made it, after every rule and the pattern filter | The spike's tools, below |
 | `filled/<document>.pdf` | Each document the rows file names | The spike's tools, below |
 
 The spec fails at its first test, naming each path, when one of these is missing. The documents
@@ -93,8 +93,10 @@ reads a document with no stored words of OCR the same, and the parity run reads 
 
 ## What it does
 
-The spec opens the app with Auto running both stages and the kinds left at their defaults, which
-are the four the rows file covers; makes a project of the first document; chooses the packs the
+The spec opens the app with Auto running both stages and with the four kinds the rows file covers
+switched on and every other kind off: Bank account, Date of birth and Phone have been on by default
+too since 19 December 2026 (`docs/designs/model-stage.md`, T30), and the rows file has no rows of
+them; makes a project of the first document; chooses the packs the
 spike's pattern findings were made with (universal, United States, India, Finance); and answers
 the download question, so the real download worker fetches the model's pieces from the Node
 server. Then, for each document in turn, in the same project: it adds the document, presses Auto,

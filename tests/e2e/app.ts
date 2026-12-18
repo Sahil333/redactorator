@@ -188,12 +188,12 @@ export async function show(page: Page, file: string): Promise<void> {
 }
 
 /**
- * A complete settings file in which Auto runs `auto` and OCR is `ocr`, with every other setting at
- * its default (docs/designs/model-stage.md, Detailed Implementation Plan, P2;
- * docs/designs/ocr-and-images.md, T7).
+ * A complete settings file in which Auto runs `auto`, OCR is `ocr` and the model's kinds are
+ * switched as `kinds` says, with every other setting at its default (docs/designs/model-stage.md,
+ * Detailed Implementation Plan, P2; docs/designs/ocr-and-images.md, T7).
  */
-const settingsWith = (auto: Settings["auto"], ocr: Settings["ocr"]) =>
-  JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds: {}, ocr });
+const settingsWith = (auto: Settings["auto"], ocr: Settings["ocr"], kinds: Settings["kinds"]) =>
+  JSON.stringify({ format: "redactorator-settings", version: 1, appearance: { colour: "#000000", label: false }, customTypes: [], auto, kinds, ocr });
 
 /**
  * The path of `path` inside the subfolder of the browser's storage that holds the projects and
@@ -207,7 +207,7 @@ export const inAccount = (path: string, account = sharedAccountId()): string => 
  * first; a settings file already there is left as it is, so a test that opens the app again keeps
  * what it stored.
  */
-async function storeAuto(page: Page, records: string, auto: Settings["auto"], ocr: Settings["ocr"]): Promise<void> {
+async function storeAuto(page: Page, records: string, auto: Settings["auto"], ocr: Settings["ocr"], kinds: Settings["kinds"]): Promise<void> {
   await page.goto("/favicon.svg");
   await page.evaluate(async ({ path, settings }) => {
     let records = await navigator.storage.getDirectory();
@@ -221,14 +221,15 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"], oc
     const writable = await (await records.getFileHandle("settings.json", { create: true })).createWritable();
     await writable.write(settings);
     await writable.close();
-  }, { path: records, settings: settingsWith(auto, ocr) });
+  }, { path: records, settings: settingsWith(auto, ocr, kinds) });
 }
 
 /**
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
- * "model" both stages, and that OCR is off, unless `ocr` is "on", in the settings of `account`,
- * the shared account unless a test names the one it signed in as; unless `auto` is "untouched",
+ * "model" both stages, that OCR is off, unless `ocr` is "on", and that the model's kinds are
+ * switched as `kinds` says, by default none, in the settings of `account`, the shared account
+ * unless a test names the one it signed in as; unless `auto` is "untouched",
  * for a test that checks what is in storage: then nothing is written, and OCR is on.
  */
 export async function openApp(
@@ -237,10 +238,11 @@ export async function openApp(
   {
     auto = "patterns",
     ocr = "off",
+    kinds = {},
     account = sharedAccountId(),
-  }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly account?: string } = {},
+  }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly kinds?: Settings["kinds"]; readonly account?: string } = {},
 ): Promise<void> {
-  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr);
+  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr, kinds);
   await page.goto(path);
   await expect(page.getByLabel("Choose files")).toBeEnabled();
 }

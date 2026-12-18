@@ -5,7 +5,9 @@
     reviews. What changed after each is listed in appendix B
 *   **Amended:** 11 December 2026, after the author tested the built phase.
     Appendix C replaces the two reviews of a run, and their two dots, with
-    one review. Where it differs from the text before it, appendix C holds
+    one review. Where it differs from the text before it, appendix C holds.
+    19 December 2026, by the owner: Bank account, Date of birth and Phone
+    are on by default too (T30)
 *   **Date:** 2026-12-08
 
 This is the design for phase 6 of the Implementation Plan
@@ -99,7 +101,8 @@ and how far it goes:
 | Share of shown rows that are right | About 86% | Worked out from the spike's rows for each kind; the spike did not run this setting as one run |
 | Memory in the tab | About 2.5 GB while running, at the window size this design uses; a peak of 2.4 to 2.8 GB while loading | One machine: an Apple M3 Pro with 18 GB. The loading peak was measured with the model stored as one file |
 
-All of it is for the four kinds that are on by default, on 106 synthetic
+All of it is for the four kinds that were on by default until 19 December
+2026 (Person, Address, Company and Tax ID), on 106 synthetic
 documents whose forms are densely filled. The thresholds were chosen on the
 same documents, so these are not the scores of a separate test set.
 
@@ -133,11 +136,13 @@ What makes it more than adding a detector:
     afterwards, so switching a kind off never changes what the model returns
     for another kind (D37, D41).
 *   **G3.** Findings are shown by kind. Each kind has a switch. On by default:
-    Person, Address, Company and Tax ID. Off by default: Government ID,
-    Passport, Driving Licence, Bank account, Payment card, Date of birth,
-    Email, Phone, IP address and Account ID. The labels for secrets and for
-    dates other than a date of birth are asked and never shown (D39, D62,
-    D72).
+    Person, Address, Company, Tax ID, Bank account, Date of birth and Phone.
+    Off by default: Government ID, Passport, Driving Licence, Payment card,
+    Email, IP address and Account ID. The labels for secrets and for dates
+    other than a date of birth are asked and never shown (D39, D62, D72).
+    Until 19 December 2026 only the first four were on by default; the owner
+    turned on Bank account, Date of birth and Phone after a benchmark of that
+    day (T30).
 *   **G4.** Each kind has a threshold: Person 0.5, Address 0.5, Company 0.9,
     Tax ID 0.8, Phone 0.6, Account ID 0.7, and 0.9 for the rest (D42, D74).
 *   **G5.** A model finding is left out when:
@@ -448,12 +453,13 @@ What makes it more than adding a detector:
 
 *Goals: G3, G4, G17.*
 
-*   **Given**: Phone is off, as by default.
-*   **When**: the user switches Phone on in settings, during a run, and
+*   **Given**: Email is off, as by default.
+*   **When**: the user switches Email on in settings, during a run, and
     presses Auto on the next document.
 *   **Then**: the run in progress is not affected. The next run's model stage
-    lists phone numbers with a score of 0.6 or more that the packs did not
-    find.
+    lists email addresses with a score of 0.9 or more that the packs did not
+    find. (Until 19 December 2026 this journey switched on Phone, then off by
+    default; T30.)
 
 ### CUJ 14: A download that fails
 
@@ -664,11 +670,11 @@ the model worker and the app can read it. It holds data only.
 | Government ID | `government_id`, `national_id_number` | `government-id` | no | 0.9 |
 | Passport | `passport_number` | `passport`, new | no | 0.9 |
 | Driving Licence | `drivers_license_number`, `license_number` | `driving-licence`, new | no | 0.9 |
-| Bank account | `bank_account`, `account_number`, `iban`, `routing_number` | `financial-account` | no | 0.9 |
+| Bank account | `bank_account`, `account_number`, `iban`, `routing_number` | `financial-account` | yes (T30) | 0.9 |
 | Payment card | `payment_card`, `card_number`, `card_expiry`, `card_cvv` | `payment-card` | no | 0.9 |
-| Date of birth | `date_of_birth` | `date-of-birth` | no | 0.9 |
+| Date of birth | `date_of_birth` | `date-of-birth` | yes (T30) | 0.9 |
 | Email | `email` | `email` | no | 0.9 |
-| Phone | `phone_number` | `phone` | no | 0.6 |
+| Phone | `phone_number` | `phone` | yes (T30) | 0.6 |
 | IP address | `ip_address` | `ip-address` | no | 0.9 |
 | Account ID | `username`, `account_id`, `sensitive_account_id` | `account-id`, new | no | 0.7 |
 
@@ -1351,6 +1357,7 @@ On a document itself, whatever the rows above say:
 | T27 | With "patterns and the model" chosen and no kind switched on, a press of Auto runs the pattern stage alone: no model stage, no model worker, no dots. The section "Auto" says so in one line while no kind is on. A press in that state, with no model stored, does not ask about the download and downloads nothing, and the download does not start by itself, since such a run cannot use the model | author, 10 Dec, during slice S7 (option c). The last sentence is a reading by the planning session, not the author's |
 | T28 | "Remove the model" while the model downloads has a sentence of its own. During a run that has a model stage it keeps "The model is in use…". While nothing is stored it is disabled with no sentence | author, 10 Dec, during slice S7 |
 | T29 | The download question is two sentences, and "Run without the model" sits at the left end of its row of buttons, with no line under it; that later versions download by themselves is said in Settings. During a run the message area shows no progress and no "Model findings are ready": the Auto button's line and the dots show progress, and a visually hidden live region tells a screen reader when a run starts, when a stage's findings are ready and when the run ends. The undo dialog has one line, the counts summed over the stages its step holds. The Patterns settings sit inside the section Auto, which is the second of two tabs | owner, 11 Dec, after testing |
+| T30 | Bank account, Date of birth and Phone are on by default, besides Person, Address, Company and Tax ID. Their thresholds and the labels asked do not change, and development and production have the same defaults. With each kind on, either stage found, of the values planted: Date of birth 95% against 36% for the patterns alone, Phone 94% against 60%, Bank account 63% against 56% (`runs/ssn-benchmark-2026-12-19/report.md` in the phase 6 data folder, section 4). The parity run (TP 14) still compares only the first four, the kinds its rows file covers: it switches those on and every other kind off | owner, 19 Dec |
 
 "This design" in the last column is a choice Claude proposed in a section
 the author then approved. Four more were proposals until the author
@@ -2654,7 +2661,7 @@ tier is its acceptance test.
 | --- | --- | --- |
 | `playwright.parity.config.ts` | New | A second Playwright configuration over `tests/parity/`. The default configuration's folder is `tests/e2e/`, so `pnpm test` never runs it |
 | `tests/parity/pipeline.spec.ts` | New | Opens each of the 106 documents in the built app, with the universal, US, India and finance packs chosen, as the spike ran, and with the four kinds the rows file covers switched on. It downloads the real model from the preview server, runs Auto, reads the stored model hits, and leaves out what the pattern stage owns with the app's own resolver from the `model` zone, as the panel does. It compares the result with the rows file by the rule of TP 14, and writes the list of differences into the data folder. It imports nothing from the model worker |
-| `tests/parity/README.md` | New | What must be in the data folder and how it gets there: the published pieces from `tools/model/publish.py`; the 106 filled documents and the rows file, `runs/settled-rows.jsonl` (one row a line: document, page, mark type, start, end, for the four kinds on by default, after every rule and the pattern filter), both made on the spike's branch at `aaaf2b3` with the tools and the commands this README names. Neither the model nor the documents enter the repository |
+| `tests/parity/README.md` | New | What must be in the data folder and how it gets there: the published pieces from `tools/model/publish.py`; the 106 filled documents and the rows file, `runs/settled-rows.jsonl` (one row a line: document, page, mark type, start, end, for Person, Address, Company and Tax ID, the four kinds then on by default, after every rule and the pattern filter), both made on the spike's branch at `aaaf2b3` with the tools and the commands this README names. Neither the model nor the documents enter the repository |
 | `package.json`, `.fallowrc.json` | Changed | The script `parity` also runs `playwright test -c playwright.parity.config.ts`. If the audit reports the two new files as unused, they are named as entries, as the tools' are |
 
 The list of differences is attached to A4's pull request. The author reads
