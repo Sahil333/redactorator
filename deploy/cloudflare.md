@@ -8,7 +8,7 @@ here.
 
 Slice D1 wrote the R2 bucket and its address; how a tunnel and its public
 name are made; and the list of Cloudflare's features as found. D2 added the
-R2 write key, the live tunnel and `app`'s name. D3 adds the rules on `app`
+R2 write key, the live tunnel and `app`'s name. D3 added the rules on `app`
 and the features' switches.
 
 ## What exists, to check against
@@ -24,6 +24,7 @@ Made on 2026-12-18, before this list. Under **DNS** → **Records**:
 | `_dmarc` | `TXT`, the mail policy, its reports to `ops@localguardai.com` | DNS only |
 | `localguardai.com` | `TXT`, Google's site verification | DNS only |
 | `models` | R2, the bucket's own address (slice D1) | proxied |
+| `app` | `CNAME` to `<tunnel id>.cfargotunnel.com`, made by the live tunnel's route (slice D2) | proxied |
 
 A Zero Trust team exists, with a card on file. R2 is switched on for the
 account (slice D1): free up to 10 GB stored, 1 million writes and 10 million
@@ -117,8 +118,139 @@ file on the host.
 
       prints `401`.
 
-Until D3, no rule covers `app`: the model's pieces come from the host's own
-copy, and Cloudflare's default caching applies.
+## The rules and switches on `app.localguardai.com` (slice D3)
+
+In this order. Browser Cache TTL comes first: while it is at its default, a
+browser keeps for 4 hours whatever answer Cloudflare marks as kept, a 404
+for the marker included (`docs/designs/hosting.md`, found in slice D1,
+item 2). Each `curl` "See" runs from any machine, with no sign-in; the
+dashboard's own needs the owner's sign-in, and the check needs `gcloud`.
+
+All but the last done on 2026-12-19, by Claude in the owner's signed-in
+browser, each "See" checked as it was done. The check passed that day as a
+dry run, recording nothing; its box is ticked after the first real
+release.
+
+- [x] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
+      Cache TTL**: **Respect Existing Headers**. It is set for the whole
+      zone; the landing page is not proxied, so it is not affected. See:
+
+      ```sh
+      curl -sI https://app.localguardai.com/sw.js | grep -i '^cache-control'
+      ```
+
+      prints `cache-control: no-cache`, the server's own, where it printed
+      `max-age=14400`. The marking stays `REVALIDATED` until the cache rules
+      exist.
+
+- [x] **The three cache rules.** **Caching** → **Cache Rules** → **Create
+      rule** beside **Cache Rules**, three times, in this order, each with
+      **Edit expression** and placed **Last**. Cloudflare applies every rule
+      that matches, a later one winning where two set the same thing, so the
+      three are written not to overlap; the marker is left out of rule 2 so
+      that every request for it reaches the model rule. Leave each rule's
+      other settings as offered. The page has a second list, **Cache
+      Response Rules**, which stays empty.
+
+      | # | Name | Expression | Cache eligibility |
+      | --- | --- | --- | --- |
+      | 1 | app assets | `(http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/assets/"))` | Eligible for cache |
+      | 2 | app models | `(http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt")` | Eligible for cache |
+      | 3 | app everything else | `(http.host eq "app.localguardai.com" and not starts_with(http.request.uri.path, "/assets/") and not (starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt"))` | Bypass cache |
+
+      See: the list shows the three, in that order, each **Active**. Its
+      summary of rule 3 drops the brackets of `not (…)` and reads wrongly;
+      what counts is the expression, which the next line shows working:
+
+      ```sh
+      curl -sI https://app.localguardai.com/sw.js | grep -i '^cf-cache-status'
+      ```
+
+      run twice, prints `cf-cache-status: DYNAMIC` each time, where it
+      printed `REVALIDATED`.
+
+- [x] **The model rule.** **Rules** → **Cloud Connector** → **Cloudflare
+      R2** → **Select**. R2 bucket `<R2_BUCKET>`, bucket custom domain
+      `models.localguardai.com`, **Next**. Name it `app models to R2`,
+      choose **Edit expression**, give the expression below and
+      **Deploy**:
+
+      ```text
+      (http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/"))
+      ```
+
+      See:
+
+      ```sh
+      curl -s https://app.localguardai.com/models/only-in-r2.txt
+      ```
+
+      prints `This file is only in the model store.`, where it was a 404
+      from the server, marked `DYNAMIC`. For a real piece, take an
+      `address` from `https://app.localguardai.com/model-files.json` and
+      run, twice:
+
+      ```sh
+      curl -s -o /dev/null -D - https://app.localguardai.com<address> | grep -iE '^(cf-cache-status|etag|content-security-policy):'
+      ```
+
+      It prints `MISS`, then `HIT`, or `HIT` both times once Cloudflare
+      holds the piece; either way with R2's `etag` and no
+      `content-security-policy`, which the server adds to all it serves.
+      If a 404 still comes back, **Caching** →
+      **Configuration** → **Custom Purge** → **URL**:
+      `https://app.localguardai.com/models/only-in-r2.txt`, then ask again
+      (not needed on 2026-12-19).
+
+- [x] **The features that must be off.** Each row of "The features", below,
+      whose "As found" is "on" and whose "Must be" is "off": switch it off
+      where the table says. See, for Network Error Logging:
+
+      ```sh
+      curl -sI https://app.localguardai.com/ | grep -iE '^(nel|report-to):'
+      ```
+
+      prints nothing, where it printed both.
+
+- [x] **Always Use HTTPS on.** **SSL/TLS** → **Edge Certificates** →
+      **Always Use HTTPS**. Until then `http://app.localguardai.com/`
+      answered 200 over plain HTTP, where the session cookie, which is
+      `Secure`, is not kept and the service worker does not register (owner,
+      2026-12-19). It is set for the whole zone; the landing page, not
+      proxied, already redirects by itself. See:
+
+      ```sh
+      curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://app.localguardai.com/
+      ```
+
+      prints `301 https://app.localguardai.com/`.
+
+- [x] **The features that must stay off.** Each row whose "As found" is
+      already its "Must be": open its page and see it so. Cloudflare adds
+      features; a switch on these pages that is on and is not in the table
+      is written into it and settled with the owner.
+
+- [x] **No security rule on `/api/` or `/models/`.** **Security** →
+      **Security rules**: no custom rule and no rate limiting rule whose
+      expression covers `/api/*` or `/models/*` and whose action is to
+      challenge or block. A challenge would reach the app as an answer it
+      does not expect (`docs/designs/hosting.md`, section 5). On 2026-12-19
+      the page listed no custom rule, no rate limiting rule and no managed
+      rule of the zone's own; the free Cloudflare managed ruleset, always
+      on, is not listed there but under **Security** → **Settings** ("The
+      features").
+
+- [ ] **The check.** On a machine set up as `deploy/README.md`, "A second
+      machine", says, with `deploy/names.env` filled in and `gcloud`
+      signed in, from a checkout of `origin/main`:
+
+      ```sh
+      bash deploy/release --check
+      ```
+
+      See: `The check passed. Recorded <id> as the release in use`. When it
+      fails, each line names a path and what is wrong with it, and, where
+      Cloudflare is the cause, the part of this file to look at.
 
 ## Slice D1's throwaway set-up on `proof.localguardai.com`
 
@@ -153,34 +285,38 @@ set-up** below.
       matches the name until the tunnel's route exists, and
       **Ignore and deploy rule anyway** is right.
 
-## Features that change a page, add a request or serve an old copy
+## The features
 
-Read from the dashboard by an owner during slice D1. D3 switches each off on
-the zone and writes where its switch is.
-
-As read on 2026-12-18, on the free plan. D3 writes where each switch is and
-sets it; "Found when building", item 5, in the design has the reasons.
+The features that change a page, add a request or serve an old copy. Read
+from the dashboard by an owner in slice D1, on 2026-12-18, on the free plan;
+read again and set as "Must be" says in slice D3, on 2026-12-19, when the
+places were written as the dashboard then showed them. "Found when
+building", item 5, in the design has the reasons. The check of
+`deploy/release` sees the headers and bytes some of them change; it cannot
+see an extra request a browser makes, which is why the list is kept.
 
 | Feature | Where | As found | Must be |
 | --- | --- | --- | --- |
-| Email Address Obfuscation | Security → Settings | on | off |
+| Email Address Obfuscation | Security → Settings, "Client side abuse" | on | off |
 | Automatic HTTPS Rewrites | SSL/TLS → Edge Certificates | on | off |
-| Replace insecure JavaScript libraries | Security → Settings | on | off |
+| Replace insecure JavaScript libraries | Security → Settings, "Web application exploits" | on | off |
 | Network Error Logging (adds `NEL`, `Report-To`) | Network | on | off |
-| Browser integrity check | Security → Settings | on | off |
-| Managed `robots.txt` with content signals | AI Crawl Control → Preferences | on | off |
-| Browser Cache TTL | Caching → Configuration | 4 hours | respect existing headers |
+| Browser integrity check | Security → Settings, "DDoS attacks" | on | off |
+| Managed `robots.txt` with content signals | AI Crawl Control → Preferences → **Enable Bot Preference Sync** | on | off. Cloudflare still answers `/robots.txt` with its content signals text, since the server has none; accepted by the owner on 2026-12-19 |
+| Browser Cache TTL | Caching → Configuration | 4 hours | Respect Existing Headers |
+| Always Use HTTPS | SSL/TLS → Edge Certificates | off | on (slice D3) |
 | Rocket Loader | Speed → Settings | off | off |
 | Speed Brain (speculation rules) | Speed → Settings | off | off |
 | Cloudflare Fonts | Speed → Settings | off | off |
 | Early Hints | Speed → Settings | off | off |
-| Real User Monitoring; Web Analytics | Speed → Settings; account → Web analytics | off; no site | off |
+| Real User Monitoring; Web Analytics | Speed → Settings ("Enable RUM" offered, not taken); account → Web analytics | off; no site | off |
 | Zaraz | account → Web tag management | no tool | none |
-| AI Labyrinth | Security → Settings | off | off |
-| WebMCP | Agent Readiness → WebMCP | off | off |
+| AI Labyrinth | Security → Settings, "Bot traffic" | off | off |
+| WebMCP | Agent Readiness → WebMCP | off, no tool pack | off |
 | Bot Fight Mode | Security → Settings | off | off |
 | Continuous script monitoring | Security → Settings | off | off |
 | Hotlink Protection | Security → Settings | off | off |
+| Leaked credentials detection | Security → Settings, "Fraud" | off (seen in D3) | off |
 | Always Online | Caching → Configuration | off | off |
 | Crawler Hints | Caching → Configuration | off | off |
 | Development Mode | Caching → Configuration | off | off |
@@ -191,7 +327,8 @@ sets it; "Found when building", item 5, in the design has the reasons.
 | Cloudflare managed ruleset; DDoS protections | Security → Settings | on, fixed | on; no rule may challenge `/api/*` or `/models/*` |
 | Onion Routing; IP Geolocation | Network | on | left alone: nothing the app's browser receives |
 
-How Cloudflare marks an answer, as found through the throwaway name:
+How Cloudflare marks an answer, as found through the throwaway name in
+slice D1, while Browser Cache TTL was its 4-hour default:
 
 | Rule that matched | What the server sent | `cf-cache-status`, first then second request | `Cache-Control` the browser got |
 | --- | --- | --- | --- |
@@ -202,7 +339,9 @@ How Cloudflare marks an answer, as found through the throwaway name:
 | model rule and eligible | R2's 404 for a missing object | `MISS`, `HIT` | `max-age=14400` |
 | model rule, marker left out of the cache rule | R2's object | `DYNAMIC`, `DYNAMIC` | none |
 
-A browser that got such a 404 keeps it for 4 hours. How long Cloudflare's
+While Browser Cache TTL was its default, a browser that got such a 404
+kept it for 4 hours; with the server's headers respected (slice D3), R2's
+answers carry no `Cache-Control` for a browser to keep. How long Cloudflare's
 own copy lasts was not watched; **Caching** → **Configuration** → **Custom
 Purge** → **URL** removes it from Cloudflare at once, not from a browser.
 

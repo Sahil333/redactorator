@@ -401,6 +401,35 @@ section 10, steps 1 to 3. What it found:
     with "Reauthentication failed"; the owner signs in again
     (`deploy/README.md`).
 
+### Found when building (slice D3)
+
+Slice D3 set Cloudflare on `app.localguardai.com` on 2026-12-19, in the
+owner's browser, and ran the check of section 5 against the live address.
+What it found:
+
+1.  **Holds.** With Browser Cache TTL set to respect the server's headers and
+    the three cache rules of section 5, `/`, `/sw.js` and
+    `/model-files.json` are marked `DYNAMIC` with the server's `no-cache`;
+    an asset is `MISS`, then `HIT`. With the model rule, the marker answers
+    200 and `DYNAMIC`, and a piece comes from R2 (`MISS`, then `HIT`, R2's
+    `etag`, none of the server's headers). Before D3, `/sw.js`,
+    `/favicon.svg` and `/workbox-*.js` were kept (`REVALIDATED`): Cloudflare
+    keeps files of known types by default, and the browser was told
+    `max-age=14400` by the zone's Browser Cache TTL.
+2.  **Does not hold.** Switching off Bot Preference Sync, the managed
+    `robots.txt`, does not give back the server's own answer: Cloudflare's
+    page says a free zone whose server has no `robots.txt` is sent the
+    content signals text anyway, and it was. The owner accepted Cloudflare's
+    text rather than have the app serve a `robots.txt` of its own, and the
+    check does not ask for `/robots.txt`.
+3.  **Found beside it.** Always Use HTTPS was off, so the app's address
+    answered over plain HTTP. The owner chose to switch it on (section 5).
+4.  **The places of the switches** in the dashboard as it was that day are
+    in `deploy/cloudflare.md`. Network Error Logging is on the zone's
+    **Network** page, as D1 wrote. The list of cache rules summarises an
+    expression with `not (…)` without its brackets, so it reads wrongly;
+    the rule itself works as written.
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: A person's first visit
@@ -763,12 +792,19 @@ features. On the free plan as found:
     adds `NEL` and `Report-To` to every answer and with them a request to
     Cloudflare; the browser integrity check, which can answer with a block
     page; the managed `robots.txt` (AI Crawl Control, content signals), which
-    replaces the server's answer for `/robots.txt`; Browser Cache TTL, set to
-    respect the server's headers (above).
+    answers `/robots.txt` with Cloudflare's own text; Browser Cache TTL, set to
+    respect the server's headers (above). With the managed `robots.txt` off,
+    Cloudflare still answers `/robots.txt` with its content signals text,
+    since the server has none; no browser of the app asks for it, and the
+    owner accepted it (Found, D3, item 2).
+*   **Off, to switch on:** Always Use HTTPS, so that `http://` on the app's
+    address is sent to `https://` and the app never runs over plain HTTP,
+    where its `Secure` session cookie is not kept (Found, D3, item 3).
 *   **Off, to keep off:** Rocket Loader, Speed Brain (speculation rules),
     Cloudflare Fonts, Early Hints, Real User Monitoring and Web Analytics,
     Zaraz, AI Labyrinth, WebMCP, Bot Fight Mode, Continuous script
-    monitoring, Hotlink Protection, Always Online, Crawler Hints, Precursor,
+    monitoring, Hotlink Protection, Leaked credentials detection (seen in
+    D3), Always Online, Crawler Hints, Precursor,
     every managed transform (among them "Remove visitor IP headers", which
     would remove `CF-Connecting-IP`), Shared Dictionary Compression,
     Development Mode.
@@ -791,11 +827,11 @@ reason.
 **The check after each release.** The release command runs it; an owner can
 also run it alone (`deploy/release --check`). For `/`, `/sw.js`,
 `/model-files.json`, every other file at the top of the release's `dist`
-folder, and one file under `/assets/`, it asks twice through
-`https://app.localguardai.com` and once on the host, straight from the
-server, and fails unless:
+folder, one file under `/assets/` and the account call `/api/v1/account`,
+it asks twice through `https://app.localguardai.com` and once on the host,
+straight from the server, and fails unless:
 
-*   the bytes through Cloudflare are the bytes from the server;
+*   the status and the bytes through Cloudflare are the server's;
 *   the security policy header and the two `Cross-Origin-` headers the
     server sends (`server/headers.ts`) arrive with the same values;
 *   no answer through Cloudflare carries `Set-Cookie`, `NEL`, `Report-To` or
@@ -804,7 +840,9 @@ server, and fails unless:
 *   every answer outside `/assets/` is marked `cf-cache-status: DYNAMIC`, on
     both requests, the marker included (Found, item 5). Any other marking
     (`HIT`, `MISS`, `EXPIRED`, `REVALIDATED`, `BYPASS`) fails;
-*   the marker is found.
+*   the file under `/assets/` is marked `HIT` on the second request, which
+    shows Cloudflare keeps it (H1) (slice D3);
+*   the marker is found: it answers 200.
 
 The check shows that Cloudflare changes no byte and no header the app relies
 on, and keeps no copy it should not. It cannot show that a browser makes no
@@ -886,7 +924,10 @@ release's folder:
 4.  On the host, runs the pack's own commands straight from the pack file:
     `install`, if the host has never had one; then `place`; then, from the
     placed release, `switch`.
-5.  If the host's services are running, runs the check of section 5.
+5.  Once the host has gone live (go-live enabled the server), runs the check
+    of section 5. On a host that has not (section 10, step 2), it says so and
+    checks and records nothing. A server that is enabled but does not answer
+    within a minute fails the check.
 6.  If the check passed, records the release's id as the one in use, in a
     second value attached to the project. A rebuilt host is given this
     release.
@@ -897,6 +938,9 @@ same commit.
 
 `--to <id>` goes back, or forward, to a release the host already holds:
 steps 1, 4 (the switch only), 5 and 6, with nothing built or copied.
+
+`--check` is steps 5 and 6 alone, for the release in use. It refuses
+nothing of step 1, since it builds and switches nothing.
 
 **On the host**, the commands the release runs:
 
@@ -1013,7 +1057,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 3.  On the host: `redactorator-restore --new`, then `redactorator-go-live`.
     Then, in Cloudflare's dashboard, the tunnel's route to the server's
     `PORT`, of type HTTP (Found when building, D2, item 2).
-4.  Once slice D3 has added the check: `deploy/release --check`, which also
+4.  In Cloudflare's dashboard, the rules and switches on `app`
+    (`deploy/cloudflare.md`); then `deploy/release --check`, which also
     records the release as in use (entry 21).
 
 **A rebuilt host.**
@@ -1024,7 +1069,8 @@ host where nothing runs. `--new` refuses when a backup exists.
 2.  `deploy/gcp/host <new name>`, with `HOST_NAME` in the names file set to
     the new name first: the release, `deploy/gcp/settings` and
     `deploy/gcp/secrets --replace` reach the host by that name.
-3.  Check out the commit recorded as in use, and run `deploy/release`.
+3.  Check out the commit recorded as in use, and run `deploy/release`, with
+    `--emergency` if the recorded id ends in `-emergency`.
 4.  On the host: `redactorator-restore`. Read what it shows. Then
     `redactorator-go-live`.
 5.  `deploy/release --check`.
@@ -2008,9 +2054,10 @@ something changes nothing when what it would make is already there.
 
 *   **Type / Scope**: The secrets check and its test.
 *   **Proposed Changes**: A new kind beside the existing ones: a Cloudflare
-    tunnel token, in the form D1 recorded. The test gains two cases in the
-    shape of the file's existing ones: a made-up token of that form is
-    reported, and a string of the same length without the form is not.
+    tunnel token, in the form D1 recorded. The test gains three cases in
+    the shape of the file's existing ones: a made-up token of that form is
+    reported; a string of the same length without the form is not; and the
+    token's start as the runbook writes it, `eyJhIjoi` alone, is not.
 
 **The runbook and the documents**
 

@@ -1,7 +1,7 @@
 // What the secrets check looks for (docs/designs/accounts-and-offline.md, entry 73, and
 // docs/designs/payments-razorpay.md, entry 37): a Stripe live key or webhook signing secret, a
-// Razorpay key id or a Razorpay secret given as its setting, or a private key block, in any file git
-// tracks, except the test keys under tests/e2e/keys/. A finding names the file and line and the kind of secret, never
+// Razorpay key id or a Razorpay secret given as its setting, a private key block, or a Cloudflare
+// tunnel token (docs/designs/hosting.md, entry 24), in any file git tracks, except the test keys under tests/e2e/keys/. A finding names the file and line and the kind of secret, never
 // the value, so the check's own output can be shared.
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
@@ -16,6 +16,10 @@ const kinds = [
   // A Razorpay secret has no form of its own, so it is found beside the setting that names it.
   { kind: "a Razorpay secret", pattern: /RAZORPAY_(?:KEY|WEBHOOK)_SECRET\s*[=:]\s*["'`]?[A-Za-z0-9]{16,}(?![A-Za-z0-9.])/ },
   { kind: "a private key block", pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
+  // Base64 of JSON that starts with the account id, `{"a":"` (docs/designs/hosting.md, found in slice
+  // D1, item 9). A real one is 184 characters, since the JSON also holds a 36-character tunnel id
+  // and a secret; the floor keeps the prefix alone, as the docs write it, from counting.
+  { kind: "a Cloudflare tunnel token", pattern: /eyJhIjoi[A-Za-z0-9+/]{100,}/ },
 ] as const;
 
 /** The tests' signing key pair, made for the tests and never used anywhere else. */
