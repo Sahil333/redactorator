@@ -730,10 +730,10 @@ The menu step is also the check that the release build hides payment.
       store, with `RECORD_PRIVATE_KEY` and `RECORD_KEY_ID` naming it, and the next one with the
       owners. Until then no record checks: a production build opens only with the server's answer
       and cannot open offline. Done: `record-1` and `record-2` committed on 2026-12-18, and
-      `record-1`'s private half in Secret Manager as `record-private-key`
-      (`docs/designs/hosting.md`, section 4; `deploy/README.md`, "Secrets"). A browser opening the
-      app offline from a record the live host signed is the line under "The service worker and
-      releases".
+      `record-1`'s private half put in Secret Manager as `record-private-key` by slice D2
+      (`docs/designs/hosting.md`, section 4; `deploy/README.md`, "Secrets"; pull request 184).
+      A browser opening the app offline from a record the live host signed is the line under
+      "The service worker and releases".
 - [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret and the tunnel's
       token are in the host's secret store, not in a file; Litestream needs no key. On the host
       that store is Secret Manager (`deploy/README.md`, "Secrets"), which has held the session

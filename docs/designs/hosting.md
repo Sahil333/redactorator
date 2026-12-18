@@ -479,7 +479,7 @@ alerts" and "A rebuilt host", has the times. What it found:
     wait the rule allows, so CUJs 6 and 7's "about 10 minutes" is 12 to 13
     in practice, and H9's "about 20 minutes" for backups is 22, with the
     email a minute or two after. Slice D5 changed H9 and the CUJs to say
-    what was measured.
+    what was measured, as the owner asked.
 3.  **`gcloud` has alert policies outside its alpha and beta commands** in
     the SDK the owner has (580), but lists email destinations only in them.
     The script uses Monitoring's REST address for both (entry 9).
@@ -518,8 +518,8 @@ the real set-up. What it found:
     `host/common`, and `restore`, `go-live` and `account` by the names they
     are installed under. The three start scripts were named only as "a start
     script"; slice D5 named them in "What is on the host".
-3.  **`server/README.md`, "Before launch", ticked only what this design or
-    the runbook records as done:** the key pairs, what a log in front of the
+3.  **`server/README.md`, "Before launch", ticked only what this design,
+    the runbook or a slice's pull request records as done:** the key pairs, what a log in front of the
     server holds, the SQLite driver on the host, the backup and its
     practised restore, and the emergency release through Cloudflare. Every
     other line stays open.
