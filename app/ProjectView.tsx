@@ -22,6 +22,7 @@ import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
 import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
+import { useModelReady } from "./ModelDownload";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
 import { useRestore, type RestoreResult } from "./useRestore";
@@ -363,7 +364,7 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  * closes a removed document's tab.
  */
 function useProjectMessages(
-  { session, opened, failure, problem, problemUnreadable }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable">,
+  { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
   { missing, activeDocument, findings, saveProblem, unreadableRefusals, restore, closeTab }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
@@ -379,6 +380,7 @@ function useProjectMessages(
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
   const warnings = useWarnings(opened.warnings, activeDocument?.id);
+  const modelReady = useModelReady(model.state);
   const messages = useMessages({
     findings,
     warnings: warnings.messages,
@@ -396,6 +398,7 @@ function useProjectMessages(
     refusal,
     newMarks: newMarksOf(activeDocument, opened.newFrom),
     restore,
+    modelReady,
     reading: {
       unread: opened.unread,
       ocr: opened.ocr,

@@ -1,7 +1,6 @@
 // The model's state at the engine root, beside the PDF worker's status, so it outlives a project
 // (docs/designs/model-stage.md, Technical Plan, section 11).
 import type { ModelState } from "../../api/state";
-import type { DownloadErrorCode } from "../../model/errors";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
 import type { Settings } from "../../model/project";
@@ -21,7 +20,7 @@ export type ModelChange =
   /** `removed`: the stored pieces a check found missing or wrong, and deleted. */
   | { readonly type: "modelChecked"; readonly removed: number }
   | { readonly type: "modelRemoved" }
-  | { readonly type: "modelFailed"; readonly code: DownloadErrorCode; readonly status?: number };
+  | ({ readonly type: "modelFailed" } & Omit<Extract<ModelState, { is: "failed" }>, "is">);
 
 export const firstModel: ModelPart = { state: { is: "checking" }, settingsRead: false };
 
@@ -40,8 +39,10 @@ function next(state: ModelState, change: ModelChange): ModelState {
       return change.removed > 0 ? { is: "absent", agreed: true } : state;
     case "modelRemoved":
       return { is: "absent", agreed: false };
-    case "modelFailed":
-      return change.status === undefined ? { is: "failed", code: change.code } : { is: "failed", code: change.code, status: change.status };
+    case "modelFailed": {
+      const { type: _, ...failure } = change;
+      return { is: "failed", ...failure };
+    }
   }
 }
 

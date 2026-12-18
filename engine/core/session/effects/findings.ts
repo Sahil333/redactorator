@@ -256,9 +256,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const lost = latest.marks.filter(({ id }) => lostIds.has(id));
     const replaces = [...new Set(made.flatMap(({ target }) => markedAgain(lost, target)))];
     const findings = marked.flatMap((review) => review.findings);
+    const accepted = findings.flatMap(({ key, ticked }) => (ticked ? [key] : []));
     const rejected = findings.flatMap(({ key, ticked }) => (ticked ? [] : [key]));
-    const values = findings.filter(({ ticked }) => ticked).length;
-    change({ type: "findingsApplied", document, stages: ended, run: first.run, values, marks: made, replaces, rejected });
+    const values = accepted.length;
+    change({ type: "findingsApplied", document, stages: ended, run: first.run, marks: made, replaces, accepted, rejected });
     for (const stage of unreadable) drop(document, stage, "text-changed");
     await forgetOnceSaved(
       document,

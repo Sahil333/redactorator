@@ -69,6 +69,21 @@
   }
 }
 
+/* The model download's popover opens under the Auto button (docs/designs/model-stage.md, appendix D). */
+@supports (position-area: bottom) {
+  .auto-anchor {
+    anchor-name: --auto;
+  }
+
+  .download-popover {
+    position-anchor: --auto;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline;
+    inset: auto;
+    margin: 6px 0 0;
+  }
+}
+
 /* A menu opens under its ⋯ button, the popover's implicit anchor. */
 @supports (position-area: bottom) {
   .row-menu {

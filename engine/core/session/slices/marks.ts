@@ -18,19 +18,22 @@ export const firstMarks = (project: Project): MarksPart => ({ project, edits: ne
  */
 type EditKind = "edit" | "note";
 
-/** A document's marks and kept-visible list after a change, the kind of change, and the keys of values it rejects. */
+/** A document's marks and kept-visible list after a change, the kind of change, and the keys of values it accepts and rejects. */
 interface Edited {
   readonly edits: Edits;
   readonly kind: EditKind;
+  readonly accepted?: readonly string[];
   readonly rejected?: readonly string[];
 }
 
-function withEdits(project: Project, id: DocumentId, { edits: { marks, shown }, kind, rejected = [] }: Edited): Project {
+function withEdits(project: Project, id: DocumentId, { edits: { marks, shown }, kind, accepted = [], rejected = [] }: Edited): Project {
   // A value marked again is no longer one the user keeps visible here.
   const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key));
   const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
-    const changed = { ...document, marks, shown: keep, rejected: [...document.rejected, ...rejected.filter((key) => !document.rejected.includes(key))] };
+    // A value ticked at an Accept starts ticked again in a later run.
+    const stays = document.rejected.filter((key) => !accepted.includes(key));
+    const changed = { ...document, marks, shown: keep, rejected: [...stays, ...rejected.filter((key) => !stays.includes(key))] };
     if (kind === "note") return changed;
     return { ...changed, review: "in-review" };
   });
@@ -76,7 +79,7 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       return { edits: { marks: onItem(change.markId, (each) => ({ ...each, linkId: change.linkId })), shown }, kind: "note" };
     case "findingsApplied": {
       const kept = marks.filter((each) => !change.replaces.includes(each.id));
-      return { edits: { marks: [...kept, ...change.marks], shown }, kind: change.marks.length > 0 ? "edit" : "note", rejected: change.rejected };
+      return { edits: { marks: [...kept, ...change.marks], shown }, kind: change.marks.length > 0 ? "edit" : "note", accepted: change.accepted, rejected: change.rejected };
     }
     default:
       return undefined;

@@ -774,6 +774,8 @@ export interface FakeModel {
   serve(file: number, at: number, serving: Serving): void;
   /** Lets every held piece go: each is served whole. */
   release(): Promise<void>;
+  /** Lets the piece held now go, served whole, and holds the next one still served as held. */
+  releaseHeld(): Promise<void>;
 }
 
 /** A fake piece's bytes: `size` of them, made from `seed`, so every piece differs. */
@@ -844,6 +846,10 @@ export async function fakeModelFiles(page: Page, files: readonly (readonly numbe
       for (const address of servings.keys()) if (servings.get(address) === "held") servings.set(address, "whole");
       for (const go of held.splice(0)) go();
     },
+    releaseHeld: async () => {
+      await expect.poll(() => held.length, { message: "fakeModelFiles was released holding no piece" }).toBeGreaterThan(0);
+      for (const go of held.splice(0)) go();
+    },
   };
 }
 
@@ -883,6 +889,43 @@ export async function countModelChecks(page: Page): Promise<() => number> {
   });
   await beforeFetchWorker(page, prelude);
   return () => fakes.acted.get("countModelChecks") ?? 0;
+}
+
+/**
+ * From the download worker's next start, each piece it fetches arrives in `parts` parts, `everyMs`
+ * apart, as over a slow connection: the fetch is the worker's own, and only its body is slowed.
+ */
+export async function slowModelPieces(page: Page, parts: number, everyMs: number): Promise<void> {
+  const fakes = await fakesOf(page);
+  fakes.expected.add("slowModelPieces");
+  const prelude = sourceOf(
+    (scope: { fetch: typeof fetch }, acted, partsOf: number, apart: number) => {
+      const fetchWhole = scope.fetch.bind(scope);
+      scope.fetch = async (input, init) => {
+        const response = await fetchWhole(input, init);
+        if (!String(input).includes("/models/") || !response.ok) return response;
+        acted("slowModelPieces");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const size = Math.ceil(bytes.length / partsOf);
+        let at = 0;
+        const body = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (at > 0) await new Promise((resolve) => setTimeout(resolve, apart));
+            if (at >= bytes.length) {
+              controller.close();
+              return;
+            }
+            controller.enqueue(bytes.slice(at, at + size));
+            at += size;
+          },
+        });
+        return new Response(body, { status: response.status, headers: response.headers });
+      };
+    },
+    parts,
+    everyMs,
+  );
+  await beforeFetchWorker(page, prelude);
 }
 
 /** From the download worker's next start, every write it makes fails as a full disk's does. */

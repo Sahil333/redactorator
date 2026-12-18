@@ -96,6 +96,30 @@ test("while the model reads, the pattern rows can be worked on and the model row
   expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(firstCard), keyOf("page 3")]);
 });
 
+test("a later run offers the values unticked at the Accept again, unticked, in both sections; one ticked then is marked and no longer rejected", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [statement, reference] } });
+  await openWithProfile(page, cardPdf);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 2");
+  await sectionRows(page, "Patterns").getByRole("checkbox").uncheck();
+  await sectionRows(page, "Model").filter({ hasText: "Reference" }).getByRole("checkbox").uncheck();
+  await accept(page, 1);
+  await expect.poll(() => marksStored(page)).toBe(1);
+  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(card), keyOf("Reference")]);
+
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(sectionRows(page, "Patterns")).toHaveText([new RegExp(card)]);
+  await expect(sectionRows(page, "Model")).toHaveText([/Reference/]);
+  await expect(findingRows(page).getByRole("checkbox")).toHaveCount(2);
+  for (const tick of await findingRows(page).getByRole("checkbox").all()) await expect(tick).not.toBeChecked();
+  await sectionRows(page, "Model").getByRole("checkbox").check();
+  await accept(page, 1);
+
+  await expect.poll(() => marksStored(page)).toBe(2);
+  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(card)]);
+});
+
 test("one Accept makes the marks the two Accepts of each stage made: a model row that partly covers a pattern row is marked beside it, after it", async ({ page }) => {
   // "number 4111" starts before the card number and ends inside it: neither the same place nor inside, so the model stage keeps it.
   await openWithModel(page, { hits: { 0: [{ text: "number 4111", identifier: "person", label: "last_name" }] } });
@@ -139,7 +163,7 @@ test("a model row's type can be changed in place of unticking it, and its type c
   const row = sectionRows(page, "Model").filter({ hasText: "Reference" });
   const pencil = row.getByRole("button", { name: "Change the type of Reference" });
 
-  await expect(pencil).toHaveAccessibleDescription("If the type is wrong, change it here. Unticking the row means this value is not offered again in this document.");
+  await expect(pencil).toHaveAccessibleDescription("If the type is wrong, change it here. Unticking the row leaves this value in the file.");
   await row.hover();
   await pencil.click();
   await page.getByRole("combobox", { name: "Type for Reference" }).fill("Company");

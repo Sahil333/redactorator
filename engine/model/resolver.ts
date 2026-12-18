@@ -22,7 +22,7 @@ export interface ResolverInput {
   readonly hits: readonly Hit[];
   /** The document's marks, without its lost marks: their stored positions point at other characters. */
   readonly marks: readonly Mark[];
-  /** The keys of the document's rejected values. */
+  /** The keys of the document's rejected values: offered again, their rows unticked until the user ticks them. */
   readonly rejected: readonly string[];
   /** What the user changed in the open findings review, by finding key. */
   readonly changes: ReadonlyMap<string, FindingChange>;
@@ -147,14 +147,13 @@ function ownedBy(owned: Owned | undefined): (hit: Hit, key: string) => boolean {
   return (hit, key) => keys.has(key) || (places.get(hit.page)?.some(({ start, end }) => start <= hit.start && hit.end <= end) ?? false);
 }
 
-/** Steps 1 and 2: the hits whose value is neither rejected nor owned, joined by exact span. */
-function spansOf({ hits, rejected, owned }: ResolverInput): Span[] {
-  const refused = new Set(rejected);
+/** Steps 1 and 2: the hits whose value is not owned, joined by exact span. */
+function spansOf({ hits, owned }: ResolverInput): Span[] {
   const isOwned = ownedBy(owned);
   const spans = new Map<string, Span & { readonly readings: Map<MarkType, Reading> }>();
   hits.forEach((hit, order) => {
     const key = keyOf(hit.text);
-    if (refused.has(key) || isOwned(hit, key)) return;
+    if (isOwned(hit, key)) return;
     const place: FindingPlace = { page: hit.page, start: hit.start, end: hit.end };
     const id = `${place.page}:${place.start}:${place.end}`;
     const span = spans.get(id) ?? { place, text: hit.text, key, readings: new Map() };
@@ -218,10 +217,10 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
 
 /**
  * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
- * reach there. A place where its value, or its span's own value, is already marked is left out,
- * and the row is undefined when none is left.
+ * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
+ * span's own value, is already marked is left out, and the row is undefined when none is left.
  */
-function findingOf(found: Found, change: FindingChange | undefined, marked: Marked, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
+function findingOf(found: Found, change: FindingChange | undefined, rejected: ReadonlySet<string>, marked: Marked, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
   const moves = change?.moves ?? [];
   const places: FindingPlace[] = [];
   const spans: FindingPlace[] = [];
@@ -234,12 +233,13 @@ function findingOf(found: Found, change: FindingChange | undefined, marked: Mark
   if (places.length === 0) return undefined;
   const type = change?.type ?? found.candidates[0]?.identifier ?? "other";
   const reasons = found.candidates.find(({ identifier }) => identifier === type)?.reasons ?? [];
-  return { key: found.key, text: found.text, places, spans, candidates: found.candidates, type, reasons, ticked: change?.ticked ?? true };
+  return { key: found.key, text: found.text, places, spans, candidates: found.candidates, type, reasons, ticked: change?.ticked ?? !rejected.has(found.key) };
 }
 
 /** The findings of `input`, in an order no change of the user's alters. */
 export function resolve(input: ResolverInput): Finding[] {
+  const rejected = new Set(input.rejected);
   const marked = markedPlaces(input.marks);
   const pageOf = edgePages(input.pages);
-  return foundOf(spansOf(input)).flatMap((found) => findingOf(found, input.changes.get(found.key), marked, pageOf) ?? []);
+  return foundOf(spansOf(input)).flatMap((found) => findingOf(found, input.changes.get(found.key), rejected, marked, pageOf) ?? []);
 }

@@ -10,11 +10,15 @@ import { answer, type DownloadHost } from "./download";
 
 const plain: RequestInit = { credentials: "omit", referrerPolicy: "no-referrer" };
 
+/** How often, at most, the bytes received of a piece are told while it arrives. */
+const RECEIVED_EVERY_MS = 250;
+
 /**
  * The piece's bytes, or a failure: an HTTP error, a connection that fails, more or fewer bytes
- * than the piece's size, or `stallSeconds` with no bytes.
+ * than the piece's size, or `stallSeconds` with no bytes. `received` is told the bytes received so
+ * far while they arrive, at most once each `RECEIVED_EVERY_MS`.
  */
-async function fetchPiece(piece: ListedPiece, stallSeconds: number): Promise<Uint8Array<ArrayBuffer> | { readonly status?: number }> {
+async function fetchPiece(piece: ListedPiece, stallSeconds: number, received: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer> | { readonly status?: number }> {
   const stopped = new AbortController();
   let stall = setTimeout(() => stopped.abort(), stallSeconds * 1000);
   try {
@@ -23,12 +27,17 @@ async function fetchPiece(piece: ListedPiece, stallSeconds: number): Promise<Uin
     const bytes = new Uint8Array(piece.size);
     let at = 0;
     const reader = response.body.getReader();
+    let told = performance.now();
     for (let read = await reader.read(); !read.done; read = await reader.read()) {
       clearTimeout(stall);
       stall = setTimeout(() => stopped.abort(), stallSeconds * 1000);
       if (at + read.value.length > piece.size) return {};
       bytes.set(read.value, at);
       at += read.value.length;
+      if (performance.now() - told >= RECEIVED_EVERY_MS) {
+        told = performance.now();
+        received(at);
+      }
     }
     return at === piece.size ? bytes : {};
   } catch {
@@ -64,7 +73,7 @@ async function hostOf(): Promise<DownloadHost | FetchErrorCode> {
   host ??= privateStore().then((store) => ({
     store,
     files: listed,
-    fetchPiece: (piece) => fetchPiece(piece, listed.stallSeconds),
+    fetchPiece: (piece, received) => fetchPiece(piece, listed.stallSeconds, received),
     isFull: (error) => error instanceof DOMException && error.name === "QuotaExceededError",
     reply,
   }));
