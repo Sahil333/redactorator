@@ -106,7 +106,7 @@ through_cloudflare() {
 
 fault() { echo "$1" >>"$work/faults"; }
 
-# What must hold of any answer through Cloudflare to the request numbered `round` for `path`.
+# What no answer through Cloudflare to `path` may carry.
 nothing_added() {
   local name
   for name in "${absent[@]}"; do

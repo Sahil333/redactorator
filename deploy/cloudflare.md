@@ -195,7 +195,11 @@ item 2). Each "See" runs from any machine; nothing needs a sign-in.
       ```
 
       prints `404`, the server's own answer, where it printed `200` and
-      Cloudflare's text about content signals.
+      Cloudflare's text about content signals. Cloudflare's page on the
+      setting (read on 2026-12-19) says a free zone whose server has no
+      `robots.txt` may be sent the content signals text all the same; if it
+      still prints `200`, stop and ask the owner, since what the address
+      answers would then have to change.
 
 - [ ] **The features that must stay off.** Each row whose "As found" is
       already the "Must be": open its page and see it so. Cloudflare adds
