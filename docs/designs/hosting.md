@@ -597,7 +597,8 @@ says who does it and where it comes from.
 
 *   **Given**: the server, the tunnel or the backup program has stopped.
 *   **When**: about 12 to 13 minutes pass, or for backups about 22 minutes,
-    as measured (Found, D4, item 2).
+    as measured (Found, D4, item 2), and the email follows a minute or two
+    after the alert opens.
 *   **Then**: `ops@` gets an email naming the check that failed. One check
     covers Cloudflare, the tunnel and the server together; the email does
     not say which of the three it was.
@@ -608,8 +609,9 @@ says who does it and where it comes from.
     matching.
 *   **When**: a new person downloads the model.
 *   **Then**: the host serves the pieces from its own copy, so the download
-    works. About 12 to 13 minutes later, as measured (Found, D4, item 2),
-    `ops@` gets an email saying the model rule's check failed.
+    works. About 12 to 13 minutes later the alert opens, as measured
+    (Found, D4, item 2), and a minute or two after that `ops@` gets an
+    email saying the model rule's check failed.
 
 ### CUJ 8: Changing a secret or a setting
 

@@ -557,9 +557,9 @@ On the host the steps below are one command, `deploy/release`, run on an owner's
 commit to release checked out (`docs/designs/hosting.md`, section 7). It refuses uncommitted
 changes, a commit not on `origin/main`, an `app/account/keys.ts` with no key, and a commit from
 before payment could be switched off. It builds, copies the pack to the host through Google's login
-proxy, places the release beside the one in use and switches to it. Then it runs the check through
-Cloudflare, which compares what comes through Cloudflare with what the server sends, and records
-the release as the one in use. `deploy/release --to <id>` goes back to a release the host holds,
+proxy, places the release beside the one in use and switches to it. Then, once the host has gone
+live, it runs the check through Cloudflare, which compares what comes through Cloudflare with what
+the server sends, and if the check passes records the release as the one in use. `deploy/release --to <id>` goes back to a release the host holds,
 and `deploy/release --check` runs the check alone. `deploy/README.md`, "A release", "Going back"
 and "The check through Cloudflare", says how each is carried out and what it prints.
 
@@ -681,8 +681,8 @@ before the first user. Each item names where it is described.
 
 The host is described in `docs/designs/hosting.md` and run by `deploy/README.md`, the runbook. The
 pass is step 9 of that design's order of work (section 12), done through Cloudflare. A line ticked
-below was done while the host was built, in slices D1 to D4 of that design, and says where it is
-recorded; every other line is still open.
+below is recorded as done in that design or the runbook, and says where; every other line is still
+open.
 
 The first release opens with payment off. "This release" holds what is checked for it, from
 `docs/designs/sign-up-only.md` (Non-Functional Requirements, and Technical Plan, section 5); "For
