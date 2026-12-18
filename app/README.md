@@ -401,7 +401,10 @@ open review still decides the button first.
   "23 findings" after); for its rows `findings.setTicked`, `choose` and
   `setEdges`, sent to the review of the stage that holds the row,
   `setAllTicked` on every stage's review, and the selected finding whose edge
-  handles the pages show; `findings.confirm` and `close` for the document. For a
+  handles the pages show, with the place gone to last: `select` puts focus on
+  its first handle, as the row's link does, and `show` leaves focus where it
+  is, for a click on the page, a step through its places or its cross taking
+  focus; `findings.confirm` and `close` for the document. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
   shows (none while the panel shows; one, the pattern stage's, when neither
@@ -413,7 +416,9 @@ open review still decides the button first.
   "Findings" and its count, then each section: its header (a heading, naming a
   group), its notice in a warning box (the pages a stage did not read, yellow
   when stopped, red when an error ended it; or that the model could not be
-  used), and its rows; then Close and Accept, which never change their words or
+  used), and its rows under a heading per type (`TypeGroups`), a retyped row
+  moving to its new type's group with focus on its type control
+  (docs/designs/panels-and-page.md); then Close and Accept, which never change their words or
   size. While the run is going both are disabled, with "Auto is still running.
   Wait for it to finish, or press Stop." as their description and hover text.
   Each opens its dialog first, which counts the rows of every section; the
@@ -422,7 +427,10 @@ open review still decides the button first.
   a link that selects it and shows its edge handles, its type: with more than
   one candidate a picker (the candidates, nearest label first, then
   "Another type…"), else the type and a pencil, each opening the full
-  `TypePicker`. Then its places, why it was found ("Chosen by user" for a type
+  `TypePicker`. Then its places ("3 places", or "Place 2 of 3" while one is
+  shown) and, for a row with more than one, the arrows that step through
+  them (`PlaceSteps`), before the pencil. While it is selected the row is
+  tinted, and brought into view when it is selected from the page. Then why it was found ("Chosen by user" for a type
   no candidate has), and "Edges moved in {a} of {b} places", or "Edges moved"
   for a value at one place. A model row says "strong match" when it is, and
   nothing of the model otherwise (its section says it), and its type
@@ -532,7 +540,7 @@ open review still decides the button first.
   with its own first, type, places and documents), a search box that filters
   by stand-in or spelling, ignoring case, the empty line before any stand-in
   is in use, and the sentence for `stand-ins-unreadable` when the table
-  can't be read. Linking takes two steps: "Link others into this", on a row
+  can't be read. The rows sit under a header row per type, which folds. Linking takes two steps: "Link others into this", on a row
   whose type has another row, makes that stand-in the survivor; the other rows
   of its type then show a tick box, and "Link 2 stand-ins into PERSON_1"
   confirms (`session.standIns.link`); Cancel or Escape leaves without
@@ -551,7 +559,11 @@ open review still decides the button first.
   type and its places, which are also its description; Escape, leaving or
   blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
-  retype, remove, keep-here and link controls. A view picker switches between
+  retype, remove, keep-here and link controls, its rows under a heading per
+  type in every view. A row's line says its type and "3 places", or "Place 2
+  of 3" while one is shown; the arrows step through them. The row of the
+  mark clicked on its page, or stepped to, is tinted and brought into view;
+  a retyped row moves to its new group with focus on its type. A view picker switches between
   "This document", "Whole project" and "New". "Whole project"
   (`MarksPanel.tsx:ProjectList`) lists the values hidden across the project and
   how many places and documents each reaches. Delete on a row removes it while
@@ -562,8 +574,18 @@ open review still decides the button first.
   is drawn on a page, each word of our OCR layer it covers by that word's quad,
   which leans with its line, and its other letters by one upright box a line
   (docs/designs/ocr-and-images.md, T25).
-- `useMarks`, `Marks` (useMarks.ts): the pending mark, the highlight, the type
+- `useMarks`, `Marks`, `MarkFocus` (useMarks.ts): the pending mark, the
+  highlight, the mark selected by a click on its page or a step, the type
   options, and add, retype, remove and link through the `Session`.
+  `MarkFocus` is the part the pages and the marks panel share.
+- `useKeptInView` (useKeptInView.ts): a row brought into view when it is
+  selected from elsewhere, such as the page.
+- `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
+  rows in a group per type, in `typeOrder`, each under a button that folds
+  it, "Person · 3".
+- `PlaceSteps`, `placesText`, `stepFrom` (PlaceSteps.tsx): a row's up and
+  down arrows through its places, shown on hover and focus, and its "3
+  places" or "Place 2 of 3"; the new marks strip uses the same arrows.
 - `baseName`, `download`, `savePdf`, `saveCleaned`, `restoredFile`, `saveRestored`
   (download.ts): strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
   download a Blob through a local object URL, save a PDF through
@@ -594,7 +616,19 @@ open review still decides the button first.
 
 - `PageList`, `PAGE_LIST_PADDING`, `PageView`, `PageLink`, `Thumbnails`,
   `thumbnailsWidth`: the page list, one page frame with its canvas and mark
-  layer, links to a page or mark, and the thumbnail strip.
+  layer, links to a page or mark, and the thumbnail strip. A click that does
+  not drag selects the mark under it, or none (`usePointerMarking`); each
+  mark has a cross (`PlaceCross`) after the page's surface that removes its
+  value, as its row's remove button does. The cross takes no pointer: the
+  surface presses it on a click, and a drag that starts on it draws or
+  selects as anywhere else.
+- `FoundValues` (FoundValues.tsx): the open findings review's values on a
+  page, dashed while ticked and in grey dots once unticked; a click selects
+  the finding at that place, and each place's cross unticks it, or ticks it
+  again.
+- `PlaceCross` (PlaceCross.tsx): the round button on a mark's or found
+  value's top-right corner, shown while it is pointed at, selected or
+  focused; hidden, it takes no clicks.
 - `EdgeHandles`: the selected finding's start and end handles at each of
   its places on a page, sliders that the arrow keys move a letter at a time
   and the pointer drags, with the span it marks outlined. The edge with

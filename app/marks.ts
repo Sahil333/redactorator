@@ -1,6 +1,6 @@
 import type { PageText } from "../engine/model/document";
 import type { Box, PageIndex, Quad } from "../engine/model/geometry";
-import { boxesOn, firstPage, type MarkTarget } from "../engine/model/marks";
+import { boxesOn, firstPage, type Mark, type MarkTarget } from "../engine/model/marks";
 import { rangeBoxes, rangeText } from "../engine/model/pageText";
 import type { Selection } from "../engine/model/selection";
 
@@ -22,6 +22,10 @@ export function pagesLabel(target: MarkTarget): string {
   const last = target.kind === "text" ? (target.pieces.at(-1)?.page ?? 0) + 1 : first;
   return last === first ? `page ${first}` : `pages ${first}–${last}`;
 }
+
+/** Page order: by first page, and on one page text by where it starts. */
+export const byPlace = (a: Mark, b: Mark) =>
+  firstPage(a.target) - firstPage(b.target) || (a.target.kind === "text" && b.target.kind === "text" ? a.target.pieces[0].start - b.target.pieces[0].start : 0);
 
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 

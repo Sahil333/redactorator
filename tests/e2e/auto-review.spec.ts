@@ -218,7 +218,8 @@ test("two prepared hits that overlap are two rows, and confirming makes two over
 
   await confirmFindings(page, "Accept 2 findings?");
 
-  await expect(marks(page)).toHaveText([/Card number 4111 1111.*Bank account/, new RegExp(`${card}.*Payment card`)]);
+  // Payment card is a general type, which comes before the identifiers.
+  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card`), /Card number 4111 1111.*Bank account/]);
   await judgedWithAndWithoutTypes(page, cardPdf, [
     { check: "absent", values: ["Card number", card] },
     { check: "kept", values: [nearMiss, "Statement for June 2026"] },
@@ -226,17 +227,18 @@ test("two prepared hits that overlap are two rows, and confirming makes two over
   ]);
 });
 
-test("hits no regular expression made, with edges inside words, are listed strongest evidence first, accepted and removed", async ({ page }) => {
+test("hits no regular expression made, with edges inside words, are listed under their types, accepted and removed", async ({ page }) => {
   await fakeDetection(page, modelHits);
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
 
+  // Each under its type, in the types' order (owner's feedback of 2026-12-19, item 1).
   expect(await Promise.all((await findingRows(page).all()).map(findingOf))).toEqual([
-    { text: card, identifier: "payment-card", places: 1 },
-    { text: "ne 20", identifier: "date-of-birth", places: 1 },
     { text: "ement f", identifier: "person", places: 1 },
+    { text: "ne 20", identifier: "date-of-birth", places: 1 },
+    { text: card, identifier: "payment-card", places: 1 },
   ]);
   // A model's finding says "strong match" when it is, and nothing of the model otherwise (docs/designs/model-stage.md, appendix C, C-6).
   await expect(rowOf(page, "ne 20")).toContainText("strong match");

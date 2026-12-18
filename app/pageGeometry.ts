@@ -66,6 +66,13 @@ export function quadStyle(page: PageModel, [start, end, , lowerStart]: Quad) {
 /** Names the element that shows a mark's first box. */
 export const markElementId = (mark: number) => `mark-${mark}`;
 
+/** The DOM id of the first box of a found value's `place`th place, while its page's text is drawn. */
+export const findingPlaceId = (key: string, place: number) => `finding-${place}-${key}`;
+
+/** Brings a found value's place to the middle of the pages pane, or its page's top while the page's text is not drawn. */
+export const showFindingPlace = (key: string, place: number, page: PageIndex) =>
+  (document.getElementById(findingPlaceId(key, place)) ?? document.getElementById(pageFrameId(page)))?.scrollIntoView({ block: "center", inline: "nearest" });
+
 /** Brings a mark to the middle of the pages pane, so it is seen however long its page is. */
 export const showMark = (mark: number) =>
   document.getElementById(markElementId(mark))?.scrollIntoView({ block: "center", inline: "nearest" });

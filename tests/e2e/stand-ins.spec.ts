@@ -97,7 +97,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   const before = await stored();
 
   await openStandIns(page);
-  await expect(panel(page).getByRole("table").locator("tbody tr")).toHaveCount(3);
+  await expect(panel(page).getByRole("table").locator("tbody tr:not([data-group])")).toHaveCount(3);
   await search(page).fill("PERSON_1");
   expect(await standInRows(page)).toEqual([["PERSON_1", "Ottilie Fairbanks-Rhodes", "Person", "2 places in 2 documents"]]);
   await search(page).fill("person_2");

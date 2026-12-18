@@ -150,7 +150,7 @@ test("approving a document hides its values in another, however they are written
   await page.reload();
   await show(page, "letter-b.pdf");
   await expect(newMarks(page)).toContainText("4 new marks from letter-a.pdf");
-  await expect(marks(page)).toHaveText([/JANE ROE.*2 places, page 1/, /1234-5678.*2 places, page 1/]);
+  await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/, /1234-5678.*· 2 places/]);
 
   const output = await applyAndDownload(page);
   expect(output).toMatch(/letter-b-preview\.pdf$/);
@@ -174,7 +174,7 @@ test("a value inside a wider mark gets a mark of its own there, so approving tha
   await show(page, "letter-a.pdf");
   await approve(page, /hides 2 places in letter-b\.pdf/);
   await show(page, "letter-b.pdf");
-  await expect(marks(page)).toHaveText([/^Her account 1234-5678/, /^New1234-5678.*2 places, page 1/]);
+  await expect(marks(page)).toHaveText([/^Her account 1234-5678/, /^New1234-5678.*· 2 places/]);
 
   await approve(page, undefined);
   await judge(letterB, await applyAndDownload(page), [
@@ -266,7 +266,7 @@ test("Don't hide here keeps a value in one document only", async ({ page }) => {
   await expect(newMarksStrip(page)).toHaveCount(0);
   // The value is still hidden across the project.
   await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByRole("list", { name: "Hidden in this project" })).toHaveText([/Jane Roe.*1 place in 1 document/]);
+  await expect(page.getByRole("group", { name: "Hidden in this project" }).getByRole("listitem")).toHaveText([/Jane Roe.*1 place in 1 document/]);
   await page.getByRole("button", { name: "This document" }).click();
 
   await markText(page, 1, bStatement, "Redacted");
@@ -336,7 +336,7 @@ test("a box not mostly on an image, or on an image too big, small or plain to te
   await drawBox(page, 1, [100, 96, 196, 192], "Redacted");
   await drawBox(page, 1, [300, 64, 428, 192], "Redacted");
   await approve(page, undefined);
-  await expect(marks(page)).toHaveText([/page 1.*Stays/, /page 1.*Stays/, /page 1.*Stays/]);
+  await expect(marks(page)).toHaveText([/1 place.*Stays/, /1 place.*Stays/, /1 place.*Stays/]);
 });
 
 test("a signature drawn as a stencil, and a logo shaped by its mask, spread to their copies", async ({ page }) => {
@@ -685,5 +685,6 @@ test("an approval reaches OCR text in a joined scan", async ({ page }) => {
   await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("In review");
   await show(page, "ocr-scan.pdf");
   await expect(newMarks(page)).toContainText("1 new mark from one-word.pdf");
-  await expect(marks(page)).toHaveText([/Jane Roe.*page 2/]);
+  await expect(marks(page)).toHaveText([/Jane Roe.*1 place/]);
+  await expect(marks(page).getByRole("button", { name: "Change type of Jane Roe on page 2" })).toHaveCount(1);
 });

@@ -2766,7 +2766,9 @@ named, and are not rewritten.
     place of the stage's dot.
 *   **Pattern rows** appear when the pattern stage ends and do not move after
     that. **Model rows** are added to the model section as each page is read,
-    in the order of the document.
+    in the order of the document. *Since 2026-12-19 each section's rows sit
+    under a heading per type, in that order within each type
+    ([panels-and-page.md](./panels-and-page.md), section 1).*
 *   **Rows can be worked on while the run is going,** in either section: tick
     and untick, change a type, move an edge. Only Accept and Close wait.
 *   **A stage's notice** sits in its own section, under the header: the pages

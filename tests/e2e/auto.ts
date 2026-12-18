@@ -7,7 +7,7 @@ import { keyOf } from "../../engine/model/match";
 import { modelSpec } from "../../engine/model/modelSpec";
 import type { Settings } from "../../engine/model/project";
 import { firstProject, fixturePath, openApp, projectFile, projectFolder, READER } from "./app";
-import { fakeModel, fakeModelFiles, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
+import { fakeModel, fakeModelFiles, type DetectionWorkerScope, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
 export const choiceOf = (pack: PackId): string[] => (pack === "universal" ? [] : [packNames[pack]]);
@@ -191,7 +191,7 @@ export const section = (page: Page, stage: "Patterns" | "Model"): Locator => fin
 export const sectionHeader = (page: Page, stage: "Patterns" | "Model"): Locator => findingsPanel(page).getByRole("heading", { level: 3, name: new RegExp(`^${stage} · `) });
 
 /** The headers of the findings panel's sections; none for a run of the pattern stage alone. */
-export const sectionHeaders = (page: Page): Locator => findingsPanel(page).getByRole("heading", { level: 3 });
+export const sectionHeaders = (page: Page): Locator => findingsPanel(page).getByRole("heading", { level: 3, name: /^(Patterns|Model) · / });
 
 /** The rows of `stage`'s section. */
 export const sectionRows = (page: Page, stage: "Patterns" | "Model"): Locator => section(page, stage).getByRole("listitem");
@@ -215,4 +215,31 @@ export async function marksStored(page: Page): Promise<number> {
 export async function accept(page: Page, findings: number): Promise<void> {
   await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
   await page.getByRole("dialog", { name: `Accept ${findings} finding${findings === 1 ? "" : "s"}?` }).getByRole("button", { name: "Accept" }).click();
+}
+
+type Evidence = { readonly kind: "checksum" | "format"; readonly level: "checked" | "format" } | { readonly kind: "label"; readonly level: "labelled"; readonly label: string };
+/** A value to find at each place it is written, as `identifier`. */
+export type Prepared = readonly [value: string, identifier: string, evidence: Evidence];
+
+export const checked: Evidence = { kind: "checksum", level: "checked" };
+export const labelled: Evidence = { kind: "label", level: "labelled", label: "Acct" };
+
+/** A detection worker that answers each page with a hit at every place each prepared value is written. */
+export function preparedHits(scope: DetectionWorkerScope, acted: () => void, prepared: readonly Prepared[]) {
+  scope.addEventListener("message", ({ data }) => {
+    if (data.type === "load") {
+      scope.postMessage({ type: "ready", run: data.run, packs: data.packs.map((id) => ({ id, version: "000000000000" })) });
+      return;
+    }
+    acted();
+    const text = data.chars.join("");
+    const hits = prepared.flatMap(([value, identifier, evidence]) => {
+      const found = [];
+      for (let start = text.indexOf(value); start !== -1; start = text.indexOf(value, start + 1)) {
+        found.push({ page: data.page, start, end: start + value.length, text: value, identifier, evidence: [evidence], rule: "prepared", recognizer: "prepared" });
+      }
+      return found;
+    });
+    scope.postMessage({ type: "hits", run: data.run, page: data.page, hits, errors: 0 });
+  });
 }

@@ -1399,7 +1399,9 @@ restore result.
 
 **The Stand-ins tab.** One row for each stand-in in use: the stand-in, its
 spellings with its own first, the type, and where it occurs (places and
-documents). A search box filters by stand-in or by spelling. Before the
+documents). Since 2026-12-19 the rows sit under a header row per type, in
+the order of types, and each type's group folds
+([panels-and-page.md](./panels-and-page.md), section 1). A search box filters by stand-in or by spelling. Before the
 first pseudonymised file is made, the tab is empty and says: "Stand-ins
 are given when you first view or download a pseudonymised file."
 

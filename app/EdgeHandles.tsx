@@ -13,8 +13,8 @@ interface EdgeHandlesProps {
   readonly text: PageText;
   /** The selected finding, whose spans on this page get handles. */
   readonly finding: Finding;
-  /** Counts the selections: each one puts focus on the start handle of the finding's first place. */
-  readonly selections: number;
+  /** Counts the selections that put focus on the start handle of the finding's first place; undefined after one that did not. */
+  readonly selections: number | undefined;
   /** Moves the edges of the finding's `place`th place to `span`. */
   readonly onEdges: (place: number, span: FindingPlace) => void;
 }

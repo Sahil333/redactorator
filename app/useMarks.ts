@@ -7,6 +7,9 @@ import type { Pending } from "./marks";
 
 export type Marks = ReturnType<typeof useMarks>;
 
+/** The marks drawn stronger, and what pointing at, clicking and removing one does: what the pages and the marks panel share. */
+export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "select" | "remove">;
+
 /**
  * The open document's marks, the new mark waiting for its type, and the types on offer.
  * The marks belong to the project; the Session changes them.
@@ -14,6 +17,8 @@ export type Marks = ReturnType<typeof useMarks>;
 export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[]) {
   const [pending, setPending] = useState<Pending | undefined>(undefined);
   const [highlighted, setHighlighted] = useState<Mark["id"] | undefined>(undefined);
+  // The mark clicked on its page or stepped to from its row; it stays chosen until another is.
+  const [selected, setSelected] = useState<Mark["id"] | undefined>(undefined);
   // Redacted, so a project's first mark of free-form text needs only Enter.
   const [lastType, setLastType] = useState<MarkType>("other");
   const documentKey = handle?.document;
@@ -22,6 +27,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     setShownKey(documentKey);
     setPending(undefined);
     setHighlighted(undefined);
+    setSelected(undefined);
   }
   const typeOptions = [...builtInMarkTypes, ...customTypes.map(customMarkType)];
 
@@ -38,6 +44,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     marks,
     pending,
     highlighted,
+    selected: marks.some((mark) => mark.id === selected) ? selected : undefined,
     typeOptions,
     lastType,
     propose: setPending,
@@ -56,5 +63,6 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
       if (documentKey !== undefined) session.labelling.link(documentKey, mark.id, linkId);
     },
     highlight: setHighlighted,
+    select: setSelected,
   };
 }

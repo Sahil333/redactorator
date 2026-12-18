@@ -165,8 +165,9 @@ test("a pattern identifier and a model finding on a scan's OCR text are found, m
   await expect(findingRows(page).filter({ hasText: "Marisol" })).toHaveCount(1);
   await accept(page, 2);
   await expect(marks(page)).toHaveCount(2);
-  await expect(marks(page).filter({ hasText: email })).toContainText("page 3");
-  await expect(marks(page).filter({ hasText: "Marisol" })).toContainText("page 1");
+  // A row's line says no page; its type button's name does.
+  await expect(marks(page).filter({ hasText: email }).getByRole("button", { name: /^Change type of .* on page 3$/ })).toHaveCount(1);
+  await expect(marks(page).filter({ hasText: "Marisol" }).getByRole("button", { name: /^Change type of .* on page 1$/ })).toHaveCount(1);
   await approve(page, undefined);
   await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Approved");
 });

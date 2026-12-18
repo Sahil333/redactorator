@@ -69,7 +69,8 @@ test("while the model reads, the pattern rows can be worked on and the model row
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
   await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 3");
-  await expect(sectionRows(page, "Model")).toHaveText([/Statement/, /page 3/]);
+  // Under their types, Person before Company (docs/designs/panels-and-page.md, section 1); within a type, in the order of the document.
+  await expect(sectionRows(page, "Model")).toHaveText([/page 3/, /Statement/]);
   await expect(findingsPanel(page)).toContainText("5 so far");
   for (const button of [acceptButton(page), closeButton(page)]) {
     await expect(button).toBeDisabled();
@@ -147,12 +148,12 @@ test("a value both stages find is the pattern stage's alone; a model row says �
   expect(await sectionRows(page, "Patterns").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-text")))).toEqual([card]);
   const rows = sectionRows(page, "Model");
   expect(await rows.evaluateAll((all) => all.map((row) => [row.getAttribute("data-text"), row.getAttribute("data-identifier")]))).toEqual([
-    ["Statement", "company"],
     ["Reference", "person"],
+    ["Statement", "company"],
   ]);
-  await expect(rows.nth(0)).toContainText("strong match");
+  await expect(rows.filter({ hasText: "Statement" })).toContainText("strong match");
   await expect(findingsPanel(page)).not.toContainText("found by the model");
-  await expect(rows.nth(1)).not.toContainText(/strong match|model/);
+  await expect(rows.filter({ hasText: "Reference" })).not.toContainText(/strong match|model/);
   await expect(findingsPanel(page)).toContainText("3 findings");
 });
 

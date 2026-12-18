@@ -6,6 +6,7 @@ import { markTypeLabel } from "../engine/model/markTypes";
 import type { Spelling, StandIn } from "../engine/model/standIns";
 import { errorText } from "./errors";
 import { plural } from "./marks";
+import { GroupToggle, groupByType, useFolded, type Folded } from "./TypeGroups";
 
 /** Where a stand-in occurs: "2 places in 1 document". */
 export const reachText = ({ reach }: StandInRow) => `${plural(reach.places, "place")} in ${plural(reach.documents, "document")}`;
@@ -75,7 +76,8 @@ function Spellings({ row, actions }: { readonly row: StandInRow; readonly action
   );
 }
 
-function Rows({ rows, actions }: { readonly rows: readonly StandInRow[]; readonly actions: RowActions }) {
+/** The stand-ins under a header row per type, each group folding under its button. */
+function Rows({ rows, actions, folded }: { readonly rows: readonly StandInRow[]; readonly actions: RowActions; readonly folded: Folded }) {
   return (
     <table className="w-full border-collapse text-left">
       <thead className="text-xs text-ink-muted">
@@ -97,23 +99,34 @@ function Rows({ rows, actions }: { readonly rows: readonly StandInRow[]; readonl
           </th>
         </tr>
       </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.standIn} className={`border-b border-rule align-top ${row.standIn === actions.choosing?.survivor.standIn ? "bg-paper-sunk" : ""}`}>
-            <th scope="row" className="py-2 pr-4 font-mono text-[13px] font-normal">
-              {row.standIn}
-            </th>
-            <td className="py-2 pr-4">
-              <Spellings row={row} actions={actions} />
-            </td>
-            <td className="py-2 pr-4">{markTypeLabel(row.type)}</td>
-            <td className="py-2 pr-4 text-ink-muted">{reachText(row)}</td>
-            <td className="py-2">
-              <RowAction row={row} actions={actions} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
+      {groupByType(rows, ({ type }) => type).map((group) => {
+        const open = folded.isOpen(group.type);
+        return (
+          <tbody key={group.type}>
+            <tr data-group="" className="border-b border-rule">
+              <th scope="colgroup" colSpan={5} className="pt-3 pb-1 text-xs font-semibold text-ink-muted">
+                <GroupToggle group={group} open={open} onToggle={() => folded.toggle(group.type)} />
+              </th>
+            </tr>
+            {open &&
+              group.rows.map((row) => (
+                <tr key={row.standIn} className={`border-b border-rule align-top ${row.standIn === actions.choosing?.survivor.standIn ? "bg-paper-sunk" : ""}`}>
+                  <th scope="row" className="py-2 pr-4 font-mono text-[13px] font-normal">
+                    {row.standIn}
+                  </th>
+                  <td className="py-2 pr-4">
+                    <Spellings row={row} actions={actions} />
+                  </td>
+                  <td className="py-2 pr-4">{markTypeLabel(row.type)}</td>
+                  <td className="py-2 pr-4 text-ink-muted">{reachText(row)}</td>
+                  <td className="py-2">
+                    <RowAction row={row} actions={actions} />
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        );
+      })}
     </table>
   );
 }
@@ -154,9 +167,34 @@ function linkableIn(rows: readonly StandInRow[]): ReadonlySet<StandIn> {
   return new Set(rows.filter(({ type }) => (counts.get(type) ?? 0) > 1).map(({ standIn }) => standIn));
 }
 
+/** How many stand-ins the search shows, for a screen reader; on screen only when it shows none. */
+function SearchCount({ shown }: { readonly shown: number }) {
+  return (
+    <p aria-live="polite" className={shown === 0 ? "text-ink-muted" : "sr-only"}>
+      {shown === 0 ? "No stand-in or spelling matches this search." : `${plural(shown, "stand-in")} shown.`}
+    </p>
+  );
+}
+
 /**
- * The Stand-ins tab: one row for each stand-in in use, with its spellings, its type and where it
- * occurs, and a search box that filters them by stand-in or by spelling. Linking takes two steps:
+ * Where focus goes once the rows are drawn again, as the control that had it is gone: `focusNext`
+ * names a row's control by its stand-in, or Cancel; the search box takes it when that row has none.
+ */
+function useFocusNext() {
+  const tab = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<string>(undefined);
+  useEffect(() => {
+    const wanted = focusNext.current;
+    if (wanted === undefined) return;
+    focusNext.current = undefined;
+    (tab.current?.querySelector<HTMLElement>(`[data-focus="${wanted}"]`) ?? tab.current?.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+  });
+  return { tab, focusNext };
+}
+
+/**
+ * The Stand-ins tab: one row for each stand-in in use, under its type, with its spellings, its type
+ * and where it occurs, and a search box that filters them by stand-in or by spelling. Linking takes two steps:
  * "Link others into this" picks the stand-in that survives, then the other rows of its type are
  * ticked and confirmed; Cancel or Escape leaves without linking. A spelling that is not the
  * stand-in's own has "Split off". A screen reader is told each step, and what a link or a split did.
@@ -167,17 +205,10 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
   const [ticked, setTicked] = useState<ReadonlySet<StandIn>>(new Set());
   const [said, setSaid] = useState("");
   const [error, setError] = useState<EngineError>();
-  const tab = useRef<HTMLDivElement>(null);
-  // The control that takes focus once the rows are drawn again, as the one that had it is gone: a
-  // row's, by its stand-in, or Cancel; the search box when that row has none.
-  const focusNext = useRef<string>(undefined);
+  const { tab, focusNext } = useFocusNext();
 
-  useEffect(() => {
-    const wanted = focusNext.current;
-    if (wanted === undefined) return;
-    focusNext.current = undefined;
-    (tab.current?.querySelector<HTMLElement>(`[data-focus="${wanted}"]`) ?? tab.current?.querySelector<HTMLElement>('input[type="search"]'))?.focus();
-  });
+  // Kept here, so a search that shows no row leaves the groups folded as they were.
+  const folded = useFolded(rows === "unreadable" ? undefined : rows.find((row) => row.standIn === survivor)?.type);
 
   if (rows === "unreadable") return <p className="m-auto max-w-md p-8 text-ink-muted">{errorText({ code: "stand-ins-unreadable" })}</p>;
   if (rows.length === 0) return <p className="m-auto max-w-md p-8 text-ink-muted">Stand-ins are given when you first view or download a pseudonymised file.</p>;
@@ -245,9 +276,7 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
         onChange={(event) => setSearch(event.currentTarget.value)}
         className="h-8 w-72 rounded border border-field bg-white px-2"
       />
-      <p aria-live="polite" className={shown.length === 0 ? "text-ink-muted" : "sr-only"}>
-        {shown.length === 0 ? "No stand-in or spelling matches this search." : `${plural(shown.length, "stand-in")} shown.`}
-      </p>
+      <SearchCount shown={shown.length} />
       <p role="status" className="sr-only">
         {said}
       </p>
@@ -256,7 +285,7 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
           {errorText(error)}
         </p>
       )}
-      {shown.length > 0 && <Rows rows={shown} actions={actions} />}
+      {shown.length > 0 && <Rows rows={shown} actions={actions} folded={folded} />}
       {choosing !== undefined && <ChoosingBar choosing={choosing} onLink={link} onLeave={leave} />}
     </div>
   );

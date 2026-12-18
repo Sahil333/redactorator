@@ -154,10 +154,11 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await showCleaned(page);
   await openStandIns(page);
   await linkStandIns(page, "PERSON_3", ["PERSON_2"]);
+  // Under their types, in the types' order (docs/designs/panels-and-page.md, section 1).
   expect(await standInRows(page)).toEqual([
-    ["PHONE_1", "0161 496 0123", "Phone", "1 place in 1 document"],
-    ["ADDRESS_1", "Jane Roe", "Address", "2 places in 2 documents"],
     ["PERSON_3", "Ms Roe | J. Roe", "Person", "2 places in 1 document"],
+    ["ADDRESS_1", "Jane Roe", "Address", "2 places in 2 documents"],
+    ["PHONE_1", "0161 496 0123", "Phone", "1 place in 1 document"],
   ]);
   // New files of A write the changed stand-ins.
   await show(page, spellings);

@@ -41,7 +41,7 @@ test("a drag from one page onto the next marks text on both, and leaves the runn
   const marks = page.getByRole("complementary", { name: "Marks" });
   await expect(marks.getByRole("listitem")).toHaveCount(1);
   await expect(marks).toContainText("Jane Roe,");
-  await expect(marks).toContainText("Person · pages 1–2");
+  await expect(marks).toContainText("Person · 1 place");
   const output = await applyAndDownload(page);
   await judge(crossPagePdf, output, [
     { check: "absent", values: ["Jane", "Roe"] },
@@ -78,7 +78,7 @@ test("a drag released over a page whose text is still coming is marked once the 
 
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toBeVisible({ timeout: 15_000 });
   await pickType(page, "Redacted");
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Redacted · pages 1–3");
+  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Redacted · 1 place");
 });
 
 test("switching to Draw box drops a text selection", async ({ page }) => {

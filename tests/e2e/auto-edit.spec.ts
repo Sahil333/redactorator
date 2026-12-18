@@ -4,9 +4,9 @@
 // piece 1). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER } from "./app";
-import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
+import { checked, chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, type Prepared } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, type DetectionWorkerScope } from "./fakes";
+import { fakeDetection } from "./fakes";
 import { judge } from "./oracle";
 
 const edgesPdf = fixturePath("fixtures/auto-edges.pdf");
@@ -16,33 +16,6 @@ const edgesPdf = fixturePath("fixtures/auto-edges.pdf");
 const account = "7788 2211";
 const member = ["4471-2290-5531", "4471 2290 5531"] as const;
 const shortMember = "4471.2290";
-
-type Evidence = { readonly kind: "checksum" | "format"; readonly level: "checked" | "format" } | { readonly kind: "label"; readonly level: "labelled"; readonly label: string };
-/** A value to find at each place it is written, as `identifier`. */
-type Prepared = readonly [value: string, identifier: string, evidence: Evidence];
-
-const checked: Evidence = { kind: "checksum", level: "checked" };
-const labelled: Evidence = { kind: "label", level: "labelled", label: "Acct" };
-
-/** A detection worker that answers each page with a hit at every place each prepared value is written. */
-function preparedHits(scope: DetectionWorkerScope, acted: () => void, prepared: readonly Prepared[]) {
-  scope.addEventListener("message", ({ data }) => {
-    if (data.type === "load") {
-      scope.postMessage({ type: "ready", run: data.run, packs: data.packs.map((id) => ({ id, version: "000000000000" })) });
-      return;
-    }
-    acted();
-    const text = data.chars.join("");
-    const hits = prepared.flatMap(([value, identifier, evidence]) => {
-      const found = [];
-      for (let start = text.indexOf(value); start !== -1; start = text.indexOf(value, start + 1)) {
-        found.push({ page: data.page, start, end: start + value.length, text: value, identifier, evidence: [evidence], rule: "prepared", recognizer: "prepared" });
-      }
-      return found;
-    });
-    scope.postMessage({ type: "hits", run: data.run, page: data.page, hits, errors: 0 });
-  });
-}
 
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 
@@ -181,7 +154,7 @@ test("a value with one candidate shows its type next to its places; its pencil s
   const row = rowOf(page, account);
   const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
   const type = row.getByText("Bank account number (US)", { exact: true });
-  const places = row.getByText("· 3 places, page 1", { exact: true });
+  const places = row.getByText("· 3 places", { exact: true });
   const lefts = () => Promise.all([type, places, pencil].map(async (each) => (await each.boundingBox())?.x));
   const [typeBox, placesBox] = await Promise.all([type.boundingBox(), places.boundingBox()]);
   if (typeBox === null || placesBox === null) throw new Error("The row's type or places are not on screen");
@@ -202,7 +175,7 @@ test("a value with one candidate shows its type next to its places; its pencil s
 });
 
 test("a row whose places run long keeps its pencil inside the row, in the narrowest Findings panel", async ({ page }) => {
-  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places, pages 1, 2, … and 12".
+  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places", with the step arrows and the pencil after it.
   await fakeDetection(page, preparedHits, [["Statement", "us-bank-account", checked]]);
   await openApp(page);
   await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
@@ -228,7 +201,7 @@ test("a lengthened edge marks the wider text where it is present, and the value 
   await confirmFindings(page, "Accept 1 finding?");
 
   // The marks panel lists a value's marks as one row.
-  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}Bank account number \\(US\\) · page 1`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}Bank account number \\(US\\) · 1 place`)]);
 });
 
 test("a shortened edge, dragged with the pointer, applies at every place; a later run offers the whole value again, ticked", async ({ page }) => {

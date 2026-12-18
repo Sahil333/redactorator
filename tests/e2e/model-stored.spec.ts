@@ -71,7 +71,8 @@ test("a reload during the model stage ends it as stopped: the review opens with 
   await reloaded(page);
 
   await expect(sectionHeaders(page)).toHaveText(["Patterns · 3", "Model · 2"]);
-  await expect(sectionRows(page, "Model")).toHaveText([/Statement/, /page 2/]);
+  // Under their types, Person before Company (docs/designs/panels-and-page.md, section 1).
+  await expect(sectionRows(page, "Model")).toHaveText([/page 2/, /Statement/]);
   await expect(sectionRows(page, "Model").filter({ hasText: "page 2" }).getByRole("checkbox")).not.toBeChecked();
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
   await expect(runButton(page)).toBeDisabled();
