@@ -8,7 +8,7 @@ here.
 
 Slice D1 wrote the R2 bucket and its address; how a tunnel and its public
 name are made; and the list of Cloudflare's features as found. D2 added the
-R2 write key, the live tunnel and `app`'s name. D3 adds the rules on `app`
+R2 write key, the live tunnel and `app`'s name. D3 added the rules on `app`
 and the features' switches.
 
 ## What exists, to check against
@@ -24,6 +24,7 @@ Made on 2026-12-18, before this list. Under **DNS** → **Records**:
 | `_dmarc` | `TXT`, the mail policy, its reports to `ops@localguardai.com` | DNS only |
 | `localguardai.com` | `TXT`, Google's site verification | DNS only |
 | `models` | R2, the bucket's own address (slice D1) | proxied |
+| `app` | `CNAME` to `<tunnel id>.cfargotunnel.com`, made by the live tunnel's route (slice D2) | proxied |
 
 A Zero Trust team exists, with a card on file. R2 is switched on for the
 account (slice D1): free up to 10 GB stored, 1 million writes and 10 million
@@ -117,8 +118,105 @@ file on the host.
 
       prints `401`.
 
-Until D3, no rule covers `app`: the model's pieces come from the host's own
-copy, and Cloudflare's default caching applies.
+## The rules and switches on `app.localguardai.com` (slice D3)
+
+In this order. Browser Cache TTL comes first: while it is at its default, a
+browser keeps for 4 hours whatever answer Cloudflare marks as kept, a 404
+for the marker included (`docs/designs/hosting.md`, found in slice D1,
+item 2). Each "See" runs from any machine; nothing needs a sign-in.
+
+- [ ] **Browser Cache TTL.** **Caching** → **Configuration** → **Browser
+      Cache TTL**: **Respect Existing Headers**. It is set for the whole
+      zone; the landing page is not proxied, so it is not affected. See:
+
+      ```sh
+      curl -sI https://app.localguardai.com/sw.js | grep -i '^cache-control'
+      ```
+
+      prints `cache-control: no-cache`, the server's own, where it printed
+      `max-age=14400`.
+
+- [ ] **The three cache rules.** **Caching** → **Cache Rules** → **Create
+      rule**, three times, in this order, each with **Edit expression**.
+      Cloudflare applies every rule that matches, a later one winning where
+      two set the same thing, so the three are written not to overlap; the
+      marker is left out of rule 2 so that every request for it reaches the
+      model rule. Leave each rule's other settings as offered (edge TTL and
+      browser TTL: as the answer's headers say).
+
+      | # | Name | Expression | Cache eligibility |
+      | --- | --- | --- | --- |
+      | 1 | app assets | `(http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/assets/"))` | Eligible for cache |
+      | 2 | app models | `(http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt")` | Eligible for cache |
+      | 3 | app everything else | `(http.host eq "app.localguardai.com" and not starts_with(http.request.uri.path, "/assets/") and not (starts_with(http.request.uri.path, "/models/") and http.request.uri.path ne "/models/only-in-r2.txt"))` | Bypass cache |
+
+      See: the list shows the three, in that order, each **Active**, and
+
+      ```sh
+      curl -sI https://app.localguardai.com/sw.js | grep -i '^cf-cache-status'
+      ```
+
+      prints `cf-cache-status: DYNAMIC` twice in a row, where it printed
+      `REVALIDATED`.
+
+- [ ] **The model rule.** **Rules** → **Cloud Connector** → **Cloudflare
+      R2** → **Select**. Bucket `<R2_BUCKET>`, custom domain
+      `models.localguardai.com`. Name it `app models to R2`, choose **Edit
+      expression**, and give:
+
+      ```text
+      (http.host eq "app.localguardai.com" and starts_with(http.request.uri.path, "/models/"))
+      ```
+
+      See:
+
+      ```sh
+      curl -s https://app.localguardai.com/models/only-in-r2.txt
+      ```
+
+      prints `This file is only in the model store.`, where it was a 404
+      from the server. If a 404 still comes back, **Caching** →
+      **Configuration** → **Custom Purge** → **URL**:
+      `https://app.localguardai.com/models/only-in-r2.txt`, then ask again.
+
+- [ ] **The features that must be off.** Each one in the table of "The
+      features", below, whose "As found" is "on" and whose "Must be" is
+      "off": switch it off where the table says. See, for Network Error
+      Logging:
+
+      ```sh
+      curl -sI https://app.localguardai.com/ | grep -iE '^(nel|report-to):'
+      ```
+
+      prints nothing, where it printed both. For the managed `robots.txt`:
+
+      ```sh
+      curl -s -o /dev/null -w '%{http_code}\n' https://app.localguardai.com/robots.txt
+      ```
+
+      prints `404`, the server's own answer, where it printed `200` and
+      Cloudflare's text about content signals.
+
+- [ ] **The features that must stay off.** Each row whose "As found" is
+      already the "Must be": open its page and see it so. Cloudflare adds
+      features; a switch on these pages that is on and is not in the table
+      is written into it and settled with the owner.
+
+- [ ] **No security rule on `/api/` or `/models/`.** **Security** →
+      **Security rules**: no custom rule and no rate limiting rule whose
+      expression covers `/api/*` or `/models/*` and whose action is to
+      challenge or block. A challenge would reach the app as an answer it
+      does not expect (`docs/designs/hosting.md`, section 5).
+
+- [ ] **The check.** From a checkout of `origin/main`:
+
+      ```sh
+      bash deploy/release --check
+      ```
+
+      See: `The check passed. Recorded <id> as the release in use`. When it
+      fails, each line names a path and what is wrong with it, and the
+      section of this file to look at.
 
 ## Slice D1's throwaway set-up on `proof.localguardai.com`
 
@@ -153,13 +251,14 @@ set-up** below.
       matches the name until the tunnel's route exists, and
       **Ignore and deploy rule anyway** is right.
 
-## Features that change a page, add a request or serve an old copy
+## The features
 
-Read from the dashboard by an owner during slice D1. D3 switches each off on
-the zone and writes where its switch is.
-
-As read on 2026-12-18, on the free plan. D3 writes where each switch is and
-sets it; "Found when building", item 5, in the design has the reasons.
+The features that change a page, add a request or serve an old copy. Read
+from the dashboard by an owner in slice D1, on 2026-12-18, on the free plan;
+set as "Must be" says in slice D3. "Found when building", item 5, in the
+design has the reasons. The check of `deploy/release` sees the headers and
+bytes some of them change; it cannot see an extra request a browser makes,
+which is why the list is kept.
 
 | Feature | Where | As found | Must be |
 | --- | --- | --- | --- |

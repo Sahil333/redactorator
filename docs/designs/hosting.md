@@ -791,11 +791,13 @@ reason.
 **The check after each release.** The release command runs it; an owner can
 also run it alone (`deploy/release --check`). For `/`, `/sw.js`,
 `/model-files.json`, every other file at the top of the release's `dist`
-folder, and one file under `/assets/`, it asks twice through
-`https://app.localguardai.com` and once on the host, straight from the
-server, and fails unless:
+folder, one file under `/assets/`, the account call `/api/v1/account` and
+`/robots.txt`, it asks twice through `https://app.localguardai.com` and once
+on the host, straight from the server, and fails unless:
 
-*   the bytes through Cloudflare are the bytes from the server;
+*   the status and the bytes through Cloudflare are the server's. For
+    `/robots.txt` the server's answer is a 404; Cloudflare's managed
+    `robots.txt` would answer 200 in its place (slice D3);
 *   the security policy header and the two `Cross-Origin-` headers the
     server sends (`server/headers.ts`) arrive with the same values;
 *   no answer through Cloudflare carries `Set-Cookie`, `NEL`, `Report-To` or
@@ -804,7 +806,9 @@ server, and fails unless:
 *   every answer outside `/assets/` is marked `cf-cache-status: DYNAMIC`, on
     both requests, the marker included (Found, item 5). Any other marking
     (`HIT`, `MISS`, `EXPIRED`, `REVALIDATED`, `BYPASS`) fails;
-*   the marker is found.
+*   the file under `/assets/` is marked `HIT` on the second request, which
+    shows Cloudflare keeps it (H1) (slice D3);
+*   the marker is found: it answers 200.
 
 The check shows that Cloudflare changes no byte and no header the app relies
 on, and keeps no copy it should not. It cannot show that a browser makes no
@@ -886,7 +890,9 @@ release's folder:
 4.  On the host, runs the pack's own commands straight from the pack file:
     `install`, if the host has never had one; then `place`; then, from the
     placed release, `switch`.
-5.  If the host's services are running, runs the check of section 5.
+5.  If the server runs on the host, runs the check of section 5. On a host
+    where it does not run yet (section 10, step 2), it says so and checks and
+    records nothing.
 6.  If the check passed, records the release's id as the one in use, in a
     second value attached to the project. A rebuilt host is given this
     release.
@@ -897,6 +903,9 @@ same commit.
 
 `--to <id>` goes back, or forward, to a release the host already holds:
 steps 1, 4 (the switch only), 5 and 6, with nothing built or copied.
+
+`--check` is steps 5 and 6 alone, for the release in use. It refuses
+nothing of step 1, since it builds and switches nothing.
 
 **On the host**, the commands the release runs:
 

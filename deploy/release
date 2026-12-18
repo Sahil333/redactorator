@@ -6,10 +6,15 @@
 #   deploy/release --emergency   the same with the build that removes the service worker from every
 #                                browser (server/README.md, "The emergency release")
 #   deploy/release --to <id>     switches to a release the host already holds; nothing is built
+#   deploy/release --check       checks the release in use; nothing is built or switched
 # It refuses uncommitted changes, a commit not on origin/main, an app with no record key, and a
-# commit from before payment could be switched off. It does not run the tests: that they passed on
-# this commit is the owner's word. Slice D3 adds the check through Cloudflare and the record of the
-# release in use.
+# commit from before payment could be switched off; --check refuses nothing. It does not run the
+# tests: that they passed on this commit is the owner's word.
+# After a switch, and with --check, when the server runs on the host, it checks what comes through
+# Cloudflare against what the server sends (the design's section 5) and, if that passes, records the
+# release in use as the project's value redactorator-live-release. A host where the server does
+# not run yet is neither checked nor recorded: run --check after redactorator-go-live.
+# The machine that runs it has macOS's bash 3.2, so this file uses nothing newer.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,11 +34,176 @@ case "${1:-}" in
   "") [[ $# -eq 0 ]] || mode=usage ;;
   --emergency) [[ $# -eq 1 ]] && mode=emergency || mode=usage ;;
   --to) [[ $# -eq 2 && $2 =~ ^[0-9a-f]{12}(-emergency)?$ ]] && mode=to || mode=usage ;;
+  --check) [[ $# -eq 1 ]] && mode=check || mode=usage ;;
   *) mode=usage ;;
 esac
 if [[ $mode == usage ]]; then
-  echo "Usage: deploy/release [--emergency | --to <id>], the id 12 hex digits with -emergency or not" >&2
+  echo "Usage: deploy/release [--emergency | --to <id> | --check], the id 12 hex digits with -emergency or not" >&2
   exit 2
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The check (the design's section 5). The headers whose values must arrive as the server sent them,
+# and those no answer through Cloudflare may carry.
+compared=(cache-control content-security-policy cross-origin-opener-policy cross-origin-embedder-policy)
+absent=(set-cookie nel report-to speculation-rules)
+# Only the model store holds it, so it is found through the app's address only when the model rule
+# sends /models/ to R2 (deploy/models uploads it).
+marker=/models/only-in-r2.txt
+
+# The value of the header `name` in the header file `file`; nothing if the answer has none.
+header() {
+  awk -v name="$1" 'BEGIN { name = tolower(name) ":" }
+    { sub(/\r$/, "") }
+    tolower(substr($0, 1, length(name))) == name { sub(/^[^:]*:[ \t]*/, ""); print; exit }' "$2"
+}
+
+# Run on the host as the login proxy's user: whether the server runs, the release in use, and the
+# server's own answer from 127.0.0.1 to each path the check asks for, one tab-separated line each:
+# `served`, the path, the status, the SHA-256 of the body and the value of each header of
+# `compared`. The paths: `/`, every file at the top of the built app, one file under `/assets/`, an
+# account call, and `/robots.txt`, which Cloudflare's managed robots.txt would answer in the
+# server's place. `header` and `compared` are sent with it.
+read -r -d '' served_on_host <<'EOF' || true
+set -euo pipefail
+if ! systemctl is-active --quiet redactorator; then
+  echo "not-running"
+  exit 0
+fi
+source /opt/redactorator/current/host/common
+load_settings
+printf 'release\t%s\n' "$(basename "$(readlink -e "$CURRENT")")"
+paths=(/ /robots.txt /api/v1/account)
+for file in "$APP_DIR"/*; do
+  [[ -f $file ]] && paths+=("/${file##*/}")
+done
+# The smallest, so the check stays quick.
+paths+=("/assets/$(find "$APP_DIR/assets" -maxdepth 1 -type f -printf '%s %f\n' | sort -n | head -n 1 | cut -d ' ' -f 2)")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for path in "${paths[@]}"; do
+  status=$(curl -sS -o "$work/body" -D "$work/head" -w '%{http_code}' "http://127.0.0.1:$PORT$path") || true
+  fields=(served "$path" "$status" "$(sha256sum <"$work/body" | cut -d ' ' -f 1)")
+  for name in "${compared[@]}"; do
+    fields+=("$(header "$name" "$work/head")")
+  done
+  (IFS=$'\t' && echo "${fields[*]}")
+done
+EOF
+
+# Field `n` of the server's line for `path`, counted from 1 as awk counts.
+served() {
+  awk -F '\t' -v path="$1" -v n="$2" '$1 == "served" && $2 == path { print $n }' "$work/served"
+}
+
+# Asks for `path` through Cloudflare as a browser would, compressed; prints the status and leaves
+# the header and the decoded body in $work.
+through_cloudflare() {
+  curl -sS --compressed -o "$work/body" -D "$work/head" -w '%{http_code}' "$APP_URL$1" || true
+}
+
+fault() { echo "$1" >>"$work/faults"; }
+
+# What must hold of any answer through Cloudflare to the request numbered `round` for `path`.
+nothing_added() {
+  local name
+  for name in "${absent[@]}"; do
+    if grep -qi "^$name:" "$work/head"; then
+      fault "$1: the answer through Cloudflare carries $name (deploy/cloudflare.md, \"The features\")."
+    fi
+  done
+}
+
+# Compares `path` asked twice through Cloudflare with the server's own answer.
+compare() {
+  local path=$1 round status marking name value expected i
+  for round in 1 2; do
+    status=$(through_cloudflare "$path")
+    expected=$(served "$path" 3)
+    if [[ $status != "$expected" ]]; then
+      fault "$path: answered $status through Cloudflare, $expected by the server: Cloudflare answers in its place (deploy/cloudflare.md, \"The features\")."
+    elif [[ $(shasum -a 256 <"$work/body" | cut -d ' ' -f 1) != "$(served "$path" 4)" ]]; then
+      fault "$path: the bytes through Cloudflare are not the server's: Cloudflare changes the file (deploy/cloudflare.md, \"The features\")."
+    fi
+    i=5
+    for name in "${compared[@]}"; do
+      value=$(header "$name" "$work/head")
+      expected=$(served "$path" $i)
+      if [[ $value != "$expected" ]]; then
+        fault "$path: $name is \"$value\" through Cloudflare, \"$expected\" from the server (deploy/cloudflare.md, \"The rules and switches\": Browser Cache TTL for cache-control)."
+      fi
+      i=$((i + 1))
+    done
+    nothing_added "$path"
+    marking=$(header cf-cache-status "$work/head")
+    if [[ $path == /assets/* ]]; then
+      if [[ $round == 2 && $marking != HIT ]]; then
+        fault "$path: marked \"$marking\" on the second request, not HIT: Cloudflare keeps no copy of /assets/ (deploy/cloudflare.md, cache rule 1)."
+      fi
+    elif [[ $marking != DYNAMIC ]]; then
+      fault "$path: marked \"$marking\" on request $round, not DYNAMIC: Cloudflare keeps a copy (deploy/cloudflare.md, cache rule 3)."
+    fi
+  done
+}
+
+# Asks for the marker twice through Cloudflare: R2 must answer, and Cloudflare keep no copy.
+marker_found() {
+  local round status marking
+  for round in 1 2; do
+    status=$(through_cloudflare "$marker")
+    if [[ $status != 200 ]]; then
+      fault "$marker: answered $status through Cloudflare, not 200: the model rule does not send /models/ to R2 (deploy/cloudflare.md, \"The rules and switches\")."
+    fi
+    marking=$(header cf-cache-status "$work/head")
+    if [[ $marking != DYNAMIC ]]; then
+      fault "$marker: marked \"$marking\" on request $round, not DYNAMIC: cache rule 2 must leave the marker out (deploy/cloudflare.md)."
+    fi
+    nothing_added "$marker"
+  done
+}
+
+# Steps 5 and 6 of the design's section 7: checks the release in use through Cloudflare and, if the
+# check passes, records it as the release in use. `expected`, when given, is the release just
+# switched to, which the host must be using.
+check_and_record() {
+  local expected=${1:-} release path
+  on_host "$(declare -f header)
+compared=(${compared[*]})
+$served_on_host" | tr -d '\r' >"$work/served"
+  if grep -qx not-running "$work/served"; then
+    echo "The server does not run on the host, so nothing was checked or recorded. After redactorator-go-live, run deploy/release --check."
+    return
+  fi
+  release=$(awk -F '\t' '$1 == "release" { print $2 }' "$work/served")
+  if [[ -z $release ]] || ! grep -q '^served' "$work/served"; then
+    echo "The host did not give the server's answers; nothing was checked or recorded." >&2
+    exit 1
+  fi
+  if [[ -n $expected && $release != "$expected" ]]; then
+    echo "The host uses $release, not $expected; nothing was checked or recorded." >&2
+    exit 1
+  fi
+  echo "Checking $release through $APP_URL."
+  : >"$work/faults"
+  awk -F '\t' '$1 == "served" { print $2 }' "$work/served" >"$work/paths"
+  while read -r path; do
+    compare "$path"
+  done <"$work/paths"
+  marker_found
+  if [[ -s $work/faults ]]; then
+    awk '!seen[$0]++' "$work/faults" >&2
+    echo "The check failed. $release is in use on the host but is not recorded as the release in use. Put right what it names and run deploy/release --check, or go back with deploy/release --to <id>." >&2
+    exit 1
+  fi
+  gc compute project-info add-metadata --metadata="redactorator-live-release=$release"
+  echo "The check passed. Recorded $release as the release in use (redactorator-live-release)."
+}
+
+if [[ $mode == check ]]; then
+  check_and_record
+  exit
 fi
 
 cd "$repo"
@@ -59,13 +229,12 @@ fi
 
 if [[ $mode == to ]]; then
   on_host "sudo /opt/redactorator/releases/$2/host/switch $2"
+  check_and_record "$2"
   exit
 fi
 
 id=$(git rev-parse --short=12 HEAD)
 [[ $mode == emergency ]] && id="$id-emergency"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 
 # The pack, by the recipe of deploy/README.md, "The pack".
 if [[ $mode == emergency ]]; then pnpm build --mode remove-worker; else pnpm build; fi
@@ -93,4 +262,5 @@ on_host "set -e
   [ -d /opt/redactorator/releases ] || sudo /tmp/$id-host/host/install
   sudo /tmp/$id-host/host/place /tmp/$pack
   sudo /opt/redactorator/releases/$id/host/switch $id"
-echo "Released $id. D3 adds the check through Cloudflare."
+echo "Released $id."
+check_and_record "$id"

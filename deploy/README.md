@@ -13,7 +13,8 @@ real name, address or secret is ever written into a tracked file.
 Slice D1 wrote: a second machine's `gcloud` configuration, the project's
 set-up, the pack, and the proof. Slice D2 wrote: the first host, secrets and
 settings, the model, releases, going back, the emergency release and the
-`account` command. Later slices add the check, the alerts and the rebuild.
+`account` command. Slice D3 wrote the check through Cloudflare and the
+release in use. Later slices add the alerts and the rebuild.
 
 Every command below runs from the repository's folder, on an owner's own
 machine unless it says "on the host". That machine needs the Google Cloud
@@ -243,8 +244,9 @@ command that makes something in Google Cloud for the first time.
    See: `https://app.localguardai.com/api/v1/account` answers 401 with
    `signed-out`, and `https://app.localguardai.com/api/v1/backups` answers
    200.
-
-The step that records the release as in use comes with slice D3.
+5. In Cloudflare's dashboard, the rules and switches on `app`
+   (`deploy/cloudflare.md`, slice D3). Then `bash deploy/release --check`
+   (below), which records the release as in use.
 
 ## What is on the host
 
@@ -291,7 +293,8 @@ bash deploy/release
 It refuses uncommitted changes, a commit not on `origin/main`, an
 `app/account/keys.ts` with no key, and a commit from before `adf1f4b`. It
 builds, makes the pack, copies it through the login proxy, and on the host
-places it beside the release in use and switches. See, at the end:
+places it beside the release in use and switches; then it runs the check
+(below) and, if it passes, records the release as in use. See:
 `Switched from <the id left> to <the id>`, and the services it restarted if
 running: the server when the built server, the driver, its start script or
 its service file changed; Litestream when its start script, service file or
@@ -300,8 +303,12 @@ all three when `host/common` changed. A release that changes none of these
 restarts nothing. A tab that
 was open shows "A new version is ready".
 
+Then `The check passed. Recorded <id> as the release in use`.
+
 If placing fails (little disk, a model piece the store lacks or that is
-wrong), the release in use is untouched and the message says why.
+wrong), the release in use is untouched and the message says why. If the
+check fails, the new release is in use but not recorded: put right what the
+check names, or go back with `--to`.
 
 ## Going back
 
@@ -313,7 +320,8 @@ Switches to a release the host holds, from the release's own `switch`.
 Nothing is built or copied. The ids are the folders in
 `/opt/redactorator/releases/`, and the switch log has each change. The asset
 files of the release left are copied into the one entered, so a tab opened
-during the release left still finds its files.
+during the release left still finds its files. It then checks and records
+the release, as a release does.
 
 ## The emergency release
 
@@ -324,6 +332,48 @@ bash deploy/release --emergency
 The same as a release, built with `--mode remove-worker`
 (`server/README.md`, "The emergency release"), with the id
 `<commit>-emergency`.
+
+## The check through Cloudflare
+
+```sh
+bash deploy/release --check
+```
+
+Run by every release, `--to` and `--emergency` once the server runs on the
+host, and alone at any time; alone it builds and switches nothing, and
+refuses nothing about the checkout. It shows that Cloudflare changes no byte
+and no header the app relies on and keeps no copy it should not (the
+design's section 5). Through the login proxy it reads the release in use and
+asks the server on the host, at `127.0.0.1`, for `/`, every file at the top
+of the built app, the smallest file under `/assets/`, `/api/v1/account` and
+`/robots.txt`. It asks for each twice through `<APP_URL>`, as a browser
+would, and fails unless, each time:
+
+- the status and the bytes are the server's;
+- `Cache-Control`, `Content-Security-Policy`, `Cross-Origin-Opener-Policy`
+  and `Cross-Origin-Embedder-Policy` have the server's values;
+- there is no `Set-Cookie`, `NEL`, `Report-To` or `Speculation-Rules`;
+- `cf-cache-status` is `DYNAMIC`, outside `/assets/`; the file under
+  `/assets/` is `HIT` the second time.
+
+It also asks twice for the marker, `/models/only-in-r2.txt`, which only the
+model store holds: it must answer 200, `DYNAMIC`, with none of those four
+headers.
+
+Each failure is one line naming the path, what came through Cloudflare, and
+the part of `deploy/cloudflare.md` to look at. When it passes, the release in
+use is recorded as the project's value `redactorator-live-release`; a
+rebuilt host is given that commit (the design's section 10). See it:
+
+```sh
+CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud compute project-info describe --project <PROJECT> \
+  --format="value(commonInstanceMetadata.items.redactorator-live-release)"
+```
+
+On a host where the server does not run yet, nothing is checked or recorded
+and it says so: run it again after `redactorator-go-live`. It cannot see an
+extra request a browser makes; the switched-off list of
+`deploy/cloudflare.md` stands for that.
 
 ## Changing a secret or a setting
 

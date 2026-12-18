@@ -12,6 +12,9 @@ const restrictedKey = ["rk", "live", tail].join("_");
 const webhookSecret = ["whsec", tail].join("_");
 const razorpayKeyId = (mode: string) => ["rzp", mode, "AbCdEf01234567"].join("_");
 const razorpaySecret = "AbCdEf0123456789xyZ01234";
+// A tunnel's token is base64 of JSON with the keys a, t and s; this one's values are made up.
+const tunnelToken = (json: Record<string, string>) => Buffer.from(JSON.stringify(json)).toString("base64");
+const tunnel = { a: "0123456789abcdef0123456789abcdef", t: "01234567-89ab-cdef-0123-456789abcdef", s: "AbCdEf0123456789xyZAbCdEf0123456789xyZAbCdE=" };
 const privateKey = (label: string) => [`${"-".repeat(5)}BEGIN ${label}${"-".repeat(5)}`, "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg", `${"-".repeat(5)}END ${label}${"-".repeat(5)}`].join("\n");
 
 test.each([
@@ -26,6 +29,7 @@ test.each([
   ["a private key block", privateKey("EC PRIVATE KEY")],
   ["a private key block", privateKey("OPENSSH PRIVATE KEY")],
   ["a private key block", privateKey("PGP PRIVATE KEY BLOCK")],
+  ["a Cloudflare tunnel token", `TUNNEL_TOKEN=${tunnelToken(tunnel)}`],
 ])("%s is found, by its line", (kind, text) => {
   expect(secretsIn("notes.md", `first line\n${text}\nlast line`)).toEqual([{ file: "notes.md", line: 2, kind }]);
 });
@@ -40,6 +44,8 @@ test.each([
   ["a Razorpay key id the design writes with an ellipsis", ["rzp", "live", "…"].join("_")],
   ["a Razorpay secret taken from a setting", "RAZORPAY_KEY_SECRET: razorpayStandInSettings.keySecret,"],
   ["a made-up Razorpay secret with hyphens", "RAZORPAY_WEBHOOK_SECRET=e2e-webhook-secret"],
+  ["a string as long as a tunnel token, of another JSON", tunnelToken({ t: tunnel.t, a: tunnel.a, s: tunnel.s })],
+  ["a tunnel token's start, as the runbook writes it", "184 characters starting `eyJhIjoi`"],
   ["the design's description of the patterns", "a Stripe live key (`sk_live_` or `rk_live_` followed by 16 or more letters or digits)"],
 ])("%s is not a secret", (_name, text) => {
   expect(secretsIn("notes.md", text)).toEqual([]);
