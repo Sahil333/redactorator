@@ -28,10 +28,11 @@ fi
 changed() {
   [[ -z $from ]] || ! diff -rq "$from/$1" "$to/$1" >/dev/null 2>&1
 }
-# Puts `file` in place at `target` if it differs; true if it did.
+# Puts `file` in place at `target` if it differs; true if it did. Called in a condition, where
+# set -e does not stop the script, so a failed install stops it here.
 put() {
   cmp -s "$1" "$2" && return 1
-  install -m 0644 "$1" "$2"
+  install -m 0644 "$1" "$2" || exit 1
 }
 
 restart=()
