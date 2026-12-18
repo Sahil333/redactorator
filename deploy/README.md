@@ -248,6 +248,50 @@ command that makes something in Google Cloud for the first time.
    (`deploy/cloudflare.md`, slice D3). Then `bash deploy/release --check`
    (below), which records the release as in use.
 
+## A rebuilt host
+
+When the host is lost, or to move it (the design's section 10). An owner,
+or Claude with an owner present, who says yes before the delete. Nothing
+changes at Cloudflare or Auth0: the tunnel's token, the secrets and the
+settings stay in the project.
+
+Before, if the old host still answers: `<APP_URL>/api/v1/backups` answers
+200, and the newest object under the backup is recent:
+
+```sh
+CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud storage ls -l -r "gs://<BACKUP_BUCKET>/accounts/**" \
+  --project <PROJECT> | sort -k2 | tail -3
+```
+
+Note an account that exists, and what `sudo redactorator-account show
+<email>` prints for it. Then:
+
+1. `bash deploy/gcp/host <the old name> --delete`. `gcloud` names the
+   machine and asks. Until this is done the next step refuses, so two
+   Litestreams never copy to one backup.
+2. Put a new name in `HOST_NAME` in `deploy/names.env` first, since the
+   release, `deploy/gcp/settings` and `deploy/gcp/secrets --replace` reach
+   the host by it; then `bash deploy/gcp/host <HOST_NAME>`.
+3. Check out the commit recorded as in use (`redactorator-live-release`, as
+   "The check through Cloudflare" shows; the first 12 hex digits), and run
+   `bash deploy/release`, with `--emergency` if the recorded id ends in
+   `-emergency`. It installs, places and switches, starts nothing, and says
+   the host has not gone live.
+4. On the host: `sudo redactorator-restore`. It brings the newest backup
+   back and asks for an address: give the one noted before, and see the same
+   account. Then `sudo redactorator-go-live`, which prints `active` three
+   times.
+5. `bash deploy/release --check`. It passes and records the release again.
+
+Then: sign in through `<APP_URL>` as the account noted before. The app's
+check-in after a sign-in writes to the accounts file (the server logs each
+record it gives), and a new object appears under the backup within a
+minute. `<APP_URL>/api/v1/backups` answers 200. The alerts opened
+while the host was gone close by themselves within about 10 minutes. Both
+owners change `HOST_NAME` in their own copy of `deploy/names.env`.
+
+REBUILD_RECORD
+
 ## What is on the host
 
 - `/opt/redactorator/releases/<id>/`: each release; `/opt/redactorator/current`
@@ -407,6 +451,61 @@ private file, then `RECORD_KEY_ID` set to the reserve's id in
 server signs with the new key under the old id in between. A release then
 removes the leaked public half from `app/account/keys.ts` and adds a new
 reserve.
+
+## The alerts
+
+An owner, or Claude with an owner's yes, once for the project (the design's
+section 9):
+
+```sh
+bash deploy/gcp/watch
+```
+
+It finds the email destination that exists for `<ALERT_EMAIL>` (in the
+console, **Monitoring** → **Alerting** → **Edit notification channels**,
+"Ops mailbox") and stops if there is none or more than one. It makes three
+uptime checks, each asking `<APP_URL>` over HTTPS every 5 minutes from every
+region Google offers, with 10 seconds to answer:
+
+| Check and alert | Asks for | Passes when |
+| --- | --- | --- |
+| The server answers | `/api/v1/account`, with no cookie | 401, with `signed-out` in the answer |
+| The model rule works | `/models/only-in-r2.txt`, the marker only R2 holds | 200, with `only in the model store` |
+| Backups are being copied | `/api/v1/backups` | 200, with `copying`: Litestream's heartbeat reached the server in the last 10 minutes |
+
+and an alert of the same name on each. An alert opens when no region's check
+has passed for 10 minutes, two checks in a row, and emails `<ALERT_EMAIL>`;
+it closes once a check passes again and emails again. Running it again
+changes nothing that is there, and says so for each. It does not make or
+change a budget: the spending alert is the owner's. See, at the end: the
+three checks and the three alerts listed.
+
+What each email means and what to do:
+
+- **The server answers.** Cloudflare, the tunnel or the server stopped; the
+  email cannot say which. On the host: `systemctl is-active redactorator
+  cloudflared`, then `journalctl -u <service>`. Stopping the server also
+  opens "Backups are being copied", since that answer comes from the server.
+- **The model rule works.** The marker is not found, so Cloudflare's model
+  rule no longer sends `/models/` to R2 and new downloads come from the host's
+  copy. In Cloudflare's dashboard, **Rules** → **Cloud Connector**: the rule
+  `app models to R2` is there and on (`deploy/cloudflare.md`).
+- **Backups are being copied.** Litestream sent no heartbeat for 10 minutes:
+  it stopped, or a change could not reach the bucket. On the host:
+  `systemctl is-active litestream`, then `journalctl -u litestream`. Changes
+  made meanwhile are copied once it runs again.
+
+The results are in the console under **Monitoring** → **Uptime checks**, and
+the open and closed alerts under **Monitoring** → **Alerting**.
+
+**Each alert made to fire once** (slice D4, 2026-12-19, times in UTC; India
+is 5½ hours ahead):
+
+| Alert | The fault | Fault at | Alert opened | Email at `ops@` | Put back | Closed |
+| --- | --- | --- | --- | --- | --- | --- |
+| The model rule works | the rule switched off in Cloudflare's dashboard | MODEL_FAULT | MODEL_OPEN | MODEL_EMAIL | MODEL_BACK | MODEL_CLOSED |
+| Backups are being copied | `sudo systemctl stop litestream` on the host | BACKUP_FAULT | BACKUP_OPEN | BACKUP_EMAIL | BACKUP_BACK | BACKUP_CLOSED |
+| The server answers | `sudo systemctl stop redactorator` on the host | SERVER_FAULT | SERVER_OPEN | SERVER_EMAIL | SERVER_BACK | SERVER_CLOSED |
 
 ## The pack
 
