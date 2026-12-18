@@ -305,7 +305,8 @@ restore's own `litestream restore` was run on the old host into a temporary
 folder, as the server's user: the file passed SQLite's `integrity_check` with
 the live file's counts, and was removed. Each step as written, by Claude, the
 owner saying yes to the delete; step 3's `pnpm install` was left out, since
-the lockfile at the recorded commit was the same as at the branch's:
+the lockfile at the recorded commit was the same as at the branch's, and
+step 4's address was given on the restore's input:
 
 | Step | From | To | Took |
 | --- | --- | --- | --- |
@@ -553,7 +554,7 @@ minute or two of them, and did not note the exact minutes:
 
 | Alert | The fault | Fault at | Alert opened | Fault to opening | Put back | Closed |
 | --- | --- | --- | --- | --- | --- | --- |
-| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23 | 20:35:43 | 12 min 25 s | 21:06 | 21:07:58 |
+| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23:18, the first 404 | 20:35:43 | 12 min 25 s | 21:06 | 21:07:58 |
 | Backups are being copied | `sudo systemctl stop litestream` on the host | 20:20:00 | 20:42:16 | 22 min 16 s | 21:07:21 | 21:10:07 |
 | The server answers | `sudo systemctl stop redactorator` on the host | 21:14:11 | 21:26:14 | 12 min 3 s | 21:27:03 | 21:28:42 |
 
@@ -581,7 +582,8 @@ An owner, on a day of their choosing:
   redactorator`; for the other two, the `.deb` downloaded from the address
   `install` names, checked with `sha256sum -c` against the new SHA-256,
   `dpkg -i` on it, then `systemctl try-restart` on `litestream` or
-  `cloudflared`. Not yet done on the live host.
+  `cloudflared`. If `dpkg` asks about `/etc/litestream.yml`, keep the
+  installed one: it is ours (`deploy/host/litestream.yml`). Not yet done on the live host.
 - **The check.** `bash deploy/release --check`, since Cloudflare adds
   features and none is checked between releases.
 - **Cloudflare's usage.** In Cloudflare's dashboard, **R2**: the model's
