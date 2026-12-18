@@ -22,7 +22,6 @@ export interface Labels {
   readonly words: readonly string[];
   readonly side: LabelSide;
   readonly distance: number;
-  /** Whether the search for a label goes on past a block end. */
   readonly acrossBlocks: boolean;
 }
 
