@@ -257,7 +257,8 @@ changes at Cloudflare or Auth0: the tunnel's token, the secrets and the
 settings stay in the project.
 
 Before, if the old host still answers: `<APP_URL>/api/v1/backups` answers
-200, which says every change has been copied. The newest object under the
+200, which says Litestream's heartbeat came in the last 10 minutes, so every
+change up to then was copied. The newest object under the
 backup shows when the accounts file last changed; with nothing changing,
 Litestream writes nothing, so it may be hours old:
 
@@ -279,10 +280,11 @@ Then:
    the host by it; then `bash deploy/gcp/host <HOST_NAME>`.
 3. Check out the commit recorded as in use (`redactorator-live-release`, as
    "The check through Cloudflare" shows; the first 12 hex digits), and run
-   `bash deploy/release`, with `--emergency` if the recorded id ends in
+   `pnpm install`, then `bash deploy/release`, with `--emergency` if the
+   recorded id ends in
    `-emergency`. It installs, places and switches, starts nothing, and says
    the host has not gone live. Check out the branch you were on again once
-   step 5 has passed.
+   step 5 has passed, and run `pnpm install` there too.
 4. On the host: `sudo redactorator-restore`. It brings the newest backup
    back and asks for an address: give the one noted before, and see the same
    account. Then `sudo redactorator-go-live`, which prints `active` three
@@ -298,8 +300,7 @@ their own copy of `deploy/names.env`.
 
 **Practised once** (slice D4, 2026-12-18 in UTC, the 19th in India), on the
 live host, with the owner present and only the owners' test accounts on it.
-Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old
-(the alerts' trials had just restarted Litestream),
+Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old,
 and the release recorded was the one checked out. As a trial of step 4, the
 restore's own `litestream restore` was run on the old host into a temporary
 folder, as the server's user: the file passed SQLite's `integrity_check` with
@@ -331,8 +332,8 @@ sign in again and to read this section.
   the new host, matched the live file's counts and passed `integrity_check`.
 - The app answered again at 21:45:01, about 6 minutes after the delete
   began. No region went 10 minutes without a pass, so no alert opened; an
-  outage shorter than about 10 minutes opens none. The server's and the backups' checks each recorded one round of
-  failures from every region; the marker, which R2 serves, never failed. A
+  outage shorter than about 10 minutes opens none. The server's and the backups' checks each recorded failures from
+  every region; the marker, which R2 serves, never failed. A
   rebuild that takes longer opens "The server answers" and
   "Backups are being copied", and they close once the new host answers.
 - Nothing changed at Cloudflare or Auth0: the tunnel took the new host's
@@ -773,8 +774,8 @@ identity.
 
 The alert, made with Monitoring's REST address (`POST
 https://monitoring.googleapis.com/v3/projects/<P>/alertPolicies`), since
-`gcloud` makes alert policies only in its alpha and beta commands (slice D4
-found them outside those in `gcloud` 580): a
+slice D1 found `gcloud` making alert policies only in its alpha and beta
+commands (slice D4 found them outside those in `gcloud` 580): a
 `conditionAbsent` of `7200s` on
 
 ```text

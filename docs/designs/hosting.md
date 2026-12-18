@@ -484,8 +484,8 @@ alerts" and "A rebuilt host", has the times. What it found:
 4.  **Holds: the rebuild, practised once,** as section 10 gives it, with
     the scripts on main: 7 minutes 25 seconds from the delete to the
     passing check (H10). Claude ran each step with the owner present, who
-    said yes to the delete; no second owner followed the runbook alone, so
-    that part of H7 is still to be seen. Before the delete, the restore's own `litestream
+    said yes to the delete. The runbook is finished; no second owner has
+    yet followed it alone. Before the delete, the restore's own `litestream
     restore` was tried on the old host into a temporary folder, and after
     it a second trial restore read what Litestream wrote on the new host;
     both matched the live file. Litestream, started on the restored file,

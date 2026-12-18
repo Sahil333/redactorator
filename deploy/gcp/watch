@@ -71,7 +71,7 @@ uptime_check() {
     echo "The uptime check \"$title\" exists; left as it is." >&2
   fi
   if [[ -z $ids || $ids == *$'\n'* ]]; then
-    echo "There is not exactly one uptime check named \"$title\": delete the extra ones in the console, then run this again." >&2
+    echo "There is not exactly one uptime check named \"$title\". If it was just made, Google may not list it yet: run this again. Otherwise delete the extra ones in the console, then run this again." >&2
     exit 1
   fi
   echo "$ids"
