@@ -396,12 +396,15 @@ describe("Auto mode", () => {
     ]);
   });
 
-  test("a hit of a rejected value is left out, and a run with nothing to offer opens no findings review", async () => {
-    const { session, id, parts, ended } = await autoSession({ rejected: ["123456789"], answer: () => [hit("123-45-6789", 4)] });
+  test("a hit of a rejected value is offered unticked; ticking it at the Accept marks it and takes it out of the rejected values", async () => {
+    const { session, id, parts, ended } = await autoSession({ rejected: ["123456789", "987654321"], answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.has(id)).toBe(false);
-    expect(parts().detection.get(id)?.notices.patterns).toEqual({ kind: "nothing-found", ended: "finished", notSearched: [] });
+    expect(parts().findings.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
+
+    expect(session.findings.setTicked(id, "patterns", "123456789", true)).toEqual({ ok: true, value: undefined });
+    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 1, marks: 1 } });
+    expect(parts().record.present.project.documents[0]?.rejected).toEqual(["987654321"]);
   });
 
   test("a lost mark does not count as a mark of its value", async () => {

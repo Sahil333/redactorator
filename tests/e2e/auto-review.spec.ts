@@ -1,5 +1,5 @@
 // A findings review ends in marks: Confirm marks the ticked values and rejects the unticked ones,
-// one undo takes the marks back, Close keeps nothing, and approving is a separate act
+// which a later run offers again unticked, one undo takes the marks back, Close keeps nothing, and approving is a separate act
 // (docs/designs/auto-mode.md, slice R1). Every download is judged by the outside checker.
 import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -160,7 +160,7 @@ function acrossLineHit(scope: DetectionWorkerScope, acted: () => void) {
   });
 }
 
-test("confirm marks every place of each ticked value with its identifier, after a dialog that counts both; a later run offers neither again", async ({ page }) => {
+test("confirm marks every place of each ticked value with its identifier, after a dialog that counts both; a later run offers the unticked value again, unticked, and ticking it then marks it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
@@ -170,7 +170,7 @@ test("confirm marks every place of each ticked value with its identifier, after 
   await expect(confirmButton(page)).toHaveText("Accept");
   await confirmButton(page).click();
   const dialog = page.getByRole("dialog", { name: "Accept 2 findings?" });
-  await expect(dialog).toContainText("1 unticked finding stays in the file and will not be offered again in this document.");
+  await expect(dialog).toContainText("1 unticked finding stays in the file. A later run in this document offers it again, unticked.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(3);
@@ -185,9 +185,12 @@ test("confirm marks every place of each ticked value with its identifier, after 
   await judge(pagesPdf, output, [{ check: "absent", values: [firstCard, lastCard] }, { check: "kept", values: [middleCard] }, { check: "structure" }]);
   await showOriginal(page);
 
-  await runButton(page).click();
-  await expect(notifications(page)).toContainText("Auto mode found nothing new in this document.");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await runAuto(page, 1);
+  await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
+  await rowOf(page, middleCard).getByRole("checkbox").check();
+  await confirmFindings(page, "Accept 1 finding?");
+  await expect(marks(page)).toHaveCount(3);
+  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
 });
 
 test("a value a hand mark covers in part is offered, and confirming adds its own mark beside the hand mark", async ({ page }) => {
@@ -400,7 +403,7 @@ test("a confirm with nothing ticked only rejects: no mark, no undo step, and the
 
   await confirmButton(page).click();
   const dialog = page.getByRole("dialog", { name: "Accept with nothing ticked?" });
-  await expect(dialog).toContainText("The finding stays in the file and will not be offered again in this document.");
+  await expect(dialog).toContainText("The finding stays in the file. A later run in this document offers it again, unticked.");
   await dialog.getByRole("button", { name: "Accept" }).click();
 
   await expect(findingsPanel(page)).toHaveCount(0);
@@ -433,7 +436,7 @@ test("one checkbox ticks or unticks every finding, and shows a dash when some ar
 
   await confirmButton(page).click();
   const dialog = page.getByRole("dialog", { name: "Accept with nothing ticked?" });
-  await expect(dialog).toContainText("All 3 findings stay in the file and will not be offered again in this document.");
+  await expect(dialog).toContainText("All 3 findings stay in the file. A later run in this document offers them again, unticked.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await all.click();
   await confirmFindings(page, "Accept 3 findings?");

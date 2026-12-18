@@ -10,13 +10,13 @@ interface ConfirmFindingsDialogProps {
 
 /** What stays in the file once the findings review is accepted: the unticked findings, or every one when none is ticked. */
 function staysText(ticked: number, all: number): string | undefined {
-  const rest = "in the file and will not be offered again in this document.";
-  if (ticked === 0) return all === 1 ? `The finding stays ${rest}` : `All ${all} findings stay ${rest}`;
+  const again = (count: number) => `in the file. A later run in this document offers ${count === 1 ? "it" : "them"} again, unticked.`;
+  if (ticked === 0) return all === 1 ? `The finding stays ${again(1)}` : `All ${all} findings stay ${again(all)}`;
   const unticked = all - ticked;
-  return unticked === 0 ? undefined : `${plural(unticked, "unticked finding")} ${unticked === 1 ? "stays" : "stay"} ${rest}`;
+  return unticked === 0 ? undefined : `${plural(unticked, "unticked finding")} ${unticked === 1 ? "stays" : "stay"} ${again(unticked)}`;
 }
 
-/** Asks before a findings review's ticked findings are marked and its unticked ones rejected. */
+/** Asks before a findings review's ticked findings are marked and its unticked ones rejected: offered again later, unticked. */
 export function ConfirmFindingsDialog({ ticked, all, onConfirm, onCancel }: ConfirmFindingsDialogProps) {
   const stays = staysText(ticked, all);
   return (

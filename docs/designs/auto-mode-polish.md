@@ -36,8 +36,8 @@ One word for one thing. The left column is what the app says today.
 | "Found values are removed only once you confirm." | Removed | The Findings panel |
 | "Mark 7 values for removal" and "Keep all 7 values in the file" | "Accept" | The panel's main button. No count. The word never changes |
 | "Mark 7 values for removal?" | "Accept 7 findings?" | The confirm dialog's title |
-| "1 unticked value stays in the file and will not be offered again in this document." | "1 unticked finding stays in the file and will not be offered again in this document." | The confirm dialog |
-| (a confirm with nothing ticked) | "Accept with nothing ticked?" and "All 7 findings stay in the file and will not be offered again in this document." | The confirm dialog |
+| "1 unticked value stays in the file and will not be offered again in this document." | "1 unticked finding stays in the file and will not be offered again in this document." Since 19 Dec 2026: "1 unticked finding stays in the file. A later run in this document offers it again, unticked." ([auto-mode.md](./auto-mode.md), D18) | The confirm dialog |
+| (a confirm with nothing ticked) | "Accept with nothing ticked?" and "All 7 findings stay in the file and will not be offered again in this document." Since 19 Dec 2026 the second: "All 7 findings stay in the file. A later run in this document offers them again, unticked." | The confirm dialog |
 | "Close without marking?" | "Close without accepting?" | The close dialog |
 | "Run Auto mode" | "Auto", with three four-point stars | The top bar |
 | "What to look for" | "Patterns" | The settings panel, the chip and its popover |
@@ -313,6 +313,8 @@ moves each time, this needs nothing stored of its own.
 *   The rejected values are the keys of the unticked rows: each row's key is
     its value as found, so there is one key per row. A rejected key that
     another, ticked row's span reads as is still marked there by that row.
+    Since 19 Dec 2026 the keys of the ticked rows leave the rejected values,
+    and a later run offers a rejected value again, its row unticked ([auto-mode.md](./auto-mode.md), D18).
 
 ### What is removed from the engine
 
@@ -329,7 +331,8 @@ moves each time, this needs nothing stored of its own.
 *   **The re-sort** (decided here). The resolver still sorts, by a rank fixed
     when the review opens: its default candidate's evidence level, strongest
     first, then its first place. The rank, and the default candidate, are
-    worked out from every hit of the row's key that is not rejected, before
+    worked out from every hit of the row's key (until 19 Dec 2026, every one
+    that is not rejected), before
     marks and the user's changes count. So neither a type change, a tick, a
     move, a mark spread in from another document nor a reload moves a row. A
     later run makes a new order.

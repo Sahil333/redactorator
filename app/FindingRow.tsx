@@ -47,7 +47,7 @@ function reasonsText(finding: Finding, name: string): string | undefined {
 const another = "another";
 
 /** What a model row's type control says it is for (docs/designs/model-stage.md, P4). */
-const modelTypeHint = "If the type is wrong, change it here. Unticking the row means this value is not offered again in this document.";
+const modelTypeHint = "If the type is wrong, change it here. Unticking the row leaves this value in the file.";
 
 /** Whether the model found the finding. */
 const byModel = (finding: Finding) => finding.reasons.some(({ kind }) => kind === "model");
