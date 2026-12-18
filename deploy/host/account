@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# redactorator-account: the server's account command (server/README.md, "The account command"), run
+# by an owner, as root, as the server's user, with the settings from the project. Its arguments pass
+# through, as in: sudo redactorator-account show <email>
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root "$@"
+# The command may make the accounts file, which is the server's user's alone.
+umask 077
+
+if [[ ! -d $ACCOUNTS ]]; then
+  echo "$ACCOUNTS does not exist: there is no accounts file until redactorator-restore makes one." >&2
+  exit 1
+fi
+load_settings
+exec runuser -u "$SERVER_USER" -- node "$CURRENT/server/cli.mjs" "$@"

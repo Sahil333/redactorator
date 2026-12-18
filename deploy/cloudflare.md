@@ -6,11 +6,10 @@ Cloudflare's settings are a list to follow in its dashboard, not a script
 angle brackets come from `deploy/names.env`; the real names are never written
 here.
 
-Slice D1 wrote the R2 bucket and its address (its write key is left to D2);
-how a tunnel and its public name are made; and the list of Cloudflare's
-features as found. D2 adds
-the live tunnel and `app`'s name, and D3 the rules on `app` and the features'
-switches.
+Slice D1 wrote the R2 bucket and its address; how a tunnel and its public
+name are made; and the list of Cloudflare's features as found. D2 added the
+R2 write key, the live tunnel and `app`'s name. D3 adds the rules on `app`
+and the features' switches.
 
 ## What exists, to check against
 
@@ -41,8 +40,8 @@ one-time code from the card's bank.
       minimum TLS version as offered. See: the domain's status reads Active,
       and under **DNS** → **Records** a record `models` of type R2, proxied.
       Done in slice D1.
-- [ ] *(Left to slice D2 by the owner.)* **R2 Object Storage** → **Manage
-      API tokens** → **Create API token**.
+- [ ] **R2 Object Storage** → **Manage API tokens** → **Create API
+      token**. Name: `models upload`.
       Permission: **Object Read & Write**. **Apply to specific buckets only**:
       `<R2_BUCKET>`. No expiry. See: an access key id and a secret access key,
       shown once.
@@ -81,6 +80,32 @@ file on the host.
       server's `PORT`. See: "Route added successfully" and a `CNAME` for the
       subdomain to `<tunnel id>.cfargotunnel.com`, proxied. The tunnel's
       page shows the token masked, with a button to rotate it.
+
+## The live tunnel and `app.localguardai.com` (slice D2)
+
+- [ ] A tunnel named `app`, made as above. Its token goes into the secret
+      `tunnel-token` from your own terminal, at a prompt that does not show
+      it:
+
+      ```sh
+      bash deploy/gcp/secrets --set tunnel-token
+      ```
+
+- [ ] Once the host runs `cloudflared` (`redactorator-go-live`), the tunnel
+      reads Healthy. **Add route** → **Published application**: subdomain
+      `app`, domain `localguardai.com`, service URL
+      `http://127.0.0.1:<PORT>`, the `PORT` of `deploy/settings.env`, never
+      its `HEARTBEAT_PORT`. See: a `CNAME` `app` to
+      `<tunnel id>.cfargotunnel.com`, proxied, and
+
+      ```sh
+      curl -s -o /dev/null -w '%{http_code}\n' https://app.localguardai.com/api/v1/account
+      ```
+
+      prints `401`.
+
+Until D3, no rule covers `app`: the model's pieces come from the host's own
+copy, and Cloudflare's default caching applies.
 
 ## Slice D1's throwaway set-up on `proof.localguardai.com`
 

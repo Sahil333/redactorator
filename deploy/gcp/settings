@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Attaches deploy/settings.env to the project as the value redactorator-settings, with the private
+# bucket's name and the model store's address added from deploy/names.env, for the host's scripts
+# to read each time they run (docs/designs/hosting.md, section 4). It refuses a file that holds a
+# secret or a Razorpay setting, or lacks a setting the host needs. If the host exists, it restarts
+# the server and Litestream there, each only if it is running.
+set -euo pipefail
+
+names="$(dirname "$0")/../names.env"
+if [[ ! -f $names ]]; then
+  echo "Missing deploy/names.env: copy deploy/names.example.env and put the real names in it." >&2
+  exit 1
+fi
+# shellcheck source=../names.example.env
+source "$names"
+export CLOUDSDK_ACTIVE_CONFIG_NAME=$GCLOUD_CONFIG
+gc() { gcloud --project "$PROJECT" --quiet "$@"; }
+
+file="$(dirname "$0")/../settings.env"
+if [[ ! -f $file ]]; then
+  echo "Missing deploy/settings.env: copy deploy/settings.example.env and put the real values in it." >&2
+  exit 1
+fi
+
+# Each line is blank, a comment, or NAME=value, as the host's scripts read it.
+lines=$(grep -vE '^[[:space:]]*(#|$)' "$file" || true)
+if grep -vqE '^[A-Z_][A-Z0-9_]*=' <<<"$lines"; then
+  echo "deploy/settings.env has a line that is not NAME=value." >&2
+  exit 1
+fi
+set_names=$(cut -d= -f1 <<<"$lines")
+value() { sed -n "s/^$1=//p" <<<"$lines"; }
+
+refused=$(grep -xE 'SESSION_SECRET|OIDC_CLIENT_SECRET|TUNNEL_TOKEN|RAZORPAY_.*|BACKUP_BUCKET|MODEL_STORE_URL' <<<"$set_names" || true)
+if [[ -n $refused ]]; then
+  echo "deploy/settings.env sets what it must not:" $refused \
+    "(secrets go in Secret Manager; the bucket and the model store come from deploy/names.env)." >&2
+  exit 1
+fi
+needed="HOST PORT HEARTBEAT_PORT APP_DIR DATABASE_PATH REDACTORATOR_DATA PUBLIC_URL OIDC_ISSUER OIDC_CLIENT_ID CLIENT_IP_HEADER RECORD_KEY_ID RECORD_PRIVATE_KEY PAYMENT"
+for name in $needed; do
+  if [[ -z $(value "$name") ]]; then
+    echo "deploy/settings.env does not set $name." >&2
+    exit 1
+  fi
+done
+if [[ $(value PAYMENT) != off ]]; then
+  echo "deploy/settings.env must set PAYMENT=off: this host takes no payment." >&2
+  exit 1
+fi
+if [[ $(value DATABASE_PATH) != /var/lib/redactorator/accounts/accounts.sqlite ]]; then
+  echo "DATABASE_PATH must be /var/lib/redactorator/accounts/accounts.sqlite, the folder the services and the restore name." >&2
+  exit 1
+fi
+
+settings=$(mktemp)
+trap 'rm -f "$settings"' EXIT
+printf '%s\nBACKUP_BUCKET=%s\nMODEL_STORE_URL=%s\n' "$lines" "$BACKUP_BUCKET" "$MODEL_STORE_URL" >"$settings"
+gc compute project-info add-metadata --metadata-from-file=redactorator-settings="$settings"
+echo "Stored the settings as redactorator-settings."
+
+if gc compute instances describe "$HOST_NAME" --zone="$ZONE" >/dev/null 2>&1; then
+  gc compute ssh "$HOST_NAME" --zone="$ZONE" --tunnel-through-iap \
+    --command="sudo systemctl try-restart redactorator.service litestream.service"
+  echo "Restarted the server and Litestream on $HOST_NAME, each if it was running."
+fi

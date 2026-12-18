@@ -1,0 +1,20 @@
+# The Node server (docs/designs/hosting.md, section 3). It starts only once the restore has made the
+# accounts folder, and after Litestream; neither service pulls in the other.
+[Unit]
+Description=LocalGuard AI's server
+After=litestream.service
+ConditionPathIsDirectory=/var/lib/redactorator/accounts
+
+[Service]
+User=redactorator
+Group=redactorator
+UMask=0077
+RuntimeDirectory=redactorator
+RuntimeDirectoryMode=0700
+ExecStart=/opt/redactorator/current/host/start
+Restart=always
+RestartSec=10
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

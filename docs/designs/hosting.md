@@ -567,7 +567,7 @@ refuses while another machine holds it.
 
 | Service | Runs | As | Starts |
 | --- | --- | --- | --- |
-| `litestream` | the backup program | the server's user, since both use the accounts file | first |
+| `litestream` | Litestream's start script, then the backup program | the server's user, since both use the accounts file | first |
 | `redactorator` | the start script, then the Node server | the server's user, which has no login | after `litestream` |
 | `cloudflared` | the tunnel's start script, then the tunnel | its own user | after `redactorator` |
 
@@ -592,20 +592,20 @@ restart the enabled services start in order by themselves.
 
 | Path | Holds |
 | --- | --- |
-| `/opt/redactorator/releases/<id>/` | one release (section 7). `<id>` is the commit, or the commit followed by `-emergency` |
+| `/opt/redactorator/releases/<id>/` | one release (section 7). `<id>` is the commit's first 12 hex digits, or those followed by `-emergency` |
 | `/opt/redactorator/current` | a link to the release in use; `APP_DIR` is its `dist` folder |
 | `/var/lib/redactorator/accounts/` | the accounts folder, owned by the server's user, holding `accounts.sqlite`. Made by the restore command and by nothing else |
 | `/var/lib/redactorator/data/` | `REDACTORATOR_DATA`. The fallback copy of the model's pieces is under `models/published/<file's hash>/<number>`, the same shape as the address `/models/<file's hash>/<number>` (`server/models.ts:12-18`) |
-| `/etc/litestream.yml` | Litestream's settings |
+| `/etc/litestream.yml` | Litestream's settings, which name the bucket and the heartbeat's port as variables that its start script fills from the project's settings |
 | `/var/log/redactorator-switch.log` | one line for each switch. Nothing reads it but a person |
 | `/run/redactorator/` | memory only: the record's signing key while the server runs |
-| `/usr/local/sbin/redactorator-restore`, `redactorator-go-live`; `/usr/local/bin/redactorator-account` | the three commands an owner runs on the host |
+| `/usr/local/sbin/redactorator-restore`, `redactorator-go-live`; `/usr/local/bin/redactorator-account` | the three commands an owner runs on the host, with `sudo`: links into the release in use, so each release brings its own |
 
 The system's own log is capped at 500 MB.
 
 ### 4. Settings and secrets
 
-**Not secret:** `HOST=127.0.0.1`, `PORT`, `APP_DIR`,
+**Not secret:** `HOST=127.0.0.1`, `PORT`, `HEARTBEAT_PORT` (entry 30), `APP_DIR`,
 `DATABASE_PATH=/var/lib/redactorator/accounts/accounts.sqlite`,
 `REDACTORATOR_DATA`, `PUBLIC_URL=https://app.localguardai.com`,
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `CLIENT_IP_HEADER=CF-Connecting-IP`,
@@ -623,8 +623,9 @@ metadata address and which outlives any machine.
     private bucket's name and the model store's address
     (`https://models.localguardai.com`) from the names file. It refuses a
     file that sets `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN` or
-    any `RAZORPAY_` name. If the host exists, it then restarts the server.
-*   The start script and the `account` wrapper read the settings from there
+    any `RAZORPAY_` name. If the host exists, it then restarts the server
+    and Litestream.
+*   The start scripts and the `account` wrapper read the settings from there
     each time they run. There is no settings file on the host, and a
     rebuilt host gets the same values.
 *   Both owners keep a copy of `deploy/settings.env` and `deploy/names.env`.
@@ -1769,12 +1770,18 @@ something changes nothing when what it would make is already there.
 *   **Type / Scope**: Script of `gcloud` commands.
 *   **Proposed Changes**: Reads `deploy/settings.env`. Refuses if it sets
     `SESSION_SECRET`, `OIDC_CLIENT_SECRET`, `TUNNEL_TOKEN` or any name
-    beginning `RAZORPAY_`, or if `PAYMENT` is not `off`. Writes its
+    beginning `RAZORPAY_`, `BACKUP_BUCKET` or `MODEL_STORE_URL`, which
+    come from the names file; if it lacks a setting of section 4's list; if
+    `PAYMENT` is not `off`; or if `DATABASE_PATH` is not the path section 4
+    gives, which the services' condition and the restore's guard name.
+    Writes its
     contents, with the private bucket's name and the model store's address
     added from the names file, as one value attached to the project, named
     `redactorator-settings`. Google allows a value of at most 262,144
-    characters. If the host exists, restarts the server through the login
-    proxy.
+    characters. If the host exists, restarts the server and Litestream
+    through the login proxy, each only if it is running: Litestream reads
+    the bucket's name and `HEARTBEAT_PORT` from the settings too
+    (entry 19).
 
 #### 8. `deploy/settings.example.env` (Create) — D2
 
@@ -1804,11 +1811,13 @@ something changes nothing when what it would make is already there.
     server's, with no login, and the tunnel's. The folders: those of
     section 3, except the accounts folder. Node 24 from its publisher's
     package source; Node, Litestream and `cloudflared` each at a version
-    written in the script. `/etc/litestream.yml` from the template, with the
-    bucket's name read from the project's settings. The system's own
+    written in the script. `/etc/litestream.yml` copied as it is (entry 19).
+    The system's own
     security updates with a restart at 03:30 India time. The system's log
-    capped at 500 MB. No swap. The three owner commands at the paths
-    section 3 gives.
+    capped at 500 MB. No swap: it refuses a machine that has some. The
+    three owner commands at the paths section 3 gives, as links into
+    `/opt/redactorator/current/host/`. It changes nothing in Google Cloud
+    and needs no setting.
 
 #### 11. `deploy/host/place` (Create) — D2
 
@@ -1830,8 +1839,10 @@ something changes nothing when what it would make is already there.
 *   **Proposed Changes**: As section 7's table says. Restarting "if
     running" is systemd's `try-restart`, which does nothing to a stopped
     service. Whether the built server or the driver changed is judged by
-    comparing the two releases' `server/` folders and lockfiles. The log
-    line: the time, the id left, the id entered.
+    comparing the two releases' `server/` folders and lockfiles; a changed
+    start script, or the scripts' shared `common`, restarts its service too,
+    and a changed `litestream.yml` is put in place and restarts Litestream.
+    The log line: the time, the id left, the id entered.
 
 #### 13. `deploy/host/restore` (Create) — D2
 
@@ -1858,7 +1869,8 @@ something changes nothing when what it would make is already there.
 
 #### 15. `deploy/host/account` (Create) — D2
 
-*   **Type / Scope**: Command run on the host by an owner; installed as
+*   **Type / Scope**: Command run on the host by an owner, as root, since
+    it runs a command as another user; installed as
     `redactorator-account`.
 *   **Proposed Changes**: Reads the settings from the project. Refuses if
     the accounts folder does not exist. Runs the built `account` command of
@@ -1875,11 +1887,18 @@ something changes nothing when what it would make is already there.
     settings and the two other secrets in its environment. If a fetch fails
     it says which, without a value, and exits.
 
-#### 17. `deploy/host/start-tunnel` (Create) — D2
+#### 17. `deploy/host/start-tunnel`, `deploy/host/start-litestream` and `deploy/host/common` (Create) — D2
 
-*   **Type / Scope**: The tunnel's start script.
-*   **Proposed Changes**: Fetches `tunnel-token` the same way and starts
-    `cloudflared` with it as `TUNNEL_TOKEN`.
+*   **Type / Scope**: The tunnel's and Litestream's start scripts, and what
+    the host's scripts share.
+*   **Proposed Changes**: `start-tunnel` fetches `tunnel-token` the same
+    way and starts `cloudflared` with it as `TUNNEL_TOKEN`.
+    `start-litestream` reads the settings and starts `litestream
+    replicate` with them in its environment (entry 19); it reads no secret.
+    `common`, sourced by every script on the host, reads the metadata
+    address, the settings and a secret, and holds the paths of section 3.
+    It refuses settings whose `DATABASE_PATH` is not the one section 4
+    gives. `start-litestream` and `common` were added in slice D2.
 
 #### 18. `deploy/host/redactorator.service`, `deploy/host/cloudflared.service`, `deploy/host/litestream.service` (Create) — D2
 
@@ -1890,13 +1909,15 @@ something changes nothing when what it would make is already there.
     `BindsTo=`. `litestream` and `redactorator` carry
     `ConditionPathIsDirectory=/var/lib/redactorator/accounts`. The server's
     service has the memory-only folder made for it and runs the start
-    script. Litestream's own package installs a `litestream.service` of its
+    script; Litestream's runs `start-litestream`. The two that use the
+    accounts file carry `UMask=0077`, so the file and what Litestream
+    writes beside it are the server's user's alone (slice D1 found the file
+    made with mode `0644`). Litestream's own package installs a `litestream.service` of its
     own, which runs as root with no condition; this file replaces it.
 
 #### 19. `deploy/host/litestream.yml` (Create) — D2
 
-*   **Type / Scope**: Litestream's settings, as a template the install
-    fills in.
+*   **Type / Scope**: Litestream's settings, installed as they are.
 *   **Proposed Changes**: One database,
     `/var/lib/redactorator/accounts/accounts.sqlite`, copied to the private
     bucket under `accounts/` with Litestream's Google Cloud Storage type, a
@@ -1904,7 +1925,13 @@ something changes nothing when what it would make is already there.
     changed), and 168 hours kept, as `server/README.md` gives.
     No key: the host's identity is used. `heartbeat-url` names the server's
     heartbeat address on `127.0.0.1` (entry 30), with `heartbeat-interval:
-    1m`.
+    1m`. The bucket's name and the heartbeat's port are written
+    `${BACKUP_BUCKET}` and `${HEARTBEAT_PORT}`, which Litestream fills from
+    its environment by default; `start-litestream` puts the project's
+    settings there. So the file is the same on every host, and a changed
+    setting needs only a restart (owner, 2026-12-18; the first revision had
+    the install fill in a template, which a later change of setting would
+    have left stale).
 
 **Releasing**
 

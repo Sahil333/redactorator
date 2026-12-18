@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Places a release beside the one in use, as root: deploy/release runs it with the pack's path
+# (docs/designs/hosting.md, section 7). It unpacks the pack into the release's folder, installs the
+# SQLite driver there and checks that it loads, and fetches each model piece the release names
+# that the host lacks, checked by size and SHA-256. If any step fails, the folder is removed. It
+# never touches the release in use, the link to it, or a service.
+#   place <pack>
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root "$@"
+
+if [[ $# -ne 1 || ! -f $1 ]]; then
+  echo "Usage: place <redactorator-<id>.tar.gz>" >&2
+  exit 2
+fi
+pack=$(readlink -f "$1")
+
+free=$(df --output=avail -B1G "$RELEASES" | tail -1 | tr -d ' ')
+if ((free < 5)); then
+  echo "Only $free GB of disk is free; a release needs 5. What uses it:" >&2
+  du -sh "$RELEASES"/* /var/lib/redactorator/data /var/log/journal 2>/dev/null >&2 || true
+  exit 1
+fi
+
+id=$(tar -xzOf "$pack" ./COMMIT)
+if [[ ! $id =~ ^[0-9a-f]{12}(-emergency)?$ ]]; then
+  echo "The pack's COMMIT is not a release's id." >&2
+  exit 1
+fi
+release="$RELEASES/$id"
+if [[ -d $release ]]; then
+  echo "Release $id is already placed."
+  exit 0
+fi
+
+load_settings
+# Unpacked beside the others under a name no release has, and renamed only once complete, so a
+# folder named by an id is always a whole release.
+partial="$RELEASES/.partial-$id"
+rm -rf "$partial"
+trap 'rm -rf "$partial"' EXIT
+mkdir "$partial"
+tar -xzf "$pack" -C "$partial" --no-same-owner
+(cd "$partial" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error)
+(cd "$partial" && node -e 'new (require("better-sqlite3"))(":memory:")')
+
+# Each piece of the model as `<address> <size> <sha256>`, its address under /models/.
+pieces=$(node -e '
+  const { files } = require(process.argv[1]);
+  for (const file of files) for (const piece of file.pieces) console.log(piece.address, piece.size, piece.sha256);
+' "$partial/dist/model-files.json")
+published=/var/lib/redactorator/data/models/published
+fetched=0
+while read -r address size sha256; do
+  if [[ ! $address =~ ^/models/[0-9a-f]{64}/[0-9]+$ ]]; then
+    echo "model-files.json names a piece at an address outside /models/<hash>/<number>: $address" >&2
+    exit 1
+  fi
+  target="$published/${address#/models/}"
+  [[ -f $target && $(stat -c %s "$target") == "$size" ]] && continue
+  mkdir -p "$(dirname "$target")"
+  if ! curl -fsS --retry 3 -o "$target.part" "$MODEL_STORE_URL$address"; then
+    rm -f "$target.part"
+    echo "The model store does not give $address: upload the model with deploy/models first." >&2
+    exit 1
+  fi
+  if [[ $(stat -c %s "$target.part") != "$size" ]] || ! echo "$sha256  $target.part" | sha256sum -c --quiet --status; then
+    rm -f "$target.part"
+    echo "The model store's $address is not the piece the release names (size or SHA-256)." >&2
+    exit 1
+  fi
+  mv "$target.part" "$target"
+  fetched=$((fetched + 1))
+done <<<"$pieces"
+
+mv "$partial" "$release"
+trap - EXIT
+echo "Placed release $id; fetched $fetched model pieces."

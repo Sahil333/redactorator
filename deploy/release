@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Releases the commit checked out to the host (docs/designs/hosting.md, section 7).
+#   deploy/release               builds the app and the server, packs them, copies the pack to the
+#                                host through the login proxy, and there installs the host if it
+#                                never was, places the release and switches to it
+#   deploy/release --emergency   the same with the build that removes the service worker from every
+#                                browser (server/README.md, "The emergency release")
+#   deploy/release --to <id>     switches to a release the host already holds; nothing is built
+# It refuses uncommitted changes, a commit not on origin/main, an app with no record key, and a
+# commit from before payment could be switched off. It does not run the tests: that they passed on
+# this commit is the owner's word. Slice D3 adds the check through Cloudflare and the record of the
+# release in use.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+names="$repo/deploy/names.env"
+if [[ ! -f $names ]]; then
+  echo "Missing deploy/names.env: copy deploy/names.example.env and put the real names in it." >&2
+  exit 1
+fi
+# shellcheck source=names.example.env
+source "$names"
+export CLOUDSDK_ACTIVE_CONFIG_NAME=$GCLOUD_CONFIG
+gc() { gcloud --project "$PROJECT" --quiet "$@"; }
+on_host() { gc compute ssh "$HOST_NAME" --zone="$ZONE" --tunnel-through-iap --command="$1"; }
+
+mode=normal
+case "${1:-}" in
+  "") [[ $# -eq 0 ]] || mode=usage ;;
+  --emergency) [[ $# -eq 1 ]] && mode=emergency || mode=usage ;;
+  --to) [[ $# -eq 2 && $2 =~ ^[0-9a-f]{12}(-emergency)?$ ]] && mode=to || mode=usage ;;
+  *) mode=usage ;;
+esac
+if [[ $mode == usage ]]; then
+  echo "Usage: deploy/release [--emergency | --to <id>], the id 12 hex digits with -emergency or not" >&2
+  exit 2
+fi
+
+cd "$repo"
+if [[ -n $(git status --porcelain) ]]; then
+  echo "The working folder has uncommitted changes: commit or set them aside first." >&2
+  exit 1
+fi
+git fetch --quiet origin main
+if ! git merge-base --is-ancestor HEAD origin/main; then
+  echo "The commit checked out is not on origin/main." >&2
+  exit 1
+fi
+if ! node -e 'import("./app/account/keys.ts").then(({ recordKeys }) => process.exit(recordKeys.length > 0 ? 0 : 1))'; then
+  echo "app/account/keys.ts lists no record key: make the two real key pairs first (server/README.md, \"The two real key pairs\")." >&2
+  exit 1
+fi
+# The commit where the server learned PAYMENT=off: never a release from before it
+# (docs/designs/sign-up-only.md, Rollback).
+if ! git merge-base --is-ancestor adf1f4b HEAD; then
+  echo "The commit checked out is from before payment could be switched off (adf1f4b)." >&2
+  exit 1
+fi
+
+if [[ $mode == to ]]; then
+  on_host "sudo /opt/redactorator/releases/$2/host/switch $2"
+  exit
+fi
+
+id=$(git rev-parse --short=12 HEAD)
+[[ $mode == emergency ]] && id="$id-emergency"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The pack, by the recipe of deploy/README.md, "The pack".
+if [[ $mode == emergency ]]; then pnpm build --mode remove-worker; else pnpm build; fi
+pnpm build:server
+release="$work/release"
+mkdir -p "$release/server"
+cp -R dist "$release/dist"
+cp -R server/.build/. "$release/server/"
+cp -R deploy/host "$release/host"
+echo "$id" >"$release/COMMIT"
+version=$(node -p 'require("./package.json").dependencies["better-sqlite3"]')
+printf '{"name":"redactorator-release","private":true,"type":"module","dependencies":{"better-sqlite3":"%s"}}\n' \
+  "$version" >"$release/package.json"
+(cd "$release" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error)
+pack="redactorator-$id.tar.gz"
+# macOS's tar: no file attributes of macOS's own, and every file root's.
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 -C "$release" -czf "$work/$pack" .
+
+gc compute scp "$work/$pack" "$HOST_NAME:/tmp/$pack" --zone="$ZONE" --tunnel-through-iap
+# Straight from the pack: install if the host never had a release, then place and switch.
+on_host "set -e
+  trap 'rm -rf /tmp/$id-host /tmp/$pack' EXIT
+  rm -rf /tmp/$id-host && mkdir /tmp/$id-host
+  tar -xzf /tmp/$pack -C /tmp/$id-host ./host
+  [ -d /opt/redactorator/releases ] || sudo /tmp/$id-host/host/install
+  sudo /tmp/$id-host/host/place /tmp/$pack
+  sudo /opt/redactorator/releases/$id/host/switch $id"
+echo "Released $id. D3 adds the check through Cloudflare."

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# redactorator-go-live: enables and starts the three services, in order, once the restore has made
+# the accounts file (docs/designs/hosting.md, section 10). Run by an owner, as root. systemctl start
+# reports success even when a condition keeps a service from starting, so each is asked whether it
+# is active.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root "$@"
+
+if [[ $# -ne 0 ]]; then
+  echo "Usage: redactorator-go-live" >&2
+  exit 2
+fi
+if [[ ! -f $ACCOUNTS/accounts.sqlite ]]; then
+  echo "There is no $ACCOUNTS/accounts.sqlite: run redactorator-restore first." >&2
+  exit 1
+fi
+
+services=(litestream redactorator cloudflared)
+for service in "${services[@]}"; do
+  systemctl enable --now "$service.service"
+done
+# A service that stops at once is restarted 10 seconds later, and reads "activating" until then.
+sleep 5
+failed=0
+for service in "${services[@]}"; do
+  state=$(systemctl is-active "$service.service" || true)
+  echo "$service: $state"
+  [[ $state == active ]] || failed=1
+done
+if ((failed)); then
+  echo "Not every service is running: journalctl -u <service> says why." >&2
+  exit 1
+fi

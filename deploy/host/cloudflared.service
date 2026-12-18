@@ -1,0 +1,16 @@
+# The tunnel to Cloudflare (docs/designs/hosting.md, section 5), started after the server; neither
+# service pulls in the other.
+[Unit]
+Description=The Cloudflare tunnel
+After=redactorator.service
+
+[Service]
+User=cloudflared
+Group=cloudflared
+ExecStart=/opt/redactorator/current/host/start-tunnel
+Restart=always
+RestartSec=10
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

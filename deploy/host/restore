@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# redactorator-restore: brings the accounts file into being on a host, the only command that does
+# (docs/designs/hosting.md, section 10). Run by an owner, as root, before redactorator-go-live.
+#   redactorator-restore         brings the newest backup back from the bucket, then shows an
+#                                account you name, to see that the file is the one you expect
+#   redactorator-restore --new   for the first host ever: an empty accounts file, refused while
+#                                the bucket holds any backup
+# Both refuse while the accounts folder exists.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+source "$here/common"
+must_be_root "$@"
+# The accounts file and what Litestream writes beside it are the server's user's alone.
+umask 077
+
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --new) ]]; then
+  echo "Usage: redactorator-restore [--new]" >&2
+  exit 2
+fi
+if [[ -e $ACCOUNTS ]]; then
+  echo "$ACCOUNTS exists: this host already has its accounts file. Nothing was changed." >&2
+  exit 1
+fi
+load_settings
+
+if [[ ${1:-} == --new ]]; then
+  listing=$(google_get "https://storage.googleapis.com/storage/v1/b/$BACKUP_BUCKET/o?prefix=accounts/&maxResults=1")
+  if grep -q '"items"' <<<"$listing"; then
+    echo "The bucket holds a backup under accounts/: run redactorator-restore without --new." >&2
+    exit 1
+  fi
+fi
+
+install -d -m 0700 -o "$SERVER_USER" -g "$SERVER_USER" "$ACCOUNTS"
+trap 'rm -rf "$ACCOUNTS"' EXIT
+if [[ ${1:-} == --new ]]; then
+  # The account command opens the file, which makes it with its tables; nobody has this address.
+  "$here/account" show nobody@localguardai.com >/dev/null || true
+  [[ -s $DATABASE_PATH ]] || { echo "The account command made no accounts file." >&2; exit 1; }
+  trap - EXIT
+  echo "Made an empty accounts file. Next: redactorator-go-live."
+  exit 0
+fi
+
+runuser -u "$SERVER_USER" -- litestream restore -o "$DATABASE_PATH" "gs://$BACKUP_BUCKET/accounts"
+trap - EXIT
+read -r -p "The address of an account you know is in the backup: " address
+"$here/account" show "$address"
+echo "If that is the account you expected, run redactorator-go-live."

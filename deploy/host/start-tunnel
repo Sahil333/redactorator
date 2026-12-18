@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The tunnel's start script, run by cloudflared.service as the tunnel's user
+# (docs/designs/hosting.md, section 4). cloudflared reads the token from its environment; its own
+# installer is not used, since it writes the token into a file.
+set -euo pipefail
+source "$(dirname "$(readlink -f "$0")")/common"
+
+TUNNEL_TOKEN=$(secret tunnel-token)
+export TUNNEL_TOKEN
+exec cloudflared --no-autoupdate tunnel run

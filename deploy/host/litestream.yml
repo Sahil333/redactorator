@@ -1,0 +1,12 @@
+# Litestream's settings (docs/designs/hosting.md, entry 19), installed as /etc/litestream.yml.
+# Litestream fills each variable from its environment, which start-litestream takes from the
+# project's settings. It writes to Google's storage with the host's own identity: no key.
+heartbeat-url: http://127.0.0.1:${HEARTBEAT_PORT}/heartbeat
+heartbeat-interval: 1m
+dbs:
+  - path: /var/lib/redactorator/accounts/accounts.sqlite
+    replica:
+      url: gs://${BACKUP_BUCKET}/accounts
+snapshot:
+  interval: 1h
+  retention: 168h
