@@ -300,11 +300,12 @@ their own copy of `deploy/names.env`.
 **Practised once** (slice D4, 2026-12-18 in UTC, the 19th in India), on the
 live host, with the owner present and only the owners' test accounts on it.
 Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old,
-and the release recorded was the one checked out. As a trial of step 4, the
+and the release recorded was noted for step 3. As a trial of step 4, the
 restore's own `litestream restore` was run on the old host into a temporary
 folder, as the server's user: the file passed SQLite's `integrity_check` with
 the live file's counts, and was removed. Each step as written, by Claude, the
-owner saying yes to the delete:
+owner saying yes to the delete; step 3's `pnpm install` was left out, since
+the lockfile at the recorded commit was the same as at the branch's:
 
 | Step | From | To | Took |
 | --- | --- | --- | --- |

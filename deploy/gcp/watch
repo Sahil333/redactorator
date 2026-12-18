@@ -57,16 +57,17 @@ fi
 
 # The id of the uptime check `title`, made with the rest of the arguments if there is none. Each asks
 # the app's address over HTTPS every 5 minutes, from every region Google offers, and waits 10 seconds.
+# It runs in a command substitution, where bash 3.2 does not stop on a failure, hence each `|| exit`.
 uptime_check() {
   local title=$1 ids
   shift
-  ids=$(gc monitoring uptime list-configs --verbosity=error --filter="displayName=\"$title\"" --format="value(name.basename())")
+  ids=$(gc monitoring uptime list-configs --verbosity=error --filter="displayName=\"$title\"" --format="value(name.basename())") || exit 1
   if [[ -z $ids ]]; then
     gc monitoring uptime create "$title" --resource-type=uptime-url \
       --resource-labels="host=$host,project_id=$PROJECT" --protocol=https --request-method=get \
-      --validate-ssl=true --period=5 --timeout=10 "$@" >/dev/null
+      --validate-ssl=true --period=5 --timeout=10 "$@" >/dev/null || exit 1
     echo "Made the uptime check \"$title\"." >&2
-    ids=$(gc monitoring uptime list-configs --verbosity=error --filter="displayName=\"$title\"" --format="value(name.basename())")
+    ids=$(gc monitoring uptime list-configs --verbosity=error --filter="displayName=\"$title\"" --format="value(name.basename())") || exit 1
   else
     echo "The uptime check \"$title\" exists; left as it is." >&2
   fi
