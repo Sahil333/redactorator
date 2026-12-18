@@ -14,7 +14,8 @@ Slice D1 wrote: a second machine's `gcloud` configuration, the project's
 set-up, the pack, and the proof. Slice D2 wrote: the first host, secrets and
 settings, the model, releases, going back, the emergency release and the
 `account` command. Slice D3 wrote the check through Cloudflare and the
-release in use. Later slices add the alerts and the rebuild.
+release in use. Slice D4 wrote the alerts, the rebuilt host and the monthly
+line; slice D5 the documents outside `deploy/`.
 
 Every command below runs from the repository's folder, on an owner's own
 machine unless it says "on the host". That machine needs the Google Cloud
@@ -248,6 +249,98 @@ command that makes something in Google Cloud for the first time.
    (`deploy/cloudflare.md`, slice D3). Then `bash deploy/release --check`
    (below), which records the release as in use.
 
+## A rebuilt host
+
+When the host is lost, or to move it (the design's section 10). An owner,
+or Claude with an owner present, who says yes before the delete. Nothing
+changes at Cloudflare or Auth0: the tunnel's token, the secrets and the
+settings stay in the project.
+
+Before, if the old host still answers: `<APP_URL>/api/v1/backups` answers
+200, which says Litestream's heartbeat came in the last 10 minutes, so every
+change up to then was copied. The newest object under the
+backup shows when the accounts file last changed; with nothing changing,
+Litestream writes nothing, so it may be hours old:
+
+```sh
+CLOUDSDK_ACTIVE_CONFIG_NAME=localguard gcloud storage ls -l -r "gs://<BACKUP_BUCKET>/accounts/**" \
+  --project <PROJECT> | grep -v '^TOTAL' | sort -k2 | tail -3
+```
+
+Note an account that exists, and what `sudo redactorator-account show
+<email>` prints for it on the host. Keep this section open where you can
+read it: step 3 checks out an older commit, whose runbook may not have it.
+Then:
+
+1. `bash deploy/gcp/host <the old name> --delete`. `gcloud` names the
+   machine and asks. Until this is done the next step refuses, so two
+   Litestreams never copy to one backup.
+2. Put a new name in `HOST_NAME` in `deploy/names.env` first, since the
+   release, `deploy/gcp/settings` and `deploy/gcp/secrets --replace` reach
+   the host by it; then `bash deploy/gcp/host <HOST_NAME>`.
+3. Check out the commit recorded as in use (`redactorator-live-release`, as
+   "The check through Cloudflare" shows; the first 12 hex digits), and run
+   `pnpm install`, then `bash deploy/release`, with `--emergency` if the
+   recorded id ends in `-emergency`. It installs, places and switches, starts nothing, and says
+   the host has not gone live. Check out the branch you were on again once
+   step 5 has passed, and run `pnpm install` there too.
+4. On the host: `sudo redactorator-restore`. It brings the newest backup
+   back and asks for an address: give the one noted before, and see the same
+   account. Then `sudo redactorator-go-live`, which prints `active` three
+   times.
+5. `bash deploy/release --check`. It passes and records the release again.
+
+Then: sign in through `<APP_URL>` as the account noted before. A sign-in
+writes a `signed-in` event to the accounts file (`redactorator-account show`
+lists it), and a new object appears under the backup within a minute.
+`<APP_URL>/api/v1/backups` answers 200. The alerts opened while the host was
+gone close by themselves once it answers. Both owners change `HOST_NAME` in
+their own copy of `deploy/names.env`.
+
+**Practised once** (slice D4, 2026-12-18 in UTC, the 19th in India), on the
+live host, with the owner present and only the owners' test accounts on it.
+Before: `/api/v1/backups` answered 200, the newest object was 5 minutes old,
+and the release recorded was noted for step 3. As a trial of step 4, the
+restore's own `litestream restore` was run on the old host into a temporary
+folder, as the server's user: the file passed SQLite's `integrity_check` with
+the live file's counts, and was removed. Each step as written, by Claude, the
+owner saying yes to the delete; step 3's `pnpm install` was left out, since
+the lockfile at the recorded commit was the same as at the branch's, and
+step 4's address was given on the restore's input:
+
+| Step | From | To | Took |
+| --- | --- | --- | --- |
+| 1. The old host deleted | 21:38:56 | 21:39:56 | 1 min 0 s |
+| 2. `HOST_NAME` changed, the new host made | 21:40:03 | 21:40:40 | 37 s |
+| 3. `deploy/release` of the recorded commit: build, copy, install, place with 86 pieces fetched, switch | 21:40:42 | 21:44:09 | 3 min 27 s |
+| 4. `redactorator-restore`, then `redactorator-go-live` | 21:44:19 | 21:45:01 | 42 s |
+| 5. `deploy/release --check`, passed and recorded | 21:45:43 | 21:46:21 | 38 s |
+| **From the delete to the passing check** | 21:38:56 | 21:46:21 | **7 min 25 s** |
+
+Well under the 6 hours of goal H10. It was fast because the commands were
+ready and the `gcloud` sign-in fresh; a person starting cold adds the time to
+sign in again and to read this section.
+
+- The restore printed the noted account exactly as `show` had printed it on
+  the old host: its id, `free`, never paid, no documents counted, and five
+  events, newest a `signed-in` by Google.
+- `go-live` printed `active` three times. On the restored file Litestream
+  logged `detected database behind replica`, read the backup's last
+  position, and went on numbering its copies from there.
+- The owner signed in through the app's address as that account at
+  21:50:29; the event was in the file and a new object under the backup at
+  21:50:30. A second trial restore, of the backup as Litestream wrote it on
+  the new host, matched the live file's counts and passed `integrity_check`.
+- The app answered again at 21:45:01, about 6 minutes after the delete
+  began. Within every 10 minutes some region's check passed, so no alert
+  opened; an outage shorter than about 10 minutes opens none. The server's
+  and the backups' checks each recorded failures from every region; the
+  marker, which R2 serves, never failed. A
+  rebuild that takes longer opens "The server answers" and
+  "Backups are being copied", and they close once the new host answers.
+- Nothing changed at Cloudflare or Auth0: the tunnel took the new host's
+  connection with the same token.
+
 ## What is on the host
 
 - `/opt/redactorator/releases/<id>/`: each release; `/opt/redactorator/current`
@@ -407,6 +500,99 @@ private file, then `RECORD_KEY_ID` set to the reserve's id in
 server signs with the new key under the old id in between. A release then
 removes the leaked public half from `app/account/keys.ts` and adds a new
 reserve.
+
+## The alerts
+
+An owner, or Claude with an owner's yes, once for the project (the design's
+section 9):
+
+```sh
+bash deploy/gcp/watch
+```
+
+It finds the email destination that exists for `<ALERT_EMAIL>` (in the
+console, **Monitoring** → **Alerting** → **Edit notification channels**,
+"Ops mailbox") and stops if there is none or more than one. It makes three
+uptime checks, each asking `<APP_URL>` over HTTPS every 5 minutes from every
+region Google offers, with 10 seconds to answer:
+
+| Check and alert | Asks for | Passes when |
+| --- | --- | --- |
+| The server answers | `/api/v1/account`, with no cookie | 401, with `signed-out` in the answer |
+| The model rule works | `/models/only-in-r2.txt`, the marker only R2 holds | 200, with `only in the model store` |
+| Backups are being copied | `/api/v1/backups` | 200, with `copying`: Litestream's heartbeat reached the server in the last 10 minutes |
+
+and an alert of the same name on each. An alert opens when no region's check
+has passed for 10 minutes, two checks in a row, and emails `<ALERT_EMAIL>`;
+it closes once a check passes again and emails again. Running it again
+changes nothing that is there, and says so for each. It does not make or
+change a budget: the spending alert is the owner's. See, at the end: the
+three checks and the three alerts listed.
+
+What each email means and what to do:
+
+- **The server answers.** Cloudflare, the tunnel or the server stopped; the
+  email cannot say which. On the host: `systemctl is-active redactorator
+  cloudflared`, then `journalctl -u <service>`. Stopping the server also
+  opens "Backups are being copied", since that answer comes from the server.
+- **The model rule works.** The marker is not found, so Cloudflare's model
+  rule no longer sends `/models/` to R2 and new downloads come from the host's
+  copy. In Cloudflare's dashboard, **Rules** → **Cloud Connector**: the rule
+  `app models to R2` is there and on (`deploy/cloudflare.md`).
+- **Backups are being copied.** Litestream sent no heartbeat for 10 minutes:
+  it stopped, or a change could not reach the bucket. On the host:
+  `systemctl is-active litestream`, then `journalctl -u litestream`. Changes
+  made meanwhile are copied once it runs again.
+
+The results are in the console under **Monitoring** → **Uptime checks**, and
+the open and closed alerts under **Monitoring** → **Alerting**.
+
+**Each alert made to fire once** (slice D4, 2026-12-18 in UTC, the 19th in
+India, which is 5½ hours ahead). "Opened" and "Closed" are Monitoring's own
+times; the owner saw each opening and closing email reach `ops@` within a
+minute or two of them, and did not note the exact minutes:
+
+| Alert | The fault | Fault at | Alert opened | Fault to opening | Put back | Closed |
+| --- | --- | --- | --- | --- | --- | --- |
+| The model rule works | the rule switched off in Cloudflare's dashboard | 20:23:18, the first 404 | 20:35:43 | 12 min 25 s | 21:06 | 21:07:58 |
+| Backups are being copied | `sudo systemctl stop litestream` on the host | 20:20:00 | 20:42:16 | 22 min 16 s | 21:07:21 | 21:10:07 |
+| The server answers | `sudo systemctl stop redactorator` on the host | 21:14:11 | 21:26:14 | 12 min 3 s | 21:27:03 | 21:28:42 |
+
+The first two ran at the same time. Litestream's took longer because the
+server answers 200 for 10 minutes after the last heartbeat, and the alert
+then waits 10 more. Stopping the server also opened "Backups are being
+copied", at 21:26:14, closed at 21:30:24. While the model rule was off the
+marker answered 404. The owner's first switch back on, at
+about 21:00, did not take; the marker answered 200 again from 21:06.
+
+## Once a month
+
+An owner, on a day of their choosing:
+
+- **New versions.** Look at the releases of Node 24 (`deb.nodesource.com`),
+  Litestream (`github.com/benbjohnson/litestream/releases`) and
+  `cloudflared` (`github.com/cloudflare/cloudflared/releases`) against the
+  versions written at the top of `deploy/host/install`. Debian's own updates
+  install by themselves and do not cover these three. `install` runs only on
+  a new host, so a newer version is first a change to the version at the top
+  of `deploy/host/install` (for Litestream and `cloudflared` with the
+  SHA-256 their release page gives), in a pull request, which a rebuilt host
+  then gets. On the live host, as root: for Node, `apt-get update && apt-get
+  install -y nodejs=<the version>`, then `systemctl try-restart
+  redactorator`; for the other two, the `.deb` downloaded from the address
+  `install` names, checked with `sha256sum -c` against the new SHA-256,
+  `dpkg -i` on it, then `systemctl try-restart` on `litestream` or
+  `cloudflared`. If `dpkg` asks about `/etc/litestream.yml`, keep the
+  installed one: it is ours (`deploy/host/litestream.yml`). Not yet done on the live host.
+- **The check.** `bash deploy/release --check`, since Cloudflare adds
+  features and none is checked between releases.
+- **Cloudflare's usage.** In Cloudflare's dashboard, **R2**: the model's
+  bucket stays inside the free 10 GB, and nothing on the account is billed.
+- **The disk.** On the host, `df -h /`. `place` refuses a release with less
+  than 5 GB free, and old releases and model pieces are never removed
+  (issue 145, item 8).
+- **The alerts.** In the console, **Monitoring** → **Uptime checks**: the
+  three pass. Nothing else tests that an email would still arrive.
 
 ## The pack
 
@@ -591,7 +777,8 @@ identity.
 
 The alert, made with Monitoring's REST address (`POST
 https://monitoring.googleapis.com/v3/projects/<P>/alertPolicies`), since
-`gcloud` makes alert policies only in its alpha and beta commands: a
+slice D1 found `gcloud` making alert policies only in its alpha and beta
+commands (slice D4 found them outside those in `gcloud` 580): a
 `conditionAbsent` of `7200s` on
 
 ```text
