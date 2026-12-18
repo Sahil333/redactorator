@@ -434,20 +434,27 @@ What it found:
     *   `deploy/release` of `a53bce9`, which also brought slice D2's later
         fixes to the host: placed, switched from `eee2969a33e0`, the check
         passed, and `a53bce950879` was recorded as
-        `redactorator-live-release`. This was the first host's step 4
-        (section 10).
+        `redactorator-live-release`. Its check, run by `deploy/release`,
+        completed the first host's step 4 (section 10).
     *   In the owner's browser, signed in, with the worker active and 24
         files in its cache: `deploy/release --emergency` passed the check
         and was recorded; a reload left no worker and no cache, with the
-        project still listed, and another reload registered none.
+        project still listed, and another reload registered none. The
+        tab's own second reload, which `server/README.md` expects, was not
+        watched for.
         `deploy/release --to a53bce950879` passed the check and was
         recorded again; a reload registered the worker, with its 24 files.
         This is the rehearsal `server/README.md`, "Before launch", asks
         for, through Cloudflare.
-    *   The page fetched every piece `model-files.json` names, 86 pieces,
-        665 MB, each with the right size and SHA-256, all through the app's
-        address; the server's log on the host held no `/models/` request
-        from before the first to after the last.
+    *   A script in the signed-in page fetched every piece
+        `model-files.json` names, twice over: 86 pieces, 665 MB, each with
+        the right size and SHA-256, all through the app's address. The
+        first pass filled Cloudflare's copy, so the second was all `HIT`.
+        The server's log on the host, read from before the first pass to
+        after the second, held no `/models/` request, so the first pass's
+        misses went to R2. The app's own download was not used: that
+        browser held the model, and deleting it would have deleted the
+        owner's copy.
     *   A made-up tunnel token in a staged file made `pnpm test:tools` exit
         1, naming the file, the line and "a Cloudflare tunnel token".
 
