@@ -46,6 +46,7 @@ test("the settings are read from the environment", () => {
   expect(config).toEqual({
     host: "127.0.0.1",
     port: 4173,
+    heartbeatPort: undefined,
     appDir: here,
     dataFolder: "/data",
     databasePath: "/data/accounts.sqlite",
@@ -118,6 +119,13 @@ test("the account command needs the database's path, and for end, delete and syn
   expect(() => readRazorpayAccess({ RAZORPAY_KEY_ID: "key", RAZORPAY_KEY_SECRET: "key-secret" })).toThrow("Not a Razorpay key id");
 });
 
+test("HEARTBEAT_PORT is a port apart from PORT, and blank is none", () => {
+  expect(readConfig({ ...complete, HEARTBEAT_PORT: "4180" }).heartbeatPort).toBe(4180);
+  expect(readConfig({ ...complete, HEARTBEAT_PORT: "" }).heartbeatPort).toBeUndefined();
+  expect(() => readConfig({ ...complete, HEARTBEAT_PORT: "http" })).toThrow("Not a port number: HEARTBEAT_PORT");
+  expect(() => readConfig({ ...complete, HEARTBEAT_PORT: complete.PORT })).toThrow("The same port for both: PORT, HEARTBEAT_PORT");
+});
+
 test("CLIENT_IP_HEADER names a header in lower case, and anything but a header's name stops the server", () => {
   expect(readConfig({ ...complete, CLIENT_IP_HEADER: "Fly-Client-IP" }).clientIpHeader).toBe("fly-client-ip");
   expect(() => readConfig({ ...complete, CLIENT_IP_HEADER: "X-Real-IP: 1" })).toThrow("Not the name of a header: CLIENT_IP_HEADER");
@@ -145,6 +153,7 @@ test("with PAYMENT=off the server needs no Razorpay setting and has no Razorpay"
   expect(config).toEqual({
     host: "127.0.0.1",
     port: 4173,
+    heartbeatPort: undefined,
     appDir: here,
     dataFolder: join(homedir(), "redactorator-data", "phase-6"),
     databasePath: "/data/accounts.sqlite",
