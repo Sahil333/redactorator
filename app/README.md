@@ -127,7 +127,8 @@ numbers and the button's line read the bytes as they arrive from
 `Engine.model.progress` (`model.progress` in `ModelControls`), which is kept
 out of the engine's state, so nothing else re-renders as they arrive. With no
 document open the button opens the popover too while the model downloads or
-its download failed, and is disabled once it is stored. After a download
+its download failed, as long as the settings ask for the model, and is
+disabled once it is stored. After a download
 failed the button reads "Download failed", and a press opens the popover,
 which says why, what was kept, and offers Download again. When the download
 ends, the popover says "The model is ready." and so does a success message in

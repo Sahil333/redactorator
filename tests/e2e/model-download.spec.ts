@@ -3,7 +3,7 @@
 // downloads and after it failed, and what is stored. The real download worker fetches a fake
 // model's pieces.
 import { expect, type Page, type Route } from "@playwright/test";
-import { firstProject, fixturePath, inAccount, openApp, openPdf, showCleaned, showOriginal, standInForFolderPicker, storedNamesIn, storedText } from "./app";
+import { firstProject, fixturePath, inAccount, openApp, openPdf, openSettings, showCleaned, showOriginal, standInForFolderPicker, storedNamesIn, storedText } from "./app";
 import { chooseProfile, findingRows, findingsPanel, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
 import { test } from "./coverage";
 import { fakeModelFiles, fillDiskForDownload, slowModelPieces, type FakeModel } from "./fakes";
@@ -248,6 +248,25 @@ test("with no document open, Auto opens the download's popover while the model d
   await expect(progress(page).getByRole("paragraph")).toContainText("1 of 2 MB");
   await model.release();
   await expect(popover(page, "The model is ready.")).toBeVisible();
+  await expect(runButton(page)).toBeDisabled();
+});
+
+test("with no document open, a failed download still opens its popover from Auto, until the settings no longer ask for the model", async ({ page }) => {
+  const model = await fakeModelFiles(page, [[1_000_000, 1_000_000]]);
+  model.serve(0, 1, "cut");
+  await cardProject(page);
+  await download(page);
+  await expect(notDownloaded(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tablist", { name: "Open tabs" }).getByRole("button", { name: "Close auto-card.pdf" }).click();
+
+  await failedButton(page).click();
+  await expect(notDownloaded(page).getByRole("button", { name: "Download again" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const settings = await openSettings(page, "Auto");
+  await settings.getByRole("radio", { name: "Patterns only", exact: true }).check();
+  await page.keyboard.press("Escape");
   await expect(runButton(page)).toBeDisabled();
 });
 

@@ -13,6 +13,8 @@ import type { Findings } from "./useFindings";
 /** The model of Auto mode's model stage, as the Auto button shows it, its download question acts on it and Settings removes it. */
 export interface ModelControls {
   readonly state: ModelState;
+  /** Whether the settings ask for the model: Auto runs the model, with at least one kind on. */
+  readonly asked: boolean;
   /** The download's bytes as they arrive, read only by what shows them. */
   readonly progress: ProgressSource;
   /** Agrees to the download and starts it. */
@@ -146,12 +148,14 @@ type Run = DocumentDetection["can"]["run"] | undefined;
 
 /**
  * The download the Auto button shows: as the open document's run says; with no document open, as
- * the model's state says, so the popover can still be opened (owner, 19 December 2026).
+ * the model's state says while the settings ask for the model, so the popover can still be opened
+ * (owner, 19 December 2026).
  */
-function downloadOf(run: Run, state: ModelState): "downloading" | "failed" | undefined {
+function downloadOf(run: Run, { state, asked }: ModelControls): "downloading" | "failed" | undefined {
   if (run === "model-downloading") return "downloading";
   if (run === "model-failed") return "failed";
-  return run === undefined && (state.is === "downloading" || state.is === "failed") ? state.is : undefined;
+  if (run !== undefined || !asked) return undefined;
+  return state.is === "downloading" || state.is === "failed" ? state.is : undefined;
 }
 
 /**
@@ -201,7 +205,7 @@ function RunButton({ findings, off, model }: { readonly findings: Findings; read
     ref.current.focus();
   };
   const question = useDownloadQuestion(model, findings.run, showProgress);
-  const download = downloadOf(here?.can.run, model.state);
+  const download = downloadOf(here?.can.run, model);
   const press = pressOf(idle, off, here?.can.run, download);
   // Why the lock disables Auto: its description and its hover text, not a line in the message area (owner, 11 December 2026).
   const why = idle ? (lockText("auto", findings.lock) ?? (download === "downloading" ? downloadProgress.downloading : undefined)) : undefined;

@@ -2898,7 +2898,7 @@ are named in D4, and are not rewritten.
 | D-9 | A screen reader is told, by a visually hidden live region beside the Auto button, that the download started, each quarter of it, and that it failed; that it ended is the success message, which is read out. The bar's own value is not a live region | this design |
 | D-10 | While the model downloads or its download failed, a press of the Auto button opens the popover whatever tab is in front, as the popover runs nothing | this design |
 | D-11 | The bytes of a piece arriving never change the engine's state, whose every change re-renders the whole app. They are told apart (`Engine.model.progress`), and only the popover's numbers and the line along the Auto button read them. The engine's state changes once for each piece stored, as before. The first build put them in the state, which re-rendered the whole app up to four times a second for the whole download; the owner: "That is really bad implementation then. I did not approve it." | owner, 19 Dec |
-| D-12 | With no document open, the Auto button still opens the popover while the model downloads or its download failed. Once the model is stored it is disabled, as before | owner, 19 Dec |
+| D-12 | With no document open, the Auto button still opens the popover while the model downloads or its download failed. Once the model is stored it is disabled, as before. With no document open, the download shows there only while the settings ask for the model, as a document's run decides it (this design) | owner, 19 Dec |
 
 ### D2. What the user sees
 
