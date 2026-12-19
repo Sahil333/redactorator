@@ -138,7 +138,7 @@ users' disks open as before.
 
 `tests/e2e/review-undo.spec.ts`: an untick by the keys and the buttons, with
 their words and the announcements, and a new change clearing redo; the cross
-and the tick on the page, and the undone row selected; a type change, its
+on the page, and the undone row selected and drawn again; a type change, its
 folded group opened; edge presses joined, a drag and another edge apart, and
 the same words said twice; the bottom of the steps and the marks from before
 the run; Accept and its dialog; the keys while Accept's dialog asks; a reload; and, while the model reads, a model

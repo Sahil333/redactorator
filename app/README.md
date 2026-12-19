@@ -643,13 +643,15 @@ open review still decides the button first.
   value, as its row's remove button does. The cross takes no pointer: the
   surface presses it on a click, and a drag that starts on it draws or
   selects as anywhere else.
-- `FoundValues` (FoundValues.tsx): the open findings review's values on a
-  page, dashed while ticked and in grey dots once unticked; a click selects
-  the finding at that place, and each place's cross unticks it, or ticks it
-  again.
-- `PlaceCross` (PlaceCross.tsx): the round button on a mark's or found
-  value's top-right corner, shown while it is pointed at, selected or
-  focused; hidden, it takes no clicks.
+- `FoundValues` (FoundValues.tsx): the open findings review's ticked values
+  on a page, dashed; a click selects the finding at that place, and each
+  place's cross unticks it, which takes it off the page. A selected value's
+  cross shows only with keyboard focus, so its edge handles take the
+  pointer at its corner.
+- `PlaceCross` (PlaceCross.tsx): the small square in the outline's colour
+  on a mark's or found value's top-right corner, in a 24-pixel click area,
+  shown while it is pointed at, selected or focused; hidden, it takes no
+  clicks.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
   `SearchMatches` (SearchMatches.tsx): search and mark

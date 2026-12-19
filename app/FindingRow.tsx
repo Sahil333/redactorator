@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { Evidence, Finding } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
-import { showFindingPlace } from "./pageGeometry";
+import { findingTickId, showFindingPlace } from "./pageGeometry";
 import { placesText, PlaceSteps } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
@@ -239,6 +239,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
     >
       <input
         type="checkbox"
+        id={findingTickId(finding.key)}
         checked={finding.ticked}
         onChange={(event) => onTicked(event.target.checked)}
         aria-labelledby={`${nameId} ${textId}`}

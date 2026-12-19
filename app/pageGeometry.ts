@@ -69,6 +69,9 @@ export const markElementId = (mark: number) => `mark-${mark}`;
 /** The DOM id of the first box of a found value's `place`th place, while its page's text is drawn. */
 export const findingPlaceId = (key: string, place: number) => `finding-${place}-${key}`;
 
+/** The DOM id of a finding's tick in its row, where keyboard focus goes once its cross on the page has unticked it. */
+export const findingTickId = (key: string) => `tick-${key}`;
+
 /** Brings a found value's place to the middle of the pages pane, or its page's top while the page's text is not drawn. */
 export const showFindingPlace = (key: string, place: number, page: PageIndex) =>
   (document.getElementById(findingPlaceId(key, place)) ?? document.getElementById(pageFrameId(page)))?.scrollIntoView({ block: "center", inline: "nearest" });

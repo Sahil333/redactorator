@@ -187,7 +187,7 @@ function MarkCrosses({ page, marks, shown, onSelect, onRemove, onGone }: MarkCro
         box={first}
         label={`Remove ${markName(mark)}`}
         where={`page ${page.index + 1}`}
-        icon="cross"
+        tone={mark.isNew ? "accent" : "mark"}
         shown={shown.has(mark.id)}
         onPress={(byKeyboard) => {
           onRemove(mark);
