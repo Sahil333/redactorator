@@ -93,7 +93,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await showCleaned(page);
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const stored = async () => [await storedText(page, `${folder}/.redactorator/${READER}/project.json`), await storedText(page, `${folder}/.redactorator/stand-ins.json`)];
+  const stored = async () => [await storedText(page, `${folder}/.localguard/${READER}/project.json`), await storedText(page, `${folder}/.localguard/stand-ins.json`)];
   const before = await stored();
 
   await openStandIns(page);
@@ -241,7 +241,7 @@ test("CUJ 19: with a damaged stand-ins file the project opens and Redact works; 
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
-  const file = `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`;
+  const file = `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`;
   const damaged = '{"format":"redactorator-stand-ins","version":1,"given":[{"standIn":"person 1"}]';
   await writeStored(page, file, damaged);
 
@@ -268,7 +268,7 @@ test("with a damaged stand-ins file, setting the switch to Pseudonymise while th
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
-  const file = `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`;
+  const file = `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`;
   await writeStored(page, file, "not a table");
   await page.reload();
   const alerts = page.getByRole("alert");

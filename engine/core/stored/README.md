@@ -4,7 +4,7 @@
 
 Projects as they are kept in a `Store` (`engine/storage/store.ts`). Each
 project is a folder that holds its original files under their own names and its
-records in a hidden `.redactorator/` folder. Each reader tag (`READER_TAG`,
+records in a hidden `.localguard/` folder. Each reader tag (`READER_TAG`,
 such as `pdf-4`) has a folder of its own there, and files are only ever added:
 an older build still finds the project as it last saw it
 (docs/designs/pdf-leak-suite.md, part 3). The one exception is removing a
@@ -12,23 +12,23 @@ document: its files in this build's tag folder, its stored words and its
 original are deleted; older builds' tag folders keep theirs
 (docs/designs/ocr-and-images.md, T40; `../session/effects/remove.ts`).
 
-- `<folder>/.redactorator/project.json`, `text/<id>.json` and
+- `<folder>/.localguard/project.json`, `text/<id>.json` and
   `images/<id>.json`: as the last build before reader tags wrote them; never
   written again.
-- `<folder>/.redactorator/<tag>/project.json`: this build's project record,
+- `<folder>/.localguard/<tag>/project.json`: this build's project record,
   whose text pieces carry their letters.
-- `<folder>/.redactorator/<tag>/text/<documentId>.json`: the document's page
+- `<folder>/.localguard/<tag>/text/<documentId>.json`: the document's page
   text as this build reads it, with the tag and the removed kinds.
-- `<folder>/.redactorator/<tag>/images/<documentId>.json`: its placed images.
-- `<folder>/.redactorator/<tag>/working/<documentId>.not-redacted.pdf`: its
+- `<folder>/.localguard/<tag>/images/<documentId>.json`: its placed images.
+- `<folder>/.localguard/<tag>/working/<documentId>.not-redacted.pdf`: its
   working copy, which holds every marked value until export, so its name says
   so.
-- `<folder>/.redactorator/<tag>/findings/<documentId>.hits.json`,
+- `<folder>/.localguard/<tag>/findings/<documentId>.hits.json`,
   `.state.json` and `.run.json`: its open findings review's hits, that
   review's state or the notice left in its place, and the record of its last
   run (docs/designs/auto-mode.md, Technical Plan, section 5). The hits hold
   the found values' text; the run record holds no value.
-- `<folder>/.redactorator/<tag>/findings/<documentId>.model.hits.json`,
+- `<folder>/.localguard/<tag>/findings/<documentId>.model.hits.json`,
   `.model.state.json` and `.model.run.json`: the same three for the model
   stage (docs/designs/model-stage.md, Technical Plan, section 8), written by
   the Session's findings effect; the hits file is written again after each
@@ -37,24 +37,24 @@ original are deleted; older builds' tag folders keep theirs
 Everything in a tag folder but `project.json` is derived from the original, so
 any of it that is missing or damaged is made again by preparing that document.
 
-`<folder>/.redactorator/ocr/<documentId>/<page>.json` holds what OCR read on one
+`<folder>/.localguard/ocr/<documentId>/<page>.json` holds what OCR read on one
 page of a document, a file a page counted from 0, and
-`<folder>/.redactorator/ocr/engine-loading.json` the mark that an engine is
+`<folder>/.localguard/ocr/engine-loading.json` the mark that an engine is
 being loaded for the project (docs/designs/ocr-and-images.md, T18). Like the
 table of stand-ins, they sit beside the tag folders: they are data of record,
 which nothing but a reading makes, so a new build keeps them, and copying,
 moving and importing a project take them with it. They hold the words read,
 so a document's text.
 
-`<folder>/.redactorator/stand-ins.json` is the project's table of stand-ins
+`<folder>/.localguard/stand-ins.json` is the project's table of stand-ins
 (docs/designs/pseudonyms-and-restore.md, Technical Plan, section 3). It sits
 beside the tag folders, not in one: a stand-in rests on a value's text and
 type, not on how a build reads a PDF, so every build reads the one file, and an
 older build never touches it. It holds the marked values' text. Duplicating,
-moving and importing a project copy its whole `.redactorator/` folder, so the
+moving and importing a project copy its whole `.localguard/` folder, so the
 file goes with it.
 
-The app's settings live in `.redactorator/settings.json` at the store's root.
+The app's settings live in `.localguard/settings.json` at the store's root.
 The files are encoded and decoded by [`../formats`](../formats/README.md).
 
 ## Interface
@@ -190,7 +190,7 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   a file that can't be removed is left, as one a closed tab leaves.
 - `createProject`, `duplicateProject` and imports fill a new folder, and remove
   that folder again if filling it fails (`intoNewFolder`).
-- When a project is moved, imported or duplicated, its whole `.redactorator/`
+- When a project is moved, imported or duplicated, its whole `.localguard/`
   folder is copied, older tag folders included, and each copied file is read
   back and compared byte for byte; the copy throws on a mismatch
   (`copyFolder`). `duplicateProject` copies the originals with plain writes.
@@ -212,7 +212,7 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   it writes them into a store that has none, or adds only the custom types that
   store lacks, and it never writes over that store's own settings. When either
   side's settings are `"damaged"` or `"newer"`, nothing is written. Either way
-  the source's `.redactorator` folder is then removed, so settings that can't
+  the source's `.localguard` folder is then removed, so settings that can't
   be read are dropped (`moveSettings`).
 
 ## Side Effects

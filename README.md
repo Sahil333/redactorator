@@ -183,9 +183,9 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   restored PDF also in the restore worker, and are gone on reload. A restored link or image is shown as text, never followed or
   loaded, since its address can hold a restored value (`app/RestoredMarkdown.tsx`).
 - Stored files are only ever added: each reader tag has a folder of its own in
-  a project's `.redactorator/`, so an older build still opens the project as it
+  a project's `.localguard/`, so an older build still opens the project as it
   last saw it (`engine/core/stored/projects.ts`). A project's table of
-  stand-ins, `.redactorator/stand-ins.json`, lives outside the reader folders,
+  stand-ins, `.localguard/stand-ins.json`, lives outside the reader folders,
   as it rests on values, not on how a build reads a PDF; it only ever gains
   records, and one that can't be read is never replaced
   (`engine/core/stored/standIns.ts`).
@@ -224,7 +224,7 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 ## Global Side Effects
 
 - File System Access reads and writes in the user's picked folder or in
-  `navigator.storage.getDirectory()`: original documents, `.redactorator/`
+  `navigator.storage.getDirectory()`: original documents, `.localguard/`
   records and settings.
 - IndexedDB `redactorator` (the picked folder's handle only) and
   `sessionStorage` (open tab ids only), both from `app/`.

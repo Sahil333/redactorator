@@ -134,7 +134,7 @@ describe("opening a project reads its table of stand-ins", () => {
   test("a project with a damaged table opens with the table unreadable and a notice that names its file", async () => {
     const open = await opened(await storeWith({ [tableFile]: '{"format":"redactorator-stand-ins","version":1,"given":[' }));
     expect(tableOf(open)).toBe("unreadable");
-    expect(open.now().problems.map(({ error }) => error)).toEqual([{ code: "stand-ins-unreadable", data: { file: "Letters/.redactorator/stand-ins.json" } }]);
+    expect(open.now().problems.map(({ error }) => error)).toEqual([{ code: "stand-ins-unreadable", data: { file: "Letters/.localguard/stand-ins.json" } }]);
   });
 
   test("a table of a later build, or one that can't be read, is unreadable too", async () => {

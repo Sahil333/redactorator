@@ -30,7 +30,7 @@ forbid this folder from importing any other engine zone.
 These are contracts for every implementation (`store.ts:Store`).
 
 - Paths are relative to the store's root and `/`-separated, for example
-  `Folder/.redactorator/project.json`.
+  `Folder/.localguard/project.json`.
 - A store refuses a path that has a `..` segment or a leading `/`.
 - `read` returns a fresh array that the caller owns.
 - `write` creates any missing folders. The file changes only once the whole

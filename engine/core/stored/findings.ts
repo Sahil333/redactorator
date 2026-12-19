@@ -9,7 +9,7 @@ import { parseHits, parseRun, parseState, type FindingsState, type StoredHits } 
 
 const decoder = new TextDecoder();
 
-/** The paths of `document`'s findings files in `readerFolder`, a project's `.redactorator/<reader tag>`. */
+/** The paths of `document`'s findings files in `readerFolder`, a project's `.localguard/<reader tag>`. */
 export function findingsFiles(readerFolder: string, document: DocumentId) {
   const at = `${readerFolder}/findings/${document}`;
   return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;

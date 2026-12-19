@@ -83,7 +83,7 @@ async function renameTo(page: Page, from: string, to: string): Promise<void> {
 }
 
 /** The project folders in the account's subfolder of the browser's private storage, leaving out the app's own records. */
-const projectFolders = async (page: Page) => (await storedNames(page)).filter((name) => name !== ".redactorator");
+const projectFolders = async (page: Page) => (await storedNames(page)).filter((name) => name !== ".localguard");
 
 test("a new project takes the lowest “Unnamed (n)” no project has, archived and renamed ones included, in a folder named by its id that no rename changes", async ({ page }) => {
   await openApp(page);
@@ -243,7 +243,7 @@ test("marks, custom types and appearance survive a reload", async ({ page }) => 
   await page.keyboard.press("Escape");
   await saved(page);
   // Settings are saved apart from the project: wait until the label setting is stored.
-  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":true');
+  await expect.poll(() => storedText(page, ".localguard/settings.json")).toContain('"label":true');
 
   await page.reload();
   await goHome(page);
@@ -370,7 +370,7 @@ test("projects can be renamed, duplicated, archived and deleted, and delete leav
     await dialog.getByRole("button", { name: "Delete project" }).click();
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   }
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual([]);
+  expect((await storedNames(page)).filter((name) => name !== ".localguard")).toEqual([]);
 });
 
 test("a project open in another tab can't be renamed, duplicated, archived or deleted here", async ({ page, context }) => {
@@ -402,7 +402,7 @@ test("a project open in another tab can't be renamed, duplicated, archived or de
 
   await other.reload();
   await expect(projectTiles(other)).toHaveText([new RegExp(`^${literally(firstProject)}`)]);
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator")).toEqual([await projectFolder(page, firstProject)]);
+  expect((await storedNames(page)).filter((name) => name !== ".localguard")).toEqual([await projectFolder(page, firstProject)]);
 });
 
 test("while chosen files are made into a project, no project can be opened and no folder chosen", async ({ page }) => {
@@ -441,7 +441,7 @@ test("files dropped while the projects are still being read are not made into a 
   await dropFiles(page, page.getByRole("main"), [crossPagePdf]);
 
   await expect(projectName(page)).toContainText(unnamed(2));
-  expect((await storedNames(page)).filter((name) => name !== ".redactorator").sort()).toEqual([await projectFolder(page, firstProject), await projectFolder(page, unnamed(2))].sort());
+  expect((await storedNames(page)).filter((name) => name !== ".localguard").sort()).toEqual([await projectFolder(page, firstProject), await projectFolder(page, unnamed(2))].sort());
 });
 
 test("a change to a project that goes through clears the reason an earlier action failed", async ({ page }) => {
@@ -476,15 +476,15 @@ test("a project open in another tab is not opened twice", async ({ page, context
 test("a project whose file is damaged or from a newer version is listed with the reason, and left as it is", async ({ page }) => {
   await openApp(page);
   const written = "{ not json";
-  await writeStored(page, "Broken/.redactorator/project.json", written);
-  await writeStored(page, "Future/.redactorator/project.json", JSON.stringify({ format: "redactorator-project", version: 99 }));
+  await writeStored(page, "Broken/.localguard/project.json", written);
+  await writeStored(page, "Future/.localguard/project.json", JSON.stringify({ format: "redactorator-project", version: 99 }));
   await page.reload();
 
   const broken = page.getByRole("listitem").filter({ hasText: "Folder “Broken”" });
   await expect(broken).toContainText("A project that can't be read");
   await expect(broken).toContainText("Its project file is damaged, so it can't be opened.");
   await expect(page.getByRole("listitem").filter({ hasText: "Future" })).toContainText("saved by a newer version of LocalGuard AI");
-  expect(await storedText(page, "Broken/.redactorator/project.json")).toBe(written);
+  expect(await storedText(page, "Broken/.localguard/project.json")).toBe(written);
 });
 
 test("a document whose original and working copy are gone from the project says so", async ({ page }) => {
@@ -496,7 +496,7 @@ test("a document whose original and working copy are gone from the project says 
     let project = await navigator.storage.getDirectory();
     for (const name of path.split("/")) project = await project.getDirectoryHandle(name);
     await project.removeEntry("two-pages.pdf");
-    await (await (await project.getDirectoryHandle(".redactorator")).getDirectoryHandle(tag)).removeEntry("working", { recursive: true });
+    await (await (await project.getDirectoryHandle(".localguard")).getDirectoryHandle(tag)).removeEntry("working", { recursive: true });
   }, { path: inAccount(await projectFolder(page, firstProject)), tag: READER });
 
   await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
@@ -623,7 +623,7 @@ test("of two lists of the projects read at once, the one started last stays, tho
   const release = await holdRead(page, "project.json", 2);
   await rename(firstProject, "First");
   // Saved, and so let go, before the second rename asks for the project's lock.
-  await expect.poll(() => storedText(page, `${folder}/.redactorator/${READER}/project.json`)).toContain('"name":"First"');
+  await expect.poll(() => storedText(page, `${folder}/.localguard/${READER}/project.json`)).toContain('"name":"First"');
   await rename(firstProject, "Second");
   await expect(projectRow(page, "Second")).toBeVisible();
   await release();
@@ -703,7 +703,7 @@ test("documents that cannot be saved into a project leave no files behind", asyn
 test("settings saved by a newer version are left alone, and the app says why its defaults are in use", async ({ page }) => {
   const newer = JSON.stringify({ format: "redactorator-settings", version: 99, appearance: { colour: "#123456" } });
   await openApp(page);
-  await writeStored(page, ".redactorator/settings.json", newer);
+  await writeStored(page, ".localguard/settings.json", newer);
   await page.reload();
   await expect(notifications(page).getByRole("alert")).toHaveText(/saved by a newer version of LocalGuard AI/);
 
@@ -712,7 +712,7 @@ test("settings saved by a newer version are left alone, and the app says why its
   await page.keyboard.press("Escape");
   await saved(page);
 
-  expect(await storedText(page, ".redactorator/settings.json")).toBe(newer);
+  expect(await storedText(page, ".localguard/settings.json")).toBe(newer);
 });
 
 test("undo in labelling mode keeps the link ids typed since", async ({ page }) => {

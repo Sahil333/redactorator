@@ -10,7 +10,7 @@ const orderOf = (standIn: string, before: string, after: string, page = 1) => ({
 
 /** The project's table of stand-ins, as `[stand-in, text]` pairs in the order given. */
 async function given(page: Page): Promise<[string, string][]> {
-  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
   const records = Reflect.get(Object(table), "given");
   return Array.isArray(records) ? records.map((record) => [Reflect.get(Object(record), "standIn"), Reflect.get(Object(record), "text")]) : [];
 }

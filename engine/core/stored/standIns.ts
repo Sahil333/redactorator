@@ -1,4 +1,4 @@
-// A project's table of stand-ins, `<folder>/.redactorator/stand-ins.json`. It sits beside the
+// A project's table of stand-ins, `<folder>/.localguard/stand-ins.json`. It sits beside the
 // reader folders, not in one: a stand-in rests on a value's text and type, not on how a build
 // reads a PDF, so every build reads the one file (docs/designs/pseudonyms-and-restore.md,
 // Technical Plan, section 3).

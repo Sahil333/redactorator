@@ -48,7 +48,7 @@ const row = (page: Page, file: string) => inExplorer(page, file);
 
 /** The outcome stored for page `index`, from 0, of `file`'s stored words, or undefined when it has no file. */
 async function outcomeOf(page: Page, file: string, index: number): Promise<unknown> {
-  const folder = `${await projectFolder(page, firstProject)}/.redactorator/ocr/${await documentId(page, firstProject, file)}`;
+  const folder = `${await projectFolder(page, firstProject)}/.localguard/ocr/${await documentId(page, firstProject, file)}`;
   const names: string[] = await storedNamesIn(page, inAccount(folder)).catch(() => []);
   if (!names.includes(`${index}.json`)) return undefined;
   return Reflect.get(Object(await storedJson(page, `${folder}/${index}.json`)), "outcome");
@@ -126,7 +126,7 @@ test("the setting turns OCR on and off in Settings", async ({ page }) => {
   await expect(settings.locator('[role="tooltip"]')).toBeHidden();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect.poll(async () => Reflect.get(Object(await storedJson(page, ".redactorator/settings.json")), "ocr")).toBe("on");
+  await expect.poll(async () => Reflect.get(Object(await storedJson(page, ".localguard/settings.json")), "ocr")).toBe("on");
 });
 
 test("after a reload, the reading resumes at the first page with no final outcome (CUJ 8)", async ({ page }) => {
@@ -159,7 +159,7 @@ const notice = (page: Page, text: string) => notifications(page).getByRole("list
 
 /** The names in the folder of the project's stored words, or none when it has none. */
 async function ocrFiles(page: Page, file?: string): Promise<string[]> {
-  const folder = `${await projectFolder(page, firstProject)}/.redactorator/ocr${file === undefined ? "" : `/${await documentId(page, firstProject, file)}`}`;
+  const folder = `${await projectFolder(page, firstProject)}/.localguard/ocr${file === undefined ? "" : `/${await documentId(page, firstProject, file)}`}`;
   return storedNamesIn(page, inAccount(folder)).catch((): string[] => []);
 }
 
@@ -282,7 +282,7 @@ test("an engine that ends the tab as it loads does so twice, then the reading sh
   await openPdf(page, scanPdf);
   const loading = async () => {
     const names = await ocrFiles(page);
-    return names.includes("engine-loading.json") ? Reflect.get(Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/ocr/engine-loading.json`)), "attempt") : undefined;
+    return names.includes("engine-loading.json") ? Reflect.get(Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/ocr/engine-loading.json`)), "attempt") : undefined;
   };
   await expect.poll(loading).toBe(1);
   await expect.poll(() => engine.loads()).toBe(1);
@@ -319,7 +319,7 @@ test("an answer that arrives for a request no longer waited for is dropped, and 
   await expect.poll(() => outcomeOf(page, "ocr-scan.pdf", 1)).toEqual({ progress: 1 });
   // one-word.pdf's working copy goes, so opening it prepares the documents again, which drops what is in flight.
   await show(page, "letter-a.pdf");
-  const working = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/working/${await workingCopyName(page, firstProject, "one-word.pdf")}`;
+  const working = `${await projectFolder(page, firstProject)}/.localguard/${READER}/working/${await workingCopyName(page, firstProject, "one-word.pdf")}`;
   await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -367,7 +367,7 @@ test("a tag folder's files deleted, the layer comes back from the stored words w
   await openPdf(page, oneWordPdf, scanPdf);
   await joins(page, "ocr-scan.pdf");
   expect(engine.loads()).toBe(1);
-  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, "ocr-scan.pdf")}.json`;
+  const text = `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, "ocr-scan.pdf")}.json`;
   await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -393,5 +393,5 @@ test("a project copied while a scan is joined keeps its stored words", async ({ 
   await page.getByRole("button", { name: `Actions for ${firstProject}` }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
   const copy = await projectFolder(page, `${firstProject} (copy)`);
-  expect((await storedNamesIn(page, inAccount(`${copy}/.redactorator/ocr/${id}`))).toSorted()).toEqual(words.toSorted());
+  expect((await storedNamesIn(page, inAccount(`${copy}/.localguard/ocr/${id}`))).toSorted()).toEqual(words.toSorted());
 });

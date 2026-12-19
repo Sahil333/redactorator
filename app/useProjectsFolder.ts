@@ -126,7 +126,7 @@ export function useProjectsFolder(
     /** Asks for a folder to keep the projects in, remembers it, and moves the projects there. */
     chooseFolder: async (library: Library) => {
       try {
-        const folder = await pickFolder("redactorator-projects", "readwrite");
+        const folder = await pickFolder("localguard-projects", "readwrite");
         if (folder === undefined) return;
         if (isAnotherAccountsFolder(folder, accountId)) {
           onProblem({ code: "another-account", data: { name: folder.name } });

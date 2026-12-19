@@ -2,7 +2,7 @@
 // (a folder on the user's disk, another browser's storage, a cloud) can take its place.
 
 /**
- * Files and folders under one root, addressed by paths like `Folder/.redactorator/project.json`:
+ * Files and folders under one root, addressed by paths like `Folder/.localguard/project.json`:
  * relative to the root and `/`-separated. A store refuses a path with a `..` segment or a leading `/`.
  */
 export interface Store {

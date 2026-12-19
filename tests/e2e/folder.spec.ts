@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, READER } from "./app";
+import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, pickerIds, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, READER } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -64,6 +64,8 @@ test("choosing a folder moves the projects into it, where they open with their m
   await chooseFolder(page);
   await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
   await expect(page.getByText(/^Projects are kept/)).toHaveCount(0);
+  // Chrome remembers the folder it last gave under the product's own id.
+  expect(await pickerIds(page)).toEqual(["localguard-projects"]);
   // Nothing is left in the account's subfolder of the browser's own storage; beside it is only the
   // picked folder, which stands in for one on disk, and which holds only the account's subfolder.
   expect(await storedNames(page)).toEqual([]);
@@ -71,7 +73,7 @@ test("choosing a folder moves the projects into it, where they open with their m
   expect(await storedNamesIn(page, "Picked")).toEqual([inAccount("")]);
   // The project's folder keeps its name as it moves.
   expect(await storedNamesIn(page, inPicked())).toEqual([folder]);
-  expect(await storedNamesIn(page, inPicked(folder))).toEqual([".redactorator", "one-word.pdf"]);
+  expect(await storedNamesIn(page, inPicked(folder))).toEqual([".localguard", "one-word.pdf"]);
 
   // Reload: the folder is remembered, and the project opens from it as it was.
   await page.reload();
@@ -113,7 +115,7 @@ test("while the projects move into a folder, no project opens until the move end
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
-  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.redactorator/${READER}`))).toContain("project.json");
+  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.localguard/${READER}`))).toContain("project.json");
 });
 
 test("a project renamed before it moves keeps its folder's name", async ({ page }) => {
@@ -188,7 +190,7 @@ test("custom mark types made inside Chrome join the projects folder's own when i
     for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
     const settings: unknown = JSON.parse(await (await (await records.getFileHandle("settings.json")).getFile()).text());
     return typeof settings === "object" && settings !== null && "customTypes" in settings ? settings.customTypes : undefined;
-  }, inPicked(".redactorator"));
+  }, inPicked(".localguard"));
   expect(customTypes).toEqual(["Ref A", "Case number"]);
 });
 
@@ -332,5 +334,5 @@ test("Import a project copies in a project folder, which opens with the same mar
   await expect(notifications(page).getByRole("alert")).toContainText("That folder holds projects rather than being one.");
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
+  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .localguard folder.");
 });

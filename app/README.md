@@ -896,7 +896,7 @@ open review still decides the button first.
   `settings.update`. The model: `model.download` and `model.remove`
   (`App.tsx`). The viewer
   only reads: `viewer.open`, `render`, `pageText`, `images`.
-- File System Access: `showDirectoryPicker` with ids `redactorator-projects`
+- File System Access: `showDirectoryPicker` with ids `localguard-projects`
   (readwrite) and `redactorator-import` (read); `queryPermission` and
   `requestPermission`; `showSaveFilePicker` (projectsFolder.ts,
   useProjectsFolder.ts, download.ts).

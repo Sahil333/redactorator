@@ -15,7 +15,7 @@ const recording = process.env.GOLDEN_UPDATE === "1";
 
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const isoDate = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
-const TAG_FOLDER = `.redactorator/${READER}`;
+const TAG_FOLDER = `.localguard/${READER}`;
 
 /** Replaces `value` by the placeholder `kind` numbered in order of first appearance. */
 function numbered(seen: Map<string, string>, value: string, kind: string): string {
@@ -40,14 +40,14 @@ function goldenForm(stored: ReadonlyMap<string, Uint8Array>): Map<string, string
   const records = [...stored].filter(([path]) => new RegExp(`^[^/]+/${TAG_FOLDER}/project\\.json$`).test(path));
   expect(records, "one project is stored").toHaveLength(1);
   const [folder, project] = records[0] ?? ["", new Uint8Array()];
-  const settings = stored.get(".redactorator/settings.json");
+  const settings = stored.get(".localguard/settings.json");
   if (settings === undefined) throw new Error("No settings are stored");
   const form = new Map([
     ["project.json", text(project)],
     ["settings.json", text(settings)],
   ]);
   // The table of stand-ins sits beside the tag folders, once a pseudonymised file has been made.
-  const standIns = stored.get(`${folder.slice(0, -`${TAG_FOLDER}/project.json`.length)}.redactorator/stand-ins.json`);
+  const standIns = stored.get(`${folder.slice(0, -`${TAG_FOLDER}/project.json`.length)}.localguard/stand-ins.json`);
   if (standIns !== undefined) form.set("stand-ins.json", text(standIns));
   const record = folder.slice(0, -"project.json".length);
   const readings = [...stored].flatMap(([path, bytes]) => {

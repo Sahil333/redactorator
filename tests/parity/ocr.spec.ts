@@ -230,7 +230,7 @@ const parseWords = (value: unknown): Word[] =>
 
 /** The words the app stored for page `index` of `file`, their corners in the pixels of a page scanned at `pointsPerPixel`. */
 async function appWords(page: Page, file: string, index: number, pointsPerPixel = POINTS_PER_PIXEL): Promise<Word[]> {
-  const folder = `${await projectFolder(page, firstProject)}/.redactorator/ocr/${await documentId(page, firstProject, file)}`;
+  const folder = `${await projectFolder(page, firstProject)}/.localguard/ocr/${await documentId(page, firstProject, file)}`;
   const inPixels = ([x, y]: readonly [number, number]): readonly [number, number] => [x / pointsPerPixel, y / pointsPerPixel];
   return parseWords(await storedJson(page, `${folder}/${index}.json`)).map(({ text, quad }) => ({ text, quad: quad.map(inPixels) }));
 }
@@ -476,7 +476,7 @@ async function foundIn(page: Page, file: string): Promise<Found> {
 
 /** Each page's OCR words of `file` as its stored text holds them: their characters and their quads in the picture's pixels. */
 async function ocrWordsOf(page: Page, file: string): Promise<{ readonly start: number; readonly end: number; readonly quad: readonly Point[] }[][]> {
-  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`);
   const pages: unknown = isRecord(stored) ? stored.pages : undefined;
   return (Array.isArray(pages) ? pages : []).map((each: unknown) =>
     isRecord(each) && Array.isArray(each.ocrWords)
@@ -599,7 +599,7 @@ function onePicture(truth: StripsTruth, path: string): string {
 
 /** How many pictures preparation listed to read on the first page of `file`. */
 async function picturesRead(page: Page, file: string): Promise<number> {
-  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`);
   const pictures: unknown = isRecord(stored) && Array.isArray(stored.pictures) ? stored.pictures[0] : undefined;
   return Array.isArray(pictures) ? pictures.length : 0;
 }

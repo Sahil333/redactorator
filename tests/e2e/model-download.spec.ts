@@ -84,7 +84,7 @@ test("the first press of Auto asks to download the model in two sentences, with 
 
   await expect(question(page)).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(1);
-  expect(JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}")).toMatchObject({ auto: "patterns" });
+  expect(JSON.parse((await storedText(page, ".localguard/settings.json")) ?? "{}")).toMatchObject({ auto: "patterns" });
   expect(model.requested()).toEqual([]);
   expect(await storedNamesIn(page, "")).not.toContain("models");
 });

@@ -134,7 +134,7 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   await show(page, scan);
   await saved(page);
   const id = await documentId(page, firstProject, scan);
-  const standIns = await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const standIns = await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
   expect(standIns).toContain("Jane Roe");
   const otherMarks = (await record(page)).documents.find(({ file }) => file === "one-word.pdf");
   expect(await filesOf(page, id, scan)).not.toEqual([]);
@@ -154,7 +154,7 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   expect(removed.hidden).toEqual([expect.objectContaining({ text: "Jane Roe" })]);
   expect(removed.hidden[0]).not.toHaveProperty("from");
   expect(removed.held).toEqual([{ sha256: expect.any(String), id }]);
-  expect(await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`)).toBe(standIns);
+  expect(await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toBe(standIns);
 
   // Added again, it is read from its first page, this time with no page failing, and the name is marked where it is read.
   engine.fromNextLoad(janeRoeOnPage2);
@@ -227,7 +227,7 @@ test("a scan removed while it is read, and added again, is read from its first p
   await addDocuments(page, scanPdf);
   await expect(inExplorer(page, scan)).toContainText("Reading page 2 of 3");
   const id = await documentId(page, firstProject, scan);
-  await expect.poll(async () => [...(await projectFiles(page)).keys()].filter((path) => path.startsWith(`.redactorator/ocr/${id}/`)).toSorted()).toEqual([`.redactorator/ocr/${id}/0.json`, `.redactorator/ocr/${id}/1.json`]);
+  await expect.poll(async () => [...(await projectFiles(page)).keys()].filter((path) => path.startsWith(`.localguard/ocr/${id}/`)).toSorted()).toEqual([`.localguard/ocr/${id}/0.json`, `.localguard/ocr/${id}/1.json`]);
 
   await remove(page, scan);
 
@@ -287,14 +287,14 @@ test("what a removal's deletes left behind is deleted when the project next open
   await saved(page);
   const id = await documentId(page, firstProject, "one-word.pdf");
   const left = new Map([...(await projectFiles(page))].filter(([path]) => path.includes(id) || path === "one-word.pdf"));
-  expect([...left.keys()]).toContain(`.redactorator/pdf-5/working/${id}.not-redacted.pdf`);
+  expect([...left.keys()]).toContain(`.localguard/pdf-5/working/${id}.not-redacted.pdf`);
   await remove(page, "one-word.pdf");
   await saved(page);
   await expect.poll(() => filesOf(page, id, "one-word.pdf")).toEqual([]);
   // As if each delete had failed, with a stored page of words and a findings file besides.
   for (const [path, bytes] of left) await leaveBehind(page, path, bytes);
-  await leaveBehind(page, `.redactorator/ocr/${id}/0.json`, new TextEncoder().encode("{}"));
-  await leaveBehind(page, `.redactorator/pdf-5/findings/${id}.hits.json`, new TextEncoder().encode("{}"));
+  await leaveBehind(page, `.localguard/ocr/${id}/0.json`, new TextEncoder().encode("{}"));
+  await leaveBehind(page, `.localguard/pdf-5/findings/${id}.hits.json`, new TextEncoder().encode("{}"));
   await leaveBehind(page, "notes.pdf", await readFile(twoPagePdf));
   expect((await filesOf(page, id, "one-word.pdf")).length).toBeGreaterThan(left.size);
 
@@ -313,7 +313,7 @@ test("a removed scan's stored words a delete left behind are cleared before the 
   await joins(page, scan);
   await saved(page);
   const id = await documentId(page, firstProject, scan);
-  const words = [...(await projectFiles(page))].filter(([path]) => path.startsWith(`.redactorator/ocr/${id}/`));
+  const words = [...(await projectFiles(page))].filter(([path]) => path.startsWith(`.localguard/ocr/${id}/`));
   expect(words).toHaveLength(3);
   await remove(page, scan);
   await saved(page);
@@ -360,7 +360,7 @@ test("a file added again under a removed document's id reads nothing of what sta
   await expect.poll(() => standInRows(page)).toEqual([["PERSON_1", "Rosalind Achebe-Nwosu", "Person", expect.any(String)]]);
   await saved(page);
   const id = await documentId(page, firstProject, overlap);
-  const table = await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const table = await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
 
   await remove(page, overlap);
   await addDocuments(page, fixturePath(`fixtures/${overlap}`));
@@ -371,5 +371,5 @@ test("a file added again under a removed document's id reads nothing of what sta
 
   await openStandIns(page);
   await expect.poll(() => standInRows(page)).toEqual([]);
-  expect(await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`)).toBe(table);
+  expect(await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toBe(table);
 });

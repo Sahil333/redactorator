@@ -66,7 +66,7 @@ Each stage is reviewed and accepted on its own.
 | Rejected | A value the user unticked in a review they accepted. A later run in that document offers it again, its row unticked. Until 19 Dec 2026 Auto mode never offered it again there ([auto-mode.md](./auto-mode.md), D18) |
 | Key | Phase 4's Key: the form of a value that every way of writing it shares. Case is folded, punctuation at its ends is dropped, and spaces, dots and dashes between two digits are dropped. `123-45-6789` and `123 45 6789` have one key. Made by the existing function `keyOf`, which this design does not change |
 | Approval | The user's act that says a document's marks are final. It marks each of the document's values at its other places in the same document and in the project's other documents ("spreading"), and clears the undo history of every document it changes, this one included. It is not the download of the cleaned file |
-| Projects folder | Where the projects are kept: a folder the user picked on their computer or, when none is picked, the browser's private file system. `settings.json` and the app's other records sit in it under `.redactorator/`. Moving the projects from one place to the other moves `.redactorator/` with them |
+| Projects folder | Where the projects are kept: a folder the user picked on their computer or, when none is picked, the browser's private file system. `settings.json` and the app's other records sit in it under `.localguard/`. Moving the projects from one place to the other moves `.localguard/` with them |
 | Block | A block of text as the PDF reader gives it: a paragraph, a table cell, the text of one form field |
 | Notice | The line in the findings panel that says a stage did not read every page, with the pages. Phase 4 built it |
 | Label | A word the model is asked to look for, such as `first_name` or `city`. GLiNER2-PII was trained on 42 |
@@ -1095,7 +1095,7 @@ When every piece is stored it writes a marker and reports `ready`.
     beside them under `models/`. `models` is added to the names a project's
     folder may not take. The projects list already leaves out a folder that
     holds no project. It must never sit
-    under `.redactorator/`, which moving the projects to another folder
+    under `.localguard/`, which moving the projects to another folder
     removes.
 *   **The store and the hash are the app's own.** The helpers that open the
     private file system and write a file whole (`privateStore`,

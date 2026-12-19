@@ -74,7 +74,7 @@ const newMarks = (page: Page) => notifications(page).getByRole("listitem").filte
 const newMarksStrip = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: "New marks" });
 
 /**
- * Rewrites the stored project named `project` as phase 2's slice 1 kept it: in `.redactorator/` itself, version 1,
+ * Rewrites the stored project named `project` as phase 2's slice 1 kept it: in `.localguard/` itself, version 1,
  * no review fields or piece letters, and no stored text, images or working copies; and deletes
  * `gone` from its folder.
  */
@@ -85,7 +85,7 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
     async ({ folder, gone, tag }) => {
       let project = await navigator.storage.getDirectory();
       for (const name of folder.split("/")) project = await project.getDirectoryHandle(name);
-      const records = await project.getDirectoryHandle(".redactorator");
+      const records = await project.getDirectoryHandle(".localguard");
       const tagged = await records.getDirectoryHandle(tag);
       const added = new Set(["hidden", "review", "download", "shown", "isNew"]);
       const text = (await (await (await tagged.getFileHandle("project.json")).getFile()).text()).replace('"version":3', '"version":1');
@@ -110,7 +110,7 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
 /** Deletes the stored text this build keeps of document `file` in the project named `project`, as a disk might lose it. */
 async function loseReading(page: Page, project: string, file: string): Promise<void> {
   await saved(page);
-  const folder = inAccount(`${await projectFolder(page, project)}/.redactorator`);
+  const folder = inAccount(`${await projectFolder(page, project)}/.localguard`);
   await page.evaluate(
     async ({ folder, file, tag }) => {
       let records = await navigator.storage.getDirectory();
@@ -503,7 +503,7 @@ test("a project saved before review states opens with its marks, in review, and 
   await approve(page, undefined);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Approved");
   // Opening it prepared the document again for this build, keeping the text the old project never kept.
-  expect(await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/${READER}/text`))).toHaveLength(1);
+  expect(await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.localguard/${READER}/text`))).toHaveLength(1);
 });
 
 test("in a project saved before review states, a document whose original is gone doesn't stop another being approved", async ({ page }) => {

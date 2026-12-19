@@ -35,7 +35,7 @@ const downloadingNow = "The model is downloading. Remove it when the download ha
 const noKindOn = "No kind is switched on, so Auto runs patterns only.";
 
 /** The stored settings, as JSON. */
-const storedSettings = async (page: Page): Promise<unknown> => JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}");
+const storedSettings = async (page: Page): Promise<unknown> => JSON.parse((await storedText(page, ".localguard/settings.json")) ?? "{}");
 
 /** The folder of each of `model`'s files under `models/`, by its whole-file hash. */
 const fileFolders = (model: FakeModel) => model.files.files.map(({ marker }) => marker.split("/")[1] ?? "");

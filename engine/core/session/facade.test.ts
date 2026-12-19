@@ -572,7 +572,7 @@ describe("a pseudonymised file", () => {
     target: { kind: "text", text, pieces: [{ page: on, start, end: start + text.length, boxes: [box], text }] },
   });
   const lineOf = (line: string): PageText => ({ chars: [...line].map((c): PageChar => ({ c, box })) });
-  const tableFile = "Letters/.redactorator/stand-ins.json";
+  const tableFile = "Letters/.localguard/stand-ins.json";
 
   /**
    * A Session over two one-page documents, A ("Sign for Sam Okafor and Jane Roe.") and B ("Ines
@@ -706,7 +706,7 @@ describe("a pseudonymised file", () => {
 });
 
 describe("standIns.link and standIns.split", () => {
-  const tableFile = "Letters/.redactorator/stand-ins.json";
+  const tableFile = "Letters/.localguard/stand-ins.json";
   const values = ["Jane Roe", "J. Roe", "Ms Roe"].map((text) => ({ type: "person", key: keyOf(text), text }));
   const table = give(emptyTable, [...values, { type: "email", key: "jane@example.com", text: "jane@example.com" }]);
   const stored = () => memoryStore();
