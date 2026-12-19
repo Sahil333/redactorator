@@ -119,7 +119,7 @@ async function answeringTourOffer(page: Page): Promise<void> {
 }
 
 /** How a test signs in: by default as an account that has answered the tour's offer; with `offer`, as one that has not. */
-export interface SignInOptions {
+interface SignInOptions {
   readonly offer?: boolean;
 }
 

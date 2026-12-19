@@ -209,7 +209,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
   no project open, the projects page or a page of the gate, on the projects
   page's background.
-- `TourOffer`, `TourPlayer`, `TourStart`, `useTourStart` (Tour.tsx) and
+- `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
   `tourSteps`, `endCaption`, `demoLetter`, `demoName` (tourSteps.ts): the
   tour's offer, its player with the pointer, the caption and the pill, how the
   account menu starts it, and its script; `useTour` (App.tsx) makes and deletes

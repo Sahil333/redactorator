@@ -15,7 +15,7 @@ import { focusHome, Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
 import { TourOffer, TourPlayer, TourStart, type TourEnd } from "./Tour";
-import { demoLetter, demoName } from "./tourSteps";
+import { demoLetter, demoName, TourStopped } from "./tourSteps";
 import { UpdateReady } from "./UpdateReady";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
@@ -231,10 +231,11 @@ function useTour(facade: Engine | undefined, state: EngineState | undefined, pro
   }
 
   async function makeDemo() {
-    if (facade === undefined) throw new Error("The engine has not started");
+    if (facade === undefined) throw new TourStopped("no-demo");
     const made = await allowance.granting(() => facade.library.projects.create([demoFile]));
-    const session = made.ok ? made.value.session : undefined;
-    if (session === undefined) throw new Error("The demo project could not be made");
+    if (!made.ok) throw new TourStopped("no-demo", made.error);
+    const { session } = made.value;
+    if (session === undefined) throw new TourStopped("no-demo");
     localStorage.setItem(demoKey(account.id), session.projectId);
     session.project.rename(demoName);
     project.show(session, "push", []);

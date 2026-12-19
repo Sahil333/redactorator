@@ -1,6 +1,6 @@
-import { useId, useRef, useState, type ComponentProps } from "react";
+import { use, useId, useRef, useState, type ComponentProps } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
-import { useTourStart } from "../Tour";
+import { TourStart } from "../Tour";
 import { useSignedIn } from "./AccountGate";
 import { checkoutAddress, paymentShown } from "./client";
 import { PlanDialog } from "./PlanDialog";
@@ -53,7 +53,7 @@ function TourItems({ onStart, onHide }: { readonly onStart: () => void; readonly
  */
 export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
   const { account, signOut, leaveFor, setTour } = useSignedIn();
-  const startTour = useTourStart();
+  const startTour = use(TourStart);
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [planOpen, setPlanOpen] = useState(false);

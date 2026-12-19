@@ -1,6 +1,6 @@
-import { createContext, use, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AskDialog } from "./AskDialog";
-import { endCaption, tourSteps, type Hands, type Point } from "./tourSteps";
+import { endCaption, tourSteps, TourStopped, type Hands, type Point } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
 // the script of tourSteps.ts on a demo project with a pointer, a caption at the pointer and a pill
@@ -8,8 +8,6 @@ import { endCaption, tourSteps, type Hands, type Point } from "./tourSteps";
 
 /** Starts the tour from its first step; undefined outside the app. */
 export const TourStart = createContext<(() => void) | undefined>(undefined);
-
-export const useTourStart = () => use(TourStart);
 
 /** How a tour ended: Finish, Leave, or a step that could not be done. */
 export type TourEnd = "finished" | "left" | "failed";
@@ -63,7 +61,7 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (at:
       if (found !== undefined) return found;
       await new Promise((tick) => setTimeout(tick, 100));
     }
-    throw new Error("A step of the tour found nothing to act on");
+    throw new TourStopped("not-found");
   };
   return {
     makeDemo: () => given.current.makeDemo(),
@@ -137,10 +135,12 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
   const raise = () => {
     const root = rootRef.current;
     if (root === null) return;
-    const focused = root.contains(document.activeElement);
+    // Hiding the pill takes focus out of it, so the button that had it gets it back.
+    const focused = document.activeElement;
     root.hidePopover();
     root.showPopover();
-    if (focused || !root.contains(document.activeElement)) pauseRef.current?.focus();
+    if (focused instanceof HTMLElement && root.contains(focused)) focused.focus();
+    else pauseRef.current?.focus();
   };
   const [hands] = useState(() => handsOf(given, control.current, aim, raise));
   const end = (how: TourEnd) => {
@@ -152,6 +152,11 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
   useEffect(() => {
     if (done) finishRef.current?.focus();
   }, [done]);
+
+  // The steps' waits read the pause from the player's controls.
+  useEffect(() => {
+    control.current.paused = paused;
+  }, [paused]);
 
   useEffect(() => {
     rootRef.current?.showPopover();
@@ -201,17 +206,14 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
       clearInterval(follow);
       removeEventListener("keydown", keep, { capture: true });
     };
-  });
+    // Both read only refs, so they are set up once.
+  }, []);
 
-  const onPause = () => {
-    control.current.paused = !paused;
-    setPaused(!paused);
-  };
+  const onPause = () => setPaused((was) => !was);
   const onNext = () => {
     if (done) end("finished");
     else control.current.skipping = true;
   };
-  const place = point && captionPlace(point);
 
   return (
     <div
@@ -219,7 +221,7 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
       popover="manual"
       className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0"
     >
-      {point !== undefined && place !== undefined && (
+      {point !== undefined && (
         <>
           <svg
             aria-hidden="true"
@@ -232,7 +234,7 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
           <p
             aria-hidden="true"
             className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] motion-safe:transition-[left,right,top,bottom] motion-safe:duration-700 motion-safe:ease-in-out"
-            style={place}
+            style={captionPlace(point)}
           >
             {caption}
           </p>

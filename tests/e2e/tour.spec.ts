@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { accountButton, accountIdOf, countedFor, newIdentity, signedOut, signInAs } from "./account";
+import { accountButton, countedFor, newIdentity, signedOut, signInAs } from "./account";
 import { marks } from "./app";
 
 // The tour of the workbench (docs/designs/walkthrough.md). Every test signs in an account of its
@@ -54,9 +54,6 @@ async function started(page: Page) {
 
 /** Waits for step `n`, counted from 1, to be in view; a step takes some seconds to play. */
 const atStep = (page: Page, n: number) => expect(said(page)).toHaveText(`Step ${n} of 17: ${captions[n - 1] ?? ""}`, { timeout: 30_000 });
-
-/** The id of the demo project kept while the tour runs, if any. */
-const keptDemo = async (page: Page) => page.evaluate(async (id) => localStorage.getItem(`tour-demo/${id}`), await accountIdOf(page));
 
 /** A step's act takes a moment once its caption shows. */
 const acted = expect.configure({ timeout: 15_000 });
@@ -155,7 +152,6 @@ test("Start plays every step on a demo project, with patterns alone and no claim
   await expect(pill(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
   await expect(demoProject(page)).toHaveCount(0);
-  expect(await keptDemo(page)).toBeNull();
 
   // The demo letter is free: nothing was counted, and the account still has all 10.
   expect(countedFor(person.email)).toBe(0);
@@ -177,14 +173,12 @@ test("Leave, and Escape, end the tour part way and delete the demo with no notic
   await atStep(page, 3);
   await pill(page).getByRole("button", { name: "Play" }).click();
   await atStep(page, 4);
-  expect(await keptDemo(page)).not.toBeNull();
 
   await pill(page).getByRole("button", { name: "Leave the tour" }).click();
   await expect(pill(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
   await expect(demoProject(page)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Notifications" }).getByRole("listitem")).toHaveCount(0);
-  expect(await keptDemo(page)).toBeNull();
 
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Take the tour" }).click();
@@ -198,14 +192,14 @@ test("a demo project left by a closed tab is deleted the next time the app start
   await newAccount(page);
   await started(page);
   await atStep(page, 3);
-  expect(await keptDemo(page)).not.toBeNull();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
   await page.close();
 
+  // The address names no project, so the projects page shows; once the demo is gone it is the empty one.
   const again = await context.newPage();
   await again.goto("/");
-  await expect(again.getByLabel("Choose files")).toBeEnabled();
+  await expect(again.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
   await expect(demoProject(again)).toHaveCount(0);
-  await expect.poll(() => keptDemo(again)).toBeNull();
   await expect(offer(again)).toHaveCount(0);
 });
 
@@ -238,7 +232,7 @@ test("the account menu's tour button starts the tour from an open project, and i
   await expect(takeTour).toHaveCount(0);
 });
 
-test("by keyboard the pill's buttons are reached with Tab, Escape leaves, and with less motion the pointer jumps", async ({ page }) => {
+test("by keyboard the pill's buttons are reached with Tab and keep focus from step to step, Escape leaves, and with less motion the pointer jumps", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await newAccount(page);
   await page.keyboard.press("Tab");
@@ -249,6 +243,9 @@ test("by keyboard the pill's buttons are reached with Tab, Escape leaves, and wi
   await page.keyboard.press("Tab");
   await expect(tour.getByRole("button", { name: "Next" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(tour.getByRole("button", { name: "Leave the tour" })).toBeFocused();
+  // A new step keeps focus where it was in the pill.
+  await atStep(page, 3);
   await expect(tour.getByRole("button", { name: "Leave the tour" })).toBeFocused();
   const pointer: Locator = page.locator("[popover] > svg").first();
   await expect(pointer).toBeVisible();

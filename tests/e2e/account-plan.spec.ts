@@ -512,6 +512,7 @@ test("by keyboard alone: Your plan opens from the menu, keeps focus inside, clos
   await accountButton(page).focus();
   await page.keyboard.press("Enter");
   // The menu opens on "Take the tour"; its cross, then "Manage plan".
+  await expect(page.getByRole("menuitem", { name: "Take the tour" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Manage plan" })).toBeFocused();

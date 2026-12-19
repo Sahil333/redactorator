@@ -55,7 +55,7 @@ function tourOf(db: Db, accountId: string): TourState {
 function tourIn(body: unknown): Exclude<TourState, "new"> | undefined {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
   const tour: unknown = Reflect.get(body, "tour");
-  return Object.keys(body).length === 1 && (tour === "answered" || tour === "hidden") ? tour : undefined;
+  return Object.keys(body).length === 1 && isTourState(tour) && tour !== "new" ? tour : undefined;
 }
 
 interface AccountSettings {

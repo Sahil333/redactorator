@@ -1,3 +1,4 @@
+import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentId } from "../engine/model/project";
 
@@ -8,6 +9,19 @@ import type { DocumentId } from "../engine/model/project";
 export interface Point {
   readonly x: number;
   readonly y: number;
+}
+
+/**
+ * Why a step could not be done, which stops the tour: what it waits for never came, the demo project
+ * could not be made, or the engine refused, with its error.
+ */
+export class TourStopped extends Error {
+  constructor(
+    readonly why: "not-found" | "no-demo" | "refused",
+    readonly refusal?: EngineError,
+  ) {
+    super(why);
+  }
 }
 
 /** What a step can reach. */
@@ -26,10 +40,7 @@ export interface Hands {
   readonly raise: () => void;
 }
 
-export type Chapter = "Project" | "Mark" | "Auto" | "Review" | "Clean" | "Finish";
-
-export interface TourStep {
-  readonly chapter: Chapter;
+interface TourStep {
   readonly caption: string;
   /** Where the pointer goes; undefined while that is not on the screen. */
   readonly at: () => Point | undefined;
@@ -43,7 +54,6 @@ export const endCaption = "That's it. The demo is deleted.";
 /** The demo letter, as the app's built files serve it (tests/oracle/make_fixtures.py, DEMO_LETTER). */
 export const demoLetter = { name: "demo-letter.pdf", address: "/demo-letter.pdf" } as const;
 
-/** The name the demo project is given. */
 export const demoName = "Demo project";
 
 // Places on the demo letter, in PDF points from the page's top left: the client's name, which the
@@ -58,7 +68,6 @@ const mostPresses = 12;
 
 const element = (selector: string, within: ParentNode = document): HTMLElement | undefined => within.querySelector<HTMLElement>(selector) ?? undefined;
 
-/** The checkbox in `within`, the row of a finding. */
 const tick = (within: Element | undefined) => within?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? undefined;
 const target = (name: string) => element(`[data-tour="${name}"]`);
 
@@ -81,17 +90,13 @@ function onLetter(place: Point): Point | undefined {
   return { x: box.left + place.x * scale, y: box.top + place.y * scale };
 }
 
-/** The findings panel's row for `text`. */
 const row = (text: string) => element(`[data-tour="findings"] li[data-text="${text}"]`);
 
-/** The button inside the open modal dialog named `name`. */
 const inDialog = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find((button) => button.textContent?.trim() === name);
 
-/** The patterns popover, while it is open. */
 const patternsPopover = () => element(".patterns-popover:popover-open");
 
-/** The checkbox of the open patterns popover for `label`. */
 function choice(label: string): HTMLInputElement | undefined {
   const named = [...(patternsPopover()?.querySelectorAll("label") ?? [])].find((each) => each.textContent?.includes(label));
   const box = named === undefined ? null : document.getElementById(named.htmlFor);
@@ -102,7 +107,6 @@ const saveButton = () => [...(patternsPopover()?.querySelectorAll("button") ?? [
 
 const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.trim() === label);
 
-/** Presses `key` on `on`, as a key held and let go, with Shift held when `shift` says. */
 function press(on: HTMLElement, key: string, held: { readonly shift?: boolean } = {}) {
   for (const type of ["keydown", "keyup"]) on.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true, shiftKey: held.shift === true }));
 }
@@ -117,7 +121,6 @@ async function presses(hands: Hands, on: () => HTMLElement | undefined, keys: re
 
 const page = () => element('#page-1 [role="application"]');
 
-/** Clicks what `find` gives, once it is there, after the pointer has gone to it. */
 async function clickOn(hands: Hands, find: () => HTMLElement | undefined) {
   const found = await hands.until(find);
   await hands.pointTo(() => middleOf(found));
@@ -140,9 +143,8 @@ async function pickCountry(hands: Hands) {
 }
 
 export const tourSteps: readonly TourStep[] = [
-  { chapter: "Project", caption: "A project groups related documents.", at: at("projects") },
+  { caption: "A project groups related documents.", at: at("projects") },
   {
-    chapter: "Project",
     caption: "Hide a name once: hidden in all.",
     at: at("projects"),
     act: async (hands) => {
@@ -150,9 +152,8 @@ export const tourSteps: readonly TourStep[] = [
       await hands.makeDemo();
     },
   },
-  { chapter: "Project", caption: "This is your demo project.", at: at("documents", true), act: async (hands) => void (await hands.until(hands.demo)) },
+  { caption: "This is your demo project.", at: at("documents", true), act: async (hands) => void (await hands.until(hands.demo)) },
   {
-    chapter: "Mark",
     caption: "Select a name to hide it.",
     at: () => onLetter(clientName),
     act: async (hands) => {
@@ -162,11 +163,10 @@ export const tourSteps: readonly TourStep[] = [
       await presses(hands, page, [["ArrowRight"], ["ArrowDown"], ["ArrowDown"], ["ArrowRight"], ...surname, ["Enter"]]);
     },
   },
-  { chapter: "Mark", caption: "Say what it is.", at: () => middleOf(typeOption("Person")), act: (hands) => clickOn(hands, () => typeOption("Person")) },
-  { chapter: "Mark", caption: "Your marks are listed here.", at: at("marks", true) },
-  { chapter: "Auto", caption: "Pick the countries to look for.", at: at("patterns"), act: pickCountry },
+  { caption: "Say what it is.", at: () => middleOf(typeOption("Person")), act: (hands) => clickOn(hands, () => typeOption("Person")) },
+  { caption: "Your marks are listed here.", at: at("marks", true) },
+  { caption: "Pick the countries to look for.", at: at("patterns"), act: pickCountry },
   {
-    chapter: "Auto",
     caption: "Save them for this project.",
     // The chip, while the popover a press on the pill closed is not yet open again.
     at: () => middleOf(saveButton()) ?? middleOf(target("patterns")),
@@ -176,23 +176,21 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
-    chapter: "Auto",
     caption: "Auto finds the rest.",
     at: at("auto"),
     act: async (hands) => {
       const demo = await hands.until(hands.demo);
       // The demo looks for patterns alone, whatever the settings say, and never asks about the model.
       const ran = await demo.session.detection.run(demo.letter, undefined, { patternsOnly: true });
-      if (!ran.ok) throw new Error(ran.error.code);
+      if (!ran.ok) throw new TourStopped("refused", ran.error);
       await hands.until(() => {
         const accept = target("accept");
         return accept instanceof HTMLButtonElement && !accept.disabled ? accept : undefined;
       });
     },
   },
-  { chapter: "Auto", caption: "Download our ML model to detect more.", at: at("auto") },
+  { caption: "Download our ML model to detect more.", at: at("auto") },
   {
-    chapter: "Review",
     caption: "Untick what should stay.",
     at: () => middleOf(row(firmEmail)),
     act: async (hands) => {
@@ -205,7 +203,6 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
-    chapter: "Review",
     caption: "Drag an edge to fix one.",
     at: () => middleOf(row(clientPhone)),
     act: async (hands) => {
@@ -213,13 +210,12 @@ export const tourSteps: readonly TourStep[] = [
       const end = () => element('[role="slider"][aria-label^="End "]');
       await hands.pointTo(() => middleOf(end()));
       for (let pressed = 0; !(await hands.until(end)).getAttribute("aria-valuetext")?.endsWith(extension); pressed++) {
-        if (pressed === mostPresses) throw new Error("The edge did not reach the extension");
+        if (pressed === mostPresses) throw new TourStopped("not-found");
         await presses(hands, end, [["ArrowRight"]]);
       }
     },
   },
   {
-    chapter: "Review",
     caption: "Accept to mark them.",
     at: at("accept"),
     act: async (hands) => {
@@ -230,10 +226,9 @@ export const tourSteps: readonly TourStep[] = [
       await hands.until(() => target("marks"));
     },
   },
-  { chapter: "Clean", caption: "Redact removes them for good.", at: at("eye"), act: async (hands) => (await hands.until(() => target("eye"))).click() },
-  { chapter: "Clean", caption: "Or swap them for stand-ins.", at: at("pseudonymise"), act: async (hands) => (await hands.until(() => target("pseudonymise"))).click() },
+  { caption: "Redact removes them for good.", at: at("eye"), act: async (hands) => (await hands.until(() => target("eye"))).click() },
+  { caption: "Or swap them for stand-ins.", at: at("pseudonymise"), act: async (hands) => (await hands.until(() => target("pseudonymise"))).click() },
   {
-    chapter: "Finish",
     caption: "Approve when it's right.",
     at: at("approve"),
     act: async (hands) => {
@@ -247,5 +242,5 @@ export const tourSteps: readonly TourStep[] = [
       }
     },
   },
-  { chapter: "Finish", caption: "Download saves the cleaned file.", at: at("download") },
+  { caption: "Download saves the cleaned file.", at: at("download") },
 ];
