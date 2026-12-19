@@ -426,7 +426,6 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         const moves = chars && span && movesAt(edgePage(chars), found, span, start, end);
         if (moves === undefined) return undefined;
         const change = { moves: [...(open.changes.get(key)?.moves ?? []), ...moves] };
-        // Each letter's press of one edge from the keyboard joins the press before on the same edge.
         const [edge, ...others] = new Set(moves.map((move) => move.edge));
         const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, place, edge]) : undefined;
         return { change, step: "edges", ...(join !== undefined && { join }) };
