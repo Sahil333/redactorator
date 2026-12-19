@@ -82,10 +82,11 @@ test("with the kinds at their defaults, the model's section shows a row of a dat
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 3");
   const rows = await Promise.all((await sectionRows(page, "Model").all()).map(findingOf));
+  // The rows sit in their types' groups, in `typeOrder`: the general types, then the identifiers (docs/designs/panels-and-page.md, section 1).
   expect(rows.map(({ text, identifier }) => [text, identifier])).toEqual([
-    ["7788 2211", "financial-account"],
     ["4471-2290-5531", "phone"],
     ["2019", "date-of-birth"],
+    ["7788 2211", "financial-account"],
   ]);
 });
 
