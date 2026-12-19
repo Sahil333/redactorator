@@ -63,15 +63,28 @@ function parseJoin(value: unknown): Join | undefined {
   return isText(first) && first !== "" && isText(last) && last !== "" ? [first, last] : undefined;
 }
 
+/** A change's list `value` read with `parse`: none when absent, undefined when it holds anything but such a list. */
+function parseList<T>(value: unknown, parse: (each: unknown) => T | undefined): { readonly list?: T[] } | undefined {
+  if (value === undefined) return {};
+  const list = parseAll(value, parse);
+  return list && { list };
+}
+
+/** A change's tick and type, each when given; undefined when either is not what it should be. */
+function parseChoices(ticked: unknown, type: unknown): Pick<FindingChange, "ticked" | "type"> | undefined {
+  if (ticked !== undefined && typeof ticked !== "boolean") return undefined;
+  if (type !== undefined && !(isText(type) && isMarkType(type))) return undefined;
+  return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }) };
+}
+
 // A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.
 function parseChange(value: unknown): FindingChange | undefined {
   if (!isRecord(value) || value.candidate !== undefined || value.edge !== undefined) return undefined;
-  const { ticked, type } = value;
-  const moves = value.moves === undefined ? undefined : parseAll(value.moves, parseMove);
-  const joins = value.joins === undefined ? undefined : parseAll(value.joins, parseJoin);
-  if ((ticked !== undefined && typeof ticked !== "boolean") || (type !== undefined && !(isText(type) && isMarkType(type)))) return undefined;
-  if ((value.moves !== undefined && moves === undefined) || (value.joins !== undefined && joins === undefined)) return undefined;
-  return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }), ...(moves !== undefined && { moves }), ...(joins !== undefined && { joins }) };
+  const choices = parseChoices(value.ticked, value.type);
+  const moves = parseList(value.moves, parseMove);
+  const joins = parseList(value.joins, parseJoin);
+  if (choices === undefined || moves === undefined || joins === undefined) return undefined;
+  return { ...choices, ...(moves.list && { moves: moves.list }), ...(joins.list && { joins: joins.list }) };
 }
 
 function parseChanges(value: unknown): ReadonlyMap<string, FindingChange> | undefined {
