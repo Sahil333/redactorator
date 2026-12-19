@@ -91,6 +91,22 @@ function withNoAnswer(current: Gate | undefined, { online, now, kept }: Fallback
   return now > running.goodUntil ? { page: "record-ended" } : { page: "app", account: running };
 }
 
+/**
+ * `current` with the free account it runs the app for at `remaining` documents left, when the claim
+ * was that account's; as it is otherwise, since a claim that ends after another account came in
+ * says nothing of that one.
+ */
+export function withRemaining(current: Gate | undefined, of: RunningAccount["id"], remaining: number): Gate | undefined {
+  if (current?.page !== "app" || current.account.state !== "free" || current.account.id !== of) return current;
+  return { page: "app", account: { ...current.account, remaining } };
+}
+
+/** `current` with the account it runs the app for at the tour's `tour`; as it is with no app, or once the tour button is hidden for good. */
+export function withTour(current: Gate | undefined, tour: Exclude<CheckedIn["tour"], undefined | "new">): Gate | undefined {
+  if (current?.page !== "app" || current.account.tour === "hidden") return current;
+  return { page: "app", account: { ...current.account, tour } };
+}
+
 /** Whether `next` replaces the app that `current` runs: a page, or the app for another account. */
 export const replacesApp = (current: Gate | undefined, next: Gate): boolean =>
   current?.page === "app" && (next.page !== "app" || next.account.id !== current.account.id);

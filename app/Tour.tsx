@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
 import { endCaption, tourSteps, TourStopped, type Hands, type Point } from "./tourSteps";
 
@@ -105,6 +105,186 @@ function PillIcon({ icon }: { readonly icon: keyof typeof icons }) {
   );
 }
 
+/** Shows `root` above what a step opened in the top layer, a popover or a dialog, keeping focus in it, or else on `fallback`. */
+function raiseAbove(root: HTMLElement | null, fallback: HTMLElement | null) {
+  if (root === null) return;
+  // Hiding the pill takes focus out of it, so the button that had it gets it back.
+  const focused = document.activeElement;
+  root.hidePopover();
+  root.showPopover();
+  if (focused instanceof HTMLElement && root.contains(focused)) focused.focus();
+  else fallback?.focus();
+}
+
+/** Ends the tour once, as `how` says. */
+function endOnce(control: Control, onEnd: (end: TourEnd) => void, how: TourEnd) {
+  if (control.ended) return;
+  control.ended = true;
+  onEnd(how);
+}
+
+/** Runs every step in turn: the pointer to its target, its act, then its caption's time. */
+async function play(hands: Hands, control: Control, { onStep, raise }: { readonly onStep: (index: number) => void; readonly raise: () => void }) {
+  for (const [index, each] of tourSteps.entries()) {
+    control.skipping = false;
+    onStep(index);
+    raise();
+    await hands.pointTo(each.at);
+    await each.act?.(hands);
+    raise();
+    await hands.wait(dwell);
+  }
+}
+
+/**
+ * Starts the tour once the player shows: the pill shown with focus on Pause, then every step,
+ * then `onDone`; a step that fails calls `onFailed`. StrictMode runs this twice on mount: the
+ * second run only takes back the first run's cleanup, which ends the steps' waits.
+ */
+function usePlay(
+  hands: Hands,
+  control: Control,
+  { root, pause }: { readonly root: { readonly current: HTMLElement | null }; readonly pause: { readonly current: HTMLElement | null } },
+  { onStep, onDone, onFailed }: { readonly onStep: (index: number) => void; readonly onDone: () => void; readonly onFailed: () => void },
+) {
+  const started = useRef(false);
+  useEffect(() => {
+    control.ended = false;
+    const cleanup = () => void (control.ended = true);
+    if (started.current) return cleanup;
+    started.current = true;
+    root.current?.showPopover();
+    pause.current?.focus();
+    play(hands, control, { onStep, raise: () => raiseAbove(root.current, pause.current) }).then(onDone, (error: unknown) => {
+      if (!(error instanceof TourEnded)) onFailed();
+    });
+    return cleanup;
+    // The tour runs once, from when the player shows.
+  }, []);
+}
+
+/** Moves the pointer with its target as the page scrolls or the window changes. */
+function useFollow(aimed: { readonly current: () => Point | undefined }, setPoint: (next: (was: Point | undefined) => Point | undefined) => void) {
+  useEffect(() => {
+    const follow = setInterval(() => {
+      const now = aimed.current();
+      setPoint((was) => (now === undefined || (was !== undefined && Math.abs(was.x - now.x) < 1 && Math.abs(was.y - now.y) < 1) ? was : now));
+    }, 200);
+    return () => clearInterval(follow);
+  }, [aimed, setPoint]);
+}
+
+/** Keys from the person, not the tour's own, go to the pill alone; Escape leaves from anywhere. */
+function useKeptKeys(rootRef: { readonly current: HTMLElement | null }, onEscape: { readonly current: () => void }) {
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (!event.isTrusted) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onEscape.current();
+      }
+      if (!(event.target instanceof Node && rootRef.current?.contains(event.target))) event.stopImmediatePropagation();
+    };
+    addEventListener("keydown", keep, { capture: true });
+    return () => removeEventListener("keydown", keep, { capture: true });
+  }, [rootRef, onEscape]);
+}
+
+/**
+ * The pointer at `point`, the caption of `step` beside it, and what a screen reader hears of the
+ * step; the pointer and caption glide as long as a step waits for them, or jump with less motion.
+ */
+function Pointer({ point, step }: { readonly point: Point | undefined; readonly step: number }) {
+  const caption = tourSteps[step]?.caption;
+  return (
+    <>
+      {point !== undefined && caption !== undefined && <PointerAt point={point} caption={caption} />}
+      <p aria-live="polite" className="sr-only">
+        {caption === undefined ? endCaption : `Step ${step + 1} of ${tourSteps.length}: ${caption}`}
+      </p>
+    </>
+  );
+}
+
+function PointerAt({ point, caption }: { readonly point: Point; readonly caption: string }) {
+  const moving = { transitionDuration: reducedMotion() ? "0s" : `${glide}ms` };
+  return (
+    <>
+      <div aria-hidden="true" data-pointer="" className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out" style={{ left: point.x - 2, top: point.y - 2, ...moving }}>
+        <svg viewBox="0 0 26 30" className="size-full">
+          <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
+        </svg>
+      </div>
+      <p
+        aria-hidden="true"
+        className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] transition-[left,right,top,bottom] ease-in-out"
+        style={{ ...captionPlace(point), ...moving }}
+      >
+        {caption}
+      </p>
+    </>
+  );
+}
+
+interface PillProps {
+  readonly step: number;
+  readonly paused: boolean;
+  /** Every step has run: Finish takes Next's place, and the end's caption shows in the pill. */
+  readonly done: boolean;
+  readonly pauseRef: Ref<HTMLButtonElement>;
+  readonly onPause: () => void;
+  readonly onNext: () => void;
+  readonly onFinish: () => void;
+  readonly onLeave: () => void;
+}
+
+/** The tour's controls at the bottom of the window: the step, Pause or Play, Next or Finish, and Leave. */
+function Pill({ step, paused, done, pauseRef, onPause, onNext, onFinish, onLeave }: PillProps) {
+  const pause = paused ? "Play" : "Pause";
+  const finishRef = useRef<HTMLButtonElement>(null);
+  // Pause is disabled once every step has run, so focus goes to Finish.
+  useEffect(() => {
+    if (done) finishRef.current?.focus();
+  }, [done]);
+  return (
+    <div
+      role="group"
+      aria-label="Tour"
+      onKeyDown={(event: ReactKeyboardEvent) => event.stopPropagation()}
+      className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-ink py-1.5 pr-1.5 pl-4 text-paper-raised shadow-[0_8px_24px_rgb(31_27_22/0.3)]"
+    >
+      {done && <span className="mr-2 font-semibold">{endCaption}</span>}
+      <span className="mr-1.5 text-sm tabular-nums opacity-80">
+        {Math.min(step + 1, tourSteps.length)} / {tourSteps.length}
+      </span>
+      <button
+        ref={pauseRef}
+        type="button"
+        aria-label={pause}
+        title={pause}
+        disabled={done}
+        onClick={onPause}
+        className={`grid size-8 place-items-center bg-paper-raised text-brand-ink enabled:hover:bg-paper-raised/85 disabled:opacity-40 ${onPill}`}
+      >
+        <PillIcon icon={paused ? "play" : "pause"} />
+      </button>
+      {done ? (
+        <button ref={finishRef} type="button" onClick={onFinish} className={`h-8 px-3 font-semibold hover:bg-paper-raised/15 ${onPill}`}>
+          Finish
+        </button>
+      ) : (
+        <button type="button" aria-label="Next" title="Next" onClick={onNext} className={pillButton}>
+          <PillIcon icon="next" />
+        </button>
+      )}
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-paper-raised/30" />
+      <button type="button" aria-label="Leave the tour" title="Leave the tour" onClick={onLeave} className={pillButton}>
+        <PillIcon icon="leave" />
+      </button>
+    </div>
+  );
+}
+
 /**
  * The tour as it plays: it runs each step in turn, the pointer going to the step's target and its
  * caption beside it, then the step's act, then the caption's time; with Finish after the last.
@@ -119,104 +299,39 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
   const aimed = useRef<() => Point | undefined>(() => undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   const pauseRef = useRef<HTMLButtonElement>(null);
-  const finishRef = useRef<HTMLButtonElement>(null);
   const given = useRef({ ...app, onEnd });
   useEffect(() => {
     given.current = { ...app, onEnd };
   });
-  const done = step >= tourSteps.length;
-  const caption = tourSteps[step]?.caption ?? endCaption;
-  // The pointer and its caption glide as long as a step waits for them, or jump with less motion.
-  const moving = { transitionDuration: reducedMotion() ? "0s" : `${glide}ms` };
+  const end = (how: TourEnd) => endOnce(control.current, given.current.onEnd, how);
+  const leave = useRef(() => end("left"));
 
   const aim = (at: () => Point | undefined) => {
     aimed.current = at;
     setPoint(at());
   };
-  /** Shows the pill above what a step opened in the top layer, a popover or a dialog, and keeps focus in it. */
-  const raise = () => {
-    const root = rootRef.current;
-    if (root === null) return;
-    // Hiding the pill takes focus out of it, so the button that had it gets it back.
-    const focused = document.activeElement;
-    root.hidePopover();
-    root.showPopover();
-    if (focused instanceof HTMLElement && root.contains(focused)) focused.focus();
-    else pauseRef.current?.focus();
-  };
-  const [hands] = useState(() => handsOf(given, control.current, aim, raise));
-  const end = (how: TourEnd) => {
-    if (control.current.ended) return;
-    control.current.ended = true;
-    given.current.onEnd(how);
-  };
-
-  useEffect(() => {
-    if (done) finishRef.current?.focus();
-  }, [done]);
+  const [hands] = useState(() => handsOf(given, control.current, aim, () => raiseAbove(rootRef.current, pauseRef.current)));
 
   // The steps' waits read the pause from the player's controls.
   useEffect(() => {
     control.current.paused = paused;
   }, [paused]);
 
-  const started = useRef(false);
-  useEffect(() => {
-    // StrictMode runs this twice on mount: the second run only takes back the first run's cleanup.
-    control.current.ended = false;
-    if (started.current) return () => void (control.current.ended = true);
-    started.current = true;
-    rootRef.current?.showPopover();
-    pauseRef.current?.focus();
-    void (async () => {
-      try {
-        for (const [index, each] of tourSteps.entries()) {
-          control.current.skipping = false;
-          setStep(index);
-          raise();
-          await hands.pointTo(each.at);
-          await each.act?.(hands);
-          raise();
-          await hands.wait(dwell);
-        }
+  usePlay(
+    hands,
+    control.current,
+    { root: rootRef, pause: pauseRef },
+    {
+      onStep: setStep,
+      onDone: () => {
         setStep(tourSteps.length);
         aim(() => undefined);
-      } catch (error) {
-        if (!(error instanceof TourEnded)) end("failed");
-      }
-    })();
-    return () => void (control.current.ended = true);
-    // The tour runs once, from when the player shows.
-  }, []);
-
-  useEffect(() => {
-    // The pointer follows its target as the page scrolls or the window changes.
-    const follow = setInterval(() => {
-      const now = aimed.current();
-      setPoint((was) => (now === undefined || (was !== undefined && Math.abs(was.x - now.x) < 1 && Math.abs(was.y - now.y) < 1) ? was : now));
-    }, 200);
-    // Keys from the person, not the tour's own, go to the pill alone; Escape leaves from anywhere.
-    const keep = (event: KeyboardEvent) => {
-      if (!event.isTrusted) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        end("left");
-      }
-      if (!(event.target instanceof Node && rootRef.current?.contains(event.target))) event.stopImmediatePropagation();
-    };
-    addEventListener("keydown", keep, { capture: true });
-    return () => {
-      clearInterval(follow);
-      removeEventListener("keydown", keep, { capture: true });
-    };
-    // Both read only refs, so they are set up once.
-  }, []);
-
-  const onPause = () => setPaused((was) => !was);
-  const onNext = () => {
-    if (done) end("finished");
-    else control.current.skipping = true;
-  };
+      },
+      onFailed: () => end("failed"),
+    },
+  );
+  useFollow(aimed, setPoint);
+  useKeptKeys(rootRef, leave);
 
   return (
     <div
@@ -224,63 +339,17 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
       popover="manual"
       className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0"
     >
-      {point !== undefined && (
-        <>
-          <div
-            aria-hidden="true"
-            data-pointer=""
-            className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out"
-            style={{ left: point.x - 2, top: point.y - 2, ...moving }}
-          >
-            <svg viewBox="0 0 26 30" className="size-full">
-              <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
-            </svg>
-          </div>
-          <p
-            aria-hidden="true"
-            className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] transition-[left,right,top,bottom] ease-in-out"
-            style={{ ...captionPlace(point), ...moving }}
-          >
-            {caption}
-          </p>
-        </>
-      )}
-      <p aria-live="polite" className="sr-only">
-        {done ? endCaption : `Step ${step + 1} of ${tourSteps.length}: ${caption}`}
-      </p>
-      <div
-        role="group"
-        aria-label="Tour"
-        onKeyDown={(event: ReactKeyboardEvent) => event.stopPropagation()}
-        className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-ink py-1.5 pr-1.5 pl-4 text-paper-raised shadow-[0_8px_24px_rgb(31_27_22/0.3)]"
-      >
-        {point === undefined && done && <span className="mr-2 font-semibold">{endCaption}</span>}
-        <span className="mr-1.5 text-sm tabular-nums opacity-80">{done ? tourSteps.length : step + 1} / {tourSteps.length}</span>
-        <button
-          ref={pauseRef}
-          type="button"
-          aria-label={paused ? "Play" : "Pause"}
-          title={paused ? "Play" : "Pause"}
-          disabled={done}
-          onClick={onPause}
-          className={`grid size-8 place-items-center bg-paper-raised text-brand-ink enabled:hover:bg-paper-raised/85 disabled:opacity-40 ${onPill}`}
-        >
-          <PillIcon icon={paused ? "play" : "pause"} />
-        </button>
-        {done ? (
-          <button ref={finishRef} type="button" onClick={onNext} className={`h-8 px-3 font-semibold hover:bg-paper-raised/15 ${onPill}`}>
-            Finish
-          </button>
-        ) : (
-          <button type="button" aria-label="Next" title="Next" onClick={onNext} className={pillButton}>
-            <PillIcon icon="next" />
-          </button>
-        )}
-        <span aria-hidden="true" className="mx-1 h-5 w-px bg-paper-raised/30" />
-        <button type="button" aria-label="Leave the tour" title="Leave the tour" onClick={() => end("left")} className={pillButton}>
-          <PillIcon icon="leave" />
-        </button>
-      </div>
+      <Pointer point={point} step={step} />
+      <Pill
+        step={step}
+        paused={paused}
+        done={step >= tourSteps.length}
+        pauseRef={pauseRef}
+        onPause={() => setPaused((was) => !was)}
+        onNext={() => void (control.current.skipping = true)}
+        onFinish={() => end("finished")}
+        onLeave={() => end("left")}
+      />
     </div>
   );
 }

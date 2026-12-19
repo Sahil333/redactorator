@@ -190,17 +190,21 @@ test("Leave, and Escape, end the tour part way and delete the demo with no notic
 
 test("a demo project left by a closed tab is deleted the next time the app starts", async ({ page, context }) => {
   await newAccount(page);
-  await started(page);
-  await atStep(page, 3);
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
-  await page.close();
+  await offer(page).getByRole("button", { name: "No thanks" }).click();
+  // The tour plays in a second tab, which is closed part way; the test's own tab stays for the coverage count.
+  const tab = await context.newPage();
+  await tab.goto("/");
+  await accountButton(tab).click();
+  await tab.getByRole("menuitem", { name: "Take the tour" }).click();
+  await atStep(tab, 3);
+  await expect(tab.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
+  await tab.close();
 
   // The address names no project, so the projects page shows; once the demo is gone it is the empty one.
-  const again = await context.newPage();
-  await again.goto("/");
-  await expect(again.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
-  await expect(demoProject(again)).toHaveCount(0);
-  await expect(offer(again)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
+  await expect(demoProject(page)).toHaveCount(0);
+  await expect(offer(page)).toHaveCount(0);
 });
 
 test("the account menu's tour button starts the tour from an open project, and its cross hides the button for good", async ({ page }) => {
