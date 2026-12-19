@@ -285,9 +285,18 @@ switch account at the top right.
    provider's. Left at Auth0's default, an address at `auth0.com`, the
    relay refuses every code: the log shows `Failed Sending Notification`
    after each `Code/Link Sent`, with "550-5.7.0 Mail relay denied".
+5. In the same dialog, **Subject**: `Your LocalGuard AI sign-in code`.
+   **Body**: the whole of `deploy/auth0/code-email.html`, pasted over what
+   is there. Save. The file is the copy we keep: change the wording there
+   first, then paste it again. The email fetches no image, font or link
+   when it is opened, and both addresses in it are `hello@`.
+6. The body says the code works for 3 minutes. So does the app's sign-in
+   page (`codeMinutes` in `app/account/SignIn.tsx`), and the dialog's
+   **OTP Expiry** is `180` seconds. Change one and the other two change
+   with it.
 
-See: a code asked for on the app's page arrives, and the log has
-`Code/Link Sent` with no failure after it.
+See: a code asked for on the app's page arrives under that subject, and the
+log has `Code/Link Sent` with no failure after it.
 
 ### Still as it was, and to change before the announcement
 
@@ -295,8 +304,6 @@ See: a code asked for on the app's page arrives, and the log has
   addresses, and its **Connections** have `Username-Password-Authentication`
   on. The real test suite (`tests/real/README.md`) uses both. They come off
   once that suite has a tenant or an application of its own.
-- The code email's **Subject** and body are Auth0's defaults. The owner
-  changes the wording at the branding stage.
 - The provider's test email landed in the recipient's spam folder, as slice
   D1's did.
 - The Auth0 account is under one owner's personal address, not `ops@`.
