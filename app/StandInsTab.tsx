@@ -274,7 +274,7 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
         placeholder="Stand-in or spelling"
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
-        className="h-8 w-72 rounded border border-field bg-white px-2"
+        className="h-8 w-72 shrink-0 rounded border border-field bg-white px-2"
       />
       <SearchCount shown={shown.length} />
       <p role="status" className="sr-only">

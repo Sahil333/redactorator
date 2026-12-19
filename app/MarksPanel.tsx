@@ -134,8 +134,7 @@ interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "typeOptions" |
   readonly onRetype: (type: MarkTypeOption) => void;
   /** Given when its value is hidden across the project, so it can be kept visible here alone. */
   readonly onKeepHere: (() => void) | undefined;
-  /** Shows one of its marks on its page. */
-  readonly onStep: (mark: Mark) => void;
+  readonly onSelect: MarkFocus["select"];
 }
 
 const tintOf = (highlighted: boolean, isNew: boolean) => (highlighted ? "bg-mark-wash" : isNew ? "bg-accent-wash" : "");
@@ -147,29 +146,40 @@ function removeOnDelete(event: KeyboardEvent, canMark: boolean, remove: () => vo
   remove();
 }
 
-/** The item's name, a link to its mark, after "New" for a mark another document's approval brought, or "Mark again" for one that no longer matches its page. */
-function ItemTitle({ mark, isNew, lost }: { readonly mark: Mark; readonly isNew: boolean; readonly lost: boolean }) {
+interface ItemTitleProps {
+  /** Its mark at the first place in page order, which the link goes to and selects. */
+  readonly mark: Mark;
+  readonly isNew: boolean;
+  readonly lost: boolean;
+  readonly onSelect: () => void;
+}
+
+/** The item's name, a link that selects its mark at the first place, after "New" for a mark another document's approval brought, or "Mark again" for one that no longer matches its page. */
+function ItemTitle({ mark, isNew, lost, onSelect }: ItemTitleProps) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       {isNew && <span className="shrink-0 rounded bg-accent px-1 py-px text-[10px] leading-3 font-medium text-white">New</span>}
       {lost && <span className="shrink-0 rounded bg-mark px-1 py-px text-[10px] leading-3 font-medium text-white">Mark again</span>}
-      <PageLink page={firstPage(mark.target)} mark={mark.id} className="block min-h-6 min-w-0 truncate leading-6 hover:underline">
+      <PageLink page={firstPage(mark.target)} mark={mark.id} onFollow={onSelect} className="block min-h-6 min-w-0 truncate leading-6 hover:underline">
         {markName(mark)}
       </PageLink>
     </div>
   );
 }
 
-interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark" | "onStep"> {
+interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark"> {
+  /** The item's marks in page order. */
+  readonly places: readonly Mark[];
   /** What the row's controls name it by: "Jane Roe on 3 places, pages 1 and 4". */
   readonly where: string;
   readonly onRetype: () => void;
+  /** Shows one of its marks on its page. */
+  readonly onStep: (mark: Mark) => void;
 }
 
 /** The item's type, which opens the type picker, and its places, with the arrows that step through them in page order. */
-function TypeLine({ item, selected, where, canMark, onRetype, onStep }: TypeLineProps) {
+function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: TypeLineProps) {
   const [mark] = item;
-  const places = item.toSorted(byPlace);
   const at = selected === undefined ? undefined : places.indexOf(selected);
   return (
     <div className="flex items-center text-xs text-ink-muted">
@@ -233,7 +243,7 @@ function ItemOptions({ mark, where, stays, canMark, onKeepHere, onLink }: ItemOp
   );
 }
 
-function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOptions, onHighlight, onRetype, onLink, onRemove, onKeepHere, onStep }: ItemRowProps) {
+function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOptions, onHighlight, onRetype, onLink, onRemove, onKeepHere, onSelect }: ItemRowProps) {
   const [retyping, setRetyping] = useState(false);
   const [mark] = item;
   const where = `${markName(mark)} on ${placesLabel(item)}`;
@@ -241,6 +251,8 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
   const isSelected = selected !== undefined;
   const tint = tintOf(highlighted || isSelected, isNew);
   const rowRef = useKeptInView<HTMLLIElement>(isSelected);
+  const places = item.toSorted(byPlace);
+  const first = places[0] ?? mark;
   return (
     <li
       ref={rowRef}
@@ -257,8 +269,19 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
       className={`group relative flex items-center gap-2 border-b border-rule px-4 py-2 ${tint}`}
     >
       <div className="min-w-0 flex-1">
-        <ItemTitle mark={mark} isNew={isNew} lost={lost} />
-        <TypeLine item={item} selected={selected} where={where} canMark={canMark} onRetype={() => setRetyping(true)} onStep={onStep} />
+        <ItemTitle mark={first} isNew={isNew} lost={lost} onSelect={() => onSelect(first.id)} />
+        <TypeLine
+          item={item}
+          places={places}
+          selected={selected}
+          where={where}
+          canMark={canMark}
+          onRetype={() => setRetyping(true)}
+          onStep={(to) => {
+            onSelect(to.id);
+            showMark(to.id);
+          }}
+        />
         <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onKeepHere={onKeepHere} onLink={onLink} />
       </div>
       <button
@@ -372,10 +395,7 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
       refocus.removing(index);
       context.onKeepHere(mark);
     }),
-    onStep: (to) => {
-      focus.select(to.id);
-      showMark(to.id);
-    },
+    onSelect: focus.select,
   };
 }
 
