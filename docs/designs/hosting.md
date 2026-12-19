@@ -525,6 +525,30 @@ the real set-up. What it found:
     practised restore, and the emergency release through Cloudflare. Every
     other line stays open.
 
+### Found after the slices (2026-12-19)
+
+Step 8 of the order of work was done differently from how section 12 gives
+it. The runbook's "Sign-in: Auth0 and Google" has each step.
+
+1.  **No second Auth0 tenant.** The tenant the host had used since slice D2
+    was made the production one. A tenant's name cannot be changed, and
+    Auth0's Free plan lists one tenant. So no setting and no secret on the
+    host changed, and `deploy/gcp/settings` and
+    `deploy/gcp/secrets --replace oidc-client-secret` were not run.
+2.  **The Privacy Policy and Terms are pages of the landing site**
+    (`privacy.html`, `terms.html`, pull request 198), which the home page
+    links to. They name the brand only; the courts are Bengaluru's.
+3.  **Google sign-in uses our own Google client.** The Google app is
+    published and its branding verified, so Google's sign-in page names
+    LocalGuard AI. The domain verified itself in Search Console from
+    Workspace's record.
+4.  **The code email has its own sender.** With Auth0's default there,
+    Workspace's relay refused every code ("Mail relay denied") although the
+    provider's test mail went through. It is now `no-reply@localguardai.com`.
+5.  **"Trust token endpoint IP header" is on the application's Credentials
+    tab.** With it on, Auth0's log of an emailed-code sign-in holds the
+    person's own address, and the host's as the caller.
+
 ### Still open before the announcement
 
 Gathered on 2026-12-19 from this design's order of work and "Found when
@@ -534,11 +558,15 @@ repeated. Each row says who does it and where it comes from.
 
 | What | Who | From |
 | --- | --- | --- |
-| The Privacy page, then Auth0's production tenant sending through Workspace's relay, its values put on the host with `deploy/gcp/settings` and `deploy/gcp/secrets --replace oidc-client-secret` | the owners | section 12, step 8 |
+| The real test suite given a tenant or an application of its own, then the two `localhost` callback addresses and the password connection taken off the live application | the owners | "Found after the slices", item 1; `server/README.md`, "Before launch" |
+| A lawyer's read of the Terms, and whether a named grievance officer has to be published; the drafts' liability cap, 30-day and 14-day promises and age rule confirmed | the owners | pull request 198 |
+| What Auth0's Free plan keeps when the trial of paid features ends, about 2027-01-02 | the owners | the runbook, "Sign-in: Auth0 and Google" |
+| `ops@` added as a second administrator of the Auth0 account, which is under one owner's personal address | an owner | section 1; the runbook, "Sign-in: Auth0 and Google" |
+| The code email's wording, and a logo on Google's consent screen | the owners, at the branding stage | the runbook, "Sign-in: Auth0 and Google" |
 | The pass on the real host: `server/README.md`, "Before launch", each line through Cloudflare, both ways of signing in by hand, and the first-visit download measured | the owners | section 12, step 9; "Performance" |
 | Workspace out of its trial, which began on 2026-12-18 and runs 14 days unless the owner pays sooner; the relay sends fewer codes until then | the owner | section 12, step 10; The Problem; section 2 |
 | `no-reply@` has two-step sign-in with a passkey on one laptop and no backup codes; its password and codes where both owners can reach them | an owner | section 12, step 1; section 1; Found, D1, item 4 |
-| Slice D1's test mail landed in spam with SPF, DKIM and DMARC passing; where codes land is checked in the pass | the owners, in step 9 | Found, D1, item 4; Risks |
+| Slice D1's test mail landed in spam with SPF, DKIM and DMARC passing, and so did the provider's test mail on 2026-12-19; where codes land is checked in the pass | the owners, in step 9 | Found, D1, item 4; Risks; the runbook, "Sign-in: Auth0 and Google" |
 | A browser opening the production app offline from a record the live host signed has not been seen | the owners, in step 9 | pull request 184 (slice D2), "Not verified"; `server/README.md`, "Before launch" |
 | The app's own model download button has not been used against R2; a script in the page fetched every piece instead | the owners, in step 9 | Found, D3, item 5 |
 | After the emergency release, the tab's own second reload was not watched for | the owners, in step 9 | Found, D3, item 5 |

@@ -200,10 +200,12 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
 - The `google-oauth2` connection with the product's own Google client (Auth0's development keys
   are for trying it only), and the passwordless `email` connection, both switched on for the
   application.
-- In the application's Advanced Settings: under Grant Types, **Passwordless OTP** switched on (the
-  token call for the emailed code is refused without it); under OAuth, **Trust Token Endpoint IP
-  Header** switched on (without it Auth0 ignores `auth0-forwarded-for`, and its logs and attack
-  protection see every attempt as this server's).
+- In the application's Advanced Settings, under Grant Types, **Passwordless OTP** switched on (the
+  token call for the emailed code is refused without it). On its Credentials tab, under Advanced,
+  **Trust token endpoint IP header** switched on (without it Auth0 ignores `auth0-forwarded-for`,
+  and its logs and attack protection see every attempt as this server's). Auth0's documentation
+  puts the switch under Advanced Settings, OAuth; the dashboard showed it on the Credentials tab
+  on 2026-12-19.
   - Auth0's documentation says the toggle exists only for Regular Web and machine-to-machine
     applications and "will not be available for non-authenticated applications": the
     application's authentication method, under Credentials, must be a secret ("Client Secret
@@ -749,37 +751,50 @@ The menu step is also the check that the release build hides payment.
 **Auth0, a production tenant**
 
 The host runs on the development tenant until the production one is made, after the Privacy page
-(`docs/designs/hosting.md`, section 12, step 8). Every line here is still open.
+(`docs/designs/hosting.md`, section 12, step 8). Most of it was set up on 2026-12-19
+(`deploy/README.md`, "Sign-in: Auth0 and Google"); a line is ticked only where that section records
+it done.
 
 - [ ] A production tenant, not the development one the real suite uses, with the application of
       "What to set up in Auth0". Its allowed callback URL is `<PUBLIC_URL>/api/v1/auth/callback`
-      and nothing else: no `localhost` address.
+      and nothing else: no `localhost` address. Partly done: the one tenant was made the production
+      one on 2026-12-19, and no second tenant exists. Still open: the real suite still signs in
+      there, so the application keeps two `localhost` callback addresses until that suite has a
+      tenant or an application of its own.
 - [ ] Sign-out: the app's "Sign out" ends only this server's session cookie. It does not send the
       browser to Auth0's sign-out, so no allowed sign-out URL is needed today. An emailed-code
       sign-in leaves no sign-in at Auth0 in the browser: it never visits Auth0's pages. A Google
       sign-in passes through them, so Auth0 (and Google) may keep a sign-in in that browser, and the
       next "Continue with Google" there can go through without asking. Decide whether that is
       wanted; changing it is new work.
-- [ ] Google sign-in with the product's own Google client, not Auth0's development keys.
+- [x] Google sign-in with the product's own Google client, not Auth0's development keys. Done on
+      2026-12-19; the Google app is published and its branding verified (`deploy/README.md`,
+      "Sign-in: Auth0 and Google").
 - [ ] The emailed code, through the production email provider: a code reaches a real mailbox, from
       the product's address, and not as spam. The provider is Google Workspace's mail relay,
       signing in as `no-reply@localguardai.com` (`docs/designs/hosting.md`, section 2). A test mail
       sent that way from the development tenant passed SPF, DKIM and DMARC and landed in spam
-      (`deploy/README.md`, "Mail through Workspace's relay (item 4)").
+      (`deploy/README.md`, "Mail through Workspace's relay (item 4)"). On 2026-12-19 the provider
+      was set on the tenant and a code reached an owner's mailbox from `no-reply@localguardai.com`;
+      the provider's test mail that day landed in spam, and where the code itself landed is not
+      recorded.
 - [ ] Both ways are switched on for the application, with the **Passwordless OTP** grant type and
       **Trust Token Endpoint IP Header** ("What to set up in Auth0"). On the app's own page,
       "Continue with Google" goes straight to Google, with no page of Auth0's between, and a code
-      typed on the page signs in.
+      typed on the page signs in. Both ways, the grant type and the header are on, and each way
+      signed an owner in on 2026-12-19; whether a page of Auth0's showed between is not recorded.
 - [ ] `CLIENT_IP_HEADER`: unset when nothing stands in front of the server; otherwise the header the
       host's proxy sets and replaces ("The person's IP address"). Check it once: ask for a code and
       find the browser's own address, not the proxy's, in Auth0's log of that request. On the host
       it is `CF-Connecting-IP`, which Cloudflare sets and replaces and which reaches the server only
-      through the tunnel (`docs/designs/hosting.md`, section 5); the look in Auth0's log is not
-      recorded as done.
+      through the tunnel (`docs/designs/hosting.md`, section 5). On 2026-12-19 Auth0's log of an
+      emailed-code sign-in held the person's own address as `ip` and the host's outgoing address
+      as `client_ip`; the entry for the code request itself was not opened.
 - [ ] Google and an emailed code at the same address reach one account: the steps of
       `tests/real/README.md`, "Checks done by hand", on the real tenant. Note whether Auth0 reports
       an emailed-code user's address as verified (the design's open question).
 - [ ] No password connection is switched on for the application: the product has no passwords.
+      Still on, for the real suite's password user, until that suite moves.
 - [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, and
       whether Auth0 limits how often a code can be asked for at one address (its documentation
       gives only limits per IP address).
