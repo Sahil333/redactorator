@@ -288,8 +288,13 @@ switch account at the top right.
 5. In the same dialog, **Subject**: `Your LocalGuard AI sign-in code`.
    **Body**: the whole of `deploy/auth0/code-email.html`, pasted over what
    is there. Save. The file is the copy we keep: change the wording there
-   first, then paste it again. The email fetches no image, font or link
-   when it is opened, and both addresses in it are `hello@`.
+   first, then paste it again. Both addresses in it are `hello@`.
+   When it is opened the email fetches one thing, the logo beside the
+   title: `email-logo.png` at this repo's root, which the landing site
+   serves at `https://localguardai.com/email-logo.png`. It fetches no
+   font and nothing from another company's servers. A mail app that
+   blocks images shows the title without the logo. See the image at that
+   address before pasting a body that names it.
 6. The body says the code works for 3 minutes. So does the app's sign-in
    page (`codeMinutes` in `app/account/SignIn.tsx`), and the dialog's
    **OTP Expiry** is `180` seconds. Change one and the other two change

@@ -550,9 +550,9 @@ it. The runbook's "Sign-in: Auth0 and Google" has each step.
     person's own address, and the host's as the caller.
 6.  **The code email has the product's own wording.** Its subject is "Your
     LocalGuard AI sign-in code" and its body is
-    `deploy/auth0/code-email.html`, in the app's colours, with nothing
-    fetched when it is opened. Auth0's default said "Welcome" and loaded a
-    font from Auth0's servers.
+    `deploy/auth0/code-email.html`, in the app's colours. The one thing it
+    fetches when opened is the logo, from the landing site. Auth0's default
+    said "Welcome" and loaded a font from Auth0's servers.
 
 ### Still open before the announcement
 
