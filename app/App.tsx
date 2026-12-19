@@ -239,11 +239,10 @@ function useTour(
   }
 
   async function makeDemo() {
-    if (facade === undefined) throw new TourStopped("no-demo");
+    if (facade === undefined) throw new TourStopped();
     const made = await allowance.granting(() => facade.library.projects.create([demoFile]));
-    if (!made.ok) throw new TourStopped("no-demo", made.error);
-    const { session } = made.value;
-    if (session === undefined) throw new TourStopped("no-demo");
+    const session = made.ok ? made.value.session : undefined;
+    if (session === undefined) throw new TourStopped();
     if (!on.current) {
       if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
       return;

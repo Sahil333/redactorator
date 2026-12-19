@@ -1,5 +1,5 @@
-import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
+import { pointBox, type Box } from "../engine/model/geometry";
 import type { DocumentId } from "../engine/model/project";
 
 // The tour's script (docs/designs/walkthrough.md, section 3): what each step points at, its
@@ -11,18 +11,8 @@ export interface Point {
   readonly y: number;
 }
 
-/**
- * Why a step could not be done, which stops the tour: what it waits for never came, the demo project
- * could not be made, or the engine refused, with its error.
- */
-export class TourStopped extends Error {
-  constructor(
-    readonly why: "not-found" | "no-demo" | "refused",
-    readonly refusal?: EngineError,
-  ) {
-    super(why);
-  }
-}
+/** A step that could not be done, which stops the tour: what it waits for never came, or the app refused it. */
+export class TourStopped extends Error {}
 
 /** What a step can reach. */
 export interface Hands {
@@ -56,9 +46,8 @@ export const demoLetter = { name: "demo-letter.pdf", address: "/demo-letter.pdf"
 
 export const demoName = "Demo project";
 
-// Places on the demo letter, in PDF points from the page's top left: the client's name, which the
-// tour marks, and the end of the client's phone number, whose edge it moves over the extension.
-const clientName = { x: 101.3, y: 138 };
+// The client's name on the demo letter, which the tour marks, and its other values.
+const clientName = pointBox(101.3, 131, 176, 145);
 const clientNameText = "Amara Okafor";
 const clientPhone = "+44 20 7946 0123";
 const firmEmail = "office@example.org";
@@ -69,7 +58,10 @@ const mostPresses = 12;
 
 const element = (selector: string, within: ParentNode = document): HTMLElement | undefined => within.querySelector<HTMLElement>(selector) ?? undefined;
 
-const tick = (within: Element | undefined) => within?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? undefined;
+function tick(within: Element | undefined): HTMLInputElement | undefined {
+  const box = within?.querySelector('input[type="checkbox"]');
+  return box instanceof HTMLInputElement ? box : undefined;
+}
 const target = (name: string) => element(`[data-tour="${name}"]`);
 
 /** A shown element's middle, or with `top` a point under its top edge, as for a panel. */
@@ -81,20 +73,20 @@ function middleOf(shown: Element | undefined, top = false): Point | undefined {
 
 const at = (name: string, top = false) => () => middleOf(target(name), top);
 
-/** A place on the letter's page, in points, on the screen. */
-function onLetter(place: Point): Point | undefined {
+/** Where the start of `place`, a box on the letter's page, is on the screen, halfway down it. */
+function onLetter(place: Box | undefined): Point | undefined {
   const frame = element("#page-1");
   const pointsWide = Number(frame?.dataset.pointsWide);
   const box = frame?.getBoundingClientRect();
-  if (box === undefined || !(pointsWide > 0)) return undefined;
+  if (place === undefined || box === undefined || !(pointsWide > 0)) return undefined;
   const scale = box.width / pointsWide;
-  return { x: box.left + place.x * scale, y: box.top + place.y * scale };
+  return { x: box.left + place.x0 * scale, y: box.top + ((place.y0 + place.y1) / 2) * scale };
 }
 
 const row = (text: string) => element(`[data-tour="findings"] li[data-text="${text}"]`);
 
 const inDialog = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find((button) => button.textContent?.trim() === name);
+  [...document.querySelectorAll("dialog[open] button")].find((button): button is HTMLButtonElement => button instanceof HTMLButtonElement && button.textContent?.trim() === name);
 
 const patternsPopover = () => element(".patterns-popover:popover-open");
 
@@ -194,7 +186,7 @@ export const tourSteps: readonly TourStep[] = [
       const demo = await hands.until(hands.demo);
       // The demo looks for patterns alone, whatever the settings say, and never asks about the model.
       const ran = await demo.session.detection.run(demo.letter, undefined, { patternsOnly: true });
-      if (!ran.ok) throw new TourStopped("refused", ran.error);
+      if (!ran.ok) throw new TourStopped();
       await hands.until(() => {
         const accept = target("accept");
         return accept instanceof HTMLButtonElement && !accept.disabled ? accept : undefined;
@@ -222,7 +214,7 @@ export const tourSteps: readonly TourStep[] = [
       const end = () => element('[role="slider"][aria-label^="End "]');
       await hands.pointTo(() => middleOf(end()));
       for (let pressed = 0; !(await hands.until(end)).getAttribute("aria-valuetext")?.endsWith(extension); pressed++) {
-        if (pressed === mostPresses) throw new TourStopped("not-found");
+        if (pressed === mostPresses) throw new TourStopped();
         await presses(hands, end, [["ArrowRight"]]);
       }
     },

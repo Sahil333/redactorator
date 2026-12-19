@@ -247,7 +247,7 @@ test("by keyboard the pill's buttons are reached with Tab and keep focus from st
   // A new step keeps focus where it was in the pill.
   await atStep(page, 3);
   await expect(tour.getByRole("button", { name: "Leave the tour" })).toBeFocused();
-  const pointer: Locator = page.locator("[popover] > svg").first();
+  const pointer: Locator = page.locator("[data-pointer]");
   await expect(pointer).toBeVisible();
   expect(await pointer.evaluate((element) => getComputedStyle(element).transitionDuration)).toBe("0s");
 

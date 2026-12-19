@@ -61,7 +61,7 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (at:
       if (found !== undefined) return found;
       await new Promise((tick) => setTimeout(tick, 100));
     }
-    throw new TourStopped("not-found");
+    throw new TourStopped();
   };
   return {
     makeDemo: () => given.current.makeDemo(),
@@ -224,14 +224,16 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
     >
       {point !== undefined && (
         <>
-          <svg
+          <div
             aria-hidden="true"
-            viewBox="0 0 26 30"
+            data-pointer=""
             className="absolute h-[30px] w-[26px] motion-safe:transition-[left,top] motion-safe:duration-700 motion-safe:ease-in-out"
             style={{ left: point.x - 2, top: point.y - 2 }}
           >
-            <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
-          </svg>
+            <svg viewBox="0 0 26 30" className="size-full">
+              <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
+            </svg>
+          </div>
           <p
             aria-hidden="true"
             className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] motion-safe:transition-[left,right,top,bottom] motion-safe:duration-700 motion-safe:ease-in-out"
