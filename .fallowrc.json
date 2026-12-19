@@ -16,9 +16,13 @@
     { "files": ["engine/detect-model/**"], "rules": { "complexity-crap": "warn" } }
   ],
   "boundaries": {
-    // index.html at the root is the landing page of the product's site. It is not part of the app,
-    // so it belongs to no zone.
-    "coverage": { "requireAllFiles": true, "allowUnmatched": ["*.config.ts", "engine/globals.ts", "index.html"] },
+    // The pages at the root (index.html, privacy.html, terms.html, 404.html and their legal.css) are
+    // the product's landing site, which GitHub Pages serves. deploy/auth0/code-email.html is the body
+    // of the sign-in code email, pasted into Auth0. None is part of the app, so none belongs to a zone.
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["*.config.ts", "engine/globals.ts", "index.html", "privacy.html", "terms.html", "404.html", "legal.css", "deploy/auth0/code-email.html"]
+    },
     "zones": [
       { "name": "model", "patterns": ["engine/model/**"] },
       { "name": "storage", "patterns": ["engine/storage/**"] },
