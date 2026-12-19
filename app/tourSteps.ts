@@ -59,6 +59,7 @@ export const demoName = "Demo project";
 // Places on the demo letter, in PDF points from the page's top left: the client's name, which the
 // tour marks, and the end of the client's phone number, whose edge it moves over the extension.
 const clientName = { x: 101.3, y: 138 };
+const clientNameText = "Amara Okafor";
 const clientPhone = "+44 20 7946 0123";
 const firmEmail = "office@example.org";
 const firmPhone = "+44 161 496 0000";
@@ -121,6 +122,9 @@ async function presses(hands: Hands, on: () => HTMLElement | undefined, keys: re
 
 const page = () => element('#page-1 [role="application"]');
 
+/** The text selected on the letter's page, as its live region tells a screen reader; "" for none. */
+const selected = () => element('#page-1 [aria-live="polite"]')?.textContent?.replace(/^Selected: /, "") ?? "";
+
 async function clickOn(hands: Hands, find: () => HTMLElement | undefined) {
   const found = await hands.until(find);
   await hands.pointTo(() => middleOf(found));
@@ -157,10 +161,18 @@ export const tourSteps: readonly TourStep[] = [
     caption: "Select a name to hide it.",
     at: () => onLetter(clientName),
     act: async (hands) => {
-      // From the first word on the page: down to the greeting, along to the first name, then a
-      // letter at a time over the surname.
+      // The first word on the page, once the page's text has come: the first press selects it.
+      await hands.until(() => {
+        if (selected() !== "") return true;
+        const on = page();
+        if (on !== undefined) press(on, "ArrowRight");
+        return undefined;
+      });
+      // Down to the greeting, along to the first name, then a letter at a time over the surname.
       const surname = Array.from({ length: " Okafor".length }, () => ["ArrowRight", { shift: true }] as const);
-      await presses(hands, page, [["ArrowRight"], ["ArrowDown"], ["ArrowDown"], ["ArrowRight"], ...surname, ["Enter"]]);
+      await presses(hands, page, [["ArrowDown"], ["ArrowDown"], ["ArrowRight"], ...surname]);
+      await hands.until(() => (selected() === clientNameText ? true : undefined));
+      await presses(hands, page, [["Enter"]]);
     },
   },
   { caption: "Say what it is.", at: () => middleOf(typeOption("Person")), act: (hands) => clickOn(hands, () => typeOption("Person")) },

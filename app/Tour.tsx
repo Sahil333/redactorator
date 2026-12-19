@@ -55,7 +55,7 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (at:
     if (control.ended) throw new TourEnded();
   };
   const until = async <T,>(find: () => T | undefined): Promise<T> => {
-    for (let waited = 0; waited < patience; waited += 100) {
+    for (let waited = 0; waited < patience; waited += control.paused ? 0 : 100) {
       if (control.ended) throw new TourEnded();
       const found = find();
       if (found !== undefined) return found;
@@ -158,10 +158,14 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
     control.current.paused = paused;
   }, [paused]);
 
+  const started = useRef(false);
   useEffect(() => {
-    rootRef.current?.showPopover();
+    // StrictMode runs this twice on mount: the second run only takes back the first run's cleanup.
+    control.current.ended = false;
+    if (started.current) return () => void (control.current.ended = true);
+    started.current = true;
+    if (!rootRef.current?.matches(":popover-open")) rootRef.current?.showPopover();
     pauseRef.current?.focus();
-    let stopped = false;
     void (async () => {
       try {
         for (const [index, each] of tourSteps.entries()) {
@@ -176,13 +180,10 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
         setStep(tourSteps.length);
         aim(() => undefined);
       } catch (error) {
-        if (!(error instanceof TourEnded) && !stopped) end("failed");
+        if (!(error instanceof TourEnded)) end("failed");
       }
     })();
-    return () => {
-      stopped = true;
-      control.current.ended = true;
-    };
+    return () => void (control.current.ended = true);
     // The tour runs once, from when the player shows.
   }, []);
 

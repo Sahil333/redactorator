@@ -218,9 +218,17 @@ const tourStopped = "The tour stopped. You can take it again from your account m
  * an open project; its demo project, made with no claim on the allowance and deleted when the
  * tour ends or, left by a closed tab, at the next start; and its player.
  */
-function useTour(facade: Engine | undefined, state: EngineState | undefined, project: ReturnType<typeof useOpenProject>, onStopped: () => void, onEnded: () => void) {
+function useTour(
+  facade: Engine | undefined,
+  state: EngineState | undefined,
+  project: ReturnType<typeof useOpenProject>,
+  folderReady: boolean,
+  { onStopped, onEnded }: { readonly onStopped: () => void; readonly onEnded: () => void },
+) {
   const { account, allowance, setTour } = useSignedIn();
   const [touring, setTouring] = useState(false);
+  // Whether the tour is still on as an await ends: one left meanwhile must not open its demo.
+  const on = useRef(false);
 
   async function removeDemo() {
     const demo = localStorage.getItem(demoKey(account.id));
@@ -236,6 +244,10 @@ function useTour(facade: Engine | undefined, state: EngineState | undefined, pro
     if (!made.ok) throw new TourStopped("no-demo", made.error);
     const { session } = made.value;
     if (session === undefined) throw new TourStopped("no-demo");
+    if (!on.current) {
+      if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
+      return;
+    }
     localStorage.setItem(demoKey(account.id), session.projectId);
     session.project.rename(demoName);
     project.show(session, "push", []);
@@ -248,6 +260,7 @@ function useTour(facade: Engine | undefined, state: EngineState | undefined, pro
   }
 
   async function end(how: TourEnd) {
+    on.current = false;
     await removeDemo();
     setTouring(false);
     if (how === "failed") onStopped();
@@ -263,9 +276,10 @@ function useTour(facade: Engine | undefined, state: EngineState | undefined, pro
   const start = () =>
     void (async () => {
       if (touring || (project.session !== undefined && !(await project.leave("push")))) return;
+      on.current = true;
       setTouring(true);
     })();
-  const offered = account.tour === "new" && !touring && ready && project.session === undefined;
+  const offered = account.tour === "new" && !touring && ready && folderReady && project.session === undefined;
   return {
     touring,
     start,
@@ -341,7 +355,7 @@ export function App() {
       />
     ) : undefined;
   const { shown: shownProject, held } = useLeaveStepHolding(project, account.id, openProject);
-  const tour = useTour(facade, state, project, () => problem.raise(tourStopped), focusHome);
+  const tour = useTour(facade, state, project, projectsFolder.waiting === undefined, { onStopped: () => problem.raise(tourStopped), onEnded: focusHome });
 
   // The player keeps its place in the tree as the projects page gives way to the demo project.
   return (
