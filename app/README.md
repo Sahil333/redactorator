@@ -645,13 +645,11 @@ open review still decides the button first.
   selects as anywhere else.
 - `FoundValues` (FoundValues.tsx): the open findings review's ticked values
   on a page, dashed; a click selects the finding at that place, and each
-  place's cross unticks it, which takes it off the page. A selected value's
-  cross shows only with keyboard focus, so its edge handles take the
-  pointer at its corner.
+  place's cross unticks it, which takes it off the page.
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
-  on a mark's or found value's top-right corner, in a 24-pixel click area,
-  shown while it is pointed at or focused, and while a mark is selected;
-  hidden, it takes no clicks.
+  beside a mark's or found value's end, on a stem, in a 24-pixel click area
+  that starts past a selected value's end edge handle; shown while it is
+  pointed at, selected or focused; hidden, it takes no clicks.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
   `SearchMatches` (SearchMatches.tsx): search and mark

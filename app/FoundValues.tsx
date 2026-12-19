@@ -20,7 +20,7 @@ interface FoundPlaceProps {
   readonly place: number;
   readonly span: FindingPlace;
   readonly review: OpenReview;
-  /** Whether its cross shows: its finding is pointed at, and not selected. */
+  /** Whether its cross shows: its finding is pointed at or selected. */
   readonly shown: boolean;
   /** Whether it is picked to merge. */
   readonly picked: boolean;
@@ -96,8 +96,7 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
   const pointed = useLinger(hovered);
   if (text === undefined) return null;
   const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));
-  // A selected value's edge handles take the pointer at its corner, so its cross shows only with keyboard focus.
-  const pointedAt = pointed === review.selected?.key ? undefined : pointed;
+  const selectedKey = review.selected?.key;
   return ticked.flatMap((finding) =>
     finding.spans.flatMap((span, place) =>
       span.page === page.index
@@ -111,7 +110,7 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
               span={span}
               review={review}
               picked={picked.has(`${place}-${finding.key}`)}
-              shown={pointedAt === finding.key}
+              shown={finding.key === pointed || finding.key === selectedKey}
               onHover={(on) => setHovered(on ? finding.key : undefined)}
             />,
           ]

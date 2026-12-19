@@ -89,26 +89,33 @@ test("the cross over a mark shows while it is pointed at, and a click on it remo
 });
 
 /** The cross's circle, in its outline's colour, inside the wider area that takes its clicks. */
-const circle = (cross: Locator) => cross.locator("span");
+const circle = (cross: Locator) => cross.locator("[data-badge]");
 const RED = "rgb(179, 38, 30)";
 const BLUE = "rgb(44, 90, 133)";
 
-/** Where the middle of the cross's circle is, from the top-right corner of `outlined`. */
-async function fromCorner(cross: Locator, outlined: Locator): Promise<[number, number]> {
-  const [badge, box] = await Promise.all([circle(cross).boundingBox(), outlined.boundingBox()]);
-  if (badge === null || box === null) throw new Error("The cross or its box is not on screen");
-  return [badge.x + badge.width / 2 - (box.x + box.width), badge.y + badge.height / 2 - box.y];
+/** Where the cross sits beside `outlined`: how far its circle's left side and its area's are from the box's right side, and how far the circle's middle is from the box's middle, up or down. */
+async function besideEnd(cross: Locator, outlined: Locator): Promise<{ readonly circle: number; readonly area: number; readonly level: number }> {
+  const [badge, area, box] = await Promise.all([circle(cross).boundingBox(), cross.boundingBox(), outlined.boundingBox()]);
+  if (badge === null || area === null || box === null) throw new Error("The cross or its box is not on screen");
+  const end = box.x + box.width;
+  return { circle: badge.x - end, area: area.x - end, level: badge.y + badge.height / 2 - (box.y + box.height / 2) };
 }
 
-test("a mark's cross is a small circle in its outline's colour, centred on the box's top-right corner, with a 24-pixel area that takes its click", async ({ page }) => {
+/** The cross is past where an end edge handle takes the pointer (5 px), level with the box's middle. */
+async function expectBesideEnd(cross: Locator, outlined: Locator): Promise<void> {
+  const at = await besideEnd(cross, outlined);
+  expect(at.area).toBeGreaterThanOrEqual(5 - 0.5);
+  expect(Math.abs(at.circle - 6)).toBeLessThanOrEqual(1);
+  expect(Math.abs(at.level)).toBeLessThanOrEqual(1);
+}
+
+test("a mark's cross is a small circle in its outline's colour beside the box's end, with a 24-pixel area that takes its click", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
   const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const mark = page.locator("#page-1 [id^='mark-']").filter({ hasText: "Person" });
-  const [dx, dy] = await fromCorner(cross, mark);
-  expect(Math.abs(dx)).toBeLessThanOrEqual(1);
-  expect(Math.abs(dy)).toBeLessThanOrEqual(1);
+  await expectBesideEnd(cross, mark);
   expect(await circle(cross).boundingBox()).toMatchObject({ width: 14, height: 14 });
   expect(await cross.boundingBox()).toMatchObject({ width: 24, height: 24 });
   await expect(circle(cross)).toHaveCSS("background-color", RED);
@@ -219,6 +226,9 @@ test("zoomed out, with Draw box, a press on a cross that moves a pixel or two dr
   const percent = async () => Number.parseInt((await zoom.getByText(/^\d+%$/).textContent()) ?? "", 10);
   while ((await percent()) > 50) await zoom.getByRole("button", { name: "Zoom out" }).click();
   await page.getByRole("button", { name: "Draw box" }).click();
+  // Away from "Dear" first, past the moment its cross lingers: zoomed out, the cross beside it covers "Jane".
+  await page.mouse.move(...(await toScreen(page, 1, 400, 500)));
+  await page.waitForTimeout(600);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
   const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
@@ -286,7 +296,7 @@ test("a click on a found value on the page selects its row at that place, withou
   await expect(page.locator("[role=slider]:focus")).toHaveCount(0);
 });
 
-test("the cross on a found value's corner unticks its row, every place of it, and the value leaves the page until its row ticks it again", async ({ page }) => {
+test("the cross beside a found value unticks its row, every place of it, and the value leaves the page until its row ticks it again", async ({ page }) => {
   await accountReview(page);
   const tick = findingRows(page).getByRole("checkbox");
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
@@ -296,9 +306,7 @@ test("the cross on a found value's corner unticks its row, every place of it, an
   await foundAt(page, 0).hover();
   await expect(untick.first()).toHaveCSS("opacity", "1");
   await expect(circle(untick.first())).toHaveCSS("background-color", RED);
-  const [dx, dy] = await fromCorner(untick.first(), foundAt(page, 0));
-  expect(Math.abs(dx)).toBeLessThanOrEqual(1);
-  expect(Math.abs(dy)).toBeLessThanOrEqual(1);
+  await expectBesideEnd(untick.first(), foundAt(page, 0));
   await untick.first().click();
   await expect(tick).not.toBeChecked();
   // No outline, no cross and nothing to click: an unticked value is not on the page.
@@ -313,26 +321,29 @@ test("the cross on a found value's corner unticks its row, every place of it, an
   for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
 });
 
-test("a selected found value's cross gives way to its end edge handle, which a drag from the corner moves", async ({ page }) => {
+test("a selected found value shows its cross past its end edge handle: a drag anywhere on the handle moves the edge, a click on the cross unticks", async ({ page }) => {
   await accountReview(page);
   await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
   await expect(end).toBeVisible();
-  await foundAt(page, 0).hover();
-  await page.waitForTimeout(100);
-  await expect(untick).toHaveCSS("opacity", "0");
+  await expect(untick).toHaveCSS("opacity", "1");
+  const [handle, area] = await Promise.all([end.boundingBox(), untick.boundingBox()]);
+  if (handle === null || area === null) throw new Error("The end handle or the cross is not on screen");
+  expect(area.x).toBeGreaterThanOrEqual(handle.x + handle.width - 0.5);
 
-  // From the top of the end handle, where the cross would be, to the middle of the letter before the last.
-  const box = await end.boundingBox();
-  if (box === null) throw new Error("The end handle is not on screen");
+  // From the top of the end handle, by the cross, to the middle of the letter before the last.
   const letter = (await foundAt(page, 0).boundingBox())?.width ?? 0;
-  await page.mouse.move(box.x + box.width / 2, box.y + 2);
+  await page.mouse.move(handle.x + handle.width - 1, handle.y + 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 - (letter / 9) * 1.5, box.y + 4, { steps: 4 });
+  await page.mouse.move(handle.x + handle.width / 2 - (letter / 9) * 1.5, handle.y + 4, { steps: 4 });
   await page.mouse.up();
   await expect(end).toHaveAttribute("aria-valuetext", "7788 221");
   await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+
+  await untick.click();
+  await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
 });
 
 test("an unticked finding's row, selected, shows its edge handles on the page, and nothing else of it", async ({ page }) => {

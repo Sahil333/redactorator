@@ -18,8 +18,9 @@ findings panel, the Stand-ins tab and the page view. In the owner's words:
     respective panel. An up and down arrow."
 
 After testing what was built, the owner sent four fixes on 2026-12-19: an
-unticked found value leaves the page; the cross is smaller and sits on the
-box's corner in the outline's colour; a click on a marks row's value selects
+unticked found value leaves the page; the cross is smaller, round, in the
+outline's colour, and sits beside the box's end, apart from the end edge
+handle; a click on a marks row's value selects
 it, so two rows no longer stay highlighted; and the Stand-ins tab's search
 field no longer shrinks. Sections 5 and 7 say what they changed.
 
@@ -93,23 +94,25 @@ takes precedence; each of those says so where it changed.
     a click there does nothing. It is ticked again from its row, or with
     Undo. While its row is selected, its edge handles show at its places, as
     a ticked one's do; nothing else of it does.
-*   **Where it sits and how it looks:** on the top-right corner of the first
-    box of the mark, or of the found value's place, on each page it reaches,
-    centred on the corner, half inside the outline. It is a 14-pixel circle
-    in the outline's colour, red, or blue for a new mark and for a found
-    value picked to merge, with a white ×. An invisible 24-pixel square
-    around it takes its click, so it keeps the 24-pixel target size. A
+*   **Where it sits and how it looks:** beside the end of the first box of
+    the mark, or of the found value's place, on each page it reaches, level
+    with the box's middle, joined to the outline by a short stem. It is a
+    14-pixel circle in the outline's colour, red, or blue for a new mark and
+    for a found value picked to merge, with a white ×. An invisible 24-pixel
+    square takes its click, so it keeps the 24-pixel target size; it starts
+    just past the 5 pixels beyond the edge where a selected value's end edge
+    handle takes the pointer, so the cross and the handle never share it.
+    Zoomed out, it can cover the start of the next word while it shows. A
     mark's cross at the page's edge comes in over the box, so its area stays
     on the page. It is named "Remove Jane Roe" or "Untick 7788 2211".
 *   **When it shows:** while its mark or value is pointed at and for 0.4
     seconds after, so the pointer can reach it, while the pointer is on the
-    cross, while the mark is clicked or highlighted from its row, and with
-    keyboard focus. Hidden, it takes no clicks, so it never covers the text
+    cross, while the mark is clicked or highlighted from its row, while the
+    found value is selected, and with keyboard focus. Hidden, it takes no clicks, so it never covers the text
     beside it. It is always in the tab order, after its page.
-*   **A selected found value's cross gives way to its edge handles,** which
-    take the pointer at its corner: it shows only with keyboard focus, and
-    the end handle is dragged from its top as from anywhere on it. The
-    value is unticked from its row while it is selected.
+*   **A selected found value shows its cross and its edge handles side by
+    side:** a drag anywhere on the end handle moves the edge, and a click on
+    the cross unticks the value.
 *   **A drag that starts on a mark's cross** selects text or draws a box,
     as anywhere else on the page; only a click on it presses it. The page
     under the cross takes the pointer for it, and shows the pointer's hand
@@ -151,7 +154,7 @@ takes precedence; each of those says so where it changed.
 | Cross on the page | The whole value, shown on hover, click, highlight and focus; an unticked value gets a tick | 2026-12-19 |
 | Arrows | On the places line, hidden until hover or focus; the count only, "12 places" or "Place 2 of 12", no pages | 2026-12-19 |
 | Unticked on the page | An unticked found value shows nothing on the page; its row or Undo ticks it again. Replaces the grey dots and the tick | 2026-12-19 |
-| The cross's look | A 14-pixel circle in the outline's colour with a white ×, centred on the box's top-right corner, in a 24-pixel click area | 2026-12-19 |
-| Cross and edge handles | A selected found value's cross gives way to its edge handles; it shows only with keyboard focus | 2026-12-19 |
+| The cross's look | A 14-pixel circle in the outline's colour with a white ×, beside the box's end on a stem, in a 24-pixel click area | 2026-12-19 |
+| Cross and edge handles | Apart: the cross's click area starts past the end handle's, so both show on a selected value | 2026-12-19 |
 | Unticked and selected | Its edge handles show while its row is selected | 2026-12-19 |
 | One row selected | A click on a row's value selects its mark, so no other row stays highlighted | 2026-12-19 |
