@@ -16,7 +16,7 @@ import { notAddedMessages } from "./NotAdded";
 import { everyDocument, joined, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
-import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
+import type { DocumentDetection, DocumentHandle, EngineState, ReviewStep, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
@@ -35,7 +35,8 @@ import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
 import { errorText, type Lock } from "./errors";
 import { Notifications } from "./Notifications";
-import { useFindings, type Findings } from "./useFindings";
+import { useFindings, type Findings, type OpenReview } from "./useFindings";
+import { reviewStepOf, showStepped, steppedText, stepText } from "./reviewSteps";
 import { useMessages } from "./useMessages";
 import { useWarnings } from "./useWarnings";
 import { useTabs, type Tab } from "./useTabs";
@@ -134,22 +135,33 @@ const documentOf = (project: Project, id: DocumentId | undefined) => joined(proj
 type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
 
 /**
- * Undo and redo on the tab's record, which need no document open. `held`: a mark waits for its
- * type, or the cleaned pages show. An undo of a confirmed findings review asks first, through `onAsk`.
+ * Undo and redo on the tab's record, which need no document open, or on its open findings review.
+ * `held`: a mark waits for its type, or the cleaned pages show. An undo of a confirmed findings
+ * review asks first, through `onAsk`; a step of an open review, once undone or redone, is passed
+ * to `onStepped`.
  */
 function historyOf(
   session: Session,
   { can, detection }: Pick<SessionState, "can" | "detection">,
   active: DocumentId,
   held: boolean,
-  onAsk: (undo: FindingsUndo) => void,
+  { onAsk, onStepped }: { readonly onAsk: (undo: FindingsUndo) => void; readonly onStepped: (step: ReviewStep, direction: "undo" | "redo") => void },
 ): History {
-  const next = detection.get(active)?.nextUndo;
+  const { nextUndo: next, nextRedo } = detection.get(active) ?? {};
+  const undoing = reviewStepOf(next);
+  const redoing = reviewStepOf(nextRedo);
+  const canUndo = !held && can.undo.has(active);
+  const canRedo = !held && can.redo.has(active);
+  const stepped = (direction: "undo" | "redo", step: ReviewStep | undefined) => {
+    if (session.history[direction](active).ok && step !== undefined) onStepped(step, direction);
+  };
   return {
-    canUndo: !held && can.undo.has(active),
-    canRedo: !held && can.redo.has(active),
-    onUndo: () => (next?.kind === "findings" ? onAsk({ ...next, document: active }) : session.history.undo(active)),
-    onRedo: () => session.history.redo(active),
+    canUndo,
+    canRedo,
+    ...(canUndo && undoing !== undefined && { undoStep: stepText(undoing) }),
+    ...(canRedo && redoing !== undefined && { redoStep: stepText(redoing) }),
+    onUndo: () => (next?.kind === "findings" ? onAsk({ ...next, document: active }) : stepped("undo", undoing)),
+    onRedo: () => stepped("redo", redoing),
   };
 }
 
@@ -170,13 +182,23 @@ function useFindingsUndo(session: Session) {
   return { asking: undoing !== undefined, ask: setUndoing, dialog };
 }
 
-/** Undo and redo of the open document, from the top bar and the keys, and the dialog an undo of a confirmed findings review asks with. */
-function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean) {
+/**
+ * Undo and redo of the open document, from the top bar and the keys, the dialog an undo of a
+ * confirmed findings review asks with, and what a screen reader is told after each step of an
+ * open findings review, whose row `review` then selects.
+ */
+function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean, review: OpenReview | undefined) {
   const findingsUndo = useFindingsUndo(session);
-  const history = active && historyOf(session, state, active, held, findingsUndo.ask);
+  const [said, setSaid] = useState({ text: "", count: 0 });
+  const onStepped = (step: ReviewStep, direction: "undo" | "redo") => {
+    setSaid((was) => ({ text: steppedText(step, direction), count: was.count + 1 }));
+    showStepped(step, review);
+  };
+  const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
   // While the undo dialog asks, the keys would act on the record behind it.
   useUndoKeys(findingsUndo.asking ? undefined : history);
-  return { history, dialog: findingsUndo.dialog };
+  // A space at the end of every other one, so that the same words said twice are heard twice.
+  return { history, dialog: findingsUndo.dialog, announcement: said.count % 2 === 0 ? said.text : `${said.text}\u00a0` };
 }
 
 /** Labelling mode's export of the open document's ground truth: its dialog, while it is open, and what opens it. */
@@ -203,12 +225,13 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
  */
 function useEditing(
   { session, opened: { project, can, open, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
-  { active, shown, away, tabs, lock }: {
+  { active, shown, away, tabs, lock, review }: {
     readonly active: DocumentId | undefined;
     readonly shown: DocumentHandle | undefined;
     readonly away: boolean;
     readonly tabs: readonly DocumentId[];
     readonly lock: Lock | undefined;
+    readonly review: OpenReview | undefined;
   },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
@@ -222,7 +245,7 @@ function useEditing(
   const waiting = marking.pending !== undefined;
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away);
+  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, review);
 
   const editing: Editing = {
     tool,
@@ -239,7 +262,7 @@ function useEditing(
     onExportLabels: labels.open,
   };
   // The top bar shows the document's controls once its pages show.
-  return { marking, history, editing: shown && editing, tool, cleaned, labels: labels.dialog, undo, images, autoOff: cleaned.shown || away };
+  return { marking, history, editing: shown && editing, tool, cleaned, labels: labels.dialog, undo, stepped: announcement, images, autoOff: cleaned.shown || away };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
@@ -508,7 +531,12 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const findings = useFindings(session, props.opened.detection, active, documents);
-  const { marking, history, editing, tool, cleaned, labels, undo, images, autoOff } = useEditing(props, { active, shown, away, tabs: tabs.documents, lock: findings.lock }, settings, failure);
+  const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff } = useEditing(
+    props,
+    { active, shown, away, tabs: tabs.documents, lock: findings.lock, review: findings.review },
+    settings,
+    failure,
+  );
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const [widths, setWidths] = useState(initialWidths);
@@ -548,6 +576,9 @@ export function ProjectView(props: ProjectViewProps) {
       {/* Mounted before any run, so its first announcement is read out. */}
       <p aria-live="polite" className="sr-only">
         {findings.announcement}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {stepped}
       </p>
       {restoreView.dialog}
       {labels}

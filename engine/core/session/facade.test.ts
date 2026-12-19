@@ -350,8 +350,8 @@ describe("Auto mode", () => {
     expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
     await ended();
     expect(asked).toEqual([["universal", "us"]]);
-    expect(parts().findings.get(id)?.patterns?.findings).toMatchObject([{ key: "123456789", text: "123-45-6789", places: [{ page: page.index, start: 4, end: 15 }], ticked: true }]);
-    expect(parts().findings.get(id)?.patterns?.notSearched).toEqual([]);
+    expect(parts().findings.present.get(id)?.patterns?.findings).toMatchObject([{ key: "123456789", text: "123-45-6789", places: [{ page: page.index, start: 4, end: 15 }], ticked: true }]);
+    expect(parts().findings.present.get(id)?.patterns?.notSearched).toEqual([]);
   });
 
   test("a value followed by a line end is found with the text and key a hand mark over the same range has", async () => {
@@ -363,7 +363,7 @@ describe("Auto mode", () => {
     if (line === undefined) throw new Error("No page");
     const marked = textTarget(new Map([[page.index, line]]), [{ page: page.index, start: 4, end: 16 }]);
     if (typeof marked === "string") throw new Error("No target");
-    expect(parts().findings.get(id)?.patterns?.findings).toMatchObject([{ text: marked.text, key: keyOf(marked.text), places: [{ page: page.index, start: 4, end: 16 }] }]);
+    expect(parts().findings.present.get(id)?.patterns?.findings).toMatchObject([{ text: marked.text, key: keyOf(marked.text), places: [{ page: page.index, start: 4, end: 16 }] }]);
     expect(marked.text).toBe("123-45-6789");
   });
 
@@ -375,7 +375,7 @@ describe("Auto mode", () => {
     });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.get(id)?.patterns?.findings.map(({ text }) => text)).toEqual(["987-65-4321", "555-12-3456"]);
+    expect(parts().findings.present.get(id)?.patterns?.findings.map(({ text }) => text)).toEqual(["987-65-4321", "555-12-3456"]);
   });
 
   test("two hits whose spans overlap are two findings; two hits on one span are one finding with two candidates", async () => {
@@ -389,7 +389,7 @@ describe("Auto mode", () => {
     });
     await session.detection.run(id);
     await ended();
-    const findings = parts().findings.get(id)?.patterns?.findings ?? [];
+    const findings = parts().findings.present.get(id)?.patterns?.findings ?? [];
     expect(findings.map(({ text, candidates }) => [text, candidates.map(({ identifier }) => identifier)])).toEqual([
       ["12-34-56 12345678", ["uk-sort-code-account"]],
       ["12345678", ["us-bank-account", "in-bank-account"]],
@@ -400,7 +400,7 @@ describe("Auto mode", () => {
     const { session, id, parts, ended } = await autoSession({ rejected: ["123456789", "987654321"], answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
+    expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
 
     expect(session.findings.setTicked(id, "patterns", "123456789", true)).toEqual({ ok: true, value: undefined });
     expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 1, marks: 1 } });
@@ -412,7 +412,7 @@ describe("Auto mode", () => {
     land({ type: "documentPrepared", document: id, removed: [], lost: [1] });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.get(id)?.patterns?.findings.map(({ key }) => key)).toEqual(["123456789"]);
+    expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key }) => key)).toEqual(["123456789"]);
   });
 
   test("during a run, a second run, approving the document, undo and hand marking on it are refused", async () => {
@@ -446,7 +446,7 @@ describe("Auto mode", () => {
     expect(running()).toBe(true);
     expect(session.detection.stop(id)).toEqual({ ok: true, value: undefined });
     await ended();
-    expect(parts().findings.get(id)?.patterns).toMatchObject({ findings: [{ text: "123-45-6789" }], ended: "stopped", notSearched: [pageAt(1), pageAt(2)] });
+    expect(parts().findings.present.get(id)?.patterns).toMatchObject({ findings: [{ text: "123-45-6789" }], ended: "stopped", notSearched: [pageAt(1), pageAt(2)] });
   });
 
   test("a run whose worker failed keeps the hits of the pages searched", async () => {
@@ -456,7 +456,7 @@ describe("Auto mode", () => {
     });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.get(id)?.patterns).toMatchObject({ findings: [{ text: "123-45-6789" }], ended: "failed", notSearched: [pageAt(1), pageAt(2)] });
+    expect(parts().findings.present.get(id)?.patterns).toMatchObject({ findings: [{ text: "123-45-6789" }], ended: "failed", notSearched: [pageAt(1), pageAt(2)] });
   });
 
   /** Removes the stored files whose paths `match` picks. */
@@ -482,7 +482,7 @@ describe("Auto mode", () => {
     const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
-    expect(parts().findings.get(id)?.patterns?.findings).toHaveLength(1);
+    expect(parts().findings.present.get(id)?.patterns?.findings).toHaveLength(1);
     expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "findings-open" } });
     expect(await session.findings.close(id)).toEqual({ ok: true, value: undefined });
     expect(await session.approval.plan(id)).toEqual({ ok: true, value: { landed: true } });
@@ -509,7 +509,7 @@ describe("Auto mode", () => {
 
     const marks = parts().record.present.project.documents.find((document) => document.id === id)?.marks ?? [];
     expect(marks.map(({ id: markId, type, target }) => [markId, type, target.kind === "text" ? target.text : ""])).toEqual([[2, "us-ssn", "123-45-6789"]]);
-    expect(parts().findings.has(id)).toBe(false);
+    expect(parts().findings.present.has(id)).toBe(false);
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
     expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "SSN" }]);
   });
@@ -534,7 +534,7 @@ describe("Auto mode", () => {
     expect(await session.findings.confirm(id)).toEqual({ ok: false, error: { code: "findings-dropped" } });
 
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: [] });
-    expect(parts().findings.has(id)).toBe(false);
+    expect(parts().findings.present.has(id)).toBe(false);
     expect(parts().detection.get(id)?.notices.patterns).toEqual({ kind: "dropped", reason: "text-changed" });
     expect(parts().operation.operation).toBe("idle");
   });
@@ -559,7 +559,7 @@ describe("Auto mode", () => {
     expect(await session.close()).toEqual({ ok: true, value: undefined });
     expect(stops()).toBe(1);
     expect(running()).toBe(false);
-    expect(parts().findings.has(id)).toBe(false);
+    expect(parts().findings.present.has(id)).toBe(false);
   });
 });
 

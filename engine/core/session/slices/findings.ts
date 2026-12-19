@@ -1,9 +1,11 @@
-import type { RunRecord, Stage } from "../../../model/detection";
+import { stages, type RunRecord, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { Finding, FindingChange, Hit } from "../../../model/findings";
 import type { PageIndex } from "../../../model/geometry";
 import type { Owned } from "../../../model/resolver";
-import type { SessionChange } from "../changes";
+import type { ReviewStep } from "../../../api/state";
+import type { ReviewEdits, SessionChange } from "../changes";
+import type { Keeping } from "./history";
 import { without } from "./maps";
 
 /**
@@ -40,8 +42,9 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
- * resolved again as the document's marks change, and ended when confirmed or closed, every stage's
- * together, or when nothing is left to offer, or when the document is removed.
+ * and by undo and redo in the review, resolved again as the document's marks change, and ended
+ * when confirmed or closed, every stage's together, or when nothing is left to offer, or when the
+ * document is removed.
  */
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
@@ -50,13 +53,20 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
       const open = { run, hits, pages, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
       return withReview(part, change.document, change.stage, open);
     }
-    case "findingChanged": {
-      const open = part.get(change.document)?.[change.stage];
-      if (open === undefined) return part;
-      const changes = new Map(open.changes);
-      for (const key of change.keys) changes.set(key, { ...open.changes.get(key), ...change.change });
-      return withReview(part, change.document, change.stage, { ...open, changes });
-    }
+    case "findingChanged":
+      return change.changed.reduce((changed, { stage, keys, change: made }) => {
+        const open = changed.get(change.document)?.[stage];
+        if (open === undefined) return changed;
+        const changes = new Map(open.changes);
+        for (const key of keys) changes.set(key, { ...open.changes.get(key), ...made });
+        return withReview(changed, change.document, stage, { ...open, changes });
+      }, part);
+    case "reviewRestored":
+      return stages.reduce((restored, stage) => {
+        const open = restored.get(change.document)?.[stage];
+        const changes = change.edits[stage];
+        return open === undefined || changes === undefined ? restored : withReview(restored, change.document, stage, { ...open, changes });
+      }, part);
     case "findingsResolved": {
       const open = part.get(change.document)?.[change.stage];
       return open === undefined ? part : withReview(part, change.document, change.stage, { ...open, findings: change.findings });
@@ -70,3 +80,31 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
       return part;
   }
 }
+
+/** What a step of a document's findings review keeps: each open stage's changes by the user. */
+function editsOf(part: FindingsPart, document: DocumentId): ReviewEdits {
+  const reviews = part.get(document) ?? {};
+  const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
+  for (const stage of stages) {
+    const open = reviews[stage];
+    if (open !== undefined) edits[stage] = open.changes;
+  }
+  return edits;
+}
+
+/**
+ * How a document's findings review keeps its undo and redo (docs/designs/review-undo.md): each
+ * `findingChanged` is a step, unless it joins the newest one; a step keeps every open stage's
+ * changes, so a stage restored is one that was open then; the history ends with the last review
+ * of the document, whether it was confirmed, closed or ended by itself.
+ */
+export const reviewKeeping: Keeping<FindingsPart, ReviewEdits, ReviewStep> = {
+  stepping(change) {
+    if (change.type === "reviewUndo") return { document: change.document, direction: "undo" };
+    return change.type === "reviewRedo" ? { document: change.document, direction: "redo" } : undefined;
+  },
+  undoable: (change) => (change.type === "findingChanged" ? { document: change.document, tag: change.step, ...(change.join !== undefined && { join: change.join }) } : undefined),
+  snapshot: editsOf,
+  restored: (document, edits) => ({ type: "reviewRestored", document, edits }),
+  ends: (change, present) => ("document" in change && !present.has(change.document) ? [change.document] : []),
+};

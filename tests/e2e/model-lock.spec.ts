@@ -1,6 +1,7 @@
 // Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): hand marking,
-// undo and a new run are refused on a document while a run is going on it or a findings review is
-// open on it, and so is approving it. Each control the lock disables says why, as its description
+// undo of the marks and a new run are refused on a document while a run is going on it or a findings
+// review is open on it, and so is approving it; undo takes back the review's own steps
+// (docs/designs/review-undo.md). Each control the lock disables says why, as its description
 // and its hover text, and the message area says nothing of it (owner, 11 December 2026); nothing in
 // the top bar moves. Accept and Close wait for the end of the run, and say why, while the rows can
 // be worked on (appendix C, C-2 and C-3).
@@ -176,6 +177,11 @@ test("while the model reads, Accept and Close are refused and say why, the rows 
     await expect(tool(page, name)).toBeDisabled();
     await saysWhy(tool(page, name), duringRun.marking, name);
   }
+  // Undo takes back the review's own steps, the tick then the untick (docs/designs/review-undo.md); then the lock holds.
+  await expect(undoButton(page)).toBeEnabled();
+  await undoButton(page).click();
+  await undoButton(page).click();
+  await expect(row).toBeChecked();
   await expect(undoButton(page)).toBeDisabled();
   await saysWhy(undoButton(page), duringRun.marking, "Undo");
   await expect(approveButton(page)).toBeDisabled();

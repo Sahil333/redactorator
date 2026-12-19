@@ -15,8 +15,8 @@ interface EdgeHandlesProps {
   readonly finding: Finding;
   /** Counts the selections that put focus on the start handle of the finding's first place; undefined after one that did not. */
   readonly selections: number | undefined;
-  /** Moves the edges of the finding's `place`th place to `span`. */
-  readonly onEdges: (place: number, span: FindingPlace) => void;
+  /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
+  readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
 }
 
 /**
@@ -71,7 +71,7 @@ interface HandleProps {
   /** Takes focus as this changes; undefined for a handle that never does. */
   readonly focusOn: number | undefined;
   readonly onDraft: (span: FindingPlace | undefined) => void;
-  readonly onEdges: (span: FindingPlace) => void;
+  readonly onEdges: (span: FindingPlace, nudged: boolean) => void;
 }
 
 /** One edge of one place's span: moved a letter at a time from the keyboard, or dragged, which sets the edge where it is let go. */
@@ -88,7 +88,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
     if (step === undefined) return;
     event.preventDefault();
     const next = stepped(text, span, edge, step);
-    if (next !== undefined) onEdges(next);
+    if (next !== undefined) onEdges(next, true);
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -106,7 +106,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
     const drag = dragged.current;
     dragged.current = undefined;
     onDraft(undefined);
-    if (drag !== undefined && (drag.to.start !== drag.from.start || drag.to.end !== drag.from.end)) onEdges(drag.to);
+    if (drag !== undefined && (drag.to.start !== drag.from.start || drag.to.end !== drag.from.end)) onEdges(drag.to, false);
   }
 
   return (
@@ -160,7 +160,7 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
         const place = `of the finding, place ${at + 1} of ${spans.length}`;
-        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace) => onEdges(at, next) };
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged) };
         return [
           ...boxes.map((box, index) => (
             <div key={`${id}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />

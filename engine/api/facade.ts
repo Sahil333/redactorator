@@ -88,7 +88,11 @@ export interface Session {
     /** "Don't hide here": keeps a value hidden across the project visible in this document only. */
     keepHere(document: DocumentId, markId: number): Result<void>;
   };
-  /** Each document's own undo and redo; changing nothing when there is nothing to go back to. */
+  /**
+   * Each document's own undo and redo; changing nothing when there is nothing to go back to.
+   * While a findings review is open on the document they act on the review's own steps, and
+   * never on its marks (docs/designs/review-undo.md).
+   */
   readonly history: {
     undo(document: DocumentId): Result<void>;
     redo(document: DocumentId): Result<void>;
@@ -161,15 +165,17 @@ export interface Session {
    */
   readonly findings: {
     setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
-    /** Ticks, or unticks, every finding. */
-    setAllTicked(document: DocumentId, stage: Stage, ticked: boolean): Result<void>;
+    /** Ticks, or unticks, every finding of every stage's review, as one undo step. */
+    setAllTicked(document: DocumentId, ticked: boolean): Result<void>;
     /** Types the finding's marks as `type`: one of its candidates, or any type. */
     choose(document: DocumentId, stage: Stage, key: string, type: MarkType): Result<void>;
     /**
      * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
+     * `nudged`: one edge moved a letter from the keyboard, which joins the undo step of the press
+     * before it on the same edge of the same place.
      */
-    setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number): Result<void>;
+    setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged?: boolean): Result<void>;
     /**
      * Makes the marks and the rejected values of every open findings review of the document, in
      * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is

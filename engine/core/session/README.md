@@ -27,7 +27,8 @@ parts into the published `SessionState`.
     `addCustomType`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
-    (mark commands, `undo`/`redo`/`restored`, approval, adding,
+    (mark commands, `undo`/`redo`/`restored`, `reviewUndo`/`reviewRedo`/
+    `reviewRestored` for the steps of a findings review, approval, adding,
     opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`),
     `projectRenamed`, `standInsGiven`: the table with its new records and
@@ -54,7 +55,6 @@ parts into the published `SessionState`.
     from.
   - `keptFile(view)`: the file kept for the open document while it still
     matches what it was written from, by the same test (`matches`).
-  - `canStep(view, document, direction)`: whether undo or redo has a snapshot.
 - Subdirectories
   - [Slices](./slices/README.md): pure reducers for `SessionParts`.
   - [Effects](./effects/README.md): opening, applying, approving, adding,
@@ -100,6 +100,10 @@ parts into the published `SessionState`.
   `busy-detecting`. On a document a run is going on, hand marking, undo, redo
   and approving it are refused with `busy-detecting`; on one with any stage's
   findings review open, they and a new run are refused with `findings-open`.
+  While a review is open, though, undo and redo act on the review's own steps
+  (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
+  with `no-findings` when no review is open and with `busy-marking` while an
+  Accept is being marked (`gate.ts:running`).
   `findings.confirm` and `findings.close`, which act on every stage's review of
   the document, are refused with `busy-detecting` while a run is going on it,
   and with `no-findings` when no review is open; `setTicked`, `setAllTicked`,
@@ -183,9 +187,11 @@ parts into the published `SessionState`.
   only the page text the Session holds and is refused only while the worker is
   starting; `documents.add` is refused with `worker-not-ready` once the worker
   has stopped (`gate.ts:needsWorker`, `gate.ts:waitsForWorker`).
-- `history.undo` and `redo` dispatch only when `canStep` finds a snapshot;
-  otherwise they return success and change nothing (`facade.ts:openSession`,
-  `step`, `selectors.ts:canStep`).
+- `history.undo` and `redo` act on the open findings review's steps while one
+  is open on the document (`effects/findings.ts:step`), otherwise on its marks.
+  Each dispatches only when `canStep` finds a snapshot; otherwise it returns
+  success and changes nothing (`facade.ts:openSession`, `step`,
+  `slices/history.ts:canStep`).
 - An output is valid only while the open document, its edit count, the
   appearance (by identity), the mode and, in Pseudonymise, the table's revision
   match its tag, and the PDF worker has not stopped

@@ -13,26 +13,37 @@ and the facade do that.
 ## Interface
 
 - `index.ts`
-  - `SessionParts`: `record: HistoryPart<MarksPart>`, `operation: OperationPart`,
+  - `SessionParts`: `record: HistoryPart<MarksPart, Edits, MarkStep>`, `operation: OperationPart`,
     `viewer: ViewerPart`, `output: OutputPart | undefined`, `kept: KeptPart`,
     `warnings: WarningsPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
-    `detection: DetectionPart`, `findings: FindingsPart`,
+    `detection: DetectionPart`, `findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>`,
     `standIns: StandInsPart`, `ocr: OcrPart`.
   - `firstParts(project, table)`: the parts of a freshly opened Session, with
     the project's table of stand-ins as read, or `"unreadable"`.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
     every slice returns its part unchanged.
 - `history.ts`
-  - `HistoryPart<P>`: `present` (the wrapped part) and `steps`, a per-document
-    map of `past` and `future` `Edits` snapshots, with `pastTags` and
-    `futureTags` beside them: each snapshot's `StepTag` at the same place.
-  - `StepTag`: what a step undoes, `{ kind: "edit" }` or
-    `{ kind: "findings", run, values, marks }`, the run's id and its Accept's
-    counts (the published `nextUndo`).
-  - `history(inner, undoable)`: wraps a slice with per-document undo and redo;
-    `undoable` names the document an undoable change changes and its tag.
-  - `withNoHistory(present)`, `stepsOf(part, document)`.
+  - `HistoryPart<P, S, T>`: `present` (the wrapped part) and `steps`, a
+    per-document map of `past` and `future` snapshots `S`, with `pastTags` and
+    `futureTags` beside them: each snapshot's tag `T` at the same place; and
+    `joining`, the token of the newest step while a record may still join it.
+  - `Keeping<P, S, T>`: how a history keeps its steps: `stepping`, the record
+    that undoes or redoes; `undoable`, the document an undoable record
+    changes, its tag and its `join` token; `snapshot`; `restored`, the record
+    that brings a snapshot back; `ends`, the documents whose history a record
+    ends.
+  - `history(inner, keeping)`: wraps a slice with per-document undo and redo.
+  - `withNoHistory(present)`, `stepsOf(part, document)`,
+    `canStep(part, document, direction)`.
+- `index.ts`: `marksKeeping`, the marks' history: a snapshot is a document's
+  `marks` and `shown` (`Edits`), its tag a `MarkStep`, `{ kind: "edit" }` or
+  `{ kind: "findings", run, values, marks }`, the run's id and its Accept's
+  counts.
+- `findings.ts`: `reviewKeeping`, the history of a document's findings
+  reviews (docs/designs/review-undo.md): a snapshot is each open stage's
+  `changes` (`ReviewEdits`), its tag the record's `ReviewStep`; `reviewUndo`
+  and `reviewRedo` step; it ends once the document has no open review.
 - `marks.ts`
   - `MarksPart`: `project` (the project record as saved) and `edits`, a
     per-document edit counter.
@@ -110,8 +121,9 @@ and the facade do that.
   - `firstFindings`, `findings(part, change)`: `findingsOpened` opens a
     stage's findings review, or, while the model stage reads, replaces it with
     the pages read so far (`ended` absent until the stage ends);
-    `findingChanged` merges the user's change into the changes of each of its
-    keys, `findingsResolved` replaces its findings, and `findingsApplied` and
+    `findingChanged` merges each stage's change into the changes of each of
+    its keys, `reviewRestored` sets each open stage's changes to those of an
+    undo or redo's snapshot, `findingsResolved` replaces its findings, and `findingsApplied` and
     `findingsClosed` end the reviews of the stages they name, in one change.
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
@@ -133,15 +145,16 @@ and the facade do that.
 - Slices are pure. `index.ts:session`, `operation.ts:operation` and
   `viewer.ts:viewer` return their input part when the change does not affect
   it. `history.ts:history` does so only for a change that is neither undoable
-  nor `approved`: an undoable change always returns a new part, even when the
-  wrapped slice changed nothing, and `approved` always returns a new part.
+  nor ends a history that has steps: an undoable change always returns a new
+  part, even when the wrapped slice changed nothing, and so does one that ends
+  a document's steps.
 - `markAdded` and `findingsApplied` also drop the lost marks they `replace`,
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7).
 - Only `markAdded`, `markRetyped`, `markRemoved` and `keptHere`, tagged
   `edit`, and `findingsApplied` with marks, tagged `findings` with its run's
-  id and its counts, are undoable (`index.ts:isUndoable`). `linked` is labelling data, and
+  id and its counts, are undoable on the marks (`index.ts:marksKeeping`). `linked` is labelling data, and
   `findingsApplied` with no marks only adds rejected values: neither is undone,
   counts as an edit or changes the document's review state (`marks.ts:edited`,
   `marks.ts:withEdits` with `kind: "note"`).
@@ -149,12 +162,17 @@ and the facade do that.
   document's `rejected` list. An undo restores marks and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
 - An undoable change records a snapshot of the document's `marks` and `shown`
-  before it, clears that document's redo, and keeps at most `HISTORY_LIMIT`
-  (100) snapshots per document (`history.ts:history`). A run's one Accept is
+  before it, or of its open reviews' changes, clears that document's redo, and
+  keeps at most `HISTORY_LIMIT` (100) snapshots per document
+  (`history.ts:history`). A change with a `join` token equal to the newest
+  step's, while there is nothing to redo, keeps that step's snapshot and takes
+  its place: an edge moved letter by letter from the keyboard is one step. An
+  undo or redo ends the joining. A run's one Accept is
   one `findingsApplied` for every stage's review, so one undo takes back the
   marks of both stages (docs/designs/model-stage.md, appendix C, C-5).
-- Undo and redo reach the wrapped slice only as a `restored` change
-  (`history.ts:step`). Restoring keeps each mark's current `linkId`
+- Undo and redo reach the wrapped slice only as a `restored` change, or in a
+  review a `reviewRestored` one, which sets the changes of each stage still
+  open (`history.ts:step`). Restoring keeps each mark's current `linkId`
   (`marks.ts:restored`).
 - `approved` removes the undo and redo history of every document it changed,
   and `reanchored` that of its document, as the snapshots hold offsets this

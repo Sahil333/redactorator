@@ -36,7 +36,8 @@ import { readModelFindings, type StoredModelFindings } from "../stored/modelFind
 import { recordsIn } from "../stored/projects";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import { gate, type SessionView } from "./gate";
-import { canStep, validOutput } from "./selectors";
+import { validOutput } from "./selectors";
+import { canStep } from "./slices/history";
 import { firstParts, type SessionParts } from "./slices";
 
 /** The open Session, the store and folder its project lives in, and its part of the state. */
@@ -258,10 +259,12 @@ export function openSession(
     if (now !== undefined) dispatch({ type: "ocrQueued", documents: pending(now).map(({ id }) => id) });
   }
 
+  /** Undo, or redo, on `document`: of its open findings review's steps while one is open, otherwise of its marks. */
   const step = (direction: "undo" | "redo") => (document: DocumentId) => {
+    if (view()?.parts.findings.present.has(document) === true) return findings.step(document, direction);
     const at = allowed("history", document);
     if (!at.ok) return at;
-    if (canStep(at.value, document, direction)) change({ type: direction, document });
+    if (canStep(at.value.parts.record, document, direction)) change({ type: direction, document });
     return done;
   };
 

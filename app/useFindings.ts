@@ -37,8 +37,8 @@ export interface OpenReview {
   readonly show: (key: string, place: number) => void;
   /** Types the finding's marks as `type`. */
   readonly choose: (key: string, type: MarkType) => void;
-  /** Moves the edges of the finding's `place`th place to [start, end) of its page. */
-  readonly setEdges: (key: string, place: number, start: number, end: number) => void;
+  /** Moves the edges of the finding's `place`th place to [start, end) of its page; `nudged`, one edge a letter from the keyboard. */
+  readonly setEdges: (key: string, place: number, start: number, end: number, nudged: boolean) => void;
   /** Marks the ticked values of every section and rejects the others; the panel has asked first. */
   readonly confirm: () => void;
   /** Ends every section's findings review, keeping nothing; the panel has asked first. */
@@ -298,9 +298,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       canClose: shown.can.close,
       waiting: shown.run.state === "running" ? reviewWaits : undefined,
       setTicked: (key, ticked) => onRow(key, (stage) => session.findings.setTicked(document, stage, key, ticked)),
-      setAllTicked: (ticked) => {
-        for (const stage of stages) if (shown.reviews[stage] !== undefined) session.findings.setAllTicked(document, stage, ticked);
-      },
+      setAllTicked: (ticked) => session.findings.setAllTicked(document, ticked),
       selected: selectedKey === undefined ? undefined : findings.find(({ key }) => key === selectedKey),
       selectedPlace: selection?.place ?? 0,
       selections: selection?.focus === true ? selection.count : undefined,
@@ -313,7 +311,7 @@ export function useFindings(session: Session, detection: SessionState["detection
         if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, place, count: was?.count ?? 0, focus: false }));
       },
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
-      setEdges: (key, place, start, end) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end)),
+      setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
       confirm: () => ending(document, session.findings.confirm),
       close: () => ending(document, session.findings.close),
     };

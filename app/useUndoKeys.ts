@@ -1,7 +1,10 @@
 import { useEffect, useEffectEvent } from "react";
 import type { History } from "./TopBar";
 
-const isTextField = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+/** Inputs that take no text, and so have no undo of their own: a tick, such as a findings row's, keeps the app's undo. */
+const noText = new Set(["checkbox", "radio", "file", "color", "range", "button", "submit", "reset", "image"]);
+
+const isTextField = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !noText.has(target.type));
 
 /** Ctrl or Cmd with Z undoes; with Shift and Z, or with Y, it redoes. A text field keeps its own undo. */
 export function useUndoKeys(history: History | undefined) {

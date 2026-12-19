@@ -1,6 +1,6 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
-import type { RunNotice } from "../../../api/state";
+import type { ReviewStep, RunNotice } from "../../../api/state";
 import { stages, type ModelRunRecord, type RunRecord, type Stage } from "../../../model/detection";
 import type { PageText } from "../../../model/document";
 import { findingMarks } from "../../../model/findingMarks";
@@ -22,6 +22,7 @@ import { recordsIn } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { OpenFindings } from "../slices/findings";
+import { canStep } from "../slices/history";
 import { storedTexts, workerChars, type ReadingSource } from "./readings";
 import { pagesOf } from "./reprepare";
 
@@ -29,7 +30,7 @@ import { pagesOf } from "./reprepare";
 interface FindingsHost {
   readonly source: ReadingSource;
   view(): SessionView | undefined;
-  allowed(command: "findings" | "confirmFindings" | "closeFindings" | "dismissNotice", document?: DocumentId, stage?: Stage): Result<SessionView>;
+  allowed(command: "findings" | "reviewHistory" | "confirmFindings" | "closeFindings" | "dismissNotice", document?: DocumentId, stage?: Stage): Result<SessionView>;
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
@@ -77,7 +78,12 @@ export interface FindingsReview {
   landed(change: SessionChange): void;
   /** Resolves once no confirm is under way. */
   settled(): Promise<unknown>;
+  /** Undoes, or redoes, a step of the document's open findings reviews, then resolves and stores each of them again. */
+  step(document: DocumentId, direction: "undo" | "redo"): Result<void>;
 }
+
+/** A step of a findings review that changed one finding. */
+type KeyStep = Extract<ReviewStep, { readonly key: string }>;
 
 type Confirmed = Awaited<ReturnType<Session["findings"]["confirm"]>>;
 
@@ -139,7 +145,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   /** Stores the open findings review's state: its run, and the user's changes. */
   function storeState(document: DocumentId, stage: Stage) {
-    const open = view()?.parts.findings.get(document)?.[stage];
+    const open = view()?.parts.findings.present.get(document)?.[stage];
     if (open !== undefined) file(filesOf(document, stage).state, stateJson({ kind: "open", run: open.run, changes: open.changes }));
   }
 
@@ -158,26 +164,34 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     dispatch({ type: "noticeSet", document, stage, notice: { kind: "dropped", reason } });
   }
 
+  /** Resolves and stores again each of `document`'s open findings reviews of `changed`. */
+  function landed(document: DocumentId, changed: readonly Stage[]) {
+    for (const stage of changed) {
+      resolveAgain(document, stage);
+      storeState(document, stage);
+    }
+  }
+
   /**
-   * Applies the user's change to the findings `keys` of `document`'s open findings review of
-   * `stage`, then resolves and stores the review again. `changeOf` gives the change for the first,
-   * or undefined when the command's input fits no finding.
+   * Applies the user's change to the finding `key` of `document`'s open findings review of
+   * `stage`, as one step of the review's undo, then resolves and stores the review again. `made`
+   * gives the change and what its step says, or undefined when the command's input fits no finding.
    */
   function changing(
     document: DocumentId,
     stage: Stage,
-    keys: readonly string[],
-    changeOf: (at: { readonly finding: Finding; readonly open: OpenFindings }) => FindingChange | undefined,
+    key: string,
+    made: (at: { readonly finding: Finding; readonly open: OpenFindings }) => { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string } | undefined,
   ): Result<void> {
     const at = allowed("findings", document, stage);
     if (!at.ok) return at;
-    const open = at.value.parts.findings.get(document)?.[stage];
-    const finding = open?.findings.find((each) => each.key === keys[0]);
-    const change = open && finding && changeOf({ finding, open });
-    if (finding === undefined || change === undefined || !keys.every((key) => open?.findings.some((each) => each.key === key))) return unknownFinding;
-    dispatch({ type: "findingChanged", document, stage, keys, change });
-    resolveAgain(document, stage);
-    storeState(document, stage);
+    const open = at.value.parts.findings.present.get(document)?.[stage];
+    const finding = open?.findings.find((each) => each.key === key);
+    const change = open && finding && made({ finding, open });
+    if (finding === undefined || change === undefined) return unknownFinding;
+    const step: KeyStep = { kind: "review", change: change.step, key, text: finding.text };
+    dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }], step, ...(change.join !== undefined && { join: change.join }) });
+    landed(document, [stage]);
     return done;
   }
 
@@ -187,7 +201,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
    */
   function resolveAgain(document: DocumentId, stage: Stage) {
     const now = view();
-    const open = now?.parts.findings.get(document)?.[stage];
+    const open = now?.parts.findings.present.get(document)?.[stage];
     if (now === undefined || open === undefined) return;
     const findings = findingsIn(now, document, open);
     if (findings.length > 0 || open.ended === undefined) {
@@ -200,7 +214,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   /** The document's open findings reviews, in the order of the stages. */
   function openOn(at: SessionView, document: DocumentId): { readonly stage: Stage; readonly review: OpenFindings }[] {
-    const reviews = at.parts.findings.get(document);
+    const reviews = at.parts.findings.present.get(document);
     return stages.flatMap((stage) => {
       const review = reviews?.[stage];
       return review === undefined ? [] : [{ stage, review }];
@@ -285,7 +299,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const saved = await flush();
     const after = view();
     if (!saved || after === undefined) return;
-    for (const stage of stages) if (after.parts.findings.get(document)?.[stage] === undefined) forget(document, stage);
+    for (const stage of stages) if (after.parts.findings.present.get(document)?.[stage] === undefined) forget(document, stage);
   }
 
   /**
@@ -295,7 +309,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   function showRead(document: DocumentId, stored: ModelHits, searched: readonly SearchedPage[]) {
     const now = view();
     if (now === undefined || now.parts.operation.closing) return;
-    const open = now.parts.findings.get(document)?.model;
+    const open = now.parts.findings.present.get(document)?.model;
     // A page with no hits adds no finding.
     if (open !== undefined && open.hits.length === stored.hits.length) return;
     const { run } = stored;
@@ -384,25 +398,50 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   return {
     setTicked(document, stage, key, ticked) {
-      return changing(document, stage, [key], () => ({ ticked }));
+      return changing(document, stage, key, () => ({ change: { ticked }, step: ticked ? "ticked" : "unticked" }));
     },
-    setAllTicked(document, stage, ticked) {
-      const keys = view()?.parts.findings.get(document)?.[stage]?.findings.map(({ key }) => key) ?? [];
-      return changing(document, stage, keys, () => ({ ticked }));
+    setAllTicked(document, ticked) {
+      const now = view();
+      const at = allowed("findings", document, now && openOn(now, document)[0]?.stage);
+      if (!at.ok) return at;
+      const open = openOn(at.value, document);
+      const changed = open.map(({ stage, review }) => ({ stage, keys: review.findings.map(({ key }) => key), change: { ticked } }));
+      dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: ticked ? "allTicked" : "allUnticked" } });
+      landed(
+        document,
+        open.map(({ stage }) => stage),
+      );
+      return done;
     },
     choose(document, stage, key, type) {
-      const result = changing(document, stage, [key], () => (isMarkType(type) ? { type } : undefined));
+      const result = changing(document, stage, key, () => (isMarkType(type) ? { change: { type }, step: "type" } : undefined));
       if (result.ok) rememberType(type);
       return result;
     },
-    setEdges(document, stage, key, place, start, end) {
-      return changing(document, stage, [key], ({ finding, open }) => {
+    setEdges(document, stage, key, place, start, end, nudged = false) {
+      return changing(document, stage, key, ({ finding, open }) => {
         const found = finding.places[place];
         const span = finding.spans[place];
         const chars = found && open.pages.get(found.page);
         const moves = chars && span && movesAt(edgePage(chars), found, span, start, end);
-        return moves === undefined ? undefined : { moves: [...(open.changes.get(key)?.moves ?? []), ...moves] };
+        if (moves === undefined) return undefined;
+        const change = { moves: [...(open.changes.get(key)?.moves ?? []), ...moves] };
+        // Each letter's press of one edge from the keyboard joins the press before on the same edge.
+        const [edge, ...others] = new Set(moves.map((move) => move.edge));
+        const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, place, edge]) : undefined;
+        return { change, step: "edges", ...(join !== undefined && { join }) };
       });
+    },
+    step(document, direction) {
+      const at = allowed("reviewHistory", document);
+      if (!at.ok) return at;
+      if (!canStep(at.value.parts.findings, document, direction)) return done;
+      dispatch({ type: direction === "undo" ? "reviewUndo" : "reviewRedo", document });
+      landed(
+        document,
+        openOn(at.value, document).map(({ stage }) => stage),
+      );
+      return done;
     },
     confirm(document) {
       const at = allowed("confirmFindings", document);
@@ -487,7 +526,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (now === undefined || now.parts.operation.closing) return;
       file(files.run, modelRunJson(record));
       const { run, ended, code, notRead } = record;
-      const open = now.parts.findings.get(document)?.[stage];
+      const open = now.parts.findings.present.get(document)?.[stage];
       const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
       const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, searched), owned: stored.owned };
       const findings = stored.read.length === 0 ? [] : findingsIn(now, document, review);

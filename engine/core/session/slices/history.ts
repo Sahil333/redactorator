@@ -1,81 +1,103 @@
-import type { DocumentDetection } from "../../../api/state";
-import { everyDocument, type DocumentId, type Project } from "../../../model/project";
-import type { Edits, SessionChange } from "../changes";
+import type { DocumentId } from "../../../model/project";
+import type { SessionChange } from "../changes";
 
 // Undo goes back this many changes per document.
 const HISTORY_LIMIT = 100;
 
-/** What a step undoes: an edit, or the marks a run's Accept made, with its counts. */
-export type StepTag = NonNullable<DocumentDetection["nextUndo"]>;
-
-/** Each snapshot's tag is at the same place in its list as the snapshot, and moves with it. */
-interface Steps {
-  readonly past: readonly Edits[];
-  readonly future: readonly Edits[];
-  readonly pastTags: readonly StepTag[];
-  readonly futureTags: readonly StepTag[];
+/**
+ * Each snapshot's tag is at the same place in its list as the snapshot, and moves with it.
+ * `joining`: the token of the newest step while a change with the same token may still join it.
+ */
+interface Steps<S, T> {
+  readonly past: readonly S[];
+  readonly future: readonly S[];
+  readonly pastTags: readonly T[];
+  readonly futureTags: readonly T[];
+  readonly joining?: string;
 }
 
-export interface HistoryPart<P> {
+export interface HistoryPart<P, S, T> {
   /** The wrapped slice's part. */
   readonly present: P;
   /** Each document's snapshots, to undo back to and redo forward to; a document with none has no entry. */
-  readonly steps: ReadonlyMap<DocumentId, Steps>;
+  readonly steps: ReadonlyMap<DocumentId, Steps<S, T>>;
 }
 
 type Slice<P> = (part: P, change: SessionChange) => P;
 
-const noSteps: Steps = { past: [], future: [], pastTags: [], futureTags: [] };
+/** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
+export interface Undoable<T> {
+  readonly document: DocumentId;
+  readonly tag: T;
+  readonly join?: string;
+}
 
-export const withNoHistory = <P>(present: P): HistoryPart<P> => ({ present, steps: new Map() });
+/** How a history keeps a slice's steps. */
+export interface Keeping<P, S, T> {
+  /** The document `change` steps back or forward through this history, and which way. */
+  stepping(change: SessionChange): { readonly document: DocumentId; readonly direction: "undo" | "redo" } | undefined;
+  undoable(change: SessionChange): Undoable<T> | undefined;
+  /** What a step keeps of `document` in `present`, to go back to. */
+  snapshot(present: P, document: DocumentId): S;
+  /** The record that brings `document` back to `snapshot`, which the wrapped slice applies with its own rules. */
+  restored(document: DocumentId, snapshot: S): SessionChange;
+  /** The documents whose history ends with `change`, once the wrapped slice's part is `present`. */
+  ends(change: SessionChange, present: P): readonly DocumentId[];
+}
 
-export const stepsOf = (part: HistoryPart<unknown>, document: DocumentId): Steps => part.steps.get(document) ?? noSteps;
+const noSteps = { past: [], future: [], pastTags: [], futureTags: [] } satisfies Steps<never, never>;
 
-function editsOf(project: Project, id: DocumentId): Edits {
-  const document = everyDocument(project).find((each) => each.id === id);
-  return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
+export const withNoHistory = <P, S, T>(present: P): HistoryPart<P, S, T> => ({ present, steps: new Map() });
+
+export const stepsOf = <S, T>(part: HistoryPart<unknown, S, T>, document: DocumentId): Steps<S, T> => part.steps.get(document) ?? noSteps;
+
+/** Whether undo, or redo, on `document` has a snapshot to go back to. */
+export function canStep(part: HistoryPart<unknown, unknown, unknown>, document: DocumentId, direction: "undo" | "redo"): boolean {
+  const { past, future } = stepsOf(part, document);
+  return (direction === "undo" ? past : future).length > 0;
 }
 
 /**
- * Wraps `inner` with per-document undo and redo. `undoable` names the document an undoable record
- * changes, and tags its step. Undo and redo reach `inner` as a `restored` record, which it applies
- * with its own rules. An approval can't be undone, so it ends the history of every document it
- * changed; placing a document's marks again, or removing it, ends its history too.
+ * Wraps `inner` with per-document undo and redo, kept as `keeping` says. An undoable change
+ * records a snapshot from before it and clears redo, unless it joins the newest step: then that
+ * step's snapshot stays, and so it takes both back. Undo and redo end a run of joined changes.
  */
-export function history<P extends { readonly project: Project }>(
-  inner: Slice<P>,
-  undoable: (change: SessionChange) => { readonly document: DocumentId; readonly tag: StepTag } | undefined,
-): Slice<HistoryPart<P>> {
-  function step(part: HistoryPart<P>, document: DocumentId, direction: "undo" | "redo"): HistoryPart<P> {
+export function history<P, S, T>(inner: Slice<P>, keeping: Keeping<P, S, T>): Slice<HistoryPart<P, S, T>> {
+  function step(part: HistoryPart<P, S, T>, document: DocumentId, direction: "undo" | "redo"): HistoryPart<P, S, T> {
     const { past, future, pastTags, futureTags } = stepsOf(part, document);
     const to = (direction === "undo" ? past : future).at(-1);
     const tag = (direction === "undo" ? pastTags : futureTags).at(-1);
     if (to === undefined || tag === undefined) return part;
-    const now = editsOf(part.present.project, document);
+    const now = keeping.snapshot(part.present, document);
     const steps =
       direction === "undo"
         ? { past: past.slice(0, -1), future: [...future, now], pastTags: pastTags.slice(0, -1), futureTags: [...futureTags, tag] }
         : { past: [...past, now], future: future.slice(0, -1), pastTags: [...pastTags, tag], futureTags: futureTags.slice(0, -1) };
-    return { present: inner(part.present, { type: "restored", document, ...to }), steps: new Map(part.steps).set(document, steps) };
+    return { present: inner(part.present, keeping.restored(document, to)), steps: new Map(part.steps).set(document, steps) };
+  }
+
+  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>): HistoryPart<P, S, T> {
+    const before = stepsOf(part, document);
+    const joins = join !== undefined && join === before.joining && before.future.length === 0 && before.pastTags.length > 0;
+    // A new change clears redo.
+    const past = joins ? before.past : [...before.past, keeping.snapshot(part.present, document)].slice(-HISTORY_LIMIT);
+    const pastTags = [...(joins ? before.pastTags.slice(0, -1) : before.pastTags), tag].slice(-HISTORY_LIMIT);
+    const steps = { past, future: [], pastTags, futureTags: [], ...(join !== undefined && { joining: join }) };
+    return { present, steps: new Map(part.steps).set(document, steps) };
   }
 
   return (part, change) => {
-    if (change.type === "undo" || change.type === "redo") return step(part, change.document, change.type);
+    const stepped = keeping.stepping(change);
+    if (stepped !== undefined) return step(part, stepped.document, stepped.direction);
     const present = inner(part.present, change);
-    if (change.type === "approved" || change.type === "reanchored" || change.type === "documentRemoved") {
-      // Snapshots from before would bring back marks at offsets this build no longer reads, or, for
-      // a removed document, the marks of a document gone; a file added again under its id starts afresh.
+    const ended = keeping.ends(change, present).filter((document) => part.steps.has(document));
+    if (ended.length > 0) {
       const steps = new Map(part.steps);
-      for (const document of change.type === "approved" ? change.changedDocuments : [change.document]) steps.delete(document);
+      for (const document of ended) steps.delete(document);
       return { present, steps };
     }
-    const undone = undoable(change);
+    const undone = keeping.undoable(change);
     if (undone === undefined) return present === part.present ? part : { ...part, present };
-    const { document, tag } = undone;
-    const before = stepsOf(part, document);
-    // A new change clears redo.
-    const past = [...before.past, editsOf(part.present.project, document)].slice(-HISTORY_LIMIT);
-    const pastTags = [...before.pastTags, tag].slice(-HISTORY_LIMIT);
-    return { present, steps: new Map(part.steps).set(document, { past, future: [], pastTags, futureTags: [] }) };
+    return recorded(part, present, undone);
   };
 }

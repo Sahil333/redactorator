@@ -400,7 +400,7 @@ open review still decides the button first.
   and its notice, and the count beside its heading ("5 so far" during the run,
   "23 findings" after); for its rows `findings.setTicked`, `choose` and
   `setEdges`, sent to the review of the stage that holds the row,
-  `setAllTicked` on every stage's review, and the selected finding whose edge
+  `setAllTicked` on every stage's review at once, and the selected finding whose edge
   handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, and `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
@@ -450,6 +450,16 @@ open review still decides the button first.
   such as "43 marks for 23 values.". `ProjectView` opens it in place of
   undoing when the state's `nextUndo` is a run's Accept, from the Undo button
   and from the keys.
+- `reviewStepOf`, `stepText`, `steppedText`, `showStepped` (reviewSteps.ts):
+  undo and redo inside a findings review (docs/designs/review-undo.md). While
+  the next undo or redo is a step of the open review, the Undo and Redo
+  buttons' hover text and description name it ("Undo: untick 7788 2211");
+  after each, a visually hidden live region in `ProjectView` says it
+  ("Undone: untick 7788 2211"), a space added to every other one so the same
+  words are said twice, and the row it changed is selected at its first
+  place, its group opened and the pages brought to it, focus left where it
+  was (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
+  input that takes no text, such as a row's tick.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
   the lines about each stage's run from the designs' wording tables, in the
   notification area and in the panel. The pattern stage's: "Stopped." or, for

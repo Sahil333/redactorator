@@ -171,6 +171,8 @@ maps each goal to its test is in the Verification Plan.
     confirms, after a dialog. One undo then removes all of them, after a
     dialog. Closing the panel, after a dialog, ends the findings review and
     keeps nothing. There is no undo inside a findings review (brief S24, S35).
+    *Since 2026-12-19 there is: each change in a review is a step of its own
+    undo, which Accept and Close end ([review-undo.md](./review-undo.md)).*
 *   **G12.** A findings review survives a reload, a restart and a return
     visit: the same findings, the same ticks and the same edits (brief S25).
     It is dropped in two cases, and the user is told why and offered a new
@@ -1398,7 +1400,7 @@ New refusals, added to `engine/core/session/gate.ts`. `busy-updating` and
 | --- | --- | --- |
 | A run is in progress in the project | A second run, on any document | `busy-detecting` |
 | A run is in progress on a document | Approving that document | `busy-detecting` |
-| A findings review is open on a document | On that document: `marks.add`, retype, remove and "Don't hide here"; `labelling.link`; undo and redo; `detection.run` | `findings-open` |
+| A findings review is open on a document | On that document: `marks.add`, retype, remove and "Don't hide here"; `labelling.link`; undo and redo of its marks (since 2026-12-19 they act on the review's own steps instead, [review-undo.md](./review-undo.md)); `detection.run` | `findings-open` |
 | No findings review is open on a document | Every `findings` command on it but `dismissNotice` | `no-findings` |
 | Documents are being updated | `findings.dismissNotice`; the state's `can.dismiss` is then false, and the notice's Dismiss button is disabled (R2) | `busy-updating` |
 | A `findings` command names a finding, candidate or range that does not exist | That command | `unknown-finding` |
@@ -1522,7 +1524,7 @@ Alternatives Considered; each alternative's heading names its decision.
 | D10 | Approving while a findings review is open | Separate acts. The approval dialog warns; the findings review stays open | 28 Nov 2026 |
 | D11 | Marks that overlap | Allowed. Each found value is its own finding and gets its own marks. A found value is left out only where that same value is already marked | 28 Nov 2026. The author first chose two marks for one finding, then no overlap, then this, once the writer's fault with overlapping marks got its own fix |
 | D12 | Ending a findings review | Confirm and Close each ask in a dialog. Their words are those of the polish design: "Accept 7 findings?", "Close without accepting?" | 28 Nov 2026; words 29 Nov 2026 |
-| D13 | Does undo restore rejected values | No. Undo covers marks only, so after an undo a later run offers the rejected values unticked and the rest ticked | 28 Nov 2026 |
+| D13 | Does undo restore rejected values | No. Undo covers marks only, so after an undo a later run offers the rejected values unticked and the rest ticked | 28 Nov 2026; kept by the owner on 19 Dec 2026, when undo inside a review was added ([review-undo.md](./review-undo.md), U3) |
 | D14 | A value that lies inside a wider mark, when values are spread | Spreading marks a value wherever no mark of that same value sits, also inside another mark. Approval's own rule is unchanged | 28 Nov 2026. The author first chose to change approval |
 | D15 | A value on the "Don't hide here" list | Offered ticked, like any other finding | 28 Nov 2026 |
 | D16 | The record of what each run did | One small file per document, kept after confirm and Close | 28 Nov 2026 |

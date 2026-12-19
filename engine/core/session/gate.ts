@@ -16,7 +16,8 @@ export interface SessionView {
 
 /**
  * The Session's commands, by what the gate asks of each. `add` is `marks.add`; `mark` is the other
- * mark commands and `labelling.link`; `history` is undo and redo; `approve` is `approval.plan`, and
+ * mark commands and `labelling.link`; `history` is undo and redo, and `reviewHistory` the same while
+ * a findings review is open on the document, when they act on its steps; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
  * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
  * `choose` and `setEdges`, which act on one stage's review, and `confirmFindings`, `closeFindings`
@@ -32,6 +33,7 @@ type SessionCommand =
   | "add"
   | "mark"
   | "history"
+  | "reviewHistory"
   | "open"
   | "apply"
   | "approve"
@@ -62,19 +64,20 @@ const waitsForUpdate = new Set<SessionCommand>([
   "addDocuments",
   "run",
   "findings",
+  "reviewHistory",
   "confirmFindings",
   "closeFindings",
   "dismissNotice",
   "profile",
 ]);
 /** Refused until the document's prepared files are read: approving lists what preparing it removed, and Auto mode reads its page texts. */
-const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "confirmFindings", "closeFindings", "dismissNotice"]);
+const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice"]);
 
 /**
  * Refused on a document still being read: it takes no part in the project's work until it joins
  * (docs/designs/ocr-and-images.md, T3 and T4).
  */
-const needsJoined = new Set<SessionCommand>(["add", "mark", "history", "open", "apply", "approve", "run", "findings", "confirmFindings", "closeFindings", "dismissNotice"]);
+const needsJoined = new Set<SessionCommand>(["add", "mark", "history", "open", "apply", "approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice"]);
 
 /** Refused while the PDF worker is starting or stopped. */
 const needsWorker = new Set<SessionCommand>(["history", "apply", "approve"]);
@@ -115,7 +118,8 @@ function approving({ operation }: SessionView["parts"]["operation"], command: Se
 
 /**
  * Why `command` on `document` is refused by a run of Auto mode or by its findings reviews, open or
- * not: `findings` needs the review of `stage`; Accept and Close need any stage's.
+ * not: `findings` needs the review of `stage`; `reviewHistory`, Accept and Close need any stage's,
+ * and only Accept and Close wait for the end of a run.
  */
 function detecting(
   { detection, findings }: SessionView["parts"],
@@ -126,10 +130,11 @@ function detecting(
   const isRunning = (id: DocumentId) => detection.get(id)?.run.state === "running";
   if (command === "run" && [...detection.keys()].some(isRunning)) return "busy-detecting";
   if (document === undefined) return undefined;
-  const reviews = findings.get(document);
+  const reviews = findings.present.get(document);
   if ((lockedByRun.has(command) || waitsForRun.has(command)) && isRunning(document)) return "busy-detecting";
   if (lockedByRun.has(command) && reviews !== undefined) return "findings-open";
   if (command === "findings") return stage !== undefined && reviews?.[stage] !== undefined ? undefined : "no-findings";
+  if (command === "reviewHistory") return reviews === undefined ? "no-findings" : undefined;
   return waitsForRun.has(command) && reviews === undefined ? "no-findings" : undefined;
 }
 
@@ -157,8 +162,9 @@ function preparing({ documents }: SessionView["parts"], command: SessionCommand,
 /** Why `command` is refused while another operation runs. */
 function running(command: SessionCommand, operation: SessionState["operation"]): ErrorCode | undefined {
   if (command === "addDocuments") return addRefused[operation];
-  // Closing a findings review is no operation, but it would end the one being confirmed.
-  if (command === "closeFindings") return operation === "marking" ? "busy-marking" : undefined;
+  // Closing a findings review is no operation, but it would end the one being confirmed, and an
+  // undo or redo in it would change what is being marked.
+  if (command === "closeFindings" || command === "reviewHistory") return operation === "marking" ? "busy-marking" : undefined;
   return oneOperation.has(command) ? busy[operation] : undefined;
 }
 
@@ -189,7 +195,7 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
  */
 function removing({ operation, documents, detection, findings }: SessionView["parts"], document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
-  const busy = operation.operation !== "idle" || !documents.has(document) || detection.get(document)?.run.state === "running" || findings.has(document);
+  const busy = operation.operation !== "idle" || !documents.has(document) || detection.get(document)?.run.state === "running" || findings.present.has(document);
   return busy ? "remove-while-busy" : undefined;
 }
 

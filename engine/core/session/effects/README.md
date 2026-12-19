@@ -234,8 +234,12 @@ records that the [slices](../slices/README.md) reduce.
     the resolver again on an open findings review after `approved`,
     `documentPrepared` or `reanchored` changed its document's marks, and ends
     it (`findingsClosed`) when no finding is left. `setTicked`, `setAllTicked`,
-    `choose` and `setEdges` dispatch `findingChanged` for their findings,
-    resolve again and store the state; a key that is no finding, a type that
+    `choose` and `setEdges` dispatch one `findingChanged` for their findings,
+    one step of the review's undo with its tag (`setAllTicked` over every open
+    stage; `setEdges` with a `join` token when `nudged` moved one edge), then
+    resolve again and store the state of each stage it changed. `step` undoes
+    or redoes a step of the review (`reviewUndo`, `reviewRedo`), then resolves
+    and stores every open stage again (docs/designs/review-undo.md); a key that is no finding, a type that
     is neither built in nor named by the user, or a range that changes nothing
     or is off the place's span is refused with `unknown-finding`. `choose`
     remembers a type the user named, as a hand mark does. `setEdges` adds the

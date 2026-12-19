@@ -78,7 +78,7 @@ function lastBox(target: MarkTarget): { readonly page: PageIndex; readonly box: 
 function SelectedEdges({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview | undefined }) {
   const finding = review?.selected;
   if (review === undefined || finding === undefined || text === undefined) return null;
-  return <EdgeHandles page={page} text={text} finding={finding} selections={review.selections} onEdges={(place, { start, end }) => review.setEdges(finding.key, place, start, end)} />;
+  return <EdgeHandles page={page} text={text} finding={finding} selections={review.selections} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
 }
 
 /** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, and the selected found value's edge handles. */
