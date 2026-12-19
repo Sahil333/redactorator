@@ -548,6 +548,11 @@ it. The runbook's "Sign-in: Auth0 and Google" has each step.
 5.  **"Trust token endpoint IP header" is on the application's Credentials
     tab.** With it on, Auth0's log of an emailed-code sign-in holds the
     person's own address, and the host's as the caller.
+6.  **The code email has the product's own wording.** Its subject is "Your
+    LocalGuard AI sign-in code" and its body is
+    `deploy/auth0/code-email.html`, in the app's colours, with nothing
+    fetched when it is opened. Auth0's default said "Welcome" and loaded a
+    font from Auth0's servers.
 
 ### Still open before the announcement
 
@@ -562,7 +567,7 @@ repeated. Each row says who does it and where it comes from.
 | A lawyer's read of the Terms, and whether a named grievance officer has to be published; the drafts' liability cap, 30-day and 14-day promises and age rule confirmed | the owners | pull request 198 |
 | What Auth0's Free plan keeps when the trial of paid features ends, about 2027-01-02 | the owners | the runbook, "Sign-in: Auth0 and Google" |
 | `ops@` added as a second administrator of the Auth0 account, which is under one owner's personal address | an owner | section 1; the runbook, "Sign-in: Auth0 and Google" |
-| The code email's wording, and a logo on Google's consent screen | the owners, at the branding stage | the runbook, "Sign-in: Auth0 and Google" |
+| A logo on Google's consent screen, which sends the app to Google's fuller review | the owners, at the branding stage | the runbook, "Sign-in: Auth0 and Google" |
 | The pass on the real host: `server/README.md`, "Before launch", each line through Cloudflare, both ways of signing in by hand, and the first-visit download measured | the owners | section 12, step 9; "Performance" |
 | Workspace out of its trial, which began on 2026-12-18 and runs 14 days unless the owner pays sooner; the relay sends fewer codes until then | the owner | section 12, step 10; The Problem; section 2 |
 | `no-reply@` has two-step sign-in with a passkey on one laptop and no backup codes; its password and codes where both owners can reach them | an owner | section 12, step 1; section 1; Found, D1, item 4 |
