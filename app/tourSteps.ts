@@ -169,7 +169,7 @@ export const tourSteps: readonly TourStep[] = [
         return undefined;
       });
       // Down to the greeting, along to the first name, then a letter at a time over the surname.
-      const surname = Array.from({ length: " Okafor".length }, () => ["ArrowRight", { shift: true }] as const);
+      const surname = Array.from(clientNameText.slice(clientNameText.indexOf(" ")), () => ["ArrowRight", { shift: true }] as const);
       await presses(hands, page, [["ArrowDown"], ["ArrowDown"], ["ArrowRight"], ...surname]);
       await hands.until(() => (selected() === clientNameText ? true : undefined));
       await presses(hands, page, [["Enter"]]);

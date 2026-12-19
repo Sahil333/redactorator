@@ -164,7 +164,7 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
     control.current.ended = false;
     if (started.current) return () => void (control.current.ended = true);
     started.current = true;
-    if (!rootRef.current?.matches(":popover-open")) rootRef.current?.showPopover();
+    rootRef.current?.showPopover();
     pauseRef.current?.focus();
     void (async () => {
       try {
