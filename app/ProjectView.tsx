@@ -165,7 +165,7 @@ function historyOf(
   };
 }
 
-/** The undo of a confirmed findings review, which asks first: whether it asks, and its dialog while it does. */
+/** The undo of a confirmed findings review, which asks first, and its dialog while it does; the undo keys wait while it is open (`useUndoKeys`). */
 function useFindingsUndo(session: Session) {
   const [undoing, setUndoing] = useState<FindingsUndo | undefined>(undefined);
   const dialog = undoing && (
@@ -179,7 +179,7 @@ function useFindingsUndo(session: Session) {
       onCancel={() => setUndoing(undefined)}
     />
   );
-  return { asking: undoing !== undefined, ask: setUndoing, dialog };
+  return { ask: setUndoing, dialog };
 }
 
 /**
@@ -195,8 +195,7 @@ function useHistory(session: Session, state: Pick<SessionState, "can" | "detecti
     showStepped(step, review);
   };
   const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
-  // While the undo dialog asks, the keys would act on the record behind it.
-  useUndoKeys(findingsUndo.asking ? undefined : history);
+  useUndoKeys(history);
   // A space at the end of every other one, so that the same words said twice are heard twice.
   return { history, dialog: findingsUndo.dialog, announcement: said.count % 2 === 0 ? said.text : `${said.text}\u00a0` };
 }
