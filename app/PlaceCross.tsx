@@ -3,7 +3,7 @@ import type { PageModel } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
 import { PageScale } from "./pageGeometry";
 
-// The cross's square and the area around it that takes its clicks, in CSS pixels; the page's surface finds a mark's cross by the area.
+// The cross's circle and the area around it that takes its clicks, in CSS pixels; the page's surface finds a mark's cross by the area.
 const BADGE = 14;
 const AREA = 24;
 
@@ -28,9 +28,6 @@ export function onCross(page: PageModel, box: Box, scale: number, x: number, y: 
   return Math.abs(x - middleX) <= AREA / 2 && Math.abs(y - middleY) <= AREA / 2;
 }
 
-/** The cross's colour, its outline's: a mark's red, or blue for a new mark or a found value picked to merge. */
-const tones = { mark: "bg-mark", accent: "bg-accent" } as const;
-
 type PlaceCrossProps = {
   readonly page: PageModel;
   /** The first box of the mark or found value at this place: the cross sits on its top-right corner (a mark's, with its area kept on the page). */
@@ -38,7 +35,8 @@ type PlaceCrossProps = {
   readonly label: string;
   /** Where it is, said after its name, as several crosses can share one: "place 2 of 3, page 1". */
   readonly where: string;
-  readonly tone: keyof typeof tones;
+  /** The background class of its outline's colour: a mark's red, or blue for a new mark or a found value picked to merge. */
+  readonly colour: string;
   /** Shown while its mark is pointed at, clicked or highlighted, or its found value is pointed at and not selected; otherwise only with keyboard focus. */
   readonly shown: boolean;
   /** Pressed; `byKeyboard` when it had keyboard focus, which then needs a place to go once it is gone. */
@@ -70,13 +68,13 @@ export function useLinger<T>(pointed: T | undefined): T | undefined {
 }
 
 /**
- * The cross on the top-right corner of a mark or found value on its page, a small square in its
+ * The cross on the top-right corner of a mark or found value on its page, a small circle in its
  * outline's colour, that removes or unticks it, as its row's control does. Its click area is wider
- * than the square. A mark's cross never takes the pointer, which the page's surface takes for it; a
+ * than the circle. A mark's cross never takes the pointer, which the page's surface takes for it; a
  * found value's takes it only while shown. Either stays in the tab order and shows with keyboard
  * focus.
  */
-export function PlaceCross({ page, box, label, where, tone, shown, onPress, onFocus, ...pointer }: PlaceCrossProps) {
+export function PlaceCross({ page, box, label, where, colour, shown, onPress, onFocus, ...pointer }: PlaceCrossProps) {
   const takes = pointer.pointer === "own" && shown;
   const scale = use(PageScale);
   const [middleX, middleY] = pointer.pointer === "page" ? onPageCorner(page, box, scale) : onCorner(box, scale);
@@ -95,7 +93,7 @@ export function PlaceCross({ page, box, label, where, tone, shown, onPress, onFo
       className={`absolute z-10 grid place-items-center ${takes ? "" : "pointer-events-none"} ${shown ? "" : "opacity-0 focus-visible:opacity-100"}`}
       style={{ left: middleX - AREA / 2, top: middleY - AREA / 2, width: AREA, height: AREA }}
     >
-      <span aria-hidden="true" className={`grid place-items-center rounded-[2px] text-white ${tones[tone]}`} style={{ width: BADGE, height: BADGE }}>
+      <span aria-hidden="true" className={`grid place-items-center rounded-full text-white ${colour}`} style={{ width: BADGE, height: BADGE }}>
         <svg viewBox="0 0 16 16" className="size-2.5 fill-none stroke-current stroke-[2.5] [stroke-linecap:round]">
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>

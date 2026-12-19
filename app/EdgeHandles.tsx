@@ -13,6 +13,8 @@ interface EdgeHandlesProps {
   readonly text: PageText;
   /** The selected finding, whose spans on this page get handles. */
   readonly finding: Finding;
+  /** Which of its places was gone to last. */
+  readonly shownPlace: number;
   /** Counts the selections that put focus on the start handle of the finding's first place; undefined after one that did not. */
   readonly selections: number | undefined;
   /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
@@ -142,7 +144,16 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
  * there, and the span outlined. A move at one place applies at every place where the text it moves
  * over is next to that edge.
  */
-export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHandlesProps) {
+/** Where showFindingPlace finds a place, brought into view as it first shows, also when its page's text arrives only after a step went there. */
+function PlaceInView({ id, page, box }: { readonly id: string; readonly page: PageModel; readonly box: Box }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+  return <div ref={ref} id={id} aria-hidden="true" className="pointer-events-none absolute" style={boxStyle(page, box)} />;
+}
+
+export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
   const { spans } = finding;
@@ -165,14 +176,14 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
           ...boxes.map((box, index) => (
             <div
               key={`${id}-${index}`}
-              // An unticked value is not drawn, so its place is found by its edges.
-              {...(index === 0 && !finding.ticked && { id: findingPlaceId(finding.key, at) })}
               aria-hidden="true"
               data-edges=""
               className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent"
               style={boxStyle(page, box)}
             />
           )),
+          // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
+          ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${at}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
           <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
           <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
         ];

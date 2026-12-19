@@ -648,7 +648,7 @@ open review still decides the button first.
   place's cross unticks it, which takes it off the page. A selected value's
   cross shows only with keyboard focus, so its edge handles take the
   pointer at its corner.
-- `PlaceCross` (PlaceCross.tsx): the small square in the outline's colour
+- `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
   on a mark's or found value's top-right corner, in a 24-pixel click area,
   shown while it is pointed at or focused, and while a mark is selected;
   hidden, it takes no clicks.

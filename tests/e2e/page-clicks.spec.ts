@@ -88,19 +88,19 @@ test("the cross over a mark shows while it is pointed at, and a click on it remo
   await expect(cross).toHaveCount(0);
 });
 
-/** The cross's square, in its outline's colour, inside the wider area that takes its clicks. */
-const square = (cross: Locator) => cross.locator("span");
+/** The cross's circle, in its outline's colour, inside the wider area that takes its clicks. */
+const circle = (cross: Locator) => cross.locator("span");
 const RED = "rgb(179, 38, 30)";
 const BLUE = "rgb(44, 90, 133)";
 
-/** Where the middle of the cross's square is, from the top-right corner of `outlined`. */
+/** Where the middle of the cross's circle is, from the top-right corner of `outlined`. */
 async function fromCorner(cross: Locator, outlined: Locator): Promise<[number, number]> {
-  const [badge, box] = await Promise.all([square(cross).boundingBox(), outlined.boundingBox()]);
+  const [badge, box] = await Promise.all([circle(cross).boundingBox(), outlined.boundingBox()]);
   if (badge === null || box === null) throw new Error("The cross or its box is not on screen");
   return [badge.x + badge.width / 2 - (box.x + box.width), badge.y + badge.height / 2 - box.y];
 }
 
-test("a mark's cross is a small square in its outline's colour, centred on the box's top-right corner, with a 24-pixel area that takes its click", async ({ page }) => {
+test("a mark's cross is a small circle in its outline's colour, centred on the box's top-right corner, with a 24-pixel area that takes its click", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
   const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
@@ -109,11 +109,13 @@ test("a mark's cross is a small square in its outline's colour, centred on the b
   const [dx, dy] = await fromCorner(cross, mark);
   expect(Math.abs(dx)).toBeLessThanOrEqual(1);
   expect(Math.abs(dy)).toBeLessThanOrEqual(1);
-  expect(await square(cross).boundingBox()).toMatchObject({ width: 14, height: 14 });
+  expect(await circle(cross).boundingBox()).toMatchObject({ width: 14, height: 14 });
   expect(await cross.boundingBox()).toMatchObject({ width: 24, height: 24 });
-  await expect(square(cross)).toHaveCSS("background-color", RED);
+  await expect(circle(cross)).toHaveCSS("background-color", RED);
+  // Round: its corners' radius is at least half its side.
+  expect(await circle(cross).evaluate((each) => Number.parseFloat(getComputedStyle(each).borderTopLeftRadius))).toBeGreaterThanOrEqual(7);
 
-  // At the area's edge, off the square, a click still presses it.
+  // At the area's corner, off the circle, a click still presses it.
   const area = await cross.boundingBox();
   if (area === null) throw new Error("The cross is not on screen");
   await page.mouse.move(area.x + 22, area.y + 2);
@@ -134,7 +136,7 @@ test("the cross of a new mark, which another document's approval brought, is blu
   const name = await newRow.getByRole("link").textContent();
   const cross = page.locator("#page-1").getByRole("button", { name: `Remove ${name}`, exact: true }).first();
   await expect(cross).toHaveCSS("opacity", "1");
-  await expect(square(cross)).toHaveCSS("background-color", BLUE);
+  await expect(circle(cross)).toHaveCSS("background-color", BLUE);
 });
 
 test("the hand over a mark's cross goes once the mark goes another way, with the pointer still", async ({ page }) => {
@@ -293,7 +295,7 @@ test("the cross on a found value's corner unticks its row, every place of it, an
 
   await foundAt(page, 0).hover();
   await expect(untick.first()).toHaveCSS("opacity", "1");
-  await expect(square(untick.first())).toHaveCSS("background-color", RED);
+  await expect(circle(untick.first())).toHaveCSS("background-color", RED);
   const [dx, dy] = await fromCorner(untick.first(), foundAt(page, 0));
   expect(Math.abs(dx)).toBeLessThanOrEqual(1);
   expect(Math.abs(dy)).toBeLessThanOrEqual(1);
@@ -364,7 +366,7 @@ test("a found value picked to merge has a blue cross, as its outline is", async 
   await foundAt(page, 0).hover();
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   await expect(untick).toHaveCSS("opacity", "1");
-  await expect(square(untick)).toHaveCSS("background-color", BLUE);
+  await expect(circle(untick)).toHaveCSS("background-color", BLUE);
 });
 
 test("Tab reaches a found value's cross, which selects its row at that place; Enter unticks it", async ({ page }) => {

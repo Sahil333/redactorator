@@ -62,8 +62,8 @@ const tools: Record<Tool, { readonly label: string; readonly cursor: string; rea
 
 // A new mark, brought by another document's approval, is drawn blue until this one is approved.
 const markColours = {
-  own: { box: "border-mark", text: "outline-mark", wash: "bg-mark-wash", fill: "bg-mark/30" },
-  new: { box: "border-accent", text: "outline-accent", wash: "bg-accent/15", fill: "bg-accent/30" },
+  own: { box: "border-mark", text: "outline-mark", wash: "bg-mark-wash", fill: "bg-mark/30", solid: "bg-mark" },
+  new: { box: "border-accent", text: "outline-accent", wash: "bg-accent/15", fill: "bg-accent/30", solid: "bg-accent" },
 } as const;
 
 const markStyle = (target: MarkTarget, highlighted: boolean, isNew = false) => {
@@ -131,7 +131,7 @@ function MarkLayer({ page, text, marks, pending, strong, drawing, selected, focu
             style={style}
           >
             {index === 0 && strong.has(mark.id) && (
-              <span className={`absolute bottom-full -left-[1.5px] mb-px max-w-40 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${mark.isNew ? "bg-accent" : "bg-mark"}`}>
+              <span className={`absolute bottom-full -left-[1.5px] mb-px max-w-40 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${markColours[mark.isNew ? "new" : "own"].solid}`}>
                 {markTypeLabel(mark.type)}
               </span>
             )}
@@ -187,7 +187,7 @@ function MarkCrosses({ page, marks, shown, onSelect, onRemove, onGone }: MarkCro
         box={first}
         label={`Remove ${markName(mark)}`}
         where={`page ${page.index + 1}`}
-        tone={mark.isNew ? "accent" : "mark"}
+        colour={markColours[mark.isNew ? "new" : "own"].solid}
         shown={shown.has(mark.id)}
         onPress={(byKeyboard) => {
           onRemove(mark);

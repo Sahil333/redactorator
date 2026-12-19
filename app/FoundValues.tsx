@@ -62,7 +62,7 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         box={first}
         label={`Untick ${finding.text}`}
         where={`place ${place + 1} of ${finding.places.length}, page ${page.index + 1}`}
-        tone={picked ? "accent" : "mark"}
+        colour={picked ? "bg-accent" : "bg-mark"}
         shown={shown}
         onPress={(byKeyboard) => {
           review.setTicked(finding.key, false);

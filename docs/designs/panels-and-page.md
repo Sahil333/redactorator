@@ -95,7 +95,7 @@ takes precedence; each of those says so where it changed.
     a ticked one's do; nothing else of it does.
 *   **Where it sits and how it looks:** on the top-right corner of the first
     box of the mark, or of the found value's place, on each page it reaches,
-    centred on the corner, half inside the outline. It is a 14-pixel square
+    centred on the corner, half inside the outline. It is a 14-pixel circle
     in the outline's colour, red, or blue for a new mark and for a found
     value picked to merge, with a white ×. An invisible 24-pixel square
     around it takes its click, so it keeps the 24-pixel target size. A
@@ -151,7 +151,7 @@ takes precedence; each of those says so where it changed.
 | Cross on the page | The whole value, shown on hover, click, highlight and focus; an unticked value gets a tick | 2026-12-19 |
 | Arrows | On the places line, hidden until hover or focus; the count only, "12 places" or "Place 2 of 12", no pages | 2026-12-19 |
 | Unticked on the page | An unticked found value shows nothing on the page; its row or Undo ticks it again. Replaces the grey dots and the tick | 2026-12-19 |
-| The cross's look | A 14-pixel square in the outline's colour with a white ×, centred on the box's top-right corner, in a 24-pixel click area | 2026-12-19 |
+| The cross's look | A 14-pixel circle in the outline's colour with a white ×, centred on the box's top-right corner, in a 24-pixel click area | 2026-12-19 |
 | Cross and edge handles | A selected found value's cross gives way to its edge handles; it shows only with keyboard focus | 2026-12-19 |
 | Unticked and selected | Its edge handles show while its row is selected | 2026-12-19 |
 | One row selected | A click on a row's value selects its mark, so no other row stays highlighted | 2026-12-19 |

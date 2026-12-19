@@ -91,6 +91,10 @@ test("an unticked finding's arrows bring each place, with its edge handles, into
   const row = findingRows(page);
   await row.getByRole("checkbox").uncheck();
   await row.hover();
+  // The first press, back to the last place, on page 12, whose text has not come yet.
+  await arrows(row).previous.click();
+  await expect(row).toContainText("Place 12 of 12");
+  await expect(page.getByRole("slider", { name: "End of the finding, place 12 of 12", exact: true })).toBeInViewport();
   await arrows(row).next.click();
   await arrows(row).next.click();
   await expect(row).toContainText("Place 2 of 12");
