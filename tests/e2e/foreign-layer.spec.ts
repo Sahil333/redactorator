@@ -23,7 +23,7 @@ function textOf(path: string): string {
 
 /** The text of the document `file` as its stored reading holds it, its white space run together. */
 async function storedTextOf(page: Page, file: string): Promise<string> {
-  const reading = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const reading = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`);
   const pages: unknown = typeof reading === "object" && reading !== null ? Reflect.get(reading, "pages") : undefined;
   if (!Array.isArray(pages)) throw new Error("No stored pages");
   return pages

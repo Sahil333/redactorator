@@ -34,7 +34,7 @@ export const logoA = new URL("../../fixtures/logo-a.pdf", import.meta.url).pathn
 export const logoB = new URL("../../fixtures/logo-b.pdf", import.meta.url).pathname;
 
 /**
- * The reader tag this build stores a project's records under, `.redactorator/<tag>/`, and the one
+ * The reader tag this build stores a project's records under, `.localguard/<tag>/`, and the one
  * an older build used: a move of the tag changes the first line (docs/designs/ocr-and-images.md, T41).
  */
 export const READER = "pdf-5";
@@ -242,7 +242,7 @@ export async function openApp(
     account = sharedAccountId(),
   }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly kinds?: Settings["kinds"]; readonly account?: string } = {},
 ): Promise<void> {
-  if (auto !== "untouched") await storeAuto(page, inAccount(".redactorator", account), auto === "model" ? "patterns-and-model" : "patterns", ocr, kinds);
+  if (auto !== "untouched") await storeAuto(page, inAccount(".localguard", account), auto === "model" ? "patterns-and-model" : "patterns", ocr, kinds);
   await page.goto(path);
   await expect(page.getByLabel("Choose files")).toBeEnabled();
 }
@@ -682,10 +682,10 @@ async function storedProjectText(page: Page, records: string): Promise<string | 
 
 /** The folders under the full path `within` in the browser's private storage of the projects named `name`. */
 async function foldersNamed(page: Page, name: string, within: string): Promise<string[]> {
-  const folders = (await storedNamesIn(page, within)).filter((folder) => folder !== ".redactorator");
+  const folders = (await storedNamesIn(page, within)).filter((folder) => folder !== ".localguard");
   const named: string[] = [];
   for (const folder of folders) {
-    const text = await storedProjectText(page, `${within}/${folder}/.redactorator`);
+    const text = await storedProjectText(page, `${within}/${folder}/.localguard`);
     if (text !== undefined && Reflect.get(Object(JSON.parse(text)), "name") === name) named.push(folder);
   }
   return named;
@@ -694,7 +694,7 @@ async function foldersNamed(page: Page, name: string, within: string): Promise<s
 /**
  * The folder, in the browser's private storage under the full path `within` (the shared account's
  * subfolder by default), of the project named `name`, found by reading each project file there:
- * this build's, an older reader's, or one kept in `.redactorator/` itself. A project file that a
+ * this build's, an older reader's, or one kept in `.localguard/` itself. A project file that a
  * save is replacing reads as missing for a moment, so the search waits until it finds one.
  */
 export async function projectFolder(page: Page, name: string, within = inAccount("")): Promise<string> {
@@ -709,7 +709,7 @@ export async function projectFolder(page: Page, name: string, within = inAccount
 
 /** The project file this build stored for the project named `project`, in the account's subfolder `within` (the shared account's by default). */
 export async function projectFile(page: Page, project: string, within = inAccount("")): Promise<unknown> {
-  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.redactorator/${READER}/project.json`);
+  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.localguard/${READER}/project.json`);
 }
 
 /** The id of document `file` in the project named `project`. */
@@ -724,7 +724,7 @@ export async function documentId(page: Page, project: string, file: string): Pro
 
 /** Deletes `file`'s stored text in this build's tag folder, so opening it prepares it again. */
 export async function deleteStoredText(page: Page, file: string): Promise<void> {
-  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`;
+  const text = `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`;
   await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -736,7 +736,7 @@ export async function deleteStoredText(page: Page, file: string): Promise<void> 
 
 /** The stored text this build keeps of document `file`'s pages in the first project, as each page's characters. */
 export async function storedPages(page: Page, file: string): Promise<string[]> {
-  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`);
+  const stored = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`);
   const pages: unknown = Reflect.get(Object(stored), "pages");
   return Array.isArray(pages) ? pages.map((each: unknown) => {
     const chars: unknown = Reflect.get(Object(each), "chars");
@@ -751,7 +751,7 @@ export async function workingCopyName(page: Page, project: string, file: string)
 
 /** The removal kinds preparing document `file` recorded, as its stored reading lists them. */
 export async function removedKinds(page: Page, project: string, file: string): Promise<unknown[]> {
-  const reading = await storedJson(page, `${await projectFolder(page, project)}/.redactorator/${READER}/text/${await documentId(page, project, file)}.json`);
+  const reading = await storedJson(page, `${await projectFolder(page, project)}/.localguard/${READER}/text/${await documentId(page, project, file)}.json`);
   const removed: unknown = typeof reading === "object" && reading !== null ? Reflect.get(reading, "removed") : undefined;
   return Array.isArray(removed) ? removed : [];
 }
@@ -761,7 +761,7 @@ export async function removedKinds(page: Page, project: string, file: string): P
  * whose path is returned: what the app shows, marks and writes from.
  */
 export async function workingCopy(page: Page, project: string, file: string): Promise<string> {
-  const stored = inAccount(`${await projectFolder(page, project)}/.redactorator/${READER}/working/${await workingCopyName(page, project, file)}`);
+  const stored = inAccount(`${await projectFolder(page, project)}/.localguard/${READER}/working/${await workingCopyName(page, project, file)}`);
   const bytes = await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";
@@ -810,7 +810,7 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
     }
     await copy(await records.getDirectoryHandle(tags.reader), await records.getDirectoryHandle(tags.older, { create: true }));
     await records.removeEntry(tags.reader, { recursive: true });
-  }, { path: inAccount(`${await projectFolder(page, project)}/.redactorator`), tags: { reader: READER, older: OLDER_READER } });
+  }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER } });
 }
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */
@@ -875,7 +875,8 @@ export async function storedNamesIn(page: Page, path: string): Promise<string[]>
  */
 export async function standInForFolderPicker(page: Page, path: string): Promise<void> {
   const install = (path: string) =>
-    Reflect.set(window, "showDirectoryPicker", async () => {
+    Reflect.set(window, "showDirectoryPicker", async ({ id }: { readonly id?: string }) => {
+      Reflect.set(window, "pickerIds", [...(Reflect.get(window, "pickerIds") ?? []), id]);
       let folder = await navigator.storage.getDirectory();
       for (const name of path.split("/")) folder = await folder.getDirectoryHandle(name, { create: true });
       return folder;
@@ -883,6 +884,9 @@ export async function standInForFolderPicker(page: Page, path: string): Promise<
   await page.addInitScript(install, path);
   if (page.url().startsWith("http")) await page.evaluate(install, path);
 }
+
+/** The ids the app has asked the folder picker to remember its folder under, since the page loaded, in order. */
+export const pickerIds = (page: Page): Promise<unknown> => page.evaluate(() => Reflect.get(window, "pickerIds") ?? []);
 
 /** Makes Chrome ask again before the page may use a picked folder, as it can on a later visit, until the user agrees. */
 export async function permissionAsksAgain(page: Page): Promise<void> {

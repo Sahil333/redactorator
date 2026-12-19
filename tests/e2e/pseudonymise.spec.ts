@@ -143,7 +143,7 @@ test("CUJ 21: punctuation at a mark's end stays in the file after the stand-in, 
     standInAt(1, [96, 99.1, 178, 115.6], "PHONE_1"),
     { check: "present", text: "," },
   ]);
-  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
   expect(table).toMatchObject({ given: [{ standIn: "PERSON_1", text: "Jane Roe" }, { standIn: "PHONE_1", text: "(555) 123-4567" }] });
 });
 
@@ -182,7 +182,7 @@ test("decision 56: a bracket at a mark's end stays in the value when its partner
     ...values.map(([box, standIn]) => standInAt(1, box, standIn)),
     { check: "positions", words: [], exceptions: values.map(([box]) => regionOf(box)) },
   ]);
-  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const table = await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
   expect(table).toMatchObject({
     given: [
       { standIn: "PHONE_1", text: "(555) 123-4567" },
@@ -232,20 +232,20 @@ test("CUJ 17: setting the switch changes nothing; the first pseudonymised file g
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const before = await storedText(page, `${folder}/.redactorator/${READER}/project.json`);
+  const before = await storedText(page, `${folder}/.localguard/${READER}/project.json`);
 
   await setMode(page, "Pseudonymise");
   await saved(page);
-  expect(await storedText(page, `${folder}/.redactorator/${READER}/project.json`)).toBe(before);
-  expect(await storedText(page, `${folder}/.redactorator/stand-ins.json`)).toBeUndefined();
+  expect(await storedText(page, `${folder}/.localguard/${READER}/project.json`)).toBe(before);
+  expect(await storedText(page, `${folder}/.localguard/stand-ins.json`)).toBeUndefined();
 
   await eyeButton(page).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   // Documents as the project lists them (by name), then pages, then the place on the page.
   await expect
-    .poll(async () => JSON.stringify(await storedText(page, `${folder}/.redactorator/stand-ins.json`)))
+    .poll(async () => JSON.stringify(await storedText(page, `${folder}/.localguard/stand-ins.json`)))
     .toContain("PERSON_3");
-  expect(await storedJson(page, `${folder}/.redactorator/stand-ins.json`)).toMatchObject({
+  expect(await storedJson(page, `${folder}/.localguard/stand-ins.json`)).toMatchObject({
     given: [
       { standIn: "PERSON_1", text: "Augustina Pemberton" },
       { standIn: "PERSON_2", text: "Al" },

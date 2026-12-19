@@ -179,7 +179,7 @@ test("CUJ 10: a removed mark's stand-in still restores, and the value marked aga
     ["PHONE_1", "0161 496 0123", "Phone", "1 place in 1 document"],
   ]);
   // No other value was given the stand-in.
-  const table = await storedText(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  const table = await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
   expect([...(table ?? "").matchAll(/"standIn":\s*"([A-Z_0-9]+)"/g)].map(([, standIn]) => standIn)).toEqual(["PERSON_1", "PHONE_1"]);
 });
 
@@ -344,7 +344,7 @@ test("Copy puts a restored text on the clipboard as it would be saved, shows Cop
 
 test("Restore is off while the stand-ins file cannot be read", async ({ page }) => {
   await pseudonymised(page);
-  const file = `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`;
+  const file = `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`;
   await saved(page);
   await writeStored(page, file, "not a table");
   await page.reload();

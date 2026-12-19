@@ -164,7 +164,8 @@ for (const mode of ["Redact", "Pseudonymise"] as const) {
     await expect(marksPanel(page)).toContainText("Strand");
     await expect(marksPanel(page)).not.toContainText("Strandberg");
     const output = await downloadIn(page, mode);
-    await judgeListed(fixturePath(vector.fixture), output, [{ check: "absent", values: ["Strand"] }]);
+    // Our layer leaves in the font the app builds for it, named for the product.
+    await judgeListed(fixturePath(vector.fixture), output, [{ check: "absent", values: ["Strand"] }, { check: "kept", values: ["LocalGuardOCR"] }]);
     const text = textOf(output).join("");
     expect(text).toContain("berg");
     expect(text).toContain("Annika");
@@ -219,7 +220,7 @@ test("a scan whose stored page text is gone is made again when it is opened, its
   await openFixture(page, vector.fixture);
   await addDocuments(page, oneWordPdf);
   await show(page, "one-word.pdf");
-  const text = `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, "ocr-tilt-2.pdf")}.json`;
+  const text = `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, "ocr-tilt-2.pdf")}.json`;
   await page.evaluate(async (path) => {
     const names = path.split("/");
     const name = names.pop() ?? "";

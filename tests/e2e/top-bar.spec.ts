@@ -383,7 +383,7 @@ test("the box colour is one switch of words and one swatch: Black and White set 
   await swatch.fill("#336699");
   await expect(colours.getByRole("radio", { name: "Custom" })).toBeChecked();
   await expect(swatch).toHaveAccessibleName("Colour in use: #336699. Opens the colour picker");
-  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"colour":"#336699"');
+  await expect.poll(() => storedText(page, ".localguard/settings.json")).toContain('"colour":"#336699"');
 
   await colours.getByRole("radio", { name: "Custom" }).focus();
   await page.keyboard.press("ArrowRight");
@@ -405,10 +405,10 @@ test("the Print type switch works from the keyboard, shows the outline under key
 
   await page.keyboard.press("Space");
   await expect(print).toHaveAttribute("aria-checked", "true");
-  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":true');
+  await expect.poll(() => storedText(page, ".localguard/settings.json")).toContain('"label":true');
   await page.keyboard.press("Enter");
   await expect(print).toHaveAttribute("aria-checked", "false");
-  await expect.poll(() => storedText(page, ".redactorator/settings.json")).toContain('"label":false');
+  await expect.poll(() => storedText(page, ".localguard/settings.json")).toContain('"label":false');
 });
 
 test("the project's name field shows its border and no focus outline while it is edited; the name shows its outline when tabbed to", async ({ page }) => {

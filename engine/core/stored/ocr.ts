@@ -1,4 +1,4 @@
-// The stored words of a project's documents, `<folder>/.redactorator/ocr/<documentId>/<page>.json`
+// The stored words of a project's documents, `<folder>/.localguard/ocr/<documentId>/<page>.json`
 // (docs/designs/ocr-and-images.md, T18), and the mark that an engine is being loaded for the
 // project, `ocr/engine-loading.json` beside them. They sit beside the tag folders, as the table of
 // stand-ins does: nothing remakes them but a reading, so a new build keeps them. Writes go through

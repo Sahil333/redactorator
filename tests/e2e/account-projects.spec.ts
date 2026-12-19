@@ -64,7 +64,7 @@ test("a second account that chooses the same folder sees none of the first accou
   await expect(projectButton(page, firstProject)).toHaveCount(0);
   expect(await storedNamesIn(page, "Shared")).toEqual([first.id, second.id].sort());
   // The second account's subfolder holds only the settings it moved in.
-  await expect.poll(() => storedNamesIn(page, `Shared/${second.id}`)).toEqual([".redactorator"]);
+  await expect.poll(() => storedNamesIn(page, `Shared/${second.id}`)).toEqual([".localguard"]);
 
   // The folder is remembered, and the note shows again on the next visit, beside the account's own projects.
   await page.reload();
@@ -148,7 +148,7 @@ test("a folder where another account keeps only its settings brings no note", as
   const first = await signedIn(page);
   await chooseFolder(page, "Shared");
   // The settings openApp stored moved into the folder with the account.
-  await expect.poll(() => storedNamesIn(page, `Shared/${first.id}`).catch(() => [])).toEqual([".redactorator"]);
+  await expect.poll(() => storedNamesIn(page, `Shared/${first.id}`).catch(() => [])).toEqual([".localguard"]);
   await signOut(page);
 
   await signedIn(page);
@@ -225,7 +225,7 @@ test("a folder refused as one project's own leaves no subfolder behind in it", a
   await page.getByRole("button", { name: "Choose a folder for projects" }).click();
 
   await expect(notifications(page).getByRole("alert")).toHaveText(`“${folder}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`);
-  expect(await storedNamesIn(page, inAccount(folder, person.id))).toEqual([".redactorator", "one-word.pdf"]);
+  expect(await storedNamesIn(page, inAccount(folder, person.id))).toEqual([".localguard", "one-word.pdf"]);
 });
 
 test("an account that picks its own folder, as Finder shows it, keeps its projects in that folder itself, on later visits too", async ({ page }) => {
@@ -239,7 +239,7 @@ test("an account that picks its own folder, as Finder shows it, keeps its projec
   // The project kept in the browser moved into the picked folder itself, with no folder of the same name inside it.
   await expect(projectButton(page, firstProject)).toBeVisible();
   const folder = await projectFolder(page, firstProject, own);
-  await expect.poll(() => storedNamesIn(page, own)).toEqual([".redactorator", folder].sort());
+  await expect.poll(() => storedNamesIn(page, own)).toEqual([".localguard", folder].sort());
   expect(await storedNamesIn(page, "Projects")).toEqual([person.id]);
   await expect(otherAccountsNote(page)).toHaveCount(0);
 
@@ -255,7 +255,7 @@ test("an account that picks its own folder, as Finder shows it, keeps its projec
   await expect(reopen).toHaveCount(0);
   await expect(heading(page, person.id)).toBeVisible();
   await expect(projectButton(page, firstProject)).toBeVisible();
-  expect(await storedNamesIn(page, own)).toEqual([".redactorator", folder].sort());
+  expect(await storedNamesIn(page, own)).toEqual([".localguard", folder].sort());
   expect(await storedNamesIn(page, "Projects")).toEqual([person.id]);
 });
 

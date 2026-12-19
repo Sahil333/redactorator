@@ -1,4 +1,4 @@
-// The table of stand-ins' file, `.redactorator/stand-ins.json` (docs/designs/pseudonyms-and-restore.md,
+// The table of stand-ins' file, `.localguard/stand-ins.json` (docs/designs/pseudonyms-and-restore.md,
 // Technical Plan, section 3). It holds what a stand-in restores to, so a file this build can't
 // be sure of is refused whole, never guessed at.
 import { isName, isRecord, isText, parseAll } from "../../model/guards";

@@ -75,7 +75,7 @@ test("settings changed while one is being saved are stored in the order they wer
   await page.getByLabel(/^Colour in use: /).fill("#336699");
   await release();
 
-  await expect.poll(async () => JSON.parse((await storedText(page, ".redactorator/settings.json")) ?? "{}")).toHaveProperty(["appearance", "colour"], "#336699");
+  await expect.poll(async () => JSON.parse((await storedText(page, ".localguard/settings.json")) ?? "{}")).toHaveProperty(["appearance", "colour"], "#336699");
 });
 
 test("leaving a project saves it first, and while that save runs the project takes no more changes", async ({ page }) => {

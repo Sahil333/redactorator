@@ -40,7 +40,7 @@ const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filt
 
 /** The first page of `file` as its stored reading holds it: its text, the ranges of our layer's words, and the pictures listed to read. */
 async function storedPage(page: Page, file: string): Promise<StoredPage> {
-  const stored = Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/${READER}/text/${await documentId(page, firstProject, file)}.json`));
+  const stored = Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`));
   const pages: unknown = Reflect.get(stored, "pages");
   const lists: unknown = Reflect.get(stored, "pictures");
   const first = Object(Array.isArray(pages) ? pages[0] : undefined);

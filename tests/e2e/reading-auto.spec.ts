@@ -128,7 +128,7 @@ test("a model stage that starts while the engine loads ends the load, takes its 
   const model = await openWithModel(page, { load: "hold" }, "on");
   await openPdf(page, oneWordPdf, scanPdf);
   await expect.poll(() => engine.loads()).toBe(1);
-  const loading = async () => (await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.redactorator/ocr`)).catch((): string[] => [])).includes("engine-loading.json");
+  const loading = async () => (await storedNamesIn(page, inAccount(`${await projectFolder(page, firstProject)}/.localguard/ocr`)).catch((): string[] => [])).includes("engine-loading.json");
   expect(await loading()).toBe(true);
 
   await show(page, "one-word.pdf");

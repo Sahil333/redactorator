@@ -50,7 +50,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "change-failed": () => "That change could not be saved. Check that the disk has space, then try again.",
   "import-projects": () =>
     "That folder holds projects rather than being one. To keep your projects there, choose it as your projects folder instead. To import one project, pick that project's own folder.",
-  "import-missing": () => "That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .redactorator folder.",
+  "import-missing": () => "That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .localguard folder.",
   "import-damaged": () => "That project's file is damaged, so it can't be imported.",
   "import-newer": () => "That project was saved by a newer version of LocalGuard AI. Reload the page to get it, then import the project again.",
   "import-failed": () => "That project could not be copied in. Check that the disk has space, then import it again.",

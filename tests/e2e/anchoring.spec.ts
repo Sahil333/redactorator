@@ -27,19 +27,19 @@ test("a project stored before reader tags keeps its older files, and its marks o
 
   // The older build's files are as it left them, and this build's are in a folder of their own.
   const stored = await storedFiles(page);
-  const before = await filesIn(join(prePhase3, "cross-page/.redactorator"));
-  for (const [path, bytes] of before) expect(stored.get(`cross-page/.redactorator/${path}`), path).toEqual(new Uint8Array(bytes));
-  expect(await storedNamesIn(page, inAccount("cross-page/.redactorator"))).toContain(READER);
+  const before = await filesIn(join(prePhase3, "cross-page/.localguard"));
+  for (const [path, bytes] of before) expect(stored.get(`cross-page/.localguard/${path}`), path).toEqual(new Uint8Array(bytes));
+  expect(await storedNamesIn(page, inAccount("cross-page/.localguard"))).toContain(READER);
 
   // Every text piece reads, in the text this build stored, as the letters it was made on.
-  const project = parseProject(decoder.decode(stored.get(`cross-page/.redactorator/${READER}/project.json`)));
+  const project = parseProject(decoder.decode(stored.get(`cross-page/.localguard/${READER}/project.json`)));
   if (typeof project === "string") throw new Error(`The migrated project is ${project}`);
   const pieces = project.documents.flatMap((document) =>
     document.marks.flatMap((mark) => (mark.target.kind === "text" ? mark.target.pieces.map((piece) => ({ document, piece })) : [])),
   );
   expect(pieces.length).toBeGreaterThan(0);
   for (const { document, piece } of pieces) {
-    const texts = parseTexts(decoder.decode(stored.get(`cross-page/.redactorator/${READER}/text/${document.id}.json`)), document.pages);
+    const texts = parseTexts(decoder.decode(stored.get(`cross-page/.localguard/${READER}/text/${document.id}.json`)), document.pages);
     if (typeof texts === "string") throw new Error(`${document.file}'s text is ${texts}`);
     const text = isPageIndex(piece.page) ? texts.pages[piece.page] : undefined;
     expect(piece.text, document.file).not.toBe("");
@@ -69,7 +69,7 @@ test("a mark whose offsets point at other letters in this build's text is placed
   // build had read the page with three more characters before it.
   const storage = await mkdtemp(join(tmpdir(), "pre-phase-3-"));
   await cp(prePhase3, storage, { recursive: true });
-  const file = join(storage, "cross-page/.redactorator/project.json");
+  const file = join(storage, "cross-page/.localguard/project.json");
   const project: unknown = JSON.parse(await readFile(file, "utf8"));
   const documents: unknown = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
   const oneWord: unknown = Array.isArray(documents) ? documents.find((each: unknown) => Reflect.get(Object(each), "file") === "one-word.pdf") : undefined;
@@ -101,7 +101,7 @@ test("a mark whose stored letters are on its page no more is lost: the panel say
   // "Jane Roe," mark across the page break changed, as if that build had read other letters there.
   const storage = await mkdtemp(join(tmpdir(), "pre-phase-3-"));
   await cp(prePhase3, storage, { recursive: true });
-  const file = join(storage, "cross-page/.redactorator/text/fa7f4a62-dcf3-40fa-81fc-84eca19027d8.json");
+  const file = join(storage, "cross-page/.localguard/text/fa7f4a62-dcf3-40fa-81fc-84eca19027d8.json");
   const reading: unknown = JSON.parse(await readFile(file, "utf8"));
   const [first]: unknown[] = Reflect.get(Object(reading), "pages");
   const chars: unknown = Reflect.get(Object(first), "chars");
@@ -127,7 +127,7 @@ test("marking a lost mark's word again takes its place, and the cleaned file the
   // "thank you", so neither its offsets nor its box find it in this build's text.
   const storage = await mkdtemp(join(tmpdir(), "pre-phase-3-"));
   await cp(prePhase3, storage, { recursive: true });
-  const file = join(storage, "cross-page/.redactorator/project.json");
+  const file = join(storage, "cross-page/.localguard/project.json");
   const project: unknown = JSON.parse(await readFile(file, "utf8"));
   const documents: unknown = Reflect.get(Object(project), "documents");
   const oneWord: unknown = Array.isArray(documents) ? documents.find((each: unknown) => Reflect.get(Object(each), "file") === "one-word.pdf") : undefined;

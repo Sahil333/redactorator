@@ -95,7 +95,7 @@ one person. It adds its links to the list of links this phase builds
     runs on every file before it is shown or saved.
 *   **The outside checker:** the program in `tests/oracle/` that judges
     output files in tests and shares no code with the app.
-*   **Reader folder:** a folder inside a project's `.redactorator/` folder
+*   **Reader folder:** a folder inside a project's `.localguard/` folder
     that holds what one way of reading PDFs produced, for example `pdf-3`.
 
 **New in this phase**
@@ -649,7 +649,7 @@ text (patch 0006). Nothing on the right side is stored.
 ### 3. The table of stand-ins
 
 **Where it lives.** In a file of its own:
-`<project folder>/.redactorator/stand-ins.json`. It sits beside the reader
+`<project folder>/.localguard/stand-ins.json`. It sits beside the reader
 folders, not inside one, because a stand-in depends on a value's text and
 type and not on how a build reads a PDF. An older build never touches it.
 Duplicating, moving and importing a project copy the whole folder, so the
@@ -1514,7 +1514,7 @@ nothing to do with stand-ins.
 
 | Thing | Where | Holds real values |
 | --- | --- | --- |
-| The table of stand-ins | `.redactorator/stand-ins.json` | Yes, like the project record beside it |
+| The table of stand-ins | `.localguard/stand-ins.json` | Yes, like the project record beside it |
 | The mode | The Session's memory; never saved | No |
 | Stretches and units | Worked out from marks; kept in memory; never saved | Yes, in memory only |
 | A pasted reply, a chosen file | The app's memory | It may: an AI can quote a value |

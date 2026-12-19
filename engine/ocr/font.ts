@@ -131,7 +131,7 @@ function emptyTrueType(): Uint8Array<ArrayBuffer> {
   return new Uint8Array([...directory, ...body]);
 }
 
-const FONT_NAME = "RedactoratorOCR";
+const FONT_NAME = "LocalGuardOCR";
 // Every code to glyph 0: 65,536 codes of two bytes each.
 const CID_TO_GID_BYTES = 0x20000;
 

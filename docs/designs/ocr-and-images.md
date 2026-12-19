@@ -725,8 +725,8 @@ This plan is written against `main` at `087cf66`, which holds phase 8
 
  The Session, and only the Session, writes what a reading gives:
 
-   .redactorator/ocr/<documentId>/<page>.json    the stored words, a file a page
-   .redactorator/<tag>/working, text             the working copy with our layer
+   .localguard/ocr/<documentId>/<page>.json    the stored words, a file a page
+   .localguard/<tag>/working, text             the working copy with our layer
 
  Then the join, an operation of its own: spread, and the state "joined".
 ```
@@ -979,7 +979,7 @@ Changed:
 
 *   **T18 (drafted; changed in the second review).** One file per page, in
     one folder per document, beside the table of stand-ins and outside the
-    tag folders: `.redactorator/ocr/<documentId>/<page>.json`. Each is
+    tag folders: `.localguard/ocr/<documentId>/<page>.json`. Each is
     written through the Session's save queue, and a write the reading depends
     on is waited for (T13). A page's file is a few kilobytes, so the project
     record's saves do not wait behind a large one. Its shape is in "Shapes
@@ -987,10 +987,10 @@ Changed:
 
     ```text
     <the account's folder>/
-      .redactorator/settings.json        the account's settings, `ocr` among them
+      .localguard/settings.json        the account's settings, `ocr` among them
       <project>/
         scan.pdf                         the original, under its own name
-        .redactorator/
+        .localguard/
           stand-ins.json                 the table of stand-ins (phase 5)
           ocr/<documentId>/<page>.json   the stored words (new)
           <tag>/project.json             the project record
@@ -999,7 +999,7 @@ Changed:
                                          again when missing or damaged
     ```
 
-    Copying, moving and importing a project copy its whole `.redactorator/`
+    Copying, moving and importing a project copy its whole `.localguard/`
     folder today, so the stored words go with it.
 *   **T19 (drafted).** The stored words are data of record. Nothing remakes
     them but a reading. When the working copy is made again, our layer is
@@ -1684,7 +1684,7 @@ content is drawn: what is drawn after covers what was drawn before.
     them. Every account's browser downloads those 12.9 MB when the app is
     installed, with OCR on or off.
 *   **The account's folder.** The stored words live in the project's own
-    `.redactorator/` folder and move with it (T18). The setting lives in the
+    `.localguard/` folder and move with it (T18). The setting lives in the
     account's settings file.
 *   **What leaves the browser.** Nothing new. OCR makes no request.
 
@@ -2833,7 +2833,7 @@ Every field is optional, and a record without them reads as today's. No
 format version rises.
 
 **The account's settings** (the type `Settings` in `engine/model/project.ts`;
-the file `.redactorator/settings.json` in the account's folder):
+the file `.localguard/settings.json` in the account's folder):
 
 ```text
 Settings.ocr: "on" | "off"       a file without it reads as "on"                 (S1)
@@ -2863,7 +2863,7 @@ PageText.ocrWords?: { start, end, quad, edges? }[]   ranges of OCR characters, o
     a reload the queue gets the pictures from the stored text.
 
 **The stored words**, one file per page that has pictures,
-`.redactorator/ocr/<documentId>/<page>.json`, the page counted from 0 (S1):
+`.localguard/ocr/<documentId>/<page>.json`, the page counted from 0 (S1):
 
 ```text
 format:  "redactorator-ocr-page", version: 1
@@ -2879,7 +2879,7 @@ words[]: { text, quad (page points), line, score, edges?, unplaced? }
 
 *   `stamp` is there once an engine has answered for the page. A page marked
     `progress` or `none` has none.
-*   Beside the pages, `.redactorator/ocr/engine-loading.json` holds
+*   Beside the pages, `.localguard/ocr/engine-loading.json` holds
     `{ attempt: 1 | 2 }` while an engine is being loaded for the project, and
     is deleted when the worker answers (T13 step 2).
 

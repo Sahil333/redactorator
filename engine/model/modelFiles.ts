@@ -3,7 +3,7 @@
 // them. Each marker is an empty file.
 import type { ModelFile } from "./modelSpec";
 
-/** The folder every stored file of the model is in. Never under `.redactorator/`, which moving the projects to another folder removes. */
+/** The folder every stored file of the model is in. Never under `.localguard/`, which moving the projects to another folder removes. */
 export const modelsFolder = "models";
 
 /** A stored piece of `file`, numbered from 0, in the folder its whole-file hash names. */

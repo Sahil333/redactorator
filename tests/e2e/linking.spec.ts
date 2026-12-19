@@ -72,7 +72,7 @@ async function restored(page: Page, reply: string): Promise<string> {
 /** The project's stored table of stand-ins. */
 async function storedTable(page: Page): Promise<unknown> {
   await saved(page);
-  return storedJson(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`);
+  return storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`);
 }
 
 /**
@@ -274,14 +274,14 @@ test("a download made at once after a link writes the survivor, and the table it
   const output = await saveFile(page, () => downloadButton(page).click());
   await judge(fixture, output, [{ check: "absent", values: ["J. Roe"] }, standInAt(janeRoe, "PERSON_1"), standInAt(jRoe, "PERSON_1")]);
   const folder = await projectFolder(page, firstProject);
-  expect(await storedJson(page, `${folder}/.redactorator/stand-ins.json`)).toMatchObject({ links: [{ type: "person", standIn: "PERSON_1" }] });
+  expect(await storedJson(page, `${folder}/.localguard/stand-ins.json`)).toMatchObject({ links: [{ type: "person", standIn: "PERSON_1" }] });
 });
 
 test("with the table unreadable the tab offers no link and no split", async ({ page }) => {
   await threeSpellings(page);
   await linkStandIns(page, "PERSON_1", ["PERSON_2"]);
   await saved(page);
-  await writeStored(page, `${await projectFolder(page, firstProject)}/.redactorator/stand-ins.json`, '{"format":"redactorator-stand-ins","version":9}');
+  await writeStored(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`, '{"format":"redactorator-stand-ins","version":9}');
   await page.reload();
   await setMode(page, "Pseudonymise");
   await openStandIns(page);

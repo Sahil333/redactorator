@@ -1,5 +1,5 @@
 // Projects in a store: each is a folder holding its originals under their own names and its
-// records in a hidden `.redactorator/` folder. Each reader tag has its own folder there, holding
+// records in a hidden `.localguard/` folder. Each reader tag has its own folder there, holding
 // that build's project file and what it derived from the originals; files are only ever added, so
 // an older build still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3),
 // but for a removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
@@ -36,16 +36,16 @@ import { stateJson } from "../formats/findings";
 import { findingsFiles, modelFindingsFiles, readHits } from "./findings";
 import { readModelHits } from "./modelFindings";
 
-const RECORDS = ".redactorator";
+const RECORDS = ".localguard";
 const SETTINGS_FILE = `${RECORDS}/settings.json`;
 // `folder` is "" for the store's root, as when one project's own folder is imported.
 const inFolder = (folder: string, name: string) => (folder === "" ? name : `${folder}/${name}`);
 const decoder = new TextDecoder();
 
-/** Where a project's records were read from: a reader tag's folder, or `.redactorator/` itself, as builds before reader tags wrote them. */
+/** Where a project's records were read from: a reader tag's folder, or `.localguard/` itself, as builds before reader tags wrote them. */
 export type ProjectSource = ReaderTag | "root";
 
-/** The folder of a project's records from `source`: its reader folder, or `.redactorator/` itself. */
+/** The folder of a project's records from `source`: its reader folder, or `.localguard/` itself. */
 export const recordsIn = (folder: string, source: ProjectSource) => inFolder(folder, source === "root" ? RECORDS : `${RECORDS}/${source}`);
 const projectFile = (folder: string, source: ProjectSource) => `${recordsIn(folder, source)}/project.json`;
 const textFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/text/${id}.json`;
@@ -127,7 +127,7 @@ function tagParts(tag: ReaderTag): { readonly format: string; readonly number: n
 
 /**
  * The project file in `folder`, and where it is: this build's tag folder; else the newest older
- * one, the highest number below this build's; else `.redactorator/` itself. Undefined when there
+ * one, the highest number below this build's; else `.localguard/` itself. Undefined when there
  * is none.
  */
 async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Promise<{ readonly source: ProjectSource; readonly file: Uint8Array } | undefined> {
@@ -293,7 +293,7 @@ export const readWorking = (store: Store, folder: string, tag: ReaderTag, docume
 
 /**
  * Runs `fill` on a new folder named `name`, made unique, and removes the folder again if it fails
- * part way. Never `.redactorator`, nor the folder the model is kept in.
+ * part way. Never `.localguard`, nor the folder the model is kept in.
  */
 async function intoNewFolder<T>(store: Store, name: string, fill: (folder: string) => Promise<T>): Promise<T> {
   const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS, modelsFolder]);
@@ -332,7 +332,7 @@ export function createProject(
 }
 
 /**
- * Copies a project's originals and its whole `.redactorator/` folder, older tag folders
+ * Copies a project's originals and its whole `.localguard/` folder, older tag folders
  * included, into a folder named by the copy's own id, then gives the copy that id and its name in
  * this build's tag folder only.
  */

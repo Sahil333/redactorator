@@ -92,7 +92,7 @@ async function importFrom(page: Page, path: string): Promise<void> {
 }
 
 /** The project folders in the subfolder of account `id`, leaving out the app's own records. */
-const projectsOf = async (page: Page, id: string) => (await storedNamesIn(page, inAccount("", id))).filter((name) => name !== ".redactorator");
+const projectsOf = async (page: Page, id: string) => (await storedNamesIn(page, inAccount("", id))).filter((name) => name !== ".localguard");
 
 /** Signs `person` in again, as an account that has projects, and waits for them. */
 async function signedInAgain(page: Page, person: Parameters<typeof signInAs>[1]): Promise<void> {
@@ -272,8 +272,8 @@ test("with no answer from the server, after 3 tries, a new project is not made a
   expect(tries).toHaveLength(3);
   expect(countedFor(person.email)).toBe(1);
   const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);
-  expect(await storedNamesIn(page, folder)).toEqual([".redactorator", "one-word.pdf"]);
-  expect(await storedNamesIn(page, `${folder}/.redactorator/${READER}/working`)).toHaveLength(1);
+  expect(await storedNamesIn(page, folder)).toEqual([".localguard", "one-word.pdf"]);
+  expect(await storedNamesIn(page, `${folder}/.localguard/${READER}/working`)).toHaveLength(1);
 
   // An import claims too, even of the account's own project, and copies nothing with no answer.
   await goHome(page);

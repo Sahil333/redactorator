@@ -72,7 +72,7 @@ which do not depend on each other are built at the same time (author, 27 Nov
 | The writer | The existing code that removes marked content and writes the output PDF, and checks its own result |
 | The outside checker | The tool in `tests/oracle/` that judges an output file for leaks. It shares no code with the app (`docs/designs/pdf-leak-suite.md`) |
 | Reader | The code that turns a PDF into pages, characters and boxes (MuPDF and the preparation around it). Each build names its reader with a tag, `READER_TAG`, today `pdf-3` |
-| Reader folder | `.redactorator/<reader tag>/` inside a project's folder. Stored files that depend on character positions live there |
+| Reader folder | `.localguard/<reader tag>/` inside a project's folder. Stored files that depend on character positions live there |
 | Reader change | Opening or copying a project with a build whose reader tag differs from the one the project was stored under. The project is copied into the new reader folder and its documents are prepared again. Positions stored under the old tag are no longer valid |
 | Run | One search of one document by Auto mode |
 | Recognizer | Code that searches page text and reports hits. This phase has one, which runs the pack rules |
@@ -1217,7 +1217,7 @@ and 2 get the same defaults. The folder `fixtures/golden/pre-phase-3/`, which
 an older build stored and six tests open, stays as it is and still reads.
 
 **In the reader folder, per document** (decisions D1, D8 and D16), under
-`.redactorator/<reader tag>/findings/`:
+`.localguard/<reader tag>/findings/`:
 
 | File | Holds | Written |
 | --- | --- | --- |
@@ -1291,7 +1291,7 @@ The hits file and the rejected list hold the text of found values. Nothing new
 is exposed by that: each document's whole page text is already stored in the
 same folder.
 
-**Duplicating and importing a project** copy the whole `.redactorator/` folder,
+**Duplicating and importing a project** copy the whole `.localguard/` folder,
 so findings files stored under this build's reader tag are copied with it.
 
 **A reader change** (decision D8, amended). `migrateToTag` copies a project

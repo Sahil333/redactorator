@@ -742,7 +742,7 @@ Found while building slice 5, on 25 Nov 2026, on synthetic PDFs only.
     6. A document with no marks downloads as its working copy, unchanged,
        after the gate passes.
     7. Re-anchoring is not an edit: it only moves a document back to review.
-    8. Duplicating a project copies the whole `.redactorator/` folder.
+    8. Duplicating a project copies the whole `.localguard/` folder.
     9. The allowlist is a full allowlist by role (Appendix A.1), not a
        structure allowlist with value rules.
 *   **Owner answers during slice 2 (25 Nov 2026):**
@@ -956,9 +956,9 @@ user picked to a **working copy** derived from it.
                   when a file is added, or when the reader tag changes
  original.pdf ──► worker: prepareDocument (engine/pdf/prepare)
   (kept as is)        │
-                      ├──► working copy   .redactorator/pdf-3/working/<id>.not-redacted.pdf
-                      ├──► page text      .redactorator/pdf-3/text/<id>.json  (+ removed kinds)
-                      └──► image list     .redactorator/pdf-3/images/<id>.json
+                      ├──► working copy   .localguard/pdf-3/working/<id>.not-redacted.pdf
+                      ├──► page text      .localguard/pdf-3/text/<id>.json  (+ removed kinds)
+                      └──► image list     .localguard/pdf-3/images/<id>.json
                                  │
         ┌────────────────────────┼────────────────────────────┐
         ▼                        ▼                            ▼
@@ -1142,10 +1142,10 @@ both checks (`prepare/check.ts` and `write/check.ts`).
 ### 3. Storage: added, never replaced (`engine/core/stored`, `engine/core/formats`)
 
 Older stored files are never rewritten. Each reader tag gets its own folder in
-the project's `.redactorator/`:
+the project's `.localguard/`:
 
 ```text
-.redactorator/
+.localguard/
   project.json            ← as the last pre-Phase-3 build wrote it; never rewritten again
   text/<id>.json          ← older build's reading; never rewritten again
   images/<id>.json
@@ -1157,7 +1157,7 @@ the project's `.redactorator/`:
 ```
 
 - **Finding the project file.** `findProjectFile(folder, tag)` picks
-  `.redactorator/<tag>/project.json` if it exists. Otherwise it picks the
+  `.localguard/<tag>/project.json` if it exists. Otherwise it picks the
   newest older tag folder, meaning the highest `pdf-N` by number below this
   build's, and falls back to the root `project.json`. The Library lists
   projects with it, so a Phase-3 project with no root file is still listed.
@@ -1170,7 +1170,7 @@ the project's `.redactorator/`:
   session save (`saveProject` now takes the tag), marks, approvals, rename,
   archive, added documents, and the re-identification that duplicate and
   import do. No Phase-3 code writes the root files.
-- **Duplicate, move and import** copy the whole `.redactorator/` folder,
+- **Duplicate, move and import** copy the whole `.localguard/` folder,
   older tag folders included (owner, 25 Nov 2026). Then they re-identify the
   copy inside the current tag folder only. Move and import find a project
   through `findProjectFile`, so a Phase-3 project with no root file moves
