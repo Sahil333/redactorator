@@ -36,7 +36,7 @@ import { readModelFindings, type StoredModelFindings } from "../stored/modelFind
 import { recordsIn } from "../stored/projects";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import { gate, type SessionView } from "./gate";
-import { validOutput } from "./selectors";
+import { historyOn, validOutput } from "./selectors";
 import { canStep } from "./slices/history";
 import { firstParts, type SessionParts } from "./slices";
 
@@ -261,7 +261,8 @@ export function openSession(
 
   /** Undo, or redo, on `document`: of its open findings review's steps while one is open, otherwise of its marks. */
   const step = (direction: "undo" | "redo") => (document: DocumentId) => {
-    if (view()?.parts.findings.present.has(document) === true) return findings.step(document, direction);
+    const now = view();
+    if (now !== undefined && historyOn(now, document).command === "reviewHistory") return findings.step(document, direction);
     const at = allowed("history", document);
     if (!at.ok) return at;
     if (canStep(at.value.parts.record, document, direction)) change({ type: direction, document });

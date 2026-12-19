@@ -120,11 +120,12 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
                 onSelect={() => review.select(finding.key)}
                 onShow={(place) => review.show(finding.key, place)}
                 onChoose={(type, byPointer) => {
+                  // A type it already has moves nothing, and leaves no focus to move later.
+                  if (type !== finding.type) {
+                    folded.open(type);
+                    retyped.current = finding.key;
+                  }
                   setPointerPick(byPointer ? finding.key : undefined);
-                  // A type it already has changes nothing: it moves no row, leaves no focus to move later and makes no undo step.
-                  if (type === finding.type) return;
-                  folded.open(type);
-                  retyped.current = finding.key;
                   review.choose(finding.key, type);
                 }}
               />

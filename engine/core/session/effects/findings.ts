@@ -175,13 +175,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   /**
    * Applies the user's change to the finding `key` of `document`'s open findings review of
    * `stage`, as one step of the review's undo, then resolves and stores the review again. `made`
-   * gives the change and what its step says, or undefined when the command's input fits no finding.
+   * gives the change and what its step says, "unchanged" when the finding already is as asked,
+   * which makes no step, or undefined when the command's input fits no finding.
    */
   function changing(
     document: DocumentId,
     stage: Stage,
     key: string,
-    made: (at: { readonly finding: Finding; readonly open: OpenFindings }) => { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string } | undefined,
+    made: (at: { readonly finding: Finding; readonly open: OpenFindings }) => { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string } | "unchanged" | undefined,
   ): Result<void> {
     const at = allowed("findings", document, stage);
     if (!at.ok) return at;
@@ -189,6 +190,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const finding = open?.findings.find((each) => each.key === key);
     const change = open && finding && made({ finding, open });
     if (finding === undefined || change === undefined) return unknownFinding;
+    if (change === "unchanged") return done;
     const step: KeyStep = { kind: "review", change: change.step, key, text: finding.text };
     dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }], step, ...(change.join !== undefined && { join: change.join }) });
     resolveAndStore(document, [stage]);
@@ -398,13 +400,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   return {
     setTicked(document, stage, key, ticked) {
-      return changing(document, stage, key, () => ({ change: { ticked }, step: ticked ? "ticked" : "unticked" }));
+      return changing(document, stage, key, ({ finding }) => (finding.ticked === ticked ? "unchanged" : { change: { ticked }, step: ticked ? "ticked" : "unticked" }));
     },
     setAllTicked(document, ticked) {
       const now = view();
       const at = allowed("findings", document, now && openOn(now, document)[0]?.stage);
       if (!at.ok) return at;
       const open = openOn(at.value, document);
+      if (open.every(({ review }) => review.findings.every((finding) => finding.ticked === ticked))) return done;
       const changed = open.map(({ stage, review }) => ({ stage, keys: review.findings.map(({ key }) => key), change: { ticked } }));
       dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: ticked ? "allTicked" : "allUnticked" } });
       resolveAndStore(
@@ -414,11 +417,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       return done;
     },
     choose(document, stage, key, type) {
-      const result = changing(document, stage, key, () => (isMarkType(type) ? { change: { type }, step: "type" } : undefined));
+      const result = changing(document, stage, key, ({ finding }) => {
+        if (!isMarkType(type)) return undefined;
+        return finding.type === type ? "unchanged" : { change: { type }, step: "type" };
+      });
       if (result.ok) rememberType(type);
       return result;
     },
-    setEdges(document, stage, key, place, start, end, nudged = false) {
+    setEdges(document, stage, key, place, start, end, nudged) {
       return changing(document, stage, key, ({ finding, open }) => {
         const found = finding.places[place];
         const span = finding.spans[place];

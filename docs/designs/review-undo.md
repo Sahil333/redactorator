@@ -21,6 +21,8 @@ this one takes precedence; each of those says so where it changed.
     the panel, from the cross over a found value on the page or from the tick
     that takes its place; changing a row's type; moving a row's edges.
 *   **Tick all and Untick all are one step,** over every row of both sections.
+*   **A change that changes nothing is no step:** the type a row has already,
+    picked again, or a tick of every row when every row is ticked.
 *   **An edge moved from the keyboard is one step for the whole run of
     presses:** each press of the arrows on one edge of one place joins the
     step of the press before it, until another change, an undo or a redo
@@ -85,7 +87,10 @@ this one takes precedence; each of those says so where it changed.
     not. After a step every open stage is resolved again and its state file
     written. `findings.setAllTicked(document, ticked)` loses its stage and
     acts on every open stage in one record. `findings.setEdges` gains
-    `nudged`, which the edge handles set for a press of the arrows.
+    `nudged`, which the edge handles set for a press of the arrows. A command
+    whose rows already are as it asks makes no step and changes nothing.
+    Which history undo acts on is decided once, by `selectors.ts:historyOn`,
+    for the command and for the state alike.
 *   **State.** A document's detection state says what undo acts on next,
     `nextUndo`, now with the review's steps, and what redo acts on,
     `nextRedo`, which is new. `can.undo` and `can.redo` follow the review's

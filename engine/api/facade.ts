@@ -175,7 +175,7 @@ export interface Session {
      * `nudged`: one edge moved a letter from the keyboard, which joins the undo step of the press
      * before it on the same edge of the same place.
      */
-    setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged?: boolean): Result<void>;
+    setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged: boolean): Result<void>;
     /**
      * Makes the marks and the rejected values of every open findings review of the document, in
      * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is

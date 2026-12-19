@@ -132,6 +132,12 @@ test("the cross on the page and its tick are steps too; the undone row is select
 test("a type change is one step: undo puts the row back in its group, opening the group if it was folded, and selects it", async ({ page }) => {
   await edgesReview(page, [[account, "us-bank-account", labelled], [account, "phone", { kind: "format", level: "format" }], [member, "us-bank-account", checked]], 2);
   const bankGroup = (rows: number) => findingsPanel(page).getByRole("button", { name: `Bank account number (US) · ${rows}`, exact: true });
+  // The type it has already is no step.
+  await rowOf(page, account).getByRole("combobox").selectOption({ label: "Another type…" });
+  await page.getByRole("combobox", { name: `Type for ${account}` }).fill("Bank account number (US)");
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, account)).toHaveAttribute("data-identifier", "us-bank-account");
+  await expect(undoButton(page)).toBeDisabled();
   await rowOf(page, account).getByRole("combobox").selectOption({ label: "Phone" });
   await expect(rowOf(page, account)).toHaveAttribute("data-identifier", "phone");
   await saysStep(undoButton(page), "Undo", `type of ${account}`);

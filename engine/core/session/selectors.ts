@@ -14,7 +14,7 @@ import { canStep, stepsOf } from "./slices/history";
  * The history undo and redo act on in `document`: its open findings review's while one is open
  * (docs/designs/review-undo.md), otherwise its marks', with the gate's command for each.
  */
-function historyOn({ parts }: SessionView, document: DocumentId) {
+export function historyOn({ parts }: SessionView, document: DocumentId) {
   return parts.findings.present.has(document) ? { command: "reviewHistory" as const, part: parts.findings } : { command: "history" as const, part: parts.record };
 }
 
