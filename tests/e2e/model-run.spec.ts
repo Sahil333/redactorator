@@ -9,6 +9,7 @@ import { documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, m
 import {
   chooseProfile,
   field,
+  findingOf,
   findingRows,
   findingsFile,
   findingsPanel,
@@ -29,6 +30,7 @@ import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
+const edgesPdf = fixturePath("fixtures/auto-edges.pdf");
 
 /** Whether a model worker is running in the page. */
 const modelWorkerRunning = (page: Page) => page.workers().some((worker) => worker.url().includes("modelWorker"));
@@ -59,6 +61,32 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
   expect(field(await storedJson(page, await findingsFile(page, document, "model.run")), "run")).toEqual(patternRun);
   expect(model.started()).toBe(1);
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
+});
+
+test("with the kinds at their defaults, the model's section shows a row of a date of birth, a phone number and a bank account, and none of an email, still off (owner, 19 December 2026)", async ({ page }) => {
+  await openWithModel(page, {
+    onlyKindsLoaded: true,
+    hits: {
+      0: [
+        { text: "7788 2211", identifier: "financial-account", label: "account_number", strong: true },
+        { text: "4471-2290-5531", identifier: "phone", label: "phone_number", strong: true },
+        { text: "2019", identifier: "date-of-birth", label: "date_of_birth", strong: true },
+        { text: "Member", identifier: "email", label: "email", strong: true },
+      ],
+    },
+  });
+  await openPdf(page, edgesPdf);
+  await chooseProfile(page, []);
+
+  await runButton(page).click();
+
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 3");
+  const rows = await Promise.all((await sectionRows(page, "Model").all()).map(findingOf));
+  expect(rows.map(({ text, identifier }) => [text, identifier])).toEqual([
+    ["7788 2211", "financial-account"],
+    ["4471-2290-5531", "phone"],
+    ["2019", "date-of-birth"],
+  ]);
 });
 
 test("while the model reads, its section's header says which page and the message area nothing, the pattern stage's rows are there, and hand marking is refused", async ({ page }) => {

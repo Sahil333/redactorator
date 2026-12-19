@@ -639,6 +639,8 @@ export interface FakeModelPlan {
   readonly hits?: Readonly<Record<number, readonly FakeModelHit[]>>;
   /** The spans the guards dropped on each page that answers. */
   readonly dropped?: number;
+  /** Whether a hit of a kind the last `load` did not carry is left out, as the model worker leaves it out; by default every hit is sent. */
+  readonly onlyKindsLoaded?: boolean;
   readonly specId: string;
 }
 
@@ -692,9 +694,12 @@ function modelWorker(scope: ModelWorkerScope, acted: Acted, plan: FakeModelPlan)
     scope.postMessage(answer());
   }
 
+  let kindsLoaded: readonly string[] = [];
+
   /** The hits of page `page`, each where its text first appears in `chars`. */
   function hitsOn(page: number, chars: readonly string[]): Wire<Hit>[] {
-    return (plan.hits?.[page] ?? []).flatMap(({ text, identifier, label, strong }): Wire<Hit>[] => {
+    const planned = (plan.hits?.[page] ?? []).filter(({ identifier }) => plan.onlyKindsLoaded !== true || kindsLoaded.includes(identifier));
+    return planned.flatMap(({ text, identifier, label, strong }): Wire<Hit>[] => {
       for (let start = 0; start < chars.length; start++) {
         let end = start;
         let read = "";
@@ -711,6 +716,7 @@ function modelWorker(scope: ModelWorkerScope, acted: Acted, plan: FakeModelPlan)
     void started.then(() => {
       if (data.type === "load") {
         acted(`fakeModel load ${JSON.stringify(data.kinds)}`);
+        kindsLoaded = data.kinds;
         return stepped(plan.load ?? "answer", data.run, () => ({ type: "ready", run: data.run, specId: plan.specId, threads: 4 }));
       }
       const step = plan.pages?.[data.page] ?? "answer";

@@ -125,20 +125,31 @@ test("the section Auto is the second tab: what Auto runs, the patterns, a switch
   await expect(removeButton(section)).not.toHaveAccessibleDescription(inUse);
 });
 
+test("with no settings stored, the model looks for Person, Address, Company, Tax ID, Bank account, Date of birth and Phone, and nothing else (owner, 19 December 2026)", async ({ page }) => {
+  await openApp(page, "/", { auto: "untouched" });
+  await openPdf(page, cardPdf);
+
+  const section = (await openSettings(page, "Auto")).getByRole("group", { name: "What the model looks for" });
+
+  const switchedOn = ["Person", "Address", "Company", "Tax ID", "Bank account", "Date of birth", "Phone"];
+  await expect(section.getByRole("switch")).toHaveCount(modelSpec.kinds.length);
+  for (const { name } of modelSpec.kinds) await expect(section.getByRole("switch", { name, exact: true })).toHaveAttribute("aria-checked", String(switchedOn.includes(name)));
+});
+
 test("a kind switched on reaches the model at the next press of Auto, and is kept in the settings (CUJ 13)", async ({ page }) => {
   const model = await openWithModel(page, { hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
 
-  await switchKinds(page, ["Phone"], true);
+  await switchKinds(page, ["Email"], true);
   await switchKinds(page, ["Company"], false);
   await runButton(page).click();
 
   await expect(sectionHeader(page, "Model")).toBeVisible();
-  await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, { phone: true, company: false })]);
-  expect(model.loads()[0]).toContain("phone");
+  await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, { email: true, company: false })]);
+  expect(model.loads()[0]).toContain("email");
   expect(model.loads()[0]).not.toContain("company");
-  expect(await storedSettings(page)).toMatchObject({ auto: "patterns-and-model", kinds: { phone: true, company: false } });
+  expect(await storedSettings(page)).toMatchObject({ auto: "patterns-and-model", kinds: { email: true, company: false } });
 });
 
 test("a switch during a run does not change that run; the next press of Auto, on another document, has it (CUJ 13)", async ({ page }) => {
@@ -150,14 +161,14 @@ test("a switch during a run does not change that run; the next press of Auto, on
   await runButton(page).click();
   await expect(stopButton(page)).toBeVisible();
 
-  await switchKinds(page, ["Phone"], true);
+  await switchKinds(page, ["Email"], true);
   await releasePatterns(page);
 
   await expect(inExplorer(page, "auto-card.pdf")).not.toHaveAccessibleName(/Auto is running$/);
   expect(model.loads()).toEqual([kindsOn(modelSpec, {})]);
   await show(page, "one-word.pdf");
   await runButton(page).click();
-  await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, {}), kindsOn(modelSpec, { phone: true })]);
+  await expect.poll(() => model.loads()).toEqual([kindsOn(modelSpec, {}), kindsOn(modelSpec, { email: true })]);
 });
 
 test("with every kind switched off, the section says so, and a press of Auto runs the pattern stage alone: no model worker and no section headers", async ({ page }) => {
