@@ -345,7 +345,7 @@ test("an unticked finding's row, selected, shows its edge handles on the page, a
   await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
 });
 
-test("a found value unticked from its row under a resting pointer comes back, ticked, with its crosses hidden", async ({ page }) => {
+test("a found value unticked from its row under the pointer, which then moves away, comes back ticked with its crosses hidden", async ({ page }) => {
   await accountReview(page);
   const tick = findingRows(page).getByRole("checkbox");
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
@@ -354,6 +354,8 @@ test("a found value unticked from its row under a resting pointer comes back, ti
   await tick.focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  // Gone from under the pointer, the value hears no leave as the pointer moves away.
+  await page.mouse.move(0, 0);
   await page.keyboard.press("Space");
   await expect(untick).toHaveCount(3);
   for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");

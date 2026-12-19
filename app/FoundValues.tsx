@@ -90,14 +90,17 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
  */
 export function FoundValues({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview }) {
   const [hovered, setHovered] = useState<string>();
+  const ticked = review.findings.filter((finding) => finding.ticked);
   // An unticked value leaves the page under the pointer, which then never leaves it.
-  if (hovered !== undefined && !review.findings.some(({ key, ticked }) => ticked && key === hovered)) setHovered(undefined);
+  if (hovered !== undefined && !ticked.some(({ key }) => key === hovered)) setHovered(undefined);
   const pointed = useLinger(hovered);
   if (text === undefined) return null;
   const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));
-  return review.findings.flatMap((finding) =>
+  // A selected value's edge handles take the pointer at its corner, so its cross shows only with keyboard focus.
+  const pointedAt = pointed === review.selected?.key ? undefined : pointed;
+  return ticked.flatMap((finding) =>
     finding.spans.flatMap((span, place) =>
-      finding.ticked && span.page === page.index
+      span.page === page.index
         ? [
             <FoundPlace
               key={`${finding.key}-${place}`}
@@ -108,8 +111,7 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
               span={span}
               review={review}
               picked={picked.has(`${place}-${finding.key}`)}
-              // A selected value's edge handles take the pointer at its corner, so its cross shows only with keyboard focus.
-              shown={review.selected?.key !== finding.key && pointed === finding.key}
+              shown={pointedAt === finding.key}
               onHover={(on) => setHovered(on ? finding.key : undefined)}
             />,
           ]
