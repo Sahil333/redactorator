@@ -48,12 +48,22 @@ interface MarkShapes {
  */
 export function markShapes(target: MarkTarget, page: PageIndex, text: PageText | undefined): MarkShapes {
   const piece = target.kind === "text" ? target.pieces.find((each) => each.page === page) : undefined;
-  // A word the mark holds only part of is drawn by its marked letters' upright boxes.
-  const words = (piece && text?.ocrWords?.filter(({ start, end }) => start >= piece.start && end <= piece.end)) ?? [];
-  if (piece === undefined || text === undefined || words.length === 0) return { boxes: boxesOn(target, page), quads: [] };
+  const upright = boxesOn(target, page);
+  return piece === undefined || text === undefined ? { boxes: upright, quads: [] } : rangeShapes(text, piece, upright);
+}
+
+/**
+ * Where [start, end) of a page's `text` is drawn: each word of our OCR layer it covers by that
+ * word's own box, and its other letters by one upright box a line; by `upright` alone when it
+ * covers no such word.
+ */
+export function rangeShapes(text: PageText, { start: rangeStart, end: rangeEnd }: { readonly start: number; readonly end: number }, upright: readonly Box[]): MarkShapes {
+  // A word the range holds only part of is drawn by its letters' upright boxes.
+  const words = text.ocrWords?.filter(({ start, end }) => start >= rangeStart && end <= rangeEnd) ?? [];
+  if (words.length === 0) return { boxes: upright, quads: [] };
   const boxes: Box[] = [];
-  let from = piece.start;
-  for (const word of [...words, { start: piece.end, end: piece.end }]) {
+  let from = rangeStart;
+  for (const word of [...words, { start: rangeEnd, end: rangeEnd }]) {
     // The space our layer writes between two words is no letter of the mark.
     if (rangeText(text, from, word.start) !== "") boxes.push(...rangeBoxes(text, from, word.start));
     from = Math.max(from, word.end);

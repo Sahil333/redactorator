@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Session } from "../engine/api/facade";
+import type { Session, TargetInput } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
 import type { Mark } from "../engine/model/marks";
 import { builtInMarkTypes, customMarkType, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
@@ -40,6 +40,14 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     if (added.ok) setHighlighted(added.value.markId);
   }
 
+  /** Marks every one of `targets` as `type`, one step of undo; how many it marked. */
+  function addAll(targets: readonly TargetInput[], type: MarkTypeOption): number {
+    if (handle === undefined) return 0;
+    setLastType(type.id);
+    const added = session.marks.addAll({ handle, type: type.id, targets });
+    return added.ok ? added.value.marks : 0;
+  }
+
   return {
     marks,
     pending,
@@ -50,6 +58,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     propose: setPending,
     cancel: () => setPending(undefined),
     add,
+    addAll,
     /** A value has one type, so retyping a mark retypes its item. */
     retype: (mark: Mark, type: MarkTypeOption) => {
       setLastType(type.id);

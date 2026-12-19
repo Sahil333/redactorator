@@ -228,6 +228,9 @@ These are contracts stated in the type docs. The implementation in
   `state.ts:StandInRow`).
 - `marks.add` is refused with `stale-handle` once its handle no longer belongs
   to the open document (`facade.ts:Session.marks.add`).
+- `marks.addAll` makes a mark at each of its targets, as `marks.add` makes one,
+  and they are one step of undo; it adds none when any target is refused
+  (`facade.ts:Session.marks.addAll`; docs/designs/search-and-mark.md).
 - Retyping a mark retypes every mark of the same value, because a value has one
   type (`facade.ts:Session.marks.retype`).
 - No chosen file is left out silently. Each file that is not added comes back

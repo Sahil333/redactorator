@@ -587,7 +587,8 @@ open review still decides the button first.
   (docs/designs/ocr-and-images.md, T25).
 - `useMarks`, `Marks`, `MarkFocus` (useMarks.ts): the pending mark, the
   highlight, the mark selected by a click on its page or a step, the type
-  options, and add, retype, remove and link through the `Session`.
+  options, and add, add all (a search's Mark all), retype, remove and link
+  through the `Session`.
   `MarkFocus` is the part the pages and the marks panel share.
 - `useKeptInView` (useKeptInView.ts): a row brought into view when it is
   selected from elsewhere, such as the page.
@@ -640,6 +641,23 @@ open review still decides the button first.
 - `PlaceCross` (PlaceCross.tsx): the round button on a mark's or found
   value's top-right corner, shown while it is pointed at, selected or
   focused; hidden, it takes no clicks.
+- `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
+  `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
+  `SearchMatches` (SearchMatches.tsx): search and mark
+  (docs/designs/search-and-mark.md). Ctrl or Cmd+F, or the toggle "Find" beside the zoom controls,
+  opens a find bar over the pages of the document in front; it closes by
+  Escape, its close button, or when another tab comes to the front, and the
+  text last searched for is kept in a ref, so typing re-renders nothing above
+  the open document. The bar asks for every page's text and finds the text
+  typed by the spread's rules (`engine/model/match.ts:findAll`), deferred so
+  typing stays quick; it counts the matches and those a mark covers whole,
+  steps through them by its arrows and Enter or Shift+Enter, and says which
+  pages have no text. Matches are outlined in blue on their pages, the one
+  stepped to filled and kept in view; a marked one keeps its red mark alone.
+  Mark all (`useMarks.addAll`, `session.marks.addAll`) marks every match
+  not yet marked with the type chosen, one step of undo, and is disabled with
+  the reason while marks can't be changed. The count, each step and what was
+  marked are said in visually hidden live regions.
 - `EdgeHandles`: the selected finding's start and end handles at each of
   its places on a page, sliders that the arrow keys move a letter at a time
   and the pointer drags, with the span it marks outlined. The edge with

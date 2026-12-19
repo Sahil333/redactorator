@@ -21,8 +21,11 @@ import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
+import { SearchBar, shownOf, useSearch } from "./SearchBar";
+import type { FindBar } from "./useFindBar";
 import type { OpenReview, ReviewPanel } from "./useFindings";
 import type { Marks } from "./useMarks";
+import { marksOnOriginal } from "./errors";
 
 const THUMBNAILS_ID = "thumbnails";
 const MARKS_PANEL_ID = "marks-panel";
@@ -86,6 +89,9 @@ interface WorkspaceProps {
   readonly showPages: boolean;
   readonly widths: PanelWidths;
   readonly onWidths: (widths: PanelWidths) => void;
+  readonly find: FindBar;
+  /** Why marks can't be changed now, while a run or a review locks them or the cleaned pages show. */
+  readonly locked: string | undefined;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -113,6 +119,7 @@ export function Workspace(props: WorkspaceProps) {
   const shownMarks = output === undefined ? marks.marks : [];
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
+  const search = useSearch(props.find, handle.pages, viewer, marks.marks);
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       {props.showPages && (
@@ -163,11 +170,13 @@ export function Workspace(props: WorkspaceProps) {
                 onCancel={marks.cancel}
                 checked={checked}
                 standIns={props.standIns}
+                search={shownOf(props.find, search)}
               />
             </div>
           </PageScale>
         </DropZone>
-        <ZoomControls zoom={zoom} />
+        <ZoomControls zoom={zoom} find={props.find} />
+        {props.find.open && <SearchBar bar={props.find} locked={props.locked} search={search} marks={marks} canMark={editing} />}
       </div>
       <SidePanel {...props} />
     </div>
@@ -215,7 +224,7 @@ function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, im
           lost={review.lost}
           {...(labelling && { onLink: marks.link })}
         >
-          {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">Marks can be changed on the original pages.</p>}
+          {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
           <NewMarksStrip
             marks={newInOrder(marks.marks)}
             onShow={(mark) => {

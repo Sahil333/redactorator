@@ -81,6 +81,8 @@ export interface Session {
   readonly marks: {
     /** Refused with `stale-handle` once `handle` is no longer the open document's. */
     add(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly target: TargetInput }): Result<{ readonly markId: number }>;
+    /** A mark of `type` at each of `targets`, as `add` makes one, all of them one step of undo; none when any is refused. */
+    addAll(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly targets: readonly TargetInput[] }): Result<{ readonly marks: number }>;
     /** Retypes every mark of the value, since a value has one type. */
     retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
     /** Stops hiding the mark's value here, every place of it. */

@@ -65,8 +65,10 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
     return marks.map((each) => (itemKey(each) === key ? update(each) : each));
   };
   switch (change.type) {
-    case "markAdded":
-      return { edits: { marks: [...marks.filter((each) => !change.replaces.includes(each.id)), change.mark], shown }, kind: "edit" };
+    case "markAdded": {
+      const replaced = new Set(change.replaces);
+      return { edits: { marks: [...marks.filter((each) => !replaced.has(each.id)), ...change.marks], shown }, kind: "edit" };
+    }
     case "markRetyped":
       return { edits: { marks: onItem(change.markId, (each) => ({ ...each, type: change.markType })), shown }, kind: "edit" };
     case "markRemoved": {

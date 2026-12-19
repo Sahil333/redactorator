@@ -33,7 +33,8 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { errorText, type Lock } from "./errors";
+import { errorText, markingLocked, type Lock } from "./errors";
+import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings, type OpenReview } from "./useFindings";
 import { reviewStepOf, showStepped, steppedText, stepText } from "./reviewSteps";
@@ -245,6 +246,7 @@ function useEditing(
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
   const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, review);
+  const find = useFindBar(active, { away, shown: shown !== undefined });
 
   const editing: Editing = {
     tool,
@@ -261,7 +263,20 @@ function useEditing(
     onExportLabels: labels.open,
   };
   // The top bar shows the document's controls once its pages show.
-  return { marking, history, editing: shown && editing, tool, cleaned, labels: labels.dialog, undo, stepped: announcement, images, autoOff: cleaned.shown || away };
+  return {
+    marking,
+    history,
+    editing: shown && editing,
+    tool,
+    cleaned,
+    labels: labels.dialog,
+    undo,
+    stepped: announcement,
+    images,
+    autoOff: cleaned.shown || away,
+    find,
+    locked: markingLocked(cleaned.shown, lock),
+  };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
@@ -530,7 +545,7 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const findings = useFindings(session, props.opened.detection, active, documents);
-  const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff } = useEditing(
+  const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, lock: findings.lock, review: findings.review },
     settings,
@@ -638,6 +653,8 @@ export function ProjectView(props: ProjectViewProps) {
             showPages={panels.pages}
             widths={widths}
             onWidths={setWidths}
+            find={find}
+            locked={locked}
           >
             <Notifications
               messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}
