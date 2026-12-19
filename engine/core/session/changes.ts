@@ -1,4 +1,4 @@
-import type { ApprovalPlan, DocumentHandle, RunNotice } from "../../api/state";
+import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, Profile, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
@@ -15,6 +15,12 @@ import type { PagesNotRead } from "../stored/ocr";
 
 /** What the user changes in a document, and undo and redo take back. */
 export type Edits = Pick<ProjectDocument, "marks" | "shown">;
+
+/**
+ * What the user changed in a document's open findings reviews, by stage, which undo and redo in
+ * a review take back (docs/designs/review-undo.md).
+ */
+export type ReviewEdits = Readonly<Partial<Record<Stage, ReadonlyMap<string, FindingChange>>>>;
 
 /**
  * What a cleaned file was written from: its document, that document's edit count then, the
@@ -154,8 +160,23 @@ export type SessionChange =
       /** The model stage's: what the pattern stage of its run owns. */
       readonly owned?: Owned;
     }
-  /** The user made one change to each finding of `keys` in a stage's review: one, or all of them for a tick of every finding. */
-  | { readonly type: "findingChanged"; readonly document: DocumentId; readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }
+  /**
+   * The user made one change to each finding of `keys` in each stage's review it names: one, or
+   * every finding of every stage for a tick of them all. It is one step of the review's undo,
+   * `step`; one with a `join` equal to the newest step's joins that step instead (an edge moved
+   * a letter at a time from the keyboard).
+   */
+  | {
+      readonly type: "findingChanged";
+      readonly document: DocumentId;
+      readonly changed: readonly { readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }[];
+      readonly step: ReviewStep;
+      readonly join?: string;
+    }
+  | { readonly type: "reviewUndo"; readonly document: DocumentId }
+  | { readonly type: "reviewRedo"; readonly document: DocumentId }
+  /** What an undo or redo in a findings review brings back; history passes it to the findings slice. */
+  | { readonly type: "reviewRestored"; readonly document: DocumentId; readonly edits: ReviewEdits }
   /** The resolver's findings for a stage's open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
   /** Confirming the document's findings reviews began: the operation `marking`. */

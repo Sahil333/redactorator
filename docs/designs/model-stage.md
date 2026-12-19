@@ -176,7 +176,9 @@ What makes it more than adding a detector:
 *   **G13.** While a stage is running on a document, or a stage's review is
     open on it, hand marking, undo and a new run are refused there, and the
     document cannot be approved. The user can stop a stage; what it found
-    until then is shown (D10, D47).
+    until then is shown (D10, D47). *Since 2026-12-19, while a review is open,
+    undo and redo act on the review's own steps, also while the model reads;
+    only the undo of the marks waits ([review-undo.md](./review-undo.md)).*
 *   **G14.** One run at a time in a project. The run keeps going when the user
     opens another document. On every other document the Auto button is dimmed
     and says why. The documents list shows which document has a run going
@@ -2771,6 +2773,8 @@ named, and are not rewritten.
     ([panels-and-page.md](./panels-and-page.md), section 1).*
 *   **Rows can be worked on while the run is going,** in either section: tick
     and untick, change a type, move an edge. Only Accept and Close wait.
+    *Since 2026-12-19 each of those is a step that undo and redo take back
+    and put back ([review-undo.md](./review-undo.md)).*
 *   **A stage's notice** sits in its own section, under the header: the pages
     it did not read, or that it could not be used.
 *   **One Close and one Accept,** at the foot of the panel. While the run is
@@ -2802,6 +2806,9 @@ named, and are not rewritten.
     holds one pair of counts for the Accept.
 *   **The lock** refuses what it refused: hand marking, undo, a new run and
     approval, while a run is going on the document or a review is open on it.
+    *Since 2026-12-19 undo and redo act on the review's own steps while it is
+    open, and the lock refuses the undo of the marks only
+    ([review-undo.md](./review-undo.md)).*
 *   **What stays as it is** (C-4): the files of each stage, the model hits
     file's `owned` and the resolver's use of it (T6), the order "files on
     disk, then the model worker" (T24), a stored review kept when the model

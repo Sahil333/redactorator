@@ -61,6 +61,9 @@ export interface Restoring {
 export interface History {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** What undo takes back, or redo puts back, while it is a step of an open findings review: "untick 7788 2211". */
+  readonly undoStep?: string;
+  readonly redoStep?: string;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
 }
@@ -176,14 +179,27 @@ const historyIcons = {
   redo: "M12.5 4.5 16 8l-3.5 3.5 M16 8H8.5a4.25 4.25 0 0 0 0 8.5H11",
 } as const;
 
-function HistoryButton({ action, enabled, onClick, why }: { readonly action: keyof typeof historyIcons; readonly enabled: boolean; readonly onClick: () => void; readonly why?: string | undefined }) {
+/** Undo or Redo: `step`, what it acts on in an open findings review, is its description; otherwise `why`, the reason it is disabled. */
+function HistoryButton({
+  action,
+  enabled,
+  onClick,
+  step,
+  why,
+}: {
+  readonly action: keyof typeof historyIcons;
+  readonly enabled: boolean;
+  readonly onClick: () => void;
+  readonly step: string | undefined;
+  readonly why?: string | undefined;
+}) {
   const label = action === "undo" ? "Undo" : "Redo";
   return (
     <button
       type="button"
       aria-label={label}
-      title={withReason(label, why)}
-      aria-description={why}
+      title={step === undefined ? withReason(label, why) : `${label}: ${step}`}
+      aria-description={step ?? why}
       disabled={!enabled}
       onClick={onClick}
       className="grid size-8 place-items-center text-ink hover:bg-paper-sunk disabled:cursor-not-allowed disabled:text-field disabled:hover:bg-transparent"
@@ -198,8 +214,8 @@ function HistoryButton({ action, enabled, onClick, why }: { readonly action: key
 function HistoryButtons({ history, lock }: { readonly history: History; readonly lock: Lock | undefined }) {
   return (
     <div role="group" aria-label="History" className="flex divide-x divide-rule overflow-hidden rounded-md border border-rule bg-paper-raised">
-      <HistoryButton action="undo" enabled={history.canUndo} onClick={history.onUndo} why={lockText("marking", lock)} />
-      <HistoryButton action="redo" enabled={history.canRedo} onClick={history.onRedo} />
+      <HistoryButton action="undo" enabled={history.canUndo} onClick={history.onUndo} step={history.undoStep} why={lockText("marking", lock)} />
+      <HistoryButton action="redo" enabled={history.canRedo} onClick={history.onRedo} step={history.redoStep} />
     </div>
   );
 }

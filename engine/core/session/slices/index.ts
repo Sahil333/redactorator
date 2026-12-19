@@ -1,12 +1,13 @@
+import type { ReviewStep, UndoStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
-import type { DocumentId, Project } from "../../../model/project";
+import { everyDocument, type Project } from "../../../model/project";
 import type { StandInTable } from "../../../model/standIns";
-import type { SessionChange } from "../changes";
+import type { Edits, ReviewEdits, SessionChange } from "../changes";
 import { approval, type ApprovalPart } from "./approval";
 import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
-import { findings, firstFindings, type FindingsPart } from "./findings";
-import { history, withNoHistory, type HistoryPart, type StepTag } from "./history";
+import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
+import { history, withNoHistory, type HistoryPart, type Keeping } from "./history";
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
@@ -16,7 +17,7 @@ import { firstViewer, viewer, type ViewerPart } from "./viewer";
 
 export interface SessionParts {
   /** The project record and its edit counters, with each document's undo and redo. */
-  readonly record: HistoryPart<MarksPart>;
+  readonly record: HistoryPart<MarksPart, Edits, MarkStep>;
   readonly operation: OperationPart;
   readonly viewer: ViewerPart;
   readonly output: OutputPart | undefined;
@@ -26,7 +27,8 @@ export interface SessionParts {
   readonly approval: ApprovalPart | undefined;
   readonly documents: DocumentsPart;
   readonly detection: DetectionPart;
-  readonly findings: FindingsPart;
+  /** Each document's open findings reviews, with the undo and redo of each document's reviews. */
+  readonly findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>;
   readonly standIns: StandInsPart;
   readonly ocr: OcrPart;
 }
@@ -42,29 +44,52 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   approval: undefined,
   documents: firstDocuments,
   detection: firstDetection,
-  findings: firstFindings,
+  findings: withNoHistory(firstFindings),
   standIns: firstStandIns(table),
   ocr: firstOcr,
 });
 
-/** The document an undoable record changes, and what its step undoes. A label change, and a confirm that only rejects, are not undone. */
-function isUndoable(change: SessionChange): { readonly document: DocumentId; readonly tag: StepTag } | undefined {
-  switch (change.type) {
-    case "markAdded":
-    case "markRetyped":
-    case "markRemoved":
-    case "keptHere":
-      return { document: change.document, tag: { kind: "edit" } };
-    case "findingsApplied":
-      return change.marks.length === 0
-        ? undefined
-        : { document: change.document, tag: { kind: "findings", run: change.run, values: change.accepted.length, marks: change.marks.length } };
-    default:
-      return undefined;
-  }
-}
+/** What a step of a document's marks undoes: an edit, or the marks a run's Accept made, with its counts. */
+type MarkStep = Exclude<UndoStep, ReviewStep>;
 
-const record = history(marks, isUndoable);
+/**
+ * How a document's marks keep their undo and redo: a step keeps its `marks` and `shown`. A label
+ * change, and a confirm that only rejects, are not undone. An approval can't be undone, so it ends
+ * the history of every document it changed; placing a document's marks again, or removing it, ends
+ * its history too: snapshots from before would bring back marks at offsets this build no longer
+ * reads, or, for a removed document, the marks of a document gone; a file added again under its id
+ * starts afresh.
+ */
+const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
+  stepping: (change) => (change.type === "undo" || change.type === "redo" ? { document: change.document, direction: change.type } : undefined),
+  undoable(change) {
+    switch (change.type) {
+      case "markAdded":
+      case "markRetyped":
+      case "markRemoved":
+      case "keptHere":
+        return { document: change.document, tag: { kind: "edit" } };
+      case "findingsApplied":
+        return change.marks.length === 0
+          ? undefined
+          : { document: change.document, tag: { kind: "findings", run: change.run, values: change.accepted.length, marks: change.marks.length } };
+      default:
+        return undefined;
+    }
+  },
+  snapshot({ project }, id) {
+    const document = everyDocument(project).find((each) => each.id === id);
+    return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
+  },
+  restored: (document, edits) => ({ type: "restored", document, ...edits }),
+  ends(change) {
+    if (change.type === "approved") return change.changedDocuments;
+    return change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [];
+  },
+};
+
+const record = history(marks, marksKeeping);
+const review = history(findings, reviewKeeping);
 
 export function session(parts: SessionParts, change: SessionChange): SessionParts {
   const next = {
@@ -78,7 +103,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     approval: approval(parts.approval, change),
     documents: documents(parts.documents, change),
     detection: detection(parts.detection, change),
-    findings: findings(parts.findings, change),
+    findings: review(parts.findings, change),
     standIns: standIns(parts.standIns, change),
     ocr: ocr(parts.ocr, change),
   };

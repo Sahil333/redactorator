@@ -1,4 +1,4 @@
-import type { DocumentDetection, DocumentStatus, SessionState, StageReview } from "../../api/state";
+import type { DocumentDetection, DocumentStatus, SessionState, StageReview, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
 import { newFrom, reachOf } from "../../model/spread";
@@ -8,12 +8,20 @@ import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
 import type { OpenFindings } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
-import { stepsOf } from "./slices/history";
+import { canStep, stepsOf } from "./slices/history";
 
-/** Whether undo, or redo, on `document` has a snapshot to go back to. */
-export function canStep({ parts }: SessionView, document: DocumentId, direction: "undo" | "redo"): boolean {
-  const { past, future } = stepsOf(parts.record, document);
-  return (direction === "undo" ? past : future).length > 0;
+/**
+ * The history undo and redo act on in `document`: its open findings review's while one is open
+ * (docs/designs/review-undo.md), otherwise its marks', with the gate's command for each.
+ */
+export function historyOn({ parts }: SessionView, document: DocumentId) {
+  return parts.findings.present.has(document) ? { command: "reviewHistory" as const, part: parts.findings } : { command: "history" as const, part: parts.record };
+}
+
+/** What undo, or redo, on `document` acts on next; undefined when there is nothing to go back to. */
+function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): UndoStep | undefined {
+  const { pastTags, futureTags } = stepsOf<unknown, UndoStep>(historyOn(view, document).part, document);
+  return (direction === "undo" ? pastTags : futureTags).at(-1);
 }
 
 /** The table of stand-ins' revision a file made now in the Session's mode depends on: none in Redact. */
@@ -53,8 +61,9 @@ export function keptFile(view: SessionView): OutputPart | undefined {
 /** The documents undo, or redo, can act on now: the gate allows it and there is a snapshot to go back to. */
 function steppable(view: SessionView, direction: "undo" | "redo"): ReadonlySet<DocumentId> {
   const documents = new Set<DocumentId>();
-  for (const document of view.parts.record.steps.keys()) {
-    if (gate(view, "history", document) === undefined && canStep(view, document, direction)) documents.add(document);
+  for (const document of new Set([...view.parts.record.steps.keys(), ...view.parts.findings.steps.keys()])) {
+    const { command, part } = historyOn(view, document);
+    if (gate(view, command, document) === undefined && canStep(part, document, direction)) documents.add(document);
   }
   return documents;
 }
@@ -152,13 +161,15 @@ function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefi
 /** Auto mode on `document`: its run, each stage's findings review and notice about its last run, and what the gate allows. */
 function documentDetection(view: SessionView, document: DocumentId): DocumentDetection {
   const { run, notices } = view.parts.detection.get(document) ?? { run: { state: "idle" }, notices: {} };
-  const nextUndo = stepsOf(view.parts.record, document).pastTags.at(-1);
+  const nextUndo = nextStep(view, document, "undo");
+  const nextRedo = nextStep(view, document, "redo");
   const allows = (command: Parameters<typeof gate>[1], stage?: Stage) => gate(view, command, document, stage) === undefined;
   return {
     run,
-    reviews: reviewsOf(view.parts.findings.get(document)),
+    reviews: reviewsOf(view.parts.findings.present.get(document)),
     notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
+    ...(nextRedo === undefined ? {} : { nextRedo }),
     can: {
       run: gate(view, "run", document) ?? true,
       stop: run.state === "running" && allows("stop"),

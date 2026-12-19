@@ -182,6 +182,18 @@ export type RunNotice =
   | { readonly kind: "run-failed"; readonly code: ErrorCode }
   | { readonly kind: "dropped"; readonly reason: DroppedReason };
 
+/**
+ * A step of an open findings review (docs/designs/review-undo.md): the user ticked or unticked
+ * the finding `key`, whose value reads `text`, changed its type or moved its edges; or ticked or
+ * unticked every finding of every stage's review.
+ */
+export type ReviewStep =
+  | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "edges"; readonly key: string; readonly text: string }
+  | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
+
+/** What one undo or redo on a document acts on: an edit, the Accept of a run, or a step of its open findings review. */
+export type UndoStep = { readonly kind: "edit" } | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
+
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
   /**
@@ -196,11 +208,13 @@ export interface DocumentDetection {
   /** Each stage's notice about its last run. */
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /**
-   * What undo on this document takes back: an edit, or the Accept of run `run`, which marked
-   * `values` ticked values of every stage's review in `marks` marks. Absent when there is
-   * nothing to undo.
+   * What undo on this document takes back: while a findings review is open, a step of it;
+   * otherwise an edit, or the Accept of run `run`, which marked `values` ticked values of every
+   * stage's review in `marks` marks. Absent when there is nothing to undo.
    */
-  readonly nextUndo?: { readonly kind: "edit" } | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number };
+  readonly nextUndo?: UndoStep;
+  /** What redo on this document puts back, as `nextUndo` says it; absent when there is nothing to redo. */
+  readonly nextRedo?: UndoStep;
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;
