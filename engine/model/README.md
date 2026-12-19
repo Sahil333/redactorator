@@ -366,7 +366,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `normalise(chars)` gives the text a key is searched in, as a `TextView`.
 - `joinerClass`: the joiners as a regular expression's character class (white
   space, a hyphen, a dot, the dashes U+2010 to U+2015 and the minus sign).
-- `Found` and `findAll(pages, keys)`.
+- `Found` and `findAll(pages, keys)`; `findAnywhere(pages, key)`, the same
+  search inside words too, which only the app's find bar uses
+  (docs/designs/search-and-mark.md).
 
 ### Text view (`textView.ts`)
 
@@ -484,7 +486,8 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   a letter, a digit or a mark, so a key that starts with a bracket is found
   after a letter too. Each page is searched separately, so a match never crosses
   pages. A line end keeps the digits on either side apart
-  (`match.ts:findAll`, `match.ts:joinerUnits`).
+  (`match.ts:findAll`, `match.ts:joinerUnits`). `findAnywhere` drops only the
+  word boundaries; spreading never uses it (`match.ts:placesOf`).
 - A box is anchored to an image only when at least half of the box's area lies
   on that image (`images.ts:anchorOf`). An image counts as a copy of the anchor's
   image when two conditions hold (`images.ts:isCopy`):

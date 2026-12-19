@@ -147,25 +147,38 @@ export interface Found {
   readonly end: number;
 }
 
+type Span = { readonly start: number; readonly end: number };
+
+/** Where `key` sits in a page's normalised text, in order and apart: on word boundaries when `wholeWords`, else anywhere. */
+function placesOf(view: TextView, key: string, wholeWords: boolean): Span[] {
+  const { text } = view;
+  const places: Span[] = [];
+  // A key's end that is a bracket is no part of a word, so nothing next to it can make the match one.
+  const [startsWord, endsWord] = wholeWords ? [isWordUnit([...key][0]), isWordUnit([...key].at(-1))] : [false, false];
+  let at = text.indexOf(key);
+  while (at !== -1) {
+    const end = at + key.length;
+    const range = charRange(view, at, end);
+    const onBoundaries = !(startsWord && isWordUnit(text[at - 1])) && !(endsWord && isWordUnit(text[end]));
+    if (onBoundaries && range !== undefined) places.push(range);
+    at = text.indexOf(key, onBoundaries ? end : at + 1);
+  }
+  return places;
+}
+
 /** Every place each key sits on word boundaries in a document, given as each page's characters. */
 export function findAll(pages: readonly (readonly string[])[], keys: readonly string[]): Found[] {
-  const found: Found[] = [];
-  pages.forEach((chars, page) => {
+  return pages.flatMap((chars, page) => {
     const view = normalise(chars);
-    const { text } = view;
-    keys.forEach((key, index) => {
-      if (key === "") return;
-      // A key's end that is a bracket is no part of a word, so nothing next to it can make the match one.
-      const [startsWord, endsWord] = [isWordUnit([...key][0]), isWordUnit([...key].at(-1))];
-      let at = text.indexOf(key);
-      while (at !== -1) {
-        const end = at + key.length;
-        const range = charRange(view, at, end);
-        const onBoundaries = !(startsWord && isWordUnit(text[at - 1])) && !(endsWord && isWordUnit(text[end]));
-        if (onBoundaries && range !== undefined) found.push({ key: index, page, ...range });
-        at = text.indexOf(key, onBoundaries ? end : at + 1);
-      }
-    });
+    return keys.flatMap((key, index) => (key === "" ? [] : placesOf(view, key, true).map((range) => ({ key: index, page, ...range }))));
   });
-  return found;
+}
+
+/**
+ * Every place `key` sits in a document, inside words too, by the same rules otherwise: what a
+ * search finds (docs/designs/search-and-mark.md). Spreading keeps to whole words (`findAll`).
+ */
+export function findAnywhere(pages: readonly (readonly string[])[], key: string): Omit<Found, "key">[] {
+  if (key === "") return [];
+  return pages.flatMap((chars, page) => placesOf(normalise(chars), key, false).map((range) => ({ page, ...range })));
 }

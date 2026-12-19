@@ -658,13 +658,16 @@ open review still decides the button first.
   Escape, its close button, or when another tab comes to the front, and the
   text last searched for is kept in a ref, so typing re-renders nothing above
   the open document. The bar asks for every page's text and finds the text
-  typed by the spread's rules (`engine/model/match.ts:findAll`), deferred so
-  typing stays quick; it counts the matches and those a mark covers whole,
+  typed, once it holds 3 characters other than white space, by the spread's
+  rules but inside words too (`engine/model/match.ts:findAnywhere`; spreading
+  keeps to whole words), deferred so typing stays quick; it counts the
+  matches and those a mark covers whole,
   steps through them by its arrows and Enter or Shift+Enter, and says which
   pages have no text. Matches are outlined in blue on their pages, the one
   stepped to filled and kept in view; a marked one keeps its red mark alone.
-  Mark all (`useMarks.addAll`, `session.marks.addAll`) marks every match
-  not yet marked with the type chosen, one step of undo, and is disabled with
+  Mark all (`useMarks.addAll`, `session.marks.addAll`) marks the letters of
+  every match not yet marked, none inside a marked value, with the type
+  chosen, one step of undo, and is disabled with
   the reason while marks can't be changed. The count, each step and what was
   marked are said in visually hidden live regions.
 - `EdgeHandles`: the selected finding's start and end handles at each of

@@ -62,10 +62,14 @@ test("Ctrl+F finds a value by the spread's rules, steps through the matches by E
   await expect(field(page)).toBeFocused();
   expect(await field(page).evaluate((input) => input instanceof HTMLInputElement && input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
 
-  // Numbers match with their dashes and dots ignored, on word boundaries: not "91234 5678".
+  // Numbers match with their dashes and dots ignored, inside longer numbers too: "91234 5678".
   await field(page).fill("1234 5678");
-  await expect(bar(page)).toContainText("2 matches");
-  await field(page).fill("--");
+  await expect(bar(page)).toContainText("3 matches");
+  // A search needs 3 characters other than white space, and a letter or a digit among them.
+  await field(page).fill("r o");
+  await expect(bar(page)).toContainText("Type at least 3 characters.");
+  await expect(outlines(page)).toHaveCount(0);
+  await field(page).fill("---");
   await expect(bar(page)).toContainText("Type a letter or a digit.");
 
   await field(page).press("Escape");
@@ -74,9 +78,29 @@ test("Ctrl+F finds a value by the spread's rules, steps through the matches by E
   // Reopened, it holds the last search, selected.
   await findButton(page).click();
   await expect(findButton(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(field(page)).toHaveValue("--");
+  await expect(field(page)).toHaveValue("---");
   await findButton(page).click();
   await expect(bar(page)).toHaveCount(0);
+});
+
+test("part of a word is found and marked by its own letters; a match inside a marked value gets no new mark", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterB);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await find(page, "jane roe");
+  await chooseType(page, "Person");
+  await markAll(page).click();
+  await expect(marks(page)).toContainText("Person · 2 places");
+
+  // "ROE" and "Roe" sit inside the marked "JANE  ROE" and "Jane Roe"; "roe" in "Monroe" does not.
+  await field(page).fill("roe");
+  await expect(bar(page)).toContainText("3 matches · 2 marked");
+  await expect(outlines(page)).toHaveCount(1);
+  await expect(markAll(page)).toHaveText("Mark 1");
+  await markAll(page).click();
+  await expect(bar(page)).toContainText("3 matches · 3 marked");
+  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page).filter({ hasText: "roe" }).filter({ hasNotText: "Jane" })).toContainText("Person · 1 place");
 });
 
 test("Mark all marks every match not yet marked as the type chosen, one row in the marks panel, and one Undo takes them all back", async ({ page }) => {
