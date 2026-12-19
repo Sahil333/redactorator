@@ -11,6 +11,7 @@ import { markedAgain, type Mark } from "../../../model/marks";
 import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding } from "../../../model/edges";
 import { keyOf } from "../../../model/match";
+import { mergeEnds } from "../../../model/merges";
 import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { readsAt } from "../../../model/textAnchor";
@@ -447,13 +448,11 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         const found = finding?.places[place];
         return finding === undefined || found === undefined ? [] : [{ finding, place: found }];
       });
-      // The merge runs from the earliest start to the latest end; a pick that holds every other leaves nothing to join.
-      const [first] = picked.toSorted((a, b) => a.place.start - b.place.start || b.place.end - a.place.end);
-      const [last] = picked.toSorted((a, b) => b.place.end - a.place.end || b.place.start - a.place.start);
-      const chars = first && open?.pages.get(first.place.page);
+      const ends = mergeEnds(picked);
+      const chars = typeof ends === "string" ? undefined : open?.pages.get(ends.first.place.page);
       const distinct = new Set(picks.map(({ key }) => key)).size === picks.length;
-      const onePage = picked.every(({ place }) => place.page === first?.place.page);
-      if (open === undefined || first === undefined || last === undefined || chars === undefined || first === last || picked.length !== picks.length || !distinct || !onePage) return unknownFinding;
+      if (open === undefined || typeof ends === "string" || chars === undefined || picked.length !== picks.length || !distinct) return unknownFinding;
+      const { first, last } = ends;
       const text = chars.slice(first.place.start, last.place.end).join("");
       const key = keyOf(text);
       const joins = open.changes.get(key)?.joins ?? [];

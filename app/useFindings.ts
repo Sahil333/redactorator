@@ -4,6 +4,7 @@ import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/s
 import type { EngineError, Result } from "../engine/api/errors";
 import { foundNothing, stages, type Profile, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findings";
+import { mergeEnds, type Unmergeable } from "../engine/model/merges";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { errorText, reviewWaits, runAnnouncements, type Lock } from "./errors";
@@ -260,23 +261,24 @@ interface Picking {
   readonly said: string;
 }
 
-const mergeReasons = {
+const mergeReasons: Readonly<Record<Unmergeable | "sections", string>> = {
   few: "Pick at least two findings to merge.",
   sections: "Pick findings of one section.",
   pages: "Pick findings on one page.",
   inside: "These findings lie inside one another.",
 };
 
-/** Why `picks`, as `placeOf` finds them, can't be merged; undefined when they can (docs/designs/merge-findings.md, section 2). */
+/**
+ * Why `picks`, as `placeOf` finds them, can't be merged; undefined when they can
+ * (docs/designs/merge-findings.md, section 2). Rows of two sections never merge: the merge
+ * command acts on one stage's review.
+ */
 function mergeRefusalOf(picks: readonly Pick[], placeOf: (pick: Pick) => { readonly stage: Stage; readonly place: FindingPlace } | undefined): string | undefined {
   const found = picks.flatMap((pick) => placeOf(pick) ?? []);
   const [one] = found;
-  if (one === undefined || found.length < 2) return mergeReasons.few;
-  if (found.some(({ stage }) => stage !== one.stage)) return mergeReasons.sections;
-  if (found.some(({ place }) => place.page !== one.place.page)) return mergeReasons.pages;
-  const start = Math.min(...found.map(({ place }) => place.start));
-  const end = Math.max(...found.map(({ place }) => place.end));
-  return found.some(({ place }) => place.start === start && place.end === end) ? mergeReasons.inside : undefined;
+  if (one !== undefined && found.some(({ stage }) => stage !== one.stage)) return mergeReasons.sections;
+  const ends = mergeEnds(found);
+  return typeof ends === "string" ? mergeReasons[ends] : undefined;
 }
 
 /** The selected finding of a document's findings review, the place gone to last, and whether its selection moved focus to its first handle. */
@@ -341,15 +343,15 @@ export function useFindings(session: Session, detection: SessionState["detection
     const selectAt = (key: string, place: number, focus: boolean) => {
       if (run !== undefined) setSelection((was) => ({ document, run, key, place, count: (was?.count ?? 0) + Number(focus), focus }));
     };
+    const byKey = new Map(findings.map((finding) => [finding.key, finding]));
     // A pick belongs to its findings review, and to the rows it still has.
-    const picks = picking?.document === document && picking.run === run ? picking.picks.filter(({ key }) => holding(key) !== undefined) : [];
+    const picks = picking?.document === document && picking.run === run ? picking.picks.filter(({ key }) => byKey.has(key)) : [];
     const placeOf = ({ key, place }: Pick) => {
       const held = holding(key);
-      const at = findings.find((finding) => finding.key === key)?.places[place];
+      const at = byKey.get(key)?.places[place];
       return held === undefined || at === undefined ? undefined : { stage: held.stage, place: at };
     };
     const mergeRefusal = mergeRefusalOf(picks, placeOf);
-    const textOf = (key: string) => findings.find((finding) => finding.key === key)?.text ?? "";
     const clearPicks = () => setPicking(undefined);
     return {
       findings,
@@ -370,10 +372,14 @@ export function useFindings(session: Session, detection: SessionState["detection
       setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
       picks,
       pick: (key, place = selectedKey === key ? (selection?.place ?? 0) : 0) => {
-        if (run === undefined || holding(key) === undefined) return;
-        const taken = picks.some((each) => each.key === key);
-        const now = taken ? picks.filter((each) => each.key !== key) : [...picks, { key, place }];
-        setPicking({ document, run, picks: now, said: `${textOf(key)} ${taken ? "taken out" : "picked"}, ${now.length} picked` });
+        const text = byKey.get(key)?.text;
+        if (run === undefined || text === undefined) return;
+        setPicking((was) => {
+          const before = was?.document === document && was.run === run ? was.picks.filter((each) => byKey.has(each.key)) : [];
+          const taken = before.some((each) => each.key === key);
+          const now = taken ? before.filter((each) => each.key !== key) : [...before, { key, place }];
+          return { document, run, picks: now, said: `${text} ${taken ? "taken out" : "picked"}, ${now.length} picked` };
+        });
       },
       clearPicks,
       mergeRefusal,

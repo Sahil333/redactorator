@@ -143,6 +143,7 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
   const retyped = useRef<string>(undefined);
   const [pointerPick, setPointerPick] = useState<string>();
   const folded = useFolded(findings.find(({ key }) => key === review.selected?.key)?.type);
+  const picked = new Set(review.picks.map(({ key }) => key));
   useEffect(() => {
     const key = retyped.current;
     if (key === undefined) return;
@@ -162,7 +163,7 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
                 typeOptions={typeOptions}
                 selectedPlace={review.selected?.key === finding.key ? review.selectedPlace : undefined}
                 pickedByPointer={pointerPick === finding.key}
-                picked={review.picks.some(({ key }) => key === finding.key)}
+                picked={picked.has(finding.key)}
                 onPick={() => review.pick(finding.key)}
                 onTicked={(on) => review.setTicked(finding.key, on)}
                 onSelect={() => review.select(finding.key)}
