@@ -19,6 +19,7 @@ interface EdgeHandlesProps {
   readonly selections: number | undefined;
   /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
   readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
+  readonly moving: EdgeMoving;
 }
 
 /**
@@ -66,6 +67,34 @@ const handleStyle = (page: PageModel, box: Box, edge: Edge) => ({
   height: `${((box.y1 - box.y0) / page.height) * 100}%`,
 });
 
+// How long after the last arrow press the found value's cross shows again.
+const NUDGE_SETTLES_MS = 500;
+
+/**
+ * Whether an edge of the selected finding is being moved: from the press of a handle to its release,
+ * or until 0.5 seconds after the last arrow press on one. Its cross hides meanwhile (FoundValues).
+ */
+export function useEdgeMoving() {
+  const [moving, setMoving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    moving,
+    /** A handle was pressed (true) or let go (false). */
+    dragging: (on: boolean) => {
+      clearTimeout(timer.current);
+      setMoving(on);
+    },
+    nudged: () => {
+      clearTimeout(timer.current);
+      setMoving(true);
+      timer.current = setTimeout(() => setMoving(false), NUDGE_SETTLES_MS);
+    },
+  };
+}
+
+export type EdgeMoving = Omit<ReturnType<typeof useEdgeMoving>, "moving">;
+
 interface HandleProps {
   readonly page: PageModel;
   readonly text: PageText;
@@ -78,10 +107,11 @@ interface HandleProps {
   readonly focusOn: number | undefined;
   readonly onDraft: (span: FindingPlace | undefined) => void;
   readonly onEdges: (span: FindingPlace, nudged: boolean) => void;
+  readonly moving: EdgeMoving;
 }
 
 /** One edge of one place's span: moved a letter at a time from the keyboard, or dragged, which sets the edge where it is let go. */
-function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges }: HandleProps) {
+function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges, moving }: HandleProps) {
   const ref = useRef<HTMLDivElement>(null);
   /** While dragging: the span as the drag began, and as it is now. */
   const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
@@ -93,6 +123,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
     const step = steps[event.key];
     if (step === undefined) return;
     event.preventDefault();
+    moving.nudged();
     const next = stepped(text, span, edge, step);
     if (next !== undefined) onEdges(next, true);
   }
@@ -111,6 +142,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
   function onPointerUp() {
     const drag = dragged.current;
     dragged.current = undefined;
+    moving.dragging(false);
     onDraft(undefined);
     if (drag !== undefined && (drag.to.start !== drag.from.start || drag.to.end !== drag.from.end)) onEdges(drag.to, false);
   }
@@ -130,6 +162,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         dragged.current = { from: span, to: span };
+        moving.dragging(true);
       }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -157,7 +190,7 @@ function PlaceInView({ id, page, box }: { readonly id: string; readonly page: Pa
  * there, and the span outlined. A move at one place applies at every place where the text it moves
  * over is next to that edge.
  */
-export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges }: EdgeHandlesProps) {
+export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges, moving }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
   const { spans } = finding;
@@ -175,7 +208,7 @@ export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdg
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
         const place = `of the finding, place ${at + 1} of ${spans.length}`;
-        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged) };
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged), moving };
         return [
           ...boxes.map((box, index) => (
             <div

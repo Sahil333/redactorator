@@ -88,15 +88,32 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
  * to. A click on it selects its finding at that place, and its cross unticks the finding, every
  * place of it. An unticked value is not drawn: it is ticked again from its row, or by Undo.
  */
-export function FoundValues({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview }) {
+/** The ticked value pointed at, kept a moment after the pointer leaves it (useLinger), and what points at one or at none. */
+function usePointed(ticked: readonly Finding[]) {
   const [hovered, setHovered] = useState<string>();
-  const ticked = review.findings.filter((finding) => finding.ticked);
   // An unticked value leaves the page under the pointer, which then never leaves it.
   if (hovered !== undefined && !ticked.some(({ key }) => key === hovered)) setHovered(undefined);
-  const pointed = useLinger(hovered);
+  return { pointed: useLinger(hovered), point: setHovered };
+}
+
+/** Whether the cross of the value `key` shows: it is pointed at or selected, but not while an edge of the selected one moves. */
+const crossShows = (pointed: string | undefined, selected: string | undefined, moving: boolean) => (key: string) =>
+  !(moving && key === selected) && (key === pointed || key === selected);
+
+interface FoundValuesProps {
+  readonly page: PageModel;
+  readonly text: PageText | undefined;
+  readonly review: OpenReview;
+  /** Whether an edge of the selected finding is being moved, which hides its cross until it settles (useEdgeMoving). */
+  readonly moving: boolean;
+}
+
+export function FoundValues({ page, text, review, moving }: FoundValuesProps) {
+  const ticked = review.findings.filter((finding) => finding.ticked);
+  const { pointed, point } = usePointed(ticked);
   if (text === undefined) return null;
   const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));
-  const selectedKey = review.selected?.key;
+  const shows = crossShows(pointed, review.selected?.key, moving);
   return ticked.flatMap((finding) =>
     finding.spans.flatMap((span, place) =>
       span.page === page.index
@@ -110,8 +127,8 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
               span={span}
               review={review}
               picked={picked.has(`${place}-${finding.key}`)}
-              shown={finding.key === pointed || finding.key === selectedKey}
-              onHover={(on) => setHovered(on ? finding.key : undefined)}
+              shown={shows(finding.key)}
+              onHover={(on) => point(on ? finding.key : undefined)}
             />,
           ]
         : [],

@@ -346,6 +346,41 @@ test("a selected found value shows its cross past its end edge handle: a drag an
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
 });
 
+test("a selected found value's cross hides while an edge is dragged, until the release", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  await expect(untick).toHaveCSS("opacity", "1");
+  const handle = await end.boundingBox();
+  if (handle === null) throw new Error("The end handle is not on screen");
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.mouse.move(handle.x + handle.width / 2 + 30, handle.y + handle.height / 2, { steps: 3 });
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.mouse.up();
+  await expect(untick).toHaveCSS("opacity", "1");
+});
+
+test("a selected found value's cross hides while an edge moves by the keyboard, and shows again half a second after the last press", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  await end.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("ArrowRight");
+  // 300 ms after the first press it would be back; the second press keeps it hidden.
+  await page.waitForTimeout(300);
+  await expect(untick).toHaveCSS("opacity", "0", { timeout: 0 });
+  await expect(untick).toHaveCSS("opacity", "1", { timeout: 1000 });
+});
+
 test("an unticked finding's row, selected, shows its edge handles on the page, and nothing else of it", async ({ page }) => {
   await accountReview(page);
   await findingRows(page).getByRole("checkbox").uncheck();
