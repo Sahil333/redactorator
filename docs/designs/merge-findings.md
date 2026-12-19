@@ -54,8 +54,8 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
     *   "These findings lie inside one another." when one picked place holds
         all the others, so there is nothing to join.
 *   **A plain click** on a row or a found value selects it as before, and
-    clears the pick. Clear, and Escape with focus in the findings panel,
-    clear it too. The pick also clears after a merge, an undo or redo, and
+    clears the pick. Clear, which then puts focus on the panel's heading,
+    and Escape with focus in the panel's list, clear it too. The pick also clears after a merge, an undo or redo, and
     when the review ends or another document is opened.
 *   **By keyboard,** Cmd+Enter or Ctrl+Enter on a row's value picks it or
     takes it out; Tab reaches the bar's buttons; Escape clears the pick. The
@@ -65,7 +65,11 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
     picked" or "Shams taken out, 1 picked", and the merge, "Merged into
     Shams Hasan Rizvi".
 *   **After the merge** the merged row is selected at its first place, as its
-    row's link selects it: focus goes to its first edge handle.
+    row's link selects it: focus goes to its first edge handle. Its text
+    reads a line end or a run of spaces as one space.
+*   **Should the engine refuse a merge** the panel offered, as when a picked
+    place has moved since it was picked, the pick is cleared and the message
+    area says "These findings could not be merged. Pick them again."
 *   **Undo** takes the merge back as one step, "Undo: merge of Shams Hasan
     Rizvi", and selects the first part's row again. Redo puts it back. There
     is no other way to split a merged row.
@@ -113,7 +117,9 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
     offered inside the mark "Shams Hasan Rizvi". This is a change to D11
     (section 7): it holds for every found value and every text mark, hand
     marks too. A value inside a mark of another type is still offered, as
-    the SSN inside a hand mark on a name is.
+    the SSN inside a hand mark on a name is. A value's own type here is the
+    type the run found it as, its default candidate, so that changing a
+    row's type in a review never makes it disappear.
 
 ## 6. What changes underneath
 
@@ -171,7 +177,7 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
 | M5 | Taking it back | Undo only, one step; no Split | owner, 2026-12-19 |
 | M6 | A later run | A found value is not offered where it lies wholly inside a text mark of its own type | owner, 2026-12-19 |
 | M7 | Hand marks | The findings review only, for now | owner, 2026-12-19 |
-| M8 | The words of the bar, the reasons, the announcements and the undo step | As in section 2 | proposed with this document; agreed by the owner, 2026-12-19 |
+| M8 | The words of the bar, the reasons, the announcements and the undo step | As in section 2 | proposed with this document; agreed by the owner, 2026-12-19. "These findings lie inside one another." and the sentence for a refused merge were added with the build |
 | M9 | A finding between the parts | Taken into the merge at that place | owner, 2026-12-19 |
 
 ## 9. Tests
@@ -186,8 +192,10 @@ The model answers each name as a Person:
     rows left at page 3;
 *   the same by keyboard alone, with the announcements;
 *   two findings with a third between them, which the merge takes in;
-*   Merge disabled with its reason for one finding, for two pages, and for
-    rows of both sections; a plain click clears the pick;
+*   Merge disabled with its reason for one finding, for two pages, for rows
+    of both sections, and for a finding inside another; a plain click and
+    Clear clear the pick, and Clear puts focus on the heading;
+*   a merge while the model still reads, which the pages read after take;
 *   undo and redo of a merge as one step; a reload that keeps the merge;
 *   Accept: one mark value at each place of the merged row, the download
     judged by the outside checker, then a later run that does not offer the

@@ -11,7 +11,7 @@ import { markedAgain, type Mark } from "../../../model/marks";
 import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding } from "../../../model/edges";
 import { keyOf } from "../../../model/match";
-import { mergeEnds } from "../../../model/merges";
+import { mergeEnds, stretchText } from "../../../model/merges";
 import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { readsAt } from "../../../model/textAnchor";
@@ -453,7 +453,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const distinct = new Set(picks.map(({ key }) => key)).size === picks.length;
       if (open === undefined || typeof ends === "string" || chars === undefined || picked.length !== picks.length || !distinct) return unknownFinding;
       const { first, last } = ends;
-      const text = chars.slice(first.place.start, last.place.end).join("");
+      const text = stretchText(chars, first.place.start, last.place.end);
       const key = keyOf(text);
       const joins = open.changes.get(key)?.joins ?? [];
       const join: Join = [first.finding.key, last.finding.key];

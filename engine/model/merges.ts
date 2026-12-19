@@ -3,6 +3,9 @@
 // the merge command asks it before it merges, so both follow one rule.
 import type { FindingPlace } from "./findings";
 
+/** The text of a merge from `start` to `end` of a page's characters, a line end or a run of spaces read as one space. */
+export const stretchText = (chars: readonly string[], start: number, end: number): string => chars.slice(start, end).join("").replace(/\s+/gu, " ");
+
 /** Why picked places can't be merged: fewer than two, on more than one page, or one of them spans all the others. */
 export type Unmergeable = "few" | "pages" | "inside";
 

@@ -62,11 +62,16 @@ async function reviewOf(page: Page, hits: Readonly<Record<number, readonly FakeM
   await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
 }
 
-/** Merges "Shams" and "Hasan Rizvi" where they first stand, on page 1, by Cmd or Ctrl with a click on each found value. */
-async function mergeName(page: Page): Promise<void> {
+/** Picks "Shams" and "Hasan Rizvi" where they first stand, on page 1, by Cmd or Ctrl with a click on each found value, and presses Merge. */
+async function pickAndMerge(page: Page): Promise<void> {
   await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"] });
   await foundAt(page, "Hasan Rizvi", 0).click({ modifiers: ["ControlOrMeta"] });
   await mergeButton(page).click();
+}
+
+/** Merges "Shams" and "Hasan Rizvi" where they first stand, on page 1. */
+async function mergeName(page: Page): Promise<void> {
+  await pickAndMerge(page);
   await expect.poll(() => modelRows(page)).toEqual(merged);
 }
 
@@ -152,6 +157,25 @@ test("Merge says why it can't merge: one finding, two sections or two pages; a p
   await linkOf(page, "Priya Natarajan").click();
   await expect(findingsPanel(page)).not.toContainText("picked");
   await expect(foundAt(page, "Shams", 0)).not.toHaveAttribute("data-picked");
+
+  await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
+  await clearButton(page).click();
+  await expect(findingsPanel(page)).not.toContainText("picked");
+  await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeFocused();
+});
+
+test("findings merge while the model still reads, and the pages it reads after take the merge too", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 1: "hold" }, hits: { 0: [shams, hasan], 1: [shams, hasan], 2: [shams, priya, hasan] } });
+  await openPdf(page, namesPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(sectionRows(page, "Model")).toHaveCount(2);
+  await pickAndMerge(page);
+  await expect.poll(() => modelRows(page)).toEqual([["Shams Hasan Rizvi", "1"]]);
+
+  await model.release();
+  await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
+  await expect.poll(() => modelRows(page)).toEqual(merged);
 });
 
 test("Merge says why it can't merge a finding with one that lies inside it", async ({ page }) => {

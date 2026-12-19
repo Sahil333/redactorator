@@ -89,15 +89,7 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
   const ticked = review.findings.filter((finding) => finding.ticked).length;
   const [only] = panel.sections;
   return (
-    <aside
-      id={id}
-      aria-label="Findings"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && review.picks.length > 0) review.clearPicks();
-      }}
-      className="flex min-h-0 shrink-0 flex-col bg-paper-raised"
-      style={{ width }}
-    >
+    <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
       <fieldset disabled={locked !== undefined} className="contents">
         <div className="flex items-center gap-2 px-4 pt-4 pb-2">
           <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
@@ -111,7 +103,13 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
         <p className="sr-only" aria-live="polite">
           {review.pickSaid}
         </p>
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
+        <div
+          onKeyDown={(event) => {
+            // The type picker takes its own Escape; Accept's and Close's dialogs sit outside the list.
+            if (event.key === "Escape" && !event.defaultPrevented && review.picks.length > 0) review.clearPicks();
+          }}
+          className="min-h-0 flex-1 overflow-y-auto border-t border-rule"
+        >
           <MergeBar review={review} onCleared={() => headingRef.current?.focus()} />
           {panel.headed ? (
             panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)

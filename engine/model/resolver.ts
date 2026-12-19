@@ -11,6 +11,7 @@ import type { PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
 import { keyOf } from "./match";
 import { markKey, type Mark } from "./marks";
+import { stretchText } from "./merges";
 import type { MarkType } from "./markTypes";
 
 /** The values the pattern stage found in a document in one run: their keys, and the places of its hits. */
@@ -193,7 +194,7 @@ function mergedAt(byPage: ReadonlyMap<PageIndex, readonly Span[]>, { key, join: 
       if (from.key !== first) continue;
       const ends = spans.filter(({ key: other, place }) => other === last && place.start >= from.place.start && place.end > from.place.end);
       for (const to of ends.toSorted((a, b) => a.place.end - b.place.end)) {
-        if (keyOf(chars.slice(from.place.start, to.place.end).join("")) === key) return { page, start: from.place.start, end: to.place.end };
+        if (keyOf(stretchText(chars, from.place.start, to.place.end)) === key) return { page, start: from.place.start, end: to.place.end };
       }
     }
   }
@@ -234,7 +235,8 @@ function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput):
     const inside = (span: Span) => span.place.page === place.page && place.start <= span.place.start && span.place.end <= place.end;
     const readings = new Map<MarkType, Reading>();
     for (const span of now.filter(inside)) for (const [identifier, reading] of span.readings) readings.set(identifier, joined(readings.get(identifier), reading));
-    const text = pages.get(place.page)?.slice(place.start, place.end).join("") ?? "";
+    const chars = pages.get(place.page);
+    const text = chars === undefined ? "" : stretchText(chars, place.start, place.end);
     now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings }].sort((a, b) => byPlace(a.place, b.place));
   }
   return now;
@@ -296,16 +298,18 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
  * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
  * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
  * span's own value, is already marked is left out, and so is one lying wholly inside a text mark of
- * the row's type; the row is undefined when none is left.
+ * the type it was found as; the row is undefined when none is left.
  */
 function findingOf(found: Found, change: FindingChange | undefined, rejected: ReadonlySet<string>, marks: { readonly marked: Marked; readonly typed: Typed }, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
   const moves = change?.moves ?? [];
-  const type = change?.type ?? found.candidates[0]?.identifier ?? "other";
+  // Judged by the type it was found as, so that retyping a row never hides it.
+  const foundAs = found.candidates[0]?.identifier ?? "other";
+  const type = change?.type ?? foundAs;
   const places: FindingPlace[] = [];
   const spans: FindingPlace[] = [];
   for (const place of found.places) {
     const { span, value } = spanAt(found.key, place, moves, pageOf);
-    if (isMarked(marks.marked, found.key, place) || isMarked(marks.marked, value, span) || isInsideType(marks.typed, type, place)) continue;
+    if (isMarked(marks.marked, found.key, place) || isMarked(marks.marked, value, span) || isInsideType(marks.typed, foundAs, place)) continue;
     places.push(place);
     spans.push(span);
   }

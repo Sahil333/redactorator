@@ -261,6 +261,9 @@ interface Picking {
   readonly said: string;
 }
 
+/** What the message area says when the engine refuses a merge the panel offered, such as one whose picked place has since moved. */
+const mergeFailed = "These findings could not be merged. Pick them again.";
+
 const mergeReasons: Readonly<Record<Unmergeable | "sections", string>> = {
   few: "Pick at least two findings to merge.",
   sections: "Pick findings of one section.",
@@ -388,7 +391,8 @@ export function useFindings(session: Session, detection: SessionState["detection
         if (mergeRefusal !== undefined || stage === undefined) return;
         const merged = session.findings.merge(document, stage, picks);
         if (!merged.ok) {
-          refusedOn(document, merged.error);
+          clearPicks();
+          setRefused({ document, text: mergeFailed });
           return;
         }
         selectAt(merged.value.key, 0, true);

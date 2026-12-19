@@ -39,9 +39,13 @@ export const steppedText = (step: ReviewStep, direction: "undo" | "redo") => `${
  */
 export function showStepped(step: ReviewStep, direction: "undo" | "redo", review: OpenReview | undefined) {
   if (!("key" in step) || review === undefined) return;
-  const key = step.change === "merged" && direction === "undo" ? step.first : step.key;
   review.clearPicks();
-  review.show(key, 0);
-  const place = review.findings.find((finding) => finding.key === key)?.places[0];
-  if (place !== undefined) showFindingPlace(key, 0, place.page);
+  // A merge changes its rows' places, which the review before the step does not know: the place selected brings itself into view.
+  if (step.change === "merged") {
+    review.show(direction === "undo" ? step.first : step.key, 0);
+    return;
+  }
+  review.show(step.key, 0);
+  const place = review.findings.find((finding) => finding.key === step.key)?.places[0];
+  if (place !== undefined) showFindingPlace(step.key, 0, place.page);
 }
