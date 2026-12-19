@@ -27,8 +27,7 @@ export interface SearchResult {
 /** How many characters other than white space a search needs (owner, 2026-12-20). */
 export const SHORTEST_SEARCH = 3;
 
-/** Whether `query` is long enough to search for. */
-export const longEnough = (query: string) => query.replace(/\s/g, "").length >= SHORTEST_SEARCH;
+export const longEnough = (query: string) => [...query.replace(/\s/g, "")].length >= SHORTEST_SEARCH;
 
 const covers = (mark: Mark, { page, start, end }: Omit<SearchMatch, "marked">) =>
   mark.target.kind === "text" && mark.target.pieces.some((piece) => piece.page === page && piece.start <= start && end <= piece.end);
