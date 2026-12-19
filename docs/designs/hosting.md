@@ -553,6 +553,14 @@ it. The runbook's "Sign-in: Auth0 and Google" has each step.
     `deploy/auth0/code-email.html`, in the app's colours. The one thing it
     fetches when opened is the logo, from the landing site. Auth0's default
     said "Welcome" and loaded a font from Auth0's servers.
+7.  **Google's sign-in screen has the logo.** `deploy/google/consent-logo.png`
+    was uploaded on the Branding page: first as a square tile, which showed
+    as a box on Google's dark screen, then as the rounded tile the owner
+    chose. A change to verified branding is a
+    draft: the verified name stayed on Google's screen while Google checked
+    the logo, which took about a minute, and the logo showed once
+    "Publish branding" was pressed. No form, video or review by a person
+    was asked for, the app using only `openid` and `email`.
 
 ### Still open before the announcement
 
@@ -567,7 +575,6 @@ repeated. Each row says who does it and where it comes from.
 | A lawyer's read of the Terms, and whether a named grievance officer has to be published; the drafts' liability cap, 30-day and 14-day promises and age rule confirmed | the owners | pull request 198 |
 | What Auth0's Free plan keeps when the trial of paid features ends, about 2027-01-02 | the owners | the runbook, "Sign-in: Auth0 and Google" |
 | `ops@` added as a second administrator of the Auth0 account, which is under one owner's personal address | an owner | section 1; the runbook, "Sign-in: Auth0 and Google" |
-| A logo on Google's consent screen, which sends the app to Google's fuller review | the owners, at the branding stage | the runbook, "Sign-in: Auth0 and Google" |
 | The pass on the real host: `server/README.md`, "Before launch", each line through Cloudflare, both ways of signing in by hand, and the first-visit download measured | the owners | section 12, step 9; "Performance" |
 | Workspace out of its trial, which began on 2026-12-18 and runs 14 days unless the owner pays sooner; the relay sends fewer codes until then | the owner | section 12, step 10; The Problem; section 2 |
 | `no-reply@` has two-step sign-in with a passkey on one laptop and no backup codes; its password and codes where both owners can reach them | an owner | section 12, step 1; section 1; Found, D1, item 4 |

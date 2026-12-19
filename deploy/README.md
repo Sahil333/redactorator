@@ -242,8 +242,13 @@ switch account at the top right.
    policy: `https://localguardai.com/privacy.html`. Terms of Service:
    `https://localguardai.com/terms.html`. Authorised domains:
    `localguardai.com` and `auth0.com`, since Auth0's redirect address is on
-   the second. No logo: Google's page says a logo sends the app to a fuller
-   review. Save. See: "Branding changes saved."
+   the second. App logo: `deploy/google/consent-logo.png`, the app's tab
+   icon at 120 pixels: a rounded dark tile with see-through corners.
+   Google's page shows the image as a plain square, on a light or a dark
+   screen as the person has set, so a square tile shows as a box and a
+   bare outline vanishes on one of the two. Google keeps the see-through
+   corners; its own preview paints them white. Once a logo is verified it
+   can be changed and not removed. Save. See: "Branding changes saved."
 3. **Clients** → **Create client**. Type: **Web application**. Name:
    `Auth0`. Authorised redirect URI:
    `https://<TENANT DOMAIN>/login/callback`. The owner clicks **Create**:
@@ -266,6 +271,9 @@ switch account at the top right.
    not the app. Google's check wants the home page to name the app as the
    consent screen does, to link to the privacy policy, and both to be on
    the verified domain.
+   A later change to the Branding page, such as a new logo, is saved as a
+   draft: Google's screen keeps the verified branding until the change is
+   verified and published the same way.
 
 ### Emailed codes through Workspace's relay
 
