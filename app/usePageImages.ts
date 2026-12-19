@@ -55,6 +55,8 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
   const fine = useRef<PageOf[]>([]);
   const [images, setImages] = useState<Record<Source, Images>>(noImages);
   const [texts, setTexts] = useState<ReadonlyMap<PageIndex, PageText>>(new Map());
+  // The pages whose text could not be read, so a search stops waiting for them.
+  const [unreadable, setUnreadable] = useState<ReadonlySet<PageIndex>>(new Set());
   // Grows each time other cleaned pages are shown. A page in view asks for its image again then,
   // even one that had none before: one asked for while its file was being made was refused.
   const [round, setRound] = useState(0);
@@ -75,8 +77,11 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
   function fetchText(page: PageIndex) {
     once(`text:${page}`, () =>
       void session.viewer.pageText(handle, page).then((text) => {
-        if (!text.ok) onFailure(text.error);
-        else setTexts((current) => new Map(current).set(page, text.value));
+        if (text.ok) setTexts((current) => new Map(current).set(page, text.value));
+        else {
+          onFailure(text.error);
+          setUnreadable((current) => new Set(current).add(page));
+        }
       }),
     );
   }
@@ -113,5 +118,10 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
     if (isPageIndex(next) && next < handle.pages.length) fetchText(next);
   }
 
-  return { images, texts, show, round };
+  /** Asks for every page's text, once each: a search reads them all. */
+  const readAll = () => {
+    for (const { index } of handle.pages) fetchText(index);
+  };
+
+  return { images, texts, unreadable, show, round, readAll };
 }

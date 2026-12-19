@@ -216,7 +216,9 @@ parts into the published `SessionState`.
   for it, by its place in the document's stretches, only while the document
   has as many stretches as then; otherwise it is left out
   (`selectors.ts:documentValues`).
-- `marks.add` refuses a handle that is not the open one (`stale-handle`) and a
+- `marks.add` and `marks.addAll` (both `facade.ts:addMarks`, one `markAdded`
+  record of every new mark, so one step of undo) refuse a handle that is not
+  the open one (`stale-handle`) and a
   text piece whose offsets fall outside its page's text, or a box that is empty
   or off the document's pages (`facade.ts:fits`, `facade.ts:targetOf`).
 - Every change to the project record is dispatched through `change`, which

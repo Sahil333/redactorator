@@ -259,6 +259,32 @@ export function openSession(
     if (now !== undefined) dispatch({ type: "ocrQueued", documents: pending(now).map(({ id }) => id) });
   }
 
+  /**
+   * Adds a mark of `type` at each of `targets`, all of them one step of undo, and none when any
+   * target is refused. Their ids follow on from the first, which it returns.
+   */
+  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[]): Result<Mark["id"]> {
+    const at = allowed("add", handle.document);
+    if (!at.ok) return at;
+    const { viewer, record } = at.value.parts;
+    if (viewer.handle !== handle) return staleHandle;
+    const built: MarkTarget[] = [];
+    for (const target of targets) {
+      const one = targetOf(viewer.texts, handle, target);
+      if (typeof one === "string") return { ok: false, error: { code: one } };
+      built.push(one);
+    }
+    const marks = documentIn(record.present.project, handle.document)?.marks ?? [];
+    const first = nextId(marks);
+    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false }));
+    const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
+    const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
+    if (added.length === 0) return { ok: true, value: first };
+    change({ type: "markAdded", document: handle.document, marks: added, replaces });
+    rememberType(type);
+    return { ok: true, value: first };
+  }
+
   /** Undo, or redo, on `document`: of its open findings review's steps while one is open, otherwise of its marks. */
   const step = (direction: "undo" | "redo") => (document: DocumentId) => {
     const now = view();
@@ -273,18 +299,12 @@ export function openSession(
     projectId: opening.project.id,
     marks: {
       add({ handle, type, target }) {
-        const at = allowed("add", handle.document);
-        if (!at.ok) return at;
-        const { viewer, record } = at.value.parts;
-        if (viewer.handle !== handle) return staleHandle;
-        const built = targetOf(viewer.texts, handle, target);
-        if (typeof built === "string") return { ok: false, error: { code: built } };
-        const marks = documentIn(record.present.project, handle.document)?.marks ?? [];
-        const mark: Mark = { id: nextId(marks), type, linkId: "", target: built, isNew: false };
-        const lost = at.value.parts.documents.get(handle.document)?.lost ?? [];
-        change({ type: "markAdded", document: handle.document, mark, replaces: markedAgain(marks.filter((each) => lost.includes(each.id)), built) });
-        rememberType(type);
-        return { ok: true, value: { markId: mark.id } };
+        const added = addMarks(handle, type, [target]);
+        return added.ok ? { ok: true, value: { markId: added.value } } : added;
+      },
+      addAll({ handle, type, targets }) {
+        const added = addMarks(handle, type, targets);
+        return added.ok ? { ok: true, value: { marks: targets.length } } : added;
       },
       retype: (document, markId, type) =>
         onMark(document, markId, () => {

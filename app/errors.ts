@@ -193,6 +193,12 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
   },
 };
 
+/** Why marks can't be changed while the cleaned pages show. */
+export const marksOnOriginal = "Marks can be changed on the original pages.";
+
+/** Why marks can't be changed now: the cleaned pages show, or the lock holds them; undefined when they can. */
+export const markingLocked = (cleanedShown: boolean, lock: Lock | undefined): string | undefined => (cleanedShown ? marksOnOriginal : lockText("marking", lock));
+
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 

@@ -1,3 +1,4 @@
+import type { FindBar } from "./useFindBar";
 import { MAX_ZOOM, MIN_ZOOM, type useZoom } from "./useZoom";
 
 const button =
@@ -7,6 +8,7 @@ const icons = {
   out: "M5 10h10",
   in: "M5 10h10 M10 5v10",
   fit: "M3 10h14 M6 7l-3 3 3 3 M14 7l3 3-3 3",
+  find: "M8.75 14.25a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z M12.75 12.75 17 17",
 } as const;
 
 function Icon({ path }: { readonly path: string }) {
@@ -17,14 +19,33 @@ function Icon({ path }: { readonly path: string }) {
   );
 }
 
-/** Zoom out, the size shown, zoom in, and back to fitting the width: over the pages, bottom right. */
-export function ZoomControls({ zoom }: { readonly zoom: ReturnType<typeof useZoom> }) {
+const frame = "rounded-md border border-rule bg-paper-raised shadow-[0_2px_8px_rgb(31_27_22/0.12)]";
+
+/**
+ * Over the pages, bottom right: the find bar's toggle (docs/designs/search-and-mark.md), then zoom
+ * out, the size shown, zoom in, and back to fitting the width.
+ */
+export function ZoomControls({ zoom, find }: { readonly zoom: ReturnType<typeof useZoom>; readonly find: Pick<FindBar, "open" | "onToggle"> }) {
   return (
-    <div
-      role="group"
-      aria-label="Zoom"
-      className="absolute right-6 bottom-4 z-20 flex items-center divide-x divide-rule overflow-hidden rounded-md border border-rule bg-paper-raised shadow-[0_2px_8px_rgb(31_27_22/0.12)]"
-    >
+    <div className="absolute right-6 bottom-4 z-20 flex items-center gap-2">
+      <button
+        type="button"
+        aria-label="Find"
+        title="Find"
+        aria-pressed={find.open}
+        onClick={find.onToggle}
+        className={`${frame} ${button} overflow-hidden aria-pressed:border-accent aria-pressed:bg-accent-wash aria-pressed:text-accent`}
+      >
+        <Icon path={icons.find} />
+      </button>
+      <ZoomGroup zoom={zoom} />
+    </div>
+  );
+}
+
+function ZoomGroup({ zoom }: { readonly zoom: ReturnType<typeof useZoom> }) {
+  return (
+    <div role="group" aria-label="Zoom" className={`${frame} flex items-center divide-x divide-rule overflow-hidden`}>
       <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom.shown <= MIN_ZOOM + 0.001} onClick={zoom.zoomOut} className={button}>
         <Icon path={icons.out} />
       </button>

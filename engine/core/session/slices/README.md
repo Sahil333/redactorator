@@ -151,7 +151,7 @@ and the facade do that.
 - `markAdded` and `findingsApplied` also drop the lost marks they `replace`,
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
-  CUJ 7).
+  CUJ 7). One `markAdded` carries every mark of a search's Mark all.
 - Only `markAdded`, `markRetyped`, `markRemoved` and `keptHere`, tagged
   `edit`, and `findingsApplied` with marks, tagged `findings` with its run's
   id and its counts, are undoable on the marks (`index.ts:marksKeeping`). `linked` is labelling data, and
