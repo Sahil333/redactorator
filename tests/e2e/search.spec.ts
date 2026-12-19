@@ -6,7 +6,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, inExplorer, letterB, marks, oneWordPdf, openApp, openPdf, show, showCleaned } from "./app";
 import { announced, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, fakeOcrEngine } from "./fakes";
+import { fakeDetection, fakeOcrEngine, holdPageTexts } from "./fakes";
 import { wordsOf } from "./leakVectors";
 
 const bar = (page: Page): Locator => page.getByRole("search", { name: "Find in this document" });
@@ -157,6 +157,23 @@ test("during a findings review, search finds and steps through every page, and M
   await field(page).press("Shift+Enter");
   await expect(bar(page)).toContainText("12 of 12");
   await expect(page.locator('#page-12 [data-search-match="current"]')).toBeInViewport();
+});
+
+test("while pages' text is still being read, the count says so far and Mark all waits for every page", async ({ page }) => {
+  // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages.
+  const release = await holdPageTexts(page, 2);
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await find(page, "statement");
+  await expect(bar(page)).toContainText(/\d+ matches? so far/);
+  await expect(markAll(page)).toBeDisabled();
+  await expect(markAll(page)).toHaveAttribute("title", "Wait until every page is read.");
+  await release();
+  await expect(bar(page)).toContainText("12 matches");
+  await expect(bar(page)).not.toContainText("so far");
+  await expect(markAll(page)).toBeEnabled();
+  await expect(markAll(page)).toHaveText("Mark 12");
 });
 
 test("on the cleaned pages Mark all says marks are changed on the original pages", async ({ page }) => {

@@ -424,6 +424,9 @@ function releaser(page: Page, fakes: PageFakes, key: string): () => Promise<void
 /** Holds the answer to every search an approval runs, from the PDF worker's next start, until released. */
 export const holdApprovalSearch = (page: Page) => holdWorkerReplies(page, "holdApprovalSearch", "matched");
 
+/** Holds the PDF worker's pages' text, from its next start and after the first `after` pages, until released. */
+export const holdPageTexts = (page: Page, after = 0) => holdWorkerReplies(page, "holdPageTexts", "text", after);
+
 /** Holds the PDF worker's preparation of each added file, from its next start and after the first `after` files, until released. */
 export const holdPreparation = (page: Page, after = 0) => holdWorkerReplies(page, "holdPreparation", "prepared", after);
 
