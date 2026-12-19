@@ -2,8 +2,9 @@
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Decided. The owner chose each answer on 2026-12-19, from
-    mockups of three layouts.
-*   **Date:** 2026-12-19
+    mockups of three layouts, and changed the matching after testing it by
+    hand on 2026-12-20 (section 3).
+*   **Date:** 2026-12-19, changed 2026-12-20
 
 The owner's feedback of 2026-12-19, in their words: "Add search and mark
 feature". It is REV-10 of the PRD, "Search by text or regex and mark every
@@ -42,13 +43,22 @@ document builds the plain-text half of it; regular expressions wait (section
 *   **Plain text only, for now.** Regular expressions, with the question of
     how a slow or invalid one is handled, wait for "patterns a user writes",
     a later addition. Nothing is saved for later.
-*   **The spread's rules, with no switch** (`engine/model/match.ts`): case,
-    spaces and line ends, and the dashes and dots inside a number are
-    ignored; a match sits on word boundaries and never crosses a page; the
-    punctuation at either end of what is typed is dropped, so "Jane Roe,"
-    finds "Jane Roe". Approval already marks every such spelling of a value
-    in its own document, so an exact or case-sensitive search would promise
-    what approval then undoes.
+*   **Parts of words are found** (owner, 2026-12-20, after testing: "Search
+    only finds full words and not parts of words"), with no switch: "roe"
+    finds "Roe" and the "roe" in "Monroe", and "1234" finds it inside
+    "91234 5678". This replaces "a match sits on word boundaries" of
+    2026-12-19. Search has its own path for it
+    (`engine/model/match.ts:findAnywhere`); spreading at approval keeps to
+    whole words (`findAll`), unchanged.
+*   **The spread's other rules stay, with no switch** (owner, 2026-12-20):
+    case, spaces and line ends, and the dashes and dots inside a number are
+    ignored; a match never crosses a page; the punctuation at either end of
+    what is typed is dropped, so "Jane Roe," finds "Jane Roe". Approval
+    already marks every such spelling of a value in its own document, so an
+    exact or case-sensitive search would promise what approval then undoes.
+*   **At least 3 characters other than white space** (owner, 2026-12-20):
+    below that nothing is found, and the bar says "Type at least 3
+    characters." Spaces don't count; punctuation does.
 *   **Text with no letter or digit** finds nothing, and the bar says so.
 *   **Every page's text is read** when the bar opens, from the PDF worker, as
     the page list reads a page's text when it nears the screen. A scan read
@@ -80,15 +90,23 @@ document builds the plain-text half of it; regular expressions wait (section
 ## 5. Marking
 
 *   **Mark all** marks every match not already marked, each as a mark at its
-    place, with the type chosen in the bar's type picker. The picker starts
+    place, of the letters that matched only: "roe" inside "Monroe" marks
+    "roe", not the whole word. It uses the type chosen in the bar's type
+    picker. The picker starts
     at the last type used, as a hand mark's does. Its button says how many it
     marks: "Mark 3".
 *   **One undo step** takes back all the marks one Mark all made. The engine
     gets `marks.addAll`; its record is the one `marks.add` makes, carrying a
     list of marks, so undo, saving and the review state work as for a hand
     mark.
-*   **A match is already marked** when one text mark covers it whole. A match
-    a mark covers in part is marked again, as hand marking allows.
+*   **A match is already marked** when one text mark covers it whole, as when
+    it sits inside a marked value: it gets no new mark there (owner,
+    2026-12-20). A match a mark covers in part is marked again, as hand
+    marking allows.
+*   **Approval spreads by whole words, as before.** A value marked inside a
+    longer word, such as "roe" in "Monroe", spreads at approval to every
+    "roe" standing as a word of its own, in its document and the others, and
+    not into other words.
 *   **The marks show in the marks panel** like any other: plain-text matches
     are one value, so they form one row with its places.
 *   **A screen reader hears** "Marked 3 places as Person."
@@ -113,6 +131,9 @@ document builds the plain-text half of it; regular expressions wait (section
 | Reach | The open document | 2026-12-19 |
 | Patterns | Plain text only for now; regular expressions later | 2026-12-19 |
 | Matching | The spread's rules, no switch | 2026-12-19 |
+| Matching | Parts of words too, no switch; the other rules stay; spreading keeps whole words | 2026-12-20 |
+| Shortest search | 3 characters other than white space | 2026-12-20 |
+| Marking inside words | The letters that matched; none inside a marked value | 2026-12-20 |
 | Marking | Mark all, one type, one undo step (`marks.addAll`) | 2026-12-19 |
 | Locked | Finds and steps; Mark all disabled | 2026-12-19 |
 | Cost | A re-render for each page's text, as today | 2026-12-19 |

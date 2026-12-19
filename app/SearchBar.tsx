@@ -5,7 +5,7 @@ import { keyOf } from "../engine/model/match";
 import type { Mark } from "../engine/model/marks";
 import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { plural } from "./marks";
-import { search, type SearchMatch, type SearchResult } from "./search";
+import { longEnough, search, SHORTEST_SEARCH, type SearchMatch, type SearchResult } from "./search";
 import type { Drawn, Shown } from "./SearchMatches";
 import { stepArrows, StepArrow, stepFrom } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
@@ -101,6 +101,7 @@ function countText({ matches, unread }: SearchResult, at: number | undefined, ma
 /** What the count line says for `query`: nothing before anything is typed. */
 function lineFor(query: string, search: Search, marked: number): string {
   if (query.trim() === "") return "";
+  if (!longEnough(query)) return `Type at least ${SHORTEST_SEARCH} characters.`;
   if (keyOf(query) === "") return "Type a letter or a digit.";
   return countText(search.result, search.at, marked);
 }

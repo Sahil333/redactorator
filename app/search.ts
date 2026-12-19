@@ -1,8 +1,9 @@
 // Search and mark (docs/designs/search-and-mark.md): where a search's text sits in the open
-// document, by the spread's rules, and which of those places a mark already covers.
+// document, by the spread's rules but inside words too, and which of those places a mark already
+// covers.
 import type { PageModel, PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { findAll, keyOf } from "../engine/model/match";
+import { findAnywhere, keyOf } from "../engine/model/match";
 import type { Mark } from "../engine/model/marks";
 
 /** One place a search's text sits: [start, end) of a page's characters. */
@@ -23,12 +24,18 @@ export interface SearchResult {
   readonly unread: number;
 }
 
+/** How many characters other than white space a search needs (owner, 2026-12-20). */
+export const SHORTEST_SEARCH = 3;
+
+/** Whether `query` is long enough to search for. */
+export const longEnough = (query: string) => query.replace(/\s/g, "").length >= SHORTEST_SEARCH;
+
 const covers = (mark: Mark, { page, start, end }: Omit<SearchMatch, "marked">) =>
   mark.target.kind === "text" && mark.target.pieces.some((piece) => piece.page === page && piece.start <= start && end <= piece.end);
 
 /**
- * Where `query` sits on the pages whose text has arrived, as approval would find it; none for text
- * with no letter or digit. `unreadable`: the pages whose text could not be read.
+ * Where `query` sits on the pages whose text has arrived, inside words too; none for text shorter
+ * than `SHORTEST_SEARCH`, or with no letter or digit. `unreadable`: the pages whose text could not be read.
  */
 export function search(
   pages: readonly PageModel[],
@@ -40,8 +47,8 @@ export function search(
     const text = texts.get(page.index);
     return text === undefined ? [] : [{ page: page.index, text }];
   });
-  const key = keyOf(query);
-  const found = key === "" ? [] : findAll(read.map(({ text }) => text.chars.map((char) => char.c)), [key]);
+  const key = longEnough(query) ? keyOf(query) : "";
+  const found = findAnywhere(read.map(({ text }) => text.chars.map((char) => char.c)), key);
   const matches = found.flatMap(({ page: at, start, end }) => {
     const page = read[at]?.page;
     if (page === undefined) return [];
