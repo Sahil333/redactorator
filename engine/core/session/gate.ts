@@ -134,8 +134,7 @@ function detecting(
   if ((lockedByRun.has(command) || waitsForRun.has(command)) && isRunning(document)) return "busy-detecting";
   if (lockedByRun.has(command) && reviews !== undefined) return "findings-open";
   if (command === "findings") return stage !== undefined && reviews?.[stage] !== undefined ? undefined : "no-findings";
-  if (command === "reviewHistory") return reviews === undefined ? "no-findings" : undefined;
-  return waitsForRun.has(command) && reviews === undefined ? "no-findings" : undefined;
+  return (command === "reviewHistory" || waitsForRun.has(command)) && reviews === undefined ? "no-findings" : undefined;
 }
 
 /** Why a run is refused for the model's state, when the settings ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */

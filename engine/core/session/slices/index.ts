@@ -50,7 +50,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
 });
 
 /** What a step of a document's marks undoes: an edit, or the marks a run's Accept made, with its counts. */
-export type MarkStep = Exclude<UndoStep, ReviewStep>;
+type MarkStep = Exclude<UndoStep, ReviewStep>;
 
 /**
  * How a document's marks keep their undo and redo: a step keeps its `marks` and `shown`. A label

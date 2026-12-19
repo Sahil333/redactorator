@@ -459,7 +459,8 @@ open review still decides the button first.
   words are said twice, and the row it changed is selected at its first
   place, its group opened and the pages brought to it, focus left where it
   was (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
-  input that takes no text, such as a row's tick.
+  input that takes no text, such as a row's tick, and none while a modal
+  dialog is open.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
   the lines about each stage's run from the designs' wording tables, in the
   notification area and in the panel. The pattern stage's: "Stopped." or, for

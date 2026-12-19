@@ -165,7 +165,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   }
 
   /** Resolves and stores again each of `document`'s open findings reviews of `changed`. */
-  function landed(document: DocumentId, changed: readonly Stage[]) {
+  function resolveAndStore(document: DocumentId, changed: readonly Stage[]) {
     for (const stage of changed) {
       resolveAgain(document, stage);
       storeState(document, stage);
@@ -191,7 +191,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     if (finding === undefined || change === undefined) return unknownFinding;
     const step: KeyStep = { kind: "review", change: change.step, key, text: finding.text };
     dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }], step, ...(change.join !== undefined && { join: change.join }) });
-    landed(document, [stage]);
+    resolveAndStore(document, [stage]);
     return done;
   }
 
@@ -407,7 +407,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const open = openOn(at.value, document);
       const changed = open.map(({ stage, review }) => ({ stage, keys: review.findings.map(({ key }) => key), change: { ticked } }));
       dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: ticked ? "allTicked" : "allUnticked" } });
-      landed(
+      resolveAndStore(
         document,
         open.map(({ stage }) => stage),
       );
@@ -437,7 +437,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (!at.ok) return at;
       if (!canStep(at.value.parts.findings, document, direction)) return done;
       dispatch({ type: direction === "undo" ? "reviewUndo" : "reviewRedo", document });
-      landed(
+      resolveAndStore(
         document,
         openOn(at.value, document).map(({ stage }) => stage),
       );

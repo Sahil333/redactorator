@@ -235,6 +235,19 @@ test("Accept ends the review's steps; the undo after it is the Accept's, which a
   await expect(marks(page)).toHaveCount(0);
 });
 
+test("while the Accept dialog asks, the undo keys change nothing behind it", async ({ page }) => {
+  await edgesReview(page, accountAndMember, 2);
+  await tickOf(page, member).uncheck();
+  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
+  const asking = page.getByRole("dialog", { name: "Accept 1 finding?" });
+  await expect(asking).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await asking.getByRole("button", { name: "Cancel" }).click();
+  await expect(tickOf(page, member)).not.toBeChecked();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(tickOf(page, member)).toBeChecked();
+});
+
 test("a reload keeps the review as the last undo left it, and loses its steps", async ({ page }) => {
   await edgesReview(page, accountAndMember, 2);
   await tickOf(page, account).uncheck();

@@ -26,7 +26,7 @@ export interface HistoryPart<P, S, T> {
 type Slice<P> = (part: P, change: SessionChange) => P;
 
 /** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
-export interface Undoable<T> {
+interface Undoable<T> {
   readonly document: DocumentId;
   readonly tag: T;
   readonly join?: string;
@@ -79,7 +79,6 @@ export function history<P, S, T>(inner: Slice<P>, keeping: Keeping<P, S, T>): Sl
   function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>): HistoryPart<P, S, T> {
     const before = stepsOf(part, document);
     const joins = join !== undefined && join === before.joining && before.future.length === 0 && before.pastTags.length > 0;
-    // A new change clears redo.
     const past = joins ? before.past : [...before.past, keeping.snapshot(part.present, document)].slice(-HISTORY_LIMIT);
     const pastTags = [...(joins ? before.pastTags.slice(0, -1) : before.pastTags), tag].slice(-HISTORY_LIMIT);
     const steps = { past, future: [], pastTags, futureTags: [], ...(join !== undefined && { joining: join }) };

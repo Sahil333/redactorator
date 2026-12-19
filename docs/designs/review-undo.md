@@ -28,7 +28,8 @@ this one takes precedence; each of those says so where it changed.
 *   **The keys and the top bar's buttons act on the review** while it is open:
     Ctrl or Cmd with Z undoes; with Shift and Z, or with Y, it redoes. The
     keys work with focus on a row's tick too, which has no undo of its own; a
-    text field keeps its own undo, as before.
+    text field keeps its own undo, as before. While a dialog is open, such as
+    Accept's, which counts the ticked rows, the keys do nothing.
 *   **The review's steps are its own.** They live while the review is open,
     in either section, also while the model stage still reads. At the bottom
     of them Undo is disabled and says the lock's sentence, as before: the
@@ -98,7 +99,8 @@ this one takes precedence; each of those says so where it changed.
 *   **The app.** `ProjectView.tsx` (`historyOf`, `useHistory`) names the step
     on the buttons, says it in its own live region, and selects the row
     (`app/reviewSteps.ts`). `useUndoKeys.ts` lets the keys through from a
-    tick or any input that takes no text.
+    tick or any input that takes no text, and ignores them while a modal dialog
+    is open.
 
 ## 3. Decisions
 
@@ -132,5 +134,5 @@ their words and the announcements, and a new change clearing redo; the cross
 and the tick on the page, and the undone row selected; a type change, its
 folded group opened; edge presses joined, a drag and another edge apart, and
 the same words said twice; the bottom of the steps and the marks from before
-the run; Accept and its dialog; a reload; and, while the model reads, a model
+the run; Accept and its dialog; the keys while Accept's dialog asks; a reload; and, while the model reads, a model
 row and Untick all over both sections.
