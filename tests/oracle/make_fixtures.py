@@ -1677,6 +1677,19 @@ def auto_pages() -> bytes:
                       for n in range(1, 13)])
 
 
+# merge-names.pdf: a name the model splits in two (docs/designs/merge-findings.md). "Shams Hasan
+# Rizvi" on page 1, broken over two lines on page 2; "Shams" and "Hasan Rizvi" apart, with another
+# name between them, on page 3; a card number the pattern stage finds on page 4.
+MERGE_NAMES_PAGES = [["I, Shams Hasan Rizvi, of 14 Park Road, state as follows."],
+                     ["The lease was signed by Shams", "Hasan Rizvi in front of the agent."],
+                     ["Later Shams called Priya Natarajan and Hasan Rizvi."],
+                     [f"Card number {AUTO_CARD}"]]
+
+
+def merge_names() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines)) for lines in MERGE_NAMES_PAGES])
+
+
 # auto-edges.pdf: values for moving a found value's edges (slice R3). "7788 2211" three times, after
 # "No." twice; "4471-2290-5531" twice, written two ways; and "4471.2290", the shorter value alone.
 AUTO_EDGES_LINES = ["Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held",
@@ -3340,7 +3353,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

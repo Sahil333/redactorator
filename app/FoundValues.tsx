@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import { rangeBoxes } from "../engine/model/pageText";
+import { asksToPick } from "./FindingRow";
 import { boxStyle, findingPlaceId } from "./pageGeometry";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
@@ -15,6 +16,8 @@ interface FoundPlaceProps {
   readonly review: OpenReview;
   /** Whether its cross shows: its finding is pointed at or selected. */
   readonly shown: boolean;
+  /** Whether it is picked to merge. */
+  readonly picked: boolean;
   readonly onHover: (on: boolean) => void;
 }
 
@@ -23,7 +26,7 @@ interface FoundPlaceProps {
  * kept in view, also when its page's text arrives only after a step through the places took the
  * pages there.
  */
-function FoundPlace({ page, text, finding, place, span, review, shown, onHover }: FoundPlaceProps) {
+function FoundPlace({ page, text, finding, place, span, review, shown, picked, onHover }: FoundPlaceProps) {
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
   useEffect(() => {
@@ -41,10 +44,17 @@ function FoundPlace({ page, text, finding, place, span, review, shown, onHover }
           aria-hidden="true"
           data-finding=""
           {...(!finding.ticked && { "data-unticked": "" })}
-          onClick={() => review.show(finding.key, place)}
+          onClick={(event) => {
+            if (asksToPick(event)) review.pick(finding.key, place);
+            else {
+              review.clearPicks();
+              review.show(finding.key, place);
+            }
+          }}
+          {...(picked && { "data-picked": "" })}
           onPointerEnter={() => onHover(true)}
           onPointerLeave={() => onHover(false)}
-          className={`absolute cursor-pointer rounded-[1px] outline-[1.5px] ${finding.ticked ? "outline-mark outline-dashed" : "outline-ink-muted outline-dotted"} ${current ? "bg-mark-wash" : ""}`}
+          className={`absolute cursor-pointer rounded-[1px] ${picked ? "bg-accent/15 outline-2 outline-accent" : `outline-[1.5px] ${finding.ticked ? "outline-mark outline-dashed" : "outline-ink-muted outline-dotted"}`} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
         />
       ))}
@@ -74,6 +84,7 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
   const [hovered, setHovered] = useState<string>();
   const pointed = useLinger(hovered);
   if (text === undefined) return null;
+  const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));
   return review.findings.flatMap((finding) =>
     finding.spans.flatMap((span, place) =>
       span.page === page.index
@@ -86,6 +97,7 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
               place={place}
               span={span}
               review={review}
+              picked={picked.has(`${place}-${finding.key}`)}
               shown={review.selected?.key === finding.key || pointed === finding.key}
               onHover={(on) => setHovered(on ? finding.key : undefined)}
             />,

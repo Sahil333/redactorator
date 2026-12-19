@@ -67,7 +67,10 @@ Points 5, 6, 7, 10, 11, 14, 15, 16, 17, 18, 19 and 21.
     equal after an edge move turn into one row, and that row never splits
     again. That goes. Two rows that end a review with the same text become
     one mark value when the review is accepted, as any two marks of one text
-    do.
+    do. *Changed on 2026-12-19 by [merge-findings.md](./merge-findings.md):
+    rows join when the user merges them, by Cmd or Ctrl and Merge; two rows
+    whose texts become equal after an edge move still stay two rows, and a
+    merged row splits only by undo.*
 *   **The order of rows is fixed when the review opens.** It is the order
     today's list starts in: strongest evidence first. Changing a row's type,
     ticking it or moving its edges never moves it. A later run makes a new

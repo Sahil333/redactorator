@@ -5,11 +5,13 @@ import { stages, type ModelRunRecord, type RunRecord, type Stage } from "../../.
 import type { PageText } from "../../../model/document";
 import { findingMarks } from "../../../model/findingMarks";
 import type { DetectionErrorCode } from "../../../model/errors";
-import type { DroppedReason, Finding, FindingChange, Hit } from "../../../model/findings";
+import type { DroppedReason, Finding, FindingChange, Hit, Join } from "../../../model/findings";
 import { isMarkType, type MarkType } from "../../../model/markTypes";
 import { markedAgain, type Mark } from "../../../model/marks";
 import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding } from "../../../model/edges";
+import { keyOf } from "../../../model/match";
+import { mergeEnds, stretchText } from "../../../model/merges";
 import { isPageIndex } from "../../../model/geometry";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { readsAt } from "../../../model/textAnchor";
@@ -83,7 +85,7 @@ export interface FindingsReview {
 }
 
 /** A step of a findings review that changed one finding. */
-type KeyStep = Extract<ReviewStep, { readonly key: string }>;
+type KeyStep = Extract<ReviewStep, { readonly change: "ticked" | "unticked" | "type" | "edges" }>;
 
 type Confirmed = Awaited<ReturnType<Session["findings"]["confirm"]>>;
 
@@ -436,6 +438,30 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, place, edge]) : undefined;
         return { change, step: "edges", ...(join !== undefined && { join }) };
       });
+    },
+    merge(document, stage, picks) {
+      const at = allowed("findings", document, stage);
+      if (!at.ok) return at;
+      const open = at.value.parts.findings.present.get(document)?.[stage];
+      const picked = picks.flatMap(({ key, place }) => {
+        const finding = open?.findings.find((each) => each.key === key);
+        const found = finding?.places[place];
+        return finding === undefined || found === undefined ? [] : [{ finding, place: found }];
+      });
+      const ends = mergeEnds(picked);
+      const chars = typeof ends === "string" ? undefined : open?.pages.get(ends.first.place.page);
+      const distinct = new Set(picks.map(({ key }) => key)).size === picks.length;
+      if (open === undefined || typeof ends === "string" || chars === undefined || picked.length !== picks.length || !distinct) return unknownFinding;
+      const { first, last } = ends;
+      const text = stretchText(chars, first.place.start, last.place.end);
+      const key = keyOf(text);
+      const joins = open.changes.get(key)?.joins ?? [];
+      const join: Join = [first.finding.key, last.finding.key];
+      const known = joins.some(([from, to]) => from === join[0] && to === join[1]);
+      const change: FindingChange = { joins: known ? joins : [...joins, join], ticked: true, type: first.finding.type };
+      dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change }], step: { kind: "review", change: "merged", key, text, first: first.finding.key } });
+      resolveAndStore(document, [stage]);
+      return { ok: true, value: { key, text } };
     },
     step(document, direction) {
       const at = allowed("reviewHistory", document);

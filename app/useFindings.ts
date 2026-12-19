@@ -3,7 +3,8 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, Result } from "../engine/api/errors";
 import { foundNothing, stages, type Profile, type Stage } from "../engine/model/detection";
-import type { DroppedReason, Finding } from "../engine/model/findings";
+import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findings";
+import { mergeEnds, type Unmergeable } from "../engine/model/merges";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { errorText, reviewWaits, runAnnouncements, type Lock } from "./errors";
@@ -39,6 +40,17 @@ export interface OpenReview {
   readonly choose: (key: string, type: MarkType) => void;
   /** Moves the edges of the finding's `place`th place to [start, end) of its page; `nudged`, one edge a letter from the keyboard. */
   readonly setEdges: (key: string, place: number, start: number, end: number, nudged: boolean) => void;
+  /** The findings picked to merge, each at its place, in the order picked (docs/designs/merge-findings.md). */
+  readonly picks: readonly Pick[];
+  /** Adds the finding to the pick at its `place`th place, by default the place gone to last or its first; or takes it out. */
+  readonly pick: (key: string, place?: number) => void;
+  readonly clearPicks: () => void;
+  /** Why Merge can't merge the pick, as its description and hover text; undefined when it can. */
+  readonly mergeRefusal: string | undefined;
+  /** Merges the picked findings into one, selects it and puts focus on its first handle. */
+  readonly merge: () => void;
+  /** What a screen reader was last told of the pick or the merge. */
+  readonly pickSaid: string;
   /** Marks the ticked values of every section and rejects the others; the panel has asked first. */
   readonly confirm: () => void;
   /** Ends every section's findings review, keeping nothing; the panel has asked first. */
@@ -235,6 +247,43 @@ function useAnnouncement(detection: SessionState["detection"], active: DocumentI
   return text;
 }
 
+/** A finding picked to merge, at one of its places. */
+interface Pick {
+  readonly key: string;
+  readonly place: number;
+}
+
+/** The findings picked in a document's findings review, and what a screen reader was last told of them. */
+interface Picking {
+  readonly document: DocumentId;
+  readonly run: string;
+  readonly picks: readonly Pick[];
+  readonly said: string;
+}
+
+/** What the message area says when the engine refuses a merge the panel offered, such as one whose picked place has since moved. */
+const mergeFailed = "These findings could not be merged. Pick them again.";
+
+const mergeReasons: Readonly<Record<Unmergeable | "sections", string>> = {
+  few: "Pick at least two findings to merge.",
+  sections: "Pick findings of one section.",
+  pages: "Pick findings on one page.",
+  inside: "These findings lie inside one another.",
+};
+
+/**
+ * Why `picks`, as `placeOf` finds them, can't be merged; undefined when they can
+ * (docs/designs/merge-findings.md, section 2). Rows of two sections never merge: the merge
+ * command acts on one stage's review.
+ */
+function mergeRefusalOf(picks: readonly Pick[], placeOf: (pick: Pick) => { readonly stage: Stage; readonly place: FindingPlace } | undefined): string | undefined {
+  const found = picks.flatMap((pick) => placeOf(pick) ?? []);
+  const [one] = found;
+  if (one !== undefined && found.some(({ stage }) => stage !== one.stage)) return mergeReasons.sections;
+  const ends = mergeEnds(found);
+  return typeof ends === "string" ? mergeReasons[ends] : undefined;
+}
+
 /** The selected finding of a document's findings review, the place gone to last, and whether its selection moved focus to its first handle. */
 interface Selection {
   readonly document: DocumentId;
@@ -250,6 +299,7 @@ export function useFindings(session: Session, detection: SessionState["detection
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
   const [selection, setSelection] = useState<Selection | undefined>(undefined);
+  const [picking, setPicking] = useState<Picking | undefined>(undefined);
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
   const announcement = useAnnouncement(detection, active);
@@ -290,8 +340,24 @@ export function useFindings(session: Session, detection: SessionState["detection
       const held = holding(key);
       if (held !== undefined) act(held.stage);
     };
-    // A selection belongs to its findings review.
+    // A selection belongs to its findings review. It may name a row that comes only with the next state, such as the row a merge makes.
     const selectedKey = selection?.document === document && holding(selection.key)?.run === selection.run ? selection.key : undefined;
+    const run = stages.map((stage) => shown.reviews[stage]?.run).find((each) => each !== undefined);
+    const selectAt = (key: string, place: number, focus: boolean) => {
+      if (run !== undefined) setSelection((was) => ({ document, run, key, place, count: (was?.count ?? 0) + Number(focus), focus }));
+    };
+    const byKey = new Map(findings.map((finding) => [finding.key, finding]));
+    // A pick belongs to its findings review, and to the rows it still has.
+    const picksOf = (held: Picking | undefined) => (held?.document === document && held.run === run ? held.picks.filter(({ key }) => byKey.has(key)) : []);
+    const picks = picksOf(picking);
+    const stageOf = new Map(stages.flatMap((stage) => (shown.reviews[stage]?.findings ?? []).map(({ key }): [string, Stage] => [key, stage])));
+    const placeOf = ({ key, place }: Pick) => {
+      const stage = stageOf.get(key);
+      const at = byKey.get(key)?.places[place];
+      return stage === undefined || at === undefined ? undefined : { stage, place: at };
+    };
+    const mergeRefusal = mergeRefusalOf(picks, placeOf);
+    const clearPicks = () => setPicking(undefined);
     return {
       findings,
       canConfirm: shown.can.confirm,
@@ -303,15 +369,38 @@ export function useFindings(session: Session, detection: SessionState["detection
       selectedPlace: selection?.place ?? 0,
       selections: selection?.focus === true ? selection.count : undefined,
       select: (key) => {
-        const held = holding(key);
-        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, place: 0, count: (was?.count ?? 0) + 1, focus: true }));
+        clearPicks();
+        selectAt(key, 0, true);
       },
-      show: (key, place) => {
-        const held = holding(key);
-        if (held !== undefined) setSelection((was) => ({ document, run: held.run, key, place, count: was?.count ?? 0, focus: false }));
-      },
+      show: (key, place) => selectAt(key, place, false),
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
       setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
+      picks,
+      pick: (key, place = selectedKey === key ? (selection?.place ?? 0) : 0) => {
+        const text = byKey.get(key)?.text;
+        if (run === undefined || text === undefined) return;
+        setPicking((was) => {
+          const before = picksOf(was);
+          const taken = before.some((each) => each.key === key);
+          const now = taken ? before.filter((each) => each.key !== key) : [...before, { key, place }];
+          return { document, run, picks: now, said: `${text} ${taken ? "taken out" : "picked"}, ${now.length} picked` };
+        });
+      },
+      clearPicks,
+      mergeRefusal,
+      merge: () => {
+        const stage = picks[0] && stageOf.get(picks[0].key);
+        if (mergeRefusal !== undefined || stage === undefined) return;
+        const merged = session.findings.merge(document, stage, picks);
+        if (!merged.ok) {
+          clearPicks();
+          setRefused({ document, text: mergeFailed });
+          return;
+        }
+        selectAt(merged.value.key, 0, true);
+        setPicking((was) => was && { ...was, picks: [], said: `Merged into ${merged.value.text}` });
+      },
+      pickSaid: picking?.document === document ? picking.said : "",
       confirm: () => ending(document, session.findings.confirm),
       close: () => ending(document, session.findings.close),
     };

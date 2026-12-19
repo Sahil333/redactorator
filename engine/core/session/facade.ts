@@ -340,6 +340,7 @@ export function openSession(
       setAllTicked: findings.setAllTicked,
       choose: findings.choose,
       setEdges: findings.setEdges,
+      merge: findings.merge,
       confirm: findings.confirm,
       close: findings.close,
       dismissNotice: findings.dismissNotice,

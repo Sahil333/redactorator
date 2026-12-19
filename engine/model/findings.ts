@@ -111,10 +111,19 @@ export type Edge = (typeof edges)[number];
  */
 export type EdgeMove = { readonly edge: Edge; readonly adds: string } | { readonly edge: Edge; readonly removes: string };
 
+/**
+ * A merge that made the value it is stored under: the keys of the findings that begin and end it.
+ * It applies wherever a place of the first and a later place of the last, on one page, span text
+ * that reads as that value (docs/designs/merge-findings.md).
+ */
+export type Join = readonly [first: string, last: string];
+
 /** What the user changed in an open findings review, by finding key. */
 export interface FindingChange {
   readonly ticked?: boolean;
   readonly type?: MarkType;
   /** In the order they were made. */
   readonly moves?: readonly EdgeMove[];
+  /** The merges that make this value, in the order they were made. */
+  readonly joins?: readonly Join[];
 }

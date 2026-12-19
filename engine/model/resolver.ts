@@ -1,15 +1,17 @@
 // What Auto mode offers: the resolver turns one ended run's hits into findings
 // (docs/designs/auto-mode.md, Technical Plan, section 3), one stage's at a time, the model stage's
-// without what the pattern stage owns (docs/designs/model-stage.md, Technical Plan, section 8).
-// Each hit carries its own text; the page characters are read only to find a moved edge. The same
-// input always gives the same output.
+// without what the pattern stage owns (docs/designs/model-stage.md, Technical Plan, section 8),
+// with the findings the user merged joined (docs/designs/merge-findings.md). Each hit carries its
+// own text; the page characters are read only to find a moved edge or a merge. The same input
+// always gives the same output.
 import { packOrder } from "./detection";
 import { edgePage, spanOf, type EdgePage } from "./edges";
-import type { Candidate, EdgeMove, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit } from "./findings";
+import type { Candidate, EdgeMove, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit, Join } from "./findings";
 import type { PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
 import { keyOf } from "./match";
 import { markKey, type Mark } from "./marks";
+import { stretchText } from "./merges";
 import type { MarkType } from "./markTypes";
 
 /** The values the pattern stage found in a document in one run: their keys, and the places of its hits. */
@@ -37,13 +39,13 @@ const strength: Readonly<Record<EvidenceLevel, number>> = { checked: 0, labelled
 const strongest = (evidence: readonly Evidence[]): EvidenceLevel =>
   evidence.reduce<EvidenceLevel>((best, { level }) => (strength[level] < strength[best] ? level : best), "format");
 
-/** Where each value is marked: by key, then by page, the ranges of its text marks. */
-type Marked = ReadonlyMap<string, ReadonlyMap<number, readonly FindingPlace[]>>;
+/** The ranges of text marks, by what `by` says of each mark (its value's key, or its type), then by page. */
+type MarkedBy<K> = ReadonlyMap<K, ReadonlyMap<number, readonly FindingPlace[]>>;
 
-function markedPlaces(marks: readonly Mark[]): Marked {
-  const marked = new Map<string, Map<number, FindingPlace[]>>();
+function marksBy<K>(marks: readonly Mark[], by: (mark: Mark) => K | undefined): MarkedBy<K> {
+  const marked = new Map<K, Map<number, FindingPlace[]>>();
   for (const mark of marks) {
-    const key = markKey(mark);
+    const key = by(mark);
     if (mark.target.kind !== "text" || key === undefined) continue;
     const pages = marked.get(key) ?? new Map<number, FindingPlace[]>();
     marked.set(key, pages);
@@ -56,9 +58,19 @@ function markedPlaces(marks: readonly Mark[]): Marked {
   return marked;
 }
 
+/** Where each value is marked: by key, then by page. */
+type Marked = MarkedBy<string>;
+
 /** Whether a text mark of the value `key` shares a character with `place`. */
 const isMarked = (marked: Marked, key: string, place: FindingPlace): boolean =>
   marked.get(key)?.get(place.page)?.some(({ start, end }) => start < place.end && place.start < end) ?? false;
+
+/** Where each type is marked: by type, then by page. */
+type Typed = MarkedBy<MarkType>;
+
+/** Whether `place` lies wholly inside a text mark of `type` (docs/designs/merge-findings.md, section 5). */
+const isInsideType = (typed: Typed, type: MarkType, place: FindingPlace): boolean =>
+  typed.get(type)?.get(place.page)?.some(({ start, end }) => start <= place.start && place.end <= end) ?? false;
 
 /** One identifier for a span, or for a finding: its evidence, and the index of its first hit, which keeps the order of the rules. */
 interface Reading {
@@ -163,6 +175,73 @@ function spansOf({ hits, owned }: ResolverInput): Span[] {
   return [...spans.values()].sort((a, b) => byPlace(a.place, b.place));
 }
 
+/** A merge the user made, and the key of the value it makes. */
+interface Merge {
+  readonly key: string;
+  readonly join: Join;
+}
+
+/**
+ * One place where `merge` applies: a span of its first part and a later span of its last on the
+ * same page, the text from the one's start to the other's end reading as its value. The nearest
+ * such last part is taken. `byPage`: the spans of each page, in the order of their places.
+ */
+function mergedAt(byPage: ReadonlyMap<PageIndex, readonly Span[]>, { key, join: [first, last] }: Merge, pages: ResolverInput["pages"]): FindingPlace | undefined {
+  for (const [page, spans] of byPage) {
+    const chars = pages.get(page);
+    if (chars === undefined) continue;
+    for (const from of spans) {
+      if (from.key !== first) continue;
+      const ends = spans.filter(({ key: other, place }) => other === last && place.start >= from.place.start && place.end > from.place.end);
+      for (const to of ends.toSorted((a, b) => a.place.end - b.place.end)) {
+        if (keyOf(stretchText(chars, from.place.start, to.place.end)) === key) return { page, start: from.place.start, end: to.place.end };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The spans of each page, in the order of `spans`. */
+function spansByPage(spans: readonly Span[]): Map<PageIndex, Span[]> {
+  const byPage = new Map<PageIndex, Span[]>();
+  for (const span of spans) {
+    const onPage = byPage.get(span.place.page) ?? [];
+    byPage.set(span.place.page, onPage);
+    onPage.push(span);
+  }
+  return byPage;
+}
+
+/** The first place where one of `merges` applies, and that merge. */
+function firstMerge(spans: readonly Span[], merges: readonly Merge[], pages: ResolverInput["pages"]): { readonly merge: Merge; readonly place: FindingPlace } | undefined {
+  const byPage = spansByPage(spans);
+  for (const merge of merges) {
+    const place = mergedAt(byPage, merge, pages);
+    if (place !== undefined) return { merge, place };
+  }
+  return undefined;
+}
+
+/**
+ * The spans with the user's merges applied (docs/designs/merge-findings.md, section 6): wherever a
+ * merge applies, one span over the stretch takes in every span that lies wholly inside it, with its
+ * readings. It goes on until none applies, so a merge of a merged value follows the merge that made it.
+ */
+function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput): Span[] {
+  const merges: Merge[] = [...changes].flatMap(([key, { joins }]) => (joins ?? []).map((join) => ({ key, join })));
+  let now = [...spans];
+  for (let found = firstMerge(now, merges, pages); found !== undefined; found = firstMerge(now, merges, pages)) {
+    const { merge, place } = found;
+    const inside = (span: Span) => span.place.page === place.page && place.start <= span.place.start && span.place.end <= place.end;
+    const readings = new Map<MarkType, Reading>();
+    for (const span of now.filter(inside)) for (const [identifier, reading] of span.readings) readings.set(identifier, joined(readings.get(identifier), reading));
+    const chars = pages.get(place.page);
+    const text = chars === undefined ? "" : stretchText(chars, place.start, place.end);
+    now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings }].sort((a, b) => byPlace(a.place, b.place));
+  }
+  return now;
+}
+
 /** A row before the user's changes: its places in order and its candidates, the default first. */
 interface Found {
   readonly key: string;
@@ -218,20 +297,23 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
 /**
  * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
  * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
- * span's own value, is already marked is left out, and the row is undefined when none is left.
+ * span's own value, is already marked is left out, and so is one lying wholly inside a text mark of
+ * the type it was found as; the row is undefined when none is left.
  */
-function findingOf(found: Found, change: FindingChange | undefined, rejected: ReadonlySet<string>, marked: Marked, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
+function findingOf(found: Found, change: FindingChange | undefined, rejected: ReadonlySet<string>, marks: { readonly marked: Marked; readonly typed: Typed }, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
   const moves = change?.moves ?? [];
+  // Judged by the type it was found as, so that retyping a row never hides it.
+  const foundAs = found.candidates[0]?.identifier ?? "other";
+  const type = change?.type ?? foundAs;
   const places: FindingPlace[] = [];
   const spans: FindingPlace[] = [];
   for (const place of found.places) {
     const { span, value } = spanAt(found.key, place, moves, pageOf);
-    if (isMarked(marked, found.key, place) || isMarked(marked, value, span)) continue;
+    if (isMarked(marks.marked, found.key, place) || isMarked(marks.marked, value, span) || isInsideType(marks.typed, foundAs, place)) continue;
     places.push(place);
     spans.push(span);
   }
   if (places.length === 0) return undefined;
-  const type = change?.type ?? found.candidates[0]?.identifier ?? "other";
   const reasons = found.candidates.find(({ identifier }) => identifier === type)?.reasons ?? [];
   return { key: found.key, text: found.text, places, spans, candidates: found.candidates, type, reasons, ticked: change?.ticked ?? !rejected.has(found.key) };
 }
@@ -239,7 +321,7 @@ function findingOf(found: Found, change: FindingChange | undefined, rejected: Re
 /** The findings of `input`, in an order no change of the user's alters. */
 export function resolve(input: ResolverInput): Finding[] {
   const rejected = new Set(input.rejected);
-  const marked = markedPlaces(input.marks);
+  const marks = { marked: marksBy(input.marks, markKey), typed: marksBy(input.marks, ({ type }) => type) };
   const pageOf = edgePages(input.pages);
-  return foundOf(spansOf(input)).flatMap((found) => findingOf(found, input.changes.get(found.key), rejected, marked, pageOf) ?? []);
+  return foundOf(mergedSpans(spansOf(input), input)).flatMap((found) => findingOf(found, input.changes.get(found.key), rejected, marks, pageOf) ?? []);
 }

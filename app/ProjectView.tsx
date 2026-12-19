@@ -193,7 +193,7 @@ function useHistory(session: Session, state: Pick<SessionState, "can" | "detecti
   const [said, setSaid] = useState({ text: "", count: 0 });
   const onStepped = (step: ReviewStep, direction: "undo" | "redo") => {
     setSaid((was) => ({ text: steppedText(step, direction), count: was.count + 1 }));
-    showStepped(step, review);
+    showStepped(step, direction, review);
   };
   const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
   useUndoKeys(history);

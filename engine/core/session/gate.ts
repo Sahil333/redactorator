@@ -20,7 +20,7 @@ export interface SessionView {
  * a findings review is open on the document, when they act on its steps; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
  * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
- * `choose` and `setEdges`, which act on one stage's review, and `confirmFindings`, `closeFindings`
+ * `choose`, `setEdges` and `merge`, which act on one stage's review, and `confirmFindings`, `closeFindings`
  * and `dismissNotice` the other three: the first two act on every stage's review of a document.
  * `profile` is `profile.set` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
