@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// The real suite's settings: the Auth0 development tenant's values and its test-only user, and the
+// The real suite's settings: the values of its own Auth0 application and its test-only user, and the
 // Razorpay test account's test key and monthly rupee plan, in a file outside the repository that
 // every checkout on this machine reads and none can commit. They are read at run time and never printed. Each line is NAME=value, the password taken exactly as
 // written: a dotenv reader would cut it at a "#" and drop its quotes.
