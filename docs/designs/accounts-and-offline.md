@@ -1481,6 +1481,7 @@ This is the published list that goal G9 and the network test enforce.
 | The app's files, pattern packs, model files | Nothing but the request itself; no cookie |
 | `GET /api/v1/account` | The session cookie |
 | `POST /api/v1/documents/claim` | The session cookie, the `Origin` header the browser adds, document ids, one flag |
+| `POST /api/v1/account/tour` | The session cookie, the `Origin` header, and the body `{ tour }`: `answered` or `hidden` (docs/designs/walkthrough.md, section 5) |
 | `POST /api/v1/auth/signout` | The session cookie, the `Origin` header |
 | `POST /api/v1/auth/code` | The `Origin` header, and the body `{ email }`: the address the person typed |
 | `POST /api/v1/auth/code/sign-in` | The cookie `rd_code` (the address, signed by the server), the `Origin` header, and the body `{ code }`: the code the person typed |

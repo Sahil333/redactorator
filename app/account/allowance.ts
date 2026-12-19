@@ -24,22 +24,24 @@ async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Pr
  * from its stored record cannot be counted, so its claim gets no answer, with no call. A claim the
  * server turns away, as for a session that ended or an account that lapsed, grants nothing and
  * calls `onTurnedAway`, which checks in so the gate shows why. `account` is the account the app
- * runs for now, if any.
+ * runs for now, if any. While `granting`'s `add` runs, as the tour adds its demo letter
+ * (docs/designs/walkthrough.md, section 4), every id is granted with no call, and nothing is counted.
  */
 export function browserAllowance(
   account: () => RunningAccount | undefined,
   onRemaining: (of: RunningAccount["id"], remaining: number) => void,
   onTurnedAway: () => void,
-): AllowancePort {
+): AllowancePort & { readonly granting: <T>(add: () => Promise<T>) => Promise<T> } {
+  let free = false;
   return {
     budget() {
       const now = account();
       if (now === undefined) return 0;
-      return now.state === "paid" ? "unlimited" : now.remaining;
+      return now.state === "paid" || free ? "unlimited" : now.remaining;
     },
     async claim(ids, allOrNothing) {
       const now = account();
-      if (now?.state === "paid") return ids;
+      if (now?.state === "paid" || free) return ids;
       if (now === undefined || now.fromRecord) return "unreachable";
       const answer = await claimWithTries(ids, allOrNothing);
       if (answer === "no-answer") return "unreachable";
@@ -50,6 +52,14 @@ export function browserAllowance(
       onRemaining(now.id, answer.remaining);
       const granted = new Set(answer.granted);
       return ids.filter((id) => granted.has(id));
+    },
+    async granting(add) {
+      free = true;
+      try {
+        return await add();
+      } finally {
+        free = false;
+      }
     },
   };
 }

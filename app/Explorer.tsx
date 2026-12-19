@@ -123,7 +123,7 @@ interface ExplorerProps {
 export function Explorer({ documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
-    <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
+    <nav aria-label="Documents" data-tour="documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
         Documents <span className="text-xs font-normal text-ink-muted">{documents.length}</span>
       </h2>

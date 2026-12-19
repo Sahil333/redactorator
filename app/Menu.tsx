@@ -69,9 +69,15 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
   );
 }
 
-export function MenuItem({ label, onSelect }: { readonly label: string; readonly onSelect: () => void }) {
+/** One item of a menu; `icon` is the path of a 20-unit icon drawn before its label. */
+export function MenuItem({ label, icon, onSelect }: { readonly label: string; readonly icon?: string; readonly onSelect: () => void }) {
   return (
-    <button type="button" role="menuitem" onClick={onSelect} className="block w-full rounded px-3 py-1.5 text-left hover:bg-paper-sunk focus:bg-paper-sunk">
+    <button type="button" role="menuitem" onClick={onSelect} className="flex w-full items-center gap-2.5 rounded px-3 py-1.5 text-left hover:bg-paper-sunk focus:bg-paper-sunk">
+      {icon !== undefined && (
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 fill-none stroke-ink-muted stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+          <path d={icon} />
+        </svg>
+      )}
       {label}
     </button>
   );

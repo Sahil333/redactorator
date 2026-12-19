@@ -11,6 +11,8 @@ export type RunningAccount = {
   readonly email: string;
   readonly goodUntil: number;
   readonly fromRecord: boolean;
+  /** Where the account is with the tour, as the server last said; undefined while the app runs from its record. */
+  readonly tour: CheckedIn["tour"];
 } & ({ readonly state: "free"; readonly remaining: number } | ({ readonly state: "paid" } & PaidClaims));
 
 /** Why the server sent the browser back to the app with `?refused=`: a sign-in it refused, or a trip to payment for which Razorpay did not answer. */
@@ -33,24 +35,24 @@ export type Gate =
 export type AccountPage = Exclude<Gate, { readonly page: "app" }>;
 
 /** The account a record's claims describe; undefined for a free record kept without its number left. */
-function accountOf(claims: RecordClaims, email: string, remaining: number | undefined, fromRecord: boolean): RunningAccount | undefined {
+function accountOf(claims: RecordClaims, email: string, remaining: number | undefined, fromRecord: boolean, tour: CheckedIn["tour"]): RunningAccount | undefined {
   const { sub: id, goodUntil } = claims;
   if (claims.state === "paid") {
     const { paidUntil, chargeFailed, willNotRenew } = claims;
-    return { id, email, goodUntil, fromRecord, state: "paid", paidUntil, chargeFailed, willNotRenew };
+    return { id, email, goodUntil, fromRecord, tour, state: "paid", paidUntil, chargeFailed, willNotRenew };
   }
-  return remaining === undefined ? undefined : { id, email, goodUntil, fromRecord, state: "free", remaining };
+  return remaining === undefined ? undefined : { id, email, goodUntil, fromRecord, tour, state: "free", remaining };
 }
 
 /** The account a check-in answered; undefined when its record is not a record of that account in that state. */
 function answered(checkedIn: Exclude<CheckedIn, { readonly state: "lapsed" }>): RunningAccount | undefined {
   const claims = claimsIn(checkedIn.record);
   if (claims?.sub !== checkedIn.id || claims.state !== checkedIn.state) return undefined;
-  return accountOf(claims, checkedIn.email, checkedIn.state === "free" ? checkedIn.remaining : undefined, false);
+  return accountOf(claims, checkedIn.email, checkedIn.state === "free" ? checkedIn.remaining : undefined, false, checkedIn.tour);
 }
 
 /** The account a kept record describes, once its signature has checked. */
-export const fromKept = (claims: RecordClaims, { email, remaining }: KeptRecord): RunningAccount | undefined => accountOf(claims, email, remaining, true);
+export const fromKept = (claims: RecordClaims, { email, remaining }: KeptRecord): RunningAccount | undefined => accountOf(claims, email, remaining, true, undefined);
 
 /** What the gate knows besides the check-in: whether the browser reports a connection, the time in seconds since 1970, and the kept record's account if its signature checks. */
 interface Fallback {

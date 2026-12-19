@@ -71,7 +71,7 @@ test("a new visitor sees the sign-in page, signs in with Google, and reaches an 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${visitor.email}`);
   await expect(accountButton(page)).toHaveText(visitor.email.charAt(0).toUpperCase());
   await accountButton(page).click();
-  await expect(page.getByRole("menu", { name: `Account: ${visitor.email}` })).toHaveText(`${visitor.email}Free planUpgradeSign out`);
+  await expect(page.getByRole("menu", { name: `Account: ${visitor.email}` })).toHaveText(`${visitor.email.charAt(0).toUpperCase()}${visitor.email}Free planTake the tourUpgradeSign out`);
   await page.keyboard.press("Escape");
   await expect(page.getByText("10 free documents left.")).toBeVisible();
   expect(account("show", visitor.email)).toContain("State:      free");
@@ -115,7 +115,7 @@ test("signing out in an open project, from the account button at the foot of the
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
   await expect(accountButton(page)).toHaveText(person.email.charAt(0).toUpperCase());
   await accountButton(page).click();
-  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toHaveText(`${person.email}Free planUpgradeSign out`);
+  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toHaveText(`${person.email.charAt(0).toUpperCase()}${person.email}Free planTake the tourUpgradeSign out`);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(signInHeading(page)).toHaveCount(0);

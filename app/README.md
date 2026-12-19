@@ -138,6 +138,21 @@ a screen reader that the download started, each quarter of it, and that it
 failed (`DownloadAnnouncement`). A run on the document, one elsewhere or an
 open review still decides the button first.
 
+The tour (docs/designs/walkthrough.md): the first time the projects page
+shows for an account whose check-in says `tour: "new"`, a dialog offers "Take
+a 2-minute tour?"; Start or No thanks records the answer on the server
+(`account/client.ts:sendTour`), so it is offered once per account. Start, or
+"Take the tour" in the account menu, plays the tour: the workbench is `inert`,
+and `TourPlayer` (Tour.tsx) runs the script of `tourSteps.ts` on a demo
+project made of `public/demo-letter.pdf`, which `tests/oracle/make_fixtures.py`
+writes. Each step moves a drawn pointer to its target, named by a `data-tour`
+attribute, shows its caption beside it, and acts through the app's own controls,
+with clicks and key presses; Auto runs with `patternsOnly`, whatever the
+settings say. A pill at the bottom holds Pause, Next and Leave, then Finish. The
+demo is added with no claim on the allowance (`account/allowance.ts:granting`)
+and deleted when the tour ends; one a closed tab left is deleted at the next
+start (`App.tsx:useTour`). The step in view is the player's own state.
+
 ## Interface
 
 ### Entry and shell
@@ -194,6 +209,12 @@ open review still decides the button first.
 - `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
   no project open, the projects page or a page of the gate, on the projects
   page's background.
+- `TourOffer`, `TourPlayer`, `TourStart`, `useTourStart` (Tour.tsx) and
+  `tourSteps`, `endCaption`, `demoLetter`, `demoName` (tourSteps.ts): the
+  tour's offer, its player with the pointer, the caption and the pill, how the
+  account menu starts it, and its script; `useTour` (App.tsx) makes and deletes
+  the demo project. `focusHome` (Home.tsx) puts focus on the projects page's
+  heading once it shows.
 - `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
   the text that says what is under way; still when less motion is asked for.
 
@@ -210,7 +231,7 @@ open review still decides the button first.
   (account/dates.ts): a date as the app writes it, and the last day paid. `nextGate`, `refusalIn` (account/state.ts): what the gate
   shows after a check-in, from the answer, the connection, the time and the
   kept record; and the page for a `?refused=` the server sent back.
-- `checkIn`, `claim`, `signOut`, `plan`, `cancelPlan` (account/client.ts): the
+- `checkIn`, `claim`, `signOut`, `plan`, `cancelPlan`, `sendTour` (account/client.ts): the
   app's only calls to the server, and the addresses the browser navigates to
   for sign-in, checkout, the payment method and an invoice. `paymentShown`
   there says whether the build shows payment
@@ -233,8 +254,11 @@ open review still decides the button first.
 - `GatePage`, `AccountMenu`, `PlanNotice`, `TripLink`: the gate's pages; the
   account's round button, which shows the first character of its address and
   is named "Account: <address>", in the projects page's header and at the
-  foot of an open project's panel strip, and its menu, whose first line is
-  the address; the plan's notices; and a link to payment that leaves the app
+  foot of an open project's panel strip, and its menu: a header with the
+  letter, the address and a badge with the plan; "Take the tour", outlined,
+  with a cross named "Hide the tour button" that hides it for good, while the
+  check-in does not say `hidden`; then the plan's item and "Sign out", with
+  icons; the plan's notices; and a link to payment that leaves the app
   the gate's way. When the build hides payment (`paymentShown`), the menu
   leaves a paid account's plan line and "Manage plan" out; a free account's
   "Free plan" and "Upgrade" stay.
@@ -697,12 +721,15 @@ open review still decides the button first.
 - The only network requests a file in this folder makes are the account
   calls in `account/client.ts`: the check-in (`GET /api/v1/account`), the
   claim (`POST /api/v1/documents/claim`, whose body is the new documents'
-  random ids and one flag), the sign-out (`POST /api/v1/auth/signout`), and
+  random ids and one flag), the sign-out (`POST /api/v1/auth/signout`), the
+  tour's answer (`POST /api/v1/account/tour`, whose body is `{ tour }`,
+  `answered` or `hidden`), and
   "Your plan"'s read (`GET /api/v1/billing/plan`) and cancel
   (`POST /api/v1/billing/cancel`, with no body), each to the app's own origin
   with the session cookie the browser adds and no referrer. There is no XHR, `sendBeacon`, WebSocket or EventSource. The
   browser also fetches the font files that `main.tsx` imports, which are
-  bundled assets served from the app's own origin, and the service worker
+  bundled assets served from the app's own origin, and the tour fetches its
+  demo letter, `/demo-letter.pdf`, one of the built files; the service worker
   fetches the app's built files; none carries document data. Sign-in and
   payment are page navigations to `/api/v1/auth/...` and
   `/api/v1/billing/...`, which the server sends on to Auth0 or Razorpay;
@@ -915,8 +942,9 @@ open review still decides the button first.
 - sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts) and
   `reopen-project/<account id>` (account/reopen.ts). localStorage:
   `account-sign-out-pending` while a sign-out waits for the server
-  (account/client.ts).
-- Network: the account calls of `account/client.ts`; page navigations to
+  (account/client.ts), and `tour-demo/<account id>`, the id of the tour's
+  demo project while it lives (App.tsx).
+- Network: the account calls of `account/client.ts`; the demo letter's fetch from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
   navigations to `/api/v1/billing/payment-method` and
   `/api/v1/billing/invoice/<invoice>`; the service worker's registration (`sw.js`) and

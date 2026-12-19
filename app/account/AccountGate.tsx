@@ -1,5 +1,4 @@
 import { createContext, use, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import type { AllowancePort } from "../../engine/api/facade";
 import { AskDialog } from "../AskDialog";
 import { occurrenceOf, type Message } from "../Notifications";
 import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNewVersionReady } from "../serviceWorker";
@@ -12,8 +11,10 @@ import { useAccount, type LeaveStep } from "./useAccount";
 
 interface SignedIn {
   readonly account: RunningAccount;
-  /** The account's allowance of documents, which the engine draws on. */
-  readonly allowance: AllowancePort;
+  /** The account's allowance of documents, which the engine draws on, and what the tour adds with no claim. */
+  readonly allowance: ReturnType<typeof useAccount>["allowance"];
+  /** Records the account's answer to the tour's offer, or that it hid the tour button. */
+  readonly setTour: ReturnType<typeof useAccount>["setTour"];
   readonly signOut: () => void;
   /** Goes to `address`, for payment, after asking when a restore's results would be lost. */
   readonly leaveFor: (address: string) => void;
@@ -41,7 +42,7 @@ function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => voi
   );
 }
 
-type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "leaveForUpdate" | "signOut" | "setLeaveStep">;
+type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "leaveForUpdate" | "signOut" | "setLeaveStep" | "setTour">;
 
 /** The notice after "Cancel plan" (docs/designs/payments-razorpay.md, S34), naming the last day paid from the record the check-in brought; each cancel a new one. */
 function cancelledMessage(account: RunningAccount, cancel: object | undefined, onDismiss: () => void): readonly Message[] {
@@ -61,7 +62,7 @@ function SignedInApp({ account, running, check, payment, children }: {
   readonly payment: ReturnType<typeof usePaymentReturn>;
   readonly children: ReactNode;
 }) {
-  const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep } = running;
+  const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep, setTour } = running;
   useEffect(registerWorker, []);
   // The cancel whose notice shows, until it is dismissed.
   const [cancel, setCancel] = useState<object | undefined>(undefined);
@@ -76,6 +77,7 @@ function SignedInApp({ account, running, check, payment, children }: {
   const signedIn: SignedIn = {
     account,
     allowance,
+    setTour,
     signOut: () => afterAsking(() => void signOut()),
     leaveFor: goTo,
     loadNewVersion: () => afterAsking(() => void leaveForUpdate()),

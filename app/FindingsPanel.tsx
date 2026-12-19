@@ -89,7 +89,7 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
   const ticked = review.findings.filter((finding) => finding.ticked).length;
   const [only] = panel.sections;
   return (
-    <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
+    <aside id={id} aria-label="Findings" data-tour="findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
       <fieldset disabled={locked !== undefined} className="contents">
         <div className="flex items-center gap-2 px-4 pt-4 pb-2">
           <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
@@ -221,6 +221,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
             disabled={!review.canConfirm}
             onClick={() => setAsking("confirm")}
             {...why}
+            data-tour="accept"
             className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
           >
             Accept

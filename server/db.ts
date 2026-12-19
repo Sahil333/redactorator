@@ -84,12 +84,18 @@ alter table accounts add column sweep_failing_since integer;
 alter table accounts add column sweep_failure text;
 `;
 
+// Version 5, the tour (docs/designs/walkthrough.md, section 5): whether the account has answered
+// the tour's offer, or hidden the account menu's tour button for good.
+const tourTables = `
+alter table accounts add column tour text not null default 'new' check (tour in ('new', 'answered', 'hidden'));
+`;
+
 /**
  * The file's versions: each entry brings a file from the version before it to its own, and the
  * file's `user_version` says which it has reached. A later change appends an entry that only adds
  * tables or columns, so the release before it still runs on the newer file.
  */
-const migrations: readonly string[] = [firstTables, razorpayTables, planTables, ownerTables];
+const migrations: readonly string[] = [firstTables, razorpayTables, planTables, ownerTables, tourTables];
 
 /** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
 export function openDatabase(path: string): Db {

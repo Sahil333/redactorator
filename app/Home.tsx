@@ -17,6 +17,9 @@ import type { Waiting } from "./useProjectsFolder";
 /** The page's heading, which takes focus when the last message in the notification area is dismissed. */
 const HOME_HEADING_ID = "home-heading";
 
+/** Puts focus on the projects page's heading, once the page shows. */
+export const focusHome = () => requestAnimationFrame(() => document.getElementById(HOME_HEADING_ID)?.focus());
+
 /** A project on the list that can be read. */
 type Listed = Extract<ProjectSummary, { readonly id: string }>;
 
@@ -95,7 +98,7 @@ const steps: readonly { readonly title: string; readonly text: string; readonly 
 
 function Steps() {
   return (
-    <ol className="grid gap-3 sm:grid-cols-3">
+    <ol data-tour="projects" className="grid gap-3 sm:grid-cols-3">
       {steps.map((step, index) => (
         <li key={step.title} className="flex flex-col gap-2 rounded-lg border border-rule bg-paper-raised p-4">
           <span aria-hidden="true" className="flex gap-1.5">
@@ -365,7 +368,7 @@ function ProjectTiles({ projects, actions, can, children }: {
   const { current, archived, unreadable } = sortEntries(projects);
   return (
     <>
-      <ul className={tiles}>
+      <ul data-tour="projects" className={tiles}>
         {children}
         {current.map((listed) => (
           <ProjectTile key={listed.folder} listed={listed} actions={actions} can={can} />

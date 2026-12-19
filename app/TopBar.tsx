@@ -275,6 +275,7 @@ function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode
         label={cleaned.shown ? "Show original pages" : outputPages[mode].show}
         icon="eye"
         aria-pressed={cleaned.shown}
+        data-tour="eye"
         aria-disabled={(cleaned.making && !cleaned.shown) || undefined}
         disabled={away || (!cleaned.shown && waits(editing))}
         onClick={cleaned.onToggle}
@@ -296,6 +297,7 @@ function DownloadButton({ editing, mode, result }: { readonly editing: Editing |
       aria-disabled={cleaned.making || cleaned.saving || undefined}
       disabled={editing.away || waits(editing)}
       onClick={cleaned.onDownload}
+      data-tour="download"
     />
   );
 }
@@ -318,6 +320,7 @@ function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: 
       title={why}
       disabled={editing.busy || editing.away || !editing.canApprove}
       onClick={editing.onApprove}
+      data-tour="approve"
       className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
     >
       Approve

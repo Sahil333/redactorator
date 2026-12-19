@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetFolder } from "../projectsFolder";
 import { loadNewVersion } from "../serviceWorker";
 import { browserAllowance } from "./allowance";
-import { checkIn, secondsNow, signOut as endSession, signOutPending, type CheckIn } from "./client";
+import { checkIn, secondsNow, sendTour, signOut as endSession, signOutPending, type CheckIn, type TourState } from "./client";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
 import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type RunningAccount } from "./state";
 
@@ -150,9 +150,18 @@ export function useAccount() {
     await check();
   }, [check]);
 
+  /** Records the account's answer to the tour's offer, or that it hid the tour button, here at once and on the server; a hidden button stays hidden. */
+  const setTour = useCallback((tour: Exclude<TourState, "new">) => {
+    const current = shown.current;
+    if (current?.page !== "app" || current.account.tour === "hidden") return;
+    shown.current = { page: "app", account: { ...current.account, tour } };
+    setGate(shown.current);
+    void sendTour(tour);
+  }, []);
+
   const setLeaveStep = useCallback((step: LeaveStep | undefined) => {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, allowance };
+  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, setTour, allowance };
 }

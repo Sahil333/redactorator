@@ -91,7 +91,7 @@ test.describe("signing in with an emailed code", () => {
   });
 });
 
-test("the check-in carries the session cookie and nothing else, and answers the account's id, state and address only", async ({ page, context }) => {
+test("the check-in carries the session cookie and nothing else, and answers the account's id, state, address and where it is with the tour only", async ({ page, context }) => {
   const requests: Request[] = [];
   context.on("request", (request) => requests.push(request));
 
@@ -106,7 +106,7 @@ test("the check-in carries the session cookie and nothing else, and answers the 
     expect({ ...(await carried(checkIn)), origin: headers.origin }).toEqual({ method: "GET", body: null, query: "", cookie: `rd_session=${session?.value}`, referrer: undefined, origin: undefined });
   }
   const answer: unknown = await (await checkIns[0]?.response())?.json();
-  expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email, record: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/) });
+  expect(answer).toEqual({ id: expect.stringMatching(/^acct-[a-z2-7]{20}$/), state: "paid", email: sharedAccount.email, tour: "answered", record: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/) });
 });
 
 test.describe("as a free account", () => {

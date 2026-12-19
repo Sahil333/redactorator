@@ -19,6 +19,7 @@ export function ModeSwitch({ mode, onMode, held }: { readonly mode: Mode; readon
         <label
           key={option.id}
           title={option.label}
+          data-tour={option.id}
           className={`grid h-7 w-8 cursor-pointer place-items-center rounded text-ink hover:bg-paper-sunk has-checked:bg-paper-sunk has-checked:shadow-[inset_0_0_0_1px_var(--color-field)] ${held === "saving" ? "has-disabled:cursor-progress" : "has-disabled:cursor-not-allowed"} has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}
         >
           <input type="radio" name="output-mode" aria-label={option.label} checked={mode === option.id} disabled={held !== undefined} onChange={() => onMode(option.id)} className="sr-only" />

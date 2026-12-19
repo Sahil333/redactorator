@@ -3340,6 +3340,22 @@ def write_leak_entries(path: Path) -> None:
     path.write_text(head + ",\n" + ",\n".join(entry_text(entry) for entry in leak_entries()) + "\n]\n")
 
 
+# app/public/demo-letter.pdf: the tour's demo letter (docs/designs/walkthrough.md, section 4), which
+# ships with the app. A client's name to mark by hand; the client's email and phone, with an extension
+# outside the number; the firm's own email and phone, which the tour unticks; and a National Insurance
+# number, which only the United Kingdom's patterns find. Every value is made up; the addresses and
+# numbers are of the kinds kept for examples and drama.
+DEMO_LETTER = [(720, "Hartley & Webb, Solicitors. office@example.org, +44 161 496 0000"),
+               (680, "Letter of engagement"),
+               (650, "Dear Amara Okafor,"),
+               (626, "We are pleased to act for you in the sale of 14 Orchard Lane, Bath."),
+               (602, "Your National Insurance number is CE 29 48 61 B."),
+               (578, "We will write to amara.okafor@example.com,"),
+               (554, "or call you on +44 20 7946 0123 ext. 214."),
+               (518, "Yours sincerely,"),
+               (494, "Hartley & Webb")]
+
+
 if __name__ == "__main__":
     for name, build in [("one-word", one_word), ("image", image), ("rotated-cropped", rotated_cropped),
                         ("encrypted", encrypted), ("cross-page", cross_page), ("masked-image", masked_image),
@@ -3373,5 +3389,8 @@ if __name__ == "__main__":
     for name, build in PHASE_7.items():
         (FIXTURES / name).write_bytes(build())
         print(f"wrote fixtures/{name}")
+    demo = FIXTURES.parent / "app" / "public" / "demo-letter.pdf"
+    demo.write_bytes(letter(DEMO_LETTER))
+    print("wrote app/public/demo-letter.pdf")
     write_leak_entries(Path(__file__).resolve().parent / "leak-vectors.json")
     print("wrote phase 7's entries into tests/oracle/leak-vectors.json")
