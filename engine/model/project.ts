@@ -6,6 +6,9 @@ import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
 import type { KindId } from "./modelSpec";
 
+/** The hidden folder that holds the app's records: in each project's folder, and at the store's root for the settings. */
+export const RECORDS_FOLDER = ".localguard";
+
 /** Names one document in a project. */
 export type DocumentId = Brand<string, "DocumentId">;
 

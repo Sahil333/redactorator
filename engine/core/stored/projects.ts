@@ -24,6 +24,7 @@ import {
 import {
   defaultSettings,
   everyDocument,
+  RECORDS_FOLDER,
   type DocumentId,
   type Project,
   type ProjectDocument,
@@ -36,8 +37,7 @@ import { stateJson } from "../formats/findings";
 import { findingsFiles, modelFindingsFiles, readHits } from "./findings";
 import { readModelHits } from "./modelFindings";
 
-const RECORDS = ".localguard";
-const SETTINGS_FILE = `${RECORDS}/settings.json`;
+const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
 // `folder` is "" for the store's root, as when one project's own folder is imported.
 const inFolder = (folder: string, name: string) => (folder === "" ? name : `${folder}/${name}`);
 const decoder = new TextDecoder();
@@ -46,7 +46,7 @@ const decoder = new TextDecoder();
 export type ProjectSource = ReaderTag | "root";
 
 /** The folder of a project's records from `source`: its reader folder, or `.localguard/` itself. */
-export const recordsIn = (folder: string, source: ProjectSource) => inFolder(folder, source === "root" ? RECORDS : `${RECORDS}/${source}`);
+export const recordsIn = (folder: string, source: ProjectSource) => inFolder(folder, source === "root" ? RECORDS_FOLDER : `${RECORDS_FOLDER}/${source}`);
 const projectFile = (folder: string, source: ProjectSource) => `${recordsIn(folder, source)}/project.json`;
 const textFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/text/${id}.json`;
 const imagesFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/images/${id}.json`;
@@ -131,9 +131,9 @@ function tagParts(tag: ReaderTag): { readonly format: string; readonly number: n
  * is none.
  */
 async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Promise<{ readonly source: ProjectSource; readonly file: Uint8Array } | undefined> {
-  if (!(await store.folders(folder)).includes(RECORDS)) return undefined;
+  if (!(await store.folders(folder)).includes(RECORDS_FOLDER)) return undefined;
   const own = tagParts(tag);
-  const tags = (await store.folders(inFolder(folder, RECORDS))).filter(isReaderTag).filter((name) => {
+  const tags = (await store.folders(inFolder(folder, RECORDS_FOLDER))).filter(isReaderTag).filter((name) => {
     const { format, number } = tagParts(name);
     return format === own.format && number <= own.number;
   });
@@ -155,7 +155,7 @@ export async function readProject(store: Store, folder: string, tag: ReaderTag):
 export type ProjectEntries = readonly (ReadProject | UnreadableProject)[];
 
 export async function listProjects(store: Store, tag: ReaderTag): Promise<ProjectEntries> {
-  const folders = (await store.folders("")).filter((folder) => folder !== RECORDS);
+  const folders = (await store.folders("")).filter((folder) => folder !== RECORDS_FOLDER);
   const entries = await Promise.all(folders.map((folder) => readProject(store, folder, tag)));
   return entries.filter((entry) => entry !== undefined);
 }
@@ -239,7 +239,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
     for (const each of added) {
       const { id, file, bytes, sha256, reading, toRead, format } = each;
       // The original keeps its own name, and so its type; one with no name left is named by its format.
-      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS]);
+      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS_FOLDER]);
       taken.push(name);
       const document: ProjectDocument = {
         id,
@@ -296,7 +296,7 @@ export const readWorking = (store: Store, folder: string, tag: ReaderTag, docume
  * part way. Never `.localguard`, nor the folder the model is kept in.
  */
 async function intoNewFolder<T>(store: Store, name: string, fill: (folder: string) => Promise<T>): Promise<T> {
-  const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS, modelsFolder]);
+  const folder = unique(safeName(name, "Project"), [...(await store.folders("")), RECORDS_FOLDER, modelsFolder]);
   try {
     return await fill(folder);
   } catch (error) {
@@ -342,7 +342,7 @@ export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (target) => {
     for (const document of everyDocument(project)) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
-    await copyFolder(store, `${folder}/${RECORDS}`, store, `${target}/${RECORDS}`);
+    await copyFolder(store, `${folder}/${RECORDS_FOLDER}`, store, `${target}/${RECORDS_FOLDER}`);
     const copied = await inTag(store, { ...read, folder: target }, tag);
     const copy = { folder: target, project: { ...copied, id, name, created: new Date().toISOString() } };
     await saveProject(store, copy, tag);
@@ -450,7 +450,7 @@ async function moveSettings(from: Store, into: Store): Promise<void> {
     if ((await into.read(SETTINGS_FILE)) === undefined) await saveSettings(into, moving);
     else if (customTypes.length > there.customTypes.length) await saveSettings(into, { ...there, customTypes });
   }
-  await from.remove(RECORDS);
+  await from.remove(RECORDS_FOLDER);
 }
 
 /**

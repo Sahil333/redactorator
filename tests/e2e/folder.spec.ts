@@ -334,5 +334,5 @@ test("Import a project copies in a project folder, which opens with the same mar
   await expect(notifications(page).getByRole("alert")).toContainText("That folder holds projects rather than being one.");
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
-  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project.");
+  await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .localguard folder.");
 });

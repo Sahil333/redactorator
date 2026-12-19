@@ -876,7 +876,8 @@ export async function storedNamesIn(page: Page, path: string): Promise<string[]>
 export async function standInForFolderPicker(page: Page, path: string): Promise<void> {
   const install = (path: string) =>
     Reflect.set(window, "showDirectoryPicker", async ({ id }: { readonly id?: string }) => {
-      Reflect.set(window, "pickerIds", [...(Reflect.get(window, "pickerIds") ?? []), id]);
+      const ids: unknown = Reflect.get(window, "pickerIds");
+      Reflect.set(window, "pickerIds", [...(Array.isArray(ids) ? ids : []), id]);
       let folder = await navigator.storage.getDirectory();
       for (const name of path.split("/")) folder = await folder.getDirectoryHandle(name, { create: true });
       return folder;
