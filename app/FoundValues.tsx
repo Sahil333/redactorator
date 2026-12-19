@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import { rangeBoxes } from "../engine/model/pageText";
+import { asksToPick } from "./FindingRow";
 import { boxStyle, findingPlaceId } from "./pageGeometry";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
@@ -26,6 +27,7 @@ interface FoundPlaceProps {
 function FoundPlace({ page, text, finding, place, span, review, shown, onHover }: FoundPlaceProps) {
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
+  const picked = review.picks.some((pick) => pick.key === finding.key && pick.place === place);
   useEffect(() => {
     if (current) firstRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [current]);
@@ -41,10 +43,17 @@ function FoundPlace({ page, text, finding, place, span, review, shown, onHover }
           aria-hidden="true"
           data-finding=""
           {...(!finding.ticked && { "data-unticked": "" })}
-          onClick={() => review.show(finding.key, place)}
+          onClick={(event) => {
+            if (asksToPick(event)) review.pick(finding.key, place);
+            else {
+              review.clearPicks();
+              review.show(finding.key, place);
+            }
+          }}
+          {...(picked && { "data-picked": "" })}
           onPointerEnter={() => onHover(true)}
           onPointerLeave={() => onHover(false)}
-          className={`absolute cursor-pointer rounded-[1px] outline-[1.5px] ${finding.ticked ? "outline-mark outline-dashed" : "outline-ink-muted outline-dotted"} ${current ? "bg-mark-wash" : ""}`}
+          className={`absolute cursor-pointer rounded-[1px] ${picked ? "bg-accent/15 outline-2 outline-accent" : `outline-[1.5px] ${finding.ticked ? "outline-mark outline-dashed" : "outline-ink-muted outline-dotted"}`} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
         />
       ))}

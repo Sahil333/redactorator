@@ -38,6 +38,40 @@ function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonl
 }
 
 /**
+ * The bar over the rows while findings are picked to merge (docs/designs/merge-findings.md): how
+ * many are picked, Merge, which says why when it can't merge them, and Clear.
+ */
+function MergeBar({ review, onCleared }: { readonly review: OpenReview; readonly onCleared: () => void }) {
+  const { picks, mergeRefusal } = review;
+  if (picks.length === 0) return null;
+  return (
+    <div className="flex items-center gap-2 border-b border-rule bg-accent-wash px-4 py-2">
+      <span className="flex-1 text-sm font-semibold text-accent">{picks.length} picked</span>
+      <button
+        type="button"
+        disabled={mergeRefusal !== undefined}
+        title={mergeRefusal}
+        aria-description={mergeRefusal}
+        onClick={review.merge}
+        className="min-h-6 shrink-0 rounded-md bg-accent px-3 py-1 text-sm font-semibold whitespace-nowrap text-paper-raised enabled:hover:bg-accent/85 disabled:opacity-40"
+      >
+        Merge
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          review.clearPicks();
+          onCleared();
+        }}
+        className="min-h-6 shrink-0 rounded-md border border-rule bg-paper-raised px-3 py-1 text-sm whitespace-nowrap hover:bg-paper-sunk"
+      >
+        Clear
+      </button>
+    </div>
+  );
+}
+
+/**
  * A document's findings panel, in the marks panel's place: the rows of every stage's findings
  * review in one list, a section per stage under a header that says where the stage is, and one
  * Close and one Accept for them all (docs/designs/model-stage.md, appendix C). A run of the
@@ -55,7 +89,15 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
   const ticked = review.findings.filter((finding) => finding.ticked).length;
   const [only] = panel.sections;
   return (
-    <aside id={id} aria-label="Findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
+    <aside
+      id={id}
+      aria-label="Findings"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && review.picks.length > 0) review.clearPicks();
+      }}
+      className="flex min-h-0 shrink-0 flex-col bg-paper-raised"
+      style={{ width }}
+    >
       <fieldset disabled={locked !== undefined} className="contents">
         <div className="flex items-center gap-2 px-4 pt-4 pb-2">
           <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
@@ -66,7 +108,11 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
         </div>
         {locked !== undefined && <p className="px-4 pb-2 text-xs text-ink-muted">{locked}</p>}
         {!panel.headed && only?.notice !== undefined && <PanelNotice line={only.notice} />}
+        <p className="sr-only" aria-live="polite">
+          {review.pickSaid}
+        </p>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
+          <MergeBar review={review} onCleared={() => headingRef.current?.focus()} />
           {panel.headed ? (
             panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)
           ) : (
@@ -116,6 +162,8 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
                 typeOptions={typeOptions}
                 selectedPlace={review.selected?.key === finding.key ? review.selectedPlace : undefined}
                 pickedByPointer={pointerPick === finding.key}
+                picked={review.picks.some(({ key }) => key === finding.key)}
+                onPick={() => review.pick(finding.key)}
                 onTicked={(on) => review.setTicked(finding.key, on)}
                 onSelect={() => review.select(finding.key)}
                 onShow={(place) => review.show(finding.key, place)}

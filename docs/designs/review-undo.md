@@ -70,8 +70,10 @@ this one takes precedence; each of those says so where it changed.
 *   **The review** (`slices/findings.ts`, `reviewKeeping`) wraps the findings
     slice: `SessionParts.findings` is now a `HistoryPart`, its reviews in
     `present`. A snapshot is each open stage's `changes` by finding key
-    (`ReviewEdits`). A later merge of two findings, which is planned, adds
-    what it changes to that snapshot and is one more step.
+    (`ReviewEdits`). A merge of findings, built since
+    ([merge-findings.md](./merge-findings.md)), is one more step: it is
+    stored as a change of the merged value's key, so the snapshot holds it
+    as it is.
 *   **Records.** `findingChanged` now names each stage's keys and change it
     makes, the step's tag (`ReviewStep`), and a `join` token for an edge
     moved from the keyboard. `reviewUndo` and `reviewRedo` step, and

@@ -4,7 +4,7 @@
 import { packOrder, runEndings, type RunRecord } from "../../model/detection";
 import { detectionErrorCodes } from "../../model/errors";
 import { isMarkType } from "../../model/markTypes";
-import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type Hit } from "../../model/findings";
+import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type Hit, type Join } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../model/guards";
 import { parseHit } from "../../detect-protocol/parse";
@@ -57,13 +57,21 @@ function parseMove(value: unknown): EdgeMove | undefined {
   return isText(removes) && removes !== "" ? { edge, removes } : undefined;
 }
 
+function parseJoin(value: unknown): Join | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  const [first, last]: unknown[] = value;
+  return isText(first) && first !== "" && isText(last) && last !== "" ? [first, last] : undefined;
+}
+
 // A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.
 function parseChange(value: unknown): FindingChange | undefined {
   if (!isRecord(value) || value.candidate !== undefined || value.edge !== undefined) return undefined;
   const { ticked, type } = value;
   const moves = value.moves === undefined ? undefined : parseAll(value.moves, parseMove);
-  if ((ticked !== undefined && typeof ticked !== "boolean") || (type !== undefined && !(isText(type) && isMarkType(type))) || (value.moves !== undefined && moves === undefined)) return undefined;
-  return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }), ...(moves !== undefined && { moves }) };
+  const joins = value.joins === undefined ? undefined : parseAll(value.joins, parseJoin);
+  if ((ticked !== undefined && typeof ticked !== "boolean") || (type !== undefined && !(isText(type) && isMarkType(type)))) return undefined;
+  if ((value.moves !== undefined && moves === undefined) || (value.joins !== undefined && joins === undefined)) return undefined;
+  return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }), ...(moves !== undefined && { moves }), ...(joins !== undefined && { joins }) };
 }
 
 function parseChanges(value: unknown): ReadonlyMap<string, FindingChange> | undefined {

@@ -19,6 +19,8 @@ export function stepText(step: ReviewStep): string {
       return `type of ${step.text}`;
     case "edges":
       return `edges of ${step.text}`;
+    case "merged":
+      return `merge of ${step.text}`;
     case "allTicked":
       return "tick all";
     case "allUnticked":
@@ -32,12 +34,14 @@ export const steppedText = (step: ReviewStep, direction: "undo" | "redo") => `${
 /**
  * Selects the row an undone or redone step changed at its first place, as a click on the page
  * does: its group opens, it comes into view and so does the place on the pages. Focus stays where
- * it was. A step of every row selects none.
+ * it was. A step of every row selects none. An undone merge selects its first part, and a redone
+ * one the merged row, each of which may be a row only once the step has landed.
  */
-export function showStepped(step: ReviewStep, review: OpenReview | undefined) {
+export function showStepped(step: ReviewStep, direction: "undo" | "redo", review: OpenReview | undefined) {
   if (!("key" in step) || review === undefined) return;
-  const place = review.findings.find(({ key }) => key === step.key)?.places[0];
-  if (place === undefined) return;
-  review.show(step.key, 0);
-  showFindingPlace(step.key, 0, place.page);
+  const key = step.change === "merged" && direction === "undo" ? step.first : step.key;
+  review.clearPicks();
+  review.show(key, 0);
+  const place = review.findings.find((finding) => finding.key === key)?.places[0];
+  if (place !== undefined) showFindingPlace(key, 0, place.page);
 }

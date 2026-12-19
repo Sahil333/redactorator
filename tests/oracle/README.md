@@ -329,6 +329,7 @@ rotation and crop applied):
 | `auto-pages.pdf` | 612 × 792, twelve pages | "Statement page N" on each page, and a different card number on pages 1, 5 and 12: `4666 6666 6666 6669`, `4777 7777 7777 7778` and `4888 8888 8888 8887` |
 | `auto-edges.pdf` | 612 × 792 | Six lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held", "Member 4471-2290-5531 since 2019", "Member card 4471 2290 5531 renewed" and "Card 4471.2290 issued", for moving the edges of a found value |
 | `auto-moves.pdf` | 612 × 792 | Five lines in 12 pt Helvetica at x 72, from y 700 down by 30: "Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held", "Member ID: MBR-44718290" and "Member No: 44718290", for moving the edges of one place of a found value |
+| `merge-names.pdf` | 612 × 792, four pages | Lines in 12 pt Helvetica at x 72, from y 700 down by 30. Page 1: "I, Shams Hasan Rizvi, of 14 Park Road, state as follows."; page 2: "The lease was signed by Shams" and "Hasan Rizvi in front of the agent.", the name broken over the two lines; page 3: "Later Shams called Priya Natarajan and Hasan Rizvi."; page 4: "Card number 4111 1111 1111 1111", for merging the parts of a name the model splits |
 
 ### Phase 7's fixtures
 

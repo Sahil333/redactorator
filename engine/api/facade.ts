@@ -179,6 +179,13 @@ export interface Session {
      */
     setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged: boolean): Result<void>;
     /**
+     * Merges the findings `picks` names, each by its key and the index of its place, into one: the
+     * text from the first picked place's start to the last one's end, on one page, as one undo step.
+     * It applies there and wherever the same text runs from a place of the first to one of the last
+     * (docs/designs/merge-findings.md). Gives the merged value's key and its text at the place picked.
+     */
+    merge(document: DocumentId, stage: Stage, picks: readonly { readonly key: string; readonly place: number }[]): Result<{ readonly key: string; readonly text: string }>;
+    /**
      * Makes the marks and the rejected values of every open findings review of the document, in
      * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is
      * going on the document. The app asks first.

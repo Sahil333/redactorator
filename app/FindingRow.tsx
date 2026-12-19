@@ -97,8 +97,22 @@ function PencilIcon() {
   );
 }
 
-/** The value as found: a link that selects it at its first place, or plain text for a value with no place. */
-function FindingTitle({ id, finding, selected, onSelect }: { readonly id: string; readonly finding: Finding; readonly selected: boolean; readonly onSelect: () => void }) {
+/** The key help of a row's value, for a screen reader only (docs/designs/merge-findings.md, section 2). */
+const pickHelp = "Control+Enter, or Command+Enter on a Mac, picks it to merge with other findings.";
+
+/** Whether a click or a key press asks to pick: Cmd on a Mac, Ctrl elsewhere. */
+export const asksToPick = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => event.metaKey || event.ctrlKey;
+
+interface FindingTitleProps {
+  readonly id: string;
+  readonly finding: Finding;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+  readonly onPick: () => void;
+}
+
+/** The value as found: a link that selects it at its first place, or with Cmd or Ctrl picks it; plain text for a value with no place. */
+function FindingTitle({ id, finding, selected, onSelect, onPick }: FindingTitleProps) {
   const [first] = finding.places;
   if (first === undefined) {
     return (
@@ -112,6 +126,18 @@ function FindingTitle({ id, finding, selected, onSelect }: { readonly id: string
       id={id}
       page={first.page}
       onFollow={onSelect}
+      aria-description={pickHelp}
+      onClickCapture={(event) => {
+        if (!asksToPick(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onPick();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !asksToPick(event)) return;
+        event.preventDefault();
+        onPick();
+      }}
       {...(selected && { "aria-current": "true" })}
       className={`block min-h-6 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
     >
@@ -169,6 +195,10 @@ interface FindingRowProps {
   /** Whether its type was last picked with the pointer in its candidates' picker. */
   readonly pickedByPointer: boolean;
   readonly onChoose: (type: MarkType, byPointer: boolean) => void;
+  /** Whether it is picked to merge. */
+  readonly picked: boolean;
+  /** Adds it to the findings picked to merge, or takes it out. */
+  readonly onPick: () => void;
 }
 
 /**
@@ -176,7 +206,7 @@ interface FindingRowProps {
  * else the type with a pencil to change it), its places, why it was found, and where its edges
  * were moved.
  */
-export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onSelect, onShow, onChoose }: FindingRowProps) {
+export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onSelect, onShow, onChoose, picked, onPick }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
   const [picking, setPicking] = useState(false);
@@ -194,7 +224,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
       data-text={finding.text}
       data-identifier={finding.type}
       data-places={finding.places.length}
-      className={`group relative flex items-start gap-2 border-b border-rule px-4 py-2 ${selected ? "bg-mark-wash" : ""}`}
+      className={`group relative flex items-start gap-2 border-b border-rule px-4 py-2 ${picked ? "bg-accent-wash shadow-[inset_3px_0_0_var(--color-accent)]" : selected ? "bg-mark-wash" : ""}`}
     >
       <input
         type="checkbox"
@@ -204,7 +234,12 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
         className="mt-1 size-4 shrink-0 accent-accent"
       />
       <div className="min-w-0 flex-1">
-        <FindingTitle id={textId} finding={finding} selected={selected} onSelect={onSelect} />
+        <div className="flex items-baseline gap-2">
+          <div className="min-w-0 flex-1">
+            <FindingTitle id={textId} finding={finding} selected={selected} onSelect={onSelect} onPick={onPick} />
+          </div>
+          {picked && <span className="shrink-0 text-xs font-semibold text-accent">Picked</span>}
+        </div>
         <p className="flex items-center gap-1 text-xs text-ink-muted">
           {several ? (
             <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />

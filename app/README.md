@@ -79,8 +79,8 @@ Auto mode lives in the Workspace: the Auto button and the patterns chip in
 the top bar (`AutoControls`, `Patterns`), and the findings panel, which
 takes the marks panel's place while a document's findings review is open
 (`FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
-unticks, picks another type or moves an edge, and confirms; the engine then
-turns the ticked found values into marks. Which identifiers each choice adds
+unticks, picks another type, moves an edge or merges findings, and confirms;
+the engine then turns the ticked found values into marks. Which identifiers each choice adds
 is listed in [engine/detect/README.md](../engine/detect/README.md).
 
 Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and
@@ -418,7 +418,11 @@ open review still decides the button first.
   when stopped, red when an error ended it; or that the model could not be
   used), and its rows under a heading per type (`TypeGroups`), a retyped row
   moving to its new type's group with focus on its type control
-  (docs/designs/panels-and-page.md); then Close and Accept, which never change their words or
+  (docs/designs/panels-and-page.md). While findings are picked to merge, a
+  bar over the rows says how many, with Merge, disabled with the reason as
+  its description and hover text, and Clear, which puts focus on the heading;
+  Escape in the panel clears the pick too, and a visually hidden live region
+  says each pick and the merge (docs/designs/merge-findings.md). Then Close and Accept, which never change their words or
   size. While the run is going both are disabled, with "Auto is still running.
   Wait for it to finish, or press Stop." as their description and hover text.
   Each opens its dialog first, which counts the rows of every section; the
@@ -437,7 +441,12 @@ open review still decides the button first.
   control's description says that the type can be changed in place of
   unticking it. The row's
   `data-text`, `data-identifier` and `data-places` give tests the value, its
-  identifier id and its number of places.
+  identifier id and its number of places. Cmd or Ctrl with a click on the
+  value, or with Enter, picks the row to merge at the place gone to last, or
+  its first; a picked row is tinted in the accent colour and says "Picked".
+  `FoundValues` picks the place clicked with Cmd or Ctrl, and outlines a
+  picked place in the accent colour; a plain click there or on a row's value
+  clears the pick. The pick is `useFindings`' own state, never the engine's.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
   asks one question, with Cancel focused, and another answer at the left end
   of the buttons' row when it has one. `ConfirmFindingsDialog`,
