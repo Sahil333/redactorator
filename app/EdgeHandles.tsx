@@ -4,7 +4,7 @@ import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
 import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
-import { boxStyle, pointOnPage } from "./pageGeometry";
+import { boxStyle, findingPlaceId, pointOnPage } from "./pageGeometry";
 
 type Edge = "start" | "end";
 
@@ -13,10 +13,13 @@ interface EdgeHandlesProps {
   readonly text: PageText;
   /** The selected finding, whose spans on this page get handles. */
   readonly finding: Finding;
+  /** Which of its places was gone to last. */
+  readonly shownPlace: number;
   /** Counts the selections that put focus on the start handle of the finding's first place; undefined after one that did not. */
   readonly selections: number | undefined;
   /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
   readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
+  readonly moving: EdgeMoving;
 }
 
 /**
@@ -53,12 +56,44 @@ function movedTo(span: FindingPlace, edge: Edge, offset: number): FindingPlace |
 
 const steps: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
 
+/** How far, in CSS pixels, an edge handle takes the pointer on either side of its edge; a found value's cross sits past it (PlaceCross). */
+export const HANDLE_REACH = 5;
+
 // Handles are placed as shares of the page, as the marks are.
 const handleStyle = (page: PageModel, box: Box, edge: Edge) => ({
-  left: `calc(${((edge === "start" ? box.x0 : box.x1) / page.width) * 100}% - 5px)`,
+  width: HANDLE_REACH * 2,
+  left: `calc(${((edge === "start" ? box.x0 : box.x1) / page.width) * 100}% - ${HANDLE_REACH}px)`,
   top: `${(box.y0 / page.height) * 100}%`,
   height: `${((box.y1 - box.y0) / page.height) * 100}%`,
 });
+
+// How long after the last arrow press the found value's cross shows again.
+const NUDGE_SETTLES_MS = 500;
+
+/**
+ * Whether an edge of the selected finding is being moved: from the press of a handle to its release,
+ * or until 0.5 seconds after the last arrow press on one. Its cross hides meanwhile (FoundValues).
+ */
+export function useEdgeMoving() {
+  const [moving, setMoving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    moving,
+    /** A handle was pressed (true) or let go (false). */
+    dragging: (on: boolean) => {
+      clearTimeout(timer.current);
+      setMoving(on);
+    },
+    nudged: () => {
+      clearTimeout(timer.current);
+      setMoving(true);
+      timer.current = setTimeout(() => setMoving(false), NUDGE_SETTLES_MS);
+    },
+  };
+}
+
+export type EdgeMoving = Omit<ReturnType<typeof useEdgeMoving>, "moving">;
 
 interface HandleProps {
   readonly page: PageModel;
@@ -72,10 +107,11 @@ interface HandleProps {
   readonly focusOn: number | undefined;
   readonly onDraft: (span: FindingPlace | undefined) => void;
   readonly onEdges: (span: FindingPlace, nudged: boolean) => void;
+  readonly moving: EdgeMoving;
 }
 
 /** One edge of one place's span: moved a letter at a time from the keyboard, or dragged, which sets the edge where it is let go. */
-function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges }: HandleProps) {
+function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges, moving }: HandleProps) {
   const ref = useRef<HTMLDivElement>(null);
   /** While dragging: the span as the drag began, and as it is now. */
   const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
@@ -87,6 +123,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
     const step = steps[event.key];
     if (step === undefined) return;
     event.preventDefault();
+    moving.nudged();
     const next = stepped(text, span, edge, step);
     if (next !== undefined) onEdges(next, true);
   }
@@ -105,6 +142,7 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
   function onPointerUp() {
     const drag = dragged.current;
     dragged.current = undefined;
+    moving.dragging(false);
     onDraft(undefined);
     if (drag !== undefined && (drag.to.start !== drag.from.start || drag.to.end !== drag.from.end)) onEdges(drag.to, false);
   }
@@ -124,11 +162,12 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         dragged.current = { from: span, to: span };
+        moving.dragging(true);
       }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="group absolute flex w-2.5 cursor-ew-resize touch-none justify-center outline-none"
+      className="group absolute flex cursor-ew-resize touch-none justify-center outline-none"
       style={handleStyle(page, box, edge)}
     >
       {/* No box around the handle, which would cover the letters beside it: with keyboard focus the bar grows thicker. */}
@@ -137,12 +176,21 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
   );
 }
 
+/** Where showFindingPlace finds a place, brought into view as it first shows, also when its page's text arrives only after a step went there. */
+function PlaceInView({ id, page, box }: { readonly id: string; readonly page: PageModel; readonly box: Box }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+  return <div ref={ref} id={id} aria-hidden="true" className="pointer-events-none absolute" style={boxStyle(page, box)} />;
+}
+
 /**
  * The selected finding's edge handles at each of its places on this page, over the span it marks
  * there, and the span outlined. A move at one place applies at every place where the text it moves
  * over is next to that edge.
  */
-export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHandlesProps) {
+export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges, moving }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
   const { spans } = finding;
@@ -160,11 +208,19 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
         const place = `of the finding, place ${at + 1} of ${spans.length}`;
-        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged) };
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged), moving };
         return [
           ...boxes.map((box, index) => (
-            <div key={`${id}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />
+            <div
+              key={`${id}-${index}`}
+              aria-hidden="true"
+              data-edges=""
+              className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent"
+              style={boxStyle(page, box)}
+            />
           )),
+          // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
+          ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${at}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
           <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
           <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
         ];

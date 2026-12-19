@@ -1,9 +1,10 @@
 // A click on a mark or a found value on its page highlights its row in the panel and brings the row
-// into view; the cross over it removes the mark's value, or unticks the found value, at every place,
-// as its row does; by keyboard, Tab reaches each cross, which highlights its row too (owner's feedback
-// of 2026-12-19, items 5 and 7; docs/designs/panels-and-page.md, sections 5 and 7).
+// into view; the cross on its corner removes the mark's value, or unticks the found value, at every
+// place, as its row does, and an unticked value leaves the page; by keyboard, Tab reaches each cross,
+// which highlights its row too (owner's feedback of 2026-12-19, items 5 and 7, and the fixes after
+// it; docs/designs/panels-and-page.md, sections 5 and 7).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dear, drawBox, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, selectText, tabTo, toScreen, type PointBox } from "./app";
+import { aJaneRoe, approve, dear, drawBox, fixturePath, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, selectText, show, tabTo, toScreen, type PointBox } from "./app";
 import { accept, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -87,6 +88,64 @@ test("the cross over a mark shows while it is pointed at, and a click on it remo
   await expect(cross).toHaveCount(0);
 });
 
+/** The cross's circle, in its outline's colour, inside the wider area that takes its clicks. */
+const circle = (cross: Locator) => cross.locator("[data-badge]");
+const RED = "rgb(179, 38, 30)";
+const BLUE = "rgb(44, 90, 133)";
+
+/** Where the cross sits beside `outlined`: how far its circle's left side and its area's are from the box's right side, and how far the circle's middle is from the box's middle, up or down. */
+async function besideEnd(cross: Locator, outlined: Locator): Promise<{ readonly circle: number; readonly area: number; readonly level: number }> {
+  const [badge, area, box] = await Promise.all([circle(cross).boundingBox(), cross.boundingBox(), outlined.boundingBox()]);
+  if (badge === null || area === null || box === null) throw new Error("The cross or its box is not on screen");
+  const end = box.x + box.width;
+  return { circle: badge.x - end, area: area.x - end, level: badge.y + badge.height / 2 - (box.y + box.height / 2) };
+}
+
+/** The cross is past where an end edge handle takes the pointer (5 px), level with the box's middle. */
+async function expectBesideEnd(cross: Locator, outlined: Locator): Promise<void> {
+  const at = await besideEnd(cross, outlined);
+  expect(at.area).toBeGreaterThanOrEqual(5 - 0.5);
+  expect(Math.abs(at.circle - 6)).toBeLessThanOrEqual(1);
+  expect(Math.abs(at.level)).toBeLessThanOrEqual(1);
+}
+
+test("a mark's cross is a small circle in its outline's colour beside the box's end, with a 24-pixel area that takes its click", async ({ page }) => {
+  await twoMarks(page);
+  await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
+  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  await expect(cross).toHaveCSS("opacity", "1");
+  const mark = page.locator("#page-1 [id^='mark-']").filter({ hasText: "Person" });
+  await expectBesideEnd(cross, mark);
+  expect(await circle(cross).boundingBox()).toMatchObject({ width: 14, height: 14 });
+  expect(await cross.boundingBox()).toMatchObject({ width: 24, height: 24 });
+  await expect(circle(cross)).toHaveCSS("background-color", RED);
+  // Round: its corners' radius is at least half its side.
+  expect(await circle(cross).evaluate((each) => Number.parseFloat(getComputedStyle(each).borderTopLeftRadius))).toBeGreaterThanOrEqual(7);
+
+  // At the area's corner, off the circle, a click still presses it.
+  const area = await cross.boundingBox();
+  if (area === null) throw new Error("The cross is not on screen");
+  await page.mouse.move(area.x + 22, area.y + 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+});
+
+test("the cross of a new mark, which another document's approval brought, is blue as its outline is", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA, letterB);
+  await markText(page, 1, aJaneRoe, "Person");
+  await approve(page, /hides 2 places in letter-b\.pdf/);
+  await show(page, "letter-b.pdf");
+  // Pointing at its row shows its cross.
+  const newRow = marksPanel(page).getByRole("listitem").first();
+  await newRow.hover();
+  const name = await newRow.getByRole("link").textContent();
+  const cross = page.locator("#page-1").getByRole("button", { name: `Remove ${name}`, exact: true }).first();
+  await expect(cross).toHaveCSS("opacity", "1");
+  await expect(circle(cross)).toHaveCSS("background-color", BLUE);
+});
+
 test("the hand over a mark's cross goes once the mark goes another way, with the pointer still", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
@@ -167,6 +226,9 @@ test("zoomed out, with Draw box, a press on a cross that moves a pixel or two dr
   const percent = async () => Number.parseInt((await zoom.getByText(/^\d+%$/).textContent()) ?? "", 10);
   while ((await percent()) > 50) await zoom.getByRole("button", { name: "Zoom out" }).click();
   await page.getByRole("button", { name: "Draw box" }).click();
+  // Away from "Dear" first, past the moment its cross lingers: zoomed out, the cross beside it covers "Jane".
+  await page.mouse.move(...(await toScreen(page, 1, 400, 500)));
+  await page.waitForTimeout(600);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
   const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
@@ -234,7 +296,7 @@ test("a click on a found value on the page selects its row at that place, withou
   await expect(page.locator("[role=slider]:focus")).toHaveCount(0);
 });
 
-test("the cross over a found value unticks its row, every place of it, and its tick ticks it again", async ({ page }) => {
+test("the cross beside a found value unticks its row, every place of it, and the value leaves the page until its row ticks it again", async ({ page }) => {
   await accountReview(page);
   const tick = findingRows(page).getByRole("checkbox");
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
@@ -243,13 +305,116 @@ test("the cross over a found value unticks its row, every place of it, and its t
 
   await foundAt(page, 0).hover();
   await expect(untick.first()).toHaveCSS("opacity", "1");
+  await expect(circle(untick.first())).toHaveCSS("background-color", RED);
+  await expectBesideEnd(untick.first(), foundAt(page, 0));
   await untick.first().click();
   await expect(tick).not.toBeChecked();
-  await expect(page.locator("#page-1 [data-finding][data-unticked]")).toHaveCount(3);
+  // No outline, no cross and nothing to click: an unticked value is not on the page.
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Tick ${account}`, exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: `Tick ${account}`, exact: true }).first().click();
-  await expect(tick).toBeChecked();
-  await expect(page.locator("#page-1 [data-unticked]")).toHaveCount(0);
+  await tick.check();
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(3);
+  await expect(untick).toHaveCount(3);
+  // Back with nothing pointing at it, its crosses stay hidden.
+  for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
+});
+
+test("a selected found value shows its cross past its end edge handle: a drag anywhere on the handle moves the edge, a click on the cross unticks", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  await expect(end).toBeVisible();
+  await expect(untick).toHaveCSS("opacity", "1");
+  const [handle, area] = await Promise.all([end.boundingBox(), untick.boundingBox()]);
+  if (handle === null || area === null) throw new Error("The end handle or the cross is not on screen");
+  expect(area.x).toBeGreaterThanOrEqual(handle.x + handle.width - 0.5);
+
+  // From the top of the end handle, by the cross, to the middle of the letter before the last.
+  const letter = (await foundAt(page, 0).boundingBox())?.width ?? 0;
+  await page.mouse.move(handle.x + handle.width - 1, handle.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 - (letter / 9) * 1.5, handle.y + 4, { steps: 4 });
+  await page.mouse.up();
+  await expect(end).toHaveAttribute("aria-valuetext", "7788 221");
+  await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+
+  await untick.click();
+  await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
+});
+
+test("a selected found value's cross hides while an edge is dragged, until the release", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  await expect(untick).toHaveCSS("opacity", "1");
+  const handle = await end.boundingBox();
+  if (handle === null) throw new Error("The end handle is not on screen");
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.mouse.move(handle.x + handle.width / 2 + 30, handle.y + handle.height / 2, { steps: 3 });
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.mouse.up();
+  await expect(untick).toHaveCSS("opacity", "1");
+});
+
+test("a selected found value's cross hides while an edge moves by the keyboard, and shows again half a second after the last press", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click();
+  await page.mouse.move(0, 0);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  await end.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(untick).toHaveCSS("opacity", "0");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("ArrowRight");
+  // 300 ms after the first press it would be back; the second press keeps it hidden.
+  await page.waitForTimeout(300);
+  await expect(untick).toHaveCSS("opacity", "0", { timeout: 0 });
+  await expect(untick).toHaveCSS("opacity", "1", { timeout: 1000 });
+});
+
+test("an unticked finding's row, selected, shows its edge handles on the page, and nothing else of it", async ({ page }) => {
+  await accountReview(page);
+  await findingRows(page).getByRole("checkbox").uncheck();
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  await findingRows(page).getByRole("link", { name: account, exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeVisible();
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
+});
+
+test("a found value unticked from its row under the pointer, which then moves away, comes back ticked with its crosses hidden", async ({ page }) => {
+  await accountReview(page);
+  const tick = findingRows(page).getByRole("checkbox");
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
+  await foundAt(page, 0).hover();
+  await expect(untick.first()).toHaveCSS("opacity", "1");
+  await tick.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  // Gone from under the pointer, the value hears no leave as the pointer moves away.
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Space");
+  await expect(untick).toHaveCount(3);
+  for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
+});
+
+test("a found value picked to merge has a blue cross, as its outline is", async ({ page }) => {
+  await accountReview(page);
+  await foundAt(page, 0).click({ modifiers: ["ControlOrMeta"] });
+  await expect(foundAt(page, 0)).toHaveAttribute("data-picked");
+  await foundAt(page, 0).hover();
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  await expect(untick).toHaveCSS("opacity", "1");
+  await expect(circle(untick)).toHaveCSS("background-color", BLUE);
 });
 
 test("Tab reaches a found value's cross, which selects its row at that place; Enter unticks it", async ({ page }) => {
@@ -263,7 +428,9 @@ test("Tab reaches a found value's cross, which selects its row at that place; En
   await expect(findingRows(page).getByRole("link", { name: account, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(findingRows(page)).toContainText("Place 1 of 3");
   await page.keyboard.press("Enter");
+  // The cross is gone with its value, so focus goes to the row's tick, which ticks it again.
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
+  await expect(findingRows(page).getByRole("checkbox")).toBeFocused();
 });
 
 // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages, and a card on pages 1, 5 and 12.

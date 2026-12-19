@@ -132,3 +132,24 @@ test("the Stand-ins tab lists its stand-ins under a header row per type, in the 
   await expect(table.getByRole("button", { name: "Person · 1" })).toHaveAttribute("aria-expanded", "false");
   expect((await standInRows(page)).map(([standIn]) => standIn)).toEqual(["PHONE_1"]);
 });
+
+test("the Stand-ins tab's search field keeps its height when an opened group makes the rows longer than the tab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await openApp(page);
+  await openPdf(page, twoValues);
+  await markText(page, 1, twoValuesPhone, "Phone");
+  await markText(page, 1, twoValuesJane, "Person");
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await openStandIns(page);
+  const table = page.getByRole("tabpanel").getByRole("table");
+  const search = page.getByRole("searchbox", { name: "Search stand-ins" });
+  await table.getByRole("button", { name: "Person · 1" }).click();
+  await table.getByRole("button", { name: "Phone · 1" }).click();
+  const folded = await search.boundingBox();
+
+  await table.getByRole("button", { name: "Person · 1" }).click();
+  await table.getByRole("button", { name: "Phone · 1" }).click();
+  expect((await search.boundingBox())?.height).toBe(folded?.height);
+  expect(folded?.height).toBe(32);
+});

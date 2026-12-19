@@ -5,7 +5,7 @@ import type { Box, PageIndex } from "../engine/model/geometry";
 import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
-import { EdgeHandles } from "./EdgeHandles";
+import { EdgeHandles, useEdgeMoving, type EdgeMoving } from "./EdgeHandles";
 import { FoundValues } from "./FoundValues";
 import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
@@ -78,15 +78,24 @@ function lastBox(target: MarkTarget): { readonly page: PageIndex; readonly box: 
 }
 
 /** The edge handles of the findings review's selected finding on `page`, once its text is read. */
-function SelectedEdges({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview | undefined }) {
+interface SelectedEdgesProps {
+  readonly page: PageModel;
+  readonly text: PageText | undefined;
+  readonly review: OpenReview | undefined;
+  readonly moving: EdgeMoving;
+}
+
+function SelectedEdges({ page, text, review, moving }: SelectedEdgesProps) {
   const finding = review?.selected;
   if (review === undefined || finding === undefined || text === undefined) return null;
-  return <EdgeHandles page={page} text={text} finding={finding} selections={review.selections} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
+  return <EdgeHandles page={page} text={text} finding={finding} shownPlace={review.selectedPlace} selections={review.selections} moving={moving} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
 }
 
 /** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, the selected found value's edge handles, and the find bar's matches. */
 export function PageList(props: PageListProps) {
   const { pages, images, texts, marks, pending, tool, typeOptions, lastType, review } = props;
+  // Kept here, not in the engine's state: it changes with each press of an edge handle.
+  const { moving, ...edgeMoving } = useEdgeMoving();
   const selecting = useTextSelection({ pages, tool, texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
   const end = pending && lastBox(pending.target);
 
@@ -107,9 +116,9 @@ export function PageList(props: PageListProps) {
           onMark={(target) => props.onMark({ target, selection: undefined })}
           checked={props.checked.filter((place) => place.page === page.index)}
         >
-          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} />}
+          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} moving={moving} />}
           <SearchMatches page={page} text={texts.get(page.index)} drawn={props.search.get(page.index) ?? []} />
-          <SelectedEdges page={page} text={texts.get(page.index)} review={review} />
+          <SelectedEdges page={page} text={texts.get(page.index)} review={review} moving={edgeMoving} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (
             <PickerAt

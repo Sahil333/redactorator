@@ -3,9 +3,15 @@ import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import { rangeBoxes } from "../engine/model/pageText";
 import { asksToPick } from "./FindingRow";
-import { boxStyle, findingPlaceId } from "./pageGeometry";
+import { boxStyle, findingPlaceId, findingTickId } from "./pageGeometry";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
+
+// A found value is outlined red, or blue while picked to merge; its cross takes the same colour.
+const colours = {
+  found: { outline: "outline-[1.5px] outline-mark outline-dashed", solid: "bg-mark" },
+  picked: { outline: "bg-accent/15 outline-2 outline-accent", solid: "bg-accent" },
+} as const;
 
 interface FoundPlaceProps {
   readonly page: PageModel;
@@ -43,7 +49,6 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
           {...(index === 0 && { id: findingPlaceId(finding.key, place), ref: firstRef })}
           aria-hidden="true"
           data-finding=""
-          {...(!finding.ticked && { "data-unticked": "" })}
           onClick={(event) => {
             if (asksToPick(event)) review.pick(finding.key, place);
             else {
@@ -54,18 +59,21 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
           {...(picked && { "data-picked": "" })}
           onPointerEnter={() => onHover(true)}
           onPointerLeave={() => onHover(false)}
-          className={`absolute cursor-pointer rounded-[1px] ${picked ? "bg-accent/15 outline-2 outline-accent" : `outline-[1.5px] ${finding.ticked ? "outline-mark outline-dashed" : "outline-ink-muted outline-dotted"}`} ${current && !picked ? "bg-mark-wash" : ""}`}
+          className={`absolute cursor-pointer rounded-[1px] ${colours[picked ? "picked" : "found"].outline} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
         />
       ))}
       <PlaceCross
         page={page}
         box={first}
-        label={finding.ticked ? `Untick ${finding.text}` : `Tick ${finding.text}`}
+        label={`Untick ${finding.text}`}
         where={`place ${place + 1} of ${finding.places.length}, page ${page.index + 1}`}
-        icon={finding.ticked ? "cross" : "tick"}
+        colour={colours[picked ? "picked" : "found"].solid}
         shown={shown}
-        onPress={() => review.setTicked(finding.key, !finding.ticked)}
+        onPress={(byKeyboard) => {
+          review.setTicked(finding.key, false);
+          if (byKeyboard) document.getElementById(findingTickId(finding.key))?.focus();
+        }}
         onFocus={() => review.show(finding.key, place)}
         pointer="own"
         onHover={onHover}
@@ -75,17 +83,38 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
 }
 
 /**
- * The open findings review's values on one page, drawn apart from the marks: they are removed only
- * once accepted. Each place is outlined, in dashes while ticked and in grey dots once unticked, and
- * filled while it is the place last gone to. A click on it selects its finding at that place, and
- * its cross unticks the finding, every place of it, or its tick ticks it again.
+ * The open findings review's ticked values on one page, drawn apart from the marks: they are removed
+ * only once accepted. Each place is outlined in dashes, and filled while it is the place last gone
+ * to. A click on it selects its finding at that place, and its cross unticks the finding, every
+ * place of it. An unticked value is not drawn: it is ticked again from its row, or by Undo.
  */
-export function FoundValues({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview }) {
+/** The ticked value pointed at, kept a moment after the pointer leaves it (useLinger), and what points at one or at none. */
+function usePointed(ticked: readonly Finding[]) {
   const [hovered, setHovered] = useState<string>();
-  const pointed = useLinger(hovered);
+  // An unticked value leaves the page under the pointer, which then never leaves it.
+  if (hovered !== undefined && !ticked.some(({ key }) => key === hovered)) setHovered(undefined);
+  return { pointed: useLinger(hovered), point: setHovered };
+}
+
+/** Whether the cross of the value `key` shows: it is pointed at or selected, but not while an edge of the selected one moves. */
+const crossShows = (pointed: string | undefined, selected: string | undefined, moving: boolean) => (key: string) =>
+  !(moving && key === selected) && (key === pointed || key === selected);
+
+interface FoundValuesProps {
+  readonly page: PageModel;
+  readonly text: PageText | undefined;
+  readonly review: OpenReview;
+  /** Whether an edge of the selected finding is being moved, which hides its cross until it settles (useEdgeMoving). */
+  readonly moving: boolean;
+}
+
+export function FoundValues({ page, text, review, moving }: FoundValuesProps) {
+  const ticked = review.findings.filter((finding) => finding.ticked);
+  const { pointed, point } = usePointed(ticked);
   if (text === undefined) return null;
   const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));
-  return review.findings.flatMap((finding) =>
+  const shows = crossShows(pointed, review.selected?.key, moving);
+  return ticked.flatMap((finding) =>
     finding.spans.flatMap((span, place) =>
       span.page === page.index
         ? [
@@ -98,8 +127,8 @@ export function FoundValues({ page, text, review }: { readonly page: PageModel; 
               span={span}
               review={review}
               picked={picked.has(`${place}-${finding.key}`)}
-              shown={review.selected?.key === finding.key || pointed === finding.key}
-              onHover={(on) => setHovered(on ? finding.key : undefined)}
+              shown={shows(finding.key)}
+              onHover={(on) => point(on ? finding.key : undefined)}
             />,
           ]
         : [],

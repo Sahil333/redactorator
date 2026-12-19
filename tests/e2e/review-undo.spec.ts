@@ -109,23 +109,21 @@ test("an untick is one step: the keys and the buttons undo and redo it, each say
   await saysStep(undoButton(page), "Undo", `untick ${member}`);
 });
 
-test("the cross on the page and its tick are steps too; the undone row is selected at its first place", async ({ page }) => {
+test("the cross on the page is a step too; its undo selects the row at its first place and draws the value again", async ({ page }) => {
   await edgesReview(page, accountAndMember, 2);
-  await page.locator(`#finding-0-${keyOf(account)}`).hover();
+  const found = page.locator(`#finding-0-${keyOf(account)}`);
+  await found.hover();
   await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click();
   await expect(tickOf(page, account)).not.toBeChecked();
-  await page.getByRole("button", { name: `Tick ${account}`, exact: true }).first().click();
-  await expect(tickOf(page, account)).toBeChecked();
+  await expect(found).toHaveCount(0);
   await linkOf(page, member).click();
   await expect(linkOf(page, member)).toHaveAttribute("aria-current", "true");
 
   await undoButton(page).click();
-  await expect(tickOf(page, account)).not.toBeChecked();
+  await expect(tickOf(page, account)).toBeChecked();
   await expect(linkOf(page, account)).toHaveAttribute("aria-current", "true");
   await expect(rowOf(page, account)).toContainText("Place 1 of 3");
-  await expect(undoButton(page)).toBeFocused();
-  await undoButton(page).click();
-  await expect(tickOf(page, account)).toBeChecked();
+  await expect(found).toHaveCount(1);
   await expect(undoButton(page)).toBeDisabled();
 });
 
