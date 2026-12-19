@@ -15,7 +15,8 @@ set-up, the pack, and the proof. Slice D2 wrote: the first host, secrets and
 settings, the model, releases, going back, the emergency release and the
 `account` command. Slice D3 wrote the check through Cloudflare and the
 release in use. Slice D4 wrote the alerts, the rebuilt host and the monthly
-line; slice D5 the documents outside `deploy/`.
+line; slice D5 the documents outside `deploy/`. "Sign-in: Auth0 and Google"
+was written on 2026-12-19, after the slices, when it was set up.
 
 Every command below runs from the repository's folder, on an owner's own
 machine unless it says "on the host". That machine needs the Google Cloud
@@ -165,9 +166,8 @@ An owner copies `deploy/settings.example.env` to `deploy/settings.env`, which
 git ignores, puts in the real Auth0 issuer and client id, and runs the
 command below. Both are on the Auth0 application's **Settings** page: the
 client id as it is, and the issuer as `https://<its Domain>/`, with the
-final `/`. Until the production tenant (the design's section 12, step 8)
-they are the development tenant's. Each value is written bare, with no
-quotes:
+final `/`. There is one tenant ("Sign-in: Auth0 and Google"), so these do
+not change. Each value is written bare, with no quotes:
 
 ```sh
 bash deploy/gcp/settings
@@ -183,6 +183,126 @@ It attaches the file, with `BACKUP_BUCKET` and `MODEL_STORE_URL` added from
 --format="value(commonInstanceMetadata.items.redactorator-settings)"` prints
 them. Both owners keep a copy of `deploy/settings.env`; the project's is the
 one that counts.
+
+## Sign-in: Auth0 and Google
+
+Set up on 2026-12-19 by an owner, with Claude driving the owner's browser.
+Nothing here is done by a script. A secret is typed or pasted by the owner
+only.
+
+**One tenant.** The Auth0 tenant the host has used since slice D2 was the
+development one. It was made the production one, and no second tenant was
+made: a tenant's name cannot be changed, and Auth0's Free plan lists one
+tenant. So `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `oidc-client-secret` did not
+change, and nothing changed on the host. Below, `<TENANT DOMAIN>` is the
+host name in `OIDC_ISSUER`.
+
+### The tenant
+
+In Auth0's dashboard, **Settings** → **General**:
+
+1. **Friendly Name**: `LocalGuard AI`. **Support Email**:
+   `hello@localguardai.com`. Save.
+2. **Environment Tag**: **Production**, then confirm in the dialog. See: the
+   tenant's badge at the top left reads PRODUCTION.
+
+### The application
+
+**Applications** → `LocalGuard AI`, a Regular Web Application:
+
+1. **URLs** → **Allowed Callback URLs** holds
+   `https://app.localguardai.com/api/v1/auth/callback`.
+2. **Credentials** → **Client Authentication Methods**: **Client Secret
+   (Post)**.
+3. **Credentials** → **Advanced** → **Trust token endpoint IP header**: on.
+   The switch is here, not under the application's Advanced Settings.
+4. **Connections**: `google-oauth2` and `email` on.
+
+See, after a sign-in with an emailed code: **Monitoring** → **Logs** → the
+`Success Exchange` entry. In its raw data `ip` is the person's own address
+and `client_ip` is the host's outgoing address. A Google sign-in's
+`Success Exchange` shows the host's address in both, which is as it should
+be: the server passes a person's address on only with the emailed-code
+calls (`server/auth.ts`), and the browser's own visit to Auth0 is the
+`Success Login` entry.
+
+### Google sign-in with our own Google client
+
+In Google Cloud's console, in the project, under **Google Auth Platform**,
+signed in as an owner's Workspace user. If the console says "You need
+additional access", the browser has opened it as another Google account:
+switch account at the top right.
+
+1. **Get started**. App name: `LocalGuard AI`. User support email:
+   `hello@localguardai.com`, offered because the owner manages that group.
+   Audience: **External**. Contact: `ops@localguardai.com`. The last step
+   asks the owner to agree to Google's API services user data policy; that
+   is the owner's to tick.
+2. **Branding**. Application home page: `https://localguardai.com`. Privacy
+   policy: `https://localguardai.com/privacy.html`. Terms of Service:
+   `https://localguardai.com/terms.html`. Authorised domains:
+   `localguardai.com` and `auth0.com`, since Auth0's redirect address is on
+   the second. No logo: Google's page says a logo sends the app to a fuller
+   review. Save. See: "Branding changes saved."
+3. **Clients** → **Create client**. Type: **Web application**. Name:
+   `Auth0`. Authorised redirect URI:
+   `https://<TENANT DOMAIN>/login/callback`. The owner clicks **Create**:
+   Google shows the client's id and its secret at that moment.
+4. In Auth0, **Authentication** → **Social** → `google-oauth2`: the owner
+   pastes the client id and the client secret, and saves. See: the next
+   Google sign-in's log has `Success Login` with no "Warning During Login"
+   about Auth0's development keys before it.
+5. In Google Search Console, as the same user: **Add a website** → **Domain**
+   → `localguardai.com`. See: "Ownership auto verified", from the record
+   Workspace put in DNS when mail was set up. No new record is needed.
+6. Back in Google Auth Platform, **Audience** → **Publish app** → **Confirm**.
+   See: "In production". Until this, only the people listed under **Test
+   users** can sign in with Google, and the button is disabled while the
+   Branding page has no privacy policy link.
+7. **Branding** → **Verify branding**. It took about a minute. Then
+   **Publish branding**, within the 7 days the result lasts. See: "Your
+   branding has been verified and is being shown to users." Until then
+   Google's sign-in page names the redirect address's domain, `auth0.com`,
+   not the app. Google's check wants the home page to name the app as the
+   consent screen does, to link to the privacy policy, and both to be on
+   the verified domain.
+
+### Emailed codes through Workspace's relay
+
+1. The relay's setting, as step 1 of "Mail through Workspace's relay (item
+   4)" below. It was left in place by slice D1.
+2. Signed in as `no-reply@localguardai.com`, the owner makes an app password
+   at `https://myaccount.google.com/apppasswords`.
+3. In Auth0, **Branding** → **Email Provider** → **Use my own email
+   provider** → **SMTP Provider**. From:
+   `LocalGuard AI <no-reply@localguardai.com>`. Host:
+   `smtp-relay.gmail.com`. Port: `587`. Username:
+   `no-reply@localguardai.com`. Password: the app password, typed by the
+   owner. Save, then **Send test email**. See: it arrives.
+4. In Auth0, **Authentication** → **Passwordless** → **Email** →
+   **Configure** → **From**: `LocalGuard AI <no-reply@localguardai.com>`.
+   Save. This field is the code email's own sender and is not the
+   provider's. Left at Auth0's default, an address at `auth0.com`, the
+   relay refuses every code: the log shows `Failed Sending Notification`
+   after each `Code/Link Sent`, with "550-5.7.0 Mail relay denied".
+
+See: a code asked for on the app's page arrives, and the log has
+`Code/Link Sent` with no failure after it.
+
+### Still as it was, and to change before the announcement
+
+- The application's **Allowed Callback URLs** also hold two `localhost`
+  addresses, and its **Connections** have `Username-Password-Authentication`
+  on. The real test suite (`tests/real/README.md`) uses both. They come off
+  once that suite has a tenant or an application of its own.
+- The code email's **Subject** and body are Auth0's defaults. The owner
+  changes the wording at the branding stage.
+- The provider's test email landed in the recipient's spam folder, as slice
+  D1's did.
+- The Auth0 account is under one owner's personal address, not `ops@`.
+  **Invite a Member**, in the tenant's menu, adds a second administrator.
+- The tenant showed 15 days left of Auth0's trial of paid features. What
+  the Free plan keeps when it ends was not found on Auth0's pages.
 
 ## The private bucket
 
@@ -226,7 +346,7 @@ command that makes something in Google Cloud for the first time.
 0. Before anything: the two record key pairs made and their public halves on
    `origin/main` (`server/README.md`, "The two real key pairs"), and the
    scripts of `deploy/` on `origin/main`, since `deploy/release` builds only
-   a commit there. On Auth0's development tenant, the application's
+   a commit there. On the Auth0 tenant, the application's
    **Allowed Callback URLs** gain
    `https://app.localguardai.com/api/v1/auth/callback`; sign-in through the
    app's address fails without it.
