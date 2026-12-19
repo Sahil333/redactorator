@@ -180,21 +180,43 @@ interface Merge {
   readonly join: Join;
 }
 
-const mergesIn = (changes: ResolverInput["changes"]): Merge[] => [...changes].flatMap(([key, { joins }]) => (joins ?? []).map((join) => ({ key, join })));
-
 /**
  * One place where `merge` applies: a span of its first part and a later span of its last on the
  * same page, the text from the one's start to the other's end reading as its value. The nearest
- * such last part is taken.
+ * such last part is taken. `byPage`: the spans of each page, in the order of their places.
  */
-function mergedAt(spans: readonly Span[], { key, join: [first, last] }: Merge, pages: ResolverInput["pages"]): FindingPlace | undefined {
-  for (const from of spans) {
-    const chars = from.key === first ? pages.get(from.place.page) : undefined;
+function mergedAt(byPage: ReadonlyMap<PageIndex, readonly Span[]>, { key, join: [first, last] }: Merge, pages: ResolverInput["pages"]): FindingPlace | undefined {
+  for (const [page, spans] of byPage) {
+    const chars = pages.get(page);
     if (chars === undefined) continue;
-    const ends = spans.filter(({ key: other, place }) => other === last && place.page === from.place.page && place.start >= from.place.start && place.end > from.place.end);
-    for (const to of ends.toSorted((a, b) => a.place.end - b.place.end)) {
-      if (keyOf(chars.slice(from.place.start, to.place.end).join("")) === key) return { page: from.place.page, start: from.place.start, end: to.place.end };
+    for (const from of spans) {
+      if (from.key !== first) continue;
+      const ends = spans.filter(({ key: other, place }) => other === last && place.start >= from.place.start && place.end > from.place.end);
+      for (const to of ends.toSorted((a, b) => a.place.end - b.place.end)) {
+        if (keyOf(chars.slice(from.place.start, to.place.end).join("")) === key) return { page, start: from.place.start, end: to.place.end };
+      }
     }
+  }
+  return undefined;
+}
+
+/** The spans of each page, in the order of `spans`. */
+function spansByPage(spans: readonly Span[]): Map<PageIndex, Span[]> {
+  const byPage = new Map<PageIndex, Span[]>();
+  for (const span of spans) {
+    const onPage = byPage.get(span.place.page) ?? [];
+    byPage.set(span.place.page, onPage);
+    onPage.push(span);
+  }
+  return byPage;
+}
+
+/** The first place where one of `merges` applies, and that merge. */
+function firstMerge(spans: readonly Span[], merges: readonly Merge[], pages: ResolverInput["pages"]): { readonly merge: Merge; readonly place: FindingPlace } | undefined {
+  const byPage = spansByPage(spans);
+  for (const merge of merges) {
+    const place = mergedAt(byPage, merge, pages);
+    if (place !== undefined) return { merge, place };
   }
   return undefined;
 }
@@ -205,14 +227,9 @@ function mergedAt(spans: readonly Span[], { key, join: [first, last] }: Merge, p
  * readings. It goes on until none applies, so a merge of a merged value follows the merge that made it.
  */
 function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput): Span[] {
-  const merges = mergesIn(changes);
+  const merges: Merge[] = [...changes].flatMap(([key, { joins }]) => (joins ?? []).map((join) => ({ key, join })));
   let now = [...spans];
-  for (;;) {
-    const found = merges.flatMap((merge) => {
-      const place = mergedAt(now, merge, pages);
-      return place === undefined ? [] : [{ merge, place }];
-    })[0];
-    if (found === undefined) return now;
+  for (let found = firstMerge(now, merges, pages); found !== undefined; found = firstMerge(now, merges, pages)) {
     const { merge, place } = found;
     const inside = (span: Span) => span.place.page === place.page && place.start <= span.place.start && span.place.end <= place.end;
     const readings = new Map<MarkType, Reading>();
@@ -220,6 +237,7 @@ function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput):
     const text = pages.get(place.page)?.slice(place.start, place.end).join("") ?? "";
     now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings }].sort((a, b) => byPlace(a.place, b.place));
   }
+  return now;
 }
 
 /** A row before the user's changes: its places in order and its candidates, the default first. */

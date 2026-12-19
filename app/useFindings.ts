@@ -247,7 +247,7 @@ function useAnnouncement(detection: SessionState["detection"], active: DocumentI
 }
 
 /** A finding picked to merge, at one of its places. */
-export interface Pick {
+interface Pick {
   readonly key: string;
   readonly place: number;
 }
