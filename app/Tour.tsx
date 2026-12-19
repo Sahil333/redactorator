@@ -126,6 +126,8 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
   });
   const done = step >= tourSteps.length;
   const caption = tourSteps[step]?.caption ?? endCaption;
+  // The pointer and its caption glide as long as a step waits for them, or jump with less motion.
+  const moving = { transitionDuration: reducedMotion() ? "0s" : `${glide}ms` };
 
   const aim = (at: () => Point | undefined) => {
     aimed.current = at;
@@ -227,8 +229,8 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
           <div
             aria-hidden="true"
             data-pointer=""
-            className="absolute h-[30px] w-[26px] motion-safe:transition-[left,top] motion-safe:duration-700 motion-safe:ease-in-out"
-            style={{ left: point.x - 2, top: point.y - 2 }}
+            className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out"
+            style={{ left: point.x - 2, top: point.y - 2, ...moving }}
           >
             <svg viewBox="0 0 26 30" className="size-full">
               <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
@@ -236,8 +238,8 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
           </div>
           <p
             aria-hidden="true"
-            className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] motion-safe:transition-[left,right,top,bottom] motion-safe:duration-700 motion-safe:ease-in-out"
-            style={captionPlace(point)}
+            className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] transition-[left,right,top,bottom] ease-in-out"
+            style={{ ...captionPlace(point), ...moving }}
           >
             {caption}
           </p>
