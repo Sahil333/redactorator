@@ -348,11 +348,13 @@ export function useFindings(session: Session, detection: SessionState["detection
     };
     const byKey = new Map(findings.map((finding) => [finding.key, finding]));
     // A pick belongs to its findings review, and to the rows it still has.
-    const picks = picking?.document === document && picking.run === run ? picking.picks.filter(({ key }) => byKey.has(key)) : [];
+    const picksOf = (held: Picking | undefined) => (held?.document === document && held.run === run ? held.picks.filter(({ key }) => byKey.has(key)) : []);
+    const picks = picksOf(picking);
+    const stageOf = new Map(stages.flatMap((stage) => (shown.reviews[stage]?.findings ?? []).map(({ key }): [string, Stage] => [key, stage])));
     const placeOf = ({ key, place }: Pick) => {
-      const held = holding(key);
+      const stage = stageOf.get(key);
       const at = byKey.get(key)?.places[place];
-      return held === undefined || at === undefined ? undefined : { stage: held.stage, place: at };
+      return stage === undefined || at === undefined ? undefined : { stage, place: at };
     };
     const mergeRefusal = mergeRefusalOf(picks, placeOf);
     const clearPicks = () => setPicking(undefined);
@@ -378,7 +380,7 @@ export function useFindings(session: Session, detection: SessionState["detection
         const text = byKey.get(key)?.text;
         if (run === undefined || text === undefined) return;
         setPicking((was) => {
-          const before = was?.document === document && was.run === run ? was.picks.filter((each) => byKey.has(each.key)) : [];
+          const before = picksOf(was);
           const taken = before.some((each) => each.key === key);
           const now = taken ? before.filter((each) => each.key !== key) : [...before, { key, place }];
           return { document, run, picks: now, said: `${text} ${taken ? "taken out" : "picked"}, ${now.length} picked` };
@@ -387,7 +389,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       clearPicks,
       mergeRefusal,
       merge: () => {
-        const stage = picks[0] && holding(picks[0].key)?.stage;
+        const stage = picks[0] && stageOf.get(picks[0].key);
         if (mergeRefusal !== undefined || stage === undefined) return;
         const merged = session.findings.merge(document, stage, picks);
         if (!merged.ok) {
