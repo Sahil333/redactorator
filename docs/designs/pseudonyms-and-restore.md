@@ -1088,7 +1088,8 @@ today, and rules 4 and 7 have nothing to judge.
     touches a stretch's line box. "Touches" means that the drawing's
     outer bounds overlap the box, the test rule 6 uses. Our own boxes are
     left out. A clipping path, a gradient and a pattern count as drawings
-    here.
+    here. A gradient's bounds are cut to the outer bounds of every
+    filled clipping path it is painted through.
 
 Rule 5 refuses with `check-failed` and the page. Rule 4 refuses with
 `stand-in-missing`, the page and the stretch's line box. Rule 7 refuses
@@ -1115,6 +1116,16 @@ inside a frame with rounded corners, or on a logo, is refused too,
 although it shows nothing of the value. So is a value on a gradient band
 or a patterned band. A name whose letter shapes are used as a clipping
 path is refused as well, which is wanted: the name would show.
+
+A gradient paints nothing outside the clipping paths in force when it is
+painted. So its bounds are its own, cut to the outer bounds of each of
+those paths that is filled. A gradient that states no bounds of its own reaches as far
+as those paths let it, and across the whole page when there is none. A
+heading's tab filled with a gradient, elsewhere on the page, is then
+under no value. A clip made of a stroked path, of text, of an image mask
+or of a soft mask cuts nothing: a gradient painted through one of those
+alone, as a line stroked with a gradient is, is still taken to reach the
+whole page.
 
 Two limits of rule 7 are known. Each piece of a drawing is judged alone,
 so a value written in many separate straight strokes passes, and stays

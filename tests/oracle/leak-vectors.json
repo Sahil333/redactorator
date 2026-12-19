@@ -2869,6 +2869,53 @@
     "pseudonymise": { "expect": { "warning": "drawing-under-value" }, "checks": [] }
   },
   {
+    "id": "pseudonym-gradient-tab-cordelia",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A shading that states no bounds of its own, painted through a clipping path elsewhere on the page, reaches no further than that path: a value clear of it is gone, and no drawing is found under it",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-gradient-tab.pdf",
+    "value": "Cordelia Ravenscroft",
+    "mark": { "page": 1, "select": [133.4, 79.1, 245.4, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Cordelia Ravenscroft"] }, { "check": "positions", "words": ["Cordelia Ravenscroft"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Cordelia Ravenscroft"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Candidate: ", "after": ", shift one." }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [133.4, 696.4, 197.5, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Cordelia Ravenscroft"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-gradient-tab-thaddeus",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A value written on a tab painted with a shading through a clipping path with rounded corners: the tab stays under the stand-in, so Pseudonymise warns of a drawing under the value",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-gradient-tab.pdf",
+    "value": "Thaddeus Ellingham",
+    "mark": { "page": 1, "select": [268.0, 251.1, 377.4, 267.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Thaddeus Ellingham"] }, { "check": "positions", "words": ["Thaddeus Ellingham"] }],
+    "pseudonymise": { "expect": { "warning": "drawing-under-value" }, "checks": [] }
+  },
+  {
+    "id": "pseudonym-gradient-tab-marguerite",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A value written on a band painted with a shading through a clipping path that is a plain rectangle: the rectangle itself may lie under a value, so only the shading, held to the rectangle, shows that a drawing stays under the stand-in",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-gradient-tab.pdf",
+    "value": "Marguerite Oduya",
+    "mark": { "page": 1, "select": [254.0, 327.1, 350.0, 343.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Marguerite Oduya"] }, { "check": "positions", "words": ["Marguerite Oduya"] }],
+    "pseudonymise": { "expect": { "warning": "drawing-under-value" }, "checks": [] }
+  },
+  {
     "id": "pseudonym-tight-lines-image-mireille",
     "spec": "8.9 Images",
     "howItLeaks": "Lines set closer than their font over a picture: deleting a line takes letters of the next, so the file is refused in both modes",

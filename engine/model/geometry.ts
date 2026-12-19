@@ -27,6 +27,12 @@ export interface Box {
   readonly y1: Points;
 }
 
+/** The box two boxes share, or undefined when they share no area. */
+export function sharedBox(a: Box, b: Box): Box | undefined {
+  const box = pointBox(Math.max(a.x0, b.x0), Math.max(a.y0, b.y0), Math.min(a.x1, b.x1), Math.min(a.y1, b.y1));
+  return box && box.x0 < box.x1 && box.y0 < box.y1 ? box : undefined;
+}
+
 /** A point in page space (see `Points`): x, then y. */
 export type PagePoint = readonly [number, number];
 
