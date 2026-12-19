@@ -85,6 +85,19 @@ test("a mark's arrows step through the places of its value, drawing the one show
   await expect(previous).toBeFocused();
 });
 
+test("an unticked finding's arrows bring each place, with its edge handles, into view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await statements(page);
+  const row = findingRows(page);
+  await row.getByRole("checkbox").uncheck();
+  await row.hover();
+  await arrows(row).next.click();
+  await arrows(row).next.click();
+  await expect(row).toContainText("Place 2 of 12");
+  await expect(page.getByRole("slider", { name: "End of the finding, place 2 of 12", exact: true })).toBeInViewport();
+  await expect(page.locator("#page-2 [data-finding]")).toHaveCount(0);
+});
+
 test("a row with one place has no arrows", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Statement page 7", "company", checked]]);
   await openApp(page);

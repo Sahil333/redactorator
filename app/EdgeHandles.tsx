@@ -4,7 +4,7 @@ import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
 import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
-import { boxStyle, pointOnPage } from "./pageGeometry";
+import { boxStyle, findingPlaceId, pointOnPage } from "./pageGeometry";
 
 type Edge = "start" | "end";
 
@@ -163,7 +163,15 @@ export function EdgeHandles({ page, text, finding, selections, onEdges }: EdgeHa
         const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged) };
         return [
           ...boxes.map((box, index) => (
-            <div key={`${id}-${index}`} aria-hidden="true" data-edges="" className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent" style={boxStyle(page, box)} />
+            <div
+              key={`${id}-${index}`}
+              // An unticked value is not drawn, so its place is found by its edges.
+              {...(index === 0 && !finding.ticked && { id: findingPlaceId(finding.key, at) })}
+              aria-hidden="true"
+              data-edges=""
+              className="pointer-events-none absolute rounded-[1px] outline-2 outline-accent"
+              style={boxStyle(page, box)}
+            />
           )),
           <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
           <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,

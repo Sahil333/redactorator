@@ -65,8 +65,6 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         tone={picked ? "accent" : "mark"}
         shown={shown}
         onPress={(byKeyboard) => {
-          // The value leaves the page under the pointer, which then never leaves it.
-          onHover(false);
           review.setTicked(finding.key, false);
           if (byKeyboard) document.getElementById(findingTickId(finding.key))?.focus();
         }}
@@ -86,6 +84,8 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
  */
 export function FoundValues({ page, text, review }: { readonly page: PageModel; readonly text: PageText | undefined; readonly review: OpenReview }) {
   const [hovered, setHovered] = useState<string>();
+  // An unticked value leaves the page under the pointer, which then never leaves it.
+  if (hovered !== undefined && !review.findings.some(({ key, ticked }) => ticked && key === hovered)) setHovered(undefined);
   const pointed = useLinger(hovered);
   if (text === undefined) return null;
   const picked = new Set(review.picks.map(({ key, place }) => `${place}-${key}`));

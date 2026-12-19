@@ -343,6 +343,20 @@ test("an unticked finding's row, selected, shows its edge handles on the page, a
   await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
 });
 
+test("a found value unticked from its row under a resting pointer comes back, ticked, with its crosses hidden", async ({ page }) => {
+  await accountReview(page);
+  const tick = findingRows(page).getByRole("checkbox");
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
+  await foundAt(page, 0).hover();
+  await expect(untick.first()).toHaveCSS("opacity", "1");
+  await tick.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await expect(untick).toHaveCount(3);
+  for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
+});
+
 test("a found value picked to merge has a blue cross, as its outline is", async ({ page }) => {
   await accountReview(page);
   await foundAt(page, 0).click({ modifiers: ["ControlOrMeta"] });
