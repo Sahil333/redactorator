@@ -1864,6 +1864,17 @@ PSEUDONYM = {
     "form-table": lambda: one_page("0.5 w " + GRID + "S\n" + line(80, 670, 12, "Client name") + line(228, 670, 12, "Ines Varga")
                                    + "0.5 w 226 667 m 400 667 l S\n" + line(80, 642, 12, "Matter") + line(228, 642, 12, "Sale of land")),
     "drawn-name": lambda: one_page(line(72, 700, 12, "Signed:") + DRAWN_NAME + "BT 3 Tr /F1 12 Tf 150 700 Td (Konstantin Avery) Tj ET\n"),
+    # A heading's tab as an exam admit card draws one: rounded corners made the clipping path, painted with a
+    # shading that states no bounds of its own. One name is clear of the tab (x 200-400, y 520-545), one on it,
+    # and one on a band (x 200-400, y 446-468) painted with the same shading through a plain rectangle.
+    "gradient-tab": lambda: one_page(
+        line(72, 700, 12, "Candidate: Cordelia Ravenscroft, shift one.")
+        + "q 206 520 m 394 520 l 397.3 520 400 522.7 400 526 c 400 539 l 400 542.3 397.3 545 394 545 c 206 545 l "
+          "202.7 545 200 542.3 200 539 c 200 526 l 200 522.7 202.7 520 206 520 c h W n /Sh1 sh Q\n"
+        + line(210, 528, 12, "Invigilator: Thaddeus Ellingham")
+        + "q 200 446 200 22 re W n /Sh1 sh Q\n" + line(210, 452, 12, "Marker: Marguerite Oduya"),
+        "/Font << /F1 4 0 R >> /Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [200 0 400 0] "
+        "/Function << /FunctionType 2 /Domain [0 1] /C0 [0.75] /C1 [0.95] /N 1 >> >> >>"),
     "tight-lines-image": lambda: image_page(text_lines(["Lines set close over a picture:", "Lorcan Whitfield wrote first,",
                                                         "Mireille Dufresne wrote next,", "and both signed the page."], size=11, gap=10)),
     "punctuation": lambda: one_page(text_lines(["The lease was signed by Jane Roe, on 3 May.", "Call \\(555\\) 123-4567 after noon."])),

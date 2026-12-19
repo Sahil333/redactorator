@@ -1,7 +1,7 @@
 // Spreading boxes over images: a box that lies mostly on an image is kept in that image's own
 // frame, so it can be laid over every copy of the image, at whatever size and turn it is drawn.
 import type { PlacedImage } from "./document";
-import { pointBox, type Box, type Matrix, type PageIndex } from "./geometry";
+import { pointBox, sharedBox, type Box, type Matrix, type PageIndex } from "./geometry";
 
 /** A box's part of the image it lies mostly on. */
 export interface ImageAnchor {
@@ -46,11 +46,6 @@ const placedBox = (image: PlacedImage) => around(corners(0, 0, 1, 1).map((corner
 
 const area = (box: Box) => (box.x1 - box.x0) * (box.y1 - box.y0);
 
-function overlap(a: Box, b: Box): Box | undefined {
-  const box = pointBox(Math.max(a.x0, b.x0), Math.max(a.y0, b.y0), Math.min(a.x1, b.x1), Math.min(a.y1, b.y1));
-  return box && box.x0 < box.x1 && box.y0 < box.y1 ? box : undefined;
-}
-
 const clamp = (n: number) => Math.round(Math.min(Math.max(n, 0), 1) * 10_000) / 10_000;
 
 /**
@@ -61,7 +56,7 @@ export function anchorOf(page: PageIndex, box: Box, images: readonly PlacedImage
   let best: { image: PlacedImage; part: Box } | undefined;
   for (const image of images) {
     const placed = image.page === page ? placedBox(image) : undefined;
-    const part = placed && overlap(box, placed);
+    const part = placed && sharedBox(box, placed);
     if (part !== undefined && area(part) >= area(box) / 2 && (best === undefined || area(part) > area(best.part))) best = { image, part };
   }
   const unit = best && invert(best.image.matrix);

@@ -42,13 +42,19 @@ function build(content: string): Uint8Array {
   const shading = document.addObject({ ShadingType: 2, ColorSpace: "DeviceGray", Coords: [150, 0, 260, 0], Function: document.addObject({ FunctionType: 2, Domain: [0, 1], C0: [0.5], C1: [1], N: 1 }) });
   // A tiling pattern whose cell is a small square, for a name painted as one.
   const pattern = document.addStream("0 0 4 4 re f", { Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 8, 8], XStep: 8, YStep: 8, Resources: {} });
+  // The shading as a pattern, for a stroke or an image mask painted with it.
+  const shaded = document.addObject({ Type: "Pattern", PatternType: 2, Shading: shading });
+  // A soft mask that lets everything through, and an image mask of one pixel, for clips that are not paths.
+  const mask = document.addStream("1 g 0 0 612 792 re f", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 612, 792], Group: { S: "Transparency", CS: "DeviceGray" } });
+  const masked = document.addObject({ Type: "ExtGState", SMask: { Type: "Mask", S: "Luminosity", G: mask } });
+  const stencil = document.addStream("\0", { Type: "XObject", Subtype: "Image", Width: 1, Height: 1, ImageMask: true, BitsPerComponent: 1 });
   // The value's first letter again, inside a pattern, for a letter of the value the deletion leaves.
   const left = patternLetter(document, font, "B", [72 + widthOf("Received from "), 700]);
   // An "x" just past the end of "Copy to Rosamund Okafor" on a line turned 5 degrees from (72, 600).
   const [cos, sin] = [Math.cos((5 * Math.PI) / 180), Math.sin((5 * Math.PI) / 180)];
   const past = widthOf("Copy to Rosamund Okafor") + 0.5;
   const leaning = patternLetter(document, font, "x", [72 + past * cos, 600 + past * sin], `${cos} ${sin} ${-sin} ${cos}`);
-  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading }, Pattern: { P0: pattern, P1: left.pattern, P2: leaning.pattern } }), content.replace("LEFT", left.paint).replace("LEANING_X", leaning.paint.replace("/P1", "/P2"))));
+  document.insertPage(-1, document.addPage([0, 0, 612, 792], 0, document.addObject({ Font: { F1: font }, Shading: { Sh0: shading }, Pattern: { P0: pattern, P1: left.pattern, P2: leaning.pattern, P3: shaded }, ExtGState: { GS0: masked }, XObject: { Im0: stencil } }), content.replace("LEFT", left.paint).replace("LEANING_X", leaning.paint.replace("/P1", "/P2"))));
   // A new document's catalog holds an Info of MuPDF's own, which no cleaned file may keep.
   document.getTrailer().get("Root").delete("Info");
   return document.saveToBuffer("").asUint8Array().slice();
@@ -153,6 +159,36 @@ describe("the check's rule 4", () => {
 
   test("rule 7 refuses a value on an area filled with a tiling pattern", () => {
     expect(refusal(pseudonymise(`q /Pattern cs /P0 scn 150 688 110 24 re f Q 0 g ${LINE}`)).code).toBe("drawing-under-value");
+  });
+
+  // The shading states no bounds of its own, so only the clipping paths it is painted through hold it.
+  const OVER = "q 150 688 110 24 re W n /Sh0 sh Q";
+  const CLEAR = "q 150 600 110 24 re W n";
+  test.each([
+    ["through a clipping path clear of the value", `${CLEAR} /Sh0 sh Q 0 g ${LINE}`],
+    ["through a clipping path that reaches the value, inside one clear of it", `q 150 600 110 24 re W n q 150 590 110 130 re W n /Sh0 sh Q Q 0 g ${LINE}`],
+    // Each of these clips ends inside the clipping path, which must still hold the shading painted after it.
+    ["inside a clipping path clear of the value, after a stroke painted with one there", `${CLEAR} /Pattern CS /P3 SCN 4 w 150 612 m 260 612 l S /Sh0 sh Q 0 g ${LINE}`],
+    ["inside a clipping path clear of the value, after text painted with one there", `${CLEAR} BT /Pattern cs /P3 scn /F1 12 Tf 150 605 Td (Hi) Tj ET /Sh0 sh Q 0 g ${LINE}`],
+    ["inside a clipping path clear of the value, after text stroked with one there", `${CLEAR} BT /Pattern CS /P3 SCN 1 Tr /F1 12 Tf 150 605 Td (Hi) Tj ET /Sh0 sh Q 0 g ${LINE}`],
+    ["inside a clipping path clear of the value, after an image mask painted with one there", `${CLEAR} q /Pattern cs /P3 scn 110 0 0 24 150 600 cm /Im0 Do Q /Sh0 sh Q 0 g ${LINE}`],
+    ["inside a clipping path clear of the value, after one under a soft mask there", `${CLEAR} q /GS0 gs /Sh0 sh Q /Sh0 sh Q 0 g ${LINE}`],
+  ])("rule 7 passes a value on a page that paints a shading %s", (_, content) => {
+    const { output, warnings } = pseudonymise(content)(checkRules);
+    output.destroy();
+    expect(warnings.findings).toEqual([]);
+  });
+
+  test.each([
+    ["with no clipping path", `/Sh0 sh 0 g ${LINE}`],
+    ["through a clipping path over the value, after one clear of it has ended", `q 150 600 110 24 re W n /Sh0 sh Q ${OVER} 0 g ${LINE}`],
+    ["through a clipping path of two parts, one of them over the value", `q 150 600 110 24 re 150 688 110 24 re W n /Sh0 sh Q 0 g ${LINE}`],
+    ["through text clear of the value, whose reach is not known", `q BT 7 Tr /F1 12 Tf 72 600 Td (Heading) Tj ET /Sh0 sh Q 0 g ${LINE}`],
+    ["as the colour of a stroke clear of the value, whose reach is not known", `/Pattern CS /P3 SCN 4 w 150 600 m 260 600 l S 0 g ${LINE}`],
+    ["through a clipping path over the value, after one clear of it under a soft mask has ended", `q /GS0 gs 150 600 110 24 re W n /Sh0 sh Q ${OVER} 0 g ${LINE}`],
+    ["through a clipping path over the value, after an image mask painted with one has ended", `q /Pattern cs /P3 scn 110 0 0 24 150 600 cm /Im0 Do Q ${OVER} 0 g ${LINE}`],
+  ])("rule 7 refuses a value on a page that paints a shading %s", (_, content) => {
+    expect(refusal(pseudonymise(content)).code).toBe("drawing-under-value");
   });
 });
 

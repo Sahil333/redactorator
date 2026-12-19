@@ -317,6 +317,18 @@ test("a drawn box that holds the whole drawn name, its curve's reach included, m
   ]);
 });
 
+test("a shading painted through a clipping path elsewhere on the page gives no warning for a name clear of it", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/pseudonym-gradient-tab.pdf"));
+  // "Cordelia Ravenscroft", 150 points above the tab the shading is painted through.
+  await markText(page, 1, [133.4, 79.1, 245.4, 95.6], "Person");
+  await setMode(page, "Pseudonymise");
+  await eyeButton(page).click();
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(warnedPlaces(page, 1)).toHaveCount(0);
+});
+
 test("a value on a line turned half a turn is deleted, and nothing else on the page moves", async ({ page }) => {
   const fixture = fixturePath("fixtures/pseudonym-rotated.pdf");
   // "Copied to Dorothea Vanstone", drawn upside down.
