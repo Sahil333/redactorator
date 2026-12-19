@@ -5,7 +5,7 @@ import { appUrl } from "./tests/real/setup";
 import { realSettings } from "./tests/real/settings";
 
 // The real suite (docs/designs/accounts-and-offline.md, Technical Plan, section 11), run by
-// `pnpm test:real` only: sign-in against the owner's real Auth0 development tenant, and payment
+// `pnpm test:real` only: sign-in against the owner's real Auth0 tenant, through the suite's own application, and payment
 // against the business's Razorpay account in Test Mode (docs/designs/payments-razorpay.md, section 11). The settings come from a file outside the
 // repository; without it, or a value the tests need, the run stops here and names what is missing.
 // tests/real/README.md says how to set it up.

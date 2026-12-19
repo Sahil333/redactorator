@@ -223,10 +223,11 @@ id and ends 30 days after sign-in. It is `HttpOnly`, `Secure`, `SameSite=Lax` an
 
 ### What the owner sets up for the real suite
 
-A free development tenant with the application above, whose allowed callback URLs are
+An application of the suite's own in the tenant, `LocalGuard AI tests`, set up as the application
+above but with the password connection switched on, whose allowed callback URLs are
 `http://localhost:4173/api/v1/auth/callback` and, for `REAL_PORT=4184`, the same on port 4184, and
 a test-only user with a password whose address is
-verified. For payment, the business's Razorpay account in Test Mode with the settings under "What the
+verified. The live application allows neither `localhost` nor passwords. For payment, the business's Razorpay account in Test Mode with the settings under "What the
 owner sets in Razorpay's dashboard". `tests/real/README.md` lists it all, with the settings file the
 suite reads.
 
@@ -740,27 +741,28 @@ The menu step is also the check that the release build hides payment.
 - [ ] `SESSION_SECRET`, at least 32 random characters, the Auth0 client secret and the tunnel's
       token are in the host's secret store, not in a file; Litestream needs no key. On the host
       that store is Secret Manager (`deploy/README.md`, "Secrets"), which has held the session
-      secret, the development tenant's client secret and the tunnel's token since slice D2. Still
-      open: the production tenant's client secret, put in with `deploy/gcp/secrets --replace
-      oidc-client-secret` (`docs/designs/hosting.md`, section 12, step 8), and a look that
-      `OIDC_ALLOW_HTTP` is not among the host's settings, which `deploy/gcp/settings` does not
-      refuse.
+      secret, the Auth0 application's client secret and the tunnel's token since slice D2. That
+      client secret is the live application's: the one tenant became the production one, so no
+      other secret replaces it. Until 2026-12-19 the same secret was also in the real suite's
+      settings file on an owner's machine; the suite now has an application and a secret of its
+      own. Still open: a look that `OIDC_ALLOW_HTTP` is not among the host's settings, which
+      `deploy/gcp/settings` does not refuse.
 - [ ] `pnpm test` runs the secrets check (`tools/secrets/`): no tracked file holds a live key, a
       webhook secret, a Razorpay key id or secret, a private key, or a Cloudflare tunnel token.
 
 **Auth0, a production tenant**
 
-The host runs on the development tenant until the production one is made, after the Privacy page
-(`docs/designs/hosting.md`, section 12, step 8). Most of it was set up on 2026-12-19
+The tenant the host used from the start was made the production one on 2026-12-19, after the
+Privacy page (`docs/designs/hosting.md`, section 12, step 8); no second tenant exists. Most of it
+was set up that day
 (`deploy/README.md`, "Sign-in: Auth0 and Google"); a line is ticked only where that section records
 it done.
 
-- [ ] A production tenant, not the development one the real suite uses, with the application of
-      "What to set up in Auth0". Its allowed callback URL is `<PUBLIC_URL>/api/v1/auth/callback`
-      and nothing else: no `localhost` address. Partly done: the one tenant was made the production
-      one on 2026-12-19, and no second tenant exists. Still open: the real suite still signs in
-      there, so the application keeps two `localhost` callback addresses until that suite has a
-      tenant or an application of its own.
+- [x] A production tenant with the application of "What to set up in Auth0". Its allowed callback
+      URL is `<PUBLIC_URL>/api/v1/auth/callback` and nothing else: no `localhost` address. Done on
+      2026-12-19: the one tenant was made the production one, the real suite was given an
+      application of its own in it (`tests/real/README.md`), and the two `localhost` addresses were
+      taken off the live application. The owners chose a second application over a second tenant.
 - [ ] Sign-out: the app's "Sign out" ends only this server's session cookie. It does not send the
       browser to Auth0's sign-out, so no allowed sign-out URL is needed today. An emailed-code
       sign-in leaves no sign-in at Auth0 in the browser: it never visits Auth0's pages. A Google
@@ -793,8 +795,9 @@ it done.
 - [ ] Google and an emailed code at the same address reach one account: the steps of
       `tests/real/README.md`, "Checks done by hand", on the real tenant. Note whether Auth0 reports
       an emailed-code user's address as verified (the design's open question).
-- [ ] No password connection is switched on for the application: the product has no passwords.
-      Still on, for the real suite's password user, until that suite moves.
+- [x] No password connection is switched on for the application: the product has no passwords.
+      Switched off on 2026-12-19. The connection still exists in the tenant, switched on for the
+      real suite's application only.
 - [ ] For the owner, not checked by this design: Auth0's free plan's user limit and price, and
       whether Auth0 limits how often a code can be asked for at one address (its documentation
       gives only limits per IP address).

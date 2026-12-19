@@ -561,6 +561,14 @@ it. The runbook's "Sign-in: Auth0 and Google" has each step.
     the logo, which took about a minute, and the logo showed once
     "Publish branding" was pressed. No form, video or review by a person
     was asked for, the app using only `openid` and `email`.
+8.  **The real test suite has an application of its own.** The owners chose
+    a second application in the live tenant, `LocalGuard AI tests`, over a
+    second tenant. The suite's two sign-in tests passed against it; the two
+    `localhost` callback addresses and the password connection were then
+    taken off the live application, whose Google sign-in still reached
+    Google's page. The test user stays in the live tenant's user list, and
+    the password connection stays in the tenant, on for that application
+    only (the runbook, "The real test suite's own application").
 
 ### Still open before the announcement
 
@@ -571,7 +579,6 @@ repeated. Each row says who does it and where it comes from.
 
 | What | Who | From |
 | --- | --- | --- |
-| The real test suite given a tenant or an application of its own, then the two `localhost` callback addresses and the password connection taken off the live application | the owners | "Found after the slices", item 1; `server/README.md`, "Before launch" |
 | A lawyer's read of the Terms, and whether a named grievance officer has to be published; the drafts' liability cap, 30-day and 14-day promises and age rule confirmed | the owners | pull request 198 |
 | What Auth0's Free plan keeps when the trial of paid features ends, about 2027-01-02 | the owners | the runbook, "Sign-in: Auth0 and Google" |
 | `ops@` added as a second administrator of the Auth0 account, which is under one owner's personal address | an owner | section 1; the runbook, "Sign-in: Auth0 and Google" |

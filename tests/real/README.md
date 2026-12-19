@@ -3,7 +3,8 @@
 ## Overview
 
 The real suite (`docs/designs/accounts-and-offline.md`, Technical Plan, section 11): the sign-in
-journey against the owner's real Auth0 development tenant, and the payment journeys against the
+journey against the owner's real Auth0 tenant, through an application of the suite's own, and the
+payment journeys against the
 business's Razorpay account in Test Mode (`docs/designs/payments-razorpay.md`, Technical Plan,
 section 11), where the everyday browser tests use the stand-ins in
 `server/standins/`. It is the check on those stand-ins: when a test here fails where the same
@@ -15,13 +16,19 @@ limit or a changed page at Auth0 or Razorpay. Read a failure before acting on it
 
 ## What the owner sets up once
 
-In a free Auth0 development tenant, used for nothing else:
+In the Auth0 tenant, an application of the suite's own, named `LocalGuard AI tests`. Since
+2026-12-19 the suite cannot use the live application, `LocalGuard AI`: that one allows no
+`localhost` address and has no password connection (`deploy/README.md`, "Sign-in: Auth0 and
+Google"). The owners chose a second application over a second tenant, so the suite shares the live
+tenant: its test user sits among real users, its sign-ins are in the same log and count against the
+same limits, and the checks done by hand below send real emails and use the product's own Google
+client.
 
-- An application of the type **Regular Web Application**. Its only **Allowed Callback URL** is
-  `http://localhost:4173/api/v1/auth/callback`; its token endpoint authentication method is
-  **Post**, Auth0's default.
+- The application is of the type **Regular Web Application**. Its **Allowed Callback URLs** are
+  `http://localhost:4173/api/v1/auth/callback` and the same on port 4184, and no other; its token
+  endpoint authentication method is **Post**, Auth0's default.
 - Three connections switched on for that application: `Username-Password-Authentication`,
-  `google-oauth2` (Auth0's own development keys will do) and passwordless `email`.
+  `google-oauth2` and passwordless `email`. The first is switched on for this application only.
 - In `Username-Password-Authentication`, one test-only user with a password. Its address must be
   verified: the server accepts a new password sign-in only when Auth0 reports the address
   verified. Mark it verified in the dashboard (User Management, the user, "Email verified").
@@ -47,7 +54,7 @@ first `=`, exactly as written, with no quotes, comments or spaces stripped, so a
 | Setting | What it holds |
 | --- | --- |
 | `OIDC_ISSUER` | The tenant's address as its discovery document gives it, `https://<tenant>.auth0.com/` |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The application's client id and secret |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The client id and secret of `LocalGuard AI tests`, never the live application's |
 | `REAL_TEST_USER_EMAIL`, `REAL_TEST_USER_PASSWORD` | The test-only user |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | The Test Mode API key's id and secret; the id must start `rzp_test_`, or the run stops |
 | `RAZORPAY_PLAN_ID` | The id of the monthly rupee plan |
@@ -68,7 +75,7 @@ as it prints it.
 
 `REAL_PORT` moves this from 4173 to another port, for a run while another checkout holds 4173; the
 Auth0 application must then also allow `http://localhost:<port>/api/v1/auth/callback` (4184 is
-allowed today). The setup does this itself, not through Playwright's `webServer`, so it can stop
+allowed). The setup does this itself, not through Playwright's `webServer`, so it can stop
 before starting anything when a setting is missing or the port is taken. Its teardown stops the
 server. The browser opens the app as `http://localhost:4173`, the address the tenant allows to come
 back to. The tests run one at a time, with service workers blocked: `sign-in.spec.ts` first, while
@@ -139,13 +146,15 @@ What the first runs recorded (2026-12-15):
 
 These need a person: Google blocks automated browsers, an emailed code arrives in a mailbox, and a
 renewal is charged from Razorpay's dashboard.
-No test sends a real email. Run them against the same tenant, with `pnpm test:real`'s server, or
-`pnpm server` with the tenant's settings and `PUBLIC_URL=http://localhost:4173`, and the app opened
-at `http://localhost:4173`.
+No test sends a real email. Run them through the suite's application, with `pnpm test:real`'s
+server, or `pnpm server` with the settings file's values and `PUBLIC_URL=http://localhost:4173`, and
+the app opened at `http://localhost:4173`. A code asked for here is a real email, sent through the
+product's mail relay.
 
-First, in the tenant's application, Advanced Settings: switch on the grant type **Passwordless
-OTP**, and under OAuth **Trust Token Endpoint IP Header** (`server/README.md`, "What to set up in
-Auth0", says what to do if the dashboard does not show it). Without the first, every code is
+The suite's application has the grant type **Passwordless OTP** switched on (Settings, Advanced
+Settings, Grant Types). **Trust Token Endpoint IP Header**, on the application's Credentials tab,
+is off there; switch it on for step 4 (`server/README.md`, "What to set up in
+Auth0"). Without the first, every code is
 refused and the page says "We can't reach our sign-in provider". Without the second, steps 1 to 3
 work the same: Auth0 ignores the address the server sends and sees every request as coming from
 the server, which here is this computer, so its attack protection counts the hand test's tries as

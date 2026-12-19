@@ -3,7 +3,7 @@ import { accountButton, signInHeading } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
 import { realSettings } from "./settings";
 
-// Sign-in against the real Auth0 development tenant, as the test-only password user
+// Sign-in against the real Auth0 tenant, through the suite's own application, as the test-only password user
 // (docs/designs/accounts-and-offline.md, Technical Plan, section 11). The password comes from the
 // settings file at run time.
 

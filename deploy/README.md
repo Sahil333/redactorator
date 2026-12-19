@@ -311,12 +311,44 @@ switch account at the top right.
 See: a code asked for on the app's page arrives under that subject, and the
 log has `Code/Link Sent` with no failure after it.
 
+### The real test suite's own application
+
+The real test suite (`tests/real/README.md`) signs in with a password and
+comes back to `localhost`, neither of which the live application allows.
+It has an application of its own in the same tenant, made on 2026-12-19:
+
+1. **Applications** → **Create Application**. Name: `LocalGuard AI tests`.
+   Type: **Regular Web Application**.
+2. **URLs** → **Allowed Callback URLs**:
+   `http://localhost:4173/api/v1/auth/callback` and the same on port 4184.
+3. **Connections**: `Username-Password-Authentication`, `google-oauth2`
+   and `email`, all on. A new application has them on already.
+4. **Settings** → **Advanced Settings** → **Grant Types**: tick
+   **Passwordless OTP**. Save.
+5. The owner copies the application's client secret, on its
+   **Credentials** tab, into the suite's settings file. The file's
+   `OIDC_CLIENT_ID` is this application's id.
+
+See: `REAL_PORT=4184 pnpm exec playwright test -c playwright.real.config.ts
+--project=sign-in` passes, 2 tests.
+
+Then, on the live application `LocalGuard AI`:
+
+6. **URLs** → **Allowed Callback URLs**: remove both `localhost`
+   addresses. Save. See: one address is left, the live one.
+7. **Connections**: switch `Username-Password-Authentication` off. See:
+   `google-oauth2` and `email` are on, and nothing else.
+
+See: `https://app.localguardai.com/api/v1/auth/google` goes to Auth0's
+`/authorize` and on to Google's own page, with no error.
+
+The owners chose this over a second tenant. What it costs: the test user
+sits among real users, the suite's sign-ins are in the live tenant's log
+and count against its limits, and a check done by hand through the test
+application sends a real email and uses the product's own Google client.
+
 ### Still as it was, and to change before the announcement
 
-- The application's **Allowed Callback URLs** also hold two `localhost`
-  addresses, and its **Connections** have `Username-Password-Authentication`
-  on. The real test suite (`tests/real/README.md`) uses both. They come off
-  once that suite has a tenant or an application of its own.
 - The provider's test email landed in the recipient's spam folder, as slice
   D1's did.
 - The Auth0 account is under one owner's personal address, not `ops@`.
