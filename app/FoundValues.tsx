@@ -7,6 +7,12 @@ import { boxStyle, findingPlaceId, findingTickId } from "./pageGeometry";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
 
+// A found value is outlined red, or blue while picked to merge; its cross takes the same colour.
+const colours = {
+  found: { outline: "outline-[1.5px] outline-mark outline-dashed", solid: "bg-mark" },
+  picked: { outline: "bg-accent/15 outline-2 outline-accent", solid: "bg-accent" },
+} as const;
+
 interface FoundPlaceProps {
   readonly page: PageModel;
   readonly text: PageText;
@@ -53,7 +59,7 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
           {...(picked && { "data-picked": "" })}
           onPointerEnter={() => onHover(true)}
           onPointerLeave={() => onHover(false)}
-          className={`absolute cursor-pointer rounded-[1px] ${picked ? "bg-accent/15 outline-2 outline-accent" : "outline-[1.5px] outline-mark outline-dashed"} ${current && !picked ? "bg-mark-wash" : ""}`}
+          className={`absolute cursor-pointer rounded-[1px] ${colours[picked ? "picked" : "found"].outline} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
         />
       ))}
@@ -62,7 +68,7 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         box={first}
         label={`Untick ${finding.text}`}
         where={`place ${place + 1} of ${finding.places.length}, page ${page.index + 1}`}
-        colour={picked ? "bg-accent" : "bg-mark"}
+        colour={colours[picked ? "picked" : "found"].solid}
         shown={shown}
         onPress={(byKeyboard) => {
           review.setTicked(finding.key, false);

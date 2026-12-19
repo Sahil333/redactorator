@@ -139,11 +139,6 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
   );
 }
 
-/**
- * The selected finding's edge handles at each of its places on this page, over the span it marks
- * there, and the span outlined. A move at one place applies at every place where the text it moves
- * over is next to that edge.
- */
 /** Where showFindingPlace finds a place, brought into view as it first shows, also when its page's text arrives only after a step went there. */
 function PlaceInView({ id, page, box }: { readonly id: string; readonly page: PageModel; readonly box: Box }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -153,6 +148,11 @@ function PlaceInView({ id, page, box }: { readonly id: string; readonly page: Pa
   return <div ref={ref} id={id} aria-hidden="true" className="pointer-events-none absolute" style={boxStyle(page, box)} />;
 }
 
+/**
+ * The selected finding's edge handles at each of its places on this page, over the span it marks
+ * there, and the span outlined. A move at one place applies at every place where the text it moves
+ * over is next to that edge.
+ */
 export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
