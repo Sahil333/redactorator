@@ -39,7 +39,7 @@ type PlaceCrossProps = {
   /** Where it is, said after its name, as several crosses can share one: "place 2 of 3, page 1". */
   readonly where: string;
   readonly tone: keyof typeof tones;
-  /** Shown while its mark or value is pointed at, clicked or highlighted; otherwise only with keyboard focus. */
+  /** Shown while its mark is pointed at, clicked or highlighted, or its found value is pointed at and not selected; otherwise only with keyboard focus. */
   readonly shown: boolean;
   /** Pressed; `byKeyboard` when it had keyboard focus, which then needs a place to go once it is gone. */
   readonly onPress: (byKeyboard: boolean) => void;

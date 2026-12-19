@@ -650,8 +650,8 @@ open review still decides the button first.
   pointer at its corner.
 - `PlaceCross` (PlaceCross.tsx): the small square in the outline's colour
   on a mark's or found value's top-right corner, in a 24-pixel click area,
-  shown while it is pointed at, selected or focused; hidden, it takes no
-  clicks.
+  shown while it is pointed at or focused, and while a mark is selected;
+  hidden, it takes no clicks.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
   `SearchMatches` (SearchMatches.tsx): search and mark

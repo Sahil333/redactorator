@@ -65,6 +65,8 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         tone={picked ? "accent" : "mark"}
         shown={shown}
         onPress={(byKeyboard) => {
+          // The value leaves the page under the pointer, which then never leaves it.
+          onHover(false);
           review.setTicked(finding.key, false);
           if (byKeyboard) document.getElementById(findingTickId(finding.key))?.focus();
         }}

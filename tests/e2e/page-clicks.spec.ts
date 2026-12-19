@@ -307,6 +307,8 @@ test("the cross on a found value's corner unticks its row, every place of it, an
   await tick.check();
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(3);
   await expect(untick).toHaveCount(3);
+  // Back with nothing pointing at it, its crosses stay hidden.
+  for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
 });
 
 test("a selected found value's cross gives way to its end edge handle, which a drag from the corner moves", async ({ page }) => {
