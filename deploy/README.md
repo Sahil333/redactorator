@@ -548,6 +548,11 @@ project's settings. It refuses on a host with no accounts folder.
 
 ## A release
 
+The `production-release` agent (`.claude/agents/production-release.md`)
+runs this part, "Going back" and the check, with the looks at the host and
+the live address that follow a release, and reports. Ask Claude Code for a
+release, or run the commands yourself:
+
 With the commit to release checked out, on `origin/main`, after
 `pnpm test` passed on it:
 
