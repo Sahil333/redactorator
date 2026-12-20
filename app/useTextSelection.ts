@@ -135,7 +135,8 @@ export function useTextSelection({ pages, tool, texts, onMark, onNeedText }: Tex
     setWaiting(false);
     setDragging(true);
     setSelection(dragged(anchor, anchor));
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // A drag the tour makes has no pointer to capture (docs/designs/walkthrough.md, section 8).
+    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function onPointerUp() {

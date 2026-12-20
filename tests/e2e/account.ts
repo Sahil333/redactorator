@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import Database from "better-sqlite3";
 import { SignJWT, type JWTPayload } from "jose";
 import { codeControls, signingInAs, type StandInIdentity } from "../../server/standins/oidc";
@@ -101,13 +101,37 @@ export function newIdentity(kind: "google" | "email" | "password", verified = tr
 // Auth0's own page, which no page of the app links to, and Google through it.
 const signInRoute = /\/api\/v1\/auth\/(start|google)$/;
 
+const checkIns = "**/api/v1/account";
+
+/**
+ * Has the account that next signs in on `page` answer the tour's offer through the server before
+ * the app first asks about it, so the projects page shows with no offer, as it did before the tour
+ * (docs/designs/walkthrough.md, section 9). The answer goes as the app's own check-in is about to
+ * leave, once a session is there to send it with; the check-in itself goes on unchanged.
+ */
+async function answeringTourOffer(page: Page): Promise<void> {
+  const answer = async (route: Route) => {
+    const answered = await page.request.post("/api/v1/account/tour", { data: { tour: "answered" }, headers: { Origin: new URL(route.request().url()).origin } });
+    if (answered.status() === 204) await page.unroute(checkIns, answer);
+    await route.fallback();
+  };
+  await page.route(checkIns, answer);
+}
+
+/** How a test signs in: by default as an account that has answered the tour's offer; with `offer`, as one that has not. */
+interface SignInOptions {
+  readonly offer?: boolean;
+}
+
 /**
  * Has the next sign-in this page starts report `identity`: the server's redirect to the stand-in
  * gains the identity on the way. Playwright routes the first request of a redirect only, so it is
  * the server's answer that changes, not the request to the stand-in. The stand-in refuses a
- * Google sign-in for an identity that is not Google's.
+ * Google sign-in for an identity that is not Google's. The account answers the tour's offer unless
+ * `offer` says otherwise.
  */
-export async function signingInNextAs(page: Page, identity: StandInIdentity): Promise<void> {
+export async function signingInNextAs(page: Page, identity: StandInIdentity, { offer = false }: SignInOptions = {}): Promise<void> {
+  if (!offer) await answeringTourOffer(page);
   await page.route(signInRoute, async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     await route.fulfill({ response, headers: { ...response.headers(), location: signingInAs(response.headers().location ?? "", identity) } });
@@ -115,8 +139,8 @@ export async function signingInNextAs(page: Page, identity: StandInIdentity): Pr
 }
 
 /** Signs `identity` in through the stand-in, from the server's sign-in route, and lands on the page the server sends the browser back to. */
-export async function signInAs(page: Page, identity: StandInIdentity): Promise<void> {
-  await signingInNextAs(page, identity);
+export async function signInAs(page: Page, identity: StandInIdentity, options: SignInOptions = {}): Promise<void> {
+  await signingInNextAs(page, identity, options);
   await page.goto("/api/v1/auth/start");
   await page.unroute(signInRoute);
 }
@@ -136,6 +160,7 @@ export async function askForCode(page: Page, email: string): Promise<void> {
 
 /** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app. */
 export async function signInWithCode(page: Page, email: string): Promise<void> {
+  await answeringTourOffer(page);
   await askForCode(page, email);
   await page.getByLabel("Code").fill((await codes.sent(email)).code);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

@@ -18,7 +18,7 @@ test("opening a file makes every table once, sets its version, turns the write-a
     const tables = again.prepare<[], { readonly name: string }>("select name from sqlite_master where type = 'table' order by name").all();
     expect(tables.map(({ name }) => name)).toEqual(["account_events", "accounts", "counted", "entitlements", "identities", "razorpay_subscriptions"]);
     expect(again.pragma("journal_mode", { simple: true })).toBe("wal");
-    expect(again.pragma("user_version", { simple: true })).toBe(4);
+    expect(again.pragma("user_version", { simple: true })).toBe(5);
     expect(recent(again, "acct-a", 5)).toEqual([{ at: 1, kind: "signed-in", detail: '{"method":"email"}' }]);
     again.close();
   } finally {
@@ -32,12 +32,12 @@ test("a file a newer release has moved on keeps its version and its rows", async
     const path = join(folder, "accounts.sqlite");
     const newer = openDatabase(path);
     newer.exec("alter table accounts add column later text");
-    newer.pragma("user_version = 5");
+    newer.pragma("user_version = 6");
     record(newer, "acct-a", 1, "account-made");
     newer.close();
 
     const older = openDatabase(path);
-    expect(older.pragma("user_version", { simple: true })).toBe(5);
+    expect(older.pragma("user_version", { simple: true })).toBe(6);
     expect(recent(older, "acct-a", 5)).toHaveLength(1);
     older.close();
   } finally {
@@ -58,7 +58,7 @@ test("a file of the first version gains the later versions' table and columns, a
     first.close();
 
     const second = openDatabase(path);
-    expect(second.pragma("user_version", { simple: true })).toBe(4);
+    expect(second.pragma("user_version", { simple: true })).toBe(5);
     expect(second.prepare("select source, paid_until, subscription, period_start, period_end, paid_at, amount, currency, refunded_at from entitlements").all()).toEqual([
       { source: "grant", paid_until: 5, subscription: null, period_start: null, period_end: null, paid_at: null, amount: null, currency: null, refunded_at: null },
     ]);
@@ -83,7 +83,7 @@ test("a file of the second version gains the period's end and the subscription's
     second.close();
 
     const third = openDatabase(path);
-    expect(third.pragma("user_version", { simple: true })).toBe(4);
+    expect(third.pragma("user_version", { simple: true })).toBe(5);
     expect(third.prepare("select reference, paid_until, period_start, period_end from entitlements").all()).toEqual([{ reference: "inv_1", paid_until: 9, period_start: 2, period_end: null }]);
     expect(third.prepare("select id, status, start_at from razorpay_subscriptions").all()).toEqual([{ id: "sub_1", status: "active", start_at: null }]);
     third.close();
@@ -106,9 +106,9 @@ test("a file of the third version gains the duplicate's mark and the sweep's fai
     third.close();
 
     const fourth = openDatabase(path);
-    expect(fourth.pragma("user_version", { simple: true })).toBe(4);
+    expect(fourth.pragma("user_version", { simple: true })).toBe(5);
     expect(fourth.prepare("select id, duplicate from razorpay_subscriptions").all()).toEqual([{ id: "sub_1", duplicate: 0 }]);
-    expect(fourth.prepare("select id, sweep_failing_since, sweep_failure from accounts").all()).toEqual([{ id: "acct-a", sweep_failing_since: null, sweep_failure: null }]);
+    expect(fourth.prepare("select id, sweep_failing_since, sweep_failure, tour from accounts").all()).toEqual([{ id: "acct-a", sweep_failing_since: null, sweep_failure: null, tour: "new" }]);
     fourth.close();
   } finally {
     await rm(folder, { recursive: true });

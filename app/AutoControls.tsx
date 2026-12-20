@@ -63,6 +63,7 @@ export function AutoControls({ profile, onSetProfile, findings, off, model }: Au
         popoverTarget={popoverId}
         aria-haspopup="dialog"
         aria-label={`Patterns: ${text}`}
+        data-tour="patterns"
         className="patterns-anchor flex items-center gap-1.5 rounded-md border border-rule bg-paper-raised py-1 pr-2 pl-2.5 text-xs text-ink-muted hover:bg-paper-sunk hover:text-ink"
       >
         {text}
@@ -223,6 +224,7 @@ function RunButton({ findings, off, model }: { readonly findings: Findings; read
         disabled={press === "none"}
         popoverTarget={press === "progress" ? popoverId : undefined}
         onClick={actions[press]}
+        data-tour="auto"
         className="auto-anchor relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">

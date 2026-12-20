@@ -40,7 +40,7 @@ function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razor
     c.res.headers.set("Cache-Control", "no-store");
   });
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
-  routes.route("/v1/account", accountRoutes({ db, razorpay: payment?.razorpay, recordKey: record, session, now, log }));
+  routes.route("/v1/account", accountRoutes({ db, razorpay: payment?.razorpay, recordKey: record, session, publicUrl, now, log }));
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now, payment === undefined));
   if (heartbeat !== undefined) routes.route("/v1/backups", backupRoutes(heartbeat));
   // With payment off (docs/designs/sign-up-only.md) neither is mounted, so no request reaches payment code.

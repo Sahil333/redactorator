@@ -145,8 +145,9 @@ const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready"
   failed: "model-failed",
 };
 
-function needsModel({ settings, model }: SessionView, command: SessionCommand): ErrorCode | undefined {
-  return command === "run" && modelKinds(modelSpec, settings) !== undefined && model.is !== "ready" ? modelRefusals[model.is] : undefined;
+function needsModel({ settings, model }: SessionView, command: SessionCommand, stage: Stage | undefined): ErrorCode | undefined {
+  // A run of the pattern stage alone does not use the model.
+  return command === "run" && stage !== "patterns" && modelKinds(modelSpec, settings) !== undefined && model.is !== "ready" ? modelRefusals[model.is] : undefined;
 }
 
 /** Why `command` on `document` is refused before its prepared files are read, or because preparing it failed. */
@@ -206,7 +207,11 @@ function documentRefusal(parts: SessionView["parts"], command: SessionCommand, d
   return found.ocr === "pending" && needsJoined.has(command) ? "still-reading" : undefined;
 }
 
-/** Why `command` is refused now, or undefined when it may run. `document`: the document it acts on; `stage`: the findings review a `findings` command acts on. */
+/**
+ * Why `command` is refused now, or undefined when it may run. `document`: the document it acts on;
+ * `stage`: the findings review a `findings` command acts on, or for `run` "patterns", a run of the
+ * pattern stage alone.
+ */
 export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   const { worker, parts } = view;
   if (parts.operation.closing) return "session-closed";
@@ -224,7 +229,7 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
   if (detected !== undefined) return detected;
   const table = needsTable(parts, command);
   if (table !== undefined) return table;
-  const model = needsModel(view, command);
+  const model = needsModel(view, command, stage);
   if (model !== undefined) return model;
   if (waitsForWorker(worker, command)) return "worker-not-ready";
   if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";

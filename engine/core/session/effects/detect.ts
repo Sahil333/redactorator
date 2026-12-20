@@ -25,7 +25,8 @@ import { storedReading, workerChars, type ReadingSource } from "./readings";
  */
 interface DetectionHost {
   readonly source: ReadingSource;
-  allowed(command: "run" | "stop", document?: DocumentId): Result<SessionView>;
+  /** `stage` "patterns" asks for a run of the pattern stage alone, which the model's state does not refuse. */
+  allowed(command: "run" | "stop", document?: DocumentId, stage?: "patterns"): Result<SessionView>;
   dispatch(change: SessionChange): void;
   readonly client: DetectionClient;
   readonly model: ModelClient;
@@ -226,8 +227,9 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
   }
 
   return {
-    async run(document, profile) {
-      const at = allowed("run", document);
+    async run(document, profile, options) {
+      const alone = options?.patternsOnly === true ? "patterns" : undefined;
+      const at = allowed("run", document, alone);
       if (!at.ok) return at;
       const { project } = at.value.parts.record.present;
       const chosen = profile ?? project.profile;
@@ -238,11 +240,11 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       if (!stored.ok) return stored;
       const unread = await unreadIn(source, document, stored.value.pictures);
       // Another run, an approval or an update may have begun while the texts were read.
-      const again = allowed("run", document);
+      const again = allowed("run", document, alone);
       if (!again.ok) return again;
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
-      const kinds = modelKinds(modelSpec, settings);
+      const kinds = alone === undefined ? modelKinds(modelSpec, settings) : undefined;
       underWay = search(document, chosen, stored.value.pages, kinds, unread);
       return done;
     },

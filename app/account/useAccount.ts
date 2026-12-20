@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetFolder } from "../projectsFolder";
 import { loadNewVersion } from "../serviceWorker";
 import { browserAllowance } from "./allowance";
-import { checkIn, secondsNow, signOut as endSession, signOutPending, type CheckIn } from "./client";
+import { checkIn, secondsNow, sendTour, signOut as endSession, signOutPending, type CheckIn, type TourState } from "./client";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
-import { fromKept, nextGate, refusalIn, replacesApp, sameGate, type Gate, type RunningAccount } from "./state";
+import { fromKept, nextGate, refusalIn, replacesApp, sameGate, withRemaining, withTour, type Gate, type RunningAccount } from "./state";
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
@@ -86,10 +86,7 @@ export function useAccount() {
     browserAllowance(
       () => (shown.current?.page === "app" ? shown.current.account : undefined),
       (of, remaining) => {
-        const current = shown.current;
-        // A claim that ends after another account came in says nothing of that one.
-        if (current?.page !== "app" || current.account.state !== "free" || current.account.id !== of) return;
-        shown.current = { page: "app", account: { ...current.account, remaining } };
+        shown.current = withRemaining(shown.current, of, remaining);
         setGate(shown.current);
       },
       () => void check(),
@@ -150,9 +147,17 @@ export function useAccount() {
     await check();
   }, [check]);
 
+  /** Records the account's answer to the tour's offer, or that it hid the tour button, here at once and on the server; a hidden button stays hidden. */
+  const setTour = (tour: Exclude<TourState, "new">) => {
+    // A hidden tour button stays hidden here as on the server, which keeps it so whatever is sent.
+    shown.current = withTour(shown.current, tour);
+    setGate(shown.current);
+    void sendTour(tour);
+  };
+
   const setLeaveStep = useCallback((step: LeaveStep | undefined) => {
     leaveStep.current = step;
   }, []);
 
-  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, allowance };
+  return { gate, check, backToApp, leaveFor, leaveForUpdate, signOut, setLeaveStep, setTour, allowance };
 }

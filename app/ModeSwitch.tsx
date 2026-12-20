@@ -14,11 +14,12 @@ const modes: readonly { readonly id: Mode; readonly label: string; readonly icon
  */
 export function ModeSwitch({ mode, onMode, held }: { readonly mode: Mode; readonly onMode: (mode: Mode) => void; readonly held: "saving" | "dimmed" | undefined }) {
   return (
-    <div role="radiogroup" aria-label="Output" className={`flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5 ${held === "dimmed" ? "opacity-40" : ""}`}>
+    <div role="radiogroup" aria-label="Output" data-tour="output" className={`flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5 ${held === "dimmed" ? "opacity-40" : ""}`}>
       {modes.map((option) => (
         <label
           key={option.id}
           title={option.label}
+          data-tour={option.id}
           className={`grid h-7 w-8 cursor-pointer place-items-center rounded text-ink hover:bg-paper-sunk has-checked:bg-paper-sunk has-checked:shadow-[inset_0_0_0_1px_var(--color-field)] ${held === "saving" ? "has-disabled:cursor-progress" : "has-disabled:cursor-not-allowed"} has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}
         >
           <input type="radio" name="output-mode" aria-label={option.label} checked={mode === option.id} disabled={held !== undefined} onChange={() => onMode(option.id)} className="sr-only" />

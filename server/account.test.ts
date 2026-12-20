@@ -5,7 +5,7 @@ import { recent } from "./events";
 import { inAccountQueue, sweepAccounts } from "./paidTime";
 import { paidUntil } from "./plan";
 import { razorpayClient } from "./razorpay";
-import { razorpaySettings, startTestServer, type TestServer } from "./testing";
+import { publicUrl, razorpaySettings, startTestServer, type TestServer } from "./testing";
 
 const day = 24 * 60 * 60;
 let server: TestServer;
@@ -34,12 +34,12 @@ test("with no session the check-in answers 401 signed-out", async () => {
   expect(await answer.json()).toEqual({ error: "signed-out" });
 });
 
-test("each state's answer holds the account's id, the state and the address, a free account's documents left, the signed record of a free or paid account, and nothing else", async () => {
+test("each state's answer holds the account's id, the state, the address and the tour, a free account's documents left, the signed record of a free or paid account, and nothing else", async () => {
   const { id, checkIn } = await server.signedIn("Sam@example.com");
   expect(id).toMatch(/^acct-[a-z2-7]{20}$/);
   const now = server.clock.now;
   try {
-    expect(await answerOf(checkIn)).toEqual({ answer: { id, state: "free", email: "Sam@example.com", remaining: 10 }, claims: { sub: id, state: "free", iat: now, good_until: now + 7 * day } });
+    expect(await answerOf(checkIn)).toEqual({ answer: { id, state: "free", email: "Sam@example.com", tour: "new", remaining: 10 }, claims: { sub: id, state: "free", iat: now, good_until: now + 7 * day } });
 
     grant(id, now + 2 * day);
     expect(await answerOf(checkIn)).toMatchObject({ answer: { id, state: "paid", email: "Sam@example.com" }, claims: { sub: id, state: "paid", paid_until: now + 2 * day, good_until: now + 9 * day } });
@@ -48,7 +48,7 @@ test("each state's answer holds the account's id, the state and the address, a f
     expect(await answerOf(checkIn, now + 9 * day)).toMatchObject({ answer: { id, state: "paid", email: "Sam@example.com" }, claims: { state: "paid" } });
 
     server.clock.now = now + 9 * day + 1;
-    expect(await answerOf(checkIn)).toEqual({ answer: { id, state: "lapsed", email: "Sam@example.com" }, claims: undefined });
+    expect(await answerOf(checkIn)).toEqual({ answer: { id, state: "lapsed", email: "Sam@example.com", tour: "new" }, claims: undefined });
   } finally {
     server.clock.now = now;
   }
@@ -185,7 +185,7 @@ test("G7: a lapsed account's check-in answers lapsed without waiting for Razorpa
     // Razorpay does not answer the first call of the sync that follows.
     await server.razorpay.silent(1);
     const started = Date.now();
-    expect((await answerOf(checkIn)).answer).toEqual({ id, state: "lapsed", email: "lapsing@example.com" });
+    expect((await answerOf(checkIn)).answer).toEqual({ id, state: "lapsed", email: "lapsing@example.com", tour: "new" });
     expect(Date.now() - started).toBeLessThan(2_000);
     await inAccountQueue(id, async () => undefined);
     expect(await server.razorpay.subscription(subscription)).toMatchObject({ status: "active" });
@@ -241,7 +241,7 @@ test("with payment off a new account's check-in answers it paid with a record go
     const before = (await off.razorpay.calls()).length;
 
     expect(await answerOf(checkIn, now, off)).toEqual({
-      answer: { id, state: "paid", email: "open@example.com" },
+      answer: { id, state: "paid", email: "open@example.com", tour: "new" },
       claims: { sub: id, iat: now, state: "paid", good_until: now + 38 * day, paid_until: now + 38 * day, charge_failed: false, will_not_renew: false },
     });
     expect(recent(off.db, id, 20).filter(({ kind }) => kind === "state")).toEqual([]);
@@ -249,4 +249,32 @@ test("with payment off a new account's check-in answers it paid with a record go
   } finally {
     await off.close();
   }
+});
+
+test("the tour's call records the account's answer to the offer, and a hidden tour button stays hidden", async () => {
+  const { cookie, checkIn } = await server.signedIn("tour@example.com");
+  const tourOf = async () => (await answerOf(checkIn)).answer.tour;
+  expect(await tourOf()).toBe("new");
+
+  expect((await server.post("/api/v1/account/tour", { tour: "answered" }, cookie)).status).toBe(204);
+  expect(await tourOf()).toBe("answered");
+
+  expect((await server.post("/api/v1/account/tour", { tour: "hidden" }, cookie)).status).toBe(204);
+  expect(await tourOf()).toBe("hidden");
+
+  expect((await server.post("/api/v1/account/tour", { tour: "answered" }, cookie)).status).toBe(204);
+  expect(await tourOf()).toBe("hidden");
+});
+
+test("the tour's call refuses another origin, no session and any body but one tour state, and changes nothing", async () => {
+  const { cookie, checkIn } = await server.signedIn("tour-refused@example.com");
+  const send = (body: string, headers: Record<string, string>) =>
+    server.app.request("/api/v1/account/tour", { method: "POST", body, headers: { "Content-Type": "application/json", ...headers } });
+
+  expect((await send('{"tour":"answered"}', { Cookie: cookie, Origin: "http://elsewhere.test" })).status).toBe(403);
+  expect((await send('{"tour":"answered"}', { Origin: publicUrl })).status).toBe(401);
+  for (const body of ['{"tour":"new"}', '{"tour":"answered","more":1}', '["answered"]', "not json", "{}"])
+    expect((await send(body, { Cookie: cookie, Origin: publicUrl })).status).toBe(400);
+
+  expect((await answerOf(checkIn)).answer.tour).toBe("new");
 });

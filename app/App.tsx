@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
 import type { EngineError, Refusal } from "../engine/api/errors";
-import type { Engine, Library, Session } from "../engine/api/facade";
+import type { Engine, IncomingFile, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
 import { modelKinds } from "../engine/model/kinds";
+import { joined } from "../engine/model/project";
 import { modelSpec } from "../engine/model/modelSpec";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
@@ -10,9 +11,11 @@ import { useLeaveStep, useSignedIn } from "./account/AccountGate";
 import type { AccountId } from "./account/client";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
 import { errorText, folderProblemText } from "./errors";
-import { Home } from "./Home";
+import { focusHome, Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
+import { TourOffer, TourPlayer, TourStart, type TourEnd } from "./Tour";
+import { demoLetter, demoName, TourStopped } from "./tourSteps";
 import { UpdateReady } from "./UpdateReady";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
@@ -191,6 +194,107 @@ function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, account
   return { shown: held ?? openProject, held: held !== undefined };
 }
 
+// The demo project of a tour under way, by account, kept while it lives: a project id, never
+// anything from a document. A demo left by a closed tab is deleted at the next start.
+const demoKey = (accountId: AccountId) => `tour-demo/${accountId}`;
+
+/** The tour's demo letter, read from the app's own built files, which the service worker keeps. */
+const demoFile: IncomingFile = {
+  name: demoLetter.name,
+  path: demoLetter.name,
+  type: "application/pdf",
+  async read() {
+    const response = await fetch(demoLetter.address);
+    if (!response.ok) throw new Error("The demo letter could not be read");
+    return new Uint8Array(await response.arrayBuffer());
+  },
+};
+
+const tourStopped = "The tour stopped. You can take it again from your account menu.";
+
+/**
+ * The tour (docs/designs/walkthrough.md): its offer, shown once on the projects page while the
+ * account has not answered it; its start, from the offer or the account menu, which first leaves
+ * an open project; its demo project, made with no claim on the allowance and deleted when the
+ * tour ends or, left by a closed tab, at the next start; and its player.
+ */
+function useTour(
+  facade: Engine | undefined,
+  state: EngineState | undefined,
+  project: ReturnType<typeof useOpenProject>,
+  folderReady: boolean,
+  { onStopped, onEnded }: { readonly onStopped: () => void; readonly onEnded: () => void },
+) {
+  const { account, allowance, setTour } = useSignedIn();
+  const [touring, setTouring] = useState(false);
+  // Whether the tour is still on as an await ends: one left meanwhile must not open its demo.
+  const on = useRef(false);
+
+  async function removeDemo() {
+    const demo = localStorage.getItem(demoKey(account.id));
+    if (demo === null || facade === undefined) return;
+    if (project.session?.projectId === demo && !(await project.leave("push"))) return;
+    const removed = await facade.library.projects.remove(demo);
+    if (removed.ok || !facade.getState().library.projects?.some((listed) => "id" in listed && listed.id === demo)) localStorage.removeItem(demoKey(account.id));
+  }
+
+  async function makeDemo() {
+    if (facade === undefined) throw new TourStopped();
+    const made = await allowance.granting(() => facade.library.projects.create([demoFile]));
+    const session = made.ok ? made.value.session : undefined;
+    if (session === undefined) throw new TourStopped();
+    if (!on.current) {
+      if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
+      return;
+    }
+    localStorage.setItem(demoKey(account.id), session.projectId);
+    session.project.rename(demoName);
+    project.show(session, "push", []);
+  }
+
+  function demo() {
+    const session = project.session;
+    const letter = state?.session && joined(state.session.project)[0];
+    return session !== undefined && letter !== undefined && localStorage.getItem(demoKey(account.id)) === session.projectId ? { session, letter: letter.id } : undefined;
+  }
+
+  async function end(how: TourEnd) {
+    on.current = false;
+    await removeDemo();
+    setTouring(false);
+    if (how === "failed") onStopped();
+    onEnded();
+  }
+
+  const leftover = useEffectEvent(() => void removeDemo());
+  const ready = state?.library.phase === "ready";
+  useEffect(() => {
+    if (ready && !touring) leftover();
+  }, [ready, touring]);
+
+  const start = () =>
+    void (async () => {
+      if (touring || (project.session !== undefined && !(await project.leave("push")))) return;
+      on.current = true;
+      setTouring(true);
+    })();
+  const offered = account.tour === "new" && !touring && ready && folderReady && project.session === undefined;
+  return {
+    touring,
+    start,
+    offer: offered && (
+      <TourOffer
+        onStart={() => {
+          setTour("answered");
+          start();
+        }}
+        onDecline={() => setTour("answered")}
+      />
+    ),
+    player: touring && <TourPlayer makeDemo={makeDemo} demo={demo} onEnd={(how) => void end(how)} />,
+  };
+}
+
 export function App() {
   const [facade, setFacade] = useState<Engine | undefined>(undefined);
   const state = useEngineState(facade);
@@ -250,20 +354,14 @@ export function App() {
       />
     ) : undefined;
   const { shown: shownProject, held } = useLeaveStepHolding(project, account.id, openProject);
-  if (shownProject !== undefined) {
-    return (
-      <>
-        <div inert={held} className="contents">
-          {shownProject}
-        </div>
-        <UpdateReady />
-      </>
-    );
-  }
+  const tour = useTour(facade, state, project, projectsFolder.waiting === undefined, { onStopped: () => problem.raise(tourStopped), onEnded: focusHome });
 
+  // The player keeps its place in the tree as the projects page gives way to the demo project.
   return (
-    <>
-      <Home
+    <TourStart value={tour.start}>
+      <div inert={held || tour.touring} className="contents">
+        {shownProject ?? (
+          <Home
         library={library}
         waiting={projectsFolder.waiting}
         otherAccounts={projectsFolder.others}
@@ -288,8 +386,12 @@ export function App() {
         onDuplicate={(listed) => changed(projects?.duplicate(listed.id))}
         onArchive={(listed, archived) => changed(projects?.archive(listed.id, archived))}
         onDelete={(listed) => changed(projects?.remove(listed.id))}
-      />
+          />
+        )}
+      </div>
+      {tour.offer}
+      {tour.player}
       <UpdateReady />
-    </>
+    </TourStart>
   );
 }

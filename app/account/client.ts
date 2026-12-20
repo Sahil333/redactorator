@@ -24,13 +24,22 @@ export const secondsNow = (): number => Math.floor(Date.now() / 1000);
 export type AccountId = Brand<string, "AccountId">;
 
 /**
+ * Where the account is with the tour (docs/designs/walkthrough.md, section 5): its offer not yet
+ * answered, answered, or the account menu's tour button hidden for good.
+ */
+const tourStates = ["new", "answered", "hidden"] as const;
+export type TourState = (typeof tourStates)[number];
+
+/**
  * The account as the check-in answers it: a free account with the documents it may still add, a
- * paid one, each with its signed record, or a lapsed one.
+ * paid one, each with its signed record, or a lapsed one. `tour` is undefined from a server that
+ * does not say.
  */
 export type CheckedIn = {
   /** The server's id for the account, never its address. */
   readonly id: AccountId;
   readonly email: string;
+  readonly tour: TourState | undefined;
 } & ({ readonly state: "free"; readonly remaining: number; readonly record: string } | { readonly state: "paid"; readonly record: string } | { readonly state: "lapsed" });
 
 /** The check-in's outcome: the account, no session, this copy of the app too old for the server, or no answer the app can use. */
@@ -78,10 +87,11 @@ function outcome(status: number, body: unknown): CheckIn {
 function accountIn(body: Readonly<Record<string, unknown>>): CheckedIn | undefined {
   const { id, email, record } = body;
   if (!isAccountId(id) || typeof email !== "string") return undefined;
-  if (body.state === "lapsed") return { id, email, state: "lapsed" };
+  const tour = tourStates.find((state) => state === body.tour);
+  if (body.state === "lapsed") return { id, email, tour, state: "lapsed" };
   if (typeof record !== "string") return undefined;
-  if (body.state === "free") return isCount(body.remaining) ? { id, email, state: "free", remaining: body.remaining, record } : undefined;
-  return body.state === "paid" ? { id, email, state: "paid", record } : undefined;
+  if (body.state === "free") return isCount(body.remaining) ? { id, email, tour, state: "free", remaining: body.remaining, record } : undefined;
+  return body.state === "paid" ? { id, email, tour, state: "paid", record } : undefined;
 }
 
 // A sign-out the server has not yet answered, so the session cookie is still in the browser. A view
@@ -124,6 +134,25 @@ export async function checkIn(): Promise<CheckIn> {
     return outcome(response.status, body);
   } catch {
     return "no-answer";
+  }
+}
+
+/**
+ * Records the account's answer to the tour's offer, or that it hid the tour button. Nothing is
+ * tried again: with no answer the next check-in still says where the account is.
+ */
+export async function sendTour(tour: Exclude<TourState, "new">): Promise<void> {
+  try {
+    await fetch("/api/v1/account/tour", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tour }),
+      signal: AbortSignal.timeout(limit),
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+  } catch {
+    // No answer changes nothing on the server.
   }
 }
 

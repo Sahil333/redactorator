@@ -156,8 +156,12 @@ export interface Session {
   };
   /** Auto mode's run on one document; one run at a time in a project. */
   readonly detection: {
-    /** Starts a run, once the document's stored page texts are read; `profile` replaces the project's for this run only. */
-    run(document: DocumentId, profile?: Profile): Promise<Result<void>>;
+    /**
+     * Starts a run, once the document's stored page texts are read; `profile` replaces the project's
+     * for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
+     * settings say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
+     */
+    run(document: DocumentId, profile?: Profile, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
     /** Ends the run; the pages already searched keep their hits. */
     stop(document: DocumentId): Result<void>;
   };

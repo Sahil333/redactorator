@@ -412,7 +412,7 @@ export function MarksPanel({ id, width, marks, hidden, reach, images, focus, los
 
   const empty = view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.";
   return (
-    <aside id={id} aria-label="Marks" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
+    <aside id={id} aria-label="Marks" data-tour="marks" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
       <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
         <h2 id={marksHeadingId(id)} ref={headingRef} tabIndex={-1} className="font-display font-semibold text-lg">
           Marks
