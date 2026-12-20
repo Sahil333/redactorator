@@ -80,7 +80,7 @@ const labels = [
 const kinds = [
   { id: "person", name: "Person", labels: ["person", "full_name", "first_name", "middle_name", "last_name"], threshold: 0.5, onByDefault: true },
   { id: "address", name: "Address", labels: ["address", "street_address", "city", "state_or_region", "postal_code", "country"], threshold: 0.5, onByDefault: true },
-  { id: "company", name: "Company", labels: ["company"], threshold: 0.9, onByDefault: true },
+  { id: "company", name: "Company", labels: ["company"], threshold: 0.6, onByDefault: true },
   { id: "tax-id", name: "Tax ID", labels: ["tax_id", "tax_number"], threshold: 0.8, onByDefault: true },
   { id: "government-id", name: "Government ID", labels: ["government_id", "national_id_number"], threshold: 0.9, onByDefault: false },
   { id: "passport", name: "Passport", labels: ["passport_number"], threshold: 0.9, onByDefault: false },

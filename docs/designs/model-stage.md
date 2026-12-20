@@ -97,8 +97,8 @@ and how far it goes:
 | --- | --- | --- |
 | Names found | 93% | A value counts as found when any row touches it |
 | Addresses found | 84% | The same. About a third of whole addresses come back as one row; the rest leave a part for the user |
-| Company names found | 77% | At the threshold of 0.9 |
-| Share of shown rows that are right | About 86% | Worked out from the spike's rows for each kind; the spike did not run this setting as one run |
+| Company names found | 86% | At the threshold of 0.6 (T31); 77% at 0.9, the threshold until 20 December 2026 |
+| Share of shown rows that are right | About 81% (86% with Company at 0.9) | Worked out from the spike's rows for each kind; the spike did not run this setting as one run |
 | Memory in the tab | About 2.5 GB while running, at the window size this design uses; a peak of 2.4 to 2.8 GB while loading | One machine: an Apple M3 Pro with 18 GB. The loading peak was measured with the model stored as one file |
 
 All of it is for the four kinds that were on by default until 19 December
@@ -143,8 +143,9 @@ What makes it more than adding a detector:
     Until 19 December 2026 only the first four were on by default; the owner
     turned on Bank account, Date of birth and Phone after a benchmark of that
     day (T30).
-*   **G4.** Each kind has a threshold: Person 0.5, Address 0.5, Company 0.9,
-    Tax ID 0.8, Phone 0.6, Account ID 0.7, and 0.9 for the rest (D42, D74).
+*   **G4.** Each kind has a threshold: Person 0.5, Address 0.5, Company 0.6,
+    Tax ID 0.8, Phone 0.6, Account ID 0.7, and 0.9 for the rest (D42, D74,
+    T31).
 *   **G5.** A model finding is left out when:
     1.  the pattern stage found that value in the document (D46);
     2.  it lies at the same place as a pattern finding, or inside one (D3);
@@ -667,7 +668,7 @@ the model worker and the app can read it. It holds data only.
 | --- | --- | --- | --- | ---: |
 | Person | `person`, `full_name`, `first_name`, `middle_name`, `last_name` | `person` | yes | 0.5 |
 | Address | `address`, `street_address`, `city`, `state_or_region`, `postal_code`, `country` | `address` | yes | 0.5 |
-| Company | `company` | `company`, new | yes | 0.9 |
+| Company | `company` | `company`, new | yes | 0.6 (T31) |
 | Tax ID | `tax_id`, `tax_number` | `tax-id`, new | yes | 0.8 |
 | Government ID | `government_id`, `national_id_number` | `government-id` | no | 0.9 |
 | Passport | `passport_number` | `passport`, new | no | 0.9 |
@@ -1360,6 +1361,7 @@ On a document itself, whatever the rows above say:
 | T28 | "Remove the model" while the model downloads has a sentence of its own. During a run that has a model stage it keeps "The model is in use…". While nothing is stored it is disabled with no sentence | author, 10 Dec, during slice S7 |
 | T29 | The download question is two sentences, and "Run without the model" sits at the left end of its row of buttons, with no line under it; that later versions download by themselves is said in Settings. During a run the message area shows no progress and no "Model findings are ready": the Auto button's line and the dots show progress, and a visually hidden live region tells a screen reader when a run starts, when a stage's findings are ready and when the run ends. The undo dialog has one line, the counts summed over the stages its step holds. The Patterns settings sit inside the section Auto, which is the second of two tabs | owner, 11 Dec, after testing |
 | T30 | Bank account, Date of birth and Phone are on by default, besides Person, Address, Company and Tax ID. Their thresholds and the labels asked do not change, and development and production have the same defaults. With each kind on, either stage found, of the values planted: Date of birth 95% against 36% for the patterns alone, Phone 94% against 60%, Bank account 63% against 56% (`runs/ssn-benchmark-2026-12-19/report.md` in the phase 6 data folder, section 4). The parity run (TP 14) still compares only the first four, the kinds its rows file covers: it switches those on and every other kind off | owner, 19 Dec |
+| T31 | Company's threshold is 0.6, not 0.9. On a real resume the model scored four past employers 0.82, 0.65, 0.59 and 0.46, so none was shown at 0.9; on the spike's 106 documents employers score about 0.95, and they hold no resume. On those 106, Company at 0.6 finds 86% of company names where 0.9 found 77%, and 64% of its rows are right against 88%; with the four kinds of the parity run, 81% of rows are right against 86% (`runs/company-thresholds-2026-12-20/` in the phase 6 data folder). On 24 synthetic resumes, reported apart, 0.6 gives precision 0.53 and recall 0.88 against 0.91 and 0.74 at 0.9; a resume opens with about five wrong Company values ticked, mostly tool and cloud names such as AWS, Azure and Redis, and its side project (`runs/resume-company-2026-12-20/`). The owner chose 0.6 knowing this. The parity run's rows file is made with 0.6 | owner, 20 Dec |
 
 "This design" in the last column is a choice Claude proposed in a section
 the author then approved. Four more were proposals until the author
@@ -1969,12 +1971,12 @@ decision. Numbers are the spike's, with the limits given in "The Problem".
 
 | Risk | What reduces it, or why it is accepted |
 | --- | --- |
-| About one model row in seven is wrong and opens ticked: about one a page on dense forms. Accepting without reading marks it | A threshold per kind; strong rows are marked as such and listed first; one undo takes the run back. The cost is accepted (D8, D28) |
+| About one model row in five is wrong and opens ticked: more than one a page on dense forms. It was one in seven before Company went to 0.6 (T31). Accepting without reading marks it | A threshold per kind; strong rows are marked as such and listed first; one undo takes the run back. The cost is accepted (D8, D28) |
 | About a third of whole addresses are one row. The rest are several rows or leave a part unmarked | The join (D34). The model cannot return a span longer than 8 words; accepted |
 | A value written one letter to a box is mostly missed by both stages | None. Reading form layout is a non-goal |
 | Most SSNs on US forms are found by neither stage: the packs found 6 of 90 and the model adds fewer than 27 at its threshold of 0.8 | None in this phase. The user marks them by hand; approval spreads a marked value to its other places |
 | Indian names and addresses are found less often than US ones: 0.91 against 0.97 for names, 0.82 against 0.91 for addresses | None. Accepted |
-| Company names scored under 0.9 are not offered: 77% found where 85% was possible | Accepted, to keep wrong ticked rows down (D74) |
+| Company rows scored from 0.6 to 0.9 are offered, and few of them are right: about one in five of the spike's rows in that band. They open ticked and are not strong. Company rows are 64% right at 0.6, against 88% at 0.9 | Accepted, to find employers on resumes, which score below 0.9 (T31). Names scored under 0.6 are still not offered: 86% found where 88% was possible at 0.5 |
 | A value that crosses a page break is found as two halves or not at all | Accepted (D51, D64). The spike's set held one such value |
 | The 649 MB file is not the full model: 1 to 2% of spans differ, and its accuracy at 2,048 tokens was not compared on the whole set | The third parity tier lists every difference from the spike's rows. Accepted (D26) |
 | Windows of 2,048 tokens are past the 512 the model was trained at | On the spike's set precision rose and recall stayed within two points. Accepted (D29) |
