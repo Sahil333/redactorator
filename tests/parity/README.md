@@ -61,15 +61,16 @@ folder unless a command says otherwise. Each writes only into the data folder. I
    from harness.rules import Context, pipeline
    TYPES = {"person": "person", "address": "address", "organisation": "company", "tax-id": "tax-id"}
    ctx = Context("followup-company-b2048", sorted(first_set()))
-   rows = sorted((r["doc"], r["page"], r["start"], r["end"], TYPES[r["kind"]]) for r in pipeline(ctx, {"person": 0.5, "address": 0.5, "organisation": 0.9, "tax-id": 0.8}))
+   rows = sorted((r["doc"], r["page"], r["start"], r["end"], TYPES[r["kind"]]) for r in pipeline(ctx, {"person": 0.5, "address": 0.5, "organisation": 0.6, "tax-id": 0.8}))
    with (data_dir() / "runs" / "settled-rows.jsonl").open("w") as out:
        out.writelines(json.dumps({"document": d, "page": p, "type": t, "start": s, "end": e}) + "\n" for d, p, s, e, t in rows)
    print(len(ctx.doc_ids), "documents,", len(rows), "rows")
    '
    ```
 
-   It prints "106 documents, 1536 rows". The spike's `DEFAULT` thresholds hold Company at 0.7;
-   the design settled it at 0.9 (D74), as the spec has it, so the command passes the spec's four.
+   It prints "106 documents, 1708 rows". The spike's `DEFAULT` thresholds hold Company at 0.7;
+   the design holds it at 0.6 since 20 December 2026 (T31; 0.9 before, D74), as the spec has it,
+   so the command passes the spec's four.
    The spike's other steps, in its order: the pattern filter (a row at or inside a pattern
    finding's place, then a row whose value a pattern finding holds anywhere in the document), the
    nested-row rule, the address join, the country rule.
