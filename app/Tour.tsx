@@ -164,20 +164,21 @@ function usePlay(
 }
 
 /**
- * Calls `measure` as the page scrolls or the window changes. What it gave last stays while it
- * gives nothing, as after Accept or Approve takes away the button a step lit. A value is only
- * ever given for the `measure` it came from, never the step's before.
+ * Calls `measure` as the page scrolls or the window changes. With `keepLast`, what it gave last
+ * stays while it gives nothing, as after Accept takes away the button a step's text stands beside;
+ * without, it goes, so the light never shows an empty place. A value is only ever given for the
+ * `measure` it came from, never the step's before.
  */
-function useMeasured(measure: () => Rect | undefined): Rect | undefined {
+function useMeasured(measure: () => Rect | undefined, { keepLast = false } = {}): Rect | undefined {
   const [shown, setShown] = useState<{ readonly of: () => Rect | undefined; readonly at: Rect | undefined }>({ of: measure, at: undefined });
   useEffect(() => {
     setShown({ of: measure, at: measure() });
     const follow = setInterval(() => {
       const now = measure();
-      setShown((was) => (now === undefined || JSON.stringify(now) === JSON.stringify(was.at) ? was : { of: measure, at: now }));
+      setShown((was) => ((now === undefined && keepLast) || JSON.stringify(now) === JSON.stringify(was.at) ? was : { of: measure, at: now }));
     }, 200);
     return () => clearInterval(follow);
-  }, [measure]);
+  }, [measure, keepLast]);
   return shown.of === measure ? shown.at : undefined;
 }
 
@@ -205,7 +206,7 @@ function useLatest<T>(value: T): { readonly current: T } {
 function useLight() {
   const [lit, setLit] = useState<Lit>(unlit);
   const litRect = useMeasured(lit.lit);
-  const besideRect = usePinnedAcross(useMeasured(lit.beside), lit);
+  const besideRect = usePinnedAcross(useMeasured(lit.beside, { keepLast: true }), lit);
   return { litRect, besideRect, setLit };
 }
 
@@ -315,9 +316,8 @@ function Callout({ step, lit, nextRef, onNext, onLeave }: CalloutProps) {
       {place !== undefined && <span aria-hidden="true" className="absolute size-3 border-t border-l border-rule bg-paper-raised" style={place.arrow} />}
       <p className="font-semibold text-brand-ink">{each?.text ?? endText}</p>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-ink-muted tabular-nums">
-          {Math.min(step + 1, tourSteps.length)} of {tourSteps.length}
-        </span>
+        {/* The end has no step of its own. */}
+        <span className="text-sm text-ink-muted tabular-nums">{done ? "" : `${step + 1} of ${tourSteps.length}`}</span>
         <div className="flex items-center gap-1">
           <button type="button" onClick={onLeave} className="rounded-md px-3 py-1.5 text-ink-muted hover:bg-paper-sunk hover:text-ink">
             Leave

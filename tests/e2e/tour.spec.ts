@@ -147,6 +147,8 @@ test("Start plays every step on a demo project with real drags, waits for Next a
   await playThrough(page);
   await expect(page.getByRole("dialog", { name: "Download the model?" })).toHaveCount(0);
   await expect(callout(page)).toContainText(endText);
+  // The end has no step count of its own.
+  await expect(callout(page)).not.toContainText(" of 10");
 
   await callout(page).getByRole("button", { name: "Finish" }).click();
   await expect(callout(page)).toHaveCount(0);

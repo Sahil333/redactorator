@@ -260,7 +260,9 @@ export const tourSteps: readonly TourStep[] = [
   },
   {
     text: "Accept turns the ticked findings into marks.",
-    lit: lit("accept"),
+    // Once Accept has gone, the marks it made are lit, and the text stays beside where it was.
+    lit: () => rectOf(target("accept")) ?? rectOf(target("marks")),
+    beside: lit("accept"),
     side: "above",
     act: async (hands) => {
       await clickOn(hands, () => target("accept"));

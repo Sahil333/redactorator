@@ -311,7 +311,12 @@ function ExportLabels({ editing }: { readonly editing: Editing }) {
 }
 
 function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: Lock | undefined }) {
-  if (editing.review === "approved") return <span className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">Approved</span>;
+  if (editing.review === "approved")
+    return (
+      <span data-tour="approve" className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">
+        Approved
+      </span>
+    );
   const why = lockText("approve", lock);
   return (
     <button
