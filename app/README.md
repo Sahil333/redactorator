@@ -145,10 +145,13 @@ a 2-minute tour?"; Start or No thanks records the answer on the server
 "Take the tour" in the account menu, plays the tour: the workbench is `inert`,
 and `TourPlayer` (Tour.tsx) runs the script of `tourSteps.ts` on a demo
 project made of `public/demo-letter.pdf`, which `tests/oracle/make_fixtures.py`
-writes. Each step moves a drawn pointer to its target, named by a `data-tour`
-attribute, shows its caption beside it, and acts through the app's own controls,
-with clicks and key presses; Auto runs with `patternsOnly`, whatever the
-settings say. A pill at the bottom holds Pause, Next and Leave, then Finish. The
+writes. Each step lights what it is about, named by a `data-tour` attribute
+or a place on the letter, with the rest dimmed, and shows its text still in a
+callout beside it, with Leave and Next; it acts through the app's own
+controls, with clicks and real drags of the mouse, a drawn pointer showing
+while it does, then waits for Next. Auto runs with `patternsOnly`, whatever
+the settings say. The text selection and the edge handles capture the pointer
+only for a drag from a real one, since the tour's drags have none. The
 demo is added with no claim on the allowance (`account/allowance.ts:granting`)
 and deleted when the tour ends; one a closed tab left is deleted at the next
 start (`App.tsx:useTour`). The step in view is the player's own state.
@@ -210,8 +213,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   no project open, the projects page or a page of the gate, on the projects
   page's background.
 - `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
-  `tourSteps`, `endCaption`, `demoLetter`, `demoName` (tourSteps.ts): the
-  tour's offer, its player with the pointer, the caption and the pill, how the
+  `tourSteps`, `endText`, `demoLetter`, `demoName` (tourSteps.ts): the
+  tour's offer, its player with the light, the callout and the pointer, how the
   account menu starts it, and its script; `useTour` (App.tsx) makes and deletes
   the demo project. `focusHome` (Home.tsx) puts focus on the projects page's
   heading once it shows.

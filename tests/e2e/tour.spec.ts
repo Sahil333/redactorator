@@ -9,31 +9,27 @@ test.use(signedOut);
 // A tour takes some seconds a step.
 test.describe.configure({ timeout: 120_000 });
 
-/** Every step's caption, in order, as section 3 of the design gives them. */
-const captions = [
-  "A project groups related documents.",
-  "Hide a name once: hidden in all.",
-  "This is your demo project.",
-  "Select a name to hide it.",
-  "Say what it is.",
-  "Your marks are listed here.",
-  "Pick the countries to look for.",
-  "Save them for this project.",
-  "Auto finds the rest.",
-  "Download our ML model to detect more.",
-  "Untick what should stay.",
-  "Drag an edge to fix one.",
-  "Accept to mark them.",
-  "Redact removes them for good.",
-  "Or swap them for stand-ins.",
-  "Approve when it's right.",
-  "Download saves the cleaned file.",
+/** Every step's text, in order, as section 3 of the design gives them. */
+const texts = [
+  "A project groups related documents. Hide a name once, and it's hidden in all.",
+  "With Select text, drag across a name, then choose what it is.",
+  "Every value you hide is listed here.",
+  "Tell Auto which countries' ID numbers to look for.",
+  "Auto finds emails, phone and ID numbers. Download our AI model to find names too.",
+  "Untick anything that should stay, like the firm's own email and phone.",
+  "Drag the edges to adjust the findings.",
+  "Accept turns the ticked findings into marks.",
+  "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1.",
+  "Approve to hide these values in the project's other documents too. Download saves the cleaned file.",
 ] as const;
+const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
 
 const offer = (page: Page) => page.getByRole("dialog", { name: "Take a 2-minute tour?" });
-const pill = (page: Page) => page.getByRole("group", { name: "Tour" });
+/** The step's callout, with its text, Next or Finish, and Leave. */
+const callout = (page: Page) => page.getByRole("group", { name: "Tour" });
+const next = (page: Page) => callout(page).getByRole("button", { name: "Next" });
 /** What a screen reader is told of the step in view: the tour's live region. */
-const said = (page: Page) => page.locator('p[aria-live="polite"]').filter({ hasText: /^(Step \d+ of 17: |That's it)/ });
+const said = (page: Page) => page.locator('p[aria-live="polite"]').filter({ hasText: /^(Step \d+ of 10: |That's it)/ });
 const projectsHeading = (page: Page) => page.getByRole("heading", { name: /^(Projects|Hide personal data)/ });
 const demoProject = (page: Page) => page.getByRole("button", { name: "Demo project", exact: true });
 const findings = (page: Page) => page.getByRole("complementary", { name: "Findings" }).getByRole("listitem");
@@ -46,60 +42,56 @@ async function newAccount(page: Page, person = newIdentity("email")) {
   return person;
 }
 
+/** Waits for step `n`, counted from 1, to be in view; a step that makes the demo or runs Auto takes some seconds. */
+const atStep = (page: Page, n: number) => expect(said(page)).toHaveText(`Step ${n} of 10: ${texts[n - 1] ?? ""}`, { timeout: 30_000 });
+
 /** Answers the offer with Start, and waits for the first step. */
 async function started(page: Page) {
   await offer(page).getByRole("button", { name: "Start" }).click();
   await atStep(page, 1);
 }
 
-/** Waits for step `n`, counted from 1, to be in view; a step takes some seconds to play. */
-const atStep = (page: Page, n: number) => expect(said(page)).toHaveText(`Step ${n} of 17: ${captions[n - 1] ?? ""}`, { timeout: 30_000 });
-
-/** A step's act takes a moment once its caption shows. */
+/** A step's act takes a moment once its text shows. */
 const acted = expect.configure({ timeout: 15_000 });
 
 /** The check that a step did what it says, before the test moves on with Next; by step, counted from 1. */
 const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   2: async (page) => {
     await acted(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
-    await acted(page.getByRole("tab", { selected: true })).toHaveText(/demo-letter\.pdf/);
-  },
-  3: async (page) => acted(page.getByRole("img", { name: "Page 1" })).toBeVisible(),
-  4: async (page) => acted(page.getByRole("combobox", { name: "Type for this mark" })).toBeVisible(),
-  5: async (page) => {
     await acted(marks(page)).toHaveCount(1);
     await acted(marks(page).first()).toContainText("Amara Okafor");
     await acted(marks(page).first()).toContainText("Person");
   },
-  7: async (page) => acted(page.getByRole("checkbox", { name: "United Kingdom" })).toBeChecked(),
-  8: async (page) => acted(page.getByRole("button", { name: "Patterns: UK" })).toBeVisible(),
-  9: async (page) => {
+  4: async (page) => acted(page.getByRole("button", { name: "Patterns: UK" })).toBeVisible(),
+  5: async (page) => {
     await acted(findings(page)).toHaveCount(5);
     await acted(page.getByRole("complementary", { name: "Findings" }).getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
   },
-  11: async (page) => {
+  6: async (page) => {
     await acted(findingRow(page, "office@example.org").getByRole("checkbox")).not.toBeChecked();
     await acted(findingRow(page, "+44 161 496 0000").getByRole("checkbox")).not.toBeChecked();
     await acted(findingRow(page, "amara.okafor@example.com").getByRole("checkbox")).toBeChecked();
   },
-  12: async (page) => acted(page.getByRole("slider", { name: /^End / })).toHaveAttribute("aria-valuetext", /ext\. 214$/),
-  13: async (page) => {
+  7: async (page) => acted(page.getByRole("slider", { name: /^End / })).toHaveAttribute("aria-valuetext", /ext\. 214$/),
+  8: async (page) => {
     await acted(marks(page)).toHaveCount(4);
     await acted(marks(page)).toContainText(["Amara Okafor", "amara.okafor@example.com", "+44 20 7946 0123 ext. 214", "CE 29 48 61 B"]);
   },
-  14: async (page) => acted(page.getByRole("button", { name: "Show original pages" })).toHaveAttribute("aria-pressed", "true"),
-  15: async (page) => acted(page.getByRole("radio", { name: "Pseudonymise" })).toBeChecked(),
-  16: async (page) => acted(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible(),
+  9: async (page) => {
+    await acted(page.getByRole("button", { name: "Show original pages" })).toHaveAttribute("aria-pressed", "true");
+    await acted(page.getByRole("radio", { name: "Pseudonymise" })).toBeChecked();
+  },
+  10: async (page) => acted(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible(),
 };
 
-/** Plays every step from the one in view, checking each did its work before pressing Next. */
+/** Plays every step, checking each did its work and stays on it until Next, then presses Next. */
 async function playThrough(page: Page) {
-  for (let n = 1; n <= captions.length; n++) {
+  for (let n = 1; n <= texts.length; n++) {
     await atStep(page, n);
     await done[n]?.(page);
-    await pill(page).getByRole("button", { name: "Next" }).click();
+    await next(page).click();
   }
-  await expect(said(page)).toHaveText("That's it. The demo is deleted.", { timeout: 30_000 });
+  await expect(said(page)).toHaveText(endText);
 }
 
 test("a new account is offered the tour once: No thanks starts nothing, and the offer does not come back after a reload or in another browser", async ({ page, browser }) => {
@@ -109,7 +101,7 @@ test("a new account is offered the tour once: No thanks starts nothing, and the 
 
   await offer(page).getByRole("button", { name: "No thanks" }).click();
   await expect(offer(page)).toHaveCount(0);
-  await expect(pill(page)).toHaveCount(0);
+  await expect(callout(page)).toHaveCount(0);
   await expect(page.getByLabel("Choose files")).toBeEnabled();
 
   await page.reload();
@@ -129,13 +121,14 @@ test("Escape on the offer is No thanks", async ({ page }) => {
   await expect(offer(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(offer(page)).toHaveCount(0);
-  await expect(pill(page)).toHaveCount(0);
+  await expect(callout(page)).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Choose files")).toBeEnabled();
   await expect(offer(page)).toHaveCount(0);
 });
 
-test("Start plays every step on a demo project, with patterns alone and no claim, sending nothing but the answer; Finish deletes the demo", async ({ page }) => {
+
+test("Start plays every step on a demo project with real drags, waits for Next at each, uses patterns alone and no claim, and sends nothing but the answer; Finish deletes the demo", async ({ page }) => {
   const person = await newAccount(page);
   const sent: string[] = [];
   page.on("request", (request) => {
@@ -143,13 +136,20 @@ test("Start plays every step on a demo project, with patterns alone and no claim
     sent.push(`${request.method()} ${url.origin === new URL(page.url()).origin ? url.pathname : url.href} ${request.postData() ?? ""}`.trim());
   });
   await started(page);
-  await expect(pill(page).getByRole("button", { name: "Pause" })).toBeFocused();
+  await expect(next(page)).toBeFocused();
+  await expect(callout(page)).toContainText(texts[0]);
+  await expect(callout(page)).toContainText("1 of 10");
+  await expect(callout(page).getByRole("button", { name: /^(Pause|Play)$/ })).toHaveCount(0);
+  // Nothing moves on by itself.
+  await page.waitForTimeout(6000);
+  await atStep(page, 1);
 
   await playThrough(page);
   await expect(page.getByRole("dialog", { name: "Download the model?" })).toHaveCount(0);
+  await expect(callout(page)).toContainText(endText);
 
-  await pill(page).getByRole("button", { name: "Finish" }).click();
-  await expect(pill(page)).toHaveCount(0);
+  await callout(page).getByRole("button", { name: "Finish" }).click();
+  await expect(callout(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
   await expect(demoProject(page)).toHaveCount(0);
 
@@ -162,29 +162,26 @@ test("Start plays every step on a demo project, with patterns alone and no claim
   expect(sent).toContain("GET /demo-letter.pdf");
 });
 
-test("Leave, and Escape, end the tour part way and delete the demo with no notice; Pause holds a step and Play goes on", async ({ page }) => {
+test("Leave, and Escape, end the tour part way and delete the demo with no notice", async ({ page }) => {
   await newAccount(page);
   await started(page);
-  await atStep(page, 3);
-  await pill(page).getByRole("button", { name: "Pause" }).click();
-  await expect(pill(page).getByRole("button", { name: "Play" })).toBeVisible();
-  // Well past a step's time, the step paused stays.
-  await page.waitForTimeout(6000);
-  await atStep(page, 3);
-  await pill(page).getByRole("button", { name: "Play" }).click();
-  await atStep(page, 4);
+  await next(page).click();
+  await atStep(page, 2);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
 
-  await pill(page).getByRole("button", { name: "Leave the tour" }).click();
-  await expect(pill(page)).toHaveCount(0);
+  await callout(page).getByRole("button", { name: "Leave" }).click();
+  await expect(callout(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
   await expect(demoProject(page)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Notifications" }).getByRole("listitem")).toHaveCount(0);
 
   await accountButton(page).click();
   await page.getByRole("menuitem", { name: "Take the tour" }).click();
-  await atStep(page, 3);
+  await atStep(page, 1);
+  await next(page).click();
+  await atStep(page, 2);
   await page.keyboard.press("Escape");
-  await expect(pill(page)).toHaveCount(0);
+  await expect(callout(page)).toHaveCount(0);
   await expect(demoProject(page)).toHaveCount(0);
 });
 
@@ -196,7 +193,9 @@ test("a demo project left by a closed tab is deleted the next time the app start
   await tab.goto("/");
   await accountButton(tab).click();
   await tab.getByRole("menuitem", { name: "Take the tour" }).click();
-  await atStep(tab, 3);
+  await atStep(tab, 1);
+  await next(tab).click();
+  await atStep(tab, 2);
   await expect(tab.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
   await tab.close();
 
@@ -218,9 +217,11 @@ test("the account menu's tour button starts the tour from an open project, and i
   await expect(menu.getByRole("menuitem", { name: "Hide the tour button" })).toBeVisible();
   await expect(menu).toContainText("Free plan");
   await takeTour.click();
-  await atStep(page, 3);
-  await pill(page).getByRole("button", { name: "Leave the tour" }).click();
-  await expect(pill(page)).toHaveCount(0);
+  await atStep(page, 1);
+  await next(page).click();
+  await atStep(page, 2);
+  await callout(page).getByRole("button", { name: "Leave" }).click();
+  await expect(callout(page)).toHaveCount(0);
 
   await accountButton(page).click();
   await menu.getByRole("menuitem", { name: "Hide the tour button" }).click();
@@ -236,26 +237,28 @@ test("the account menu's tour button starts the tour from an open project, and i
   await expect(takeTour).toHaveCount(0);
 });
 
-test("by keyboard the pill's buttons are reached with Tab and keep focus from step to step, Escape leaves, and with less motion the pointer jumps", async ({ page }) => {
+test("by keyboard the callout's buttons are reached with Tab, Next keeps focus from step to step, Escape leaves, and with less motion the pointer jumps", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await newAccount(page);
   await page.keyboard.press("Tab");
   await expect(offer(page).getByRole("button", { name: "Start" })).toBeFocused();
   await page.keyboard.press("Enter");
-  const tour = pill(page);
-  await expect(tour.getByRole("button", { name: "Pause" })).toBeFocused();
+  await atStep(page, 1);
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(callout(page).getByRole("button", { name: "Leave" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(tour.getByRole("button", { name: "Next" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(tour.getByRole("button", { name: "Leave the tour" })).toBeFocused();
-  // A new step keeps focus where it was in the pill.
-  await atStep(page, 3);
-  await expect(tour.getByRole("button", { name: "Leave the tour" })).toBeFocused();
+  await expect(next(page)).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await atStep(page, 2);
+  await expect(next(page)).toBeFocused();
+  // The pointer shows while the step drags across the name, and jumps there.
   const pointer: Locator = page.locator("[data-pointer]");
-  await expect(pointer).toBeVisible();
+  await expect(pointer).toBeVisible({ timeout: 15_000 });
   expect(await pointer.evaluate((element) => getComputedStyle(element).transitionDuration)).toBe("0s");
 
   await page.keyboard.press("Escape");
-  await expect(tour).toHaveCount(0);
+  await expect(callout(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
 });

@@ -1,10 +1,12 @@
-import { createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
+import { createContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
-import { endCaption, tourSteps, TourStopped, type Hands, type Point } from "./tourSteps";
+import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type Side } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
-// the script of tourSteps.ts on a demo project with a pointer, a caption at the pointer and a pill
-// of controls. The step in view is the player's own state, so a step re-renders the player alone.
+// the script of tourSteps.ts on a demo project. Each step lights what it is about, with the rest
+// dimmed, and its text stands still in a callout beside it, with Next and Leave; the pointer shows
+// only while the step clicks or drags. Nothing moves on by itself. The step in view is the
+// player's own state, so a step re-renders the player alone.
 
 /** Starts the tour from its first step; undefined outside the app. */
 export const TourStart = createContext<(() => void) | undefined>(undefined);
@@ -26,40 +28,45 @@ class TourEnded extends Error {}
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** How long the pointer takes between targets, and how long a caption stays once its step has acted. */
-const glide = 700;
-const dwell = 4000;
+/** How long the pointer takes to go to what a step clicks or starts to drag, and from one point of a drag to the next. */
+const glide = 500;
+const dragStep = 60;
 /** How long a step waits for what it acts on before the tour stops. */
 const patience = 20_000;
+const calloutWidth = 320;
 
 /** The player's controls, read by the steps' waits while they run. */
 interface Control {
-  paused: boolean;
-  /** Set by Next: the step's waits end at once. */
+  /** Set by Next: the step's waits end at once, and so does the wait for Next. */
   skipping: boolean;
   ended: boolean;
 }
 
+/** The pointer: where it is, and how long it takes to get there. */
+interface Aim {
+  readonly at: () => Point | undefined;
+  readonly ms: number;
+}
+
 type Given = Pick<Hands, "makeDemo" | "demo">;
 
+const tick = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 /** The steps' hands, made once: what the app gives is read from `given` as it is when used. */
-function handsOf(given: { readonly current: Given }, control: Control, aim: (at: () => Point | undefined) => void, raise: () => void): Hands {
+function handsOf(given: { readonly current: Given }, control: Control, aim: (to: Aim) => void, raise: () => void): Hands {
   const wait = async (ms: number) => {
-    let left = ms;
-    while (left > 0 || control.paused) {
+    for (let left = ms; left > 0 && !control.skipping; left -= 50) {
       if (control.ended) throw new TourEnded();
-      if (control.skipping) return;
-      await new Promise((tick) => setTimeout(tick, 100));
-      if (!control.paused) left -= 100;
+      await tick(Math.min(left, 50));
     }
     if (control.ended) throw new TourEnded();
   };
   const until = async <T,>(find: () => T | undefined): Promise<T> => {
-    for (let waited = 0; waited < patience; waited += control.paused ? 0 : 100) {
+    for (let waited = 0; waited < patience; waited += 100) {
       if (control.ended) throw new TourEnded();
       const found = find();
       if (found !== undefined) return found;
-      await new Promise((tick) => setTimeout(tick, 100));
+      await tick(100);
     }
     throw new TourStopped();
   };
@@ -68,47 +75,21 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (at:
     demo: () => given.current.demo(),
     wait,
     until,
-    pointTo: async (at) => {
+    pointTo: async (at, quick = false) => {
       await until(at);
-      aim(at);
-      await wait(reducedMotion() ? 0 : glide);
+      const ms = reducedMotion() ? 0 : quick ? dragStep : glide;
+      aim({ at, ms });
+      // A drag's steps take their time with less motion too, so it is still seen to grow.
+      await wait(quick ? dragStep : ms);
     },
     raise,
   };
 }
 
-/**
- * Where the caption sits beside the pointer: above it, so it hides less of what the step opens
- * below, or under it near the top of the window; to its right, or to its left near the right edge.
- */
-function captionPlace(point: Point): { readonly left?: number; readonly right?: number; readonly top?: number; readonly bottom?: number } {
-  const across = point.x > innerWidth - 320 ? { right: innerWidth - point.x + 8 } : { left: point.x + 8 };
-  return point.y > 120 ? { ...across, bottom: innerHeight - point.y + 10 } : { ...across, top: point.y + 28 };
-}
-
-// The pill is dark, so its focus outline is light.
-const onPill = "rounded-full focus-visible:outline-paper-raised";
-const pillButton = `grid size-8 place-items-center text-paper-raised hover:bg-paper-raised/15 ${onPill}`;
-
-const icons = {
-  pause: "M7 5v10 M13 5v10",
-  play: "M7 4.5v11l8.5-5.5z",
-  next: "M8 5l5 5-5 5",
-  leave: "M5 5l10 10 M15 5 5 15",
-} as const;
-
-function PillIcon({ icon }: { readonly icon: keyof typeof icons }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]">
-      <path d={icons[icon]} />
-    </svg>
-  );
-}
-
 /** Shows `root` above what a step opened in the top layer, a popover or a dialog, keeping focus in it, or else on `fallback`. */
 function raiseAbove(root: HTMLElement | null, fallback: HTMLElement | null) {
   if (root === null) return;
-  // Hiding the pill takes focus out of it, so the button that had it gets it back.
+  // Hiding the callout takes focus out of it, so the button that had it gets it back.
   const focused = document.activeElement;
   root.hidePopover();
   root.showPopover();
@@ -123,29 +104,48 @@ function endOnce(control: Control, onEnd: (end: TourEnd) => void, how: TourEnd) 
   onEnd(how);
 }
 
-/** Runs every step in turn: the pointer to its target, its act, then its caption's time. */
-async function play(hands: Hands, control: Control, { onStep, raise }: { readonly onStep: (index: number) => void; readonly raise: () => void }) {
+/** What a step lights, and what its text stands beside. */
+interface Lit {
+  readonly lit: () => Rect | undefined;
+  readonly beside: () => Rect | undefined;
+}
+
+const unlit: Lit = { lit: () => undefined, beside: () => undefined };
+
+interface Play {
+  readonly onStep: (index: number) => void;
+  readonly onLit: (lit: Lit) => void;
+  readonly aim: (to: Aim | undefined) => void;
+  readonly raise: () => void;
+}
+
+/** Runs every step in turn: what it prepares, its light and text, its act, then a wait for Next. */
+async function play(hands: Hands, control: Control, { onStep, onLit, aim, raise }: Play) {
   for (const [index, each] of tourSteps.entries()) {
     control.skipping = false;
     onStep(index);
+    onLit(unlit);
+    await each.prepare?.(hands);
+    await hands.until(each.lit);
+    onLit({ lit: each.lit, beside: each.beside ?? each.lit });
     raise();
-    await hands.pointTo(each.at);
     await each.act?.(hands);
+    aim(undefined);
     raise();
-    await hands.wait(dwell);
+    await hands.wait(Number.POSITIVE_INFINITY);
   }
 }
 
 /**
- * Starts the tour once the player shows: the pill shown with focus on Pause, then every step,
+ * Starts the tour once the player shows: the callout shown with focus on Next, then every step,
  * then `onDone`; a step that fails calls `onFailed`. StrictMode runs this twice on mount: the
  * second run only takes back the first run's cleanup, which ends the steps' waits.
  */
 function usePlay(
-  hands: Hands,
   control: Control,
-  { root, pause }: { readonly root: { readonly current: HTMLElement | null }; readonly pause: { readonly current: HTMLElement | null } },
-  { onStep, onDone, onFailed }: { readonly onStep: (index: number) => void; readonly onDone: () => void; readonly onFailed: () => void },
+  { root, next }: { readonly root: { readonly current: HTMLElement | null }; readonly next: { readonly current: HTMLElement | null } },
+  play: (raise: () => void) => Promise<void>,
+  { onDone, onFailed }: { readonly onDone: () => void; readonly onFailed: () => void },
 ) {
   const started = useRef(false);
   useEffect(() => {
@@ -154,8 +154,8 @@ function usePlay(
     if (started.current) return cleanup;
     started.current = true;
     root.current?.showPopover();
-    pause.current?.focus();
-    play(hands, control, { onStep, raise: () => raiseAbove(root.current, pause.current) }).then(onDone, (error: unknown) => {
+    next.current?.focus();
+    play(() => raiseAbove(root.current, next.current)).then(onDone, (error: unknown) => {
       if (!(error instanceof TourEnded)) onFailed();
     });
     return cleanup;
@@ -163,18 +163,53 @@ function usePlay(
   }, []);
 }
 
-/** Moves the pointer with its target as the page scrolls or the window changes. */
-function useFollow(aimed: { readonly current: () => Point | undefined }, setPoint: (next: (was: Point | undefined) => Point | undefined) => void) {
+/**
+ * Calls `measure` as the page scrolls or the window changes. What it gave last stays while it
+ * gives nothing, as after Accept or Approve takes away the button a step lit. A value is only
+ * ever given for the `measure` it came from, never the step's before.
+ */
+function useMeasured(measure: () => Rect | undefined): Rect | undefined {
+  const [shown, setShown] = useState<{ readonly of: () => Rect | undefined; readonly at: Rect | undefined }>({ of: measure, at: undefined });
   useEffect(() => {
+    setShown({ of: measure, at: measure() });
     const follow = setInterval(() => {
-      const now = aimed.current();
-      setPoint((was) => (now === undefined || (was !== undefined && Math.abs(was.x - now.x) < 1 && Math.abs(was.y - now.y) < 1) ? was : now));
+      const now = measure();
+      setShown((was) => (now === undefined || JSON.stringify(now) === JSON.stringify(was.at) ? was : { of: measure, at: now }));
     }, 200);
     return () => clearInterval(follow);
-  }, [aimed, setPoint]);
+  }, [measure]);
+  return shown.of === measure ? shown.at : undefined;
 }
 
-/** Keys from the person, not the tour's own, go to the pill alone; Escape leaves from anywhere. */
+/**
+ * `rect`, kept across from where it first stood for `of`, so a callout beside it never slides
+ * sideways, as when the patterns chip narrows after Save; it still follows the pages up and down.
+ */
+function usePinnedAcross(rect: Rect | undefined, of: object): Rect | undefined {
+  const [pin, setPin] = useState<{ readonly of: object; readonly left: number; readonly width: number } | undefined>(undefined);
+  // Set while rendering, as React's "storing information from previous renders" does, so no render shows it unpinned.
+  if (rect !== undefined && pin?.of !== of) setPin({ of, left: rect.left, width: rect.width });
+  return rect && pin?.of === of ? { ...rect, left: pin.left, width: pin.width } : rect;
+}
+
+/** `value` as it was at the last render, for what was made once and calls it later. */
+function useLatest<T>(value: T): { readonly current: T } {
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  });
+  return latest;
+}
+
+/** What the step lights, and what its text stands beside, as they are on the screen. */
+function useLight() {
+  const [lit, setLit] = useState<Lit>(unlit);
+  const litRect = useMeasured(lit.lit);
+  const besideRect = usePinnedAcross(useMeasured(lit.beside), lit);
+  return { litRect, besideRect, setLit };
+}
+
+/** Keys from the person, not the tour's own, go to the callout alone; Escape leaves from anywhere. */
 function useKeptKeys(rootRef: { readonly current: HTMLElement | null }, onEscape: { readonly current: () => void }) {
   useEffect(() => {
     const keep = (event: KeyboardEvent) => {
@@ -190,166 +225,166 @@ function useKeptKeys(rootRef: { readonly current: HTMLElement | null }, onEscape
   }, [rootRef, onEscape]);
 }
 
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high));
+
+/** Where the callout stands beside `lit`, on `side`, kept inside the window, and where its arrow points from. */
+function placed(lit: Rect, side: Side): { readonly box: CSSProperties; readonly arrow: CSSProperties } {
+  const across = clamp(lit.left + lit.width / 2 - calloutWidth / 2, 16, innerWidth - calloutWidth - 16);
+  const toward = lit.left + lit.width / 2 - across - 6;
+  if (side === "below") return { box: { left: across, top: lit.top + lit.height + 14 }, arrow: { left: toward, top: -7, rotate: "45deg" } };
+  if (side === "above") return { box: { left: across, bottom: innerHeight - lit.top + 14 }, arrow: { left: toward, bottom: -7, rotate: "225deg" } };
+  const top = clamp(lit.top + lit.height / 2 - 40, 16, innerHeight - 160);
+  return { box: { right: innerWidth - lit.left + 14, top }, arrow: { right: -7, top: lit.top + lit.height / 2 - top - 6, rotate: "135deg" } };
+}
+
+const dimmedWhole = <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-ink/45" />;
+
+/** The page dimmed, with what the step lights cut out of it and ringed; dimmed whole while a step prepares. */
+function Spotlight({ lit }: { readonly lit: Rect | undefined }) {
+  if (lit === undefined) return dimmedWhole;
+  const { left, top, width, height } = lit;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed z-[70] rounded-md shadow-[0_0_0_3px_var(--color-brand),0_0_0_4000px_rgb(31_27_22/0.45)]"
+      style={{ left: left - 4, top: top - 4, width: width + 8, height: height + 8 }}
+    />
+  );
+}
+
+const arrow = (
+  <svg viewBox="0 0 26 30" className="size-full">
+    <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
+  </svg>
+);
+
 /**
- * The pointer at `point`, the caption of `step` beside it, and what a screen reader hears of the
- * step; the pointer and caption glide as long as a step waits for them, or jump with less motion.
+ * The pointer, while a step clicks or drags. `aimTo` moves it by writing its style, so a drag's many
+ * small moves render nothing; it glides from where it was, or shows at once where it was hidden.
  */
-function Pointer({ point, step }: { readonly point: Point | undefined; readonly step: number }) {
-  const caption = tourSteps[step]?.caption;
+function Pointer({ aimTo }: { readonly aimTo: { current: (to: Aim | undefined) => void } }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    aimTo.current = (to) => {
+      const node = ref.current;
+      const at = to?.at();
+      if (node === null) return;
+      const wasHidden = node.hidden;
+      node.hidden = to === undefined || at === undefined;
+      if (to === undefined || at === undefined) return;
+      node.style.transitionDuration = wasHidden ? "0ms" : `${to.ms}ms`;
+      node.style.left = `${at.x - 2}px`;
+      node.style.top = `${at.y - 2}px`;
+    };
+  }, [aimTo]);
   return (
-    <>
-      {point !== undefined && caption !== undefined && <PointerAt point={point} caption={caption} />}
-      <p aria-live="polite" className="sr-only">
-        {caption === undefined ? endCaption : `Step ${step + 1} of ${tourSteps.length}: ${caption}`}
-      </p>
-    </>
+    <div ref={ref} hidden aria-hidden="true" data-pointer="" className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out">
+      {arrow}
+    </div>
   );
 }
 
-function PointerAt({ point, caption }: { readonly point: Point; readonly caption: string }) {
-  const moving = { transitionDuration: reducedMotion() ? "0s" : `${glide}ms` };
-  return (
-    <>
-      <div aria-hidden="true" data-pointer="" className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out" style={{ left: point.x - 2, top: point.y - 2, ...moving }}>
-        <svg viewBox="0 0 26 30" className="size-full">
-          <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" className="fill-ink stroke-paper-raised stroke-[1.5] [stroke-linejoin:round]" />
-        </svg>
-      </div>
-      <p
-        aria-hidden="true"
-        className="absolute max-w-72 rounded-lg bg-brand-ink px-3.5 py-2 font-semibold text-paper-raised shadow-[0_6px_18px_rgb(31_27_22/0.25)] transition-[left,right,top,bottom] ease-in-out"
-        style={{ ...captionPlace(point), ...moving }}
-      >
-        {caption}
-      </p>
-    </>
-  );
-}
 
-interface PillProps {
+interface CalloutProps {
   readonly step: number;
-  readonly paused: boolean;
-  /** Every step has run: Finish takes Next's place, and the end's caption shows in the pill. */
-  readonly done: boolean;
-  readonly pauseRef: Ref<HTMLButtonElement>;
-  readonly onPause: () => void;
+  readonly lit: Rect | undefined;
+  readonly nextRef: Ref<HTMLButtonElement>;
   readonly onNext: () => void;
-  readonly onFinish: () => void;
   readonly onLeave: () => void;
 }
 
-/** The tour's controls at the bottom of the window: the step, Pause or Play, Next or Finish, and Leave. */
-function Pill({ step, paused, done, pauseRef, onPause, onNext, onFinish, onLeave }: PillProps) {
-  const pause = paused ? "Play" : "Pause";
-  const finishRef = useRef<HTMLButtonElement>(null);
-  // Pause is disabled once every step has run, so focus goes to Finish.
-  useEffect(() => {
-    if (done) finishRef.current?.focus();
-  }, [done]);
+/**
+ * The step's text, still beside what it lights, with the step, Next (Finish after the last) and
+ * Leave; centred at the end. While a step prepares what it lights, the callout waits unseen in the
+ * centre, so Next keeps focus.
+ */
+function Callout({ step, lit, nextRef, onNext, onLeave }: CalloutProps) {
+  const each = tourSteps[step];
+  const done = each === undefined;
+  const place = done || lit === undefined ? undefined : placed(lit, each.side);
+  // Unseen, it takes no clicks either.
+  const shown = place === undefined ? `top-1/2 left-1/2 -translate-1/2 ${done ? "pointer-events-auto" : "pointer-events-none opacity-0"}` : "pointer-events-auto";
   return (
     <div
       role="group"
       aria-label="Tour"
       onKeyDown={(event: ReactKeyboardEvent) => event.stopPropagation()}
-      className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-ink py-1.5 pr-1.5 pl-4 text-paper-raised shadow-[0_8px_24px_rgb(31_27_22/0.3)]"
+      className={`absolute flex flex-col gap-3 rounded-lg border border-rule bg-paper-raised px-4 pt-3.5 pb-3 text-ink shadow-[0_10px_30px_rgb(31_27_22/0.22)] ${shown}`}
+      style={{ width: calloutWidth, ...place?.box }}
     >
-      {done && <span className="mr-2 font-semibold">{endCaption}</span>}
-      <span className="mr-1.5 text-sm tabular-nums opacity-80">
-        {Math.min(step + 1, tourSteps.length)} / {tourSteps.length}
-      </span>
-      <button
-        ref={pauseRef}
-        type="button"
-        aria-label={pause}
-        title={pause}
-        disabled={done}
-        onClick={onPause}
-        className={`grid size-8 place-items-center bg-paper-raised text-brand-ink enabled:hover:bg-paper-raised/85 disabled:opacity-40 ${onPill}`}
-      >
-        <PillIcon icon={paused ? "play" : "pause"} />
-      </button>
-      {done ? (
-        <button ref={finishRef} type="button" onClick={onFinish} className={`h-8 px-3 font-semibold hover:bg-paper-raised/15 ${onPill}`}>
-          Finish
-        </button>
-      ) : (
-        <button type="button" aria-label="Next" title="Next" onClick={onNext} className={pillButton}>
-          <PillIcon icon="next" />
-        </button>
-      )}
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-paper-raised/30" />
-      <button type="button" aria-label="Leave the tour" title="Leave the tour" onClick={onLeave} className={pillButton}>
-        <PillIcon icon="leave" />
-      </button>
+      {place !== undefined && <span aria-hidden="true" className="absolute size-3 border-t border-l border-rule bg-paper-raised" style={place.arrow} />}
+      <p className="font-semibold text-brand-ink">{each?.text ?? endText}</p>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm text-ink-muted tabular-nums">
+          {Math.min(step + 1, tourSteps.length)} of {tourSteps.length}
+        </span>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onLeave} className="rounded-md px-3 py-1.5 text-ink-muted hover:bg-paper-sunk hover:text-ink">
+            Leave
+          </button>
+          <button ref={nextRef} type="button" onClick={onNext} className="rounded-md bg-brand-ink px-4 py-1.5 font-semibold text-paper-raised hover:bg-brand-ink/85">
+            {done ? "Finish" : "Next"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
 /**
- * The tour as it plays: it runs each step in turn, the pointer going to the step's target and its
- * caption beside it, then the step's act, then the caption's time; with Finish after the last.
- * Everything else on the page is inert meanwhile, so keys from the person reach only the pill:
- * Escape leaves, and the app's own keys, such as undo, are kept from the page.
+ * The tour as it plays: each step's light, its text in a still callout beside it, its act with the
+ * pointer, then a wait for Next; with Finish after the last. Everything else on the page is inert
+ * meanwhile, so keys from the person reach only the callout: Escape leaves, and the app's own keys,
+ * such as undo, are kept from the page.
  */
 export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: TourEnd) => void }) {
   const [step, setStep] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [point, setPoint] = useState<Point | undefined>(undefined);
-  const control = useRef<Control>({ paused: false, skipping: false, ended: false });
-  const aimed = useRef<() => Point | undefined>(() => undefined);
+  const aimTo = useRef<(to: Aim | undefined) => void>(() => undefined);
+  const aim = (to: Aim | undefined) => aimTo.current(to);
+  const control = useRef<Control>({ skipping: false, ended: false });
   const rootRef = useRef<HTMLDivElement>(null);
-  const pauseRef = useRef<HTMLButtonElement>(null);
-  const given = useRef({ ...app, onEnd });
-  useEffect(() => {
-    given.current = { ...app, onEnd };
-  });
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const given = useLatest({ ...app, onEnd });
   const end = (how: TourEnd) => endOnce(control.current, given.current.onEnd, how);
   const leave = useRef(() => end("left"));
+  const done = step >= tourSteps.length;
+  const { litRect, besideRect, setLit } = useLight();
 
-  const aim = (at: () => Point | undefined) => {
-    aimed.current = at;
-    setPoint(at());
-  };
-  const [hands] = useState(() => handsOf(given, control.current, aim, () => raiseAbove(rootRef.current, pauseRef.current)));
-
-  // The steps' waits read the pause from the player's controls.
-  useEffect(() => {
-    control.current.paused = paused;
-  }, [paused]);
-
+  const [hands] = useState(() => handsOf(given, control.current, aim, () => raiseAbove(rootRef.current, nextRef.current)));
   usePlay(
-    hands,
     control.current,
-    { root: rootRef, pause: pauseRef },
+    { root: rootRef, next: nextRef },
+    (raise) => play(hands, control.current, { onStep: setStep, onLit: setLit, aim, raise }),
     {
-      onStep: setStep,
       onDone: () => {
         setStep(tourSteps.length);
-        aim(() => undefined);
+        setLit(unlit);
       },
       onFailed: () => end("failed"),
     },
   );
-  useFollow(aimed, setPoint);
   useKeptKeys(rootRef, leave);
 
   return (
-    <div
-      ref={rootRef}
-      popover="manual"
-      className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0"
-    >
-      <Pointer point={point} step={step} />
-      <Pill
-        step={step}
-        paused={paused}
-        done={step >= tourSteps.length}
-        pauseRef={pauseRef}
-        onPause={() => setPaused((was) => !was)}
-        onNext={() => void (control.current.skipping = true)}
-        onFinish={() => end("finished")}
-        onLeave={() => end("left")}
-      />
-    </div>
+    <>
+      {/* At the end the finished document shows undimmed. */}
+      {!done && <Spotlight lit={litRect} />}
+      <div ref={rootRef} popover="manual" className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0">
+        <Pointer aimTo={aimTo} />
+        <p aria-live="polite" className="sr-only">
+          {done ? endText : `Step ${step + 1} of ${tourSteps.length}: ${tourSteps[step]?.text ?? ""}`}
+        </p>
+        <Callout
+          step={step}
+          lit={besideRect}
+          nextRef={nextRef}
+          onNext={() => {
+            if (done) end("finished");
+            else control.current.skipping = true;
+          }}
+          onLeave={() => end("left")}
+        />
+      </div>
+    </>
   );
 }

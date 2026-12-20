@@ -122,7 +122,8 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
       aria-valuetext={rangeText(text, span.start, span.end)}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
+        // A drag the tour makes has no pointer to capture (docs/designs/walkthrough.md, section 8).
+        if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
         dragged.current = { from: span, to: span };
       }}
       onPointerMove={onPointerMove}

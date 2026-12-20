@@ -3,8 +3,10 @@
 *   **Author:** Sahil Chaddha
 *   **Status:** Decided and built. The owner chose the kind, the story, the
     layout and the account menu on 2026-12-19, from mockups, and agreed this
-    document the same day.
-*   **Date:** 2026-12-19
+    document the same day. After trying the first build, the owner revised
+    how the tour is shown, its pace, its length and every step's words on
+    2026-12-20, from renders (section 11).
+*   **Date:** 2026-12-19, revised 2026-12-20
 
 The owner's feedback of 2026-12-19, in their words: "A walk through the
 workbench experience for the first time user."
@@ -35,66 +37,62 @@ Walked through as a new account, from sign-in to a downloaded file:
     never shows again, in any browser. Escape is "No thanks". No thanks starts
     nothing. It shows only once the projects can be listed, and never over an
     open project.
-*   **Autoplay.** The tour does every step itself, in the real app, on a demo
-    project: a pointer moves to each control or word and acts on it, and a
-    short caption beside the pointer says what is happening. The user
-    watches. The workbench takes no clicks or keys while the tour runs.
-*   **The controls,** a small pill at the bottom of the window: the step
-    ("7 / 17"), Pause (Play while paused), Next, and Leave. There is no Back:
-    some steps, such as Approve, cannot be undone. Next ends the step under
-    way at once and starts the next; it also moves on from a paused step.
-*   **Pace.** Each step's caption stays for about 4 seconds after its action
-    ends, then the next step starts. The whole tour takes about two minutes.
+*   **The tour does each step in the real app,** on a demo project, and
+    waits. Each step lights what it is about, a control, a panel or words on
+    the page, with the rest of the window dimmed. Its text stands still in a
+    callout beside it, with an arrow to it; the text never moves while the
+    step shows. When the step clicks or drags, a pointer shows doing it, and
+    goes again when the step is done. The workbench takes no clicks or keys
+    while the tour runs.
+*   **The callout's controls:** the step ("4 of 10"), Leave, and Next. Nothing
+    moves on by itself: a step waits for Next for as long as the person
+    likes, so there is no Pause. There is no Back: some steps, such as
+    Approve, cannot be undone. Next pressed while a step still acts finishes
+    it at once and moves on.
 *   **Leaving.** Leave, or Escape, ends the tour at any step. The demo
     project is deleted and the projects page shows. No notice is shown.
-*   **The end.** The last step's caption stays, with Finish in the pill in
-    place of Next. Finish deletes the demo project and shows the projects
-    page.
+*   **The end.** After the last step the callout stands in the middle of the
+    window, the finished document undimmed behind it, with Finish in place of
+    Next. Finish deletes the demo project and shows the projects page.
 *   **Taking it again.** The account menu has a "Take the tour" button
     (section 6). It starts the same tour from its first step; an open project
     is saved and closed first.
 
 ## 3. The story, step by step
 
-Captions are at most eight words. "Points at" is where the pointer goes and
-the caption sits; "Does" is what the tour does there.
+"Lights" is what the step lights and what its text stands beside; "Text" is
+what the callout says, as the owner worded it on 2026-12-20; "Does" is what
+the tour does there once the text shows.
 
-| # | Chapter | Points at | Caption | Does |
-|---|---|---|---|---|
-| 1 | Project | the three cards of the projects page | A project groups related documents. | nothing |
-| 2 | Project | the second and third cards | Hide a name once: hidden in all. | makes the demo project and opens it |
-| 3 | Project | the document list | This is your demo project. | nothing |
-| 4 | Mark | a name in the letter | Select a name to hide it. | drags across the name with the Select text tool |
-| 5 | Mark | the type picker | Say what it is. | picks Person |
-| 6 | Mark | the marks panel | Your marks are listed here. | nothing |
-| 7 | Auto | the patterns chip | Pick the countries to look for. | opens the patterns popover and ticks United Kingdom |
-| 8 | Auto | the popover's Save | Save them for this project. | presses Save, which starts the run |
-| 9 | Auto | the Auto button | Auto finds the rest. | waits for the run to end |
-| 10 | Auto | the Auto button | Download our ML model to detect more. | nothing: the model is never downloaded or run by the tour |
-| 11 | Review | two rows of the findings panel | Untick what should stay. | unticks the firm's own email and phone |
-| 12 | Review | the end of a phone number on the page | Drag an edge to fix one. | drags the end edge over its extension |
-| 13 | Review | Accept | Accept to mark them. | presses Accept, and Accept in its dialog |
-| 14 | Clean | the eye | Redact removes them for good. | shows the cleaned pages |
-| 15 | Clean | the Pseudonymise switch | Or swap them for stand-ins. | switches to Pseudonymise |
-| 16 | Finish | Approve | Approve when it's right. | presses Approve |
-| 17 | Finish | Download | Download saves the cleaned file. | nothing: no file is saved to the user's disk |
+| # | Lights | Text | Does |
+|---|---|---|---|
+| 1 | the projects | A project groups related documents. Hide a name once, and it's hidden in all. | nothing; Next makes the demo project and opens it |
+| 2 | the client's name on the letter, and the type picker once it opens; the text stands above | With Select text, drag across a name, then choose what it is. | drags the mouse across "Amara Okafor", then picks Person |
+| 3 | the marks panel | Every value you hide is listed here. | nothing |
+| 4 | the patterns chip | Tell Auto which countries' ID numbers to look for. | opens the patterns popover, ticks United Kingdom, presses Save |
+| 5 | the Auto button | Auto finds emails, phone and ID numbers. Download our AI model to find names too. | runs Auto, patterns only, and waits for the review |
+| 6 | the firm's email and phone in the findings panel | Untick anything that should stay, like the firm's own email and phone. | unticks them |
+| 7 | the client's phone line on the page | Drag the edges to adjust the findings. | selects the phone finding and drags its end edge over "ext. 214" |
+| 8 | Accept | Accept turns the ticked findings into marks. | presses Accept, and Accept in its dialog |
+| 9 | the eye and the Redact / Pseudonymise switch | Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1. | shows the cleaned pages, then switches to Pseudonymise |
+| 10 | Download and Approve | Approve to hide these values in the project's other documents too. Download saves the cleaned file. | presses Approve; Download is not pressed, so no file is saved |
 
-After step 17 the caption "That's it. The demo is deleted." shows with
-Finish.
+After step 10: "That's it. The demo is deleted when you finish. Take the tour
+again from your account menu.", with Finish.
 
 *   **Left to be found:** find and Mark all, the cross on a mark, the arrows
     through a row's places, merging findings, undo inside a review, Restore
     and the Stand-ins tab, Draw box and the settings panel.
 *   **The demo's Auto run** looks for patterns only, whatever the settings
-    say, and never asks about the model (owner, 2026-12-19). Step 10 says the
+    say, and never asks about the model (owner, 2026-12-19). Step 5 says the
     model exists.
 
 ## 4. The demo project
 
 *   **The letter** is one page, made by a program in this repo, as the test
     fixtures are: a fictional engagement letter from a firm, with a client's
-    name for step 4, the client's email and phone number with an extension,
-    the firm's own email and phone (unticked in step 11), and a UK National
+    name for step 2, the client's email and phone number with an extension,
+    the firm's own email and phone (unticked in step 6), and a UK National
     Insurance number, which only the United Kingdom's patterns find. It ships
     with the app as one of its built files, so the service worker keeps it
     and the tour works offline. It is fetched from the app's own origin, as
@@ -162,18 +160,19 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 
 *   **Keyboard.** The offer is a modal dialog, the app's `AskDialog`, with No
     thanks focused as every question of the app focuses the answer that
-    declines; Escape is No thanks. When the tour starts, focus goes to Pause in the pill; Tab moves
-    between the pill's buttons only, and Escape leaves. When the tour ends,
-    focus goes to the projects page's heading. Once the last step has run,
-    focus goes to Finish.
-*   **Screen readers.** Each caption is said in a live region with its step,
-    "Step 7 of 17: Pick the countries to look for." The workbench under the
-    tour is `inert`, so it is not read. The pill is a toolbar named "Tour".
-*   **Reduced motion.** The pointer moves from target to target at once,
-    with no glide and no ripple, and the pages scroll without smoothing.
-*   **Targets** are at least 24 pixels; the pill's buttons are 32.
-*   **Pause.** Content that moves by itself for more than five seconds can be
-    paused (WCAG 2.2.2): Pause holds the step, and the pointer stays still.
+    declines; Escape is No thanks. When the tour starts, focus goes to Next
+    in the callout and stays on it from step to step; Tab moves between Leave
+    and Next only, and Escape leaves. When the tour ends, focus goes to the
+    projects page's heading.
+*   **Screen readers.** Each step's text is said in a live region with its
+    step, "Step 4 of 10: Tell Auto which countries' ID numbers to look for."
+    The workbench under the tour is `inert`, so it is not read. The callout
+    is a group named "Tour".
+*   **Reduced motion.** The pointer jumps from place to place with no glide;
+    a drag still shows its selection growing, a step at a time.
+*   **Nothing moves by itself,** so no pause is needed (WCAG 2.2.2): each
+    step waits for Next.
+*   **Targets** are at least 24 pixels.
 
 ## 8. What changes underneath
 
@@ -182,15 +181,23 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     gate's model refusals, whatever the settings say. Nothing else in the
     engine changes; the tour drives the real app.
 *   **The tour** (`app/Tour.tsx`, `app/tourSteps.ts`, and `useTour` in
-    `app/App.tsx`): the offer, the pill, the pointer and its caption, and the
-    script of section 3. Each step names its target by a `data-tour`
-    attribute on the control or region it points at, and acts as a user
-    would, through the controls themselves: a click, or for the selection and
-    the edge, the keys that move them, since the page takes a drag only from
-    a real pointer. Auto alone is run through the engine, with
-    `patternsOnly`, since its button follows the settings. The step in view
-    is the player's own state, never the engine's root state. The player is
-    a manual popover, shown again over a popover or a dialog a step opens.
+    `app/App.tsx`): the offer, the callout, the light, the pointer, and the
+    script of section 3. Each step names what it lights by a `data-tour`
+    attribute on the control or region, or by a place on the demo letter, and
+    acts as a user would, through the controls themselves: clicks, and real
+    drags of the mouse for the name and the edge, as pointer events sent to
+    the page and to the edge handle. Auto alone is run through the engine,
+    with `patternsOnly`, since its button follows the settings. The step in
+    view is the player's own state, never the engine's root state. The
+    callout and pointer are a manual popover, shown again over a popover or a
+    dialog a step opens; the dimmed page with its lit cut-out lies under the
+    top layer, so a popover or dialog a step opens is never dimmed.
+*   **Drags the tour makes** (`app/useTextSelection.ts`, `app/EdgeHandles.tsx`):
+    the page's text selection and the edge handles capture the pointer only
+    for a drag from a real pointer (`event.isTrusted`). A drag the tour sends
+    has no pointer the browser knows, and capturing it would fail; nothing a
+    person does by hand changes. This was the cost of "the tour drags",
+    named to the owner before it was built.
 *   **The allowance** (`app/account/allowance.ts`) grants without a claim
     while the tour adds its letter.
 *   **The server** (`server/`): the table, the check-in's field, the new route
@@ -209,16 +216,18 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     offer signs in with `{ offer: true }`.
 *   **The tour's own spec** (`tests/e2e/tour.spec.ts`) signs in a new
     account for each test and checks: the offer and No thanks, then no offer
-    after a reload and in a second browser; Escape on the offer; Start, every
-    step's caption in order as a screen reader hears it, the demo project's
-    marks, review and approval as the steps leave them, and Finish, after
+    after a reload and in a second browser; Escape on the offer; Start, the
+    first step's callout with no Pause and no step taken by itself, then
+    every step's text in order as a screen reader hears it, the demo
+    project's mark from the real drag, the review, the edge dragged over the
+    extension and the approval as the steps leave them, and Finish, after
     which the demo project is gone and focus is on the projects heading; no
     claim for the demo letter, no request but the check-in, the tour's call
-    with its body and the letter, and no model; Leave at a middle step and
-    Escape, the demo gone with no notice; Pause and Play; a demo left by a
-    closed tab deleted at the next start; the menu's "Take the tour" and its
-    cross, the button gone after a reload; and by keyboard, the pill's
-    buttons, Escape, and the pointer with less motion.
+    with its body and the letter, and no model; Leave and Escape part way,
+    the demo gone with no notice; a demo left by a closed tab deleted at the
+    next start; the menu's "Take the tour" and its cross, the button gone
+    after a reload; and by keyboard, Leave and Next, focus kept on Next from
+    step to step, Escape, and the pointer with less motion.
 *   **The server** gets unit tests beside its code for the table, the
     check-in's field and the route, including a refused `Origin` and a
     `hidden` that stays hidden.
@@ -230,7 +239,7 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W1 | The kind | A tour of about two minutes, offered at the start; declined, it does not start | owner, 2026-12-19 |
 | W2 | What it runs on | A program-made demo letter in a demo project, deleted at the end | owner, 2026-12-19 |
 | W3 | The story | What a project is; a hand mark and the marks panel; Auto with a country picked, its review with unticking and an edge; Redact and Pseudonymise; Approve and Download | owner, 2026-12-19 |
-| W4 | How it is shown | Autoplay: the tour does each step; a caption at the pointer; Pause, Next and Leave in a pill (option A) | owner, 2026-12-19 |
+| W4 | How it is shown | Autoplay: the tour does each step; a caption at the pointer; Pause, Next and Leave in a pill (option A). Revised by W14 to W17 | owner, 2026-12-19 |
 | W5 | Back | None | owner, 2026-12-19 |
 | W6 | The model | Patterns only, with one caption that the model detects more | owner, 2026-12-19 |
 | W7 | A settings step | Pick a country in the patterns popover | owner, 2026-12-19 |
@@ -238,5 +247,24 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W9 | Leaving part way | No notice | owner, 2026-12-19 |
 | W10 | Finding it again | The account menu, as an outlined button that a cross hides for good; the menu redesigned (option A) | owner, 2026-12-19 |
 | W11 | The allowance | The demo never counts | owner, 2026-12-19 |
-| W12 | The captions | As in section 3 | proposed with this document; agreed by the owner, 2026-12-19 |
+| W12 | The captions | Replaced by W18 | proposed with this document; agreed by the owner, 2026-12-19 |
 | W13 | The database | A column appended to the migrations; no reset of the live database | proposed with this document; agreed by the owner, 2026-12-19 |
+| W14 | Where the text sits | A still callout beside what the step lights, the rest dimmed (render 1 of 4) | owner, 2026-12-20 |
+| W15 | The selection | The tour drags the name, and the edge, with the mouse (render 2 of 3) | owner, 2026-12-20 |
+| W16 | The pace | Only Next moves on; no Pause, no Back (render 1 of 3) | owner, 2026-12-20 |
+| W17 | The length | 10 steps in place of 17 | owner, 2026-12-20 |
+| W18 | The words | As in section 3, worded step by step | owner, 2026-12-20 |
+
+## 11. What the first build did, and why it changed
+
+The first build (W4) played 17 steps by itself in about 1 minute 40
+seconds: a pointer moved to each target with a short caption beside it, and
+a pill at the bottom held Pause, Next and Leave. The name was selected with
+arrow keys sent to the page, so the selection jumped a word at a time while
+the pointer stood still. The owner tried it on 2026-12-20 and found: the text
+moving with the pointer was hard to read; the selection did not look like a
+mouse selection; Pause was beside the point, since people learn at their own
+pace; and it was rushed. Other tools (Arcade and Storylane's still callouts
+with click to advance, Appcues' tooltips, Figma's starter files) keep the
+text still, let the person move on, and keep tours short; W14 to W18 follow
+that.

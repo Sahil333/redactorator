@@ -14,7 +14,7 @@ const modes: readonly { readonly id: Mode; readonly label: string; readonly icon
  */
 export function ModeSwitch({ mode, onMode, held }: { readonly mode: Mode; readonly onMode: (mode: Mode) => void; readonly held: "saving" | "dimmed" | undefined }) {
   return (
-    <div role="radiogroup" aria-label="Output" className={`flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5 ${held === "dimmed" ? "opacity-40" : ""}`}>
+    <div role="radiogroup" aria-label="Output" data-tour="output" className={`flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5 ${held === "dimmed" ? "opacity-40" : ""}`}>
       {modes.map((option) => (
         <label
           key={option.id}

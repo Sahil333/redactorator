@@ -2,13 +2,22 @@ import type { Session } from "../engine/api/facade";
 import { pointBox, type Box } from "../engine/model/geometry";
 import type { DocumentId } from "../engine/model/project";
 
-// The tour's script (docs/designs/walkthrough.md, section 3): what each step points at, its
-// caption, and what it does there, through the app's own controls as a person would use them.
+// The tour's script (docs/designs/walkthrough.md, section 3): what each step lights, its text,
+// where the text sits, and what the step does there, through the app's own controls as a person
+// would use them: clicks, and real drags of the mouse.
 
 /** A point on the screen, in CSS pixels from the window's top left. */
 export interface Point {
   readonly x: number;
   readonly y: number;
+}
+
+/** A rectangle on the screen, in CSS pixels. */
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** A step that could not be done, which stops the tour: what it waits for never came, or the app refused it. */
@@ -20,71 +29,95 @@ export interface Hands {
   readonly makeDemo: () => Promise<void>;
   /** The open demo project's Session and its letter, once it is open and its letter joined. */
   readonly demo: () => { readonly session: Session; readonly letter: DocumentId } | undefined;
-  /** Waits `ms` of time while the tour is not paused; ends early after Next. Throws once the tour has ended. */
+  /** Waits `ms`, or less once Next is pressed. Throws once the tour has ended. */
   readonly wait: (ms: number) => Promise<void>;
-  /** What `find` gives, once it gives something; the tour fails when it gives nothing for long. */
+  /** What `find` gives, once it gives something; the tour stops when it gives nothing for long. */
   readonly until: <T>(find: () => T | undefined) => Promise<T>;
-  /** Moves the pointer to `at` and waits for it to arrive. */
-  readonly pointTo: (at: () => Point | undefined) => Promise<void>;
-  /** Puts the tour's pointer and controls back over what the step opened, such as a popover or a dialog. */
+  /** Shows the pointer at `at` and waits for it to arrive, gliding there, or with `quick` in a moment, as within a drag. */
+  readonly pointTo: (at: () => Point | undefined, quick?: boolean) => Promise<void>;
+  /** Puts the tour's text and pointer back over what the step opened, such as a popover or a dialog. */
   readonly raise: () => void;
 }
 
+/** Where a step's text sits beside what it lights. */
+export type Side = "below" | "above" | "left";
+
 interface TourStep {
-  readonly caption: string;
-  /** Where the pointer goes; undefined while that is not on the screen. */
-  readonly at: () => Point | undefined;
-  /** What the tour does there, once the pointer has arrived. */
+  readonly text: string;
+  /** What the step lights, on the screen; undefined while it is not there. */
+  readonly lit: () => Rect | undefined;
+  /** What the text stands beside, when not all that is lit: what is lit can grow while the step acts. */
+  readonly beside?: () => Rect | undefined;
+  readonly side: Side;
+  /** What must be done before the step can light anything, such as opening the demo project. */
+  readonly prepare?: (hands: Hands) => Promise<void>;
+  /** What the step does, once its text shows. */
   readonly act?: (hands: Hands) => Promise<void>;
 }
 
-/** The caption shown with Finish once every step has run. */
-export const endCaption = "That's it. The demo is deleted.";
+/** The text shown with Finish once every step has run. */
+export const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
 
 /** The demo letter, as the app's built files serve it (tests/oracle/make_fixtures.py, DEMO_LETTER). */
 export const demoLetter = { name: "demo-letter.pdf", address: "/demo-letter.pdf" } as const;
 
 export const demoName = "Demo project";
 
-// The client's name on the demo letter, which the tour marks, and its other values.
+// Places on the demo letter in PDF points: the client's name, which the tour selects, and the
+// client's phone number with its extension, whose end edge it drags to the extension's last letter.
 const clientName = pointBox(101.3, 131, 176, 145);
-const clientNameText = "Amara Okafor";
+const clientPhoneLine = pointBox(146.7, 228, 289.9, 242);
+const extensionEnd = pointBox(286.5, 235, 286.5, 235);
 const clientPhone = "+44 20 7946 0123";
 const firmEmail = "office@example.org";
 const firmPhone = "+44 161 496 0000";
-// The extension the end edge is moved over, a letter a press, and the most presses it may take.
 const extension = "ext. 214";
-const mostPresses = 12;
 
 const element = (selector: string, within: ParentNode = document): HTMLElement | undefined => within.querySelector<HTMLElement>(selector) ?? undefined;
-
-function tick(within: Element | undefined): HTMLInputElement | undefined {
-  const box = within?.querySelector('input[type="checkbox"]');
-  return box instanceof HTMLInputElement ? box : undefined;
-}
 const target = (name: string) => element(`[data-tour="${name}"]`);
 
-/** A shown element's middle, or with `top` a point under its top edge, as for a panel. */
-function middleOf(shown: Element | undefined, top = false): Point | undefined {
+/** A shown element's box on the screen. */
+function rectOf(shown: Element | undefined): Rect | undefined {
   const box = shown?.getBoundingClientRect();
-  if (box === undefined || box.width === 0) return undefined;
-  return { x: box.left + box.width / 2, y: top ? box.top + Math.min(48, box.height / 2) : box.top + box.height / 2 };
+  return box === undefined || box.width === 0 ? undefined : { left: box.left, top: box.top, width: box.width, height: box.height };
 }
 
-const at = (name: string, top = false) => () => middleOf(target(name), top);
+/** The box around `first` and whichever of `more` are shown. */
+const aroundShown = (first: Rect | undefined, ...more: readonly (Rect | undefined)[]): Rect | undefined =>
+  first && around(first, ...more.filter((rect) => rect !== undefined));
 
-/** Where the start of `place`, a box on the letter's page, is on the screen, halfway down it. */
-function onLetter(place: Box | undefined): Point | undefined {
+/** The box around every one of `rects`, once each is shown. */
+function around(...rects: readonly (Rect | undefined)[]): Rect | undefined {
+  let edges = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const rect of rects) {
+    if (rect === undefined) return undefined;
+    edges = { left: Math.min(edges.left, rect.left), top: Math.min(edges.top, rect.top), right: Math.max(edges.right, rect.left + rect.width), bottom: Math.max(edges.bottom, rect.top + rect.height) };
+  }
+  return rects.length === 0 ? undefined : { left: edges.left, top: edges.top, width: edges.right - edges.left, height: edges.bottom - edges.top };
+}
+
+const middleOf = (rect: Rect | undefined): Point | undefined => rect && { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+
+const lit = (name: string) => () => rectOf(target(name));
+
+/** Where `place`, a box on the letter's page, is on the screen. */
+function onLetter(place: Box | undefined): Rect | undefined {
   const frame = element("#page-1");
   const pointsWide = Number(frame?.dataset.pointsWide);
   const box = frame?.getBoundingClientRect();
   if (place === undefined || box === undefined || !(pointsWide > 0)) return undefined;
   const scale = box.width / pointsWide;
-  return { x: box.left + place.x0 * scale, y: box.top + ((place.y0 + place.y1) / 2) * scale };
+  return { left: box.left + place.x0 * scale, top: box.top + place.y0 * scale, width: (place.x1 - place.x0) * scale, height: (place.y1 - place.y0) * scale };
 }
 
 const row = (text: string) => element(`[data-tour="findings"] li[data-text="${text}"]`);
 
+function tick(within: Element | undefined): HTMLInputElement | undefined {
+  const box = within?.querySelector('input[type="checkbox"]');
+  return box instanceof HTMLInputElement ? box : undefined;
+}
+
+/** The button inside the open modal dialog named `name`. */
 const inDialog = (name: string) =>
   [...document.querySelectorAll("dialog[open] button")].find((button): button is HTMLButtonElement => button instanceof HTMLButtonElement && button.textContent?.trim() === name);
 
@@ -100,90 +133,96 @@ const saveButton = () => [...(patternsPopover()?.querySelectorAll("button") ?? [
 
 const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.trim() === label);
 
-function press(on: HTMLElement, key: string, held: { readonly shift?: boolean } = {}) {
-  for (const type of ["keydown", "keyup"]) on.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true, shiftKey: held.shift === true }));
-}
-
-/** Presses each key in turn on what `on` gives, a moment apart, so the selection is seen to move. */
-async function presses(hands: Hands, on: () => HTMLElement | undefined, keys: readonly (readonly [key: string, held?: { readonly shift?: boolean }])[]) {
-  for (const [key, held] of keys) {
-    press(await hands.until(on), key, held);
-    await hands.wait(250);
-  }
-}
-
 const page = () => element('#page-1 [role="application"]');
 
-/** The text selected on the letter's page, as its live region tells a screen reader; "" for none. */
-const selected = () => element('#page-1 [aria-live="polite"]')?.textContent?.replace(/^Selected: /, "") ?? "";
-
+/** Clicks what `find` gives, once it is there, after the pointer has gone to it. */
 async function clickOn(hands: Hands, find: () => HTMLElement | undefined) {
   const found = await hands.until(find);
-  await hands.pointTo(() => middleOf(found));
+  await hands.pointTo(() => middleOf(rectOf(found)));
   found.click();
 }
 
-/**
- * Opens the patterns popover, unless it is open, and ticks the United Kingdom in it. A press on the
- * tour's pill closes the popover, as any click outside it does, so the Save step opens it again.
- */
+/** Sends `type` of a mouse's primary button at `at` to `on`. */
+function pointer(on: HTMLElement, type: "pointerdown" | "pointermove" | "pointerup", at: Point) {
+  on.dispatchEvent(
+    new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1, pointerType: "mouse", isPrimary: true }),
+  );
+}
+
+/** Drags the mouse on `on` from `from` to `to`, the pointer moving with it a step at a time. */
+async function drag(hands: Hands, on: HTMLElement, from: Point, to: Point) {
+  const steps = 12;
+  await hands.pointTo(() => from);
+  pointer(on, "pointerdown", from);
+  for (let step = 1; step <= steps; step++) {
+    const at = { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps };
+    pointer(on, "pointermove", at);
+    await hands.pointTo(() => at, true);
+  }
+  pointer(on, "pointerup", to);
+}
+
+/** Drags across the client's name until the type picker opens: a drag selects nothing until the page's text has come. */
+async function selectName(hands: Hands) {
+  for (let tries = 0; tries < 10; tries++) {
+    const name = await hands.until(() => onLetter(clientName));
+    const middle = name.top + name.height / 2;
+    await drag(hands, await hands.until(page), { x: name.left + 2, y: middle }, { x: name.left + name.width - 2, y: middle });
+    // Not cut short by Next, so a press during the step never spends the tries before the text has come.
+    await new Promise((settled) => setTimeout(settled, 400));
+    if (typeOption("Person") !== undefined) return;
+  }
+  throw new TourStopped();
+}
+
+/** Opens the patterns popover, unless a press on the tour's Next left it open, and ticks the United Kingdom in it. */
 async function pickCountry(hands: Hands) {
   if (patternsPopover() === undefined) {
-    (await hands.until(() => target("patterns"))).click();
+    await clickOn(hands, () => target("patterns"));
     hands.raise();
-    await hands.wait(600);
+    await hands.wait(500);
   }
   const uk = await hands.until(() => choice("United Kingdom"));
-  await hands.pointTo(() => middleOf(uk));
+  await hands.pointTo(() => middleOf(rectOf(uk)));
   if (!uk.checked) uk.click();
+  await hands.wait(400);
 }
 
 export const tourSteps: readonly TourStep[] = [
-  { caption: "A project groups related documents.", at: at("projects") },
+  { text: "A project groups related documents. Hide a name once, and it's hidden in all.", lit: lit("projects"), side: "below" },
   {
-    caption: "Hide a name once: hidden in all.",
-    at: at("projects"),
-    act: async (hands) => {
-      await hands.wait(2500);
+    text: "With Select text, drag across a name, then choose what it is.",
+    // The type picker is lit with the name once it opens below it, so the text stands above.
+    lit: () => aroundShown(onLetter(clientName), rectOf(element('[role="listbox"]')?.parentElement ?? undefined)),
+    beside: () => onLetter(clientName),
+    side: "above",
+    prepare: async (hands) => {
       await hands.makeDemo();
+      await hands.until(hands.demo);
     },
-  },
-  { caption: "This is your demo project.", at: at("documents", true), act: async (hands) => void (await hands.until(hands.demo)) },
-  {
-    caption: "Select a name to hide it.",
-    at: () => onLetter(clientName),
     act: async (hands) => {
-      // The first word on the page, once the page's text has come: the first press selects it.
-      await hands.until(() => {
-        if (selected() !== "") return true;
-        const on = page();
-        if (on !== undefined) press(on, "ArrowRight");
-        return undefined;
-      });
-      // Down to the greeting, along to the first name, then a letter at a time over the surname.
-      const surname = Array.from(clientNameText.slice(clientNameText.indexOf(" ")), () => ["ArrowRight", { shift: true }] as const);
-      await presses(hands, page, [["ArrowDown"], ["ArrowDown"], ["ArrowRight"], ...surname]);
-      await hands.until(() => (selected() === clientNameText ? true : undefined));
-      await presses(hands, page, [["Enter"]]);
+      await selectName(hands);
+      await hands.wait(500);
+      await clickOn(hands, () => typeOption("Person"));
     },
   },
-  { caption: "Say what it is.", at: () => middleOf(typeOption("Person")), act: (hands) => clickOn(hands, () => typeOption("Person")) },
-  { caption: "Your marks are listed here.", at: at("marks", true) },
-  { caption: "Pick the countries to look for.", at: at("patterns"), act: pickCountry },
+  { text: "Every value you hide is listed here.", lit: lit("marks"), side: "left" },
   {
-    caption: "Save them for this project.",
-    // The chip, while the popover a press on the pill closed is not yet open again.
-    at: () => middleOf(saveButton()) ?? middleOf(target("patterns")),
+    text: "Tell Auto which countries' ID numbers to look for.",
+    lit: lit("patterns"),
+    side: "left",
     act: async (hands) => {
       await pickCountry(hands);
       await clickOn(hands, saveButton);
     },
   },
   {
-    caption: "Auto finds the rest.",
-    at: at("auto"),
+    text: "Auto finds emails, phone and ID numbers. Download our AI model to find names too.",
+    lit: lit("auto"),
+    side: "below",
     act: async (hands) => {
       const demo = await hands.until(hands.demo);
+      await hands.pointTo(() => middleOf(rectOf(target("auto"))));
       // The demo looks for patterns alone, whatever the settings say, and never asks about the model.
       const ran = await demo.session.detection.run(demo.letter, undefined, { patternsOnly: true });
       if (!ran.ok) throw new TourStopped();
@@ -193,50 +232,60 @@ export const tourSteps: readonly TourStep[] = [
       });
     },
   },
-  { caption: "Download our ML model to detect more.", at: at("auto") },
   {
-    caption: "Untick what should stay.",
-    at: () => middleOf(row(firmEmail)),
+    text: "Untick anything that should stay, like the firm's own email and phone.",
+    lit: () => around(rectOf(row(firmEmail)), rectOf(row(firmPhone))),
+    side: "left",
     act: async (hands) => {
       for (const text of [firmEmail, firmPhone]) {
         const box = await hands.until(() => tick(row(text)));
-        await hands.pointTo(() => middleOf(box));
+        await hands.pointTo(() => middleOf(rectOf(box)));
         if (box.checked) box.click();
-        await hands.wait(500);
+        await hands.wait(400);
       }
     },
   },
   {
-    caption: "Drag an edge to fix one.",
-    at: () => middleOf(row(clientPhone)),
+    text: "Drag the edges to adjust the findings.",
+    lit: () => onLetter(clientPhoneLine),
+    side: "below",
     act: async (hands) => {
-      (await hands.until(() => row(clientPhone)?.querySelector<HTMLElement>("a, button") ?? undefined)).click();
-      const end = () => element('[role="slider"][aria-label^="End "]');
-      await hands.pointTo(() => middleOf(end()));
-      for (let pressed = 0; !(await hands.until(end)).getAttribute("aria-valuetext")?.endsWith(extension); pressed++) {
-        if (pressed === mostPresses) throw new TourStopped();
-        await presses(hands, end, [["ArrowRight"]]);
-      }
+      await clickOn(hands, () => row(clientPhone)?.querySelector("a") ?? undefined);
+      const end = await hands.until(() => element('[role="slider"][aria-label^="End "]'));
+      const from = await hands.until(() => middleOf(rectOf(end)));
+      const to = await hands.until(() => middleOf(onLetter(extensionEnd)));
+      await drag(hands, end, from, to);
+      await hands.until(() => (end.getAttribute("aria-valuetext")?.endsWith(extension) === true ? true : undefined));
     },
   },
   {
-    caption: "Accept to mark them.",
-    at: at("accept"),
+    text: "Accept turns the ticked findings into marks.",
+    lit: lit("accept"),
+    side: "above",
     act: async (hands) => {
-      (await hands.until(() => target("accept"))).click();
+      await clickOn(hands, () => target("accept"));
       hands.raise();
-      await hands.wait(700);
+      await hands.wait(600);
       await clickOn(hands, () => inDialog("Accept"));
       await hands.until(() => target("marks"));
     },
   },
-  { caption: "Redact removes them for good.", at: at("eye"), act: async (hands) => (await hands.until(() => target("eye"))).click() },
-  { caption: "Or swap them for stand-ins.", at: at("pseudonymise"), act: async (hands) => (await hands.until(() => target("pseudonymise"))).click() },
   {
-    caption: "Approve when it's right.",
-    at: at("approve"),
+    text: "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1.",
+    lit: () => around(rectOf(target("output")), rectOf(target("eye"))),
+    side: "below",
     act: async (hands) => {
-      (await hands.until(() => target("approve"))).click();
+      await clickOn(hands, () => target("eye"));
+      await hands.wait(1200);
+      await clickOn(hands, () => target("pseudonymise"));
+    },
+  },
+  {
+    text: "Approve to hide these values in the project's other documents too. Download saves the cleaned file.",
+    lit: () => around(rectOf(target("download")), rectOf(target("approve"))),
+    side: "below",
+    act: async (hands) => {
+      await clickOn(hands, () => target("approve"));
       // An approval that removed hidden carriers asks first.
       await hands.wait(1200);
       const agree = inDialog("Approve");
@@ -246,5 +295,4 @@ export const tourSteps: readonly TourStep[] = [
       }
     },
   },
-  { caption: "Download saves the cleaned file.", at: at("download") },
 ];
