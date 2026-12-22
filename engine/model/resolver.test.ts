@@ -39,14 +39,34 @@ describe("resolve", () => {
   test("a hit where a mark of the same value sits is left out; one inside or around a mark of another value is kept", () => {
     const hits = [hit("123-45-6789", 0), hit("987-65-4321", 20), hit("555-12-3456", 40)];
     const marks = [
-      // The same value, written another way, over part of the hit's place.
-      textMark(1, "123 45 6789", 2),
+      // The same value, written another way.
+      textMark(1, "123 45 6789", 0),
       // Inside the second hit.
       textMark(2, "65-4321", 24),
       // Around the third hit.
       textMark(3, "SSN 555-12-3456", 36),
     ];
     expect(resolved({ hits, marks }).map(({ text }) => text)).toEqual(["987-65-4321", "555-12-3456"]);
+  });
+
+  test("a mark of the same value over only part of a hit leaves it in, unless what lies outside the mark is no letter or digit", () => {
+    const hits = [hit("77 77", 0), hit("(Jane Roe),", 10, { identifier: "person" })];
+    const pages = new Map([[first, [..."77 77 77".padEnd(10), ..."(Jane Roe),"]]]);
+    expect(resolved({ hits, pages, marks: [textMark(1, "77 77", 3), textMark(2, "Jane Roe", 11)] }).map(({ text }) => text)).toEqual(["77 77"]);
+  });
+
+  test("a place widened past a mark of its value or its type stays; one whose move does not fit, and one whose mark holds the wider span, are left out", () => {
+    const hits = [hit("Roe", 5), hit("Roe", 20), hit("Roe", 35)].map((each) => ({ ...each, identifier: "person" }));
+    const pages = new Map([[first, [..."Jane Roe".padEnd(20), ..."Roe".padEnd(10), ..."Jane Roe"]]]);
+    const changes = new Map<string, FindingChange>([["roe", { moves: [{ edge: "start", adds: "jane " }] }]]);
+    const kept = [{ key: "roe", places: [{ page: first, start: 5, end: 8 }], spans: [{ page: first, start: 0, end: 8 }] }];
+    const around = textMark(3, "Jane Roe", 30);
+    const marksOf = (type: string, text: string) => [{ ...textMark(1, text, 5), type }, { ...textMark(2, "Roe", 20), type }, { ...around, type }];
+    // Of its value, then of its type and another value: "Roe J" holds only the place as found.
+    expect(resolved({ hits, pages, changes, marks: marksOf("other", "Roe") })).toMatchObject(kept);
+    expect(resolved({ hits, pages, changes, marks: marksOf("person", "Roe J") })).toMatchObject(kept);
+    // Without the move, every place is hidden.
+    expect(resolved({ hits, pages, marks: marksOf("person", "Roe") })).toEqual([]);
   });
 
   test("a mark of the same value on another page, or beside the hit, leaves it in", () => {

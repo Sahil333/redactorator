@@ -194,6 +194,7 @@ test("undo takes a merge back as one step and selects its first part; redo puts 
   await expect.poll(() => modelRows(page)).toEqual(asFound);
   await expect(announced(page, "Undone: merge of Shams Hasan Rizvi")).toBeAttached();
   await expect(linkOf(page, "Shams")).toHaveAttribute("aria-current", "true");
+  await expect(rowOf(page, "Shams")).toContainText("1 of 3");
   await redoButton(page).click();
   await expect.poll(() => modelRows(page)).toEqual(merged);
   await expect(linkOf(page, "Shams Hasan Rizvi")).toHaveAttribute("aria-current", "true");

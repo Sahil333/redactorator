@@ -121,8 +121,8 @@ export function keyOf(value: string): string {
   return points.slice(kept.start, kept.end).join("");
 }
 
-// A character a key keeps: one whose NFKC form holds a letter or a digit, as `keyOf` reads it.
-const kept = (c: string) => letterOrDigit.test(c.normalize("NFKC"));
+/** Whether `c` is a character a key keeps: one whose NFKC form holds a letter or a digit, as `keyOf` reads it. */
+export const kept = (c: string) => letterOrDigit.test(c.normalize("NFKC"));
 const isCombining = (c: string) => /^\p{M}$/u.test(c);
 
 /**

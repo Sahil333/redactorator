@@ -26,7 +26,7 @@ import {
   type PointBox,
   READER,
 } from "./app";
-import { chooseProfile, findingOf, findingRows, findingsPanel, runButton } from "./auto";
+import { chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
@@ -35,6 +35,7 @@ const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const offsetPdf = fixturePath("fixtures/auto-offset.pdf");
 const shapesPdf = fixturePath("fixtures/auto-shapes.pdf");
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
+const namesPdf = fixturePath("fixtures/merge-names.pdf");
 
 const card = "4111 1111 1111 1111";
 const nearMiss = "4111 1111 1111 1112";
@@ -54,6 +55,10 @@ const hundreds = Array.from({ length: 300 }, (_, at) => {
 // the card number runs from x 145.4 to 262.1, and its first eight digits end at x 202.1.
 const wholeCard: PointBox = [145.4, 109.1, 262.1, 125.6];
 const cardStart: PointBox = [145.4, 109.1, 202.1, 125.6];
+// merge-names.pdf's line "I, Shams Hasan Rizvi, of 14 Park Road" is at x 72, y 700, so "Rizvi" runs from x 160.7 to 186.7.
+const surname: PointBox = [160.7, 79.1, 186.7, 95.6];
+// On page 3 it ends "Later Shams called Priya Natarajan and Hasan Rizvi", from x 325.4 to 351.4.
+const lastSurname: PointBox = [325.4, 79.1, 351.4, 95.6];
 
 const projectFile = (folder: string) => `${folder}/.localguard/${READER}/project.json`;
 
@@ -390,6 +395,97 @@ test("approving another document that marks the only found value ends the findin
   await show(page, "auto-card.pdf");
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([new RegExp(card)]);
+});
+
+test("a finding widened to a full name stays when approving another document marks the short value inside it, and the whole name is removed", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
+  const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "names-copy.pdf");
+  await copyFile(namesPdf, copy);
+  await openApp(page);
+  await openPdf(page, namesPdf, copy);
+  await chooseProfile(page, []);
+  await show(page, "names-copy.pdf");
+  await markText(page, 1, surname, "Person");
+  await show(page, "merge-names.pdf");
+  await runAuto(page, 1);
+  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeFocused();
+  for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+
+  await show(page, "names-copy.pdf");
+  await approve(page, /hides 3 places in merge-names\.pdf/);
+  await show(page, "merge-names.pdf");
+  expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
+  await confirmFindings(page, "Accept 1 finding?");
+  await expect(marks(page)).toHaveText([/^NewRizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
+  await approve(page, /hides 3 places in names-copy\.pdf/);
+  await judge(namesPdf, await applyAndDownload(page), [
+    { check: "absent", values: ["Rizvi", "Hasan"] },
+    { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },
+    { check: "structure" },
+  ]);
+});
+
+test("a marked place whose value is widened comes back into the finding, and focus stays on the handle being moved", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
+  await openApp(page);
+  await openPdf(page, namesPdf);
+  await chooseProfile(page, []);
+  await markText(page, 1, surname, "Person");
+  await runAuto(page, 1);
+  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toBeFocused();
+
+  await page.locator('[id="finding-0-rizvi"]').click({ modifiers: ["ControlOrMeta"] });
+  await page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true }).focus();
+
+  // Page 1's place, marked by hand, comes back before page 2's, which is picked and whose handle has focus.
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toHaveAttribute("aria-valuetext", "n Rizvi");
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 2 of 3", exact: true })).toBeFocused();
+  await expect(page.locator('[id="finding-1-rizvi"]')).toHaveAttribute("data-picked", "");
+  await expect(page.locator("[data-picked]")).toHaveCount(1);
+  for (let letter = 1; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+  // The five presses are one step, though the first changed the place's number.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toHaveAttribute("aria-valuetext", "Rizvi");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+
+  // Selected at page 1's place, which leaves again as page 3's edge goes back: page 3's handle keeps focus.
+  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeFocused();
+  await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
+  for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("slider", { name: "Start of the finding, place 2 of 2", exact: true })).toBeFocused();
+  for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+
+  await confirmFindings(page, "Accept 1 finding?");
+  await judge(namesPdf, await applyAndDownload(page), [{ check: "absent", values: ["Rizvi", "Hasan"] }, { check: "structure" }]);
+});
+
+test("a finding selected at its last place, which leaves it again, is selected at the last it still has, and is no longer picked", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
+  await openApp(page);
+  await openPdf(page, namesPdf);
+  await chooseProfile(page, []);
+  await markText(page, 3, lastSurname, "Person");
+  await runAuto(page, 1);
+  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
+  await page.keyboard.press("ArrowLeft");
+  const next = findingRows(page).getByRole("button", { name: /^Next place/ });
+  await next.click();
+  await next.click();
+  await expect(findingRows(page).first()).toContainText("3 of 3");
+  await page.locator('[id="finding-2-rizvi"]').click({ modifiers: ["ControlOrMeta"] });
+  await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(1);
+  await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(findingRows(page).first()).toContainText("2 of 2");
+  await expect(page.locator("[data-picked]")).toHaveCount(0);
+  await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
 });
 
 test("Close, after a dialog, ends the findings review and keeps nothing: a later run offers the value again, ticked", async ({ page }) => {

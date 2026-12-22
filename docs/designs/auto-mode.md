@@ -859,7 +859,13 @@ text, which slice R3 found wrong. Output: the findings. In order:
     again. *Since 2026-12-19 ([merge-findings.md](./merge-findings.md)):
     rows join when the user merges them, a step between 2 and 3 that joins
     their spans; and step 4 also drops a place that lies wholly inside a
-    text mark of the row's type.*
+    text mark of the row's type.* *Since 2026-12-22 either mark drops a place
+    only when it also leaves no letter or digit of the place's span outside
+    it; a place left out comes back when the user widens the value past its
+    mark.
+    Until then "Rizvi" widened to "Hasan Rizvi" was dropped once another
+    document's approval marked "Rizvi", and "Hasan" stayed in the file with
+    nothing said.*
 
 The same input always gives the same output.
 
@@ -1048,8 +1054,8 @@ cannot start from `open`: the gate refuses it.
 *   A run with nothing to offer, because it found nothing or marks account
     for all of it, opens no panel.
 *   If marks spread in from another document's approval come to mark every
-    found value of an open findings review, it ends by itself, and its stored
-    files are deleted.
+    found value of an open findings review, as far as the user's edges reach,
+    it ends by itself, and its stored files are deleted.
 
 **Confirm** (author, 28 Nov 2026; its words changed by the polish design). The
 button reads "Accept" and never changes. Pressing it opens a dialog: "Accept
@@ -1184,7 +1190,10 @@ it either. Each value ends with a mark of its own. *Since 2026-12-19 a found
 value is also left out where it lies wholly inside a text mark of its own
 type, so a part of a merged name is not offered inside the name's mark; the
 SSN inside a mark of another type is still offered
-([merge-findings.md](./merge-findings.md), M6).*
+([merge-findings.md](./merge-findings.md), M6).* *Since 2026-12-22 neither
+mark leaves a value out where the user's edges reach past it: a value widened
+past the mark is offered, and accepting it adds its own mark beside that
+one.*
 
 **A value on the "Don't hide here" list is offered like any other** (decision
 D15, author, 28 Nov 2026). Confirming it marks it and removes it from that
@@ -1532,7 +1541,7 @@ Alternatives Considered; each alternative's heading names its decision.
 | D8 | Whether a run's hits are stored | Stored. A run happens only when the user starts one. A reader change drops the findings review and leaves a notice | 27 Nov 2026; amended 28 Nov |
 | D9 | What a profile is, and its default | Sets of countries and industries, one pack per choice, one pack in every run. No default; an empty profile is valid | 28 Nov 2026 |
 | D10 | Approving while a findings review is open | Separate acts. The approval dialog warns; the findings review stays open | 28 Nov 2026 |
-| D11 | Marks that overlap | Allowed. Each found value is its own finding and gets its own marks. A found value is left out only where that same value is already marked; since 19 Dec 2026 also where it lies wholly inside a text mark of its own type ([merge-findings.md](./merge-findings.md), M6) | 28 Nov 2026. The author first chose two marks for one finding, then no overlap, then this, once the writer's fault with overlapping marks got its own fix |
+| D11 | Marks that overlap | Allowed. Each found value is its own finding and gets its own marks. A found value is left out only where that same value is already marked; since 19 Dec 2026 also where it lies wholly inside a text mark of its own type ([merge-findings.md](./merge-findings.md), M6); since 22 Dec 2026 neither where the user's edges reach past that mark | 28 Nov 2026. The author first chose two marks for one finding, then no overlap, then this, once the writer's fault with overlapping marks got its own fix |
 | D12 | Ending a findings review | Confirm and Close each ask in a dialog. Their words are those of the polish design: "Accept 7 findings?", "Close without accepting?" | 28 Nov 2026; words 29 Nov 2026 |
 | D13 | Does undo restore rejected values | No. Undo covers marks only, so after an undo a later run offers the rejected values unticked and the rest ticked | 28 Nov 2026; kept by the owner on 19 Dec 2026, when undo inside a review was added ([review-undo.md](./review-undo.md), U3) |
 | D14 | A value that lies inside a wider mark, when values are spread | Spreading marks a value wherever no mark of that same value sits, also inside another mark. Approval's own rule is unchanged | 28 Nov 2026. The author first chose to change approval |
