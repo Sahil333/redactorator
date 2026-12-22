@@ -25,7 +25,6 @@ const tabs = (page: Page): Locator => page.getByRole("tablist", { name: "Finding
 const findingsTab = (page: Page): Locator => tabs(page).getByRole("tab", { name: /^Findings \d+$/ });
 const marksTab = (page: Page): Locator => tabs(page).getByRole("tab", { name: /^Marks \d+$/ });
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ hasText: text });
-const foundAt = (page: Page, place: number): Locator => page.locator("#page-1 [data-finding]").nth(place);
 const crosses = (page: Page): Locator => page.getByRole("button", { name: `Untick ${account}`, exact: true });
 
 async function expectInFront(page: Page, front: "Findings" | "Marks"): Promise<void> {
@@ -128,7 +127,7 @@ test("Findings is in front again after another document or the Stand-ins tab, wh
   await expectInFront(page, "Findings");
 });
 
-test("in a review the marks can be read and not changed, and with none the panel says why", async ({ page }) => {
+test("in a review the marks can be read and not changed", async ({ page }) => {
   await reviewed(page);
   await marksTab(page).click();
   const mark = marksPanel(page).getByRole("listitem");
@@ -217,7 +216,7 @@ test("by keyboard a found value's cross brings Findings forward, and unticking w
 
   await tick.check();
   const group = findingsPanel(page).getByRole("button", { name: "Bank account number (US) · 1" });
-  await foundAt(page, 0).click();
+  await page.locator("#page-1 [data-finding]").first().click();
   await group.click();
   await expect(rowOf(page, account)).toHaveCount(0);
   await crosses(page).first().focus();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import { anchorOf } from "../engine/model/images";
 import { byPlace, firstPage, itemKey, markKey, markName, markPages, type Mark } from "../engine/model/marks";
@@ -10,6 +10,7 @@ import { placesText, PlaceSteps } from "./PlaceSteps";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
+import type { PanelTab } from "./usePanelTab";
 import { markRowId, showMark } from "./pageGeometry";
 import type { HiddenValue } from "../engine/model/project";
 import type { Reach } from "../engine/model/spread";
@@ -20,8 +21,8 @@ export const marksPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
 
 interface MarksPanelProps {
   readonly id: string;
-  /** Whether its tab or the Findings tab is in front; undefined while it stands alone, with its heading drawn. */
-  readonly tab: "front" | "behind" | undefined;
+  /** The tab in front, its own or the findings'; undefined while there are no tabs and it stands alone. */
+  readonly front: PanelTab | undefined;
   readonly marks: readonly Mark[];
   /** Whether the marks can be changed: removed, retyped, kept visible here or linked. */
   readonly canMark: boolean;
@@ -401,7 +402,23 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
   };
 }
 
-export function MarksPanel({ id, tab, marks, lockedByRun, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
+/** What a view with no marks says: that none is new, or how to make one, or why a run or a review does not let the user. */
+const emptyText = (view: View, lockedByRun: string | undefined) =>
+  view === "new" ? "No marks are new here." : (lockedByRun ?? "Select text or draw a box on a page to mark it.");
+
+/** The panel's name and its count of marks; the name is for screen readers only while the tab says it (`tabbed`). */
+function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly tabbed: boolean; readonly count: number }) {
+  return (
+    <div className={tabbed ? `px-4 pt-3 pb-2 ${headingFocus}` : "flex items-baseline justify-between px-4 pt-4 pb-2"}>
+      <h2 ref={headingRef} tabIndex={-1} className={tabbed ? "sr-only" : "font-display font-semibold text-lg"}>
+        Marks
+      </h2>
+      <span className="text-xs text-ink-muted">{plural(count, "mark")}</span>
+    </div>
+  );
+}
+
+export function MarksPanel({ id, front, marks, lockedByRun, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
   const [view, setView] = useState<View>("document");
   const { listRef, headingRef, ...refocus } = useFocusAfterChange(marks);
   const chosen = marks.find((mark) => mark.id === focus.selected);
@@ -412,21 +429,15 @@ export function MarksPanel({ id, tab, marks, lockedByRun, hidden, reach, images,
   const rowAt = new Map(groups.filter((group) => folded.isOpen(group.type)).flatMap((group) => group.rows).map((item, at) => [item, at]));
   const context: RowContext = { focus, images, lost, onRetype, onKeepHere, row, chosen, hiddenKeys: new Set(hidden.map((value) => value.key)), folded, refocus };
 
-  const empty = view === "new" ? "No marks are new here." : (lockedByRun ?? "Select text or draw a box on a page to mark it.");
   return (
-    <aside id={id} aria-label="Marks" data-tour="marks" hidden={tab === "behind"} className="flex min-h-0 flex-1 flex-col">
-      <div className={tab === undefined ? "flex items-baseline justify-between px-4 pt-4 pb-2" : `px-4 pt-3 pb-2 ${headingFocus}`}>
-        <h2 ref={headingRef} tabIndex={-1} className={tab === undefined ? "font-display font-semibold text-lg" : "sr-only"}>
-          Marks
-        </h2>
-        <span className="text-xs text-ink-muted">{plural(marks.length, "mark")}</span>
-      </div>
+    <aside id={id} aria-label="Marks" data-tour="marks" hidden={front === "findings"} className="flex min-h-0 flex-1 flex-col">
+      <Heading headingRef={headingRef} tabbed={front !== undefined} count={marks.length} />
       {children}
       <ViewPicker view={view} onView={setView} newCount={newMarks.length} />
       {view === "project" ? (
         <ProjectList hidden={hidden} reach={reach} folded={folded} />
       ) : groups.length === 0 ? (
-        <p className="px-4 text-ink-muted">{empty}</p>
+        <p className="px-4 text-ink-muted">{emptyText(view, lockedByRun)}</p>
       ) : (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
           <TypeGroups groups={groups} folded={folded} heading="h3">

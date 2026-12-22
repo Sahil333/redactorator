@@ -247,7 +247,7 @@ function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMa
         )}
         <MarksPanel
           id={MARKS_PANEL_ID}
-          tab={panel === undefined ? undefined : tabs.front === "marks" ? "front" : "behind"}
+          front={panel && tabs.front}
           marks={marks.marks}
           canMark={canMark && !cleaned}
           lockedByRun={lockedByRun}

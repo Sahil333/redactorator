@@ -54,7 +54,7 @@ export async function modelDownloaded(page: Page): Promise<void> {
 
 export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
 
-/** The findings panel, in the marks panel's place while a findings review is open. */
+/** The findings panel, there while a findings review is open; it is not found while the Marks tab is in front of it. */
 export const findingsPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Findings" });
 
 /** The rows of the findings panel, one per finding. */

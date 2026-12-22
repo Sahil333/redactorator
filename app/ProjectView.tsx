@@ -37,7 +37,7 @@ import { useMarks } from "./useMarks";
 import { errorText, lockText, markingLocked, type Lock } from "./errors";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
-import { useFindings, type Findings, type OpenReview } from "./useFindings";
+import { useFindings, type Findings, type OpenReview, type ReviewPanel } from "./useFindings";
 import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
 import { useMessages } from "./useMessages";
 import { useWarnings } from "./useWarnings";
@@ -120,6 +120,15 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
       </div>
     </div>
   );
+}
+
+/** The panels beside the pages: which of those at the left show, every one's width, and which tab of the side panel is in front (usePanelTab). */
+function usePanels(active: DocumentId | undefined, findings: ReviewPanel | undefined, away: boolean) {
+  const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
+  const [widths, setWidths] = useState(initialWidths);
+  const panelTabs = usePanelTab(findings === undefined || away ? undefined : active);
+  const togglePanel = (id: keyof Panels) => setPanels((current) => ({ ...current, [id]: !current[id] }));
+  return { panels, togglePanel, widths, setWidths, panelTabs };
 }
 
 /** The open document's place in the project's review, for the workspace. */
@@ -549,16 +558,14 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const findings = useFindings(session, props.opened.detection, active, documents);
-  const panelTabs = usePanelTab(findings.panel === undefined || away ? undefined : active);
+  const { panels, togglePanel, widths, setWidths, panelTabs } = usePanels(active, findings.panel, away);
   const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, lock: findings.lock, review: findings.review },
     settings,
     failure,
   );
-  const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
-  const [widths, setWidths] = useState(initialWidths);
   const { messages, warned, rename, removal } = useProjectMessages(props, {
     missing,
     activeDocument,
@@ -605,7 +612,7 @@ export function ProjectView(props: ProjectViewProps) {
       {removal.dialog}
       <ApproveDialog session={session} approval={props.opened.approval} documents={documents} />
       <div className="flex min-h-0">
-        <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
+        <PanelStrip panels={panels} onToggle={togglePanel} />
         {panels.documents && (
           <>
             <Explorer

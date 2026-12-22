@@ -4,7 +4,6 @@ import type { DocumentId } from "../engine/model/project";
 export type PanelTab = "findings" | "marks";
 
 export interface PanelTabs {
-  /** The tab in front. */
   readonly front: PanelTab;
   readonly show: (tab: PanelTab) => void;
 }

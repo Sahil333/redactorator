@@ -720,7 +720,7 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | `app/MarksPanel.tsx` | 2 | The same for its heading. During a review it says the lock's sentence in place of "Select text or draw a box on a page to mark it.", until slice 5 |
 | `app/useFindings.ts` | 5 | A way to let go of the selected finding, and selecting one lets go of the selected mark |
 | `app/reviewSteps.ts` | 1, 6 | Renamed `undoSteps.ts`. Slice 1: the words of steps on marks, and what comes into view and is selected after one. Slice 6: which tab comes forward |
-| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`. Slice 5: the tools no longer look at the lock. Slice 6: the announcement of a mark, and the count for the line about findings not accepted |
+| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`, in one hook with the panels' widths. Slice 5: the tools no longer look at the lock. Slice 6: the announcement of a mark, and the count for the line about findings not accepted |
 | `app/errors.ts` | 4, 5 | Slice 4: Approve's sentence. Slice 5: the sentence of Undo at its limit, in place of the lock's sentences for marking |
 | `app/TopBar.tsx` | 5 | The tools carry no reason. Undo carries its sentence only when earlier steps lie behind the limit |
 | `app/SearchBar.tsx` | 5 | A run or a review no longer turns Mark all off. Its other conditions stay |
