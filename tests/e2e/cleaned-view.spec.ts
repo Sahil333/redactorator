@@ -10,6 +10,7 @@ import { isPageIndex } from "../../engine/model/geometry";
 import {
   aJaneRoe,
   approveButton,
+  approvalLands,
   approve,
   dear,
   downloadButton,
@@ -39,7 +40,7 @@ import {
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
-import { delayApplied, failWrites } from "./fakes";
+import { delayApplied, failWrites, holdApprovalSearch } from "./fakes";
 import { makeMark, vectors } from "./leakVectors";
 import { judge, regionOf } from "./oracle";
 
@@ -288,12 +289,17 @@ test("Approve stays on in the cleaned view: the pages stay cleaned and locked wh
 });
 
 test("an approval from the cleaned view that adds marks to this document has the cleaned pages made again with them", async ({ page }) => {
+  // The mark's other place is still being found when the approval starts, so the approval marks it.
+  const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aRoe, "Person");
   await showCleaned(page);
+  await expect(marksPanel(page)).not.toContainText("2 places");
 
-  await approve(page, /It also hides 1 place more in this document/);
+  await approveButton(page).click();
+  await release();
+  await approvalLands(page, /It also hides 1 place more in this document/);
 
   await expect(marks(page)).toHaveCount(1);
   await expect(marksPanel(page)).toContainText("2 places");

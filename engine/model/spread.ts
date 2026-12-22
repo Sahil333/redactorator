@@ -1,11 +1,12 @@
-// Spreading: how approving a document hides its values, and parts of its images, in the
-// project's other documents. Pure functions over the project, the documents' stored readings and
-// where the engine found each value in their text; nothing spreads until a document is approved.
+// Spreading: how a mark hides its value, or its part of an image, at every other place of it in
+// its own document as it is made, and how approving a document hides its values in the project's
+// other documents. Pure functions over the project, the documents' stored readings and where the
+// engine found each value in their text; nothing reaches another document until approval.
 import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies } from "./images";
-import { markKey, markName, nextId, type Mark } from "./marks";
+import { markKey, markName, nextId, type Mark, type MarkTarget } from "./marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a hidden value reaches in the project. */
@@ -180,19 +181,17 @@ function imagePlaces(values: Iterable<HiddenValue>, readings: ReadonlyMap<Docume
   return places;
 }
 
-/** A document's marks, with each box that lies mostly on an image anchored to that image's part. */
-function anchored(document: ProjectDocument, reading: Reading | undefined): ProjectDocument {
-  const marks = document.marks.map((mark): Mark => {
+/** A document's `marks`, with each box that lies mostly on an image anchored to that image's part. */
+const anchored = (marks: readonly Mark[], reading: Reading | undefined): Mark[] =>
+  marks.map((mark) => {
     const { target } = mark;
     if (target.kind !== "box" || target.image !== undefined) return mark;
     const image = anchorOf(target.page, target.box, reading?.images ?? []);
     return image === undefined ? mark : { ...mark, target: { ...target, image } };
   });
-  return { ...document, marks };
-}
 
 /** A document's own values and image parts, by key, as approving it would hide them. */
-function ownValues(document: ProjectDocument): Map<string, HiddenValue> {
+function ownValues(document: Pick<ProjectDocument, "id" | "marks">): Map<string, HiddenValue> {
   const own = new Map<string, HiddenValue>();
   for (const mark of document.marks) {
     const key = markKey(mark);
@@ -231,7 +230,7 @@ export function approve(
 ): Approval | undefined {
   const found = joined(project).find((document) => document.id === id);
   if (found === undefined) return undefined;
-  const approving = anchored(found, readings.get(id));
+  const approving = { ...found, marks: anchored(found.marks, readings.get(id)) };
   const own = ownValues(approving);
   const sought = new Map([...project.hidden, ...own.values()].map((value) => [value.key, value]));
   const places: Place[] = [...textPlaces, ...imagePlaces(sought.values(), readings)];
@@ -271,6 +270,41 @@ export function approve(
   const seen = new Set(found.removedSeen);
   const unseen = removed.filter((kind) => !seen.has(kind));
   return { project: { ...project, hidden: [...hidden.values()], documents }, changes, here, removed: unseen };
+}
+
+/** The text keys of new marks: what their spread within their document looks for. */
+export const keysOfMarks = (marks: readonly Mark[]): string[] => [...new Set(marks.flatMap((mark) => (mark.target.kind === "text" ? (markKey(mark) ?? []) : [])))];
+
+/** What spreads new marks within their document: the marks' targets, the document's reading, and where the marks' keys were found in it. */
+export interface SpreadHere {
+  readonly document: DocumentId;
+  readonly made: readonly MarkTarget[];
+  readonly reading: Reading;
+  readonly places: readonly TextPlace[];
+  /** The first place's mark id; each place has its own after it, the same in every step of undo. */
+  readonly firstId: Mark["id"];
+}
+
+/**
+ * A document's `marks` with every other place of the values of its new marks marked, as soon as
+ * they are made (docs/designs/spread-in-document.md): each place in the text, and for a box lying
+ * mostly on an image, the same part of every copy of that image in the document, the box itself
+ * anchored to it. The new marks are known by their targets, since an undone mark's id is given
+ * again. Undefined when nothing changes, as when none of them is among `marks`. The other
+ * documents get the values only when this one is approved.
+ */
+export function spreadHere(marks: readonly Mark[], { document, made, reading, places: textPlaces, firstId }: SpreadHere): Mark[] | undefined {
+  const own = marks.filter((mark) => made.includes(mark.target));
+  const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
+  const values = ownValues({ id: document, marks: [...sources.values()] });
+  const places: Place[] = [...textPlaces, ...imagePlaces(values.values(), new Map([[document, reading]]))];
+  const spread = marks.map((mark) => sources.get(mark.id) ?? mark);
+  for (const [at, place] of places.entries()) {
+    const value = values.get(place.key);
+    const mark = value && placeMark(spread, value, reading.texts, place, false);
+    if (mark !== undefined) spread.push({ ...mark, id: firstId + at });
+  }
+  return spread.length > marks.length || own.some((mark) => sources.get(mark.id) !== mark) ? spread : undefined;
 }
 
 /**

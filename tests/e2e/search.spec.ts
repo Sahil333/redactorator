@@ -83,7 +83,7 @@ test("Ctrl+F finds a value by the spread's rules, steps through the matches by E
   await expect(bar(page)).toHaveCount(0);
 });
 
-test("part of a word is found and marked by its own letters; a match inside a marked value gets no new mark", async ({ page }) => {
+test("part of a word is found and marked by its own letters; a match inside a marked value counts as marked, and gets a mark of its own as the new mark spreads", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterB);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
@@ -100,7 +100,7 @@ test("part of a word is found and marked by its own letters; a match inside a ma
   await markAll(page).click();
   await expect(bar(page)).toContainText("3 matches · 3 marked");
   await expect(marks(page)).toHaveCount(2);
-  await expect(marks(page).filter({ hasText: "roe" }).filter({ hasNotText: "Jane" })).toContainText("Person · 1 place");
+  await expect(marks(page).filter({ hasText: "roe" }).filter({ hasNotText: "Jane" })).toContainText("Person · 3 places");
 });
 
 test("Mark all marks every match not yet marked as the type chosen, one row in the marks panel, and one Undo takes them all back", async ({ page }) => {

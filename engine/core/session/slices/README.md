@@ -31,8 +31,9 @@ and the facade do that.
   - `Keeping<P, S, T>`: how a history keeps its steps: `stepping`, the record
     that undoes or redoes; `undoable`, the document an undoable record
     changes, its tag and its `join` token; `snapshot`; `restored`, the record
-    that brings a snapshot back; `ends`, the documents whose history a record
-    ends.
+    that brings a snapshot back; `amended`, how a record changes a document's
+    snapshots in place, adding no step and keeping redo; `ends`, the documents
+    whose history a record ends.
   - `history(inner, keeping)`: wraps a slice with per-document undo and redo.
   - `withNoHistory(present)`, `stepsOf(part, document)`,
     `canStep(part, document, direction)`.
@@ -166,7 +167,9 @@ and the facade do that.
   keeps at most `HISTORY_LIMIT` (100) snapshots per document
   (`history.ts:history`). A change with a `join` token equal to the newest
   step's, while there is nothing to redo, keeps that step's snapshot and takes
-  its place: an edge moved letter by letter from the keyboard is one step. An
+  its place: an edge moved letter by letter from the keyboard is one step. A
+  `markSpread` amends every snapshot that holds its marks, so a mark and the
+  places it spread to are one step (`index.ts:marksKeeping`). An
   undo or redo ends the joining. A run's one Accept is
   one `findingsApplied` for every stage's review, so one undo takes back the
   marks of both stages (docs/designs/model-stage.md, appendix C, C-5).

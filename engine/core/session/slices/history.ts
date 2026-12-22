@@ -19,7 +19,7 @@ interface Steps<S, T> {
 export interface HistoryPart<P, S, T> {
   /** The wrapped slice's part. */
   readonly present: P;
-  /** Each document's snapshots, to undo back to and redo forward to; a document with none has no entry. */
+  /** Each document's snapshots, to undo back to and redo forward to; a document with no entry has none. */
   readonly steps: ReadonlyMap<DocumentId, Steps<S, T>>;
 }
 
@@ -41,6 +41,8 @@ export interface Keeping<P, S, T> {
   snapshot(present: P, document: DocumentId): S;
   /** The record that brings `document` back to `snapshot`, which the wrapped slice applies with its own rules. */
   restored(document: DocumentId, snapshot: S): SessionChange;
+  /** The document whose steps `change` amends, and how it changes each of its snapshots: no step is added, and redo stays. */
+  amended?(change: SessionChange): { readonly document: DocumentId; amend(snapshot: S): S } | undefined;
   /** The documents whose history ends with `change`, once the wrapped slice's part is `present`. */
   ends(change: SessionChange, present: P): readonly DocumentId[];
 }
@@ -94,6 +96,12 @@ export function history<P, S, T>(inner: Slice<P>, keeping: Keeping<P, S, T>): Sl
       const steps = new Map(part.steps);
       for (const document of ended) steps.delete(document);
       return { present, steps };
+    }
+    const amended = keeping.amended?.(change);
+    if (amended !== undefined) {
+      const steps = stepsOf(part, amended.document);
+      const next = { ...steps, past: steps.past.map(amended.amend), future: steps.future.map(amended.amend) };
+      return { present, steps: new Map(part.steps).set(amended.document, next) };
     }
     const undone = keeping.undoable(change);
     if (undone === undefined) return present === part.present ? part : { ...part, present };

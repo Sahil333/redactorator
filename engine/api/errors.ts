@@ -55,6 +55,8 @@ export type ErrorCode =
   | "stand-ins-unreadable"
   // The documents' readings could not be had or searched, so nothing was approved.
   | "approval-failed"
+  // The other places of a new mark's value in its document could not be found, so only the mark itself stands.
+  | "spread-failed"
   // A fault while found values were made into marks: nothing was marked.
   | "confirm-failed"
   // A run of Auto mode ended as failed.

@@ -14,6 +14,7 @@ export const firstOperation: OperationPart = { operation: "idle", save: "saved",
 /** The records that change the project record: each is saved as it is made. */
 const changesRecord = new Set<SessionChange["type"]>([
   "markAdded",
+  "markSpread",
   "markRetyped",
   "markRemoved",
   "keptHere",

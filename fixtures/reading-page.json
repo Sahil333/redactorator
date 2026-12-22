@@ -14,7 +14,7 @@
     { "x": 72, "y": 540, "text": "[Henrietta Vandermolen|PERSON_3], visited" },
     { "x": 72, "y": 525, "text": "the house twice in May." },
     { "x": 324, "y": 585, "text": "The employer's number," },
-    { "x": 324, "y": 570, "text": "[12-3456789|EIN_1], appears on every" },
+    { "x": 324, "y": 570, "text": "[98-7654321|EIN_1], appears on every" },
     { "x": 324, "y": 555, "text": "payslip. Copies of the payslips" },
     { "x": 324, "y": 540, "text": "went to [pay@northfield.example|EMAIL_2]" },
     { "x": 324, "y": 525, "text": "in June." },

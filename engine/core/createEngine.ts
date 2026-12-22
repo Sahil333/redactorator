@@ -16,7 +16,7 @@ import { firstModel, model, startsByItself, type ModelChange, type ModelPart } f
 import { pdfClient, type WorkerStatus } from "./pdf-client/client";
 import type { ImageCodec, LockPort, WorkerChannel } from "./ports";
 import { restoreClient } from "./restore-client/client";
-import { approvalProblems, problems } from "./problems";
+import { sessionProblems, problems } from "./problems";
 import type { SessionChange } from "./session/changes";
 import type { OpenSession, SessionHost } from "./session/facade";
 import { sessionState } from "./session/selectors";
@@ -39,13 +39,13 @@ type Change =
   /** A change to the Session `from`'s part of the state. */
   | { readonly type: "session"; readonly from: Session; readonly change: SessionChange };
 
-/** A change to the open Session's part of the state, and the problems an approval raises or clears. */
+/** A change to the open Session's part of the state, and the problems it raises or clears. */
 function reduceSession(root: Root, { from, change }: Extract<Change, { readonly type: "session" }>, revision: number): Root {
   const open = root.session;
   // Work a closed Session started never lands in the project open after it.
   if (open?.session !== from) return root;
   const parts = sessionParts(open.parts, change);
-  const raised = approvalProblems(root.problems, change, revision);
+  const raised = sessionProblems(root.problems, change, revision);
   if (parts === open.parts && raised === root.problems) return root;
   return { ...root, revision, problems: raised, session: parts === open.parts ? open : { ...open, parts } };
 }

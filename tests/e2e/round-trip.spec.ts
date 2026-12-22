@@ -36,6 +36,9 @@ import { judge, regionOf } from "./oracle";
 import { pageText, placesOf } from "./places";
 
 const lineEndStandIns = lineEndValues.map(({ standIn }) => standIn);
+// The stand-ins its pseudonymised file reads, in page order: the mark of "Theodore Blackwood" also
+// marks its second place, on the last line (docs/designs/spread-in-document.md).
+const lineEndRead = [...lineEndStandIns, "PERSON_2"];
 const spellings = "pseudonym-spellings.pdf";
 const { janeRoe, jRoe, msRoe, phone } = spellingBoxes;
 
@@ -71,7 +74,7 @@ function placeOf(file: string, standIn: string) {
 test("round trip 1: a reply built from the pseudonymised file's stand-ins, with each change of G5, restores to the expected text", async ({ page }) => {
   const pseudonymised = await lineEndPseudonymised(page);
   const found = standInsIn(pseudonymised);
-  expect(found).toEqual(lineEndStandIns);
+  expect(found).toEqual(lineEndRead);
   const [person1 = "", person2 = "", address = "", email = "", phoneNumber = ""] = found;
 
   const reply = [
@@ -107,12 +110,13 @@ test("round trip 1: a reply built from the pseudonymised file's stand-ins, with 
 
 test("round trip 2: the app's own pseudonymised PDF given to Restore reads as each original value where its stand-in was", async ({ page }) => {
   const pseudonymised = await lineEndPseudonymised(page);
-  expect(standInsIn(pseudonymised)).toEqual(lineEndStandIns);
+  expect(standInsIn(pseudonymised)).toEqual(lineEndRead);
 
   const restored = await restorePdf(page, pseudonymised);
 
-  await expect(notice(page, "Restored 5 stand-ins. This result is not saved.")).toBeVisible();
-  const places = lineEndValues.map(({ standIn, text }) => ({ region: placeOf(pseudonymised, standIn), text }));
+  await expect(notice(page, "Restored 6 stand-ins. This result is not saved.")).toBeVisible();
+  const places = lineEndValues.flatMap(({ standIn, text }) => placesOf(pseudonymised, standIn).map((region) => ({ region, text })));
+  expect(places).toHaveLength(6);
   await judge(pseudonymised, restored, [
     ...places.map(({ region, text }) => ({ check: "reads-as" as const, region, text })),
     { check: "absent", values: lineEndStandIns },

@@ -1,5 +1,6 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, withDocuments, withoutDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
+import { spreadHere } from "../../../model/spread";
 import type { Edits, SessionChange } from "../changes";
 
 export interface MarksPart {
@@ -69,6 +70,10 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       const replaced = new Set(change.replaces);
       return { edits: { marks: [...marks.filter((each) => !replaced.has(each.id)), ...change.marks], shown }, kind: "edit" };
     }
+    case "markSpread": {
+      const spread = spreadHere(marks, change);
+      return spread && { edits: { marks: spread, shown }, kind: "edit" };
+    }
     case "markRetyped":
       return { edits: { marks: onItem(change.markId, (each) => ({ ...each, type: change.markType })), shown }, kind: "edit" };
     case "markRemoved": {
@@ -125,6 +130,7 @@ function joined(project: Project, { document: id, marks, review }: Extract<Sessi
 export function marks(part: MarksPart, change: SessionChange): MarksPart {
   switch (change.type) {
     case "markAdded":
+    case "markSpread":
     case "markRetyped":
     case "markRemoved":
     case "keptHere":

@@ -9,6 +9,7 @@ import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
 import type { DocumentId, HeldFile, Project, ProjectDocument, ReviewState } from "../../model/project";
+import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
@@ -39,6 +40,10 @@ export interface OutputTag {
 export type SessionChange =
   /** New marks, one step of undo. `replaces`: the document's lost marks they stand for, which they take the place of (CUJ 7). */
   | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][] }
+  /** New marks spread to the other places of their values in their document, in every step of its undo and redo that holds them (docs/designs/spread-in-document.md). */
+  | ({ readonly type: "markSpread" } & SpreadHere)
+  /** New marks stand, but the other places of their values in their document could not be found, so none is marked. */
+  | { readonly type: "spreadFailed" }
   /** Retypes every mark of the item `markId` belongs to, since a value has one type. */
   | { readonly type: "markRetyped"; readonly document: DocumentId; readonly markId: number; readonly markType: MarkType }
   /** Removes every mark of the item `markId` belongs to. */

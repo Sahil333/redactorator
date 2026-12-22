@@ -100,13 +100,16 @@ document builds the plain-text half of it; regular expressions wait (section
     list of marks, so undo, saving and the review state work as for a hand
     mark.
 *   **A match is already marked** when one text mark covers it whole, as when
-    it sits inside a marked value: it gets no new mark there (owner,
-    2026-12-20). A match a mark covers in part is marked again, as hand
-    marking allows.
-*   **Approval spreads by whole words, as before.** A value marked inside a
-    longer word, such as "roe" in "Monroe", spreads at approval to every
-    "roe" standing as a word of its own, in its document and the others, and
-    not into other words.
+    it sits inside a marked value: Mark all neither counts nor marks it
+    (owner, 2026-12-20). A match a mark covers in part is marked again, as
+    hand marking allows. When Mark all marks another match of the same value,
+    the spread then marks the ones inside marked values too (owner,
+    2026-12-22), so the panel can count more places than the button did.
+*   **Spreading goes by whole words, as before.** A value marked inside a
+    longer word, such as "roe" in "Monroe", spreads to every "roe" standing
+    as a word of its own, and not into other words: in its document as soon
+    as it is marked, and in the others at approval
+    ([spread-in-document.md](./spread-in-document.md)).
 *   **The marks show in the marks panel** like any other: plain-text matches
     are one value, so they form one row with its places.
 *   **A screen reader hears** "Marked 3 places as Person."
@@ -133,7 +136,7 @@ document builds the plain-text half of it; regular expressions wait (section
 | Matching | The spread's rules, no switch | 2026-12-19 |
 | Matching | Parts of words too, no switch; the other rules stay; spreading keeps whole words | 2026-12-20 |
 | Shortest search | 3 characters other than white space | 2026-12-20 |
-| Marking inside words | The letters that matched; none inside a marked value | 2026-12-20 |
+| Marking inside words | The letters that matched; none inside a marked value, except by the spread (2026-12-22) | 2026-12-20 |
 | Marking | Mark all, one type, one undo step (`marks.addAll`) | 2026-12-19 |
 | Locked | Finds and steps; Mark all disabled | 2026-12-19 |
 | Cost | A re-render for each page's text, as today | 2026-12-19 |

@@ -82,6 +82,8 @@ test("offsets follow reading order: a running header drawn last comes first, and
       { page: 1, start: 16, end: 20 },
       // After the body line and the whole left column.
       { page: 1, start: 82, end: 87 },
+      // Marked as "Right" spreads in its document: the next line of its column.
+      { page: 1, start: 99, end: 104 },
     ],
   });
 });
