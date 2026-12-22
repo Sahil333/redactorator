@@ -85,8 +85,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, locked }: Findin
 
   useEffect(() => {
     // The run's Stop button is gone, or the marks panel is now behind this one: focus that had nowhere to go comes here, and no other is taken.
-    const focused = document.activeElement;
-    if (focused === document.body || focused?.closest("[hidden]")) headingRef.current?.focus();
+    if (document.activeElement === document.body) headingRef.current?.focus();
   }, []);
 
   const { review } = panel;

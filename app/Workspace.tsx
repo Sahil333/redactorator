@@ -245,7 +245,9 @@ function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMa
             />
           </>
         )}
+        {/* Afresh as the findings come and go, so the marks just accepted show, whatever view or fold was chosen before. */}
         <MarksPanel
+          key={panel === undefined ? "alone" : "tabbed"}
           id={MARKS_PANEL_ID}
           front={panel && tabs.front}
           marks={marks.marks}

@@ -25,7 +25,7 @@ interface FoundPlaceProps {
   readonly shown: boolean;
   /** Whether it is picked to merge. */
   readonly picked: boolean;
-  /** Brings the findings to the front of the side panel, before the finding is selected there. */
+  /** Brings the findings to the front of the side panel, before the finding is selected or picked there. */
   readonly onShown: () => void;
   readonly onHover: (on: boolean) => void;
 }
@@ -62,8 +62,11 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
           aria-hidden="true"
           data-finding=""
           onClick={(event) => {
-            if (asksToPick(event)) review.pick(finding.key, place);
-            else {
+            if (asksToPick(event)) {
+              // Drawn first, so that its live region is there to say the pick.
+              flushSync(onShown);
+              review.pick(finding.key, place);
+            } else {
               review.clearPicks();
               showDrawn();
               showRowAtTop(findingRowId(finding.key));

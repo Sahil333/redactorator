@@ -26,7 +26,7 @@ interface PageListProps {
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
-  /** A found value is about to be selected on its page: its row's panel comes to the front. */
+  /** A found value is about to be selected, or picked to merge, on its page: its row's panel comes to the front. */
   readonly onFindingShown: () => void;
   readonly pending: Pending | undefined;
   readonly focus: MarkFocus;

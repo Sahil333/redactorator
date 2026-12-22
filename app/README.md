@@ -443,7 +443,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the side panel while a document has a findings panel, "Findings 23" and "Marks
   4" (docs/designs/panels-and-page.md, section 13), and which is in front:
   Findings each time the panel appears or the user comes back to the document,
-  and when a found value is selected on its page. `Workspace.tsx:SidePanel`
+  and when a found value is selected, or picked to merge, on its page. `Workspace.tsx:SidePanel`
   keeps both panels in the page, the one behind `hidden`.
 - `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
   tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,

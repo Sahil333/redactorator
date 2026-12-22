@@ -5,7 +5,7 @@
 // marking is unlocked in a review, the marks can be read there and not changed.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { addDocuments, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, setMode, show, type PointBox } from "./app";
-import { accept, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton } from "./auto";
+import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
@@ -104,6 +104,25 @@ test("folded groups, the marks panel's view and the findings picked to merge are
   await expect(findingRows(page)).toHaveCount(1);
   await marksTab(page).click();
   await expect(marksPanel(page).getByRole("button", { name: "Person · 1" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a found value picked to merge on the page with Marks in front brings Findings forward, whose merge bar and live region say so", async ({ page }) => {
+  await reviewed(page);
+  await marksTab(page).click();
+  await page.locator("#page-1 [data-finding]").first().click({ modifiers: ["ControlOrMeta"] });
+  await expectInFront(page, "Findings");
+  await expect(findingsPanel(page)).toContainText("1 picked");
+  await expect(announced(page, `${account} picked, 1 picked`)).toBeAttached();
+});
+
+test("the marks just accepted show, whatever view and folds the Marks tab was left with", async ({ page }) => {
+  await reviewed(page);
+  await marksTab(page).click();
+  await marksPanel(page).getByRole("button", { name: "Person · 1" }).click();
+  await marksPanel(page).getByRole("button", { name: "New", exact: true }).click();
+  await findingsTab(page).click();
+  await accept(page, 2);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
 });
 
 test("Findings is in front again after another document or the Stand-ins tab, whatever was chosen before", async ({ page }) => {

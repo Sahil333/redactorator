@@ -705,7 +705,7 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | `app/EdgeHandles.tsx` | 1 | `HANDLE_REACH` is no longer shared with the cross |
 | `app/pageTargets.ts` | 5 | New. What lies under a point, in the order of section 4's table from the mark's cross down. Edge handles are not in it, as they take the pointer themselves |
 | `app/usePointerMarking.ts` | 5 | Uses it for marks and found values: pointing, clicking, a drag from a found value, the crosses, and Cmd or Ctrl with a click |
-| `app/FoundValues.tsx` | 2, 5 | Slice 2: selecting a found value, by a click or by its cross taking focus, brings the Findings tab forward; a click then has its row at the top, which slice 1's scrolling could not do in a hidden tab. Unticking by keyboard does so too, and opens the row's group if it is folded, before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
+| `app/FoundValues.tsx` | 2, 5 | Slice 2: selecting a found value, by a click or by its cross taking focus, brings the Findings tab forward, as picking one to merge does, since the merge bar is there; a click then has its row at the top, which slice 1's scrolling could not do in a hidden tab. Unticking by keyboard does so too, and opens the row's group if it is folded, before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
 | `app/PageList.tsx` | 2, 5 | Slice 2: passes what brings the Findings tab forward to `FoundValues`. Slice 5: passes the review, and whether an edge is being moved, which hides the cross, to `PageView` |
 | `app/useMarks.ts` | 5, 6 | Slice 5: selecting a mark lets go of the selected finding. Slice 6: "Marked Heron" after a new mark |
 

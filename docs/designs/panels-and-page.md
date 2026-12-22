@@ -183,12 +183,15 @@ findings the marks panel stands alone under its heading.
 
 *   **Both panels stay in the page,** the one behind hidden, so folded groups,
     the marks panel's view and findings picked to merge are kept over a switch.
+    The marks panel starts afresh when the findings appear and when they go, so
+    the marks just accepted show.
 *   **Findings is in front** when the findings appear, and each time the user
     comes back to the document. The last choice is not remembered.
 *   **Selecting a found value on the page** brings Findings forward, by a click
     or by its cross taking focus. A click also scrolls its row to the top of the
     list. Unticking one with a click on its cross selects nothing and leaves the
-    tab as it is.
+    tab as it is. Picking one to merge brings Findings forward too, where the
+    merge bar is ([merge-findings.md](./merge-findings.md), section 2).
 *   **Accept and Close** are under Findings only.
 *   **Each panel keeps its name and its count,** "5 so far" during a run. Its
     heading is not drawn under the tabs, but screen readers still find it. When
