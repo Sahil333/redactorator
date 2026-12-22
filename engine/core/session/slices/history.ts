@@ -29,11 +29,10 @@ export interface HistoryPart<P, S, T> {
   readonly steps: ReadonlyMap<DocumentId, Steps<S, T>>;
 }
 
-/** What a change did to a history: `stepped`, whether it made, undid or redid a step; `made`, the document of a new step. */
+/** What a change did to a history: the part after it, and the document of a step it made (`isNew`), undid or redid. */
 interface Outcome<P, S, T> {
   readonly part: HistoryPart<P, S, T>;
-  readonly stepped: boolean;
-  readonly made?: DocumentId;
+  readonly step?: { readonly document: DocumentId; readonly isNew: boolean };
 }
 
 /** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
@@ -82,10 +81,10 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
   function step(part: HistoryPart<P, S, T>, document: DocumentId, direction: "undo" | "redo"): Outcome<P, S, T> {
     const { past, future } = stepsOf(part, document);
     const to = (direction === "undo" ? past : future).at(-1);
-    if (to === undefined) return { part, stepped: false };
+    if (to === undefined) return { part };
     const back = { ...to, snapshot: keeping.snapshot(part.present, document) };
     const steps = direction === "undo" ? { past: past.slice(0, -1), future: [...future, back] } : { past: [...past, back], future: future.slice(0, -1) };
-    return { part: { present: inner(part.present, keeping.restored(document, to.snapshot)), steps: new Map(part.steps).set(document, steps) }, stepped: true };
+    return { part: { present: inner(part.present, keeping.restored(document, to.snapshot)), steps: new Map(part.steps).set(document, steps) }, step: { document, isNew: false } };
   }
 
   function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>, counter: number): Outcome<P, S, T> {
@@ -93,10 +92,10 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
     const newest = past.at(-1);
     const withPast = (steps: readonly Step<S, T>[]) => ({ present, steps: new Map(part.steps).set(document, { past: steps, future: [] }) });
     if (newest !== undefined && join !== undefined && join === newest.join && newest.number === counter) {
-      return { part: withPast([...past.slice(0, -1), { ...newest, tag }]), stepped: false };
+      return { part: withPast([...past.slice(0, -1), { ...newest, tag }]) };
     }
     const made = { number: counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }) };
-    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), stepped: true, made: document };
+    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true } };
   }
 
   return (part, change, counter) => {
@@ -107,16 +106,16 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
     if (ended.length > 0) {
       const steps = new Map(part.steps);
       for (const document of ended) steps.delete(document);
-      return { part: { present, steps }, stepped: false };
+      return { part: { present, steps } };
     }
     const amended = keeping.amended?.(change);
     if (amended !== undefined) {
       const { past, future } = stepsOf(part, amended.document);
       const amend = (one: Step<S, T>) => ({ ...one, snapshot: amended.amend(one.snapshot) });
-      return { part: { present, steps: new Map(part.steps).set(amended.document, { past: past.map(amend), future: future.map(amend) }) }, stepped: false };
+      return { part: { present, steps: new Map(part.steps).set(amended.document, { past: past.map(amend), future: future.map(amend) }) } };
     }
     const undone = keeping.undoable(change, part.present);
-    if (undone === undefined) return { part: present === part.present ? part : { ...part, present }, stepped: false };
+    if (undone === undefined) return { part: present === part.present ? part : { ...part, present } };
     return recorded(part, present, undone, counter);
   };
 }

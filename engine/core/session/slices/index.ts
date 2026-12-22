@@ -139,9 +139,9 @@ function histories({ record, findings, undoOrder: order }: SessionParts, change:
   const marked = marksHistory(record, change, order.counter);
   const reviewed = reviewHistory(findings, change, order.counter);
   return {
-    record: reviewed.made === undefined ? marked.part : withoutRedo(marked.part, reviewed.made),
-    findings: marked.made === undefined ? reviewed.part : withoutRedo(reviewed.part, marked.made),
-    undoOrder: undoOrder(order, change, marked.stepped || reviewed.stepped),
+    record: reviewed.step?.isNew ? withoutRedo(marked.part, reviewed.step.document) : marked.part,
+    findings: marked.step?.isNew ? withoutRedo(reviewed.part, marked.step.document) : reviewed.part,
+    undoOrder: undoOrder(order, change, marked.step !== undefined || reviewed.step !== undefined),
   };
 }
 

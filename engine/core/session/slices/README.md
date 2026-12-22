@@ -39,8 +39,7 @@ and the facade do that.
     whose history a record ends.
   - `history(inner, keeping)`: wraps a slice with per-document undo and redo.
     The reducer it returns also takes the counter, and gives back with the
-    part whether the change made, undid or redid a step (`stepped`), and the
-    document of a new step (`made`).
+    part the document of a step the change made (`isNew`), undid or redid.
   - `withNoHistory(present)`, `stepsOf(part, document)`,
     `withoutRedo(part, document)`.
 - `undoOrder.ts` (docs/designs/mark-during-review.md, section 3)
