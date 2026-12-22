@@ -28,7 +28,7 @@ import {
 } from "./app";
 import { chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, type DetectionWorkerScope } from "./fakes";
+import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -429,11 +429,14 @@ test("a finding widened to a full name stays when approving another document mar
 
 test("a marked place whose value is widened comes back into the finding, and focus stays on the handle being moved", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
+  // Held until Auto has run, the mark's spread waits for the review to end, so only this place is marked.
+  const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, namesPdf);
   await chooseProfile(page, []);
   await markText(page, 1, surname, "Person");
   await runAuto(page, 1);
+  await release();
   await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
   await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toBeFocused();
 
@@ -468,11 +471,14 @@ test("a marked place whose value is widened comes back into the finding, and foc
 
 test("a finding selected at its last place, which leaves it again, is selected at the last it still has, and is no longer picked", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
+  // Held until Auto has run, the mark's spread waits for the review to end, so only this place is marked.
+  const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, namesPdf);
   await chooseProfile(page, []);
   await markText(page, 3, lastSurname, "Person");
   await runAuto(page, 1);
+  await release();
   await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
   await page.keyboard.press("ArrowLeft");
   const next = findingRows(page).getByRole("button", { name: /^Next place/ });
