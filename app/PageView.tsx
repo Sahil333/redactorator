@@ -1,11 +1,12 @@
 import { use, useEffect, useId, useRef, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
-import { boxesOn, markName, type Mark, type MarkTarget } from "../engine/model/marks";
+import { boxesOn, itemKey, markName, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
-import { PlaceCross, useLinger } from "./PlaceCross";
-import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
+import { crossArea, PlaceCross, useLinger } from "./PlaceCross";
+import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, markRowId, pageFrameId, PageScale, quadStyle, showRowAtTop } from "./pageGeometry";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
@@ -69,7 +70,7 @@ const markColours = {
 const markStyle = (target: MarkTarget, highlighted: boolean, isNew = false) => {
   const colour = markColours[isNew ? "new" : "own"];
   return target.kind === "box"
-    ? `absolute border-dashed ${colour.box} ${highlighted ? `border-2 ${colour.fill}` : `border-[1.5px] ${colour.wash}`}`
+    ? `absolute ${colour.box} ${highlighted ? `border-2 ${colour.fill}` : `border-[1.5px] ${colour.wash}`}`
     : `absolute rounded-[1px] ${colour.text} ${highlighted ? `${colour.fill} outline-2` : `${colour.wash} outline-[1.5px]`}`;
 };
 
@@ -93,6 +94,25 @@ function InView({ page, box }: { readonly page: PageModel; readonly box: Box }) 
     ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [x0, y0, x1, y1]);
   return <div ref={ref} className="absolute" style={boxStyle(page, box)} />;
+}
+
+/**
+ * The type of a mark drawn stronger, on a tag above the start of its first box. Where the tag has
+ * no room before the cross above the box's end, or the page's side, it starts further left, but
+ * never off the page: the space before it shrinks.
+ */
+function TypeTag({ page, mark }: { readonly page: PageModel; readonly mark: Mark }) {
+  const scale = use(PageScale);
+  const [first] = boxesOn(mark.target, page.index);
+  if (first === undefined) return null;
+  const { left, top } = crossArea(page, first, scale);
+  const start = first.x0 * scale;
+  return (
+    <span className="absolute bottom-full mb-px flex" style={{ left: -start, width: top < first.y0 * scale ? left : page.width * scale }}>
+      <span style={{ flexBasis: start - 1.5 }} />
+      <span className={`max-w-40 shrink-0 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${markColours[mark.isNew ? "new" : "own"].solid}`}>{markTypeLabel(mark.type)}</span>
+    </span>
+  );
 }
 
 interface MarkLayerProps {
@@ -131,9 +151,7 @@ function MarkLayer({ page, text, marks, pending, strong, drawing, selected, focu
             style={style}
           >
             {index === 0 && strong.has(mark.id) && (
-              <span className={`absolute bottom-full -left-[1.5px] mb-px max-w-40 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${markColours[mark.isNew ? "new" : "own"].solid}`}>
-                {markTypeLabel(mark.type)}
-              </span>
+              <TypeTag page={page} mark={mark} />
             )}
           </div>
         )),
@@ -302,7 +320,15 @@ export function PageView({
   const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
   const crosses = marksOf(useLinger(highlighted), selected);
-  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight: focus.highlight, onSelect: focus.select, crosses, onRemove: focus.remove });
+  /** Selects the mark clicked, or none, and scrolls its row to the top of the marks panel. */
+  function selectClicked(clicked: Mark | undefined) {
+    // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
+    flushSync(() => focus.select(undefined));
+    if (clicked === undefined) return;
+    flushSync(() => focus.select(clicked.id));
+    showRowAtTop(markRowId(itemKey(clicked)));
+  }
+  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight: focus.highlight, onSelect: selectClicked, crosses, onRemove: focus.remove });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 

@@ -1,6 +1,7 @@
+import { copyFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, openSettings, showPageList, twoPagePdf } from "./app";
+import { crossPagePdf, explorer, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, openSettings, showPageList, twoPagePdf } from "./app";
 
 const thumbnail = (page: Page, pageNumber: number) =>
   page.getByRole("link", { name: `Page ${pageNumber}` }).locator("canvas");
@@ -49,6 +50,46 @@ test("the page list and marks panel resize by drag and keyboard, within limits",
   expect(await width(page, "Marks")).toBe(480);
   await marks.press("Home");
   expect(await width(page, "Marks")).toBe(240);
+});
+
+test("the document list resizes by drag and keyboard, within limits, and keeps its width while hidden", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const splitter = page.getByRole("separator", { name: "Resize the document list" });
+  const listWidth = async () => (await explorer(page).boundingBox())?.width;
+  expect(await listWidth()).toBe(223);
+
+  const at = await splitter.boundingBox();
+  if (at === null) throw new Error("the document list splitter is not on screen");
+  await page.mouse.move(at.x, at.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 100, at.y + 200, { steps: 5 });
+  expect(await listWidth()).toBe(323);
+  await page.mouse.move(at.x + 600, at.y + 200, { steps: 5 });
+  await page.mouse.up();
+  expect(await listWidth()).toBe(480);
+
+  await splitter.press("Home");
+  expect(await listWidth()).toBe(160);
+  await splitter.press("ArrowRight");
+  expect(await listWidth()).toBe(176);
+
+  const toggle = page.getByRole("button", { name: "Documents", exact: true });
+  await toggle.click();
+  await expect(splitter).toHaveCount(0);
+  await toggle.click();
+  expect(await listWidth()).toBe(176);
+});
+
+test("a document's name cut short in the list shows in full on hover", async ({ page }, testInfo) => {
+  const file = "statement-of-account-for-the-second-quarter-of-2026.pdf";
+  const path = testInfo.outputPath(file);
+  await copyFile(oneWordPdf, path);
+  await openApp(page);
+  await openPdf(page, path);
+  const name = explorer(page).getByTitle(file, { exact: true });
+  await expect(name).toHaveText(file);
+  expect(await name.evaluate((each) => each.scrollWidth > each.clientWidth)).toBe(true);
 });
 
 test("a thumbnail stays sharp at the widest page list", async ({ page }) => {

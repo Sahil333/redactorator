@@ -217,7 +217,8 @@ test("a mark hides every other place of its value in its own document at once, a
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+  // Back, and selected at the place marked by hand, the third line's.
+  await expect(marks(page)).toHaveText([/Roe.*· Place 2 of 2/]);
 });
 
 test("a mark undone before its other places are found spreads nothing, and marked again it spreads once", async ({ page }) => {
@@ -465,7 +466,7 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveText([/· 2 places/]);
   await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toHaveText([/· 2 places/, /· 2 places/]);
+  await expect(marks(page)).toHaveText([/· 2 places/, /· Place 1 of 2/]);
   await approve(page, undefined);
 
   const output = await applyAndDownload(page);

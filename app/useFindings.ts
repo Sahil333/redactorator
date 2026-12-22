@@ -28,6 +28,8 @@ export interface OpenReview {
   readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
+  /** Selects no finding: its edge handles go. */
+  readonly deselect: () => void;
   /** Which of the selected finding's places was gone to last. */
   readonly selectedPlace: number;
   /** Counts the selections that put focus on the selected finding's first handle; undefined after one that left focus where it was. */
@@ -396,6 +398,7 @@ export function useFindings(session: Session, detection: SessionState["detection
         selectAt(key, 0, true);
       },
       show: (key, place) => selectAt(key, place, false),
+      deselect: () => setSelection(undefined),
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
       setEdges: (key, place, start, end, nudged) => {
         setSelection((was) => was && { ...was, place: selectedPlace, found: selected?.places[selectedPlace] });

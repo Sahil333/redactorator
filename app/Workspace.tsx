@@ -3,8 +3,9 @@ import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
-import { markPages, type Mark } from "../engine/model/marks";
-import { byPlace, type Tool } from "./marks";
+import { byPlace, markPages, type Mark } from "../engine/model/marks";
+import type { Tool } from "./marks";
+import { explorerWidth } from "./Explorer";
 import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
@@ -35,11 +36,12 @@ export const focusMarksPanel = () => document.getElementById(marksHeadingId(MARK
 
 /** The side panels' widths in CSS pixels. They outlast one document, so the app keeps them. */
 export interface PanelWidths {
+  readonly explorer: number;
   readonly pages: number;
   readonly marks: number;
 }
 
-export const initialWidths: PanelWidths = { pages: thumbnailsWidth.initial, marks: marksPanelWidth.initial };
+export const initialWidths: PanelWidths = { explorer: explorerWidth.initial, pages: thumbnailsWidth.initial, marks: marksPanelWidth.initial };
 
 /** The open document's place in the project's review. */
 export interface Review {
@@ -109,6 +111,9 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
   return pages.find((page) => bottom(page) >= middle)?.index;
 }
 
+/** Whether a click on `target` is a found value's to take: on its highlight, its cross or an edge handle. */
+const onFinding = (target: EventTarget) => target instanceof Element && target.closest("[data-finding], [data-place-cross], [role=slider]") !== null;
+
 /** An open document: page list, pages, and marks, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
   const { session, handle, output, marks, widths, onWidths } = props;
@@ -148,6 +153,9 @@ export function Workspace(props: WorkspaceProps) {
           ref={zoom.ref}
           onFiles={props.onFiles}
           onScroll={(event) => props.onCurrentPage(pageInMiddle(event.currentTarget, pages))}
+          onClick={({ target }) => {
+            if (!onFinding(target)) props.findings?.deselect();
+          }}
         >
           <PageScale value={zoom.scale}>
             <div inert={props.outdated} className={props.outdated ? "opacity-40" : undefined}>

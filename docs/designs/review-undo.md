@@ -105,7 +105,7 @@ this one takes precedence; each of those says so where it changed.
     that joins the step before it changes the step's tag only.
 *   **The app.** `ProjectView.tsx` (`historyOf`, `useHistory`) names the step
     on the buttons, says it in its own live region, and selects the row
-    (`app/reviewSteps.ts`). `useUndoKeys.ts` lets the keys through from a
+    (`app/undoSteps.ts`). `useUndoKeys.ts` lets the keys through from a
     tick or any input that takes no text, and ignores them while a modal dialog
     is open.
 

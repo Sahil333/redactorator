@@ -8,7 +8,7 @@ import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
 import { DropZone } from "./DropZone";
-import { Explorer } from "./Explorer";
+import { Explorer, explorerWidth } from "./Explorer";
 import type { DocumentFacts } from "../engine/model/groundTruth";
 import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
@@ -16,12 +16,13 @@ import { notAddedMessages } from "./NotAdded";
 import { everyDocument, joined, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
-import type { DocumentDetection, DocumentHandle, EngineState, ReviewStep, SessionState } from "../engine/api/state";
+import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
 import type { Appearance } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring } from "./TopBar";
 import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
+import { Splitter } from "./Splitter";
 import { useModelReady } from "./ModelDownload";
 import { RestoreDialog } from "./RestoreDialog";
 import { RestoreTab } from "./RestoreTab";
@@ -37,7 +38,7 @@ import { errorText, markingLocked, type Lock } from "./errors";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings, type OpenReview } from "./useFindings";
-import { reviewStepOf, showStepped, steppedText, stepText } from "./reviewSteps";
+import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
 import { useMessages } from "./useMessages";
 import { useWarnings } from "./useWarnings";
 import { useTabs, type Tab } from "./useTabs";
@@ -86,6 +87,8 @@ function saveLabels(session: Session, document: ProjectDocument, facts: Document
   const truth = session.labelling.exportGroundTruth(document.id, facts);
   if (truth.ok) download(new Blob([JSON.stringify(truth.value, null, 2)], { type: "application/json" }), `${baseName(document.file)}.truth.json`);
 }
+
+const EXPLORER_ID = "documents-list";
 
 const panelButtons: readonly { readonly id: keyof Panels; readonly label: string; readonly icon: string }[] = [
   { id: "documents", label: "Documents", icon: "M4 3h8l4 4v10H4z M12 3v4h4" },
@@ -138,22 +141,22 @@ type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }>
 /**
  * Undo and redo on the tab's record, which need no document open, or on its open findings review.
  * `held`: a mark waits for its type, or the cleaned pages show. An undo of a confirmed findings
- * review asks first, through `onAsk`; a step of an open review, once undone or redone, is passed
- * to `onStepped`.
+ * review asks first, through `onAsk`; any other step, once undone or redone, is passed to
+ * `onStepped`.
  */
 function historyOf(
   session: Session,
   { can, detection }: Pick<SessionState, "can" | "detection">,
   active: DocumentId,
   held: boolean,
-  { onAsk, onStepped }: { readonly onAsk: (undo: FindingsUndo) => void; readonly onStepped: (step: ReviewStep, direction: "undo" | "redo") => void },
+  { onAsk, onStepped }: { readonly onAsk: (undo: FindingsUndo) => void; readonly onStepped: (step: NamedStep, direction: "undo" | "redo") => void },
 ): History {
   const { nextUndo: next, nextRedo } = detection.get(active) ?? {};
-  const undoing = reviewStepOf(next);
-  const redoing = reviewStepOf(nextRedo);
+  const undoing = namedStepOf(next);
+  const redoing = namedStepOf(nextRedo);
   const canUndo = !held && can.undo.has(active);
   const canRedo = !held && can.redo.has(active);
-  const stepped = (direction: "undo" | "redo", step: ReviewStep | undefined) => {
+  const stepped = (direction: "undo" | "redo", step: NamedStep | undefined) => {
     if (session.history[direction](active).ok && step !== undefined) onStepped(step, direction);
   };
   return {
@@ -185,15 +188,15 @@ function useFindingsUndo(session: Session) {
 
 /**
  * Undo and redo of the open document, from the top bar and the keys, the dialog an undo of a
- * confirmed findings review asks with, and what a screen reader is told after each step of an
- * open findings review, whose row `review` then selects.
+ * confirmed findings review asks with, and what a screen reader is told after each other step,
+ * whose row or mark `shows` then selects.
  */
-function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean, review: OpenReview | undefined) {
+function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean, shows: Parameters<typeof showStepped>[2]) {
   const findingsUndo = useFindingsUndo(session);
   const [said, setSaid] = useState({ text: "", count: 0 });
-  const onStepped = (step: ReviewStep, direction: "undo" | "redo") => {
+  const onStepped = (step: NamedStep, direction: "undo" | "redo") => {
     setSaid((was) => ({ text: steppedText(step, direction), count: was.count + 1 }));
-    showStepped(step, direction, review);
+    showStepped(step, direction, shows);
   };
   const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
   useUndoKeys(history);
@@ -245,7 +248,7 @@ function useEditing(
   const waiting = marking.pending !== undefined;
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, review);
+  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { review, select: marking.select });
   const find = useFindBar(active, { away, shown: shown !== undefined });
 
   const editing: Editing = {
@@ -602,19 +605,24 @@ export function ProjectView(props: ProjectViewProps) {
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={(id) => setPanels((current) => ({ ...current, [id]: !current[id] }))} />
         {panels.documents && (
-          <Explorer
-            documents={everyDocument(project)}
-            ocr={props.opened.ocr}
-            onReadNext={(id) => void session.documents.readNext(id)}
-            detection={props.opened.detection}
-            adding={adding}
-            active={tabs.inFront}
-            canOpen={can.switchDocument}
-            onOpen={tabs.open}
-            onRemove={removal.ask}
-          >
-            <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
-          </Explorer>
+          <>
+            <Explorer
+              id={EXPLORER_ID}
+              width={widths.explorer}
+              documents={everyDocument(project)}
+              ocr={props.opened.ocr}
+              onReadNext={(id) => void session.documents.readNext(id)}
+              detection={props.opened.detection}
+              adding={adding}
+              active={tabs.inFront}
+              canOpen={can.switchDocument}
+              onOpen={tabs.open}
+              onRemove={removal.ask}
+            >
+              <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
+            </Explorer>
+            <Splitter label="Resize the document list" panel={EXPLORER_ID} width={widths.explorer} limits={explorerWidth} grows={1} onResize={(explorer) => setWidths((current) => ({ ...current, explorer }))} />
+          </>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <DocumentTabs

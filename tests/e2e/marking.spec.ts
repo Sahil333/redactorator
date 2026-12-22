@@ -302,6 +302,34 @@ test("a mark shows its type on its top-left corner only while it's looked at, so
   await expect(tag).toBeVisible();
 });
 
+test("on a value too short for its type's tag and its cross, the tag moves left until it ends where the cross's area begins", async ({ page }) => {
+  await open(page);
+  await markText(page, 1, dear, "Driving Licence");
+  const tag = page.locator("#page-1").getByText("Driving Licence", { exact: true });
+  await expect(tag).toBeVisible();
+  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Remove Dear", exact: true }).boundingBox()]);
+  if (at === null || cross === null) throw new Error("The tag or the cross is not on screen");
+  expect(Math.abs(at.x + at.width - cross.x)).toBeLessThanOrEqual(1);
+  const [left] = await toScreen(page, 1, dear[0], dear[1]);
+  expect(at.x).toBeLessThan(left - 4);
+});
+
+test("at the page's left side a short value's tag starts on the page", async ({ page }) => {
+  await open(page);
+  await drawBox(page, 1, [1, 300, 8, 340], "Driving Licence");
+  const [at, sheet] = await Promise.all([page.locator("#page-1").getByText("Driving Licence", { exact: true }).boundingBox(), page.locator("#page-1").boundingBox()]);
+  if (at === null || sheet === null) throw new Error("The tag or the page is not on screen");
+  expect(at.x).toBeGreaterThanOrEqual(sheet.x - 0.5);
+});
+
+test("on a page's first line, where the cross is below the value, a short value's tag stays above its start", async ({ page }) => {
+  await open(page);
+  await drawBox(page, 1, [100, 1, 120, 14], "Driving Licence");
+  const [at, mark] = await Promise.all([page.locator("#page-1").getByText("Driving Licence", { exact: true }).boundingBox(), page.locator("#mark-1").boundingBox()]);
+  if (at === null || mark === null) throw new Error("The tag or the mark is not on screen");
+  expect(Math.abs(at.x - mark.x)).toBeLessThanOrEqual(1.5);
+});
+
 test("hovering a mark highlights its row, and hovering a row highlights the mark", async ({ page }) => {
   await open(page);
   await markText(page, 1, janeRoe, "Person");

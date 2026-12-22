@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Finding, FindingPlace } from "../engine/model/findings";
 import { rangeBoxes } from "../engine/model/pageText";
 import { asksToPick } from "./FindingRow";
-import { boxStyle, findingPlaceId, findingTickId } from "./pageGeometry";
+import { boxStyle, findingPlaceId, findingRowId, findingTickId, showRowAtTop } from "./pageGeometry";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
 
@@ -53,7 +54,10 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
             if (asksToPick(event)) review.pick(finding.key, place);
             else {
               review.clearPicks();
-              review.show(finding.key, place);
+              // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
+              flushSync(review.deselect);
+              flushSync(() => review.show(finding.key, place));
+              showRowAtTop(findingRowId(finding.key));
             }
           }}
           {...(picked && { "data-picked": "" })}
@@ -72,6 +76,7 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         shown={shown}
         onPress={(byKeyboard) => {
           review.setTicked(finding.key, false);
+          review.deselect();
           if (byKeyboard) document.getElementById(findingTickId(finding.key))?.focus();
         }}
         onFocus={() => review.show(finding.key, place)}

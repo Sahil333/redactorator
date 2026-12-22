@@ -89,8 +89,8 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   await expect(tool(page, "Select text")).not.toHaveAccessibleDescription(duringRun.marking);
   await expect(tool(page, "Select text")).toHaveAttribute("title", "Select text");
   await expect(undoButton(page)).toBeEnabled();
-  await expect(undoButton(page)).not.toHaveAccessibleDescription(duringRun.marking);
-  await expect(undoButton(page)).toHaveAttribute("title", "Undo");
+  await expect(undoButton(page)).toHaveAccessibleDescription("mark Jane Roe");
+  await expect(undoButton(page)).toHaveAttribute("title", "Undo: mark Jane Roe");
   await expect(approveButton(page)).toBeEnabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("");
   await expect(approveButton(page)).not.toHaveAttribute("title");

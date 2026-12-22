@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import type { DocumentDetection, OcrState, SessionState } from "../engine/api/state";
 import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
+import type { PanelWidth } from "./Splitter";
+
+// With the splitter beside it, 224 pixels.
+export const explorerWidth: PanelWidth = { initial: 223, min: 160, max: 480 };
 
 const reviewLabel: Record<ReviewState, string> = { "not-started": "Not started", "in-review": "In review", approved: "Approved" };
 
@@ -38,6 +42,13 @@ const stateText: Readonly<Record<Exclude<OcrState["documents"][number]["state"],
   paused: "Paused while Auto runs",
   stopped: "Not read yet",
 };
+
+/** A document's file name, cut short where the list is too narrow for it, and in full on hover. */
+const FileName = ({ file }: { readonly file: string }) => (
+  <span title={file} className="w-full truncate">
+    {file}
+  </span>
+);
 
 /** Where a document still being read is, in the words its row shows (docs/designs/ocr-and-images.md, section 16). */
 function readingText(document: ProjectDocument, entry: OcrState["documents"][number] | undefined): string {
@@ -86,7 +97,7 @@ function ReadingRow({
         onClick={() => onReadNext(document.id)}
         className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised disabled:cursor-default disabled:hover:bg-transparent"
       >
-        <span className="w-full truncate">{document.file}</span>
+        <FileName file={document.file} />
         <span className="text-xs text-ink-muted">{document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
         <span className="flex items-center gap-1 text-xs text-accent">
           {entry?.state === "reading" && <Spinner />}
@@ -99,6 +110,8 @@ function ReadingRow({
 }
 
 interface ExplorerProps {
+  readonly id: string;
+  readonly width: number;
   /** Every document, joined or still being read. */
   readonly documents: readonly ProjectDocument[];
   /** The reading queue, for the rows of documents still being read. */
@@ -120,10 +133,10 @@ interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
-export function Explorer({ documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
+export function Explorer({ id, width, documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
-    <nav aria-label="Documents" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-rule bg-paper">
+    <nav id={id} aria-label="Documents" className="flex shrink-0 flex-col overflow-y-auto bg-paper" style={{ width }}>
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
         Documents <span className="text-xs font-normal text-ink-muted">{documents.length}</span>
       </h2>
@@ -140,7 +153,7 @@ export function Explorer({ documents, ocr, onReadNext, detection, adding, active
               onClick={() => onOpen(document.id)}
               className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised aria-[current=true]:bg-paper-raised aria-[current=true]:shadow-[inset_3px_0_0_var(--color-ink)] disabled:cursor-not-allowed"
             >
-              <span className="w-full truncate">{document.file}</span>
+              <FileName file={document.file} />
               <span className="text-xs text-ink-muted">
                 {document.pages === 1 ? "1 page" : `${document.pages} pages`}
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
@@ -154,7 +167,7 @@ export function Explorer({ documents, ocr, onReadNext, detection, adding, active
         )}
         {adding.map((file, index) => (
           <li key={index} className="flex flex-col gap-0.5 border-t border-rule px-3 py-2">
-            <span className="w-full truncate">{file}</span>
+            <FileName file={file} />
             <span className="flex items-center gap-1.5 text-xs text-ink-muted">
               <Spinner />
               Preparing…

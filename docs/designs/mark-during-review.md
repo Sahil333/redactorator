@@ -427,11 +427,14 @@ the pointer passes over the value, so where the next word starts under that
 square, a double-click on the word presses the cross first and unticks or
 removes the value at every place. This was read from the code.
 
-*   Its square will end at the top of the value's first box, centred on the
-    circle, whose right edge is level with the value's end. It stays clear of the
-    edge handles, which are as high as the box.
-*   On the first line of a page, where there is no room above, it goes below
-    the box. At the side of a page it is moved in so that it stays on the page.
+*   Its square will sit diagonally above the value's end: its lower left corner
+    on the upper right corner of the value's first box, with the circle in that
+    corner, so that it nearly touches the value (owner, 2026-12-23, after seeing
+    it straight above the end, then further off). It stays clear of the edge
+    handles, which are as high as the box.
+*   On the first line of a page, where there is no room above, it goes
+    diagonally below the box. At the side of a page it is moved in so that it
+    stays on the page.
 *   The tag that names the type of a selected mark stays above the start of the
     value. Where the value is too short for both, it moves left until it ends
     where the square begins.
@@ -687,7 +690,7 @@ of steps of section 3. Each has an undo half and a redo half.
 | `engine/core/session/effects/spreadHere.ts` | 3, 5 | Slice 3: reads the marks from the new form of a step. Slice 5: its comment no longer names a run or a review as a reason to wait |
 | `engine/core/session/effects/findings.ts` | 4 | A stage opens a review as soon as it has a hit of its own, and at its end and after a reload whenever it has one, with or without rows. `resolveAgain` never ends one. Rows are worked out again when the document's count of edits has changed (`slices/marks.ts`), and, as today, after `documentPrepared` and `reanchored`, which do not change the count |
 | `engine/core/session/gate.ts` | 5 | `lockedByRun` keeps `run` and `approve` only |
-| `engine/api/state.ts` | 1, 3 | Slice 1: a step on marks says what was done, the value (or that it is a box), how many marks the user made in it, without those a spread added, and the page and id of the first. Slice 3: a document's detection state says whether earlier steps lie behind the limit |
+| `engine/api/state.ts` | 1, 3 | Slice 1: a step on marks says what was done, the value (or that it is a box), how many marks the user made in it, without those a spread added, and the id of the first; its page is not needed, as a mark is on its page either before the step or after it. Slice 3: a document's detection state says whether earlier steps lie behind the limit |
 | `engine/api/facade.ts` | 3 | The comment on `history`: undo takes the newest step of either history, down to the start of the run |
 
 Not changed: `engine/model/resolver.ts`, `engine/model/findingMarks.ts`, the

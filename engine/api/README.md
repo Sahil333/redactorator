@@ -138,7 +138,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   open findings review (`StageReview`: its run, findings, how it ended, absent
   while the model stage still reads, and the pages not searched), `notices`,
   each stage's `RunNotice` about its last run or its dropped findings review,
-  `nextUndo` and `nextRedo` (`UndoStep`: an edit, a run's Accept with the
+  `nextUndo` and `nextRedo` (`UndoStep`: an `EditStep`, what the user
+  did to the marks, of which value and at which mark, a run's Accept with the
   run's id, its `values` and its `marks`, or while a review is open a
   `ReviewStep`, what the user changed and on which finding), and `can` (`run`, `stop`, `confirm` and `close` for every stage's
   review together, and `dismiss` per stage) (docs/designs/model-stage.md,

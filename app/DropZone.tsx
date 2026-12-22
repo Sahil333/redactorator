@@ -1,10 +1,11 @@
-import { useState, type DragEvent, type ReactNode, type Ref, type UIEvent } from "react";
+import { useState, type DragEvent, type MouseEvent, type ReactNode, type Ref, type UIEvent } from "react";
 import type { DroppedFile } from "./incomingFiles";
 
 interface DropZoneProps {
   readonly ref?: Ref<HTMLElement>;
   readonly onFiles: (files: readonly DroppedFile[]) => void;
   readonly onScroll?: (event: UIEvent<HTMLElement>) => void;
+  readonly onClick?: (event: MouseEvent<HTMLElement>) => void;
   readonly children: ReactNode;
 }
 
@@ -58,7 +59,7 @@ function droppedFiles(transfer: DataTransfer): Promise<DroppedFile[]> {
 }
 
 /** The centre pane: it scrolls its content and takes PDFs and images, and folders of them, dropped on it. */
-export function DropZone({ ref, onFiles, onScroll, children }: DropZoneProps) {
+export function DropZone({ ref, onFiles, onScroll, onClick, children }: DropZoneProps) {
   const [dragging, setDragging] = useState(false);
 
   function onDrop(event: DragEvent) {
@@ -79,6 +80,7 @@ export function DropZone({ ref, onFiles, onScroll, children }: DropZoneProps) {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
       onScroll={onScroll}
+      onClick={onClick}
       className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-paper-sunk ${dragging ? "outline-2 -outline-offset-4 outline-accent outline-dashed" : ""}`}
     >
       {children}

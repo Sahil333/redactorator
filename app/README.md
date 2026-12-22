@@ -429,9 +429,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `setEdges`, sent to the review of the stage that holds the row,
   `setAllTicked` on every stage's review at once, and the selected finding whose edge
   handles the pages show, with the place gone to last: `select` puts focus on
-  its first handle, as the row's link does, and `show` leaves focus where it
+  its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
-  focus; `findings.confirm` and `close` for the document. For a
+  focus, and `deselect` selects none, for its cross pressed or a click
+  elsewhere in the pages pane (`Workspace.tsx`); `findings.confirm` and `close` for the document. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
   shows (none while the panel shows; one, the pattern stage's, when neither
@@ -486,15 +487,17 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   such as "43 marks for 23 values.". `ProjectView` opens it in place of
   undoing when the state's `nextUndo` is a run's Accept, from the Undo button
   and from the keys.
-- `reviewStepOf`, `stepText`, `steppedText`, `showStepped` (reviewSteps.ts):
-  undo and redo inside a findings review (docs/designs/review-undo.md). While
-  the next undo or redo is a step of the open review, the Undo and Redo
-  buttons' hover text and description name it ("Undo: untick 7788 2211");
-  after each, a visually hidden live region in `ProjectView` says it
-  ("Undone: untick 7788 2211"), a space added to every other one so the same
-  words are said twice, and the row it changed is selected at its first
-  place, its group opened and the pages brought to it, focus left where it
-  was (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
+- `namedStepOf`, `NamedStep`, `stepText`, `steppedText`, `showStepped`
+  (undoSteps.ts): the words of undo and redo, for steps on marks
+  (docs/designs/mark-during-review.md, section 3) and inside a findings
+  review (docs/designs/review-undo.md); a run's Accept has none. The Undo and
+  Redo buttons' hover text and description name the next step ("Undo: mark
+  Jane Roe", "Undo: untick 7788 2211"); after each, a visually hidden live
+  region in `ProjectView` says it ("Undone: mark Jane Roe"), a space added to
+  every other one so the same words are said twice. The pages are brought to
+  the step's place, and the mark there, if one is left, or the row the step
+  changed, at its first place, is selected, its group opened, focus left
+  where it was (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
   input that takes no text, such as a row's tick, and none while a modal
   dialog is open.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
@@ -518,9 +521,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   panel's heading that steps through new marks brought in by another
   document's approval ("New · 1 of 3, page 1"), and their sentence for the
   notification area; and the ground-truth label form.
-- `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `useTabs`, `Tab`,
-  `tabKey`: the tab row and the document list, where each PDF being added
-  shows at once with "Preparing…". A document still being read has a row of
+- `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `explorerWidth`,
+  `useTabs`, `Tab`, `tabKey`: the tab row and the document list, which a
+  `Splitter` resizes and whose names show in full on hover; each PDF being
+  added shows there at once with "Preparing…". A document still being read has a row of
   its own, which cannot open it: "Waiting to be read", which moves it to the
   front of the queue when clicked, "Reading page 7 of 20", counting its pages
   with pictures ("Reading the image" for an image file), "Paused while Auto runs" while a run's model stage keeps the
@@ -627,7 +631,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   through the `Session`.
   `MarkFocus` is the part the pages and the marks panel share.
 - `useKeptInView` (useKeptInView.ts): a row brought into view when it is
-  selected from elsewhere, such as the page.
+  selected from elsewhere. A click on the page scrolls it to the top of its
+  list as well (`pageGeometry.ts:showRowAtTop`).
 - `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
   rows in a group per type, in `typeOrder`, each under a button that folds
   it, "Person · 3".
@@ -665,18 +670,21 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `PageList`, `PAGE_LIST_PADDING`, `PageView`, `PageLink`, `Thumbnails`,
   `thumbnailsWidth`: the page list, one page frame with its canvas and mark
   layer, links to a page or mark, and the thumbnail strip. A click that does
-  not drag selects the mark under it, or none (`usePointerMarking`); each
+  not drag selects the mark under it, whose row it scrolls to the top of the
+  marks panel, or none (`usePointerMarking`); each
   mark has a cross (`PlaceCross`) after the page's surface that removes its
   value, as its row's remove button does. The cross takes no pointer: the
   surface presses it on a click, and a drag that starts on it draws or
   selects as anywhere else.
 - `FoundValues` (FoundValues.tsx): the open findings review's ticked values
-  on a page, dashed; a click selects the finding at that place, and each
-  place's cross unticks it, which takes it off the page.
+  on a page, dashed; a click selects the finding at that place and scrolls its
+  row to the top of the panel, and each place's cross unticks it, which takes
+  it off the page.
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
-  beside a mark's or found value's end, on a stem, in a 24-pixel click area
-  that starts past a selected value's end edge handle; shown while it is
-  pointed at, selected or focused; hidden, it takes no clicks.
+  diagonally above a mark's or found value's end, in a 24-pixel click area
+  whose corner is on that of its first box, or below it on a page's first line
+  (`crossArea`); shown while it is pointed at, selected or focused; hidden, it
+  takes no clicks.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
   `SearchMatches` (SearchMatches.tsx): search and mark
