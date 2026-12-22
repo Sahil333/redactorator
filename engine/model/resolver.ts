@@ -9,7 +9,7 @@ import { edgePage, spanOf, type EdgePage } from "./edges";
 import type { Candidate, EdgeMove, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit, Join } from "./findings";
 import type { PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
-import { keyOf } from "./match";
+import { kept, keyOf } from "./match";
 import { markKey, type Mark } from "./marks";
 import { stretchText } from "./merges";
 import type { MarkType } from "./markTypes";
@@ -61,16 +61,25 @@ function marksBy<K>(marks: readonly Mark[], by: (mark: Mark) => K | undefined): 
 /** Where each value is marked: by key, then by page. */
 type Marked = MarkedBy<string>;
 
-/** Whether a text mark of the value `key` shares a character with `place`. */
-const isMarked = (marked: Marked, key: string, place: FindingPlace): boolean =>
-  marked.get(key)?.get(place.page)?.some(({ start, end }) => start < place.end && place.start < end) ?? false;
+/** Whether a mark over `mark` leaves no letter or digit of `span` outside it; `chars` are the page's, and one not given counts as a letter. */
+function hides(mark: FindingPlace, span: FindingPlace, chars: readonly string[] | undefined): boolean {
+  for (let at = span.start; at < span.end; at++) {
+    const c = chars?.[at];
+    if ((at < mark.start || at >= mark.end) && (c === undefined || kept(c))) return false;
+  }
+  return true;
+}
+
+/** Whether a text mark of the value `key` that `hidden` accepts shares a character with `place`. */
+const isMarked = (marked: Marked, key: string, place: FindingPlace, hidden: (mark: FindingPlace) => boolean): boolean =>
+  marked.get(key)?.get(place.page)?.some((mark) => mark.start < place.end && place.start < mark.end && hidden(mark)) ?? false;
 
 /** Where each type is marked: by type, then by page. */
 type Typed = MarkedBy<MarkType>;
 
-/** Whether `place` lies wholly inside a text mark of `type` (docs/designs/merge-findings.md, section 5). */
-const isInsideType = (typed: Typed, type: MarkType, place: FindingPlace): boolean =>
-  typed.get(type)?.get(place.page)?.some(({ start, end }) => start <= place.start && place.end <= end) ?? false;
+/** Whether `place` lies wholly inside a text mark of `type` that `hidden` accepts (docs/designs/merge-findings.md, section 5). */
+const isInsideType = (typed: Typed, type: MarkType, place: FindingPlace, hidden: (mark: FindingPlace) => boolean): boolean =>
+  typed.get(type)?.get(place.page)?.some((mark) => mark.start <= place.start && place.end <= mark.end && hidden(mark)) ?? false;
 
 /** One identifier for a span, or for a finding: its evidence, and the index of its first hit, which keeps the order of the rules. */
 interface Reading {
@@ -298,9 +307,12 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
  * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
  * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
  * span's own value, is already marked is left out, and so is one lying wholly inside a text mark of
- * the type it was found as; the row is undefined when none is left.
+ * the type it was found as; but only where that mark hides the whole span, or what the user
+ * widened the value over would stay visible with nothing said. The row is undefined when no place
+ * is left.
  */
-function findingOf(found: Found, change: FindingChange | undefined, rejected: ReadonlySet<string>, marks: { readonly marked: Marked; readonly typed: Typed }, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
+function findingOf(found: Found, { changes, pages }: ResolverInput, rejected: ReadonlySet<string>, marks: { readonly marked: Marked; readonly typed: Typed }, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
+  const change = changes.get(found.key);
   const moves = change?.moves ?? [];
   // Judged by the type it was found as, so that retyping a row never hides it.
   const foundAs = found.candidates[0]?.identifier ?? "other";
@@ -309,7 +321,8 @@ function findingOf(found: Found, change: FindingChange | undefined, rejected: Re
   const spans: FindingPlace[] = [];
   for (const place of found.places) {
     const { span, value } = spanAt(found.key, place, moves, pageOf);
-    if (isMarked(marks.marked, found.key, place) || isMarked(marks.marked, value, span) || isInsideType(marks.typed, foundAs, place)) continue;
+    const hidden = (mark: FindingPlace) => hides(mark, span, pages.get(place.page));
+    if (isMarked(marks.marked, found.key, place, hidden) || isMarked(marks.marked, value, span, hidden) || isInsideType(marks.typed, foundAs, place, hidden)) continue;
     places.push(place);
     spans.push(span);
   }
@@ -323,5 +336,5 @@ export function resolve(input: ResolverInput): Finding[] {
   const rejected = new Set(input.rejected);
   const marks = { marked: marksBy(input.marks, markKey), typed: marksBy(input.marks, ({ type }) => type) };
   const pageOf = edgePages(input.pages);
-  return foundOf(mergedSpans(spansOf(input), input)).flatMap((found) => findingOf(found, input.changes.get(found.key), rejected, marks, pageOf) ?? []);
+  return foundOf(mergedSpans(spansOf(input), input)).flatMap((found) => findingOf(found, input, rejected, marks, pageOf) ?? []);
 }

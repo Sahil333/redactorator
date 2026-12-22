@@ -15,7 +15,7 @@ interface EdgeHandlesProps {
   readonly finding: Finding;
   /** Which of its places was gone to last. */
   readonly shownPlace: number;
-  /** Counts the selections that put focus on the start handle of the finding's first place; undefined after one that did not. */
+  /** Counts the selections that put focus on the start handle of `shownPlace`; undefined after one that did not. */
   readonly selections: number | undefined;
   /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
   readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
@@ -116,7 +116,8 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
   /** While dragging: the span as the drag began, and as it is now. */
   const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
   useEffect(() => {
-    if (focusOn !== undefined && focusOn > 0) ref.current?.focus();
+    // An edge move can change which place this is while another handle has focus, which then keeps it.
+    if (focusOn !== undefined && focusOn > 0 && document.activeElement?.getAttribute("role") !== "slider") ref.current?.focus();
   }, [focusOn]);
 
   function onKeyDown(event: KeyboardEvent) {
@@ -222,7 +223,7 @@ export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdg
           )),
           // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
           ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${at}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
-          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === 0 ? selections : undefined} />,
+          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === shownPlace ? selections : undefined} />,
           <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
         ];
       })}

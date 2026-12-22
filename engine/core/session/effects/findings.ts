@@ -435,7 +435,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         if (moves === undefined) return undefined;
         const change = { moves: [...(open.changes.get(key)?.moves ?? []), ...moves] };
         const [edge, ...others] = new Set(moves.map((move) => move.edge));
-        const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, place, edge]) : undefined;
+        // The place as found, since a move can bring back an earlier place and so change this one's number.
+        const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, found, edge]) : undefined;
         return { change, step: "edges", ...(join !== undefined && { join }) };
       });
     },

@@ -119,7 +119,9 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
     marks too. A value inside a mark of another type is still offered, as
     the SSN inside a hand mark on a name is. A value's own type here is the
     type the run found it as, its default candidate, so that changing a
-    row's type in a review never makes it disappear.
+    row's type in a review never makes it disappear. *Since 2026-12-22* a
+    place whose edges the user moved past the mark, so that a letter or digit
+    of its span lies outside it, is offered.
 
 ## 6. What changes underneath
 
@@ -137,7 +139,7 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
     wholly inside it is taken in, with its readings. It repeats until no join
     applies, so a merge of a merged row applies after the merge that made
     it. Step 4 leaves out a place lying wholly inside a text mark of the
-    row's type (section 5).
+    row's type, when that mark hides its whole span too (section 5).
 *   **The command** `session.findings.merge(document, stage, picks)` merges
     the findings picked, each named by its key and the index of its place.
     It is refused with `unknown-finding` when fewer than two findings are
@@ -161,7 +163,7 @@ Person findings of "I, Shams Hasan Rizvi, of 14 Park Road":
 | Before | Now |
 |---|---|
 | auto-mode-polish.md, "What a row is": "Rows never join and never split" | Rows join when the user merges them; two rows whose spans come to read alike still stay two rows |
-| auto-mode.md, D11: "A found value is left out only where that same value is already marked" | Also where it lies wholly inside a text mark of its own type |
+| auto-mode.md, D11: "A found value is left out only where that same value is already marked" | Also where it lies wholly inside a text mark of its own type; neither where the user's edges reach past the mark (section 5) |
 | auto-mode.md, section 4: a value the user lengthened is offered again inside the wider mark | Not where the wider mark has the value's type; still where it has another |
 | review-undo.md, section 2: "A later merge of two findings, which is planned" | Built: a merge is one step, kept with the other changes |
 | A name split in two by the model gave two marks that overlap, two stand-ins, and its first part offered again at every run | One row, one mark value, one stand-in; not offered again inside its mark |
