@@ -267,7 +267,8 @@ records that the [slices](../slices/README.md) reduce.
     for a model that could not be loaded or used, `nothing-found` with the
     pages not read otherwise. `reopened` also ends a model hits file with no
     ending as "stopped", writing its run file; one that read no page is
-    dropped with the reason `interrupted`. `confirm` follows section 4's
+    dropped with the reason `interrupted`, and one with no hit of its own
+    gets the `nothing-found` notice with the pages not read. `confirm` follows section 4's
     steps 1 to 5 (`marking`) for every open review of the document in one
     change, and resolves with the values and marks it made, or with
     `confirm-failed` when building the marks threw; `close` dispatches one

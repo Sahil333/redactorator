@@ -111,7 +111,7 @@ told, by a visually hidden live region in `ProjectView`
 (`Findings.announcement`), that a run started ("Auto is running on this
 document.") and that it ended ("Auto has finished: 23 findings to review.";
 "Auto has finished. Everything Auto found is marked." for an empty review,
-with the lines about pages not searched between the two;
+with the panel's lines, such as the pages not searched, between the two;
 "Auto has finished." when nothing waits, and nothing when the end left a line
 in the message area, which is read out). Each is said once: the region stays
 put as documents are opened. The words are `errors.ts:runAnnouncements`.

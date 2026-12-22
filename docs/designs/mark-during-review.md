@@ -318,8 +318,8 @@ does not have.
 *   **An empty review** says "Everything Auto found is marked." once a review is
     open, no section has a row and no stage still reads. Accept and Close end it
     without asking. A screen reader is told "Auto has finished. Everything Auto
-    found is marked." as a run ends with one, with any line about pages not
-    searched between the two.
+    found is marked." as a run ends with one, with the panel's lines, such as the
+    pages not searched, between the two.
 *   **What it costs:** Auto run again on a document where everything it finds is
     marked opens an empty review, to be ended before the document can be
     approved. "Auto mode found nothing new in this document." is left for a run

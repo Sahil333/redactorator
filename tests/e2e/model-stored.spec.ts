@@ -22,6 +22,7 @@ import {
   sectionHeaders,
   sectionRows,
   statement,
+  stopButton,
 } from "./auto";
 import { test } from "./coverage";
 import { failWrites, type FakeModelHit } from "./fakes";
@@ -250,6 +251,24 @@ test("a page the model reads whose only value is already marked opens the model'
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
   await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+});
+
+test("a reload while the model reads, with everything found so far marked and nothing found by the model, says which pages the model did not read", async ({ page }) => {
+  await openWithModel(page, { pages: { 4: "hold" } });
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await stopButton(page).click();
+  await accept(page, 3);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await saved(page);
+
+  await reloaded(page);
+
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
 });
 
 test("a mark spread in while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {

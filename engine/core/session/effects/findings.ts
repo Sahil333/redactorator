@@ -319,8 +319,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   /**
    * Opens a stage's stored findings review on its hits once each still reads at its place in
-   * `texts`, or drops it with the `text-changed` notice. A stage that found nothing of its own has
-   * none, and its files are deleted.
+   * `texts`, or drops it with the `text-changed` notice. A stage that found nothing of its own,
+   * as a model stage cut off by a reload may have, gets its notice instead, and its files are deleted.
    */
   function reopenFrom(
     document: DocumentId,
@@ -341,6 +341,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const review = { hits, changes, pages: pagesHolding(hits, searchedOf(texts)), ...(owned !== undefined && { owned }) };
     if (!foundOwn(review)) {
       forget(document, stage);
+      dispatch({ type: "noticeSet", document, stage, notice: { kind: "nothing-found", ended: stored.ended, notSearched: stored.notSearched } });
       return;
     }
     dispatch({ type: "findingsOpened", document, stage, run, ...review, ended: stored.ended, notSearched: stored.notSearched, findings: findingsIn(now, document, review) });

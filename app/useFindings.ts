@@ -225,13 +225,13 @@ function sectionOf(stage: Stage, here: DocumentDetection): PanelSection {
 /** The rows of the panel, every section's in order. */
 const rowsOf = (here: DocumentDetection): Finding[] => stages.flatMap((stage) => rowsIn(stage, here));
 
-/** What the screen reader is told as the run on `document` ends: how many findings wait; for an empty review, the pages not searched and that all it found is marked; or that it finished, or nothing when the message area says how it ended. */
+/** What the screen reader is told as the run on `document` ends: how many findings wait; for an empty review, the panel's lines about its stages and that all it found is marked; or that it finished, or nothing when the message area says how it ended. */
 function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): string {
   const ended = detection.get(document);
   const count = ended === undefined ? 0 : rowsOf(ended).length;
   if (count > 0) return runAnnouncements.finished(count);
   if (ended !== undefined && showsPanel(ended)) {
-    // The panel holds the lines about pages not searched, which are not read out there.
+    // The panel's lines, such as the pages not searched, are not read out there.
     const lines = sectionStages(ended).flatMap((stage) => sectionOf(stage, ended).notice?.text ?? []);
     return [runAnnouncements.finished(0), ...lines, everythingMarked].join(" ");
   }
@@ -241,7 +241,7 @@ function finishedText(detection: SessionState["detection"], document: DocumentId
 
 /**
  * What a screen reader is told of the project's run, by a visually hidden live region, each once:
- * that it started, and that it ended, with how many findings wait, unless the end left a line in
+ * that it started, and that it ended, as `finishedText` words it, unless the end left a line in
  * the message area, which is read out (appendix C, C5). The message area shows neither. The region
  * stays put as documents are opened, so nothing is said again.
  */

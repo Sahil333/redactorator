@@ -3906,7 +3906,7 @@ the audit exemption.
 | `engine/model/resolver.ts` | Create | The resolver of section 3 |
 | `engine/model/resolver.test.ts` | Create | Unit test. Reason: the resolver decides what is offered, and its rules have more cases than fixtures can carry. It also times the resolver on 5,000 marks and 5,000 hits and fails over 200 ms, since the resolver runs on the main thread |
 | `engine/core/session/effects/detect.ts` | Fill | `run` and `stop` behind the gate. Reads the document's stored page texts with `readTexts`; if they are missing, starts the existing update and refuses with `busy-updating`. Drives the client page by page and dispatches `runStarted`, `pageSearched` and `runEnded`. It ends in one function, `ended(document, run)`, which hands the run to the findings effect |
-| `engine/core/session/effects/findings.ts` | Modify | Runs the resolver at the moments section 3 lists and dispatches `findingsResolved`. Ends a findings review that has no findings left |
+| `engine/core/session/effects/findings.ts` | Modify | Runs the resolver at the moments section 3 lists and dispatches `findingsResolved` |
 | `engine/core/session/slices/detection.ts` | Fill | The run state per document; the notices that are not stored |
 | `engine/core/session/slices/findings.ts` | Fill | Holds an ended run's hits, the user's changes and the resolved findings |
 | `engine/core/session/facade.ts` | Modify | `close` stops a run and ends the worker |
