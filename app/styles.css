@@ -1,29 +1,34 @@
 @import "tailwindcss";
 
-/* Warm paper: off-white surfaces, ink type, red for marks. Every text colour
-   here reaches WCAG AA (4.5:1) on paper, paper-raised and paper-sunk, and
-   field, the border of a text field, reaches 3:1 on all of them. */
+/* Warm paper: off-white surfaces, ink type, red for marks; at night the same paper, dark. Each
+   colour is light-dark(day, night), resolved where it is used, so an element's color-scheme picks
+   which. Every text colour reaches WCAG AA (4.5:1) on paper, paper-raised and paper-sunk in both,
+   and field, the border of a text field, reaches 3:1 on all of them. */
 @theme {
-  --color-paper: #f7f3ea;
-  --color-paper-raised: #fffdf8;
-  --color-paper-sunk: #ebe4d6;
-  --color-rule: #dcd2bf;
-  --color-field: #857a69;
-  --color-ink: #1f1b16;
-  --color-ink-muted: #5b5347;
-  --color-accent: #2c5a85;
-  --color-accent-wash: #e3ebf2;
-  --color-mark: #b3261e;
-  --color-mark-wash: #b3261e29;
-  --color-pass: #2f6b3a;
-  --color-pass-wash: #e4efe2;
-  --color-fail-wash: #f6e1dd;
+  --color-paper: light-dark(#f7f3ea, #1c1a16);
+  --color-paper-raised: light-dark(#fffdf8, #25221d);
+  --color-paper-sunk: light-dark(#ebe4d6, #322e27);
+  --color-rule: light-dark(#dcd2bf, #3e3930);
+  --color-field: light-dark(#857a69, #8a8070);
+  /* Inside a text field. */
+  --color-field-fill: light-dark(#ffffff, #14120f);
+  --color-ink: light-dark(#1f1b16, #ede7db);
+  --color-ink-muted: light-dark(#5b5347, #b5ab9a);
+  --color-accent: light-dark(#2c5a85, #8fb9e3);
+  --color-accent-wash: light-dark(#e3ebf2, #1f2d3a);
+  --color-mark: light-dark(#b3261e, #f2938a);
+  --color-mark-wash: light-dark(#b3261e29, #f2938a33);
+  --color-pass: light-dark(#2f6b3a, #8ccb98);
+  --color-pass-wash: light-dark(#e4efe2, #1d2e21);
+  --color-fail-wash: light-dark(#f6e1dd, #3b2320);
   /* A run that stopped before its last page: a warning, neither a failure nor a pass. */
-  --color-warn: #7a5a0a;
-  --color-warn-wash: #f6ebc4;
+  --color-warn: light-dark(#7a5a0a, #e2c26a);
+  --color-warn-wash: light-dark(#f6ebc4, #362c12);
   /* The logo's navy and green, the green darkened from the artwork's to reach 4.5:1 on paper. */
-  --color-brand-ink: #131b2e;
-  --color-brand: #0b7a55;
+  --color-brand-ink: light-dark(#131b2e, #e4e9f4);
+  --color-brand: light-dark(#0b7a55, #4fc79c);
+  /* What darkens the app behind a dialog or the tour. */
+  --color-scrim: light-dark(#1f1b16, #000000);
 
   /* Atkinson Hyperlegible Next, bundled with the app: look-alike letters and digits
      (I l 1, O 0) stay easy to tell apart when checking names and numbers. */
@@ -32,6 +37,27 @@
 }
 
 @layer base {
+  /* The theme the account menu saves (theme.ts); none saved follows the computer's. app-theme
+     gives it back to a part of the app drawn on a document's page, which is always light. */
+  :root,
+  .app-theme {
+    color-scheme: light dark;
+  }
+  :root[data-theme="light"],
+  :root[data-theme="light"] .app-theme {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] .app-theme {
+    color-scheme: dark;
+  }
+
+  /* Text inherits its colour already resolved, so where the scheme changes it is set again. */
+  .app-theme,
+  .page-sheet {
+    @apply text-ink;
+  }
+
   html,
   body,
   #root {
@@ -51,6 +77,13 @@
   :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="image"])):focus-visible {
     outline: none;
   }
+}
+
+/* A document's page, drawn as it will be written: white, its marks in the day's colours, whatever
+   the theme. */
+.page-sheet {
+  color-scheme: light;
+  background-color: #ffffff;
 }
 
 /* The patterns popover opens under its chip. Without anchor positioning the

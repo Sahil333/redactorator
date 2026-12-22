@@ -165,7 +165,7 @@ export function SearchBar({ bar, locked, search, marks, canMark }: SearchBarProp
           value={query}
           onChange={(event) => search.setQuery(event.target.value)}
           onKeyDown={onKeyDown}
-          className="h-7 min-w-0 flex-1 rounded border border-field bg-white px-2 placeholder:text-ink-muted"
+          className="h-7 min-w-0 flex-1 rounded border border-field bg-field-fill px-2 placeholder:text-ink-muted"
         />
         <span className="shrink-0 px-1 text-xs whitespace-nowrap text-ink-muted tabular-nums">{line}</span>
         {[stepArrows.previous, stepArrows.next].map((arrow) => (
@@ -241,7 +241,7 @@ function MarkAll({ marks, unmarked, query, why, disabled }: MarkAllProps) {
         aria-label={`Type for the marks: ${type.label}`}
         title="Type for the marks"
         onClick={() => setChoosing(true)}
-        className="h-7 max-w-32 shrink-0 truncate rounded border border-field bg-white px-2 text-left text-xs hover:bg-paper-sunk"
+        className="h-7 max-w-32 shrink-0 truncate rounded border border-field bg-field-fill px-2 text-left text-xs hover:bg-paper-sunk"
       >
         {markTypeLabel(type.id)} ▾
       </button>

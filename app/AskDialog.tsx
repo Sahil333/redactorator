@@ -29,7 +29,7 @@ export function AskDialog({ title, children, action, decline = "Cancel", otherAn
       ref={dialogRef}
       aria-labelledby={titleId}
       onCancel={onCancel}
-      className="m-auto w-[28rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+      className="m-auto w-[28rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <div className="flex flex-col gap-3">
         <h2 id={titleId} className="font-display font-semibold text-lg wrap-anywhere">

@@ -59,7 +59,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
       aria-describedby={noteId}
       onCancel={onClose}
       onKeyDown={(event) => keepFocus(event, "textarea, input, button:enabled")}
-      className="m-auto w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+      className="m-auto w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <form
         onSubmit={(event) => {
@@ -83,7 +83,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
           rows={10}
           value={reply}
           onChange={(event) => setReply(event.currentTarget.value)}
-          className="resize-y rounded border border-field bg-white p-2 font-mono text-[13px]"
+          className="resize-y rounded border border-field bg-field-fill p-2 font-mono text-[13px]"
         />
         {refusalText !== undefined && (
           <p role="alert" className="rounded-md border border-mark/40 bg-fail-wash px-3 py-2">

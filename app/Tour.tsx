@@ -238,7 +238,7 @@ function placed(lit: Rect, side: Side): { readonly box: CSSProperties; readonly 
   return { box: { right: innerWidth - lit.left + 14, top }, arrow: { right: -7, top: lit.top + lit.height / 2 - top - 6, rotate: "135deg" } };
 }
 
-const dimmedWhole = <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-ink/45" />;
+const dimmedWhole = <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-scrim/45" />;
 
 /** The page dimmed, with what the step lights cut out of it and ringed; dimmed whole while a step prepares. */
 function Spotlight({ lit }: { readonly lit: Rect | undefined }) {

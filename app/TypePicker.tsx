@@ -145,7 +145,7 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
           setActive(listFor(options, event.target.value).picked);
         }}
         onKeyDown={onKeyDown}
-        className="h-8 w-full rounded border border-field bg-white px-2 text-sm placeholder:text-ink-muted"
+        className="h-8 w-full rounded border border-field bg-field-fill px-2 text-sm placeholder:text-ink-muted"
       />
       {/* Not a Tab stop of its own, though it scrolls: the arrow keys move through it. */}
       <div id={listId} role="listbox" aria-label="Types" tabIndex={-1} className="mt-1 max-h-56 overflow-y-auto">

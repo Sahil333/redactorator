@@ -47,7 +47,7 @@ const card = "flex w-full max-w-sm flex-col gap-4 rounded-lg border border-rule 
 const heading = "font-display font-semibold text-2xl tracking-tight text-brand-ink";
 // A field in fault stays red while it has focus, so the fault under it still has its mark.
 const field =
-  "h-10 w-full rounded-md border border-field bg-white px-3 text-base focus:border-accent focus:shadow-[0_0_0_1px_var(--color-accent)] aria-invalid:border-mark aria-invalid:focus:shadow-[0_0_0_1px_var(--color-mark)]";
+  "h-10 w-full rounded-md border border-field bg-field-fill px-3 text-base focus:border-accent focus:shadow-[0_0_0_1px_var(--color-accent)] aria-invalid:border-mark aria-invalid:focus:shadow-[0_0_0_1px_var(--color-mark)]";
 const primary = "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 font-medium text-paper hover:bg-ink/85 aria-disabled:cursor-progress aria-disabled:hover:bg-ink";
 const quiet = "rounded text-accent underline underline-offset-2 hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:text-ink-muted aria-disabled:no-underline";
 
@@ -134,7 +134,7 @@ function GoogleButton() {
         forgetPendingSignOut();
         setGoing(true);
       }}
-      className="inline-flex h-10 w-full items-center justify-center rounded-md border border-[#747775] bg-white pr-3 pl-3 font-medium text-[#1F1F1F] hover:bg-[#f8f8f8] aria-disabled:cursor-progress"
+      className="inline-flex h-10 w-full items-center justify-center rounded-md border border-[light-dark(#747775,#8e918f)] bg-[light-dark(#ffffff,#131314)] pr-3 pl-3 font-medium text-[light-dark(#1f1f1f,#e3e3e3)] hover:bg-[light-dark(#f8f8f8,#1f1f20)] aria-disabled:cursor-progress"
     >
       {going ? <Spinner /> : <GoogleMark />}
       <span className="ml-2.5">{going ? "Going to Google…" : "Continue with Google"}</span>

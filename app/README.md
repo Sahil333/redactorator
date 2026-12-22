@@ -260,8 +260,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   foot of an open project's panel strip, and its menu: a header with the
   letter, the address and a badge with the plan; "Take the tour", outlined,
   with a cross named "Hide the tour button" that hides it for good, while the
-  check-in does not say `hidden`; then the plan's item and "Sign out", with
-  icons; the plan's notices; and a link to payment that leaves the app
+  check-in does not say `hidden`; the theme (`ThemeChoice`, ThemeChoice.tsx);
+  then the plan's item and "Sign out", with icons; the plan's notices; and a link to payment that leaves the app
   the gate's way. When the build hides payment (`paymentShown`), the menu
   leaves a paid account's plan line and "Manage plan" out; a free account's
   "Free plan" and "Upgrade" stay.
@@ -807,6 +807,16 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   to go moves to the marks panel's heading, so a screen reader names the
   panel now there; opening a document moves no focus
   (`Workspace.tsx:useFocusAfterFindings`).
+- Theme (`theme.ts`, `ThemeChoice.tsx`, `styles.css`): Light, Dark or System,
+  a switch of three `menuitemradio`s in the account menu that leaves the menu
+  open. Light or Dark is kept in this browser and set as `data-theme` on the
+  root before the first render; System keeps nothing, so the page follows the
+  computer's setting, live. Every colour token is `light-dark(day, night)`,
+  and a document's page (`.page-sheet`: the page, its thumbnail, a restored
+  page) stays white with its marks in the day's colours. What the app opens on
+  a page (`.app-theme`: the type picker, a stand-in's details) and the page's
+  focus outline take the app's theme. A choice made in one tab shows in the
+  others.
 - Focus outline (`styles.css`): every focused control under keyboard focus
   draws the accent outline, except a text box (any `input` that takes text,
   and `textarea`), which draws none by mouse or keyboard; its caret shows
@@ -948,8 +958,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts) and
   `reopen-project/<account id>` (account/reopen.ts). localStorage:
   `account-sign-out-pending` while a sign-out waits for the server
-  (account/client.ts), and `tour-demo/<account id>`, the id of the tour's
-  demo project while it lives (App.tsx).
+  (account/client.ts), `tour-demo/<account id>`, the id of the tour's
+  demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
+  one is chosen in the account menu (theme.ts).
 - Network: the account calls of `account/client.ts`; the demo letter's fetch from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
   navigations to `/api/v1/billing/payment-method` and

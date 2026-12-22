@@ -45,7 +45,7 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
     const step = menuSteps[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')];
     const at = items.findIndex((item) => item === document.activeElement);
     items.at((at + step) % items.length)?.focus();
   }
