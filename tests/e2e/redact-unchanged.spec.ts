@@ -12,6 +12,8 @@
 // MuPDF reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes
 // them (slice S8). An entry written with a warning (docs/designs/warn-never-refuse.md) is left out:
 // its file is one the check found a fault in, and a writer that comes to clean it must not fail here.
+// One entry was recorded again on 2026-12-22, by the owner's leave: pseudonym-refused-clip-modes-cassius
+// draws its value twice at one place, and a mark now marks both (docs/designs/spread-in-document.md).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";

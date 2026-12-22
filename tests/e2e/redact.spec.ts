@@ -180,14 +180,14 @@ test("two boxes side by side over one image blank the pixels under both", async 
 test("a mark on one line keeps the line below, though their character boxes overlap", async ({ page }) => {
   await openApp(page);
   await openPdf(page, crossPagePdf);
-  // "Left" on the first line of page 2's left column; the lines are 15 points apart.
-  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Redacted");
+  // The first line of page 2's left column, a value found nowhere else; the lines are 15 points apart.
+  await markText(page, 2, [72.0, 139.1, 157.4, 155.6], "Redacted");
 
   const output = await applyAndDownload(page);
 
   await judge(crossPagePdf, output, [
     { check: "present", text: "Left column two" },
-    { check: "positions", words: ["Left"] },
+    { check: "positions", words: ["Left column one"] },
   ]);
 });
 

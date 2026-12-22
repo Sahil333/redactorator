@@ -20,8 +20,8 @@ export interface TextPiece {
 
 /**
  * What a mark covers: text, in one piece per page it runs across, or a drawn box. A box that
- * lies mostly on an image has that image's anchor once its document is approved, or when it
- * was spread there.
+ * lies mostly on an image has that image's anchor once it spreads, within its document or as
+ * its document is approved, or when it was spread there.
  */
 export type MarkTarget =
   | { readonly kind: "text"; readonly text: string; readonly pieces: readonly [TextPiece, ...TextPiece[]] }

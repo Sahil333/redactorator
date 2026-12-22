@@ -58,7 +58,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
   the app implements it, so it is in the public contract,
   [engine/api](../api/README.md) (`facade.ts`).
 - `problems.ts:problems(current, change, revision)` and
-  `approvalProblems(current, change, revision)`.
+  `sessionProblems(current, change, revision)`.
 - Subdirectories:
   - [session](./session/README.md): the open Session, with its facade, gate, slices and effects.
   - [library](./library/README.md): the project list, settings and store, with its facade, gate, slices and effects.
@@ -82,13 +82,17 @@ through `AllowancePort` in `engine/api/facade.ts`.
 - `revision` goes up only when the state actually changes (`createEngine.ts:reduce`).
   `getState` returns the same published object until it does
   (`createEngine.ts:createEngine`, `publishedFrom`).
-- Problems (`problems.ts:problems`, `problems.ts:approvalProblems`):
+- Problems (`problems.ts:problems`, `problems.ts:sessionProblems`):
   - `storeLoaded` replaces them with the load's own problems, and
     `storeLoadFailed` replaces them with one `projects-read-failed`.
   - `problemRaised` adds one.
   - `opened`, `changeStarted` and `imported` clear them.
   - `approval-failed` is added when an approval fails, and lasts until the next
-    approval starts (`planning`) or its project closes (`closed`).
+    approval starts (`planning`) or lands (`approved`), or its project closes
+    (`closed`).
+  - `spread-failed` is added when the other places of a new mark's value in its
+    document could not be found, once however many times that happens, and lasts
+    as long.
   - `stand-ins-unreadable` is raised just after `opened` when the project's
     table of stand-ins can't be read, and lasts until its project closes:
     `storeLoaded`, `storeLoadFailed`, `changeStarted` and `imported` keep it,

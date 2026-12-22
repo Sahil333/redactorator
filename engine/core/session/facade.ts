@@ -31,6 +31,7 @@ import { restoreOf } from "./effects/restore";
 import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
+import { spreaderOf } from "./effects/spreadHere";
 import { readFindings, type StoredFindings } from "../stored/findings";
 import { readModelFindings, type StoredModelFindings } from "../stored/modelFindings";
 import { recordsIn } from "../stored/projects";
@@ -123,9 +124,9 @@ export function openSession(
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
   // A record that changes a document's marks from outside its findings review resolves that review
-  // again, and the reading queue hears of every record.
+  // again; the reading queue, and the spreads waiting to land, hear of every record.
   const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
-    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change));
+    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed());
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
@@ -259,9 +260,12 @@ export function openSession(
     if (now !== undefined) dispatch({ type: "ocrQueued", documents: pending(now).map(({ id }) => id) });
   }
 
+  const spreader = spreaderOf({ source, view, allowed, dispatch, change });
+
   /**
    * Adds a mark of `type` at each of `targets`, all of them one step of undo, and none when any
-   * target is refused. Their ids follow on from the first, which it returns.
+   * target is refused. Their ids follow on from the first, which it returns. Each then spreads to
+   * the other places of its value in the document, in the same step.
    */
   function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[]): Result<Mark["id"]> {
     const at = allowed("add", handle.document);
@@ -282,6 +286,7 @@ export function openSession(
     if (added.length === 0) return { ok: true, value: first };
     change({ type: "markAdded", document: handle.document, marks: added, replaces });
     rememberType(type);
+    spreader.spread(handle.document, added);
     return { ok: true, value: first };
   }
 
@@ -357,7 +362,10 @@ export function openSession(
       apply() {
         const at = allowed("apply");
         const latest = () => view()?.parts.standIns;
-        return at.ok ? applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush }, dispatch) : Promise.resolve(at);
+        if (!at.ok) return Promise.resolve(at);
+        const applied = applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush }, dispatch);
+        // A mark just made may still be spreading: once it has, this file is out of date, and a download makes it again.
+        return applied.then((result) => spreader.settled().then(() => result));
       },
       bytes() {
         const at = allowed("query");
@@ -379,6 +387,11 @@ export function openSession(
     },
     flush: saving.flush,
     async close() {
+      const asked = allowed("close");
+      if (!asked.ok) return asked;
+      // Before closeStarted: from then on the gate takes no marks, and a spread still under way would be lost.
+      await spreader.settled();
+      // Another close may have started meanwhile.
       const at = allowed("close");
       if (!at.ok) return at;
       dispatch({ type: "closeStarted" });

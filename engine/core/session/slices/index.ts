@@ -1,6 +1,7 @@
 import type { ReviewStep, UndoStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { everyDocument, type Project } from "../../../model/project";
+import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
 import type { Edits, ReviewEdits, SessionChange } from "../changes";
 import { approval, type ApprovalPart } from "./approval";
@@ -82,6 +83,8 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
     return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
   },
   restored: (document, edits) => ({ type: "restored", document, ...edits }),
+  // A new mark's other places are found after it lands: they belong to its step, whatever was done since.
+  amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, marks: spreadHere(edits.marks, change) ?? edits.marks }) } : undefined),
   ends(change) {
     if (change.type === "approved") return change.changedDocuments;
     return change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [];

@@ -201,10 +201,125 @@ test("a value marked but not approved stays in the other documents", async ({ pa
   await judge(letterB, output, [{ check: "present", text: "JANE ROE" }, { check: "present", text: "Jane Roe in person" }]);
 });
 
+test("a mark hides every other place of its value in its own document at once, and one Undo takes them all back", async ({ page }) => {
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  // The Roe of "Jane Roe" is marked too, with no approval; letter-b.pdf waits for one.
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
+  await judge(letterA, await applyAndDownload(page), [
+    { check: "absent", values: ["Roe"] },
+    { check: "present", text: "Jane" },
+    { check: "present", text: "1234 5678" },
+  ]);
+
+  await showOriginal(page);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+});
+
+test("a mark undone before its other places are found spreads nothing, and marked again it spreads once", async ({ page }) => {
+  const release = await holdApprovalSearch(page);
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveCount(0);
+  await markText(page, 1, aRoe, "Person");
+  await release();
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test("a mark's places found after later edits join the mark's own step, and Redo stays", async ({ page }) => {
+  const release = await holdApprovalSearch(page);
+  await openLetters(page);
+  const undo = page.getByRole("button", { name: "Undo" });
+  const redo = page.getByRole("button", { name: "Redo" });
+  await markText(page, 1, aRoe, "Person");
+  await undo.click();
+  await redo.click();
+  await markText(page, 1, aAccount, "Financial account");
+  await undo.click();
+  await release();
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+
+  await redo.click();
+  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page).filter({ hasText: "Roe" })).toContainText("2 places");
+  await undo.click();
+  await undo.click();
+  await expect(marks(page)).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+});
+
+test("a mark's places found while another document is being approved are marked once it is", async ({ page }) => {
+  const release = await holdApprovalSearch(page);
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  await show(page, "letter-b.pdf");
+  await markText(page, 1, bStatement, "Redacted");
+  await approveButton(page).click();
+  await expect(approveButton(page)).toBeDisabled();
+  await release();
+  await approvalLands(page, undefined);
+
+  await show(page, "letter-a.pdf");
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+});
+
+test("a file downloaded while a mark's other places are being found hides them too", async ({ page }) => {
+  const release = await holdApprovalSearch(page);
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  const saving = applyAndDownload(page);
+  // The file made with the one mark waits: Download takes no click until the places are found.
+  await expect(notifications(page)).toContainText("Checked: no text is left under the mark,");
+  await expect(downloadButton(page)).toBeDisabled();
+  await release();
+  await judge(letterA, await saving, [{ check: "absent", values: ["Roe"] }, { check: "present", text: "Jane" }]);
+});
+
+test("a project closed while a mark's other places are being found keeps them", async ({ page }) => {
+  const release = await holdApprovalSearch(page);
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await release();
+  await page.getByRole("button", { name: firstProject, exact: true }).click();
+  await show(page, "letter-a.pdf");
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+});
+
+test("a mark whose other places can't be found says so, and approving the document marks them", async ({ page }) => {
+  await openLetters(page);
+  await loseReading(page, firstProject, "letter-a.pdf");
+  await markText(page, 1, aRoe, "Person");
+  const failed = page.getByRole("alert").filter({ hasText: "The other places of this value couldn't be marked. Approving the document marks them." });
+  await expect(failed).toBeVisible();
+  await expect(marks(page)).toHaveCount(1);
+  await expect(marks(page)).not.toContainText("2 places");
+
+  await approve(page, /It also hides 1 place more in this document/);
+  await expect(failed).toHaveCount(0);
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+});
+
+test("a mark whose other places can't be found because the engine stopped says so", async ({ page }) => {
+  await stopWorkerOnSearch(page);
+  await openLetters(page);
+  await markText(page, 1, aRoe, "Person");
+  await expect(page.getByRole("alert").filter({ hasText: "The other places of this value couldn't be marked." })).toBeVisible();
+  await expect(marks(page)).toHaveCount(1);
+});
+
 test("a whole word only: hiding Roe leaves Monroe", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aRoe, "Person");
-  await approve(page, /hides 2 places in letter-b\.pdf.*It also hides 1 place more in this document/s);
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
+  await approve(page, /hides 2 places in letter-b\.pdf/);
 
   await show(page, "letter-b.pdf");
   const output = await applyAndDownload(page);
@@ -345,7 +460,13 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
   // The left 90% of each on page 1, spilling past their other edges.
   await drawBox(page, 1, [90, 154, 272.8, 302], "Redacted");
   await drawBox(page, 1, [90, 454, 272.8, 602], "Redacted");
-  await approve(page, /It also hides 2 places more in this document/);
+  // Each box covers the same part of its image's copy on page 2 at once, in the box's own undo step.
+  await expect(marks(page)).toHaveText([/· 2 places/, /· 2 places/]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(marks(page)).toHaveText([/· 2 places/]);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(marks(page)).toHaveText([/· 2 places/, /· 2 places/]);
+  await approve(page, undefined);
 
   const output = await applyAndDownload(page);
   await judge(signatures, output, [

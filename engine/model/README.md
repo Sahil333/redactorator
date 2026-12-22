@@ -427,6 +427,8 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   it in its text, or the value came from that document; a value without
   `from` came from no document.
 - `spreadToAdded(project, added, readings, textPlaces)`.
+- `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(marks, spread)`: a new mark's spread within its own document
+  (docs/designs/spread-in-document.md).
 
 ### Ground truth (`groundTruth.ts`)
 
@@ -496,8 +498,14 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `fingerprintOf` returns `undefined` when an image's 9 × 8 grey grid has a
   contrast below `MIN_IMAGE_CONTRAST` (12), so such an image is not listed
   (`images.ts:fingerprintOf`).
-- Nothing spreads until a document is approved (`spread.ts` header). `approve`
-  has these effects (`spread.ts:approve`):
+- A new mark spreads within its own document only; nothing reaches another
+  document until its document is approved (`spread.ts` header). `spreadHere`
+  marks each place of the new marks' values in their document that no mark of
+  the same value holds, in the mark's type and not new, and for a box lying
+  mostly on an image, anchors the box and marks the same part of each copy of
+  that image in the document. It returns `undefined` when nothing changes, as
+  when the marks are gone (`spread.ts:spreadHere`).
+- `approve` has these effects (`spread.ts:approve`):
   - The approved document becomes `review: "approved"`, and its marks are cleared of `isNew`.
   - Every other document that the approval changes goes back to `review: "in-review"`, and its added or retyped marks have `isNew: true`.
   - Before anything spreads, each box mark of the approved document that is not

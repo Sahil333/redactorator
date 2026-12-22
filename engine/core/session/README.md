@@ -217,13 +217,15 @@ parts into the published `SessionState`.
   has as many stretches as then; otherwise it is left out
   (`selectors.ts:documentValues`).
 - `marks.add` and `marks.addAll` (both `facade.ts:addMarks`, one `markAdded`
-  record of every new mark, so one step of undo) refuse a handle that is not
+  record of every new mark, so one step of undo) then spread the new marks to
+  the other places of their values in the document (`effects/spreadHere.ts`),
+  whose `markSpread` record amends every step that holds the marks. They refuse a handle that is not
   the open one (`stale-handle`) and a
   text piece whose offsets fall outside its page's text, or a box that is empty
   or off the document's pages (`facade.ts:fits`, `facade.ts:targetOf`).
 - Every change to the project record is dispatched through `change`, which
   schedules a save (`facade.ts:openSession`, `change` with `saving.changed`).
-- Closing lets a running add or approval plan land first, cancels a plan
+- Closing lets a mark's spread within its document land first, then a running add or approval plan, cancels a plan
   waiting for its heads-up, and releases the lock only after the save
   succeeds; a failed save dispatches `closeFailed` and keeps the Session open
   (`facade.ts:close`).

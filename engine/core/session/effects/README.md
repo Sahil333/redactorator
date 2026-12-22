@@ -78,6 +78,15 @@ records that the [slices](../slices/README.md) reduce.
     other places, when the document's removed kinds (`documentStatus`)
     hold one no earlier approval of it listed, or when the document's findings
     review is open; otherwise it lands at once.
+- `spreadHere.ts`
+  - `spreaderOf(host)`: `spread(document, marks)`, which spreads new marks to
+    the other places of their values in their document and lands them as
+    `markSpread`; `landed()`, told of every change, which starts again the
+    spreads that wait while the gate refuses `add` on their document; and
+    `settled()`, once none but those waiting is under way, which an apply and
+    a close wait for. A spread whose marks no step of the document holds is
+    dropped. One whose reading can't be had or searched dispatches
+    `spreadFailed` while its marks stand.
 - `add.ts`
   - `adderOf(host)`: builds `documents.add` plus `settled()`. `addStarted`
     names the chosen documents `../../intake.ts:chosenDocuments` gives. A file intake

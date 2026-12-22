@@ -107,10 +107,10 @@ test("two text marks that only touch are cleaned with labels on, each box printi
 test("marks on two closely set lines, whose boxes overlap along an edge, each print their type", async ({ page }) => {
   await openApp(page);
   await openPdf(page, crossPagePdf);
-  // "Left" on the first two lines of page 2's left column: the lines are 15 points apart and
-  // their boxes 16.5 high (tests/oracle/README.md).
-  await markText(page, 2, [72.0, 139.1, 92.0, 155.6], "Redacted");
-  await markText(page, 2, [72.0, 154.1, 92.0, 170.6], "Person");
+  // The first two lines of page 2's left column: the lines are 15 points apart and their boxes
+  // 16.5 high (tests/oracle/README.md). Each is a value of its own, so neither spreads to the other.
+  await markText(page, 2, [72.0, 139.1, 157.4, 155.6], "Redacted");
+  await markText(page, 2, [72.0, 154.1, 156.0, 170.6], "Person");
   await printTypes(page);
 
   const output = await applyAndDownload(page);
