@@ -58,7 +58,7 @@ const PICKER_MARGIN = 13;
 function PickerAt({ page, box, ...picker }: { readonly page: PageModel; readonly box: Box } & Parameters<typeof TypePicker>[0]) {
   return (
     <div
-      className="absolute z-10 mt-1.5"
+      className="app-theme absolute z-10 mt-1.5"
       style={{
         left: `max(0px, min(${(box.x0 / page.width) * 100}%, 100% - ${PICKER_WIDTH + PICKER_MARGIN}px))`,
         top: `${(box.y1 / page.height) * 100}%`,

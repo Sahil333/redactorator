@@ -38,7 +38,7 @@ function Thumbnail({ image, onVisible }: { readonly image: ImageData | undefined
     context.drawImage(full, 0, 0, canvas.width, canvas.height);
   }, [image]);
 
-  return <canvas ref={canvasRef} aria-hidden="true" className="size-full" />;
+  return <canvas ref={canvasRef} aria-hidden="true" className="page-sheet size-full" />;
 }
 
 export function Thumbnails({ id, width, pages, images, currentPage, markedPages, onVisible }: ThumbnailsProps) {
@@ -64,7 +64,7 @@ export function Thumbnails({ id, width, pages, images, currentPage, markedPages,
                 className="group flex flex-col items-center gap-1.5 text-xs text-ink-muted"
               >
                 <span
-                  className={`page-sheet block w-full ring-1 ${current ? "ring-2 ring-accent" : "ring-rule group-hover:ring-ink-muted"}`}
+                  className={`block w-full ring-1 ${current ? "ring-2 ring-accent" : "ring-rule group-hover:ring-ink-muted"}`}
                   style={{ aspectRatio: `${page.width} / ${page.height}` }}
                 >
                   <Thumbnail image={images.get(page.index)} onVisible={() => onVisible(page.index)} />

@@ -813,8 +813,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   root before the first render; System keeps nothing, so the page follows the
   computer's setting, live. Every colour token is `light-dark(day, night)`,
   and a document's page (`.page-sheet`: the page, its thumbnail, a restored
-  page) stays white with its marks in the day's colours. A choice made in one
-  tab shows in the others.
+  page) stays white with its marks in the day's colours. What the app opens on
+  a page (`.app-theme`: the type picker, a stand-in's details) and the page's
+  focus outline take the app's theme. A choice made in one tab shows in the
+  others.
 - Focus outline (`styles.css`): every focused control under keyboard focus
   draws the accent outline, except a text box (any `input` that takes text,
   and `textarea`), which draws none by mouse or keyboard; its caret shows

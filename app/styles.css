@@ -37,15 +37,25 @@
 }
 
 @layer base {
-  /* The theme the account menu saves (theme.ts); none saved follows the computer's. */
-  :root {
+  /* The theme the account menu saves (theme.ts); none saved follows the computer's. app-theme
+     gives it back to a part of the app drawn on a document's page, which is always light. */
+  :root,
+  .app-theme {
     color-scheme: light dark;
   }
-  :root[data-theme="light"] {
+  :root[data-theme="light"],
+  :root[data-theme="light"] .app-theme {
     color-scheme: light;
   }
-  :root[data-theme="dark"] {
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] .app-theme {
     color-scheme: dark;
+  }
+
+  /* Text inherits its colour already resolved, so where the scheme changes it is set again. */
+  .app-theme,
+  .page-sheet {
+    @apply text-ink;
   }
 
   html,

@@ -84,7 +84,7 @@ function StandInMark({ page, text, written, row }: StandInMarkProps) {
           role="tooltip"
           hidden={!open}
           style={{ left: `${(written.box.x0 / page.width) * 100}%`, top: `${(written.box.y1 / page.height) * 100}%` }}
-          className="absolute z-10 mt-1 w-max max-w-64 rounded-md border border-rule bg-paper-raised px-2.5 py-2 text-xs shadow-md"
+          className="app-theme absolute z-10 mt-1 w-max max-w-64 rounded-md border border-rule bg-paper-raised px-2.5 py-2 text-xs shadow-md"
         >
           <ul>
             {row.spellings.map(({ key, text }) => (

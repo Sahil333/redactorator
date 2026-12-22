@@ -224,7 +224,7 @@ function MarkingSurface({ tool, text, pointer, keys, ...crosses }: MarkingSurfac
         tabIndex={0}
         {...keys.handlers}
         {...surfaceHandlers(tool, text, pointer)}
-        className={`absolute inset-0 touch-none select-none ${pointer.overCross ? "cursor-pointer" : tools[tool].cursor}`}
+        className={`app-theme absolute inset-0 touch-none select-none ${pointer.overCross ? "cursor-pointer" : tools[tool].cursor}`}
       />
       <div className="sr-only">
         <p id={hintId}>{tools[tool].hint}</p>
