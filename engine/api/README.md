@@ -56,7 +56,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
     the review (`setEdges` with `nudged` joins the press before it on the same
-    edge); `setAllTicked`, per document, every stage's rows in one step;
+    edge, while no step of any document came between); `setAllTicked`, per document, every stage's rows in one step;
     `confirm` and `close`, per
     document: every stage's review of it together, one change and one undo
     step, refused while a run is going on it

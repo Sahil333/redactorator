@@ -26,7 +26,7 @@ this one takes precedence; each of those says so where it changed.
 *   **An edge moved from the keyboard is one step for the whole run of
     presses:** each press of the arrows on one edge of one place joins the
     step of the press before it, until another change, an undo or a redo
-    comes between. A drag is a step of its own.
+    comes between, in this document or another. A drag is a step of its own.
 *   **The keys and the top bar's buttons act on the review** while it is open:
     Ctrl or Cmd with Z undoes; with Shift and Z, or with Y, it redoes. The
     keys work with focus on a row's tick too, which has no undo of its own; a

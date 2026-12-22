@@ -227,7 +227,7 @@ export interface DocumentDetection {
    * a findings review is open, nothing made since the run started.
    */
   readonly nextUndo?: UndoStep;
-  /** What redo on this document puts back, as `nextUndo` says it; absent when there is nothing to redo. */
+  /** What redo on this document puts back, as `nextUndo` says it, and absent when that would be. */
   readonly nextRedo?: UndoStep;
   /** Whether undo has steps from before the run that it does not reach until the run and its findings review are over. */
   readonly earlierSteps: boolean;

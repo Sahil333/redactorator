@@ -180,7 +180,8 @@ export interface Session {
      * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
      * `nudged`: one edge moved a letter from the keyboard, which joins the undo step of the press
-     * before it on the same edge of the same place.
+     * before it on the same edge of the same place, while no step of any document has been made,
+     * undone or redone since.
      */
     setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged: boolean): Result<void>;
     /**
