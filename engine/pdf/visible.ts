@@ -73,6 +73,15 @@ function only({ text, rest }: Drawing, scale: number, to: mupdf.Device, failed: 
       failed();
     }
   };
+  // A display list holds its paths inside its own memory, so a path left to the garbage collector is
+  // freed after its list, and stops the worker: each is let go before its call returns.
+  const lent = (path: mupdf.Path, draw: () => void) => {
+    try {
+      draw();
+    } finally {
+      path.destroy();
+    }
+  };
   const texts = (each: mupdf.Text, ctm: mupdf.Matrix, show: (text: mupdf.Text) => void) => {
     const kept = typeof text === "function" ? cut(each, ctm, scale, text) : each;
     if (kept === undefined) return;
@@ -96,13 +105,13 @@ function only({ text, rest }: Drawing, scale: number, to: mupdf.Device, failed: 
   if (!rest) return new mupdf.Device(shown);
   return new mupdf.Device({
     ...shown,
-    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha)),
-    strokePath: safely((path, stroke, ctm, space, colour, alpha) => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha)),
+    fillPath: safely((path, evenOdd, ctm, space, colour, alpha) => lent(path, () => to.fillPath(path, evenOdd, ctm, space, asColour(colour), alpha))),
+    strokePath: safely((path, stroke, ctm, space, colour, alpha) => lent(path, () => to.strokePath(path, stroke, ctm, space, asColour(colour), alpha))),
     fillShade: safely((...args) => to.fillShade(...args)),
     fillImage: safely((...args) => to.fillImage(...args)),
     fillImageMask: safely((image, ctm, space, colour, alpha) => to.fillImageMask(image, ctm, space, asColour(colour), alpha)),
-    clipPath: safely((...args) => to.clipPath(...args)),
-    clipStrokePath: safely((...args) => to.clipStrokePath(...args)),
+    clipPath: safely((path, evenOdd, ctm) => lent(path, () => to.clipPath(path, evenOdd, ctm))),
+    clipStrokePath: safely((path, stroke, ctm) => lent(path, () => to.clipStrokePath(path, stroke, ctm))),
     clipText: safely((...args) => to.clipText(...args)),
     clipStrokeText: safely((...args) => to.clipStrokeText(...args)),
     clipImageMask: safely((...args) => to.clipImageMask(...args)),

@@ -1843,6 +1843,19 @@ def reading_page() -> bytes:
     return pages_pdf([f"{text}0.5 w {cells}S\n"])
 
 
+def many_gradients() -> bytes:
+    """A line with a name, over 160 bands each painted with a gradient of its own: enough that a gradient
+    MuPDF freed too early is in memory used again by the time the page is drawn once more."""
+    shadings, content = "", line(72, 700, 12, "Candidate: Cordelia Ravenscroft, shift one.")
+    for at in range(160):
+        x, y = 72 + at % 8 * 58, 100 + at // 8 * 24
+        shape = f"/ShadingType 2 /Coords [{x} 0 {x + 50} 0]" if at % 2 == 0 else f"/ShadingType 3 /Coords [{x + 25} {y + 9} 0 {x + 25} {y + 9} 30]"
+        shadings += (f"/Sh{at} << {shape} /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] "
+                     f"/C0 [{0.5 + at % 40 / 100:.2f}] /C1 [0.95] /N 1 >> >> ")
+        content += f"q {x} {y} 50 18 re W n /Sh{at} sh Q\n"
+    return one_page(content, f"/Font << /F1 4 0 R >> /Shading << {shadings}>>")
+
+
 DRAWN_NAME = ("q 0.1 g 1 w 150 696 m 160 716 170 690 180 708 c 190 724 200 692 212 704 c 224 716 232 694 240 706 c"
               " 250 718 262 690 272 704 c 280 714 288 698 296 700 c S Q\n")
 IMAGE_VISIBLE = ("Patient: ", "Hamish Calloway-Reid")
@@ -1875,6 +1888,7 @@ PSEUDONYM = {
         + "q 200 446 200 22 re W n /Sh1 sh Q\n" + line(210, 452, 12, "Marker: Marguerite Oduya"),
         "/Font << /F1 4 0 R >> /Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [200 0 400 0] "
         "/Function << /FunctionType 2 /Domain [0 1] /C0 [0.75] /C1 [0.95] /N 1 >> >> >>"),
+    "many-gradients": many_gradients,
     "tight-lines-image": lambda: image_page(text_lines(["Lines set close over a picture:", "Lorcan Whitfield wrote first,",
                                                         "Mireille Dufresne wrote next,", "and both signed the page."], size=11, gap=10)),
     "punctuation": lambda: one_page(text_lines(["The lease was signed by Jane Roe, on 3 May.", "Call \\(555\\) 123-4567 after noon."])),
@@ -3162,6 +3176,29 @@ def twice_drawn() -> bytes:
     return image_page(line(72, 700, 14, TWICE_DRAWN) + line(72, 700.3, 14, TWICE_DRAWN))
 
 
+# ocr-many-paths.pdf: on each of eight pages, the heading drawn twice, and a number of small curved paths no
+# other page has. The engine draws such a page's paths from a display list, and one freed after its list stops
+# it only when that memory is in use again, which depends on where it lies: eight unlike pages make that sure.
+def many_paths_page(page: int) -> str:
+    content = "q 612 0 0 792 0 0 cm /Im1 Do Q\n"
+    for at in range(90 * (page + 1)):
+        x, y = 72 + at % 20 * 23, 100 + at // 20 * 8
+        curves = " ".join(f"{x + j % 9} {y + j % 5} {x + j % 7} {y + j % 3} {x + j % 11} {y + j % 8} c" for j in range(1, 3 + page % 3))
+        content += f"{x} {y} m {curves} S\n"
+    return content + line(72, 700, 14, TWICE_DRAWN) + line(72, 700.3, 14, TWICE_DRAWN)
+
+
+def many_paths() -> bytes:
+    kids = " ".join(f"{5 + 2 * page} 0 R" for page in range(8))
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count 8 >>".encode(),
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", grey_image((153, 198), [], (0, 0, 612, 792))]
+    for page in range(8):
+        objects += [("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> "
+                     f"/Contents {6 + 2 * page} 0 R >>").encode(),
+                    stream("/Filter /FlateDecode", zlib.compress(many_paths_page(page).encode()))]
+    return write_pdf(objects, "/Root 1 0 R")
+
+
 FOREIGN_FORM = ["Employee: Rosalind Achebe", "Tax year 2026 to 2027, code 1257L", "Paid monthly by transfer."]
 
 
@@ -3288,6 +3325,7 @@ PHASE_7 = {
     "ocr-foreign-edge.pdf": foreign_edge,
     "ocr-foreign-covered-line.pdf": foreign_covered_line,
     "ocr-twice-drawn.pdf": twice_drawn,
+    "ocr-many-paths.pdf": many_paths,
     "ocr-typed-over-picture.pdf": typed_over_picture,
     "ocr-card-in-letter.pdf": card_in_letter,
     "ocr-strips.pdf": ocr_strips,

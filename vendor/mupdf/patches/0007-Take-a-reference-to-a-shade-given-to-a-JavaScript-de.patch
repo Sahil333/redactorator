@@ -1,0 +1,33 @@
+From e68cf4e65109894578d1b0d16d24be0b7ca20647 Mon Sep 17 00:00:00 2001
+From: Redactorator build <build@redactorator.invalid>
+Date: Tue, 22 Dec 2026 21:40:17 +0530
+Subject: [PATCH] Take a reference to a shade given to a JavaScript device
+
+A Device's fillShade callback gets a Shade made from the pointer MuPDF
+drew with, with no reference of its own. When the Shade is destroyed or
+collected, it drops the reference the document's store holds, so the
+shade is freed while the store still finds it: the page draws wrongly or
+not at all, or the next drop reads outside memory.
+
+Keep the shade first, as the other callbacks keep their path, text,
+stroke state, colour space and image.
+---
+ platform/wasm/lib/mupdf.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/platform/wasm/lib/mupdf.ts b/platform/wasm/lib/mupdf.ts
+index dfe3052..f44692b 100644
+--- a/platform/wasm/lib/mupdf.ts
++++ b/platform/wasm/lib/mupdf.ts
+@@ -4516,7 +4516,7 @@ globalThis.$libmupdf_device = {
+ 		alpha: number
+ 	): void {
+ 		$libmupdf_device_table.get(id)?.fillShade?.(
+-				new Shade(shade),
++				new Shade(libmupdf._wasm_keep_shade(shade)),
+ 				fromMatrix(ctm),
+ 				alpha
+ 			)
+-- 
+2.55.0
+

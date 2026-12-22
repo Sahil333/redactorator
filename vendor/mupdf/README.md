@@ -1,7 +1,7 @@
 # MuPDF.js, patched
 
 The app uses this build of MuPDF.js 1.28.6 instead of the npm package. It is the official
-1.28.6 source with six patches:
+1.28.6 source with seven patches:
 - two fixes to how redaction keeps the text around a removed word in place. Without them,
   removing text can move the rest of its line, so the cleaned file's layout changes and the
   next word can slide under the redaction box;
@@ -13,7 +13,9 @@ The app uses this build of MuPDF.js 1.28.6 instead of the npm package. It is the
   data, when anything else held a reference to its dictionary;
 - a replacement text that redaction writes inside the content stream where the text it removes
   was, for pseudonymised files and for restore into a PDF (Phase 5,
-  `docs/designs/pseudonym-inline-spike.md`).
+  `docs/designs/pseudonym-inline-spike.md`);
+- a fix to the JavaScript wrapper, which freed a shading the document still held, and could stop
+  the PDF worker.
 
 | Patch | Source | Fixes |
 |---|---|---|
@@ -23,6 +25,7 @@ The app uses this build of MuPDF.js 1.28.6 instead of the npm package. It is the
 | `patches/0004-…` | Ours, not yet in MuPDF | The sanitize filter sends text state (`Tc`, `Tw`, `Tz`, `Tr`, `Ts`) only inside a text object, so a change made in an empty `BT`/`ET` before a form is lost, and the form's text is drawn with the text state sent before it (slice 2 Probe Findings). It now sends pending text state before a form |
 | `patches/0005-…` | Ours, not yet in MuPDF; same cause as MuPDF bug 709830 | A save with `garbage` of 2 or more wrote a stream as a bare dictionary, with no data, when its dictionary holds an indirect reference and anything else also holds that dictionary, such as a live MuPDF.js `PDFObject` (MuPDF.js 1.28.6 keeps each `pdf_obj` twice, so one stays held after `destroy()`). `renumberobjs` stored its renumbered copy in a new, empty xref entry; it now moves the object's own entry first, so the entry keeps its stream (slice 3 Probe Findings) |
 | `patches/0006-…` | Ours, not yet in MuPDF | Adds a replacement text to redaction. A Redact annotation may carry `/ReplaceText`, `/ReplaceFont` (a simple font), `/ReplaceAt` (the origin of the character it is written at, in the page's unrotated user space) and `/ReplaceWidth` (its room in points). The sanitize filter writes the text inside the same text object where it removes that character, in the character's size, matrix and rise, squeezed to the room, then sends the following text with its own state at its own place. It writes nothing where it cannot write correctly (vertical or Type3 text, clipping or undefined render modes, a character outside the clip, a font it cannot load), and the caller must check that every replacement was written. With no annotation carrying the keys, redaction's output is unchanged. Reviewed in 13 rounds (`docs/designs/pseudonym-inline-spike.md`). Slice S6 added a two-byte form for restore: with a composite font (`/Subtype /Type0`, `/Encoding /Identity-H`) as `/ReplaceFont`, it writes `/ReplaceCodes`, a string already in that font's two-byte codes, measured for the squeeze with the font's own widths; `/ReplaceText` is then not read, and a `/ReplaceCodes` of odd length is not written. A simple font's one-byte path is unchanged. Reviewed again in rounds of its own (pull request of slice S6) |
+| `patches/0007-…` | Ours, not yet in MuPDF | A JavaScript device's `fillShade` was given a `Shade` with no reference of its own, so when it was destroyed or collected, the shading was freed while the document's store still held it: the page then drew wrongly or not at all, or the next drop stopped the worker. It now takes a reference first, as the other callbacks do. It changes `platform/wasm/lib/mupdf.ts` alone, so the WebAssembly is the same with it and without it |
 
 The second bug is in `filter_string_in_segments` in `source/pdf/pdf-op-filter.c`: after
 sending the text before a removed character, it records the end of the sent text as the
@@ -50,7 +53,8 @@ prints PASS or FAIL for the patch's forms of a content stream: a replacement in 
 whose strings split the value, over two `Tj`, in text that is not drawn, in a font no other text
 uses, in a named colour space, and in the copy of a line that a clip does not cut away; and nothing
 written, and nothing else sent, for clipping text, a character outside the clip and a font that is
-not simple. None of these has been submitted yet.
+not simple. For patch 0007 it holds a bug report (`0007-bug-report.md`) and `0007-repro.mjs`, which
+prints PASS or FAIL. None of these has been submitted yet.
 
 ## Rebuilding
 
@@ -88,14 +92,15 @@ When MuPDF is updated or a patch is changed, these run on the new build before i
 3. The leak suite in Pseudonymise, with every entry judged by the outside checker (slice S3 adds
    it).
 4. `tests/e2e/redact-unchanged.spec.ts`, Redact's output against its record (slice S1 adds it).
+5. `tests/e2e/engine-memory.spec.ts`, the worker after its garbage is collected.
 
 The first two run on a build outside this folder with a Vitest config whose `resolve.alias`
 points `mupdf` at it; nothing is copied into `package/dist` or `node_modules` for that.
 
 ## Removing
 
-Once a MuPDF.js release has the four fixes, the three save options and the replacement text
+Once a MuPDF.js release has the five fixes, the three save options and the replacement text
 (under these names, or others the preparation and writing code is changed to use), set `mupdf` in `package.json` back to that
 npm version, delete this folder, and run the browser tests. Until then a patch can only be
-dropped when its change is in the release this folder builds; patches 0003, 0004 and 0005 also
+dropped when its change is in the release this folder builds; patches 0003, 0004, 0005 and 0007 also
 need their `upstream/000N-repro.mjs` checks to pass on that release.

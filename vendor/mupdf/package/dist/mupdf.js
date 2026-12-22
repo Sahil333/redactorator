@@ -3235,7 +3235,7 @@ globalThis.$libmupdf_device = {
 		$libmupdf_device_table.get(id)?.ignoreText?.(new Text(libmupdf._wasm_keep_text(text)), fromMatrix(ctm));
 	},
 	fill_shade(id, shade, ctm, alpha) {
-		$libmupdf_device_table.get(id)?.fillShade?.(new Shade(shade), fromMatrix(ctm), alpha);
+		$libmupdf_device_table.get(id)?.fillShade?.(new Shade(libmupdf._wasm_keep_shade(shade)), fromMatrix(ctm), alpha);
 	},
 	fill_image(id, image, ctm, alpha) {
 		$libmupdf_device_table.get(id)?.fillImage?.(new Image(image), fromMatrix(ctm), alpha);
