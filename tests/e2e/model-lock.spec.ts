@@ -20,7 +20,7 @@ const duringRun = {
 };
 const withReview = {
   marking: "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.",
-  approve: "This document has findings waiting. Accept or close them before you approve.",
+  approve: "Accept or close this document's findings before you approve.",
   auto: "Accept or close the findings first.",
 };
 
@@ -32,7 +32,7 @@ async function saysWhy(control: Locator, why: string, name?: string): Promise<vo
 
 /** That the message area says none of the lock's sentences. */
 async function noLockLine(page: Page): Promise<void> {
-  await expect(notifications(page)).not.toContainText(/Auto is running|findings waiting|Accept or close the findings first/);
+  await expect(notifications(page)).not.toContainText(/Auto is running|findings waiting|Accept or close/);
 }
 
 /** A detection worker that loads any packs and never answers a page. */

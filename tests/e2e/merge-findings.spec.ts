@@ -228,7 +228,7 @@ test("Accept makes one mark value of the merged name at both its places, removed
     ["Hasan Rizvi", "1"],
   ]);
   await expect(rowOf(page, "Shams").getByRole("checkbox")).not.toBeChecked();
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · nothing found");
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
 });
 
 test("a part inside a mark of another type is offered again", async ({ page }) => {

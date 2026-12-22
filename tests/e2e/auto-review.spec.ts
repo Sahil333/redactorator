@@ -26,7 +26,7 @@ import {
   type PointBox,
   READER,
 } from "./app";
-import { chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton } from "./auto";
+import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
@@ -357,12 +357,12 @@ test("approving with the findings panel open is refused: Approve is disabled and
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
-  const why = "This document has findings waiting. Accept or close them before you approve.";
+  const why = "Accept or close this document's findings before you approve.";
 
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription(why);
   await expect(approveButton(page)).toHaveAttribute("title", why);
-  await expect(notifications(page)).not.toContainText("findings waiting");
+  await expect(notifications(page)).not.toContainText(why);
 
   await confirmFindings(page, "Accept 1 finding?");
 
@@ -374,7 +374,7 @@ test("approving with the findings panel open is refused: Approve is disabled and
   await expect(marks(page)).toHaveCount(1);
 });
 
-test("approving another document that marks the only found value ends the findings review by itself", async ({ page }) => {
+test("approving another document that marks the only found value leaves an empty findings review, also after a reload, which Accept or Close ends without asking", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -384,6 +384,7 @@ test("approving another document that marks the only found value ends the findin
   await markText(page, 1, wholeCard, "Payment card");
   await show(page, "auto-card.pdf");
   await runAuto(page, 1);
+  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Findings to review");
 
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
@@ -393,8 +394,32 @@ test("approving another document that marks the only found value ends the findin
   await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
 
   await show(page, "auto-card.pdf");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(findingsPanel(page)).toContainText("0 findings");
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect(inExplorer(page, "auto-card.pdf")).not.toContainText("Findings to review");
+  await expect(approveButton(page)).toBeDisabled();
+
+  await saved(page);
+  await page.reload();
+  await show(page, "auto-card.pdf");
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(inExplorer(page, "auto-card.pdf")).not.toContainText("Findings to review");
+  await endEmptyReview(page, "Accept");
+  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" })).toBeFocused();
   await expect(marks(page)).toHaveText([new RegExp(card)]);
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+
+  // Everything the next run finds is marked too.
+  await runButton(page).click();
+  await endEmptyReview(page, "Close");
+  await expect(marks(page)).toHaveText([new RegExp(card)]);
+  await saved(page);
+  await page.reload();
+  await show(page, "auto-card.pdf");
+  await expect(marks(page)).toHaveText([new RegExp(card)]);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await approve(page, undefined);
 });
 
 test("a finding widened to a full name stays when approving another document marks the short value inside it, and the whole name is removed", async ({ page }) => {

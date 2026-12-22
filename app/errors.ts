@@ -185,7 +185,7 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
   },
   approve: ({ kind }) => {
     if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.";
-    return kind === "review" ? "This document has findings waiting. Accept or close them before you approve." : undefined;
+    return kind === "review" ? "Accept or close this document's findings before you approve." : undefined;
   },
   // During a run on this document, Auto is Stop.
   auto: (lock) => {
@@ -204,14 +204,18 @@ export const markingLocked = (cleanedShown: boolean, lock: Lock | undefined): st
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 
+/** What an empty findings review says (docs/designs/mark-during-review.md, section 2). */
+export const everythingMarked = "Everything Auto found is marked.";
+
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,
- * and that it ended, with how many findings wait for review when there are any
- * (docs/designs/model-stage.md, appendix C, C5).
+ * and that it ended, with how many findings wait for review when there are any, or that the
+ * review it opened is empty (docs/designs/model-stage.md, appendix C, C5).
  */
 export const runAnnouncements = {
   started: "Auto is running on this document.",
   finished: (findings: number) => (findings === 0 ? "Auto has finished." : `Auto has finished: ${plural(findings, "finding")} to review.`),
+  finishedMarked: `Auto has finished. ${everythingMarked}`,
 };
 
 /** Why Accept and Close wait while a run is going: their description and their hover text (appendix C, C5). */

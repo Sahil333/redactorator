@@ -7,7 +7,7 @@ import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findi
 import { mergeEnds, type Unmergeable } from "../engine/model/merges";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { errorText, reviewWaits, runAnnouncements, type Lock } from "./errors";
+import { errorText, everythingMarked, reviewWaits, runAnnouncements, type Lock } from "./errors";
 import { plural } from "./marks";
 import { reviewLine, runLine, type Line } from "./RunNotices";
 
@@ -72,12 +72,14 @@ export interface PanelSection {
 /**
  * The open document's findings panel: a section per stage, with headers when the model stage is
  * among them; for a run of the pattern stage alone one section and no header, as in phase 4.
- * `count` is said beside the heading: "5 so far" while the run is going, "23 findings" after.
+ * `count` is said beside the heading: "5 so far" while the run is going, "23 findings" after;
+ * `empty` once the run has ended and the review has no row: that marks cover all it found.
  */
 export interface ReviewPanel {
   readonly sections: readonly PanelSection[];
   readonly headed: boolean;
   readonly count: string;
+  readonly empty: string | undefined;
   readonly review: OpenReview;
 }
 
@@ -223,11 +225,12 @@ function sectionOf(stage: Stage, here: DocumentDetection): PanelSection {
 /** The rows of the panel, every section's in order. */
 const rowsOf = (here: DocumentDetection): Finding[] => stages.flatMap((stage) => rowsIn(stage, here));
 
-/** What the screen reader is told as the run on `document` ends: how many findings wait, or that it finished, or nothing when the message area says how it ended. */
+/** What the screen reader is told as the run on `document` ends: how many findings wait, that all it found is marked, or that it finished, or nothing when the message area says how it ended. */
 function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): string {
   const ended = detection.get(document);
   const count = ended === undefined ? 0 : rowsOf(ended).length;
   if (count > 0) return runAnnouncements.finished(count);
+  if (ended !== undefined && Object.keys(ended.reviews).length > 0) return runAnnouncements.finishedMarked;
   // An end with nothing to say clears the region, so it no longer says the run is going.
   return document === active && messageLines(ended).length > 0 ? "" : runAnnouncements.finished(0);
 }
@@ -440,10 +443,12 @@ export function useFindings(session: Session, detection: SessionState["detection
   function panelOf(document: DocumentId, shown: DocumentDetection): ReviewPanel {
     const sections = sectionStages(shown).map((stage) => sectionOf(stage, shown));
     const rows = rowsOf(shown).length;
+    const running = shown.run.state === "running";
     return {
       sections,
       headed: sections.some(({ stage }) => stage === "model"),
-      count: shown.run.state === "running" ? `${rows} so far` : plural(rows, "finding"),
+      count: running ? `${rows} so far` : plural(rows, "finding"),
+      empty: running || rows > 0 ? undefined : everythingMarked,
       review: reviewOf(document, shown),
     };
   }

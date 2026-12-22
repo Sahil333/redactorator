@@ -232,17 +232,18 @@ records that the [slices](../slices/README.md) reduce.
     `ended(document, record, hits)`, `modelStarting`, `modelRead`,
     `modelEnded`, `reopened(document, stored, texts)`, `landed(change)` and
     `settled()`. `started` removes the document's state file of each stage. `ended` stores the run record, then runs the resolver on the run's
-    hits and opens a findings review (`findingsOpened`), storing the hits and
-    a state file with no changes; or, when nothing is left to offer, sets the
-    `nothing-found` notice. Both carry how the run ended and the pages it did
+    hits and opens a findings review (`findingsOpened`), also when marks cover
+    every hit, storing the hits and a state file with no changes; or, with no
+    hit, sets the `nothing-found` notice. Both carry how the run ended and the pages it did
     not search. A run that failed before any page answered, such as one whose
     worker could not start, could not load its packs or failed on the first
     page, sets the `run-failed` notice with its code instead. `reopened`
     opens a review from its stored files, with no run, once the document's
     marks are placed on its prepared page texts (see Invariants). `landed` runs
-    the resolver again on an open findings review after `approved`,
-    `documentPrepared` or `reanchored` changed its document's marks, and ends
-    it (`findingsClosed`) when no finding is left. `setTicked`, `setAllTicked`,
+    the resolver again on an open findings review once its document's count of
+    edits (`MarksPart.edits`) has changed, and after `documentPrepared` and
+    `reanchored`, which do not change the count; a review left with no finding
+    stays open. `setTicked`, `setAllTicked`,
     `choose` and `setEdges` dispatch one `findingChanged` for their findings,
     one step of the review's undo with its tag (`setAllTicked` over every open
     stage; `setEdges` with a `join` token when `nudged` moved one edge), then
@@ -257,12 +258,12 @@ records that the [slices](../slices/README.md) reduce.
     moves. `modelRead` writes the model stage's hits file after each page and
     resolves its hits so far without what the pattern stage owns
     (`OpenFindings.owned`), opening its review, with no ending, once it has a
-    finding, or giving it the page's findings with the user's changes kept;
-    while the stage reads, a review left with no finding stays open.
+    hit the pattern stage does not own (`foundOwn`), or giving it the page's
+    findings with the user's changes kept.
     `modelEnded` stores the model stage's run record and resolves its hits
     with the changes made while it read, opening its review with its hits
-    file given the ending; with nothing to offer, or no page read, it ends the
-    review, deletes the hits and state files and sets a notice: `run-failed`
+    file given the ending; with no hit of its own it deletes the hits and
+    state files and sets a notice: `run-failed`
     for a model that could not be loaded or used, `nothing-found` with the
     pages not read otherwise. `reopened` also ends a model hits file with no
     ending as "stopped", writing its run file; one that read no page is
@@ -384,16 +385,19 @@ records that the [slices](../slices/README.md) reduce.
   indicator, `Session.flush` and `Session.close` cover the findings files
   (`save.ts:saveFiles`, `files`).
 - A findings review is stored in the reader folder, under `findings/`: the
-  hits file once, when a run ends with something to offer; the state file
+  hits file once, when a run that found something ends; the state file
   then, and on each change; and the run record when every run ends, whatever
   its outcome, never deleted by a review ending (`findings.ts:ended`,
   `storeState`). Confirm deletes the hits, then the state, only once the save
-  of its marks succeeded; Close and a review that ends by itself delete them
+  of its marks succeeded; Close deletes them
   in the same order; a dropped review writes the `dropped` state, then
   deletes the hits (`findings.ts:marking`, `forget`, `drop`).
-- When the Session begins, a document's stored review opens exactly when its
-  hits file can be read and every hit's text still reads at its place in the
-  prepared page texts; a hit that no longer reads drops the review with the
+- Only Accept or Close ends a findings review, but for one that is dropped or
+  removed with its document (docs/designs/mark-during-review.md, section 2): a
+  mark removed brings its value back into the review, which must be there.
+- When the Session begins, a document's stored review opens, with or without
+  findings, exactly when its hits file can be read, a hit is the stage's own
+  and every hit's text still reads at its place in the prepared page texts; a hit that no longer reads drops the review with the
   `text-changed` notice. Its changes come from a state file of kind `open` of
   the same run, and none from one of another run; how its run ended from a run
   record of the same run. A `dropped` state file with no hits file is a

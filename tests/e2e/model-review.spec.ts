@@ -11,16 +11,20 @@ import { documentId, firstProject, fixturePath, notifications, oneWordPdf, openP
 import {
   accept,
   chooseProfile,
+  endEmptyReview,
+  everythingMarked,
   field,
   findingRows,
   findingsFile,
   findingsPanel,
   marksStored,
   openWithModel,
+  recordAnnouncements,
   recordNotifications,
   runButton,
   section,
   sectionHeader,
+  sectionHeaders,
   sectionRows,
   statement,
   stopButton,
@@ -155,6 +159,50 @@ test("a value both stages find is the pattern stage's alone; a model row says 鈥
   await expect(findingsPanel(page)).not.toContainText("found by the model");
   await expect(rows.filter({ hasText: "Reference" })).not.toContainText(/strong match|model/);
   await expect(findingsPanel(page)).toContainText("3 findings");
+});
+
+test("a second run on a finished document opens an empty review with both sections, which says so once the model has read every page", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
+  await openWithProfile(page, pagesPdf);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model 路 reading page 5 of 12");
+  await model.release();
+  await accept(page, 4);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  const said = await recordAnnouncements(page);
+
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model 路 reading page 5 of 12");
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns 路 0");
+  await expect(findingsPanel(page)).toContainText("0 so far");
+  await expect(findingsPanel(page)).not.toContainText(everythingMarked);
+  await model.release();
+
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(sectionHeaders(page)).toHaveText(["Patterns 路 0", "Model 路 0"]);
+  await expect(notifications(page)).toHaveText("");
+  // The region still says how the first run ended until the second starts.
+  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is marked."]);
+  await endEmptyReview(page, "Accept");
+  expect(await marksStored(page)).toBe(4);
+});
+
+test("a model that finds only what the patterns found has no review of its own, also when marks cover all of it", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [{ text: card, identifier: "payment-card", label: "card_number", strong: true }] } });
+  await openWithProfile(page, cardPdf);
+  await runButton(page).click();
+  await expect(sectionHeaders(page)).toHaveText(["Patterns 路 1", "Model 路 nothing found"]);
+  await accept(page, 1);
+
+  await runButton(page).click();
+
+  await expect(sectionHeaders(page)).toHaveText(["Patterns 路 0", "Model 路 nothing found"]);
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await saved(page);
+  const document = await documentId(page, firstProject, "auto-card.pdf");
+  expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();
+  await endEmptyReview(page, "Close");
+  await expect(notifications(page)).toHaveText("");
 });
 
 test("a model row's type can be changed in place of unticking it, and its type control says so", async ({ page }) => {

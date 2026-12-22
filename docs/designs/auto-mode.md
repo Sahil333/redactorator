@@ -1022,15 +1022,15 @@ overlap the place's span is refused with `unknown-finding`.
 
 ```text
                  finished or ended early,
-                 with findings to offer
+                 having found something
  none --run--> running ------------------------> open
    ^              |                               |
    |              | finished or ended early,      | confirm, after a dialog:
-   |<-------------+ nothing to offer              |   marks and rejected values
+   |<-------------+ having found nothing          |   marks and rejected values
    |              | (a line says so)              | close, after a dialog:
    |              |                               |   nothing is kept
-   |<-------------+ could not start or load       | every found value is now
-   |              | (a line gives the error)      |   marked: ends by itself
+   |<-------------+ could not start or load       |
+   |              | (a line gives the error)      |
    |              |                               | reader change, or stored text
    |<-------------+ reload during the run         |   changed: dropped, a notice
    |                (its hits are lost)           |
@@ -1051,11 +1051,14 @@ cannot start from `open`: the gate refuses it.
     notice, whose line is the sentence for its code.
 *   `open`: hand marking is off for this document (brief S31). The user
     unticks, picks candidates and moves edges. Each change is stored.
-*   A run with nothing to offer, because it found nothing or marks account
-    for all of it, opens no panel.
-*   If marks spread in from another document's approval come to mark every
-    found value of an open findings review, as far as the user's edges reach,
-    it ends by itself, and its stored files are deleted.
+*   A run that found nothing opens no panel.
+*   Only Accept or Close ends a findings review
+    ([mark-during-review.md](./mark-during-review.md), section 2; until
+    23 Dec 2026 a review ended by itself, or did not open, when marks accounted
+    for everything it found). A run whose finds are all marked opens an empty
+    review, and one whose last finding is marked by another document's approval
+    stays open. An empty review says "Everything Auto found is marked.", and
+    Accept and Close end it without a dialog.
 
 **Confirm** (author, 28 Nov 2026; its words changed by the polish design). The
 button reads "Accept" and never changes. Pressing it opens a dialog: "Accept
@@ -1295,9 +1298,9 @@ The rules, in full:
     hits file is deleted, then the state file. After a crash before the
     deletes, the findings review reopens with its hits and its changes. The
     resolver finds every ticked value already marked, as the user had changed
-    it, and the findings review ends by itself, unless it held an unticked
-    value: that one is offered again, unticked, as a later run would offer it
-    (D18).
+    it, so the findings review is empty and waits for Accept or Close, unless
+    it held an unticked value: that one is offered again, unticked, as a later
+    run would offer it (D18).
 *   **Ending after Close**: the hits file is deleted, then the state file.
     After a crash between the two, the state file matches no hits file and is
     ignored. After a crash before both, the findings review is still open and

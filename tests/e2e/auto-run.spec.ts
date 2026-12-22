@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
-import { announced, chooseProfile, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, stopButton } from "./auto";
+import { accept, announced, chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -86,6 +86,29 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
   await expect(panel.getByRole("button", { name: "Accept" })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Close" })).toBeEnabled();
   await expect(runButton(page)).toBeDisabled();
+});
+
+test("a second run on a finished document opens an empty review, says that everything found is marked, and holds Approve until it is ended", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await accept(page, 1);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  const said = await recordAnnouncements(page);
+  const shown = await recordNotifications(page);
+
+  await runButton(page).click();
+
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(findingRows(page)).toHaveCount(0);
+  // The region still says how the first run ended until the second starts.
+  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is marked."]);
+  expect((await shown()).filter((text) => text !== "")).toEqual([]);
+  await expect(approveButton(page)).toBeDisabled();
+  await endEmptyReview(page, "Close");
+  await expect(marks(page)).toHaveCount(1);
+  await expect(approveButton(page)).toBeEnabled();
 });
 
 test("a run started from the keyboard that opens the findings panel gives the panel's heading focus", async ({ page }) => {

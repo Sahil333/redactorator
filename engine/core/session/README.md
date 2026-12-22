@@ -122,7 +122,8 @@ parts into the published `SessionState`.
   and the run names none, and asks the gate again once the stored page texts
   are read (`effects/detect.ts`).
 - Every record the Session dispatches also tells the findings review, which
-  resolves an open review again when the record changed its document's marks
+  resolves an open review again when the record changed its document's marks,
+  told by the count of its edits, or placed them again
   (`facade.ts:openSession`, `dispatch`).
 - The reading queue (`effects/ocrQueue.ts`) reads the documents still being
   read, one at a time, in the order the record lists them, unless the user

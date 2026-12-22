@@ -48,8 +48,9 @@ export interface FindingsReview {
   /** A run is starting: every stage's stored notice goes, and so does a state file of an earlier run. */
   started(document: DocumentId): void;
   /**
-   * The pattern stage ended: stores `record`, and opens its findings review on what it found, or
-   * leaves a notice when there is nothing to offer or it failed before any page answered.
+   * The pattern stage ended: stores `record`, and opens its findings review on what it found, also
+   * when marks cover all of it, or leaves a notice when it found nothing or failed before any page
+   * answered.
    */
   ended(document: DocumentId, record: RunRecord, hits: readonly Hit[], pages: readonly SearchedPage[]): void;
   /**
@@ -59,14 +60,14 @@ export interface FindingsReview {
   modelStarting(document: DocumentId, stored: ModelHits): Promise<boolean>;
   /**
    * The model stage read a page: writes its hits file again with what `stored` holds now, and
-   * opens its findings review on the pages read so far, or adds the page's findings to it, keeping
-   * the user's changes (docs/designs/model-stage.md, appendix C, C2). `searched`: the run's pages.
+   * opens its findings review on the pages read so far, once it found something of its own, or adds
+   * the page's findings to it, keeping the user's changes (docs/designs/model-stage.md, appendix C,
+   * C2). `searched`: the run's pages.
    */
   modelRead(document: DocumentId, stored: ModelHits, searched: readonly SearchedPage[]): void;
   /**
    * The model stage ended: stores `record`, and opens its findings review on what it found, with
-   * the changes the user made while it read, or ends it and leaves a notice when there is nothing
-   * to offer or it read no page.
+   * the changes the user made while it read, or leaves a notice when it found nothing of its own.
    */
   modelEnded(document: DocumentId, record: ModelRunRecord, stored: EndedModel, pages: readonly SearchedPage[]): void;
   /**
@@ -75,7 +76,7 @@ export interface FindingsReview {
    * as stopped. Runs nothing.
    */
   reopened(document: DocumentId, stored: { readonly patterns: StoredFindings; readonly model: StoredModelFindings }, texts: readonly PageText[]): void;
-  /** Resolves again each open findings review whose document's marks `change` changed from outside the panel. */
+  /** Resolves again each open findings review whose document's marks `change` changed or placed again. */
   landed(change: SessionChange): void;
   /** Resolves once no confirm is under way. */
   settled(): Promise<unknown>;
@@ -114,18 +115,11 @@ function findingsIn(view: SessionView, document: DocumentId, review: Pick<Resolv
   return resolve({ ...review, marks, rejected: record?.rejected ?? [] });
 }
 
-/** The documents whose marks `change` changed from outside a findings review: an approval that spread marks in, and marks placed again. */
-function marksChangedBy(change: SessionChange): readonly DocumentId[] {
-  switch (change.type) {
-    case "approved":
-      return change.changedDocuments;
-    case "documentPrepared":
-    case "reanchored":
-      return [change.document];
-    default:
-      return [];
-  }
-}
+/**
+ * Whether a stage found something of its own, marked or not, and so has a findings review
+ * (docs/designs/mark-during-review.md, section 2): a hit the pattern stage of its run does not own.
+ */
+const foundOwn = (review: Pick<ResolverInput, "hits" | "pages" | "owned">): boolean => resolve({ ...review, changes: new Map(), marks: [], rejected: [] }).length > 0;
 
 /** How a stored run ended: as its run record says, or, should that record be another run's, as its pages not searched suggest. */
 function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable<StoredFindings["hits"]> }): RunRecord["ended"] {
@@ -142,6 +136,8 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
  */
 export function findingsOf({ source, allowed, view, dispatch, change, file, flush, rememberType }: FindingsHost): Session["findings"] & FindingsReview {
   let underWay: Promise<unknown> = Promise.resolve();
+  /** Each document's count of edits when `landed` last looked. */
+  let counted: SessionView["parts"]["record"]["present"]["edits"] = new Map();
   const filesOf = (document: DocumentId, stage: Stage) => (stage === "patterns" ? findingsFiles : modelFindingsFiles)(recordsIn(source.folder, READER_TAG), document);
 
   /** Stores the open findings review's state: its run, and the user's changes. */
@@ -198,21 +194,12 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     return done;
   }
 
-  /**
-   * Runs the resolver on `document`'s open findings review of `stage`; one with no findings left
-   * ends by itself, unless its stage still reads, which ends it once it has read every page.
-   */
+  /** Runs the resolver on `document`'s open findings review of `stage`. It stays open with no finding left: a mark removed brings its value back. */
   function resolveAgain(document: DocumentId, stage: Stage) {
     const now = view();
     const open = now?.parts.findings.present.get(document)?.[stage];
     if (now === undefined || open === undefined) return;
-    const findings = findingsIn(now, document, open);
-    if (findings.length > 0 || open.ended === undefined) {
-      dispatch({ type: "findingsResolved", document, stage, findings });
-      return;
-    }
-    dispatch({ type: "findingsClosed", document, stages: [stage] });
-    forget(document, stage);
+    dispatch({ type: "findingsResolved", document, stage, findings: findingsIn(now, document, open) });
   }
 
   /** The document's open findings reviews, in the order of the stages. */
@@ -318,10 +305,11 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const { run } = stored;
     const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
     const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, searched), owned: stored.owned };
-    const findings = findingsIn(now, document, review);
-    if (open === undefined && findings.length === 0) return;
-    if (open === undefined) file(filesOf(document, "model").state, stateJson({ kind: "open", run, changes }));
-    dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], findings });
+    if (open === undefined) {
+      if (!foundOwn(review)) return;
+      file(filesOf(document, "model").state, stateJson({ kind: "open", run, changes }));
+    }
+    dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], findings: findingsIn(now, document, review) });
   }
 
   /** Shows a stage's stored notice: a dropped review leaves its state file with no hits file. */
@@ -331,14 +319,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   /**
    * Opens a stage's stored findings review on its hits once each still reads at its place in
-   * `texts`, or drops it with the `text-changed` notice; with nothing left to offer it is
-   * forgotten. A stage that read no page opens nothing.
+   * `texts`, or drops it with the `text-changed` notice. A stage that found nothing of its own has
+   * none, and its files are deleted.
    */
   function reopenFrom(
     document: DocumentId,
     stage: Stage,
     texts: readonly PageText[],
-    stored: Pick<OpenFindings, "run" | "hits" | "notSearched" | "owned"> & { readonly ended: RunRecord["ended"]; readonly state: FindingsState | undefined; readonly anyRead: boolean },
+    stored: Pick<OpenFindings, "run" | "hits" | "notSearched" | "owned"> & { readonly ended: RunRecord["ended"]; readonly state: FindingsState | undefined },
   ) {
     const now = view();
     if (now === undefined) return;
@@ -351,19 +339,18 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     // A state file of another run is ignored, so unticks never carry into a run the user didn't review.
     const changes = state?.kind === "open" && state.run === run ? state.changes : new Map<string, FindingChange>();
     const review = { hits, changes, pages: pagesHolding(hits, searchedOf(texts)), ...(owned !== undefined && { owned }) };
-    const findings = stored.anyRead ? findingsIn(now, document, review) : [];
-    if (findings.length === 0) {
+    if (!foundOwn(review)) {
       forget(document, stage);
       return;
     }
-    dispatch({ type: "findingsOpened", document, stage, run, ...review, ended: stored.ended, notSearched: stored.notSearched, findings });
+    dispatch({ type: "findingsOpened", document, stage, run, ...review, ended: stored.ended, notSearched: stored.notSearched, findings: findingsIn(now, document, review) });
   }
 
   /** Opens the pattern stage's findings review `stored` holds, or shows its stored notice. */
   function reopenPatterns(document: DocumentId, stored: StoredFindings, texts: readonly PageText[]) {
     const { hits, state } = stored;
     if (hits === undefined) storedNotice(document, "patterns", state);
-    else reopenFrom(document, "patterns", texts, { run: hits.run, hits: hits.hits, state, ended: endedOf({ ...stored, hits }), notSearched: hits.notSearched, anyRead: true });
+    else reopenFrom(document, "patterns", texts, { run: hits.run, hits: hits.hits, state, ended: endedOf({ ...stored, hits }), notSearched: hits.notSearched });
   }
 
   /**
@@ -396,7 +383,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const hits = endedModel(document, stored.hits);
     if (hits === undefined) return;
     const { notRead } = modelRunOf(hits);
-    reopenFrom(document, "model", texts, { run: hits.run, hits: hits.hits, state, ended: hits.ended, notSearched: notRead, owned: hits.owned, anyRead: hits.read.length > 0 });
+    reopenFrom(document, "model", texts, { run: hits.run, hits: hits.hits, state, ended: hits.ended, notSearched: notRead, owned: hits.owned });
   }
 
   return {
@@ -518,16 +505,15 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         dispatch({ type: "noticeSet", document, stage, notice: { kind: "run-failed", code } });
         return;
       }
-      const changes = new Map<string, FindingChange>();
-      const held = pagesHolding(hits, searched);
-      const findings = findingsIn(now, document, { hits, changes, pages: held });
-      if (findings.length === 0) {
+      if (hits.length === 0) {
         dispatch({ type: "noticeSet", document, stage, notice: { kind: "nothing-found", ended, notSearched } });
         return;
       }
+      const changes = new Map<string, FindingChange>();
+      const review = { hits, changes, pages: pagesHolding(hits, searched) };
       file(files.hits, hitsJson({ run, notSearched, hits }));
       file(files.state, stateJson({ kind: "open", run, changes }));
-      dispatch({ type: "findingsOpened", document, stage, run, hits, pages: held, ended, notSearched, changes, findings });
+      dispatch({ type: "findingsOpened", document, stage, run, ...review, ended, notSearched, findings: findingsIn(now, document, review) });
     },
     reopened(document, stored, texts) {
       if (view() === undefined) return;
@@ -559,9 +545,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const open = now.parts.findings.present.get(document)?.[stage];
       const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
       const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, searched), owned: stored.owned };
-      const findings = stored.read.length === 0 ? [] : findingsIn(now, document, review);
-      if (findings.length === 0) {
-        if (open !== undefined) dispatch({ type: "findingsClosed", document, stages: [stage] });
+      if (!foundOwn(review)) {
         forget(document, stage);
         const failed = stored.read.length === 0 && code !== undefined && unloaded.has(code);
         const notice: RunNotice = failed ? { kind: "run-failed", code } : { kind: "nothing-found", ended, notSearched: notRead };
@@ -570,10 +554,18 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       }
       file(files.hits, modelHitsJson(stored));
       file(files.state, stateJson({ kind: "open", run, changes }));
-      dispatch({ type: "findingsOpened", document, stage, run, ...review, ended, notSearched: notRead, findings });
+      dispatch({ type: "findingsOpened", document, stage, run, ...review, ended, notSearched: notRead, findings: findingsIn(now, document, review) });
     },
     landed(change) {
-      for (const document of marksChangedBy(change)) for (const stage of stages) resolveAgain(document, stage);
+      const now = view();
+      if (now === undefined) return;
+      const before = counted;
+      counted = now.parts.record.present.edits;
+      // Marks placed again, and marks lost, change what covers a found value without counting as an edit.
+      const placed = change.type === "documentPrepared" || change.type === "reanchored" ? change.document : undefined;
+      for (const document of now.parts.findings.present.keys()) {
+        if (document === placed || counted.get(document) !== before.get(document)) for (const stage of stages) resolveAgain(document, stage);
+      }
     },
   };
 }

@@ -43,7 +43,7 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
  * and by undo and redo in the review, resolved again as the document's marks change, and ended
- * when confirmed or closed, every stage's together, or when nothing is left to offer, or when the
+ * when confirmed or closed, every stage's together, when its text has changed, or when the
  * document is removed.
  */
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
@@ -96,7 +96,7 @@ function editsOf(part: FindingsPart, document: DocumentId): ReviewEdits {
  * How a document's findings review keeps its undo and redo (docs/designs/review-undo.md): each
  * `findingChanged` is a step, unless it joins the newest one; a step keeps every open stage's
  * changes, so a stage restored is one that was open then; the history ends with the last review
- * of the document, whether it was confirmed, closed or ended by itself.
+ * of the document, whether it was confirmed, closed or dropped.
  */
 export const reviewKeeping: Keeping<FindingsPart, ReviewEdits, ReviewStep> = {
   stepping(change) {
