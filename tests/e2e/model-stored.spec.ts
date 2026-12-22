@@ -4,7 +4,7 @@
 // any page leaves its notice once; the run file holds no text of the document and outlives
 // Accept. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, documentId, firstProject, fixturePath, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, type PointBox } from "./app";
+import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, type PointBox } from "./app";
 import {
   accept,
   chooseProfile,
@@ -49,13 +49,13 @@ async function goHome(page: Page): Promise<void> {
 
 async function openProject(page: Page): Promise<void> {
   await page.getByRole("button", { name: firstProject, exact: true }).click();
-  await expect(page.getByRole("tab", { selected: true })).toBeVisible();
+  await expect(frontTab(page)).toBeVisible();
 }
 
 /** Waits until the project is open again after a reload, with its document's pages shown. */
 async function reloaded(page: Page): Promise<void> {
   await page.reload();
-  await expect(page.getByRole("tab", { selected: true })).toBeVisible();
+  await expect(frontTab(page)).toBeVisible();
 }
 
 test("a reload during the model stage ends it as stopped: the review opens with both sections, the model's rows of the pages it read with the unticks made then, and its notice for the rest; no run starts, and Accept can be pressed", async ({ page }) => {

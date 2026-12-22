@@ -34,7 +34,7 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { errorText, markingLocked, type Lock } from "./errors";
+import { errorText, lockText, markingLocked, type Lock } from "./errors";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings, type OpenReview } from "./useFindings";
@@ -46,8 +46,9 @@ import { StandInsTab } from "./StandInsTab";
 import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
+import { usePanelTab } from "./usePanelTab";
 import { useUndoKeys } from "./useUndoKeys";
-import { focusMarksPanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
+import { focusSidePanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
 
 interface ProjectViewProps {
   readonly session: Session;
@@ -488,7 +489,7 @@ function AddingStatus({ count }: { readonly count: number }) {
   );
 }
 
-/** How far the notification area keeps from the right: clear of the marks panel, while a document's pages show. */
+/** How far the notification area keeps from the right: clear of the side panel, while a document's pages show. */
 const notificationsRight = (shown: DocumentHandle | undefined, widths: PanelWidths) => (shown === undefined ? 0 : widths.marks + 1);
 
 /** Saves every change so far when the page is left. */
@@ -548,6 +549,7 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const findings = useFindings(session, props.opened.detection, active, documents);
+  const panelTabs = usePanelTab(findings.panel === undefined || away ? undefined : active);
   const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, lock: findings.lock, review: findings.review },
@@ -652,6 +654,7 @@ export function ProjectView(props: ProjectViewProps) {
             onFailure={failure.failed}
             marks={marking}
             panel={findings.panel}
+            tabs={panelTabs}
             findings={findings.review}
             review={reviewOf(session, props.opened, activeDocument)}
             images={images}
@@ -663,12 +666,13 @@ export function ProjectView(props: ProjectViewProps) {
             onWidths={setWidths}
             find={find}
             locked={locked}
+            lockedByRun={lockText("marking", findings.lock)}
           >
             <Notifications
               messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}
               opening={active}
               right={notificationsRight(shownInFront, widths)}
-              onEmpty={focusMarksPanel}
+              onEmpty={focusSidePanel}
             />
           </DocumentPanel>
         </div>

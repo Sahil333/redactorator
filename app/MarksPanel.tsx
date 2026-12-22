@@ -5,6 +5,7 @@ import { byPlace, firstPage, itemKey, markKey, markName, markPages, type Mark } 
 import { pagesLabel, pagesList, plural } from "./marks";
 import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
+import { headingFocus } from "./PanelTabs";
 import { placesText, PlaceSteps } from "./PlaceSteps";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
@@ -17,15 +18,15 @@ import { TypePicker } from "./TypePicker";
 
 export const marksPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
 
-/** The id of the heading of the marks panel whose id is `panel`, where focus goes when the panel takes over. */
-export const marksHeadingId = (panel: string) => `${panel}-heading`;
-
 interface MarksPanelProps {
   readonly id: string;
-  readonly width: number;
+  /** Whether its tab or the Findings tab is in front; undefined while it stands alone, with its heading drawn. */
+  readonly tab: "front" | "behind" | undefined;
   readonly marks: readonly Mark[];
   /** Whether the marks can be changed: removed, retyped, kept visible here or linked. */
   readonly canMark: boolean;
+  /** Why a run or a review locks the marks, said where there are none; undefined while neither does. */
+  readonly lockedByRun: string | undefined;
   /** The values hidden in the whole project, and how far each reaches. */
   readonly hidden: readonly HiddenValue[];
   readonly reach: ReadonlyMap<string, Reach>;
@@ -400,7 +401,7 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
   };
 }
 
-export function MarksPanel({ id, width, marks, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
+export function MarksPanel({ id, tab, marks, lockedByRun, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
   const [view, setView] = useState<View>("document");
   const { listRef, headingRef, ...refocus } = useFocusAfterChange(marks);
   const chosen = marks.find((mark) => mark.id === focus.selected);
@@ -411,11 +412,11 @@ export function MarksPanel({ id, width, marks, hidden, reach, images, focus, los
   const rowAt = new Map(groups.filter((group) => folded.isOpen(group.type)).flatMap((group) => group.rows).map((item, at) => [item, at]));
   const context: RowContext = { focus, images, lost, onRetype, onKeepHere, row, chosen, hiddenKeys: new Set(hidden.map((value) => value.key)), folded, refocus };
 
-  const empty = view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.";
+  const empty = view === "new" ? "No marks are new here." : (lockedByRun ?? "Select text or draw a box on a page to mark it.");
   return (
-    <aside id={id} aria-label="Marks" data-tour="marks" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
-      <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
-        <h2 id={marksHeadingId(id)} ref={headingRef} tabIndex={-1} className="font-display font-semibold text-lg">
+    <aside id={id} aria-label="Marks" data-tour="marks" hidden={tab === "behind"} className="flex min-h-0 flex-1 flex-col">
+      <div className={tab === undefined ? "flex items-baseline justify-between px-4 pt-4 pb-2" : `px-4 pt-3 pb-2 ${headingFocus}`}>
+        <h2 ref={headingRef} tabIndex={-1} className={tab === undefined ? "font-display font-semibold text-lg" : "sr-only"}>
           Marks
         </h2>
         <span className="text-xs text-ink-muted">{plural(marks.length, "mark")}</span>

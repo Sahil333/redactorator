@@ -29,7 +29,8 @@ On 2026-12-23 the cross moved above the value's line of text
 sent four more changes: the cross of a found value, and a click away from the
 found values, unselect the selected one; a click on the page brings its row to
 the top of the panel; the document list can be made wider or narrower; and a
-document's full name shows on hover. Sections 5, 7 and 12 say what they are.
+document's full name shows on hover. Sections 5, 7 and 12 say what they are. The findings
+and the marks became two tabs the same day; section 13 describes them.
 
 Where this document differs from [auto-mode-polish.md](./auto-mode-polish.md),
 [model-stage.md](./model-stage.md) (appendix C) or
@@ -80,7 +81,8 @@ takes precedence; each of those says so where it changed.
 *   **In a findings review,** a click on a found value selects its row at
     the place clicked, as the row's link does at the first place: the row is
     current, tinted and scrolled to the top of the list, the edge handles
-    show, and the place clicked is filled. Focus stays where it was, so a
+    show, and the place clicked is filled. If the Marks tab was in front, the
+    Findings tab comes forward (section 13). Focus stays where it was, so a
     click on the page never jumps to the first place's handle.
 *   **A click anywhere else in the page view** unselects it: its edge handles
     go, and its row is no longer current. So does a press on a found value's
@@ -172,6 +174,35 @@ takes precedence; each of those says so where it changed.
     while the project is open, also while the list is hidden.
 *   **A name too long for the list** is cut short, and shows in full on hover.
 
+## 13. The findings and the marks as two tabs
+
+While a document has a findings panel, a row of two tabs stands above it:
+"Findings 23", the rows listed, ticked or not, and "Marks 4", the marks in the
+document ([mark-during-review.md](./mark-during-review.md), section 5). Without
+findings the marks panel stands alone under its heading.
+
+*   **Both panels stay in the page,** the one behind hidden, so folded groups,
+    the marks panel's view and findings picked to merge are kept over a switch.
+*   **Findings is in front** when the findings appear, and each time the user
+    comes back to the document. The last choice is not remembered.
+*   **Selecting a found value on the page** brings Findings forward, by a click
+    or by its cross taking focus. A click also scrolls its row to the top of the
+    list. Unticking one with a click on its cross selects nothing and leaves the
+    tab as it is.
+*   **Accept and Close** are under Findings only.
+*   **Each panel keeps its name and its count,** "5 so far" during a run. Its
+    heading is not drawn under the tabs, but screen readers still find it. When
+    focus goes to it, the line of the count is outlined.
+*   **By keyboard** the tabs are one stop. Left, Right, Home and End move between
+    them, as in the row of open documents.
+*   **Focus is never left in the panel behind.** If it was in the marks panel
+    when findings came in front, it goes to the Findings heading. After an
+    untick with a cross by keyboard it goes to the row's tick, whose group opens
+    if it was folded.
+*   **During a run and a review the marks can be read and not changed,** until
+    hand marking is unlocked there. With no marks, the tab says why in place of
+    how to mark.
+
 ## Order of decisions
 
 | Point | Choice | Date |
@@ -189,3 +220,4 @@ takes precedence; each of those says so where it changed.
 | Unselecting a found value | Its cross, or a click anywhere else in the page view | 2026-12-23 |
 | A click on the page and the panel | The row is scrolled to the top of its list, also when it was in view | 2026-12-23 |
 | The document list | Its width can be changed; a name shows in full on hover | 2026-12-23 |
+| Findings and marks | Two tabs over the two panels, Findings in front each time; a found value selected on the page brings it forward | 2026-12-23 |
