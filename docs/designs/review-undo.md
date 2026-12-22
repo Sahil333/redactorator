@@ -63,9 +63,19 @@ this one takes precedence; each of those says so where it changed.
     `Keeping`: which records step, which are undoable with what tag, what a
     snapshot is, the record that brings one back, and which records end a
     document's history. It also lets a record join the newest step: a record
-    with a `join` token equal to the newest step's, while nothing is to redo,
-    keeps that step's snapshot and replaces its tag. An undo or redo ends the
-    run of joined records.
+    with a `join` token equal to the newest step's keeps that step's snapshot
+    and replaces its tag, while no step was made, undone or redone since, on
+    any document.
+*   **One order over both histories**
+    ([mark-during-review.md](./mark-during-review.md), Technical Plan, section
+    3; `slices/undoOrder.ts`). The marks and the review each keep a history and
+    restore only their own data. Every step has a number from one counter for
+    the Session, which rises with every step made, undone or redone and never
+    goes back. Undo takes the higher number of the two histories' next steps,
+    redo the lower. A new step in either clears the redo of both, so a tick
+    also clears the redo of a mark undone before the run. As a run starts, the
+    counter is kept as the document's limit: until the run and its review are
+    over, undo and redo stop before a step with that number or a lower one.
 *   **The marks** keep what they kept (`slices/index.ts`, `marksKeeping`).
 *   **The review** (`slices/findings.ts`, `reviewKeeping`) wraps the findings
     slice: `SessionParts.findings` is now a `HistoryPart`, its reviews in
@@ -82,21 +92,20 @@ this one takes precedence; each of those says so where it changed.
     review of the document, whether it was accepted, closed, ended by itself
     or removed with its document.
 *   **Commands.** `session.history.undo` and `redo` act on the review's steps
-    while a review is open on the document, through the gate's new command
-    `reviewHistory`, which needs a review open, waits for updates and for the
-    document's prepared files, and is refused while an Accept is being marked
-    (`busy-marking`). It is not refused while a run is going, as ticks are
+    through the gate's new command `reviewHistory`, which needs a review open,
+    waits for updates and for the document's prepared files, and is refused
+    while an Accept is being marked (`busy-marking`). It is not refused while a run is going, as ticks are
     not. After a step every open stage is resolved again and its state file
     written. `findings.setAllTicked(document, ticked)` loses its stage and
     acts on every open stage in one record. `findings.setEdges` gains
     `nudged`, which the edge handles set for a press of the arrows. A command
     whose rows already are as it asks makes no step and changes nothing.
-    Which history undo acts on is decided once, by `selectors.ts:historyOn`,
-    for the command and for the state alike.
+    Which history's step comes next is decided once, by
+    `selectors.ts:nextStep`, for the command and for the state alike.
 *   **State.** A document's detection state says what undo acts on next,
     `nextUndo`, now with the review's steps, and what redo acts on,
-    `nextRedo`, which is new. `can.undo` and `can.redo` follow the review's
-    steps while a review is open.
+    `nextRedo`, which is new; and `earlierSteps`, whether steps to undo lie
+    behind the limit. `can.undo` and `can.redo` follow the same steps.
 *   **Re-rendering.** No value that changes often goes into the root state.
     Each step is one record, made on the same dispatch as the tick or the
     move it records; an undo or redo is one record, then one

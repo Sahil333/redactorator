@@ -221,13 +221,16 @@ export interface DocumentDetection {
   /** Each stage's notice about its last run. */
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /**
-   * What undo on this document takes back: while a findings review is open, a step of it;
-   * otherwise a step on its marks, or the Accept of run `run`, which marked `values` ticked values of every
-   * stage's review in `marks` marks. Absent when there is nothing to undo.
+   * What undo on this document takes back, the newest step: one on its marks, one of its open
+   * findings review, or the Accept of run `run`, which marked `values` ticked values of every
+   * stage's review in `marks` marks. Absent when there is nothing to undo, or, while a run goes or
+   * a findings review is open, nothing made since the run started.
    */
   readonly nextUndo?: UndoStep;
   /** What redo on this document puts back, as `nextUndo` says it; absent when there is nothing to redo. */
   readonly nextRedo?: UndoStep;
+  /** Whether undo has steps from before the run that it does not reach until the run and its findings review are over. */
+  readonly earlierSteps: boolean;
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;

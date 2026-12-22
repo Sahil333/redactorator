@@ -51,6 +51,8 @@ parts into the published `SessionState`.
   - `sessionState(view, folder)`: the Session's part of the published state,
     including `can`, `reach`, `newFrom`, the Stand-ins tab's rows
     (`standInRows`) and, per document, `detection`.
+  - `nextStep(view, document, direction)`: the step undo or redo takes next,
+    its tag and the gate's command for it (see Invariants).
   - `validOutput(view)`: the output while it still matches what it was written
     from.
   - `keptFile(view)`: the file kept for the open document while it still
@@ -100,7 +102,7 @@ parts into the published `SessionState`.
   `busy-detecting`. On a document a run is going on, hand marking, undo, redo
   and approving it are refused with `busy-detecting`; on one with any stage's
   findings review open, they and a new run are refused with `findings-open`.
-  While a review is open, though, undo and redo act on the review's own steps
+  Undo and redo of the review's own steps have a command of their own
   (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
   with `no-findings` when no review is open and with `busy-marking` while an
   Accept is being marked (`gate.ts:running`).
@@ -187,11 +189,15 @@ parts into the published `SessionState`.
   only the page text the Session holds and is refused only while the worker is
   starting; `documents.add` is refused with `worker-not-ready` once the worker
   has stopped (`gate.ts:needsWorker`, `gate.ts:waitsForWorker`).
-- `history.undo` and `redo` act on the open findings review's steps while one
-  is open on the document (`effects/findings.ts:step`), otherwise on its marks.
-  Each dispatches only when `canStep` finds a snapshot; otherwise it returns
-  success and changes nothing (`facade.ts:openSession`, `step`,
-  `slices/history.ts:canStep`).
+- `history.undo` and `redo` act on the step `selectors.ts:nextStep` names, of
+  the document's marks or of its open findings review
+  (`effects/findings.ts:step`): undo takes the newest of the two histories'
+  steps, redo the one undone last. While a run goes on the document or a review
+  is open on it, they stop at the counter kept as the run started
+  (`slices/undoOrder.ts`), and `DocumentDetection.earlierSteps` says whether
+  steps to undo lie behind it. With no step to take they still ask the gate for
+  `history` and return its refusal, or success, and change nothing
+  (`facade.ts:openSession`, `step`).
 - An output is valid only while the open document, its edit count, the
   appearance (by identity), the mode and, in Pseudonymise, the table's revision
   match its tag, and the PDF worker has not stopped

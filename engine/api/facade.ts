@@ -92,8 +92,9 @@ export interface Session {
   };
   /**
    * Each document's own undo and redo; changing nothing when there is nothing to go back to.
-   * While a findings review is open on the document they act on the review's own steps, and
-   * never on its marks (docs/designs/review-undo.md).
+   * They take the steps on its marks and those of its open findings review in one order: undo the
+   * newest, redo the one undone last. While a run goes on the document or a findings review is
+   * open on it, they stop at the start of the run (docs/designs/mark-during-review.md, section 3).
    */
   readonly history: {
     undo(document: DocumentId): Result<void>;

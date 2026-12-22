@@ -4,9 +4,15 @@
 // steps while it is open, say what they take back, and a screen reader hears each; the row a step
 // changed is selected and brought into view. At the bottom of the review's steps undo does nothing,
 // and the marks from before the run wait for its end. Accept and Close end the review's steps, and
-// undoing an Accept asks as before. A reload keeps the review and loses its steps.
+// undoing an Accept asks as before. A reload keeps the review and loses its steps. The review's
+// steps and the marks' have one order (docs/designs/mark-during-review.md, section 3): approving
+// another document leaves the review's steps in reach, a tick clears the redo of an older mark, and
+// a step in another document ends a run of presses on an edge.
+import { copyFile, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { fixturePath, marks, markText, openApp, openPdf, saved, type PointBox } from "./app";
+import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox } from "./app";
 import { keyOf } from "../../engine/model/match";
 import {
   accept,
@@ -39,6 +45,10 @@ const cardStart: PointBox = [145.4, 109.1, 202.1, 125.6];
 // auto-edges.pdf (tests/oracle/README.md): "7788 2211" three times, and "4471-2290-5531" and "4471 2290 5531", one value.
 const account = "7788 2211";
 const member = "4471-2290-5531";
+// Its "Acct" on line 1, "Ref" on line 3 and "Member" on line 4, in 12 pt Helvetica.
+const acct: PointBox = [72, 79.1, 95.3, 95.6];
+const ref: PointBox = [72, 139.1, 90.7, 155.6];
+const memberWord: PointBox = [72, 169.1, 116, 185.6];
 
 // The lock's sentence while a review is open (model-lock.spec.ts).
 const withReview = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
@@ -59,6 +69,24 @@ async function saysStep(button: Locator, label: "Undo" | "Redo", step: string): 
   await expect(button).toBeEnabled();
   await expect(button).toHaveAttribute("title", `${label}: ${step}`);
   await expect(button).toHaveAccessibleDescription(step);
+}
+
+/** Closes the findings review from its panel. */
+async function closeReview(page: Page): Promise<void> {
+  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
+  await expect(findingsPanel(page)).toHaveCount(0);
+}
+
+/** Opens auto-edges.pdf, on show, and a copy of it, "edges-copy.pdf", with the detection worker finding `accountAndMember`. */
+async function edgesAndCopy(page: Page): Promise<void> {
+  const copy = join(await mkdtemp(join(tmpdir(), "undo-copy-")), "edges-copy.pdf");
+  await copyFile(edgesPdf, copy);
+  await fakeDetection(page, preparedHits, accountAndMember);
+  await openApp(page);
+  await openPdf(page, edgesPdf, copy);
+  await chooseProfile(page, []);
+  await show(page, "auto-edges.pdf");
 }
 
 /** Opens auto-edges.pdf with the detection worker answering with `prepared`, and runs Auto mode. */
@@ -266,6 +294,82 @@ test("a reload keeps the review as the last undo left it, and loses its steps", 
   await expect(tickOf(page, member)).toBeChecked();
   await expect(undoButton(page)).toBeDisabled();
   await expect(redoButton(page)).toBeDisabled();
+});
+
+test("approving another document during a review leaves the review's steps in reach, those made before it and after it", async ({ page }) => {
+  await edgesAndCopy(page);
+  // A step from before the run, which the approval ends.
+  await markText(page, 1, acct, "Redacted");
+  await expect(marks(page)).toHaveCount(1);
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(2);
+
+  await show(page, "edges-copy.pdf");
+  await markText(page, 1, ref, "Redacted");
+  await approve(page, /hides 1 place in auto-edges\.pdf/);
+  await show(page, "auto-edges.pdf");
+  await tickOf(page, account).uncheck();
+  await saysStep(undoButton(page), "Undo", `untick ${account}`);
+  await undoButton(page).click();
+  await expect(tickOf(page, account)).toBeChecked();
+  await redoButton(page).click();
+  await expect(tickOf(page, account)).not.toBeChecked();
+
+  await show(page, "edges-copy.pdf");
+  await markText(page, 1, memberWord, "Redacted");
+  await approve(page, /hides 2 places in auto-edges\.pdf/);
+  await show(page, "auto-edges.pdf");
+  await tickOf(page, member).uncheck();
+  await undoButton(page).click();
+  await expect(tickOf(page, member)).toBeChecked();
+  await undoButton(page).click();
+  await expect(tickOf(page, account)).toBeChecked();
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("the redo of a mark undone before the run waits for the review's end, and a tick clears it", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, cardPdf);
+  await chooseProfile(page, []);
+  await markText(page, 1, cardStart, "Redacted");
+  await undoButton(page).click();
+  await expect(marks(page)).toHaveCount(0);
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(1);
+  await expect(redoButton(page)).toBeDisabled();
+  await closeReview(page);
+  await redoButton(page).click();
+  await expect(marks(page)).toHaveCount(1);
+
+  await undoButton(page).click();
+  await runButton(page).click();
+  await tickOf(page, card).uncheck();
+  await closeReview(page);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(redoButton(page)).toBeDisabled();
+});
+
+test("presses on an edge with a mark in another document between them are two steps", async ({ page }) => {
+  await edgesAndCopy(page);
+  await runButton(page).click();
+  const press = async () => {
+    await linkOf(page, member).click();
+    await handle(page, "End", 1, 1).focus();
+    await page.keyboard.press("ArrowLeft");
+  };
+  await press();
+  await expect(handle(page, "End", 1, 1)).toHaveAttribute("aria-valuetext", "4471-2290-553");
+  await show(page, "edges-copy.pdf");
+  await markText(page, 1, acct, "Redacted");
+  await show(page, "auto-edges.pdf");
+  await press();
+  await expect(handle(page, "End", 1, 1)).toHaveAttribute("aria-valuetext", "4471-2290-55");
+
+  await undoButton(page).click();
+  await expect(handle(page, "End", 1, 1)).toHaveAttribute("aria-valuetext", "4471-2290-553");
+  await undoButton(page).click();
+  await expect(handle(page, "End", 1, 1)).toHaveAttribute("aria-valuetext", member);
+  await expect(undoButton(page)).toBeDisabled();
 });
 
 // auto-pages.pdf's "page 3", which the fake model finds on page 3, while the pattern stage finds a card on pages 1, 5 and 12.

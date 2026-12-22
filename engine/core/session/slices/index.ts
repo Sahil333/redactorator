@@ -9,12 +9,13 @@ import { approval, type ApprovalPart } from "./approval";
 import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
 import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
-import { history, withNoHistory, type HistoryPart, type Keeping } from "./history";
+import { history, withNoHistory, withoutRedo, type HistoryPart, type Keeping } from "./history";
 import { firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
 import { kept, mode, output, warnings, type KeptPart, type OutputPart, type WarningsPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
+import { firstUndoOrder, undoOrder, type UndoOrderPart } from "./undoOrder";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
 
 export interface SessionParts {
@@ -31,6 +32,8 @@ export interface SessionParts {
   readonly detection: DetectionPart;
   /** Each document's open findings reviews, with the undo and redo of each document's reviews. */
   readonly findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>;
+  /** The order of the steps in `record` and `findings`. */
+  readonly undoOrder: UndoOrderPart;
   readonly standIns: StandInsPart;
   readonly ocr: OcrPart;
 }
@@ -47,6 +50,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   documents: firstDocuments,
   detection: firstDetection,
   findings: withNoHistory(firstFindings),
+  undoOrder: firstUndoOrder,
   standIns: firstStandIns(table),
   ocr: firstOcr,
 });
@@ -127,12 +131,23 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   },
 };
 
-const record = history(marks, marksKeeping);
-const review = history(findings, reviewKeeping);
+const marksHistory = history(marks, marksKeeping);
+const reviewHistory = history(findings, reviewKeeping);
+
+/** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both. */
+function histories({ record, findings, undoOrder: order }: SessionParts, change: SessionChange): Pick<SessionParts, "record" | "findings" | "undoOrder"> {
+  const marked = marksHistory(record, change, order.counter);
+  const reviewed = reviewHistory(findings, change, order.counter);
+  return {
+    record: reviewed.made === undefined ? marked.part : withoutRedo(marked.part, reviewed.made),
+    findings: marked.made === undefined ? reviewed.part : withoutRedo(reviewed.part, marked.made),
+    undoOrder: undoOrder(order, change, marked.stepped || reviewed.stepped),
+  };
+}
 
 export function session(parts: SessionParts, change: SessionChange): SessionParts {
   const next = {
-    record: record(parts.record, change),
+    ...histories(parts, change),
     operation: operation(parts.operation, change),
     viewer: viewer(parts.viewer, change),
     output: output(parts.output, change),
@@ -142,7 +157,6 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     approval: approval(parts.approval, change),
     documents: documents(parts.documents, change),
     detection: detection(parts.detection, change),
-    findings: review(parts.findings, change),
     standIns: standIns(parts.standIns, change),
     ocr: ocr(parts.ocr, change),
   };
@@ -158,6 +172,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.documents === parts.documents &&
     next.detection === parts.detection &&
     next.findings === parts.findings &&
+    next.undoOrder === parts.undoOrder &&
     next.standIns === parts.standIns &&
     next.ocr === parts.ocr;
   return same ? parts : next;

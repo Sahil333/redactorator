@@ -8,20 +8,35 @@ import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
 import type { OpenFindings } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
-import { canStep, stepsOf } from "./slices/history";
+import { stepsOf, type HistoryPart } from "./slices/history";
 
 /**
- * The history undo and redo act on in `document`: its open findings review's while one is open
- * (docs/designs/review-undo.md), otherwise its marks', with the gate's command for each.
+ * The number undo and redo stop at in `document`: while a run goes on it or a findings review is
+ * open on it, steps with that number or a lower one, from before the run, are out of reach
+ * (docs/designs/mark-during-review.md, section 3).
  */
-export function historyOn({ parts }: SessionView, document: DocumentId) {
-  return parts.findings.present.has(document) ? { command: "reviewHistory" as const, part: parts.findings } : { command: "history" as const, part: parts.record };
+function limitOn({ parts }: SessionView, document: DocumentId): number {
+  const limited = parts.detection.get(document)?.run.state === "running" || parts.findings.present.has(document);
+  return limited ? (parts.undoOrder.limits.get(document) ?? 0) : 0;
 }
 
-/** What undo, or redo, on `document` acts on next; undefined when there is nothing to go back to. */
-function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): UndoStep | undefined {
-  const { pastTags, futureTags } = stepsOf<unknown, UndoStep>(historyOn(view, document).part, document);
-  return (direction === "undo" ? pastTags : futureTags).at(-1);
+/**
+ * The step undo, or redo, on `document` acts on next, the marks' or the findings review's, with the
+ * gate's command for it: undo takes the higher number of the two histories' next ones, redo the
+ * lower. Undefined when there is none, or none above the limit.
+ */
+export function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): { readonly command: "history" | "reviewHistory"; readonly tag: UndoStep } | undefined {
+  const limit = limitOn(view, document);
+  const nextIn = <T>(part: HistoryPart<unknown, unknown, T>) => {
+    const { past, future } = stepsOf(part, document);
+    const step = (direction === "undo" ? past : future).at(-1);
+    return step !== undefined && step.number > limit ? step : undefined;
+  };
+  const marked = nextIn(view.parts.record);
+  const reviewed = nextIn(view.parts.findings);
+  const isReviews = reviewed !== undefined && (marked === undefined || (reviewed.number > marked.number) === (direction === "undo"));
+  if (isReviews) return { command: "reviewHistory", tag: reviewed.tag };
+  return marked && { command: "history", tag: marked.tag };
 }
 
 /** The table of stand-ins' revision a file made now in the Session's mode depends on: none in Redact. */
@@ -58,12 +73,12 @@ export function keptFile(view: SessionView): OutputPart | undefined {
   return file !== undefined && matches(file.tag, view) ? file : undefined;
 }
 
-/** The documents undo, or redo, can act on now: the gate allows it and there is a snapshot to go back to. */
+/** The documents undo, or redo, can act on now: there is a step to take and the gate allows it. */
 function steppable(view: SessionView, direction: "undo" | "redo"): ReadonlySet<DocumentId> {
   const documents = new Set<DocumentId>();
   for (const document of new Set([...view.parts.record.steps.keys(), ...view.parts.findings.steps.keys()])) {
-    const { command, part } = historyOn(view, document);
-    if (gate(view, command, document) === undefined && canStep(part, document, direction)) documents.add(document);
+    const next = nextStep(view, document, direction);
+    if (next !== undefined && gate(view, next.command, document) === undefined) documents.add(document);
   }
   return documents;
 }
@@ -161,8 +176,9 @@ function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefi
 /** Auto mode on `document`: its run, each stage's findings review and notice about its last run, and what the gate allows. */
 function documentDetection(view: SessionView, document: DocumentId): DocumentDetection {
   const { run, notices } = view.parts.detection.get(document) ?? { run: { state: "idle" }, notices: {} };
-  const nextUndo = nextStep(view, document, "undo");
-  const nextRedo = nextStep(view, document, "redo");
+  const nextUndo = nextStep(view, document, "undo")?.tag;
+  const nextRedo = nextStep(view, document, "redo")?.tag;
+  const limit = limitOn(view, document);
   const allows = (command: Parameters<typeof gate>[1], stage?: Stage) => gate(view, command, document, stage) === undefined;
   return {
     run,
@@ -170,6 +186,7 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
     notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
     ...(nextRedo === undefined ? {} : { nextRedo }),
+    earlierSteps: stepsOf(view.parts.record, document).past.some(({ number }) => number <= limit),
     can: {
       run: gate(view, "run", document) ?? true,
       stop: run.state === "running" && allows("stop"),

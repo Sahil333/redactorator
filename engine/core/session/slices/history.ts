@@ -5,25 +5,36 @@ import type { SessionChange } from "../changes";
 const HISTORY_LIMIT = 100;
 
 /**
- * Each snapshot's tag is at the same place in its list as the snapshot, and moves with it.
- * `joining`: the token of the newest step while a change with the same token may still join it.
+ * One step: its number in the order both histories share (undoOrder.ts), which it keeps as it is
+ * undone and redone; the snapshot undo, or redo, goes to; its tag; and the token with which the
+ * next change may join it.
  */
+interface Step<S, T> {
+  readonly number: number;
+  readonly snapshot: S;
+  readonly tag: T;
+  readonly join?: string;
+}
+
+/** A document's steps to undo and to redo, the next one last in each. */
 interface Steps<S, T> {
-  readonly past: readonly S[];
-  readonly future: readonly S[];
-  readonly pastTags: readonly T[];
-  readonly futureTags: readonly T[];
-  readonly joining?: string;
+  readonly past: readonly Step<S, T>[];
+  readonly future: readonly Step<S, T>[];
 }
 
 export interface HistoryPart<P, S, T> {
   /** The wrapped slice's part. */
   readonly present: P;
-  /** Each document's snapshots, to undo back to and redo forward to; a document with no entry has none. */
+  /** Each document's steps; a document with no entry has none. */
   readonly steps: ReadonlyMap<DocumentId, Steps<S, T>>;
 }
 
-type Slice<P> = (part: P, change: SessionChange) => P;
+/** What a change did to a history: `stepped`, whether it made, undid or redid a step; `made`, the document of a new step. */
+interface Outcome<P, S, T> {
+  readonly part: HistoryPart<P, S, T>;
+  readonly stepped: boolean;
+  readonly made?: DocumentId;
+}
 
 /** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
 interface Undoable<T> {
@@ -48,64 +59,64 @@ export interface Keeping<P, S, T> {
   ends(change: SessionChange, present: P): readonly DocumentId[];
 }
 
-const noSteps = { past: [], future: [], pastTags: [], futureTags: [] } satisfies Steps<never, never>;
+const noSteps = { past: [], future: [] } satisfies Steps<never, never>;
 
 export const withNoHistory = <P, S, T>(present: P): HistoryPart<P, S, T> => ({ present, steps: new Map() });
 
 export const stepsOf = <S, T>(part: HistoryPart<unknown, S, T>, document: DocumentId): Steps<S, T> => part.steps.get(document) ?? noSteps;
 
-/** Whether undo, or redo, on `document` has a snapshot to go back to. */
-export function canStep(part: HistoryPart<unknown, unknown, unknown>, document: DocumentId, direction: "undo" | "redo"): boolean {
+/** `part` with nothing to redo on `document`, where the other history made a step. */
+export function withoutRedo<P, S, T>(part: HistoryPart<P, S, T>, document: DocumentId): HistoryPart<P, S, T> {
   const { past, future } = stepsOf(part, document);
-  return (direction === "undo" ? past : future).length > 0;
+  return future.length === 0 ? part : { ...part, steps: new Map(part.steps).set(document, { past, future: [] }) };
 }
 
 /**
  * Wraps `inner` with per-document undo and redo, kept as `keeping` says. An undoable change
  * records a snapshot from before it and clears redo, unless it joins the newest step: then that
- * step's snapshot stays, and so it takes both back. Undo and redo end a run of joined changes.
+ * step's snapshot stays, and so it takes both back. `counter` is the Session's count of steps
+ * before the change (undoOrder.ts): a new step takes the next number, and a change joins the
+ * newest step only while no step of any document has been made, undone or redone since.
  */
-export function history<P, S, T>(inner: Slice<P>, keeping: Keeping<P, S, T>): Slice<HistoryPart<P, S, T>> {
-  function step(part: HistoryPart<P, S, T>, document: DocumentId, direction: "undo" | "redo"): HistoryPart<P, S, T> {
-    const { past, future, pastTags, futureTags } = stepsOf(part, document);
+export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, keeping: Keeping<P, S, T>): (part: HistoryPart<P, S, T>, change: SessionChange, counter: number) => Outcome<P, S, T> {
+  function step(part: HistoryPart<P, S, T>, document: DocumentId, direction: "undo" | "redo"): Outcome<P, S, T> {
+    const { past, future } = stepsOf(part, document);
     const to = (direction === "undo" ? past : future).at(-1);
-    const tag = (direction === "undo" ? pastTags : futureTags).at(-1);
-    if (to === undefined || tag === undefined) return part;
-    const now = keeping.snapshot(part.present, document);
-    const steps =
-      direction === "undo"
-        ? { past: past.slice(0, -1), future: [...future, now], pastTags: pastTags.slice(0, -1), futureTags: [...futureTags, tag] }
-        : { past: [...past, now], future: future.slice(0, -1), pastTags: [...pastTags, tag], futureTags: futureTags.slice(0, -1) };
-    return { present: inner(part.present, keeping.restored(document, to)), steps: new Map(part.steps).set(document, steps) };
+    if (to === undefined) return { part, stepped: false };
+    const back = { ...to, snapshot: keeping.snapshot(part.present, document) };
+    const steps = direction === "undo" ? { past: past.slice(0, -1), future: [...future, back] } : { past: [...past, back], future: future.slice(0, -1) };
+    return { part: { present: inner(part.present, keeping.restored(document, to.snapshot)), steps: new Map(part.steps).set(document, steps) }, stepped: true };
   }
 
-  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>): HistoryPart<P, S, T> {
-    const before = stepsOf(part, document);
-    const joins = join !== undefined && join === before.joining && before.future.length === 0 && before.pastTags.length > 0;
-    const past = joins ? before.past : [...before.past, keeping.snapshot(part.present, document)].slice(-HISTORY_LIMIT);
-    const pastTags = [...(joins ? before.pastTags.slice(0, -1) : before.pastTags), tag].slice(-HISTORY_LIMIT);
-    const steps = { past, future: [], pastTags, futureTags: [], ...(join !== undefined && { joining: join }) };
-    return { present, steps: new Map(part.steps).set(document, steps) };
+  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>, counter: number): Outcome<P, S, T> {
+    const { past } = stepsOf(part, document);
+    const newest = past.at(-1);
+    const withPast = (steps: readonly Step<S, T>[]) => ({ present, steps: new Map(part.steps).set(document, { past: steps, future: [] }) });
+    if (newest !== undefined && join !== undefined && join === newest.join && newest.number === counter) {
+      return { part: withPast([...past.slice(0, -1), { ...newest, tag }]), stepped: false };
+    }
+    const made = { number: counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }) };
+    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), stepped: true, made: document };
   }
 
-  return (part, change) => {
-    const stepped = keeping.stepping(change);
-    if (stepped !== undefined) return step(part, stepped.document, stepped.direction);
+  return (part, change, counter) => {
+    const stepping = keeping.stepping(change);
+    if (stepping !== undefined) return step(part, stepping.document, stepping.direction);
     const present = inner(part.present, change);
     const ended = keeping.ends(change, present).filter((document) => part.steps.has(document));
     if (ended.length > 0) {
       const steps = new Map(part.steps);
       for (const document of ended) steps.delete(document);
-      return { present, steps };
+      return { part: { present, steps }, stepped: false };
     }
     const amended = keeping.amended?.(change);
     if (amended !== undefined) {
-      const steps = stepsOf(part, amended.document);
-      const next = { ...steps, past: steps.past.map(amended.amend), future: steps.future.map(amended.amend) };
-      return { present, steps: new Map(part.steps).set(amended.document, next) };
+      const { past, future } = stepsOf(part, amended.document);
+      const amend = (one: Step<S, T>) => ({ ...one, snapshot: amended.amend(one.snapshot) });
+      return { part: { present, steps: new Map(part.steps).set(amended.document, { past: past.map(amend), future: future.map(amend) }) }, stepped: false };
     }
     const undone = keeping.undoable(change, part.present);
-    if (undone === undefined) return present === part.present ? part : { ...part, present };
-    return recorded(part, present, undone);
+    if (undone === undefined) return { part: present === part.present ? part : { ...part, present }, stepped: false };
+    return recorded(part, present, undone, counter);
   };
 }
