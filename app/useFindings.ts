@@ -53,9 +53,9 @@ export interface OpenReview {
   readonly merge: () => void;
   /** What a screen reader was last told of the pick or the merge. */
   readonly pickSaid: string;
-  /** Marks the ticked values of every section and rejects the others; the panel has asked first. */
+  /** Marks the ticked values of every section and rejects the others; the panel has asked first, unless there is no row. */
   readonly confirm: () => void;
-  /** Ends every section's findings review, keeping nothing; the panel has asked first. */
+  /** Ends every section's findings review, keeping nothing; the panel has asked first, unless there is no row. */
   readonly close: () => void;
 }
 
@@ -225,12 +225,16 @@ function sectionOf(stage: Stage, here: DocumentDetection): PanelSection {
 /** The rows of the panel, every section's in order. */
 const rowsOf = (here: DocumentDetection): Finding[] => stages.flatMap((stage) => rowsIn(stage, here));
 
-/** What the screen reader is told as the run on `document` ends: how many findings wait, that all it found is marked, or that it finished, or nothing when the message area says how it ended. */
+/** What the screen reader is told as the run on `document` ends: how many findings wait; for an empty review, the pages not searched and that all it found is marked; or that it finished, or nothing when the message area says how it ended. */
 function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): string {
   const ended = detection.get(document);
   const count = ended === undefined ? 0 : rowsOf(ended).length;
   if (count > 0) return runAnnouncements.finished(count);
-  if (ended !== undefined && Object.keys(ended.reviews).length > 0) return runAnnouncements.finishedMarked;
+  if (ended !== undefined && showsPanel(ended)) {
+    // The panel holds the lines about pages not searched, which are not read out there.
+    const lines = sectionStages(ended).flatMap((stage) => sectionOf(stage, ended).notice?.text ?? []);
+    return [runAnnouncements.finished(0), ...lines, everythingMarked].join(" ");
+  }
   // An end with nothing to say clears the region, so it no longer says the run is going.
   return document === active && messageLines(ended).length > 0 ? "" : runAnnouncements.finished(0);
 }

@@ -2421,7 +2421,7 @@ control and from whether a run is going or a review is open.
 | Said to a screen reader only, by a visually hidden live region, each once (proposed by the planning session, 11 Dec, not yet the owner's) | As a run starts: "Auto is running on this document." As a stage's review opens: "Pattern findings are ready: 9 to review." or "Model findings are ready: 14 to review."; "Findings are ready: 9 to review." for a run of the pattern stage alone. As the run ends: "Auto has finished.", unless the end shows a line in the message area, which is read out |
 | Hand marking or undo, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo. |
 | Approve, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve. |
-| Approve, a review open | This document has findings waiting. Accept or close them before you approve. |
+| Approve, a review open (its words changed by mark-during-review.md, 23 Dec) | Accept or close this document's findings before you approve. |
 | Auto, a run going on another document | Auto is running on <name>. Wait for it to finish, or stop it there. Its description and hover text, not a line in the message area (owner, 11 Dec, after testing) |
 | Auto, a review open | Accept or close the findings first. |
 | Hand marking or undo, a review open and no run going (owner, 9 Dec; no longer a line in the message area, owner, 11 Dec, after testing) | This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again. |

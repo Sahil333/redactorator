@@ -209,13 +209,12 @@ export const everythingMarked = "Everything Auto found is marked.";
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,
- * and that it ended, with how many findings wait for review when there are any, or that the
- * review it opened is empty (docs/designs/model-stage.md, appendix C, C5).
+ * and that it ended, with how many findings wait for review when there are any
+ * (docs/designs/model-stage.md, appendix C, C5).
  */
 export const runAnnouncements = {
   started: "Auto is running on this document.",
   finished: (findings: number) => (findings === 0 ? "Auto has finished." : `Auto has finished: ${plural(findings, "finding")} to review.`),
-  finishedMarked: `Auto has finished. ${everythingMarked}`,
 };
 
 /** Why Accept and Close wait while a run is going: their description and their hover text (appendix C, C5). */

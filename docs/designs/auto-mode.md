@@ -394,7 +394,8 @@ Asked in a pull request, with no answer recorded:
     everything new ticked (D18). The account number that the hand mark covers
     in part is offered, because no mark of that whole value is there;
     accepting it adds a mark that overlaps the hand mark. If nothing is left
-    to offer, no panel opens and one line says so.
+    to offer, the panel says "Everything Auto found is marked." until the user
+    accepts or closes it.
 
 ### CUJ 5: Approve a document while its findings review is open
 
@@ -569,8 +570,8 @@ list before each record that can be undone.
                           state: running, page 12 of 100
                           when the run ends (finished, stopped
                           or failed): write the run record and,
-                          if it has something to offer, the
-                          hits file
+                          if it found something, the hits
+                          file
                           resolver(hits, marks, rejected
                             values, the user's changes, the
                             characters of the pages with hits)
@@ -878,13 +879,12 @@ the record `findingsResolved`:
     when the Session begins, or, for a document that is prepared again, once
     it has been prepared (section 5);
 *   after each change the user makes in the panel;
-*   after each record that changes the document's marks from outside the
-    panel: an approval that spreads marks in (`approved`), a document
-    prepared again (`documentPrepared`), and marks placed again after a
-    reader change (`reanchored`).
+*   after each change of the document's marks, told by its count of edits, and
+    after a document is prepared again (`documentPrepared`) and marks are
+    placed again after a reader change (`reanchored`), which do not change
+    the count.
 
-If a pass leaves no findings, the effect ends the findings review and deletes
-its stored files (section 5).
+A review stays open when a pass leaves no findings (section 4).
 
 **The Session's new commands** (`engine/api/facade.ts`).
 
@@ -1243,8 +1243,8 @@ an older build stored and six tests open, stays as it is and still reads.
 
 | File | Holds | Written |
 | --- | --- | --- |
-| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run ends with something to offer. A hits file means an open findings review, so a run whose hits are all marked leaves only its run record (R2; until D18, all marked or rejected) |
-| `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When the run ends with something to offer, with no changes yet; then on each change. A run's start removes it |
+| `<document id>.hits.json` | `run` (the run's id), `notSearched`, and the hits | Once, when a run that found something ends, also when marks cover all of it ([mark-during-review.md](./mark-during-review.md), section 2). A hits file means an open findings review |
+| `<document id>.state.json` | Either `{ "kind": "open", "run": ..., "changes": { "<key>": { ... } } }`, or `{ "kind": "dropped", "reason": "reader-changed" }` | When a run that found something ends, with no changes yet; then on each change. A run's start removes it |
 | `<document id>.run.json` | The run record: the run's id, how it ended, the profile, each pack's id and version, the pages not searched, the number of hits per rule, the number of errors. No values | When each run ends, whatever its outcome, also when the Session's closing stopped it, replacing the record before |
 
 Each has its own format name, `redactorator-hits`, `redactorator-findings-state`
@@ -1449,7 +1449,7 @@ run starts a new worker.
 | A validator fails with an error on one value | That value counts as not having passed its check. The error is counted in the page's reply and in the run record. The run goes on |
 | The worker cannot be started, or fails before it ever answered | The run ends as failed with `detector-not-started`. No page was searched, so no panel opens. The `run-failed` notice's line in the notification area gives the sentence for the code |
 | The packs cannot be loaded | The same, with `recognizer-failed` |
-| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13). When it fails on the first page, no page answered, so it is shown as the two rows above: the sentence for the code. When some pages were searched and nothing is left to offer, the "ended early" line shows in the notification area (W2; polish design, piece 2) |
+| The worker fails during a page | The run ends early with `detector-failed`. The hits of the pages that answered are offered, and one line says which pages were not searched (CUJ 13). When it fails on the first page, no page answered, so it is shown as the two rows above: the sentence for the code. When some pages were searched and nothing was found, the "ended early" line shows in the notification area (W2; polish design, piece 2) |
 | A page never answers | The page counter does not move. The app sets no limit (G5). Stop ends the worker, and the run ends early in the same way |
 | The stored text is missing when a run starts | The existing update that prepares the document again starts, and the run is refused with `busy-updating`. With the original gone too, it is refused with `original-missing` |
 | The Session closes during a run | The run is stopped and its hits are lost, as on a reload. Its run record is written, as "stopped". The worker is ended |
@@ -3974,8 +3974,8 @@ Browser test first: `tests/e2e/auto-review.spec.ts`.
     value stays rejected. Redo, then undo again, shows the dialog again.
 *   Approving with the panel open shows the count, proceeds, and leaves the
     panel open; confirming afterwards puts the document back in review.
-*   Approving another document that marks the only found value ends the
-    findings review by itself.
+*   Approving another document that marks the only found value leaves an
+    empty findings review.
 *   Close shows its dialog and keeps nothing.
 *   With a detection fake that answers with a prepared list of hits: hits
     with model evidence and edges inside words are listed, strongest evidence

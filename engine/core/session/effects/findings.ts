@@ -119,7 +119,7 @@ function findingsIn(view: SessionView, document: DocumentId, review: Pick<Resolv
  * Whether a stage found something of its own, marked or not, and so has a findings review
  * (docs/designs/mark-during-review.md, section 2): a hit the pattern stage of its run does not own.
  */
-const foundOwn = (review: Pick<ResolverInput, "hits" | "pages" | "owned">): boolean => resolve({ ...review, changes: new Map(), marks: [], rejected: [] }).length > 0;
+const foundOwn = (review: Pick<ResolverInput, "hits" | "owned">): boolean => resolve({ ...review, pages: new Map(), changes: new Map(), marks: [], rejected: [] }).length > 0;
 
 /** How a stored run ended: as its run record says, or, should that record be another run's, as its pages not searched suggest. */
 function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable<StoredFindings["hits"]> }): RunRecord["ended"] {
