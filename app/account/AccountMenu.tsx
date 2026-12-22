@@ -1,5 +1,6 @@
 import { use, useId, useRef, useState, type ComponentProps } from "react";
 import { MenuItem, MenuPopover } from "../Menu";
+import { ThemeChoice } from "../ThemeChoice";
 import { TourStart } from "../Tour";
 import { useSignedIn } from "./AccountGate";
 import { checkoutAddress, paymentShown } from "./client";
@@ -46,7 +47,7 @@ function TourItems({ onStart, onHide }: { readonly onStart: () => void; readonly
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
  * account's menu: a header with the letter, the address and the plan; the tour's button, until it
- * is hidden for good; then the way to pay or "Manage plan", which opens "Your plan", and "Sign
+ * is hidden for good; the theme; then the way to pay or "Manage plan", which opens "Your plan", and "Sign
  * out". A build that hides payment leaves a paid account's plan and "Manage plan" out. `placement`
  * is "under" in the projects page's header, and "beside" at the foot of an open project's panel
  * strip. Closing "Your plan" gives focus back to the button.
@@ -88,6 +89,8 @@ export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof M
           </span>
         </div>
         {account.tour !== "hidden" && startTour !== undefined && <TourItems onStart={startTour} onHide={() => setTour("hidden")} />}
+        <hr className="mx-1 mb-1 border-rule" />
+        <ThemeChoice />
         <hr className="mx-1 mb-1 border-rule" />
         {planShown &&
           (account.state === "paid" ? (

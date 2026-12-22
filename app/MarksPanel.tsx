@@ -158,8 +158,8 @@ interface ItemTitleProps {
 function ItemTitle({ mark, isNew, lost, onSelect }: ItemTitleProps) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      {isNew && <span className="shrink-0 rounded bg-accent px-1 py-px text-[10px] leading-3 font-medium text-white">New</span>}
-      {lost && <span className="shrink-0 rounded bg-mark px-1 py-px text-[10px] leading-3 font-medium text-white">Mark again</span>}
+      {isNew && <span className="shrink-0 rounded bg-accent px-1 py-px text-[10px] leading-3 font-medium text-paper-raised">New</span>}
+      {lost && <span className="shrink-0 rounded bg-mark px-1 py-px text-[10px] leading-3 font-medium text-paper-raised">Mark again</span>}
       <PageLink page={firstPage(mark.target)} mark={mark.id} onFollow={onSelect} className="block min-h-6 min-w-0 truncate leading-6 hover:underline">
         {markName(mark)}
       </PageLink>
@@ -236,7 +236,7 @@ function ItemOptions({ mark, where, stays, canMark, onKeepHere, onLink }: ItemOp
           disabled={!canMark}
           value={mark.linkId}
           onChange={(event) => onLink(mark, event.target.value)}
-          className="mt-1 block h-7 w-full rounded border border-field bg-white px-2 text-xs placeholder:text-ink-muted disabled:opacity-40"
+          className="mt-1 block h-7 w-full rounded border border-field bg-field-fill px-2 text-xs placeholder:text-ink-muted disabled:opacity-40"
         />
       )}
     </>

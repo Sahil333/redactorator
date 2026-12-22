@@ -169,7 +169,7 @@ function ProjectName({ name, onRename }: { readonly name: string; readonly onRen
       onBlur={() => {
         if (!refocus.current) setEditing(false);
       }}
-      className="h-7 min-w-0 rounded border border-field bg-white px-1.5 text-ink"
+      className="h-7 min-w-0 rounded border border-field bg-field-fill px-1.5 text-ink"
     />
   );
 }

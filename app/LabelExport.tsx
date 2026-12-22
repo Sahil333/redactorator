@@ -8,7 +8,7 @@ interface LabelExportProps {
   readonly onClose: () => void;
 }
 
-const field = "h-8 w-full rounded border border-field bg-white px-2";
+const field = "h-8 w-full rounded border border-field bg-field-fill px-2";
 
 function Field({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -49,7 +49,7 @@ export function LabelExport({ last, onExport, onClose }: LabelExportProps) {
       ref={dialogRef}
       aria-labelledby="label-export-title"
       onClose={onClose}
-      className="m-auto w-96 rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+      className="m-auto w-96 rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
         <h2 id="label-export-title" className="font-display font-semibold text-lg">

@@ -64,7 +64,7 @@ export function Thumbnails({ id, width, pages, images, currentPage, markedPages,
                 className="group flex flex-col items-center gap-1.5 text-xs text-ink-muted"
               >
                 <span
-                  className={`block w-full bg-white ring-1 ${current ? "ring-2 ring-accent" : "ring-rule group-hover:ring-ink-muted"}`}
+                  className={`page-sheet block w-full ring-1 ${current ? "ring-2 ring-accent" : "ring-rule group-hover:ring-ink-muted"}`}
                   style={{ aspectRatio: `${page.width} / ${page.height}` }}
                 >
                   <Thumbnail image={images.get(page.index)} onVisible={() => onVisible(page.index)} />

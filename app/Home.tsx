@@ -103,7 +103,7 @@ function Steps() {
         <li key={step.title} className="flex flex-col gap-2 rounded-lg border border-rule bg-paper-raised p-4">
           <span aria-hidden="true" className="flex gap-1.5">
             {[0, 1, 2].map((sheet) => (
-              <span key={sheet} className="relative block h-11 w-8 border border-rule bg-white">
+              <span key={sheet} className="page-sheet relative block h-11 w-8 border border-rule">
                 <span className={`absolute top-3.5 left-1 h-[3px] w-4 ${sheet < step.marked ? "bg-ink" : "bg-rule"}`} />
               </span>
             ))}
@@ -236,7 +236,7 @@ function RenameField({ name, onDone }: { readonly name: string; readonly onDone:
         if (event.key === "Escape") onDone(undefined);
       }}
       onBlur={() => onDone(undefined)}
-      className="h-8 min-w-0 flex-1 rounded border border-field bg-white px-2 font-display font-semibold text-base"
+      className="h-8 min-w-0 flex-1 rounded border border-field bg-field-fill px-2 font-display font-semibold text-base"
     />
   );
 }
@@ -407,7 +407,7 @@ function DeleteDialog({ listed, onDelete, onClose }: {
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[26rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+      className="m-auto w-[26rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <div className="flex flex-col gap-3">
         <h2 id={titleId} className="font-display font-semibold text-lg wrap-anywhere">
@@ -424,7 +424,7 @@ function DeleteDialog({ listed, onDelete, onClose }: {
               onDelete();
               dialogRef.current?.close();
             }}
-            className="rounded-md bg-mark px-3.5 py-1.5 text-white hover:bg-mark/85"
+            className="rounded-md bg-mark px-3.5 py-1.5 text-paper-raised hover:bg-mark/85"
           >
             Delete project
           </button>

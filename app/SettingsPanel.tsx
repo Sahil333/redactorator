@@ -100,7 +100,7 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto h-[max(26rem,50vh)] max-h-[calc(100vh-2rem)] w-[max(40rem,50vw)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-rule bg-paper-raised text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+      className="m-auto h-[max(26rem,50vh)] max-h-[calc(100vh-2rem)] w-[max(40rem,50vw)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-rule bg-paper-raised text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <div className="grid h-full grid-cols-[10rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-1 border-r border-rule p-3">
@@ -245,7 +245,7 @@ function Switch({ id, on, onSwitch }: { readonly id: string; readonly on: boolea
         aria-hidden="true"
         className="relative h-5 w-9 rounded-full border border-field bg-paper-sunk group-aria-checked:border-accent group-aria-checked:bg-accent"
       >
-        <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-white motion-reduce:transition-none" />
+        <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-paper-raised motion-reduce:transition-none" />
       </span>
     </button>
   );

@@ -312,7 +312,7 @@ export function PageView({
       id={pageFrameId(page.index)}
       // The page's width in points, so tests can turn points into places on screen at any zoom.
       data-points-wide={page.width}
-      className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
+      className="page-sheet relative shrink-0 shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
       {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}

@@ -30,7 +30,7 @@ function RestoredPage({ session, id, page, onFailure }: RestoredPageProps) {
   return (
     <div
       ref={frameRef}
-      className="relative mx-auto max-w-full bg-white shadow-[0_1px_4px_rgb(31_27_22/0.2)]"
+      className="page-sheet relative mx-auto max-w-full shadow-[0_1px_4px_rgb(31_27_22/0.2)]"
       style={{ width: page.width * CSS_PIXELS_PER_POINT, aspectRatio: `${page.width} / ${page.height}` }}
     >
       {image !== undefined && <PageImage image={image} label={`Page ${page.index + 1}`} />}

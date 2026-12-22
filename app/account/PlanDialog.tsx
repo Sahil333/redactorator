@@ -300,7 +300,7 @@ export function PlanDialog({ account, onClose }: { readonly account: Paid; reado
           if (event.key === "Escape") holdWhileCancelling(event);
           keepFocus(event, "a[href], button:enabled");
         }}
-        className="m-auto w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-ink/30"
+        className="m-auto w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
       >
         <div className="flex flex-col gap-3">
           <h2 id={titleId} className="font-display text-lg font-semibold">

@@ -16,7 +16,7 @@ test("with payment off and hidden, a new account adds 11 documents, its menu hol
   await expect(documentButtons(page)).toHaveCount(11);
   await accountButton(page).click();
   const menu = page.getByRole("menu", { name: `Account: ${person.email}` });
-  await expect(menu).toHaveText(`${person.email.charAt(0).toUpperCase()}${person.email}Take the tourSign out`);
+  await expect(menu).toHaveText(`${person.email.charAt(0).toUpperCase()}${person.email}Take the tourThemeLightDarkSystemSign out`);
   await expect(menu).not.toHaveText(/\b(plan|Upgrade|Manage)\b/i);
   expect(countedFor(person.email)).toBe(0);
 });
