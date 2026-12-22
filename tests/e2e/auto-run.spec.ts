@@ -57,7 +57,7 @@ test("on the first run, Run once with these runs with the choice and stores noth
   for (const box of await profileChooser(page).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
 });
 
-test("a run is told to a screen reader as it starts and ends, with nothing in the message area, then lists the card number in the marks panel's place, ticked, and not the near-miss", async ({ page }) => {
+test("a run is told to a screen reader as it starts and ends, with nothing in the message area, then lists the card number in the findings panel, ticked, and not the near-miss", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -70,6 +70,7 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
   await expect(findingRows(page)).toHaveCount(1);
   expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 1 finding to review."]);
   expect((await shown()).filter((text) => text !== "")).toEqual([]);
+  // The marks panel is under its own tab, behind this one.
   await expect(page.getByRole("complementary", { name: "Marks" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Findings" })).toBeVisible();
   await expect(panel).toContainText("1 finding");

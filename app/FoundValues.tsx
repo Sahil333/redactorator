@@ -25,6 +25,8 @@ interface FoundPlaceProps {
   readonly shown: boolean;
   /** Whether it is picked to merge. */
   readonly picked: boolean;
+  /** Brings the findings to the front of the side panel, before the finding is selected or picked there. */
+  readonly onShown: () => void;
   readonly onHover: (on: boolean) => void;
 }
 
@@ -33,7 +35,7 @@ interface FoundPlaceProps {
  * kept in view, also when its page's text arrives only after a step through the places took the
  * pages there.
  */
-function FoundPlace({ page, text, finding, place, span, review, shown, picked, onHover }: FoundPlaceProps) {
+function FoundPlace({ page, text, finding, place, span, review, shown, picked, onShown, onHover }: FoundPlaceProps) {
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
   useEffect(() => {
@@ -42,6 +44,15 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
   const boxes = rangeBoxes(text, span.start, span.end);
   const [first] = boxes;
   if (first === undefined) return null;
+  /** Selects the finding here with its row drawn, whichever panel was in front and whether its group was folded. */
+  const showDrawn = () => {
+    // Let go first, as a folded group opens only when the selected type changes to its own.
+    flushSync(review.deselect);
+    flushSync(() => {
+      onShown();
+      review.show(finding.key, place);
+    });
+  };
   return (
     <>
       {boxes.map((box, index) => (
@@ -51,12 +62,13 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
           aria-hidden="true"
           data-finding=""
           onClick={(event) => {
-            if (asksToPick(event)) review.pick(finding.key, place);
-            else {
+            if (asksToPick(event)) {
+              // Drawn first, so that its live region is there to say the pick.
+              flushSync(onShown);
+              review.pick(finding.key, place);
+            } else {
               review.clearPicks();
-              // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
-              flushSync(review.deselect);
-              flushSync(() => review.show(finding.key, place));
+              showDrawn();
               showRowAtTop(findingRowId(finding.key));
             }
           }}
@@ -75,11 +87,17 @@ function FoundPlace({ page, text, finding, place, span, review, shown, picked, o
         colour={colours[picked ? "picked" : "found"].solid}
         shown={shown}
         onPress={(byKeyboard) => {
+          if (byKeyboard) {
+            showDrawn();
+            document.getElementById(findingTickId(finding.key))?.focus();
+          }
           review.setTicked(finding.key, false);
           review.deselect();
-          if (byKeyboard) document.getElementById(findingTickId(finding.key))?.focus();
         }}
-        onFocus={() => review.show(finding.key, place)}
+        onFocus={() => {
+          onShown();
+          review.show(finding.key, place);
+        }}
         pointer="own"
         onHover={onHover}
       />
@@ -111,9 +129,10 @@ interface FoundValuesProps {
   readonly review: OpenReview;
   /** Whether an edge of the selected finding is being moved, which hides its cross until it settles (useEdgeMoving). */
   readonly moving: boolean;
+  readonly onShown: () => void;
 }
 
-export function FoundValues({ page, text, review, moving }: FoundValuesProps) {
+export function FoundValues({ page, text, review, moving, onShown }: FoundValuesProps) {
   const ticked = review.findings.filter((finding) => finding.ticked);
   const { pointed, point } = usePointed(ticked);
   if (text === undefined) return null;
@@ -133,6 +152,7 @@ export function FoundValues({ page, text, review, moving }: FoundValuesProps) {
               review={review}
               picked={picked.has(`${place}-${finding.key}`)}
               shown={shows(finding.key)}
+              onShown={onShown}
               onHover={(on) => point(on ? finding.key : undefined)}
             />,
           ]

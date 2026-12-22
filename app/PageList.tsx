@@ -26,6 +26,8 @@ interface PageListProps {
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
+  /** A found value is about to be selected, or picked to merge, on its page: its row's panel comes to the front. */
+  readonly onFindingShown: () => void;
   readonly pending: Pending | undefined;
   readonly focus: MarkFocus;
   /** Undefined while the pages take no marks: on the cleaned pages, or while the engine is busy. */
@@ -116,7 +118,7 @@ export function PageList(props: PageListProps) {
           onMark={(target) => props.onMark({ target, selection: undefined })}
           checked={props.checked.filter((place) => place.page === page.index)}
         >
-          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} moving={moving} />}
+          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} onShown={props.onFindingShown} moving={moving} />}
           <SearchMatches page={page} text={texts.get(page.index)} drawn={props.search.get(page.index) ?? []} />
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} moving={edgeMoving} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}

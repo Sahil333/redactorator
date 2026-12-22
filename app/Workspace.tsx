@@ -6,7 +6,7 @@ import type { ChosenFile } from "./incomingFiles";
 import { byPlace, markPages, type Mark } from "../engine/model/marks";
 import type { Tool } from "./marks";
 import { explorerWidth } from "./Explorer";
-import { marksHeadingId, MarksPanel, marksPanelWidth } from "./MarksPanel";
+import { MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
@@ -18,6 +18,7 @@ import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
 import { FindingsPanel } from "./FindingsPanel";
+import { PanelTabs } from "./PanelTabs";
 import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
@@ -26,13 +27,16 @@ import { SearchBar, shownOf, useSearch } from "./SearchBar";
 import type { FindBar } from "./useFindBar";
 import type { OpenReview, ReviewPanel } from "./useFindings";
 import type { Marks } from "./useMarks";
+import type { PanelTabs as Tabs } from "./usePanelTab";
 import { marksOnOriginal } from "./errors";
 
 const THUMBNAILS_ID = "thumbnails";
+const SIDE_PANEL_ID = "side-panel";
+const FINDINGS_PANEL_ID = "findings-panel";
 const MARKS_PANEL_ID = "marks-panel";
 
-/** Moves focus to the marks panel's heading, so a screen reader names the panel that is now there. */
-export const focusMarksPanel = () => document.getElementById(marksHeadingId(MARKS_PANEL_ID))?.focus();
+/** Moves focus to the heading of the panel shown at the right, so a screen reader names it. */
+export const focusSidePanel = () => document.querySelector<HTMLElement>(`#${SIDE_PANEL_ID} > aside:not([hidden]) h2`)?.focus();
 
 /** The side panels' widths in CSS pixels. They outlast one document, so the app keeps them. */
 export interface PanelWidths {
@@ -75,8 +79,10 @@ interface WorkspaceProps {
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
   readonly marks: Marks;
-  /** The document's findings panel, shown in the marks panel's place while it has one. */
+  /** The document's findings panel, shown beside the marks panel, each under its tab, while it has one. */
   readonly panel: ReviewPanel | undefined;
+  /** Which of those two tabs is in front. */
+  readonly tabs: Tabs;
   /** That panel's findings review, whose findings the pages show. */
   readonly findings: OpenReview | undefined;
   readonly review: Review;
@@ -94,6 +100,8 @@ interface WorkspaceProps {
   readonly find: FindBar;
   /** Why marks can't be changed now, while a run or a review locks them or the cleaned pages show. */
   readonly locked: string | undefined;
+  /** Why a run or a review locks the marks, whichever pages show; undefined while neither does. */
+  readonly lockedByRun: string | undefined;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -167,6 +175,7 @@ export function Workspace(props: WorkspaceProps) {
                 texts={viewer.texts}
                 marks={shownMarks}
                 review={output === undefined ? props.findings : undefined}
+                onFindingShown={() => props.tabs.show("findings")}
                 pending={marks.pending}
                 focus={marks}
                 tool={editing ? props.tool : undefined}
@@ -193,35 +202,57 @@ export function Workspace(props: WorkspaceProps) {
 
 /**
  * Once the document's findings panel has gone, confirmed or closed, its button that held focus has
- * gone with it: focus moves to the marks panel that takes its place. Opening a document moves none.
+ * gone with it: focus moves to the marks panel, which then stands alone. Opening a document moves none.
  */
 function useFocusAfterFindings(open: boolean) {
   const wasOpen = useRef(open);
   useEffect(() => {
     const closed = wasOpen.current && !open;
     wasOpen.current = open;
-    if (closed && document.activeElement === document.body) focusMarksPanel();
+    if (closed && document.activeElement === document.body) focusSidePanel();
   }, [open]);
 }
 
 /**
- * The marks panel at the right, or the findings panel in its place while a findings review is open
- * or a run that has a model stage goes, and the splitter that resizes it. Neither changes anything
- * while the cleaned pages show.
+ * The marks panel at the right, and the splitter that resizes it. While a findings review is open,
+ * or a run that has a model stage goes, the findings panel is there too, each under its tab: both
+ * stay in the page, so what is folded, picked or open in one is kept while the other is in front.
+ * Neither changes anything while the cleaned pages show.
  */
-function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
+function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling, lockedByRun }: WorkspaceProps) {
   useFocusAfterFindings(panel !== undefined);
   const cleaned = output !== undefined;
   const label = panel === undefined ? "Resize the marks panel" : "Resize the findings panel";
   return (
     <>
-      <Splitter label={label} panel={MARKS_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
-      {panel === undefined ? (
+      <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
+      <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
+        {panel !== undefined && (
+          <>
+            <PanelTabs
+              tabs={tabs}
+              items={[
+                { tab: "findings", name: "Findings", panel: FINDINGS_PANEL_ID, count: panel.review.findings.length },
+                { tab: "marks", name: "Marks", panel: MARKS_PANEL_ID, count: marks.marks.length },
+              ]}
+            />
+            <FindingsPanel
+              id={FINDINGS_PANEL_ID}
+              behind={tabs.front !== "findings"}
+              panel={panel}
+              typeOptions={marks.typeOptions}
+              {...(cleaned && { locked: "Findings can be changed on the original pages." })}
+            />
+          </>
+        )}
+        {/* Afresh as the findings come and go, so the marks just accepted show, whatever view or fold was chosen before. */}
         <MarksPanel
+          key={panel === undefined ? "alone" : "tabbed"}
           id={MARKS_PANEL_ID}
-          width={widths.marks}
+          front={panel && tabs.front}
           marks={marks.marks}
           canMark={canMark && !cleaned}
+          lockedByRun={lockedByRun}
           hidden={review.hidden}
           reach={review.reach}
           images={images}
@@ -241,15 +272,7 @@ function SidePanel({ output, marks, review, panel, widths, onWidths, canMark, im
             }}
           />
         </MarksPanel>
-      ) : (
-        <FindingsPanel
-          id={MARKS_PANEL_ID}
-          width={widths.marks}
-          panel={panel}
-          typeOptions={marks.typeOptions}
-          {...(cleaned && { locked: "Findings can be changed on the original pages." })}
-        />
-      )}
+      </div>
     </>
   );
 }

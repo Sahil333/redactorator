@@ -77,8 +77,8 @@ The app has three screens:
 
 Auto mode lives in the Workspace: the Auto button and the patterns chip in
 the top bar (`AutoControls`, `Patterns`), and the findings panel, which
-takes the marks panel's place while a document's findings review is open
-(`FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
+shows under a tab beside the marks panel's while a document's findings review is
+open (`PanelTabs`, `FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
 unticks, picks another type, moves an edge or merges findings, and confirms;
 the engine then turns the ticked found values into marks. Which identifiers each choice adds
 is listed in [engine/detect/README.md](../engine/detect/README.md).
@@ -274,7 +274,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 ### Workspace and review
 
 - `Workspace`, `PanelWidths`, `initialWidths`, `Review` (Workspace.tsx): the open
-  document view (thumbnails, pages, marks panel), showing either the original
+  document view (thumbnails, pages, the side panel), showing either the original
   pages with their marks or the checked cleaned pages.
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header, ordered by the
   steps of the work in six groups with a thin line between them and no
@@ -439,8 +439,14 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   stage found anything), for both the message area and the end of a run's
   announcement. It keeps the sentence for a refused Run, Confirm or
   Close, and whether the popover must ask for a profile first.
-- `FindingsPanel` (FindingsPanel.tsx): the findings panel, in the marks
-  panel's place: a checkbox that ticks or unticks every row of every section,
+- `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
+  the side panel while a document has a findings panel, "Findings 23" and "Marks
+  4" (docs/designs/panels-and-page.md, section 13), and which is in front:
+  Findings each time the panel appears or the user comes back to the document,
+  and when a found value is selected, or picked to merge, on its page. `Workspace.tsx:SidePanel`
+  keeps both panels in the page, the one behind `hidden`.
+- `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
+  tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,
   "Findings" and its count, then each section: its header (a heading, naming a
   group), its notice in a warning box (the pages a stage did not read, yellow
   when stopped, red when an error ended it; or that the model could not be
@@ -618,7 +624,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   "This document", "Whole project" and "New". "Whole project"
   (`MarksPanel.tsx:ProjectList`) lists the values hidden across the project and
   how many places and documents each reaches. Delete on a row removes it while
-  marks can be changed (`MarksPanel.tsx:removeOnDelete`).
+  marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
+  document has a findings panel, its heading is for screen readers only. With no
+  marks it says how to make one, or, while a run or a review locks them, the
+  lock's sentence.
 - `Tool`, `MIN_BOX_POINTS`, `Pending`, `pagesLabel` (marks.ts): the mark tool
   type, the smallest box size (3 pt), the shape of a mark that waits for its
   type, and the page-range label. `markShapes(target, page, text)`: where a mark
@@ -677,8 +686,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   surface presses it on a click, and a drag that starts on it draws or
   selects as anywhere else.
 - `FoundValues` (FoundValues.tsx): the open findings review's ticked values
-  on a page, dashed; a click selects the finding at that place and scrolls its
-  row to the top of the panel, and each place's cross unticks it, which takes
+  on a page, dashed; a click selects the finding at that place, brings the
+  Findings tab forward and scrolls its row to the top of the panel, and each place's cross unticks it, which takes
   it off the page.
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
   diagonally above a mark's or found value's end, in a 24-pixel click area
@@ -810,10 +819,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   is one element as Auto and as Stop, so focus stays on it; focus left with
   nowhere to go as a run starts or ends, such as after a notification's Run,
   moves to it. Dismissing a message moves focus to the next message's first
-  button, or else to the marks panel's heading.
+  button, or else to the heading of the side panel in front
+  (`Workspace.tsx:focusSidePanel`).
   Once Confirm or Close takes the findings panel away, focus left with nowhere
   to go moves to the marks panel's heading, so a screen reader names the
-  panel now there; opening a document moves no focus
+  panel now alone there; opening a document moves no focus
   (`Workspace.tsx:useFocusAfterFindings`).
 - Theme (`theme.ts`, `ThemeChoice.tsx`, `styles.css`): Light, Dark or System,
   a switch of three `menuitemradio`s in the account menu that leaves the menu

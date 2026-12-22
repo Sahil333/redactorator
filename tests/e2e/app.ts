@@ -184,7 +184,7 @@ export async function approvalLands(page: Page, headsUp: RegExp | undefined): Pr
 /** Opens `file` from the explorer in its tab. */
 export async function show(page: Page, file: string): Promise<void> {
   await inExplorer(page, file).click();
-  await expect(page.getByRole("tab", { selected: true })).toHaveText(new RegExp(literally(file)));
+  await expect(frontTab(page)).toHaveText(new RegExp(literally(file)));
 }
 
 /**

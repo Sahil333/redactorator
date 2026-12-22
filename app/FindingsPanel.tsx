@@ -3,13 +3,15 @@ import type { MarkTypeOption } from "../engine/model/markTypes";
 import { CloseFindingsDialog } from "./CloseFindingsDialog";
 import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import { FindingRow } from "./FindingRow";
+import { headingFocus } from "./PanelTabs";
 import { PanelNotice } from "./RunNotices";
 import { groupByType, TypeGroups, useFolded, type GroupHeading } from "./TypeGroups";
 import type { OpenReview, PanelSection, ReviewPanel } from "./useFindings";
 
 interface FindingsPanelProps {
   readonly id: string;
-  readonly width: number;
+  /** Whether the Marks tab is in front of it. */
+  readonly behind: boolean;
   readonly panel: ReviewPanel;
   /** Every type a mark can have, for a finding's type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
@@ -72,16 +74,17 @@ function MergeBar({ review, onCleared }: { readonly review: OpenReview; readonly
 }
 
 /**
- * A document's findings panel, in the marks panel's place: the rows of every stage's findings
+ * A document's findings panel, under the Findings tab: the rows of every stage's findings
  * review in one list, a section per stage under a header that says where the stage is, and one
  * Close and one Accept for them all (docs/designs/model-stage.md, appendix C). A run of the
- * pattern stage alone has one section and no header, as in phase 4.
+ * pattern stage alone has one section and no header, as in phase 4. The tab names it, so its
+ * heading is for screen readers.
  */
-export function FindingsPanel({ id, width, panel, typeOptions, locked }: FindingsPanelProps) {
+export function FindingsPanel({ id, behind, panel, typeOptions, locked }: FindingsPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    // The run's Stop button is gone: focus that had nowhere to go comes here, and no other is taken.
+    // The run's Stop button is gone, or the marks panel is now behind this one: focus that had nowhere to go comes here, and no other is taken.
     if (document.activeElement === document.body) headingRef.current?.focus();
   }, []);
 
@@ -89,11 +92,11 @@ export function FindingsPanel({ id, width, panel, typeOptions, locked }: Finding
   const ticked = review.findings.filter((finding) => finding.ticked).length;
   const [only] = panel.sections;
   return (
-    <aside id={id} aria-label="Findings" data-tour="findings" className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width }}>
+    <aside id={id} aria-label="Findings" data-tour="findings" hidden={behind} className="flex min-h-0 flex-1 flex-col">
       <fieldset disabled={locked !== undefined} className="contents">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+        <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${headingFocus}`}>
           <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
-          <h2 ref={headingRef} tabIndex={-1} className="flex-1 font-display font-semibold text-lg">
+          <h2 ref={headingRef} tabIndex={-1} className="sr-only">
             Findings
           </h2>
           <span className="text-xs text-ink-muted">{panel.count}</span>

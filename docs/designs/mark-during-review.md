@@ -2,7 +2,7 @@
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Approved by the owner section by section on 2026-12-23, then
-    changed the same day after a review. Not built.
+    changed the same day after a review. Slices 1 and 2 are built.
 *   **Date:** 2026-12-23
 
 --------------------------------------------------------------------------------
@@ -667,11 +667,11 @@ without the lock is done before it, or in the same pull request.
 | Slice | What the user sees after it |
 |---|---|
 | **1. The page** | The cross above the line, boxes with a solid outline, Undo naming steps on marks |
-| **2. The tabs** | Findings and Marks as tabs. During a review the Marks tab can be read but not changed |
+| **2. The tabs** | Findings and Marks as tabs. During a review the Marks tab can be read but not changed. Selecting a found value on the page brings Findings forward |
 | **3. The order of undo** | One change: a tick clears the redo of a mark undone before the run |
 | **4. When a review ends** | A review stays, also when empty, until Accept or Close |
 | **5. Marking during a review** | Marking with every tool, Undo and the Marks tab's controls work during a run and a review |
-| **6. What the app says** | The line about findings not accepted, the announcement of a hand mark, tabs that come forward |
+| **6. What the app says** | The line about findings not accepted, the announcement of a hand mark, tabs that come forward for a selected mark, an undo and a redo |
 
 In the tables, "the marks' history" and "the review's history" are the two lists
 of steps of section 3. Each has an undo half and a redo half.
@@ -705,22 +705,22 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | `app/EdgeHandles.tsx` | 1 | `HANDLE_REACH` is no longer shared with the cross |
 | `app/pageTargets.ts` | 5 | New. What lies under a point, in the order of section 4's table from the mark's cross down. Edge handles are not in it, as they take the pointer themselves |
 | `app/usePointerMarking.ts` | 5 | Uses it for marks and found values: pointing, clicking, a drag from a found value, the crosses, and Cmd or Ctrl with a click |
-| `app/FoundValues.tsx` | 2, 5 | Slice 2: unticking by keyboard brings the Findings tab forward before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
-| `app/PageList.tsx` | 5 | Passes the review, and whether an edge is being moved, which hides the cross, to `PageView` |
+| `app/FoundValues.tsx` | 2, 5 | Slice 2: selecting a found value, by a click or by its cross taking focus, brings the Findings tab forward, as picking one to merge does, since the merge bar is there; a click then has its row at the top, which slice 1's scrolling could not do in a hidden tab. Unticking by keyboard does so too, and opens the row's group if it is folded, before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
+| `app/PageList.tsx` | 2, 5 | Slice 2: passes what brings the Findings tab forward to `FoundValues`. Slice 5: passes the review, and whether an edge is being moved, which hides the cross, to `PageView` |
 | `app/useMarks.ts` | 5, 6 | Slice 5: selecting a mark lets go of the selected finding. Slice 6: "Marked Heron" after a new mark |
 
 #### App: the panel, undo and words
 
 | File | Slice | What changes, and why |
 |---|---|---|
-| `app/PanelTabs.tsx` | 2 | New. The two tabs and the panels under them, one hidden. Its keys follow `app/DocumentTabs.tsx` |
-| `app/usePanelTab.ts` | 2, 6 | New. Which tab is in front on the open document. Findings when the findings panel appears and each time the user comes back. Slice 6: set by a selection on the page, an undo or a redo |
-| `app/Workspace.tsx` | 2, 5 | Slice 2: `SidePanel` shows the tabs while there is a findings panel. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has. Slice 5: marking no longer asks whether the worker is ready |
+| `app/PanelTabs.tsx` | 2 | New. The row of the two tabs, with their counts. Its keys follow `app/DocumentTabs.tsx` |
+| `app/usePanelTab.ts` | 2, 6 | New. Which tab is in front on the open document. Findings when the findings panel appears, each time the user comes back, and when a found value is selected on the page. Slice 6: set by a selected mark, an undo or a redo |
+| `app/Workspace.tsx` | 2, 5 | Slice 2: `SidePanel` shows the tabs while there is a findings panel, over both panels, one hidden. Focus left in the marks panel as findings come in front of it goes to the Findings heading. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has, and resizes the box around them. Slice 5: marking no longer asks whether the worker is ready |
 | `app/FindingsPanel.tsx` | 2, 4 | Slice 2: its heading is for screen readers only while the tabs show. Slice 4: "Everything Auto found is marked.", and Accept and Close without a dialog on an empty review |
 | `app/MarksPanel.tsx` | 2 | The same for its heading. During a review it says the lock's sentence in place of "Select text or draw a box on a page to mark it.", until slice 5 |
 | `app/useFindings.ts` | 5 | A way to let go of the selected finding, and selecting one lets go of the selected mark |
 | `app/reviewSteps.ts` | 1, 6 | Renamed `undoSteps.ts`. Slice 1: the words of steps on marks, and what comes into view and is selected after one. Slice 6: which tab comes forward |
-| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`. Slice 5: the tools no longer look at the lock. Slice 6: the announcement of a mark, and the count for the line about findings not accepted |
+| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`, in one hook with the panels' widths. Slice 5: the tools no longer look at the lock. Slice 6: the announcement of a mark, and the count for the line about findings not accepted |
 | `app/errors.ts` | 4, 5 | Slice 4: Approve's sentence. Slice 5: the sentence of Undo at its limit, in place of the lock's sentences for marking |
 | `app/TopBar.tsx` | 5 | The tools carry no reason. Undo carries its sentence only when earlier steps lie behind the limit |
 | `app/SearchBar.tsx` | 5 | A run or a review no longer turns Mark all off. Its other conditions stay |
@@ -737,9 +737,9 @@ New specs:
 *   **`tests/e2e/panel-tabs.spec.ts`** (slices 2 and 6). Slice 2: the tabs by mouse
     and keyboard, their counts, folded groups and picks kept over a switch,
     Findings in front again after another document, no Accept or Close under
-    Marks, and focus after unticking by keyboard with Marks in front. Slice 6:
-    which tab comes forward after a click, an undo and a redo of each kind of
-    step.
+    Marks, Findings in front after a click on a found value, and focus after
+    unticking by keyboard with Marks in front. Slice 6: which tab comes forward
+    after a click on a mark, an undo and a redo of each kind of step.
 *   **`tests/e2e/mark-in-review.spec.ts`** (slices 5 and 6), below.
 
 Specs that change, and why. The list was made by reading, so the run of each

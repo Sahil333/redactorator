@@ -269,7 +269,7 @@ export const tourSteps: readonly TourStep[] = [
       hands.raise();
       await hands.wait(600);
       await clickOn(hands, () => inDialog("Accept"));
-      await hands.until(() => target("marks"));
+      await hands.until(() => (target("accept") === undefined ? true : undefined));
     },
   },
   {
