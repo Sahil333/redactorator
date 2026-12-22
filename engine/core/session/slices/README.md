@@ -30,7 +30,8 @@ and the facade do that.
     `joining`, the token of the newest step while a record may still join it.
   - `Keeping<P, S, T>`: how a history keeps its steps: `stepping`, the record
     that undoes or redoes; `undoable`, the document an undoable record
-    changes, its tag and its `join` token; `snapshot`; `restored`, the record
+    changes, its tag, worded from the record and the wrapped part before it,
+    and its `join` token; `snapshot`; `restored`, the record
     that brings a snapshot back; `amended`, how a record changes a document's
     snapshots in place, adding no step and keeping redo; `ends`, the documents
     whose history a record ends.
@@ -38,9 +39,11 @@ and the facade do that.
   - `withNoHistory(present)`, `stepsOf(part, document)`,
     `canStep(part, document, direction)`.
 - `index.ts`: `marksKeeping`, the marks' history: a snapshot is a document's
-  `marks` and `shown` (`Edits`), its tag a `MarkStep`, `{ kind: "edit" }` or
-  `{ kind: "findings", run, values, marks }`, the run's id and its Accept's
-  counts.
+  `marks` and `shown` (`Edits`), its tag a `MarkStep`: an `EditStep`, which
+  says what the user did, the value, unless it is a box, and the id of its
+  first mark, a new mark's from the record and the others' from the marks
+  before it (`editStep`); or `{ kind: "findings", run, values, marks }`, the
+  run's id and its Accept's counts.
 - `findings.ts`: `reviewKeeping`, the history of a document's findings
   reviews (docs/designs/review-undo.md): a snapshot is each open stage's
   `changes` (`ReviewEdits`), its tag the record's `ReviewStep`; `reviewUndo`

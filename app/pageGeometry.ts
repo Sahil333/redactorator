@@ -72,6 +72,15 @@ export const findingPlaceId = (key: string, place: number) => `finding-${place}-
 /** The DOM id of a finding's tick in its row, where keyboard focus goes once its cross on the page has unticked it. */
 export const findingTickId = (key: string) => `tick-${key}`;
 
+/** The DOM id of a finding's row in the findings panel. */
+export const findingRowId = (key: string) => `finding-row-${key}`;
+
+/** The DOM id of the row in the marks panel of the item `key` (itemKey). */
+export const markRowId = (key: string) => `mark-row-${key}`;
+
+/** Scrolls a panel's row to the top of its list, or as near as the list's end allows. */
+export const showRowAtTop = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start", inline: "nearest" });
+
 /** Brings a found value's place to the middle of the pages pane, or its page's top while the page's text is not drawn. */
 export const showFindingPlace = (key: string, place: number, page: PageIndex) =>
   (document.getElementById(findingPlaceId(key, place)) ?? document.getElementById(pageFrameId(page)))?.scrollIntoView({ block: "center", inline: "nearest" });

@@ -1,6 +1,7 @@
-import type { ReviewStep, UndoStep } from "../../../api/state";
+import type { EditStep, ReviewStep, UndoStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
-import { everyDocument, type Project } from "../../../model/project";
+import { byPlace, itemKey, type Mark } from "../../../model/marks";
+import { everyDocument, type DocumentId, type Project } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
 import type { Edits, ReviewEdits, SessionChange } from "../changes";
@@ -50,8 +51,41 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   ocr: firstOcr,
 });
 
-/** What a step of a document's marks undoes: an edit, or the marks a run's Accept made, with its counts. */
+/** What a step of a document's marks undoes: a change of them by the user, or the marks a run's Accept made, with its counts. */
 type MarkStep = Exclude<UndoStep, ReviewStep>;
+
+const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
+
+/** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
+const named = ({ id, target }: Mark): Pick<EditStep, "kind" | "text" | "mark"> => ({ kind: "edit", mark: id, ...(target.kind === "text" && { text: target.text }) });
+
+/** The first mark, in page order, of the item in `document` that `isOne` tells one of. */
+function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {
+  const marked = documentIn(part, document)?.marks ?? [];
+  const one = marked.find(isOne);
+  return one && marked.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
+}
+
+type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "keptHere" }>;
+
+/** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the marks before it. */
+function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
+  switch (change.type) {
+    case "markAdded": {
+      const [first] = change.marks;
+      return first && { ...named(first), change: "marked", marks: change.marks.length };
+    }
+    case "markRemoved":
+    case "markRetyped": {
+      const first = firstOf(before, change.document, ({ id }) => id === change.markId);
+      return first && { ...named(first), change: change.type === "markRemoved" ? "removed" : "type" };
+    }
+    case "keptHere": {
+      const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
+      return first && { ...named(first), change: "keptHere" };
+    }
+  }
+}
 
 /**
  * How a document's marks keep their undo and redo: a step keeps its `marks` and `shown`. A label
@@ -63,13 +97,15 @@ type MarkStep = Exclude<UndoStep, ReviewStep>;
  */
 const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   stepping: (change) => (change.type === "undo" || change.type === "redo" ? { document: change.document, direction: change.type } : undefined),
-  undoable(change) {
+  undoable(change, before) {
     switch (change.type) {
       case "markAdded":
       case "markRetyped":
       case "markRemoved":
-      case "keptHere":
-        return { document: change.document, tag: { kind: "edit" } };
+      case "keptHere": {
+        const tag = editStep(change, before);
+        return tag && { document: change.document, tag };
+      }
       case "findingsApplied":
         return change.marks.length === 0
           ? undefined
@@ -78,8 +114,8 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
         return undefined;
     }
   },
-  snapshot({ project }, id) {
-    const document = everyDocument(project).find((each) => each.id === id);
+  snapshot(part, id) {
+    const document = documentIn(part, id);
     return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
   },
   restored: (document, edits) => ({ type: "restored", document, ...edits }),

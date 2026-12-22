@@ -23,10 +23,6 @@ export function pagesLabel(target: MarkTarget): string {
   return last === first ? `page ${first}` : `pages ${first}–${last}`;
 }
 
-/** Page order: by first page, and on one page text by where it starts. */
-export const byPlace = (a: Mark, b: Mark) =>
-  firstPage(a.target) - firstPage(b.target) || (a.target.kind === "text" && b.target.kind === "text" ? a.target.pieces[0].start - b.target.pieces[0].start : 0);
-
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** "page 4", or "pages 1, 2 and 4", for page numbers in order. */

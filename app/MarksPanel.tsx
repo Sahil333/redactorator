@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import { anchorOf } from "../engine/model/images";
-import { firstPage, itemKey, markKey, markName, markPages, type Mark } from "../engine/model/marks";
-import { byPlace, pagesLabel, pagesList, plural } from "./marks";
+import { byPlace, firstPage, itemKey, markKey, markName, markPages, type Mark } from "../engine/model/marks";
+import { pagesLabel, pagesList, plural } from "./marks";
 import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
 import { placesText, PlaceSteps } from "./PlaceSteps";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
-import { showMark } from "./pageGeometry";
+import { markRowId, showMark } from "./pageGeometry";
 import type { HiddenValue } from "../engine/model/project";
 import type { Reach } from "../engine/model/spread";
 import type { PanelWidth } from "./Splitter";
@@ -256,6 +256,7 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
   return (
     <li
       ref={rowRef}
+      id={markRowId(itemKey(mark))}
       data-item={itemKey(mark)}
       onKeyDown={(event) => removeOnDelete(event, canMark, onRemove)}
       onPointerEnter={() => onHighlight(mark.id)}

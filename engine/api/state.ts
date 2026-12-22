@@ -193,8 +193,19 @@ export type ReviewStep =
   | { readonly kind: "review"; readonly change: "merged"; readonly key: string; readonly text: string; readonly first: string }
   | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
 
-/** What one undo or redo on a document acts on: an edit, the Accept of a run, or a step of its open findings review. */
-export type UndoStep = { readonly kind: "edit" } | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
+/**
+ * A step on a document's marks: the user made `marks` marks, not counting the places a spread
+ * added; or removed a value's marks, changed their type, or kept the value visible here ("Don't
+ * hide here"). `text` is the value, absent for a box; `mark` the id of the first of the marks made,
+ * or of the value's marks in page order.
+ */
+export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
+  | { readonly change: "marked"; readonly marks: number }
+  | { readonly change: "removed" | "type" | "keptHere" }
+);
+
+/** What one undo or redo on a document acts on: a step on its marks, the Accept of a run, or a step of its open findings review. */
+export type UndoStep = EditStep | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
 
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
@@ -211,7 +222,7 @@ export interface DocumentDetection {
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /**
    * What undo on this document takes back: while a findings review is open, a step of it;
-   * otherwise an edit, or the Accept of run `run`, which marked `values` ticked values of every
+   * otherwise a step on its marks, or the Accept of run `run`, which marked `values` ticked values of every
    * stage's review in `marks` marks. Absent when there is nothing to undo.
    */
   readonly nextUndo?: UndoStep;

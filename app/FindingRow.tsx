@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { Evidence, Finding } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
-import { findingTickId, showFindingPlace } from "./pageGeometry";
+import { findingRowId, findingTickId, showFindingPlace } from "./pageGeometry";
 import { placesText, PlaceSteps } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
@@ -231,6 +231,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
     // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
     <li
       ref={rowRef}
+      id={findingRowId(finding.key)}
       data-key={finding.key}
       data-text={finding.text}
       data-identifier={finding.type}

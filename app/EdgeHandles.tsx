@@ -56,8 +56,8 @@ function movedTo(span: FindingPlace, edge: Edge, offset: number): FindingPlace |
 
 const steps: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
 
-/** How far, in CSS pixels, an edge handle takes the pointer on either side of its edge; a found value's cross sits past it (PlaceCross). */
-export const HANDLE_REACH = 5;
+// How far, in CSS pixels, an edge handle takes the pointer on either side of its edge.
+const HANDLE_REACH = 5;
 
 // Handles are placed as shares of the page, as the marks are.
 const handleStyle = (page: PageModel, box: Box, edge: Edge) => ({
@@ -169,7 +169,8 @@ function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, 
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="group absolute flex cursor-ew-resize touch-none justify-center outline-none"
+      // Over the crosses: that of the value a line below can reach this handle (docs/designs/mark-during-review.md, section 4).
+      className="group absolute z-10 flex cursor-ew-resize touch-none justify-center outline-none"
       style={handleStyle(page, box, edge)}
     >
       {/* No box around the handle, which would cover the letters beside it: with keyboard focus the bar grows thicker. */}

@@ -26,7 +26,7 @@ interface PointerMarkingOptions {
   readonly onMark: (target: MarkTarget) => void;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
   /** A click that did not drag: the mark under it, or none. */
-  readonly onSelect: (mark: Mark["id"] | undefined) => void;
+  readonly onSelect: (mark: Mark | undefined) => void;
   /** The marks whose cross shows. Their crosses take no pointer, so the surface does it for them. */
   readonly crosses: ReadonlySet<Mark["id"]>;
   /** A click on a mark's cross. */
@@ -54,7 +54,7 @@ export function usePointerMarking({ page, tool, marks, highlighted, onMark, onHi
 
   const pointAt = (event: MouseEvent): Point =>
     pointOnPage(page, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-  const markAt = (point: Point) => marks.find((mark) => boxesOn(mark.target, page.index).some((box) => contains(box, ...point)))?.id;
+  const markAt = (point: Point) => marks.find((mark) => boxesOn(mark.target, page.index).some((box) => contains(box, ...point)));
   /** The mark whose shown cross is under the pointer. */
   const crossAt = (event: MouseEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -84,7 +84,7 @@ export function usePointerMarking({ page, tool, marks, highlighted, onMark, onHi
     }
     const cross = crossAt(event);
     if (cross?.id !== crossUnder) setCrossUnder(cross?.id);
-    const under = cross?.id ?? markAt(point);
+    const under = (cross ?? markAt(point))?.id;
     if (under !== highlighted) onHighlight(under);
   }
 

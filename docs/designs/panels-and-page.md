@@ -24,6 +24,13 @@ handle; a click on a marks row's value selects
 it, so two rows no longer stay highlighted; and the Stand-ins tab's search
 field no longer shrinks. Sections 5 and 7 say what they changed.
 
+On 2026-12-23 the cross moved above the value's line of text
+([mark-during-review.md](./mark-during-review.md), section 4), and the owner
+sent four more changes: the cross of a found value, and a click away from the
+found values, unselect the selected one; a click on the page brings its row to
+the top of the panel; the document list can be made wider or narrower; and a
+document's full name shows on hover. Sections 5, 7 and 12 say what they are.
+
 Where this document differs from [auto-mode-polish.md](./auto-mode-polish.md),
 [model-stage.md](./model-stage.md) (appendix C) or
 [pseudonyms-and-restore.md](./pseudonyms-and-restore.md) (section 8), this one
@@ -62,7 +69,8 @@ takes precedence; each of those says so where it changed.
 ## 5. A click on the page
 
 *   **A click that does not drag,** on a mark, highlights its row in the
-    marks panel and brings the row into view. The highlight stays until
+    marks panel and scrolls the row to the top of the list, or as near as the
+    end of the list allows, also when it was in view. The highlight stays until
     another click: on another mark, or on the page away from any mark, which
     clears it. While it stays, the mark is drawn stronger, with its type on
     its tag, and its cross shows.
@@ -71,9 +79,12 @@ takes precedence; each of those says so where it changed.
     click.
 *   **In a findings review,** a click on a found value selects its row at
     the place clicked, as the row's link does at the first place: the row is
-    current, tinted and brought into view, the edge handles show, and the
-    place clicked is filled. Focus stays where it was, so a click on the
-    page never jumps to the first place's handle.
+    current, tinted and scrolled to the top of the list, the edge handles
+    show, and the place clicked is filled. Focus stays where it was, so a
+    click on the page never jumps to the first place's handle.
+*   **A click anywhere else in the page view** unselects it: its edge handles
+    go, and its row is no longer current. So does a press on a found value's
+    cross. Its tick stays as it is, and so do findings picked to merge.
 *   **A click on a row's value** in the marks panel selects its mark at the
     first place in page order, as a click on that mark on the page does, and
     brings it into view. One row is selected at a time: a click on another
@@ -94,25 +105,33 @@ takes precedence; each of those says so where it changed.
     a click there does nothing. It is ticked again from its row, or with
     Undo. While its row is selected, its edge handles show at its places, as
     a ticked one's do; nothing else of it does.
-*   **Where it sits and how it looks:** beside the end of the first box of
-    the mark, or of the found value's place, on each page it reaches, level
-    with the box's middle, joined to the outline by a short stem. It is a
+*   **Where it sits and how it looks:** diagonally above the end of the first
+    box of the mark, or of the found value's place, on each page it reaches,
+    up and to the right of the box's corner, which it nearly touches. It is a
     14-pixel circle in the outline's colour, red, or blue for a new mark and
     for a found value picked to merge, with a white ×. An invisible 24-pixel
-    square takes its click, so it keeps the 24-pixel target size; it starts
-    just past the 5 pixels beyond the edge where a selected value's end edge
-    handle takes the pointer, so the cross and the handle never share it.
-    Zoomed out, it can cover the start of the next word while it shows. A
-    mark's cross at the page's edge comes in over the box, so its area stays
-    on the page. It is named "Remove Jane Roe" or "Untick 7788 2211".
+    square, with the circle in its lower left corner, takes its click, so it
+    keeps the 24-pixel target size. That corner is on the box's upper corner, so it
+    covers neither the next word nor the value's own edge handles. On a page's
+    first line, where there is no room above, it goes diagonally below the box,
+    and at a page's side it is moved in so that it stays on the page. While it
+    shows it can cover the line above just past the value's end, or the line
+    below on a page's first line; a press there still unticks or
+    removes the value, and Undo takes it back (owner, 2026-12-23). It is named
+    "Remove Jane Roe" or "Untick 7788 2211".
+*   **The tag that names a mark's type** stays above the start of the value.
+    Where the value is too short for the tag and the cross, the tag moves left
+    until it ends where the cross's square begins, but never off the
+    page.
 *   **When it shows:** while its mark or value is pointed at and for 0.4
     seconds after, so the pointer can reach it, while the pointer is on the
     cross, while the mark is clicked or highlighted from its row, while the
     found value is selected, and with keyboard focus. Hidden, it takes no clicks, so it never covers the text
     beside it. It is always in the tab order, after its page.
-*   **A selected found value shows its cross and its edge handles side by
-    side:** a drag anywhere on the end handle moves the edge, and a click on
-    the cross unticks the value.
+*   **A selected found value shows its cross and its edge handles:** a drag
+    anywhere on a handle moves the edge, and a click on the cross unticks the
+    value. Where the cross of another place, a line below, reaches a handle,
+    the handle takes the pointer.
 *   **A drag that starts on a mark's cross** selects text or draws a box,
     as anywhere else on the page; only a click on it presses it. The page
     under the cross takes the pointer for it, and shows the pointer's hand
@@ -145,6 +164,14 @@ takes precedence; each of those says so where it changed.
 *   **A screen reader** hears the place and its page as it changes: "Place
     2 of 12, page 2".
 
+## 12. The document list
+
+*   **Its width** is set as the page list's and the marks panel's are: by
+    dragging the line at its side, or with the arrow keys, Home and End while
+    the line has focus, from 160 to 480 pixels. It starts at 223, and is kept
+    while the project is open, also while the list is hidden.
+*   **A name too long for the list** is cut short, and shows in full on hover.
+
 ## Order of decisions
 
 | Point | Choice | Date |
@@ -158,3 +185,7 @@ takes precedence; each of those says so where it changed.
 | Cross and edge handles | Apart: the cross's click area starts past the end handle's, so both show on a selected value | 2026-12-19 |
 | Unticked and selected | Its edge handles show while its row is selected | 2026-12-19 |
 | One row selected | A click on a row's value selects its mark, so no other row stays highlighted | 2026-12-19 |
+| The cross's place | Diagonally above the end of the value's first box, up and to the right of its corner and close to it, diagonally below it on a page's first line, moved in at a page's side; no stem. Replaces the place beside the box's end | 2026-12-23 |
+| Unselecting a found value | Its cross, or a click anywhere else in the page view | 2026-12-23 |
+| A click on the page and the panel | The row is scrolled to the top of its list, also when it was in view | 2026-12-23 |
+| The document list | Its width can be changed; a name shows in full on hover | 2026-12-23 |

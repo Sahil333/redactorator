@@ -125,7 +125,8 @@ test("Mark all marks every match not yet marked as the type chosen, one row in t
   await expect(bar(page)).toContainText("2 matches");
   await expect(bar(page)).not.toContainText("marked");
   await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toContainText("Person · 2 places");
+  // Back, and selected at its first place.
+  await expect(marks(page)).toContainText("Person · Place 1 of 2");
 });
 
 test("the bar closes when another document comes to the front, and opens there with the last search", async ({ page }) => {

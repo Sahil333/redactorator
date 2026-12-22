@@ -36,7 +36,8 @@ interface Undoable<T> {
 export interface Keeping<P, S, T> {
   /** The document `change` steps back or forward through this history, and which way. */
   stepping(change: SessionChange): { readonly document: DocumentId; readonly direction: "undo" | "redo" } | undefined;
-  undoable(change: SessionChange): Undoable<T> | undefined;
+  /** What `change` adds to the history, if it can be undone; `before` is the wrapped part before it, for the words of its step. */
+  undoable(change: SessionChange, before: P): Undoable<T> | undefined;
   /** What a step keeps of `document` in `present`, to go back to. */
   snapshot(present: P, document: DocumentId): S;
   /** The record that brings `document` back to `snapshot`, which the wrapped slice applies with its own rules. */
@@ -103,7 +104,7 @@ export function history<P, S, T>(inner: Slice<P>, keeping: Keeping<P, S, T>): Sl
       const next = { ...steps, past: steps.past.map(amended.amend), future: steps.future.map(amended.amend) };
       return { present, steps: new Map(part.steps).set(amended.document, next) };
     }
-    const undone = keeping.undoable(change);
+    const undone = keeping.undoable(change, part.present);
     if (undone === undefined) return present === part.present ? part : { ...part, present };
     return recorded(part, present, undone);
   };
