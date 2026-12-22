@@ -24,7 +24,6 @@ import { recordsIn } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { OpenFindings } from "../slices/findings";
-import { canStep } from "../slices/history";
 import { storedTexts, workerChars, type ReadingSource } from "./readings";
 import { pagesOf } from "./reprepare";
 
@@ -80,7 +79,7 @@ export interface FindingsReview {
   landed(change: SessionChange): void;
   /** Resolves once no confirm is under way. */
   settled(): Promise<unknown>;
-  /** Undoes, or redoes, a step of the document's open findings reviews, then resolves and stores each of them again. */
+  /** Undoes, or redoes, the next step of the document's open findings reviews, which has to be there, then resolves and stores each of them again. */
   step(document: DocumentId, direction: "undo" | "redo"): Result<void>;
 }
 
@@ -467,7 +466,6 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     step(document, direction) {
       const at = allowed("reviewHistory", document);
       if (!at.ok) return at;
-      if (!canStep(at.value.parts.findings, document, direction)) return done;
       dispatch({ type: direction === "undo" ? "reviewUndo" : "reviewRedo", document });
       resolveAndStore(
         document,

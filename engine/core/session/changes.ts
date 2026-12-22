@@ -169,7 +169,8 @@ export type SessionChange =
    * The user made one change to each finding of `keys` in each stage's review it names: one, or
    * every finding of every stage for a tick of them all. It is one step of the review's undo,
    * `step`; one with a `join` equal to the newest step's joins that step instead (an edge moved
-   * a letter at a time from the keyboard).
+   * a letter at a time from the keyboard), while no step of any document has been made, undone or
+   * redone since.
    */
   | {
       readonly type: "findingChanged";

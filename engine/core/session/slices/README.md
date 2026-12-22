@@ -18,16 +18,18 @@ and the facade do that.
     `warnings: WarningsPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>`,
-    `standIns: StandInsPart`, `ocr: OcrPart`.
+    `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`.
   - `firstParts(project, table)`: the parts of a freshly opened Session, with
     the project's table of stand-ins as read, or `"unreadable"`.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
-    every slice returns its part unchanged.
+    every slice returns its part unchanged. It gives both histories the
+    counter of `undoOrder`, and has a new step in one clear the redo of the
+    other (`histories`).
 - `history.ts`
   - `HistoryPart<P, S, T>`: `present` (the wrapped part) and `steps`, a
-    per-document map of `past` and `future` snapshots `S`, with `pastTags` and
-    `futureTags` beside them: each snapshot's tag `T` at the same place; and
-    `joining`, the token of the newest step while a record may still join it.
+    per-document map of `past` and `future` steps: each its `number` in the
+    order of undo, which it keeps as it is undone and redone, its `snapshot`
+    `S`, its `tag` `T` and the `join` token it was made with.
   - `Keeping<P, S, T>`: how a history keeps its steps: `stepping`, the record
     that undoes or redoes; `undoable`, the document an undoable record
     changes, its tag, worded from the record and the wrapped part before it,
@@ -36,8 +38,15 @@ and the facade do that.
     snapshots in place, adding no step and keeping redo; `ends`, the documents
     whose history a record ends.
   - `history(inner, keeping)`: wraps a slice with per-document undo and redo.
+    The reducer it returns also takes the counter, and gives back with the
+    part the document of a step the change made (`isNew`), undid or redid.
   - `withNoHistory(present)`, `stepsOf(part, document)`,
-    `canStep(part, document, direction)`.
+    `withoutRedo(part, document)`.
+- `undoOrder.ts` (docs/designs/mark-during-review.md, section 3)
+  - `UndoOrderPart`: the `counter` of steps made, undone and redone on any
+    document, which only goes up, and per document the `limits`: the counter
+    as its last run started.
+  - `firstUndoOrder`, `undoOrder(part, change, stepped)`.
 - `index.ts`: `marksKeeping`, the marks' history: a snapshot is a document's
   `marks` and `shown` (`Edits`), its tag a `MarkStep`: an `EditStep`, which
   says what the user did, the value, unless it is a box, and the id of its
@@ -166,20 +175,24 @@ and the facade do that.
   document's `rejected` list. An undo restores marks and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
 - An undoable change records a snapshot of the document's `marks` and `shown`
-  before it, or of its open reviews' changes, clears that document's redo, and
-  keeps at most `HISTORY_LIMIT` (100) snapshots per document
-  (`history.ts:history`). A change with a `join` token equal to the newest
-  step's, while there is nothing to redo, keeps that step's snapshot and takes
-  its place: an edge moved letter by letter from the keyboard is one step. A
+  before it, or of its open reviews' changes, clears that document's redo in
+  both histories, and keeps at most `HISTORY_LIMIT` (100) steps per document in
+  each (`history.ts:history`, `index.ts:histories`). A change with a `join`
+  token equal to the newest step's, while that step's number is still the
+  counter, so while nothing was made, undone or redone since on any document,
+  keeps that step's snapshot and number: an edge moved letter by letter from
+  the keyboard is one step. A
   `markSpread` amends every snapshot that holds its marks, so a mark and the
-  places it spread to are one step (`index.ts:marksKeeping`). An
-  undo or redo ends the joining. A run's one Accept is
+  places it spread to are one step (`index.ts:marksKeeping`). A run's one Accept is
   one `findingsApplied` for every stage's review, so one undo takes back the
   marks of both stages (docs/designs/model-stage.md, appendix C, C-5).
 - Undo and redo reach the wrapped slice only as a `restored` change, or in a
   review a `reviewRestored` one, which sets the changes of each stage still
   open (`history.ts:step`). Restoring keeps each mark's current `linkId`
   (`marks.ts:restored`).
+- The counter is never worked out from the steps there are: `approved` empties
+  a document's history, and the numbers of the steps made after it would start
+  again below the document's limit, out of reach of undo (`undoOrder.ts`).
 - `approved` removes the undo and redo history of every document it changed,
   and `reanchored` that of its document, as the snapshots hold offsets this
   build no longer reads (`history.ts:history`).
@@ -188,7 +201,7 @@ and the facade do that.
   value from it loses `from`, and its edit count goes; it changes the record,
   so it is saved (`marks.ts`, `operation.ts:changesRecord`). Every other slice
   drops what it holds for the document: its undo and redo
-  history, its output and kept file, the open document when it is the one,
+  history and limit, its output and kept file, the open document when it is the one,
   its findings reviews, its run and notices, its prepared status, and its
   place in the reading queue with its progress and pages not read; a queue
   stopped for a page of it interrupted twice is no longer stopped; and the

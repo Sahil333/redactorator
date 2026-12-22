@@ -38,9 +38,10 @@ limit this folder to importing [engine/model](../model/README.md) and
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
   - `marks`: `add`, `retype`, `remove`, `keepHere`
-  - `history`: `undo` and `redo`, per document: of its open findings review's
-    steps while one is open (docs/designs/review-undo.md), otherwise of its
-    marks
+  - `history`: `undo` and `redo`, per document: of the steps on its marks and
+    of its open findings review (docs/designs/review-undo.md) in one order,
+    down to the start of the run while one goes or its review is open
+    (docs/designs/mark-during-review.md, section 3)
   - `approval`: `plan`, `confirm`, `cancel`. `plan` lands the approval at once
     (`{ landed: true }`) when it changes nothing beyond the document's review
     state. Otherwise it resolves to `{ landed: false, plan }`, and the plan
@@ -55,7 +56,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
     the review (`setEdges` with `nudged` joins the press before it on the same
-    edge); `setAllTicked`, per document, every stage's rows in one step;
+    edge, while no step of any document came between); `setAllTicked`, per document, every stage's rows in one step;
     `confirm` and `close`, per
     document: every stage's review of it together, one change and one undo
     step, refused while a run is going on it
@@ -140,8 +141,9 @@ limit this folder to importing [engine/model](../model/README.md) and
   each stage's `RunNotice` about its last run or its dropped findings review,
   `nextUndo` and `nextRedo` (`UndoStep`: an `EditStep`, what the user
   did to the marks, of which value and at which mark, a run's Accept with the
-  run's id, its `values` and its `marks`, or while a review is open a
-  `ReviewStep`, what the user changed and on which finding), and `can` (`run`, `stop`, `confirm` and `close` for every stage's
+  run's id, its `values` and its `marks`, or a `ReviewStep`, what the user
+  changed in the open review and on which finding), `earlierSteps`, whether
+  undo has steps from before the run it does not reach yet, and `can` (`run`, `stop`, `confirm` and `close` for every stage's
   review together, and `dismiss` per stage) (docs/designs/model-stage.md,
   Technical Plan, sections 8 and 9, and appendix C).
 - `DocumentHandle` and `ApprovalPlan`.

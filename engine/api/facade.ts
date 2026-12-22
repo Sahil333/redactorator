@@ -92,8 +92,9 @@ export interface Session {
   };
   /**
    * Each document's own undo and redo; changing nothing when there is nothing to go back to.
-   * While a findings review is open on the document they act on the review's own steps, and
-   * never on its marks (docs/designs/review-undo.md).
+   * They take the steps on its marks and those of its open findings review in one order: undo the
+   * newest, redo the one undone last. While a run goes on the document or a findings review is
+   * open on it, they stop at the start of the run (docs/designs/mark-during-review.md, section 3).
    */
   readonly history: {
     undo(document: DocumentId): Result<void>;
@@ -179,7 +180,8 @@ export interface Session {
      * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
      * `nudged`: one edge moved a letter from the keyboard, which joins the undo step of the press
-     * before it on the same edge of the same place.
+     * before it on the same edge of the same place, while no step of any document has been made,
+     * undone or redone since.
      */
     setEdges(document: DocumentId, stage: Stage, key: string, place: number, start: number, end: number, nudged: boolean): Result<void>;
     /**
