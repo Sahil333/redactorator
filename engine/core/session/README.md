@@ -99,9 +99,13 @@ parts into the published `SessionState`.
   confirmed (`gate.ts:running`), and with `findings.confirm` while a run is
   going on its document (below).
 - One run at a time in a project: a second run is refused with
-  `busy-detecting`. On a document a run is going on, hand marking, undo, redo
-  and approving it are refused with `busy-detecting`; on one with any stage's
-  findings review open, they and a new run are refused with `findings-open`.
+  `busy-detecting`. Approving a document a run is going on is refused with
+  `busy-detecting`; on one with any stage's
+  findings review open, approving it and a new run are refused with
+  `findings-open` (`gate.ts:lockedByRun`). Its marks are changed at any time,
+  and a changed mark resolves the review's rows again (below); undo and redo
+  stop at the start of the run (`selectors.ts:nextStep`,
+  docs/designs/mark-during-review.md).
   Undo and redo of the review's own steps have a command of their own
   (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
   with `no-findings` when no review is open and with `busy-marking` while an

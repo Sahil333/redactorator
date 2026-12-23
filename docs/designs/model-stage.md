@@ -75,7 +75,7 @@ Each stage is reviewed and accepted on its own.
 | Window | The piece of a page's text the model reads at once: up to 2,048 tokens, the label list included |
 | Spec | The one entry in the code that describes the model: its files, its labels, its kinds and their thresholds |
 | Adapter | The code that turns a page's text into the model's input and the model's output into spans. It is written for one kind of model |
-| Lock | The refusal of hand marking, undo, a new run and approval on a document while a run is going on it or a review is open |
+| Lock | The refusal of a new run and approval on a document while a run is going on it or a review is open. Until 23 Dec 2026 also of hand marking and undo ([mark-during-review.md](./mark-during-review.md)) |
 | Strong | A model finding with a score of 0.9 or more |
 | Zone | A group of source folders with a rule for which other zones it may import. `.fallowrc.json` holds the rules and `pnpm test` fails on a break |
 | Session | The engine's object for one open project. It ends when the project is closed or the page is reloaded |
@@ -184,7 +184,10 @@ What makes it more than adding a detector:
     document cannot be approved. The user can stop a stage; what it found
     until then is shown (D10, D47). *Since 2026-12-19, while a review is open,
     undo and redo act on the review's own steps, also while the model reads;
-    only the undo of the marks waits ([review-undo.md](./review-undo.md)).*
+    only the undo of the marks waits ([review-undo.md](./review-undo.md)).
+    Since 2026-12-23 hand marking is not refused, and undo takes back marks
+    made since the run started too
+    ([mark-during-review.md](./mark-during-review.md)).*
 *   **G14.** One run at a time in a project. The run keeps going when the user
     opens another document. On every other document the Auto button is dimmed
     and says why. The documents list shows which document has a run going
@@ -281,7 +284,8 @@ What makes it more than adding a detector:
 *   **Showing, after a review has ended, which pages the model did not
     read.** The notice lasts as long as its review, as in phase 4 (D44).
 *   **Hand marking while the model reads.** The lock stays until users ask
-    for it to go (author, 8 Dec).
+    for it to go (author, 8 Dec). *Built since 2026-12-23
+    ([mark-during-review.md](./mark-during-review.md)).*
 *   **Reading a document before Auto is pressed,** and running Auto when a
     document is added (D57).
 *   **Spreading a value within its document when it is marked,** before
@@ -993,6 +997,10 @@ it. Now that run offers it, unticked, under the kind its stage finds.
     stage's review is open on it (today: only while a run is going; with a
     review open it proceeds after a warning).
 
+*Since 2026-12-23 the first rule holds for a new run alone: hand marking is
+taken, and undo stops at the start of the run
+([mark-during-review.md](./mark-during-review.md), sections 1 and 3).*
+
 Approving another document, whose values spread into this one, proceeds as
 today. The gate also refuses a run for the model's state (section 13), so
 what it reads gains the root's model state.
@@ -1613,6 +1621,10 @@ replaced it. The bracket that ends each reason is the decision it rests on.
 *   **Reason for Rejection**: Rejected by author: the lock stays, and the user
     stops a stage to get hand marking back. Asked again in the first design
     review: kept, until users ask for it to go. (D10, D47)
+*   **Taken up on 2026-12-23** ([mark-during-review.md](./mark-during-review.md)):
+    the lock no longer refuses hand marking. A run has had one Accept, and so
+    one undo step, since appendix C; that design says what a hand mark does to
+    the rows and to undo.
 
 #### 22. Two labelled tabs for the stages
 
@@ -1991,7 +2003,7 @@ decision. Numbers are the spike's, with the limits given in "The Problem".
 | --- | --- |
 | A machine cannot hold the model, and the tab crashes on every press of Auto. Memory was measured on one machine with 18 GB | The pattern stage is saved before the model loads. After a crash the model stage's notice names "patterns only" (CUJ 18). No check before loading (alternative 48, D31) |
 | Without the two headers the model uses one thread: about 11 minutes for 100 dense pages against about 3.3 | The headers are required of the future host (D68). The run file records the threads |
-| The document is locked for the minutes the model reads. Users may stop the model to mark by hand, which leaves a document partly read | Stop keeps what was found. Accepted until users ask (author, 8 Dec) |
+| The document is locked for the minutes the model reads. Users may stop the model to mark by hand, which leaves a document partly read | Stop keeps what was found. Accepted until users ask (author, 8 Dec). Gone since 2026-12-23: the document can be marked by hand while the model reads ([mark-during-review.md](./mark-during-review.md)) |
 | After a model stage's review ends, nothing in the app says which pages the model did not read | The notice lasts as long as the review. The run file keeps the pages for a maintainer. Accepted (D44) |
 | A value the pattern stage found, and whose review the user closed, is offered by neither stage in that run | The next run offers it. Accepted (author, 8 Dec) |
 | The self-test or the runtime fails on one machine, on every run | The message names "patterns only". The stored pieces are hashed once in a session, not at every press |
@@ -2419,7 +2431,7 @@ control and from whether a run is going or a review is open.
 | After a failed download, disk full | There is not enough space to keep the model. It needs about 665 MB free. Free some space, then download again. To run Auto without the model, choose "Patterns only" in Settings. Button: "Download again" |
 | Progress during a run | None in the message area (owner, 11 Dec, after testing): the Auto button's line and the dots show it |
 | Said to a screen reader only, by a visually hidden live region, each once (proposed by the planning session, 11 Dec, not yet the owner's) | As a run starts: "Auto is running on this document." As a stage's review opens: "Pattern findings are ready: 9 to review." or "Model findings are ready: 14 to review."; "Findings are ready: 9 to review." for a run of the pattern stage alone. As the run ends: "Auto has finished.", unless the end shows a line in the message area, which is read out |
-| Hand marking or undo, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo. |
+| Hand marking or undo, a run going (gone since mark-during-review.md, 23 Dec, as the row for a review open is) | Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo. |
 | Approve, a run going | Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve. |
 | Approve, a review open (its words changed by mark-during-review.md, 23 Dec) | Accept or close this document's findings before you approve. |
 | Auto, a run going on another document | Auto is running on <name>. Wait for it to finish, or stop it there. Its description and hover text, not a line in the message area (owner, 11 Dec, after testing) |
@@ -2817,7 +2829,9 @@ named, and are not rewritten.
     approval, while a run is going on the document or a review is open on it.
     *Since 2026-12-19 undo and redo act on the review's own steps while it is
     open, and the lock refuses the undo of the marks only
-    ([review-undo.md](./review-undo.md)).*
+    ([review-undo.md](./review-undo.md)). Since 2026-12-23 the lock refuses a
+    new run and approval only; undo stops at the start of the run
+    ([mark-during-review.md](./mark-during-review.md)).*
 *   **What stays as it is** (C-4): the files of each stage, the model hits
     file's `owned` and the resolver's use of it (T6), the order "files on
     disk, then the model worker" (T24), a stored review kept when the model

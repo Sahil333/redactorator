@@ -24,7 +24,9 @@ Walked through as a new account, from sign-in to a downloaded file:
     a model of 665 MB, then which countries to look for. Nothing says first
     what Auto does.
 *   In a findings review the tools turn grey, and the reason is in their
-    hover text only. Accept and Close do not say what they do.
+    hover text only. Accept and Close do not say what they do. (Since
+    2026-12-23 the tools work during a review and no longer turn grey:
+    [mark-during-review.md](./mark-during-review.md).)
 *   Approve does not say that it spreads the document's values to the rest of
     the project.
 
