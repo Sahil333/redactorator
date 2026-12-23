@@ -95,7 +95,8 @@ takes precedence; each of those says so where it changed.
     either lets go of the other. **A click anywhere else in the page view**
     lets go of both: a found value's edge handles
     go, and its row is no longer current. So does a press on a found value's
-    cross. Its tick stays as it is, and so do findings picked to merge.
+    cross, and a mark made or retyped by hand, which can take places off the
+    finding and must not move the pages. Its tick stays as it is, and so do findings picked to merge.
 *   **A click on a row's value** in the marks panel selects its mark at the
     first place in page order, as a click on that mark on the page does, and
     brings it into view. One row is selected at a time: a click on another

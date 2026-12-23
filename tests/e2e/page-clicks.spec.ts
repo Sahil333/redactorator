@@ -829,6 +829,10 @@ test("a type being typed for a new mark as the cleaned file lands is kept, and t
   await expect(picker(page)).toBeFocused();
   await picker(page).press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toContainText("Person");
+  // That file is without the mark: the original pages stay until the next one is made.
+  await expect(notifications(page)).toContainText("Making and checking");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false", { timeout: 0 });
+  await expect(page.getByRole("application", { name: /^Page 1, / })).toHaveCount(1, { timeout: 0 });
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
   await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
 });

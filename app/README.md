@@ -335,7 +335,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   off; each such refusal shows the notice that the stand-ins file cannot be
   read again (`unreadable`, to `useMessages`). A page in view asks for its
   image again whenever other cleaned pages are shown (`usePageImages`'s
-  `round`), so one refused while its file was made is drawn.
+  `round`), so one refused while its file was made is drawn. Marks can be made
+  while a file is made: one still waiting for its type as the file lands keeps
+  the original pages up (`held`) until it is picked or cancelled.
   While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
   `canMark` false and the findings panel `locked`, undo and redo are held
@@ -454,7 +456,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   selecting either lets go of the other. A click on neither, on a page or
   beside the pages (`Workspace.tsx`), lets go of both. A finding selected from
   its row has its first edge handle take focus once (`takesFocus`), and not
-  again when its row leaves the list and comes back.
+  again when its row leaves the list and comes back. It is known by its place as
+  found, not by its number, and a mark made or retyped by hand lets go of it, so
+  that places leaving the row never move the pages.
 - `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
   the side panel while a document has a findings panel, "Findings 23" and "Marks
   4" (docs/designs/panels-and-page.md, section 13), and which is in front:

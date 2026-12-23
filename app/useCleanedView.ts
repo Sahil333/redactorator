@@ -84,7 +84,8 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   if ([...on].some((document) => !tabs.includes(document))) setOn(new Set([...on].filter((document) => tabs.includes(document))));
   const here = id !== undefined && on.has(id);
   const current = output?.document === id ? output : undefined;
-  const kept = useLastShown(id, mode, current, { here, away });
+  // Pages held back were never shown, so they are not kept as those last shown.
+  const kept = useLastShown(id, mode, current, { here: here && !held, away });
 
   const turn = (document: DocumentId, eye: boolean) =>
     setOn((now) => {

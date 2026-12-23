@@ -142,7 +142,8 @@ interface FoundValuesProps {
  */
 export function FoundValues({ page, found, shown, crosses }: FoundValuesProps) {
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
-  return found.map((value) => (
-    <FoundValue key={`${value.finding.key}-${value.finding.places[value.place]?.start}`} page={page} value={value} shown={shown} crossed={crosses.has(value.finding.key)} />
-  ));
+  return found.map((value) => {
+    const { finding, place } = value;
+    return <FoundValue key={`${finding.key}-${finding.places[place]?.start}-${finding.places[place]?.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
+  });
 }
