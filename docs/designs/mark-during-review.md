@@ -482,7 +482,7 @@ no longer drawn, though screen readers still find it.
 | An empty review | It has ended | "Everything Auto found is marked." |
 | Close's dialog | "23 findings stay in the file. Your unticks and edits will not be kept." | Adds: "Marks you made by hand are kept." |
 | Undo of an Accept, its dialog | "40 marks for 23 values." | Adds: "The findings do not come back." |
-| Each time a cleaned file is made or shown, and each Download, with rows left, ticked or not | Nothing | "23 findings are not accepted yet." For one: "1 finding is not accepted yet." It goes by itself, as other information does |
+| Each time a cleaned file is made or shown, and each Download, with rows left, ticked or not | Nothing | "23 findings are not accepted yet." For one: "1 finding is not accepted yet." As other information does, it stays until it is dismissed or another document is opened; it also goes once the findings are accepted or closed (owner, 2026-12-23) |
 
 **Screen readers** hear "Marked Heron" after each new hand mark, or "Marked a box",
 during a review or not. Mark all has its own words already.
